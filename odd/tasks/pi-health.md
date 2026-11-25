@@ -32,10 +32,22 @@ row (today read from the shell's output) would show 1.6.1 for a `pi` that is not
 - S4 Nothing else changes: the shell row, node, git, the Updates rows (their versions still come from
   the shell's read), the Separado commands and every other rule.
 
+- S5 UNDER "MI PI", THE GENTLE SHELL ROW MEASURES THE PACKAGE THE BUTTON CHANGES. The button runs
+  `pi install npm:gentle-pi@<v>`, which changes the gentle-pi PACKAGE inside the user's pi, not the global
+  `gentle-shell` launcher that `gentle-shell --version` reports. So the row's installed version comes
+  from, in this order: (1) the package's own `package.json` in the linked agent home
+  (`<agent home>/npm/node_modules/gentle-pi/package.json`, read-only, through the existing `FileRead`
+  seam; the link home is `~/.pi/agent`), then (2) the pin in that home's `settings.json` `packages`
+  (`npm:gentle-pi@X`), then (3) the launcher's version as today. Under "Separado" nothing changes (the row
+  stays the launcher's). The stable-version safety rule (`stable_row`) applies to whichever version is
+  used. Verified on the maintainer's machine: pin 5.0.0, package 5.0.0, launcher 5.0.0 (all equal, so
+  nothing to see there); the reported machine updated the package while the launcher kept an older version.
+
 ## Tasks
 
 - T1 (S1, S2) Rust: the pi probe through the existing per-tool seam (`Reads.tools`, `ToolKind::Pi`),
   the home-aware pi row in `general_view`, the pre-flight in `open_terminal`. Route: worker.
+- T1b (S5) Rust: the Gentle Shell row reads the installed gentle-pi package under "Mi pi". Route: the same worker as T1.
 - T2 (S3) Web: the hint wording for pi under "Mi pi" (the dialog knows the home); both languages.
   Route: after T1, inline or worker.
 
@@ -47,3 +59,4 @@ row (today read from the shell's output) would show 1.6.1 for a `pi` that is not
   @earendil-works\pi-coding-agent\dist\bundle\cli.js' ... code: 'MODULE_NOT_FOUND'". Asked what to do;
   chose: "Detectarlo y avisar (recomendado)" - General probes the real pi and the update buttons check
   it before opening the terminal.
+- L2 (2026-11-25, the maintainer, from the same machine): "esta compu usa mi pi, la cosa es que actualice gentle-pi esta actualizado a 5.0.0 pero me sigue diciendo que debo actualizar gentle-shell". Parent's reading (UNVERIFIED on that machine, only the mechanism is proven in the code): the Gentle Shell row measures `gentle-shell --version` (the global launcher) while the update they ran changed the pi package. S5 added. The worker for T1 died on a provider quota error before writing; retried once.
