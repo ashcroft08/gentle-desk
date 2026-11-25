@@ -19,6 +19,8 @@ const NAMES: IconName[] = [
   'bell',
   // The sidebar toggle (0.9.0): Lucide's `panel-left`, in place of `menu`.
   'panel-left',
+  // Its open state: the same window with the side column painted.
+  'panel-left-filled',
   // The General rail entry (0.9.0 general S1): Lucide's `activity`, the path the
   // approved artboard `08-general.html` draws first in the rail.
   'activity',
@@ -63,6 +65,19 @@ describe('Icon', () => {
     expect(paths).toEqual(['M22 12h-4l-3 9L9 3l-3 9H2'])
     expect(container.querySelector('circle')).toBeNull()
     expect(container.querySelector('rect')).toBeNull()
+  })
+
+  // The open state of that toggle: the outline and the divider of `panel-left`, plus
+  // the side column PAINTED (the filled `rect` kind), so the icon shows what the
+  // click will fold.
+  it('draws the open sidebar toggle as the same window with its column painted', () => {
+    const { container } = render(Icon, { props: { name: 'panel-left-filled' } })
+    const paths = [...container.querySelectorAll('path')].map((path) => path.getAttribute('d'))
+    expect(paths).toEqual(ICON_SHAPES['panel-left'].map((shape) => (shape.kind === 'path' ? shape.d : '')))
+    const painted = container.querySelectorAll('rect[fill="currentColor"]')
+    expect(painted).toHaveLength(1)
+    expect(painted[0].getAttribute('width')).toBe('6')
+    expect(painted[0].getAttribute('x')).toBe('3')
   })
 
   it('draws the plus of the design artboard exactly', () => {    const { container } = render(Icon, { props: { name: 'plus' } })

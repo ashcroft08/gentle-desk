@@ -81,6 +81,9 @@ export type IconName =
   // since 0.9.0 - the window with its side column, which says what the button
   // folds; the three lines of `menu` read as a menu, not as a panel.
   | 'panel-left'
+  // The same toggle while the sidebar is OPEN (the maintainer, 0.9.0): the window
+  // with its side column painted, so the icon shows the state the click will undo.
+  | 'panel-left-filled'
   // The composer dock's three (design/composer-dock): Lucide's `clock` for the
   // context rail, the approved artboard's four-point spark for the model select
   // and its ascending bars for the effort select.
@@ -119,6 +122,13 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   'panel-left': [
     path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'),
     path('M9 3v18'),
+  ],
+  // The open state: the same outline and divider, with the column itself painted
+  // (the `rect` kind is the filled one, as Stop's square is).
+  'panel-left-filled': [
+    path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'),
+    path('M9 3v18'),
+    rect(3, 3, 6, 18, 2),
   ],
   // The helper thread's Back, 01b's `i-back` symbol.
   back: [path('m12 19-7-7 7-7'), path('M19 12H5')],
