@@ -1,0 +1,9 @@
+What's new in 0.9.1
+- **With "My pi", the app now checks the `pi` it will really run.** General's pi row shows the version your own `pi` prints. Before opening a terminal for an update button, the app runs `pi --version`; if it does not answer (for example a broken install), the terminal is not opened and the app says so, pointing to General. The fix hint names both `npm install -g @earendil-works/pi-coding-agent` and `pnpm add -g @earendil-works/pi-coding-agent`.
+- **Fixed: Gentle Shell kept asking for an update after you updated it.** With "My pi", the update button changes the gentle-pi package inside your pi, but the row compared the global `gentle-shell` launcher. The row now shows the version of the installed package, so the notice goes away once it is updated. With "Separate" nothing changes.
+- **Fixed: the sidebar button showed the wrong state.** The icon now fills the column while the sidebar is open and shows only the outline while it is folded.
+
+Novedades en 0.9.1
+- **Con «Mi pi», la app ahora revisa el `pi` que de verdad va a correr.** La fila de pi en General muestra la versión que imprime tu propio `pi`. Antes de abrir una terminal para un botón de actualizar, la app corre `pi --version`; si no responde (por ejemplo una instalación rota), no abre la terminal y lo avisa, apuntando a General. La pista para arreglarlo nombra `npm install -g @earendil-works/pi-coding-agent` y `pnpm add -g @earendil-works/pi-coding-agent`.
+- **Arreglado: Gentle Shell seguía pidiendo actualizar después de actualizarlo.** Con «Mi pi», el botón cambia el paquete gentle-pi dentro de tu pi, pero la fila comparaba el lanzador global `gentle-shell`. Ahora la fila muestra la versión del paquete instalado, así que el aviso se va al actualizar. Con «Separado» no cambia nada.
+- **Arreglado: el botón de la barra lateral mostraba el estado al revés.** El ícono ahora rellena la columna con la barra abierta y muestra solo el contorno con la barra plegada.
