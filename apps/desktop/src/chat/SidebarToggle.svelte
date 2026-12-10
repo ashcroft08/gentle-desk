@@ -29,5 +29,7 @@
   aria-expanded={!collapsed}
   onclick={onToggle}
 >
-  <Icon name="panel-left" size={18} />
+  <!-- The icon shows the sidebar's state: the column painted while it is open,
+       outlined while it is folded (the maintainer, 0.9.0). -->
+  <Icon name={collapsed ? 'panel-left' : 'panel-left-filled'} size={18} />
 </button>
