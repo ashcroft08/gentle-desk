@@ -195,9 +195,25 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
+          # GitHub answers 'release not found' right after a create and sometimes a
+          # 5xx, so every call is retried and the end state is verified: the release
+          # exists, is published (not a draft) and holds every file built here.
+          function Invoke-Retry([scriptblock]$Action, [string]$What) {
+            for ($attempt = 1; $attempt -le 6; $attempt++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Host "$What failed (attempt $attempt of 6), retrying"
+              Start-Sleep -Seconds (10 * $attempt)
+            }
+            throw "$What failed after 6 attempts"
+          }
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Gentle Shell Desktop $tag" --notes "Built from ${{ github.sha }} by the release workflow."
+            Invoke-Retry { gh release create $tag --title "Gentle Shell Desktop $tag" --notes "Built from ${{ github.sha }} by the release workflow." } 'gh release create'
           }
           $files = Get-ChildItem "${{ steps.stage.outputs.dir }}" | ForEach-Object { $_.FullName }
-          gh release upload $tag @files --clobber
+          Invoke-Retry { gh release upload $tag @files --clobber } 'gh release upload'
+          $release = gh release view $tag --json isDraft,assets | ConvertFrom-Json
+          if ($release.isDraft -or $release.assets.Count -lt $files.Count) {
+            throw "release $tag is not published with its $($files.Count) files"
+          }
