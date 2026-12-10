@@ -25,7 +25,7 @@
 // `winget install Git.Git`), the table gives the install sentence and the two
 // sentences under it, and the pi row carries the line the task named for it when
 // the artboard had none.
-import type { LanguageView, ToolKind, ToolState } from '../contract/bindings'
+import type { HomeChoiceView, LanguageView, ToolKind, ToolState } from '../contract/bindings'
 
 /**
  * One piece of a fix hint: the sentence's own words, or the command it names,
@@ -54,7 +54,11 @@ export interface GeneralCopy {
    * The fix hint for a tool in a state that has one, or `null` when it has none:
    * an installed tool has nothing to fix and draws no `.twhy` (S2).
    */
-  fix: (tool: ToolKind, state: ToolState) => readonly Piece[] | null
+  fix: (
+    tool: ToolKind,
+    state: ToolState,
+    home?: HomeChoiceView | null,
+  ) => readonly Piece[] | null
 }
 
 /** The words of one sentence piece. */
@@ -70,6 +74,29 @@ const NODE = 'winget install OpenJS.NodeJS.LTS'
 const GIT = 'winget install Git.Git'
 /** pi's own source, for a user who does not run the shell's pi (G4's footer). */
 const PI = 'npm install -g @earendil-works/pi-coding-agent'
+const PI_PNPM = 'pnpm add -g @earendil-works/pi-coding-agent'
+
+/**
+ * pi under "Mi pi" (pi-health S3): the app runs the user's own `pi`, and cannot know
+ * which manager installed it, so the hint names both and none of the shell's.
+ */
+function ownPi(language: LanguageView): readonly Piece[] {
+  return language === 'es'
+    ? [
+        words('Reinstala pi con '),
+        command(PI),
+        words(', o con '),
+        command(PI_PNPM),
+        words(' si lo instalaste con pnpm.'),
+      ]
+    : [
+        words('Reinstall pi with '),
+        command(PI),
+        words(', or with '),
+        command(PI_PNPM),
+        words(' if you installed it with pnpm.'),
+      ]
+}
 
 /** The four tool names: the terminal's words, the same in both columns. */
 const TOOLS: Record<ToolKind, string> = {
@@ -128,10 +155,12 @@ const ENGLISH: GeneralCopy = {
   noVersion: '—',
   tools: TOOLS,
   state: { Installed: 'Installed', Missing: 'Missing', Unreadable: 'Could not read' },
-  fix: (tool, state) =>
+  fix: (tool, state, home) =>
     state === 'Installed'
       ? null
-      : state === 'Missing'
+      : tool === 'Pi' && home === 'link'
+        ? ownPi('en')
+        : state === 'Missing'
         ? [words('Install it with '), command(installer(tool)), words(' and check again.'), ...tail(tool, 'en')]
         : [
             words('The version of '),
@@ -149,10 +178,12 @@ const SPANISH: typeof ENGLISH = {
   noVersion: '—',
   tools: TOOLS,
   state: { Installed: 'Instalado', Missing: 'Falta', Unreadable: 'No se pudo leer' },
-  fix: (tool, state) =>
+  fix: (tool, state, home) =>
     state === 'Installed'
       ? null
-      : state === 'Missing'
+      : tool === 'Pi' && home === 'link'
+        ? ownPi('es')
+        : state === 'Missing'
         ? [
             words('Instálalo con '),
             command(installer(tool)),

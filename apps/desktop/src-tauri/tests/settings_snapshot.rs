@@ -67,7 +67,7 @@ fn config() -> SettingsConfig {
         skipped_update: None,
         shell: ShellView {
             pi_path: Some("C:/pi/agent".to_owned()),
-            choice: Some(HomeChoiceView::Link),
+            choice: Some(HomeChoiceView::Isolated),
             ask: false,
             launcher_found: true,
             install: InstallView::Idle,
@@ -206,6 +206,14 @@ fn behind() -> PackagesRead {
     })
 }
 
+/// The reads of a machine on the "Mi pi" home (pi-health): its own `pi` answers 1.6.0,
+/// and its agent home holds the gentle-pi package the update button changes.
+fn link_config() -> SettingsConfig {
+    let mut config = config();
+    config.shell.choice = Some(HomeChoiceView::Link);
+    config
+}
+
 /// One load's reads, every seam recording what it was asked.
 struct Seams {
     reads: Reads,
@@ -306,7 +314,7 @@ fn one_load_answers_every_section_of_the_dialog() {
     assert_eq!(read.language, Some(LanguageView::Es));
     assert_eq!(read.notifications, NotificationsMode::Off);
     assert_eq!(read.shell.pi_path.as_deref(), Some("C:/pi/agent"));
-    assert_eq!(read.shell.choice, Some(HomeChoiceView::Link));
+    assert_eq!(read.shell.choice, Some(HomeChoiceView::Isolated));
     assert_eq!(read.app_version.as_deref(), Some("0.1.9"));
     assert_eq!(read.open_chats, 2);
     assert_eq!(
@@ -745,4 +753,76 @@ fn a_payload_without_the_environment_check_reads_as_nothing_read_yet() {
     // The rest of the object is what it always was.
     assert!(parsed.updates.packages.available);
     assert_eq!(parsed.theme, ThemeView::Gentle);
+}
+
+/// pi-health S1: under "Mi pi" the pi row is the user's OWN pi, asked once, and the
+/// shell's row is still the launcher's when no package is installed.
+#[test]
+fn under_mi_pi_the_pi_row_is_the_users_own_pi() {
+    let mut seams = Seams::healthy();
+    let asked = Arc::clone(&seams.tools_asked);
+    seams.reads.tools = Arc::new(move |tool: ToolKind, _language: Language| {
+        lock(&asked).push(tool);
+        match tool {
+            ToolKind::Pi => ToolAnswer::Installed("1.6.0".to_owned()),
+            ToolKind::Node => ToolAnswer::Installed("v24.11.1".to_owned()),
+            ToolKind::Git => ToolAnswer::Installed("2.51.0".to_owned()),
+            other => panic!("the environment check must not spawn {other:?}"),
+        }
+    });
+
+    let read = gather(link_config(), &seams.reads);
+
+    assert_eq!(read.general.tools[1].tool, ToolKind::Pi);
+    assert_eq!(read.general.tools[1].version.as_deref(), Some("1.6.0"));
+    assert_eq!(
+        read.updates.pi.current.as_deref(),
+        Some("1.5.2"),
+        "the Updates pane keeps the shell's own pi"
+    );
+    assert_eq!(
+        lock(&seams.tools_asked)
+            .iter()
+            .filter(|tool| **tool == ToolKind::Pi)
+            .count(),
+        1
+    );
+    assert_eq!(read.general.tools[0].version.as_deref(), Some("4.7.0"));
+}
+
+/// pi-health S5: under "Mi pi" the Gentle Shell row (and the Updates row it
+/// shares) is the installed gentle-pi PACKAGE, not the launcher.
+#[test]
+fn under_mi_pi_the_shell_row_is_the_installed_package() {
+    let mut seams = Seams::healthy();
+    seams.reads.tools = tools(
+        &seams.tools_asked,
+        ToolAnswer::Installed("v24.11.1".to_owned()),
+        ToolAnswer::Installed("2.51.0".to_owned()),
+    );
+    seams.reads.tools = {
+        let inner = Arc::clone(&seams.reads.tools);
+        Arc::new(move |tool: ToolKind, language: Language| match tool {
+            ToolKind::Pi => ToolAnswer::Installed("1.6.0".to_owned()),
+            other => inner(other, language),
+        })
+    };
+    seams.reads.files = {
+        let inner = Arc::clone(&seams.reads.files);
+        Arc::new(move |path: &Path, language: Language| {
+            if path.ends_with("npm/node_modules/gentle-pi/package.json") {
+                Ok(Some(r#"{"name":"gentle-pi","version":"5.0.0"}"#.to_owned()))
+            } else {
+                inner(path, language)
+            }
+        })
+    };
+
+    let read = gather(link_config(), &seams.reads);
+    assert_eq!(read.general.tools[0].version.as_deref(), Some("5.0.0"));
+    assert_eq!(read.updates.shell.current.as_deref(), Some("5.0.0"));
+
+    // And the separate home keeps the launcher's, whatever the package says.
+    let separate = gather(config(), &seams.reads);
+    assert_eq!(separate.general.tools[0].version.as_deref(), Some("4.7.0"));
 }

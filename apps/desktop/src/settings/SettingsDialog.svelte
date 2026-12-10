@@ -293,7 +293,7 @@
                 <!-- The live push's home decides which command each action runs
                      (updates-by-home S4), so the pane draws it under every button. -->
                 <UpdatesPane updates={updatesView} {openChats} {workingChats} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
-              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} />
+              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />
               {:else if selected === 'usage'}

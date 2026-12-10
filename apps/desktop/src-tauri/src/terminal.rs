@@ -51,7 +51,8 @@ use gentle_backend::launcher::{self, Launcher, LauncherEnv};
 use gentle_core::i18n::{messages, Language};
 use gentle_runtime::updates;
 
-use crate::contract::{HomeChoiceView, TerminalActionView};
+use crate::contract::{HomeChoiceView, TerminalActionView, ToolKind};
+use crate::settings::{ToolAnswer, ToolProbe};
 
 /// What one action asks the shell to do: the arguments after the launcher's own
 /// and the home flags. Profiles opens the INTERACTIVE shell with no opening
@@ -119,6 +120,27 @@ pub fn command_for(
     args.extend(home_flags(home_args));
     args.extend(action_args(action).iter().map(OsString::from));
     (launcher.program.clone(), args)
+}
+
+/// The pre-flight of every update action under "Mi pi" (pi-health S2): the
+/// user's own `pi` must answer `--version` before a window is opened for it, or
+/// the terminal would only show Node's own crash for a dangling shim.
+///
+/// It BLOCKS for up to the probe's budget, so the caller runs it off the window's
+/// thread. Under "Separado" the actions run `gentle-shell`, not `pi`, and nothing
+/// is asked. A `pi` that is not `Installed` is ONE honest line and no window.
+pub fn preflight(
+    language: Language,
+    home: HomeChoiceView,
+    tools: &ToolProbe,
+) -> Result<(), String> {
+    match home {
+        HomeChoiceView::Isolated => Ok(()),
+        HomeChoiceView::Link => match tools.as_ref()(ToolKind::Pi, language) {
+            ToolAnswer::Installed(version) if !version.trim().is_empty() => Ok(()),
+            _ => Err(messages::terminal_pi_unusable(language).to_owned()),
+        },
+    }
 }
 
 /// Opens a visible terminal window on `action`, on the home the user chose and
@@ -961,6 +983,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// pi-health S2: only a `pi` that answered is run; one that is missing or
+    /// unreadable is one line in the user's language, and "Separado" never asks.
+    #[test]
+    fn the_preflight_lets_only_a_working_pi_through() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let asked = Arc::new(AtomicUsize::new(0));
+        let probe = |answer: ToolAnswer| -> ToolProbe {
+            let asked = Arc::clone(&asked);
+            Arc::new(move |tool: ToolKind, _language: Language| {
+                assert_eq!(tool, ToolKind::Pi, "only pi is asked");
+                asked.fetch_add(1, Ordering::SeqCst);
+                answer.clone()
+            })
+        };
+
+        assert_eq!(
+            preflight(
+                Language::En,
+                HomeChoiceView::Link,
+                &probe(ToolAnswer::Installed("1.6.0".to_owned()))
+            ),
+            Ok(())
+        );
+        for answer in [ToolAnswer::Missing, ToolAnswer::Unreadable] {
+            assert_eq!(
+                preflight(Language::En, HomeChoiceView::Link, &probe(answer.clone())),
+                Err(messages::terminal_pi_unusable(Language::En).to_owned())
+            );
+            assert_eq!(
+                preflight(Language::Es, HomeChoiceView::Link, &probe(answer)),
+                Err(messages::terminal_pi_unusable(Language::Es).to_owned())
+            );
+        }
+        let before = asked.load(Ordering::SeqCst);
+        assert_eq!(
+            preflight(
+                Language::En,
+                HomeChoiceView::Isolated,
+                &probe(ToolAnswer::Missing)
+            ),
+            Ok(()),
+            "the separate home runs gentle-shell, not pi"
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), before, "and asks nothing");
     }
 
     /// The refusal is one honest line and NOTHING else: no window, no wrapper

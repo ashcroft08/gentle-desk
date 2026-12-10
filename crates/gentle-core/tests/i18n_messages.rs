@@ -415,6 +415,14 @@ fn every_terminal_refusal_carries_what_it_names() {
         messages::terminal_no_stable_latest(Language::Es),
         "No se midió una versión estable de gentle-pi, así que no se instaló nada.",
     );
+    // pi-health S2: the pre-flight's answer when the user's own `pi` cannot run.
+    pair(
+        "terminal_pi_unusable",
+        messages::terminal_pi_unusable(Language::En),
+        "pi could not be run on this computer, so the terminal was not opened. See General for how to repair it.",
+        messages::terminal_pi_unusable(Language::Es),
+        "No se pudo ejecutar pi en esta computadora, así que no se abrió la terminal. Mira General para ver cómo repararlo.",
+    );
 }
 
 /// The three refusals of making a folder, each carrying the disk's own reason.

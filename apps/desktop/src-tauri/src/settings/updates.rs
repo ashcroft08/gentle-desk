@@ -38,7 +38,9 @@ use gentle_runtime::chat_runtime::PackagesRead;
 use gentle_runtime::updates::{self as rule, ShellVersions};
 use gentle_runtime::whats_new::Latest;
 
-use super::{VersionProbe, WebGet};
+use std::path::Path;
+
+use super::{FileRead, VersionProbe, WebGet};
 use crate::contract::{
     PackagesBehindView, PackagesView, UpdateReasonView, UpdatesStatusView, UpdatesView,
     VersionRowView,
@@ -68,7 +70,12 @@ pub const SHELL_REGISTRY: &str = "https://registry.npmjs.org/gentle-pi/latest";
 /// carried beside the rows as [`PackagesView`] and never instead of them: a chat
 /// that could not answer leaves the three version rows exactly as they are.
 ///
-/// Eight arguments, one per seam of ONE check, and no grouping type: the callers
+/// `package` is the version of the gentle-pi PACKAGE inside the user's own pi
+/// (pi-health S5), `Some` only under "Mi pi": the update button there changes
+/// that package, not the launcher `gentle-shell --version` reports, so the shell
+/// row measures it instead. `None` keeps the launcher's version, as before.
+///
+/// Nine arguments, one per seam of ONE check, and no grouping type: the callers
 /// are the bridge's two check paths, and a struct for the sake of one call would
 /// be a type they each build only to take apart here.
 #[allow(clippy::too_many_arguments)]
@@ -81,13 +88,15 @@ pub fn view(
     skipped: Option<&str>,
     now_ms: u64,
     packages: &PackagesRead,
+    package: Option<&str>,
 ) -> UpdatesView {
     let ShellVersions {
-        shell: shell_installed,
+        shell: launcher_installed,
         pi: pi_installed,
     } = versions.as_ref()(language)
         .map(|text| rule::parse_version_output(&text))
         .unwrap_or_default();
+    let shell_installed = package.map(str::to_owned).or(launcher_installed);
     let desk = Published::of(web, manifest, manifest_version);
     let pi = Published::of(web, Some(PI_REGISTRY), registry_version);
     let shell = Published::of(web, Some(SHELL_REGISTRY), registry_version);
@@ -113,6 +122,32 @@ pub fn view(
         ),
         packages: PackagesView::of(packages),
     }
+}
+
+/// The version of the gentle-pi package inside the agent home the user's own pi
+/// uses (pi-health S5): first the package's own `package.json`, then the pin
+/// `npm:gentle-pi@X` in that home's `settings.json` (an entry is a string or an
+/// object with a `source`). `None` when neither says, and the caller falls back to
+/// the launcher. Read-only, through the same file seam the other panes use.
+pub fn package_version(
+    files: &FileRead,
+    agent: Option<&Path>,
+    language: Language,
+) -> Option<String> {
+    let agent = agent?;
+    let read = |relative: &str| files(&agent.join(relative), language).ok().flatten();
+    let own = read("npm/node_modules/gentle-pi/package.json")
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|doc| doc.get("version")?.as_str().map(|v| v.trim().to_owned()))
+        .filter(|version| !version.is_empty());
+    own.or_else(|| {
+        let doc = serde_json::from_str::<serde_json::Value>(&read("settings.json")?).ok()?;
+        doc.get("packages")?.as_array()?.iter().find_map(|entry| {
+            let source = entry.as_str().or_else(|| entry.get("source")?.as_str())?;
+            let version = source.strip_prefix("npm:gentle-pi@")?.trim();
+            (!version.is_empty()).then(|| version.to_owned())
+        })
+    })
 }
 
 /// The Extensions block's slice, from what the one chat's child answered
@@ -586,6 +621,7 @@ mod tests {
                     PackagesState::UpdateAvailable,
                 )],
             ),
+            None,
         );
 
         assert_eq!(checked.packages.behind.len(), 1);
@@ -655,6 +691,7 @@ mod tests {
             None,
             1_700_000_000_000,
             &nothing_asked(),
+            None,
         )
     }
 
@@ -903,6 +940,7 @@ mod tests {
             skipped,
             1,
             &nothing_asked(),
+            None,
         )
     }
 
@@ -999,5 +1037,122 @@ mod tests {
         );
         assert!(shell_only.pi.latest.is_none());
         assert!(!learned_nothing(&shell_only));
+    }
+
+    /// A file seam that answers by the file's trailing path, as the machine would.
+    fn agent_files(entries: &'static [(&'static str, &'static str)]) -> FileRead {
+        Arc::new(move |path: &Path, _language: Language| {
+            let path = path.to_string_lossy().replace('\\', "/");
+            Ok(entries
+                .iter()
+                .find(|(suffix, _)| path.ends_with(suffix))
+                .map(|(_, text)| (*text).to_owned()))
+        })
+    }
+
+    /// pi-health S5: the package's own `package.json` wins over the pin, and the
+    /// pin (string or `{source}` entry) is the next word.
+    #[test]
+    fn the_installed_package_is_read_from_its_json_then_from_its_pin() {
+        let agent = Path::new("C:/home/.pi/agent");
+        let json = agent_files(&[
+            (
+                "npm/node_modules/gentle-pi/package.json",
+                r#"{"version":"5.0.0"}"#,
+            ),
+            ("settings.json", r#"{"packages":["npm:gentle-pi@4.9.0"]}"#),
+        ]);
+        assert_eq!(
+            package_version(&json, Some(agent), Language::En).as_deref(),
+            Some("5.0.0")
+        );
+
+        let string_pin = agent_files(&[(
+            "settings.json",
+            r#"{"packages":["npm:other@1.0.0","npm:gentle-pi@4.9.0"]}"#,
+        )]);
+        assert_eq!(
+            package_version(&string_pin, Some(agent), Language::En).as_deref(),
+            Some("4.9.0")
+        );
+
+        let object_pin = agent_files(&[(
+            "settings.json",
+            r#"{"packages":[{"source":"npm:gentle-pi@4.8.0","extensions":[]}]}"#,
+        )]);
+        assert_eq!(
+            package_version(&object_pin, Some(agent), Language::En).as_deref(),
+            Some("4.8.0")
+        );
+
+        // An unreadable package.json falls through to the pin.
+        let broken = agent_files(&[
+            ("npm/node_modules/gentle-pi/package.json", "{not json"),
+            ("settings.json", r#"{"packages":["npm:gentle-pi@4.9.0"]}"#),
+        ]);
+        assert_eq!(
+            package_version(&broken, Some(agent), Language::En).as_deref(),
+            Some("4.9.0")
+        );
+    }
+
+    /// And nothing to read is nothing: the launcher stays the answer.
+    #[test]
+    fn no_package_and_no_pin_reads_nothing() {
+        let agent = Path::new("C:/home/.pi/agent");
+        for entries in [
+            &[][..],
+            &[("settings.json", r#"{"packages":["npm:gentle-pi"]}"#)][..],
+            &[("settings.json", r#"{"packages":["/local/gentle-pi"]}"#)][..],
+            &[("settings.json", "nope")][..],
+        ] {
+            let files = agent_files(Box::leak(entries.to_vec().into_boxed_slice()));
+            assert_eq!(package_version(&files, Some(agent), Language::En), None);
+        }
+        let files = agent_files(&[]);
+        assert_eq!(package_version(&files, None, Language::En), None);
+    }
+
+    /// pi-health S5: with a package version the Gentle Shell row measures IT, and
+    /// the stable rule still applies; without one the launcher's version stays.
+    #[test]
+    fn the_shell_row_measures_the_package_when_there_is_one() {
+        let registry = web(
+            None,
+            None,
+            Some(r#"{"name":"gentle-pi","version":"5.0.0"}"#),
+        );
+        let launcher = versions(installed("4.9.0", "1.6.0"));
+        let run = |package: Option<&str>| {
+            view(
+                None,
+                None,
+                &registry,
+                &launcher,
+                Language::En,
+                None,
+                1,
+                &nothing_asked(),
+                package,
+            )
+        };
+
+        assert_eq!(
+            run(None).shell.update_available,
+            Some(true),
+            "the launcher is behind"
+        );
+        let measured = run(Some("5.0.0"));
+        assert_eq!(measured.shell.current.as_deref(), Some("5.0.0"));
+        assert_eq!(
+            measured.shell.update_available,
+            Some(false),
+            "the package is current"
+        );
+        // A channel build is never measured against npm, package or not.
+        assert_ne!(
+            run(Some("5.1.0-main.abc")).shell.update_available,
+            Some(true)
+        );
     }
 }

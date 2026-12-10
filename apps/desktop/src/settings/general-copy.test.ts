@@ -159,4 +159,28 @@ describe('the General copy', () => {
       expect(drawn(spanish.fix(tool, state)!), hint).not.toBe(drawn(english.fix(tool, state)!))
     }
   })
+
+  // pi-health S3: under "Mi pi" the app cannot know which manager installed pi, so
+  // the hint names both; every other tool and the separate home keep their words.
+  it('names npm and pnpm for the user\'s own pi, and only there', () => {
+    const NPM = 'npm install -g @earendil-works/pi-coding-agent'
+    const PNPM = 'pnpm add -g @earendil-works/pi-coding-agent'
+    for (const state of FIXED) {
+      expect(drawn(generalCopy('en').fix('Pi', state, 'link')!), `en/${state}`).toBe(
+        `Reinstall pi with [${NPM}], or with [${PNPM}] if you installed it with pnpm.`,
+      )
+      expect(drawn(generalCopy('es').fix('Pi', state, 'link')!), `es/${state}`).toBe(
+        `Reinstala pi con [${NPM}], o con [${PNPM}] si lo instalaste con pnpm.`,
+      )
+      for (const language of ['en', 'es'] as const) {
+        const copy = generalCopy(language)
+        expect(copy.fix('Pi', state, 'isolated')).toEqual(copy.fix('Pi', state))
+        expect(copy.fix('Pi', state, null)).toEqual(copy.fix('Pi', state))
+        for (const tool of ['GentleShell', 'Node', 'Git'] as const) {
+          expect(copy.fix(tool, state, 'link')).toEqual(copy.fix(tool, state))
+        }
+      }
+    }
+    expect(generalCopy('en').fix('Pi', 'Installed', 'link')).toBeNull()
+  })
 })

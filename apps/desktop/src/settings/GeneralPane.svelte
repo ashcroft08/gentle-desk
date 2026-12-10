@@ -22,6 +22,7 @@
   // formatter and never a ticker - and the one button beside it.
   import type {
     GeneralView_Serialize as GeneralView,
+    HomeChoiceView,
     ToolState,
   } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
@@ -31,11 +32,14 @@
 
   let {
     general = null,
+    home = null,
     refreshing = false,
     onRefresh = () => {},
   }: {
     /** The environment check of the dialog's one read, or null before it lands. */
     general?: GeneralView | null
+    /** The home the update buttons run against: pi's hint follows it (pi-health S3). */
+    home?: HomeChoiceView | null
     /** Whether a load the user asked for is in flight: the button waits. */
     refreshing?: boolean
     /** Asks the dialog for one more load: the pane's only read path (S4). */
@@ -93,7 +97,7 @@
        order: the shell, the pi it runs, then the two tools the shell's work
        needs). The hint is drawn only where there is something to fix (S2). -->
   {#each rows as row (row.tool)}
-    {@const hint = copy.fix(row.tool, row.state)}
+    {@const hint = copy.fix(row.tool, row.state, home)}
     <div class="tool" data-tool={row.tool}>
       <div class="thead">
         <span class="tname">{copy.tools[row.tool]}</span>

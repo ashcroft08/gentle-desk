@@ -43,8 +43,8 @@ use gentle_core::i18n::Language;
 use gentle_runtime::chat_runtime::PackagesRead;
 
 use crate::contract::{
-    AuthView, GeneralView, LanguageView, NotificationsMode, ShellView, ThemeView, UpdatesView,
-    UsageView,
+    AuthView, GeneralView, HomeChoiceView, LanguageView, NotificationsMode, ShellView, ThemeView,
+    UpdatesView, UsageView,
 };
 use crate::settings::{self, FileRead, NodeProbe, ProviderProbe, ToolProbe, VersionProbe, WebGet};
 
@@ -191,6 +191,16 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
     // Whether this machine has the shell at all, which the environment check takes
     // from the shell view instead of resolving the launcher a second time (S3).
     let launcher_found = config.shell.launcher_found;
+    // The home the update buttons run against (no choice is the separate home, the
+    // rule the shell view and the config apply).
+    let home = config.shell.choice.unwrap_or(HomeChoiceView::Isolated);
+    // pi-health S5: under "Mi pi" the Gentle Shell row measures the gentle-pi
+    // package the button changes, read from the linked agent home.
+    let package = (home == HomeChoiceView::Link)
+        .then(|| {
+            settings::updates_package_version(&reads.files, reads.agent.as_deref(), reads.language)
+        })
+        .flatten();
     // The one chat's extensions, read ONCE here (S2): the ask blocks on the
     // channel's own deadline, which is why the caller gathers off the window's
     // thread, and `Unasked` costs nothing at all.
@@ -207,12 +217,14 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
         // The dialog's own load IS a check, so its rows were read just now.
         now_ms,
         &packages,
+        package.as_deref(),
     );
     // The environment check, from the versions read just above plus one bounded
     // probe per tool that prints its own (S3). git's row exists whatever its
     // probe answers (S6).
     let general = settings::general_view(
         &updates,
+        home,
         launcher_found,
         &reads.tools,
         reads.language,
