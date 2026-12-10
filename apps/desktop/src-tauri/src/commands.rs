@@ -863,15 +863,28 @@ impl Bridge {
     /// this run's view and never from anything the page sends; a row with no
     /// stable version refuses with one line and opens no window. The refusal
     /// (and the missing launcher) reaches the button that asked.
-    pub fn open_terminal(&self, action: TerminalActionView) -> Result<(), String> {
+    ///
+    /// Under "Mi pi" the app first asks the user's own `pi` for its version
+    /// (pi-health S2) on a blocking worker, because that run may take its whole
+    /// budget and must never hold the window's thread; a `pi` that does not
+    /// answer opens nothing and says so in one line.
+    pub async fn open_terminal(&self, action: TerminalActionView) -> Result<(), String> {
         self.accepting_work()?;
         let view = self.holder.view();
+        let language = self.holder.language();
+        // No choice is the separate home, the rule the shell view and the config
+        // apply.
+        let home = view.shell.choice.unwrap_or(HomeChoiceView::Isolated);
+        let tools = Arc::clone(&self.settings.tools);
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::terminal::preflight(language, home, &tools)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
         crate::terminal::open(
-            self.holder.language(),
+            language,
             action,
-            // No choice is the separate home, the rule the shell view and the
-            // config apply.
-            view.shell.choice.unwrap_or(HomeChoiceView::Isolated),
+            home,
             view.updates.shell.latest.as_deref(),
             &self.settings.paths.home_args,
         )
@@ -982,12 +995,26 @@ impl Bridge {
         let skipped = self.holder.skipped_update();
         let holder = Arc::clone(&self.holder);
         let thread_emit = Arc::clone(&emit);
+        // pi-health S5: the SAME home rule the dialog's load applies, so the
+        // startup check and the dialog never disagree about the shell row.
+        let link = self.holder.view().shell.choice == Some(HomeChoiceView::Link);
+        let files = Arc::clone(&self.settings.files);
+        let agent = self.settings.paths.agent.clone();
         // No thread to check on: the version probe and the two GETs are not moved
         // onto the thread that draws, and a pass that cannot start says nothing at
         // all, exactly like one that learned nothing (S3).
         let _ = std::thread::Builder::new()
             .name("update-check".to_owned())
             .spawn(move || {
+                let package = link
+                    .then(|| {
+                        settings::updates_package_version(
+                            &files,
+                            agent.as_deref(),
+                            holder.language(),
+                        )
+                    })
+                    .flatten();
                 let checked = settings::updates_view(
                     desk.as_deref(),
                     manifest.as_deref(),
@@ -1003,6 +1030,7 @@ impl Bridge {
                     // asks a chat, so this slice carries no packages at all and the
                     // dialog's own load is what fills them.
                     &PackagesRead::Unasked,
+                    package.as_deref(),
                 );
                 if let Some(view) = update_answer(&holder, checked) {
                     push(&thread_emit, view);

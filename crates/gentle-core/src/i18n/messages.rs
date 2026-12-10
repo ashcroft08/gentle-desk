@@ -424,6 +424,21 @@ pub const fn terminal_no_stable_latest(language: Language) -> &'static str {
     }
 }
 
+/// "pi could not be run on this computer, so the terminal was not opened. ...":
+/// the answer of an update action on the user's own pi when the app's own
+/// `pi --version` probe did not find a working `pi` (pi-health S2). It names the
+/// cause and points to General, and opens nothing.
+pub const fn terminal_pi_unusable(language: Language) -> &'static str {
+    match language {
+        Language::En => {
+            "pi could not be run on this computer, so the terminal was not opened. See General for how to repair it."
+        }
+        Language::Es => {
+            "No se pudo ejecutar pi en esta computadora, así que no se abrió la terminal. Mira General para ver cómo repararlo."
+        }
+    }
+}
+
 /// "Profiles"
 pub const fn terminal_action_profiles(language: Language) -> &'static str {
     match language {

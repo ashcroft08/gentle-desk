@@ -173,9 +173,11 @@ export const commands = {
 	 *  Opens a visible terminal window on `action`: the shell's profiles screen, its
 	 *  login or logout, or its own update.
 	 * 
-	 *  Opening a window is a fast call that waits for nothing - the command answers
-	 *  as soon as the window exists, and the terminal keeps running on its own - so
-	 *  it runs on this thread and no lock of the bridge is held meanwhile.
+	 *  Opening a window waits for nothing - the command answers as soon as the
+	 *  window exists, and the terminal keeps running on its own. Under "Mi pi" it
+	 *  first runs one bounded `pi --version` (pi-health S2), which is why the command
+	 *  is async and that probe is on a blocking worker: no lock of the bridge is held
+	 *  meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
 };

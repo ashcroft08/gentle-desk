@@ -43,8 +43,8 @@ pub use auth::view as auth_view;
 pub use general::{view as general_view, ToolAnswer};
 pub use paths::SettingsPaths;
 pub use updates::{
-    learned_nothing as updates_learned_nothing, view as updates_view,
-    without_skipped as updates_without_skipped, PI_REGISTRY, SHELL_REGISTRY,
+    learned_nothing as updates_learned_nothing, package_version as updates_package_version,
+    view as updates_view, without_skipped as updates_without_skipped, PI_REGISTRY, SHELL_REGISTRY,
 };
 pub use usage::view as usage_view;
 pub use watch::{Changed, Dirs, SettingsWatch};
