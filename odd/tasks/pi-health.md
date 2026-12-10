@@ -47,9 +47,10 @@ row (today read from the shell's output) would show 1.6.1 for a `pi` that is not
 
 - T1 (S1, S2) Rust: the pi probe through the existing per-tool seam (`Reads.tools`, `ToolKind::Pi`),
   the home-aware pi row in `general_view`, the pre-flight in `open_terminal`. Route: worker.
-- T1b (S5) Rust: the Gentle Shell row reads the installed gentle-pi package under "Mi pi". Route: the same worker as T1.
+  DONE inline in 789199b (the worker died twice). Windows note: `pi` is a `.cmd` shim, so the probe checks PATH+PATHEXT and runs `cmd /C pi --version`.
+- T1b (S5) Rust: the Gentle Shell row reads the installed gentle-pi package under "Mi pi". Route: the same worker as T1. DONE inline in 789199b.
 - T2 (S3) Web: the hint wording for pi under "Mi pi" (the dialog knows the home); both languages.
-  Route: after T1, inline or worker.
+  Route: after T1, inline or worker. DONE inline in 789199b.
 
 ## Log
 
