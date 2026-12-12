@@ -111,14 +111,31 @@ pub fn home_flags(args: &[OsString]) -> Vec<OsString> {
 /// The program and arguments one action runs: the resolved launcher with its own
 /// leading arguments (an npm shim resolves to node plus the entry it points at),
 /// then the home flags, then the action itself.
+///
+/// The shell's own `upgrade` is the ONE action that leads: gentle-shell only
+/// recognises it as the first argument, and with the home flags in front it hands
+/// `upgrade` to pi instead, which opens a chat and types "upgrade" as the message
+/// (measured against gentle-shell 5.3.0: `gentle-shell upgrade --help` answers its
+/// own usage, `gentle-shell --isolated upgrade --help` answers pi's). Its home flags
+/// are still passed, after the verb, where the shell parses them. Every other
+/// action keeps today's bytes, because `update`, `update --extensions` and
+/// `install` are recognised with the flags in front.
 pub fn command_for(
     action: TerminalActionView,
     launcher: &Launcher,
     home_args: &[OsString],
 ) -> (PathBuf, Vec<OsString>) {
     let mut args = launcher.args.clone();
-    args.extend(home_flags(home_args));
-    args.extend(action_args(action).iter().map(OsString::from));
+    match action {
+        TerminalActionView::UpgradeShell => {
+            args.extend(action_args(action).iter().map(OsString::from));
+            args.extend(home_flags(home_args));
+        }
+        _ => {
+            args.extend(home_flags(home_args));
+            args.extend(action_args(action).iter().map(OsString::from));
+        }
+    }
     (launcher.program.clone(), args)
 }
 
@@ -887,12 +904,17 @@ mod tests {
     /// S3: the Separado commands are today's, byte for byte - the resolved
     /// launcher's own program and leading arguments, then the home flags the
     /// children get, then the action - and no latest is needed for them.
+    ///
+    /// `upgrade` is the ONE exception, and it is a bug fix: the shell only reads
+    /// its own verb as the first argument, so its home flags follow it (see
+    /// [`command_for`]).
     #[test]
     fn the_separado_home_keeps_todays_lines() {
         let launcher = launcher();
         let home_args = os(&["--home", "C:/h", "--link"]);
         let prefix =
             "\"C:\\node\\node.exe\" \"C:\\npm\\gentle-shell.mjs\" \"--home\" \"C:\\h\" \"--link\"";
+        let head = "\"C:\\node\\node.exe\" \"C:\\npm\\gentle-shell.mjs\"";
         let expected = [
             (
                 TerminalActionView::UpdateExtensions,
@@ -901,7 +923,7 @@ mod tests {
             (TerminalActionView::Update, format!("{prefix} \"update\"")),
             (
                 TerminalActionView::UpgradeShell,
-                format!("{prefix} \"upgrade\""),
+                format!("{head} \"upgrade\" \"--home\" \"C:\\h\" \"--link\""),
             ),
         ];
 
