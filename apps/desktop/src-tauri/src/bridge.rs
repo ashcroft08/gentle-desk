@@ -565,6 +565,25 @@ impl AppStateHolder {
             }
             return (self.view(), vec![command]);
         }
+        // CREATING one profile (profile-management T1, S1, S4) is the same kind of
+        // per-chat command and takes the SAME save slot (L18): a create, an agent
+        // save, a chain save and a mode save of one chat can never be in flight
+        // together, and a second ask is dropped with the slice as it stands. The
+        // name travels exactly as the user typed it: the shell checks it against
+        // the store's own rule, so the page needs no copy of that rule to ask. A
+        // create stores the definition and applies nothing (S1): no `apply_profile`
+        // command is ever built from it.
+        if let UiIntent::SaveChatProfileNew { chat_id, name } = &intent {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileNew {
+                chat,
+                name: name.clone(),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
         // (L18): a pin save, a chain save and a mode save of one chat can never be

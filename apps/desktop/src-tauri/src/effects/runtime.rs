@@ -25,8 +25,8 @@ use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatModeWrite, ChatPinWrite, ChatProfileApply,
-    ChatRuntime, Outcome,
+    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatModeWrite, ChatNewProfileWrite,
+    ChatPinWrite, ChatProfileApply, ChatRuntime, Outcome,
 };
 
 use super::ChatExecutor;
@@ -211,6 +211,7 @@ impl ChatExecutor for RuntimeExecutor {
             | ChatCommand::ApplyChatProfile { .. }
             | ChatCommand::SetChatProfileChain { .. }
             | ChatCommand::SetChatProfileAgent { .. }
+            | ChatCommand::SetChatProfileNew { .. }
             | ChatCommand::SetChatProfilePin { .. }
             | ChatCommand::SessionMode { .. }
             | ChatCommand::SetWorking { .. } => None,
@@ -252,6 +253,9 @@ impl ChatExecutor for RuntimeExecutor {
                 // written, and the page hears the same not-connected reason
                 // (profiles-editor T4).
                 ChatCommand::SetChatProfileAgent { chat, .. } => unasked_agent(chat),
+                // Nor is there a child whose store a new profile could be added
+                // to: nothing is written (profile-management T1).
+                ChatCommand::SetChatProfileNew { chat, .. } => unasked_new_profile(chat),
                 // Nor is there a child whose worktree a pin could be written to:
                 // nothing is written, and the page hears the same reason
                 // (profiles-editor T6).
@@ -328,6 +332,9 @@ fn refuse(language: Language, command: ChatCommand) -> Outcome {
         // Nor an agent row: the child whose store it would touch is going away
         // (profiles-editor T4).
         ChatCommand::SetChatProfileAgent { chat, .. } => unasked_agent(chat),
+        // Nor a new profile: the child whose store it would be added to is going
+        // away (profile-management T1).
+        ChatCommand::SetChatProfileNew { chat, .. } => unasked_new_profile(chat),
         // Nor a pin write: the child whose worktree it would touch is going away
         // (profiles-editor T6).
         ChatCommand::SetChatProfilePin { chat, .. } => unasked_pin(chat),
@@ -376,6 +383,18 @@ fn unasked_chain(chat: gentle_app::ChatId) -> Outcome {
 fn unasked_agent(chat: gentle_app::ChatId) -> Outcome {
     let write = ChatAgentWrite::unasked();
     Outcome::ChatAgent {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The create a run with no host - or a window that is closing - answers: no
+/// child to ask, so nothing was written and nothing was read (profile-management
+/// T1).
+fn unasked_new_profile(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatNewProfileWrite::unasked();
+    Outcome::ChatNewProfile {
         chat,
         result: write.result,
         read: Box::new(write.read),

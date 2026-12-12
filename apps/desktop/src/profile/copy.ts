@@ -14,6 +14,7 @@ import { AGENT_ENGLISH, AGENT_SPANISH, type AgentCopy } from './agent-draft'
 import { applyCopy, type ApplyCopy } from './apply-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
+import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
 import { PIN_ENGLISH, PIN_SPANISH, type PinCopy } from './pin-copy'
 import type { StoreName } from './rules'
 
@@ -83,6 +84,11 @@ export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy {
    * (profiles-editor T3b, S9, L30), in their own module so this one stays a
    * readable read-only dictionary. */
   apply: ApplyCopy
+  /**
+   * The create action and its dialog (profile-management T1, S1, S4), in their own
+   * module so this one stays a readable read-only dictionary.
+   */
+  create: CreateCopy
   /** The pin group's own name (state 5). */
   pinTitle: string
   /** No profile is defined at all. */
@@ -155,6 +161,7 @@ const ENGLISH: ProfileCopy = {
   modeNote: (name) => `Saved in the profile "${name}", the setting every chat with that profile uses.`,
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
   apply: applyCopy('en'),
+  create: CREATE_ENGLISH,
   pinTitle: 'Pin',
   noProfiles: 'No profiles are defined.',
   noAgents: 'No agents.',
@@ -176,10 +183,10 @@ const ENGLISH: ProfileCopy = {
   stores: { profiles: 'profiles', fallbacks: 'fallbacks', pins: 'pins' },
   storeMissing: (store) => `The ${ENGLISH.stores[store]} store could not be read.`,
   footer:
-    "From this tab: the profile's orchestration mode, its fallback chains, the pin of this chat's worktree, and applying it here or as the default.",
+    "From this tab: a new profile, the profile's orchestration mode, its fallback chains, the pin of this chat's worktree, and applying it here or as the default.",
   editInTerminal: 'Edit in terminal',
   editNote:
-    'Opens the shell: type /gentle:profiles there to edit, create and switch profiles - this tab edits the used profile\u2019s mode and chains, and applies it.',
+    'Opens the shell: type /gentle:profiles there to edit and switch profiles - this tab creates a profile, edits the used profile\u2019s mode and chains, and applies it.',
 }
 
 /**
@@ -216,6 +223,7 @@ const SPANISH: ProfileCopy = {
     `Se guarda en el perfil "${name}", el ajuste que usan todos los chats con ese perfil.`,
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
   apply: applyCopy('es'),
+  create: CREATE_SPANISH,
   pinTitle: 'Perfil fijado',
   noProfiles: 'No hay perfiles definidos.',
   noAgents: 'No hay agentes.',
@@ -238,10 +246,10 @@ const SPANISH: ProfileCopy = {
   stores: { profiles: 'perfiles', fallbacks: 'cadenas', pins: 'fijados' },
   storeMissing: (store) => `No se pudo leer el almacén de ${SPANISH.stores[store]}.`,
   footer:
-    'Desde esta pestaña: el modo de orquestación del perfil, sus cadenas de respaldo, el perfil fijado de este espacio de trabajo, y aplicarlo aquí o como predeterminado.',
+    'Desde esta pestaña: un perfil nuevo, el modo de orquestación del perfil, sus cadenas de respaldo, el perfil fijado de este espacio de trabajo, y aplicarlo aquí o como predeterminado.',
   editInTerminal: 'Editar en la terminal',
   editNote:
-    'Abre la shell: escribe /gentle:profiles allí para editar, crear y cambiar de perfil - esta pestaña edita el modo y las cadenas del perfil en uso, y lo aplica.',
+    'Abre la shell: escribe /gentle:profiles allí para editar y cambiar de perfil - esta pestaña crea un perfil, edita el modo y las cadenas del perfil en uso, y lo aplica.',
 }
 
 /** The tab's own words in `language`, the whole dictionary at once (D4). */

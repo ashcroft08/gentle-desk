@@ -98,6 +98,7 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         | UiIntent::ApplyChatProfile { .. }
         | UiIntent::SaveChatProfileChain { .. }
         | UiIntent::SaveChatProfileAgent { .. }
+        | UiIntent::SaveChatProfileNew { .. }
         | UiIntent::SaveChatProfilePin { .. }
         // So are the two session-mode intents (composer-dock T3b, L7): the mode
         // is that chat's OWN child's, asked through a per-chat command of the

@@ -301,6 +301,24 @@ pub enum ChatCommand {
         model: Option<String>,
         thinking: Option<String>,
     },
+    /// CREATE one profile in the `profiles` store, over that chat's own child
+    /// (profile-management T1, S1, S4): a new key under `profiles`, holding an
+    /// EMPTY routing object, with the rest of the document byte-identical.
+    ///
+    /// The write is the WHOLE `profiles` document as this chat's child read it,
+    /// preconditioned on that store's own `writeRevision` (`set_config`), and it is
+    /// followed by the same read `ReadChatProfile` makes so the tab draws the
+    /// store's truth. The name is checked here against the store's own rule - the
+    /// pattern, the three reserved names, and a name the document already records -
+    /// before anything is sent.
+    ///
+    /// It STORES the definition and applies nothing (S1, S8): no chat's routing
+    /// moves and no agent row is created (S2).
+    SetChatProfileNew {
+        chat: ChatId,
+        /// The name the user typed, as they typed it.
+        name: String,
+    },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
     /// where `profile: None` clears that layer and the other layer's file is
@@ -352,6 +370,7 @@ impl ChatCommand {
             Self::ApplyChatProfile { chat, .. } => chat,
             Self::SetChatProfileChain { chat, .. } => chat,
             Self::SetChatProfileAgent { chat, .. } => chat,
+            Self::SetChatProfileNew { chat, .. } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

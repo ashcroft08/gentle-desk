@@ -8,6 +8,12 @@
   // switch, T3-mode), its fallback chains (T5: an agent's own and the profile-wide
   // `*`), the pin of THIS chat's worktree (T6, one layer at a time), and the
   // terminal's other two outcomes, `Use in this chat` and `Make default` (T3b).
+  // It also CREATES a profile (profile-management T1, S1, S4): the quiet `Nuevo
+  // perfil` beside the name opens one dialog with one name field, and a create
+  // STORES the definition and never applies it. Every other profile edit (an agent
+  // row's model and thinking, T4) is the only thing this tab sets on a profile's
+  // agents.
+  //
   // The model pickers are T4: not drawn here, not even disabled.
   //
   // `Make default` is the channel's own GLOBAL apply, and gentle-pi asks before it
@@ -259,8 +265,9 @@
           onSavePin={savePin}
         />
       {/key}
-      <!-- The footer line says what this tab writes: the profile's mode and its
-           two apply outcomes (T3-mode, T3b), and the pin below (T6). -->
+      <!-- The footer line says what this tab writes: a new profile
+           (profile-management T1), the profile's mode and its two apply outcomes
+           (T3-mode, T3b), and the pin below (T6). -->
       <p class="foot-line">{copy.footer}</p>
     {/if}
 

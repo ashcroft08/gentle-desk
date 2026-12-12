@@ -9,8 +9,8 @@ use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::RpcCommand;
 
 use super::{
-    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatProfileApply,
-    ChatRuntime, ModeWriteResult, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatNewProfileWrite,
+    ChatProfileApply, ChatRuntime, ModeWriteResult, NewProfileWriteResult, PinWriteResult,
 };
 
 /// What running a [`ChatCommand`] came to. Plain data: a failure is a message
@@ -105,6 +105,18 @@ pub enum Outcome {
         /// store does not record, a route the owner's rules refuse, or the typed
         /// reason nothing was written.
         result: AgentWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE profile was CREATED in the `profiles` store over that chat's own child,
+    /// or it was not and this is why (profile-management T1, S1, S4). The write is
+    /// followed by the same three reads a plain read makes, so the page draws the
+    /// store's truth instead of what it hoped for, and it applies nothing (S1, S8).
+    ChatNewProfile {
+        chat: ChatId,
+        /// What the attempt came to: stored, a name the owner's rules refuse (so
+        /// nothing was sent), or the typed reason nothing was written.
+        result: NewProfileWriteResult,
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
     },
@@ -282,6 +294,20 @@ impl ChatRuntime {
                     thinking.as_deref(),
                 );
                 Outcome::ChatAgent {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE new profile in the `profiles` store, over the desktop channel
+            // into that chat's own child, and then the same read a plain read
+            // makes (profile-management T1, S1, S4). Blocking on the channel's
+            // deadline under the chat's one client, so the caller runs it off the
+            // window's thread. Nothing is applied: the write stores the definition
+            // and creates no agent row (S1, S2, S8).
+            ChatCommand::SetChatProfileNew { chat, name } => {
+                let write: ChatNewProfileWrite = self.save_chat_profile_new(&chat, &name);
+                Outcome::ChatNewProfile {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),
