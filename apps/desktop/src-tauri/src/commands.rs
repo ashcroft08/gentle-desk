@@ -1413,6 +1413,12 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileAgent { chat, .. } => {
             holder.note_chat_agent_unstarted(chat)
         }
+        // A create that never ran owes the page the same answer a write that got no
+        // answer gives: nothing was written, the action is usable again, and one
+        // short line says so (profile-management T1).
+        gentle_app::ChatCommand::SetChatProfileNew { chat, .. } => {
+            holder.note_chat_new_profile_unstarted(chat)
+        }
         // A pin write that never ran owes the page the same answer: nothing was
         // written, the picker is usable again, and one short line says so
         // (profiles-editor T6).
@@ -1482,6 +1488,15 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     // applies (S4), so nothing else follows from it.
     for (chat, result, read) in ran.chat_agent {
         if let Some(view) = holder.note_chat_agent(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    // One profile was created, or it was not (profile-management T1): the same
+    // answer as an agent save's, in the create's own notice, with the
+    // configuration the attempt re-read. A create stores and never applies (S1),
+    // so nothing else follows from it.
+    for (chat, result, read) in ran.chat_new_profile {
+        if let Some(view) = holder.note_chat_new_profile(&chat, &result, &read) {
             push(emit, view);
         }
     }
