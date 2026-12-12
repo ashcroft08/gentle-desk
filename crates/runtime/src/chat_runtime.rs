@@ -36,8 +36,9 @@ pub use packages::{
     GET_UPDATE_STATUS, MAX_ITEMS, REFRESH_DEADLINE,
 };
 pub use profile::{
-    ChainWriteResult, ChatChainWrite, ChatConfigRead, ChatModeWrite, ChatPinWrite,
-    ChatProfileApply, ModeWriteResult, PinLayerState, PinSlot, PinWriteResult, PinsRead, StoreRead,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatChainWrite, ChatConfigRead,
+    ChatModeWrite, ChatPinWrite, ChatProfileApply, ModeWriteResult, PinLayerState, PinSlot,
+    PinWriteResult, PinsRead, StoreRead,
 };
 pub use rekey::session_file_of;
 
