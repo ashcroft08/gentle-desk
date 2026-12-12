@@ -35,6 +35,7 @@
     ChatProfileApplyConfirmationView as Confirmation,
     ChatProfileStepView_Serialize as Step,
     ChatProfileView_Serialize as ChatProfile,
+    ModelChoiceView as Model,
     OrchestratorModeView,
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
@@ -51,12 +52,15 @@
   let {
     chatId = null,
     view = null,
+    models = [],
     active = false,
   }: {
     /** The foreground chat this view belongs to, or `null` while none is open. */
     chatId?: string | null
     /** The profile view Rust pushed for that chat, or `null`. */
     view?: ChatProfile | null
+    /** The model catalog the composer's chip pushed, for the agent rows (T4). */
+    models?: Model[]
     /** Whether this is the tab on screen: a read happens only while it is. */
     active?: boolean
   } = $props()
@@ -180,6 +184,22 @@
   }
 
   /**
+   * Saves ONE agent row of the used profile (profiles-editor T4): the chat the
+   * tab is about, the profile THIS chat uses, the store's own agent key and the
+   * row's WHOLE route - its model and its thinking, with `null` for a cleared
+   * cell. It STORES the definition and applies nothing (S4). The editor already
+   * refuses an unchanged row and a route the reader would reject; this guard
+   * keeps a keyboard or a second click from going around a save in flight.
+   */
+  function saveAgent(agent: string, route: { model: string | null; thinking: string | null }): void {
+    if (chat === null || used === null || view === null || view.saving) return
+    void dispatchIntent({
+      type: 'SaveChatProfileAgent',
+      data: { chat_id: chat, profile: used.name, agent, model: route.model, thinking: route.thinking },
+    })
+  }
+
+  /**
    * The child's own dialog, as the last answer carried it (L30 ruling 2). Its
    * text is drawn exactly as it arrived: this tab never translates it, and the
    * component that draws it owns the accept/cancel flow.
@@ -229,10 +249,13 @@
           {view}
           {copy}
           editable={used?.name ?? null}
+          {models}
           saving={view.saving}
           chainFailed={view.chain_failed}
+          agentsFailed={view.agents_failed}
           pinFailed={view.pin_failed}
           onSaveChain={saveChain}
+          onSaveAgent={saveAgent}
           onSavePin={savePin}
         />
       {/key}

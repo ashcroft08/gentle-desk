@@ -221,7 +221,12 @@
         <!-- The chat's own profile (profiles-editor T2c): a view OF this chat, so
              it is mounted with the others and reads only while it is the open one. -->
         <div class="view" id="p-profile" role="tabpanel" aria-labelledby="t-profile" hidden={tab !== 'profile'}>
-          <ProfilePanel chatId={chat.chat} view={chat.chatProfile} active={tab === 'profile'} />
+          <ProfilePanel
+            chatId={chat.chat}
+            view={chat.chatProfile}
+            models={chat.modelChip?.models ?? []}
+            active={tab === 'profile'}
+          />
         </div>
       </div>
     {/if}

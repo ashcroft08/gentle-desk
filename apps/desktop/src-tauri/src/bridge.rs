@@ -537,6 +537,34 @@ impl AppStateHolder {
             }
             return (self.view(), vec![command]);
         }
+        // Saving ONE agent row of the used profile (profiles-editor T4) is the
+        // same kind of per-chat command and takes the SAME save slot (L18): an
+        // agent save, a chain save and a mode save of one chat can never be in
+        // flight together, and a second ask is dropped with the slice as it
+        // stands. The two cells are the row's WHOLE route, so `None` travels as
+        // `None` - a cleared member - and never as an empty string the store
+        // would refuse. Nothing is applied here (S4).
+        if let UiIntent::SaveChatProfileAgent {
+            chat_id,
+            profile,
+            agent,
+            model,
+            thinking,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileAgent {
+                chat,
+                profile: profile.clone(),
+                agent: agent.clone(),
+                model: model.clone(),
+                thinking: thinking.clone(),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
         // (L18): a pin save, a chain save and a mode save of one chat can never be

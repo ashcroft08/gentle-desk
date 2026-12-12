@@ -279,6 +279,28 @@ pub enum ChatCommand {
         /// The chain as the user built it, in order.
         steps: Vec<gentle_core::rpc::config_store::FallbackStep>,
     },
+    /// Save ONE agent row of ONE profile's `profiles` entry, over that chat's own
+    /// child (profiles-editor T4, S2, S3, S4): the row's model and its effort,
+    /// which is what the terminal edits in a profile's agent table.
+    ///
+    /// The write is the WHOLE `profiles` document as this chat's child read it,
+    /// with only `profiles.<profile>.<agent>`'s `model` and `thinking` set,
+    /// preconditioned on that store's own `writeRevision` (`set_config`), and it
+    /// is followed by the same read `ReadChatProfile` makes so the tab draws the
+    /// store's truth. `None` in either cell CLEARS that member, and the pair is
+    /// the row's WHOLE route: `tier` and every member this editor does not name
+    /// survive untouched.
+    ///
+    /// It STORES the definition and applies nothing (S4): no chat's routing moves
+    /// and no `apply_profile` is ever built from it.
+    SetChatProfileAgent {
+        chat: ChatId,
+        profile: String,
+        /// The store's own agent key, which must already have a row.
+        agent: String,
+        model: Option<String>,
+        thinking: Option<String>,
+    },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
     /// where `profile: None` clears that layer and the other layer's file is
@@ -329,6 +351,7 @@ impl ChatCommand {
             Self::SetChatProfileMode { chat, .. } => chat,
             Self::ApplyChatProfile { chat, .. } => chat,
             Self::SetChatProfileChain { chat, .. } => chat,
+            Self::SetChatProfileAgent { chat, .. } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

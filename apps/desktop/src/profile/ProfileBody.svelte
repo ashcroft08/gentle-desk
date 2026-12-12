@@ -17,6 +17,7 @@
   import type {
     ChatProfileStepView_Serialize as Step,
     ChatProfileView_Serialize as ChatProfile,
+    ModelChoiceView as Model,
   } from '../contract/bindings'
   import { pinLayerName, profileSummary, type ProfileCopy } from './copy'
   import { storeRead, usedName } from './rules'
@@ -29,24 +30,33 @@
     view,
     copy,
     editable = null,
+    models = [],
     saving = false,
     chainFailed = false,
+    agentsFailed = false,
     pinFailed = false,
     onSaveChain,
+    onSaveAgent,
     onSavePin,
   }: {
     view: ChatProfile
     copy: ProfileCopy
     /** The profile whose chains this tab may edit: the one the chat USES. */
     editable?: string | null
+    /** The model catalog the composer's chip pushed, for the agent rows (T4). */
+    models?: Model[]
     /** A save is in flight for this chat: every editor is disabled. */
     saving?: boolean
     /** The last chain save did not happen, and nothing was written. */
     chainFailed?: boolean
+    /** The last agent-row save did not happen, and nothing was written (T4). */
+    agentsFailed?: boolean
     /** The last pin save did not happen, and nothing was written (T6). */
     pinFailed?: boolean
     /** Saves one chain's steps in the profile the chat uses. */
     onSaveChain?: (agent: string, steps: Step[]) => void
+    /** Saves one agent row - its model and its thinking - in that profile (T4). */
+    onSaveAgent?: (agent: string, route: { model: string | null; thinking: string | null }) => void
     /** Writes one pin layer of this chat's worktree (T6). */
     onSavePin?: (source: string, profile: string | null) => void
   } = $props()
@@ -113,7 +123,19 @@
         panelId={id}
         onToggle={() => toggle(id)}
       >
-        <ProfileAgents agents={profile.agents} {copy} />
+        {#if profile.name === editable && onSaveAgent !== undefined}
+          <ProfileAgents
+            agents={profile.agents}
+            {copy}
+            profile={profile.name}
+            {models}
+            {saving}
+            failed={agentsFailed}
+            onSave={onSaveAgent}
+          />
+        {:else}
+          <ProfileAgents agents={profile.agents} {copy} />
+        {/if}
         <h4 class="sub">{copy.chainTitle}</h4>
         {#if profile.name === editable && onSaveChain !== undefined}
           <ProfileChains

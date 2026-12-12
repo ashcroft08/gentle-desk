@@ -20,34 +20,38 @@
 //! marked [`StoreRead::Skipped`] and never asked: a stalled child holds the mutex
 //! for one deadline, not three.
 //!
-//! The THREE writes this module makes go through the same store shape, and two of
+//! The FOUR writes this module makes go through the same store shape, and three of
 //! them are whole documents. One saves a profile's orchestration mode
 //! (profiles-editor T3-mode, S2, S3): a `set_config` of the whole `profiles`
 //! document exactly as the chat's own `get_config` sent it, with only
 //! `workflow.<profile>` changed. The second saves ONE agent's fallback chain, or
 //! the profile-wide `*` one (profiles-editor T5, L30-3): a `set_config` of the
 //! whole `profile_fallbacks` document, with only `profiles.<profile>.<agent>`
-//! replaced. Both are preconditioned on their own store's
-//! `writeTargets[global].writeRevision`.
+//! replaced. The third saves ONE agent row of one profile (profiles-editor T4):
+//! a `set_config` of that same whole `profiles` document with only that row's
+//! `model` and `thinking` set. All three are preconditioned on their own store's
+//! `writeTargets[global].writeRevision`, and none of them applies anything (S4):
+//! a profile write STORES the definition.
 //!
-//! The third writes ONE pin layer of this chat's worktree (profiles-editor T6):
+//! The fourth writes ONE pin layer of this chat's worktree (profiles-editor T6):
 //! `pins` is the one store whose payload is a LAYER - exactly `{source, profile}`,
 //! with `null` clearing it - so there is no document to rebuild and the other
 //! layer's file is untouched by construction. Its precondition is THAT layer's own
 //! `writeTargets` entry, because `pins` has one file per layer and the other
 //! layer's token would conflict for ever (`desktop-rpc.md:246-273`).
 //!
-//! All three are followed by the same three reads, and all three write nothing
+//! All four are followed by the same three reads, and all four write nothing
 //! when the owner refuses or the answer never comes - reported with the owner's
 //! typed reason so the page can say the change was not saved.
 
 use gentle_app::ChatId;
 use gentle_backend::chat_host::HostDesktopChannel;
 use gentle_core::rpc::config_store::{
-    pin_data, read_config_verbatim, validate_chain, validate_pin, with_profile_chain,
-    with_profile_mode, write_config, ChainInvalid, ConfigProjection, FallbackStep,
-    FallbacksDocument, GetConfigOutcome, OrchestratorMode, PinInvalid, PinSource, PinsValue,
-    ProfilesDocument, SetConfigOutcome, StoreId, WritableStore, WriteTargetName,
+    pin_data, read_config_verbatim, validate_agent_route, validate_chain, validate_pin,
+    with_profile_agent, with_profile_chain, with_profile_mode, write_config, AgentRouteInvalid,
+    ChainInvalid, ConfigProjection, FallbackStep, FallbacksDocument, GetConfigOutcome,
+    OrchestratorMode, PinInvalid, PinSource, PinsValue, ProfilesDocument, SetConfigOutcome,
+    StoreId, WritableStore, WriteTargetName,
 };
 use gentle_core::rpc::profile_apply::{
     apply_profile, ApplyMode, ApplyProfileOutcome, ConfirmationToken,
@@ -448,6 +452,59 @@ impl ChatRuntime {
         ChatChainWrite { result, read }
     }
 
+    /// Saves ONE agent row of ONE profile - its model and its effort - over
+    /// `chat`'s own child, and then re-reads that chat's profile configuration
+    /// exactly as [`Self::read_chat_profile`] does (profiles-editor T4, S2, S3,
+    /// S4).
+    ///
+    /// The write is a `set_config` of the WHOLE `profiles` document, as that
+    /// child's own `get_config` sent it
+    /// ([`with_profile_agent`](gentle_core::rpc::config_store::with_profile_agent)
+    /// replaces one row's two members and nothing else), preconditioned on THAT
+    /// store's `writeTargets[global]` `writeRevision` - never on the store's
+    /// `revision`, and never on another store's token.
+    ///
+    /// It STORES the definition and applies nothing (S4): no `apply_profile` is
+    /// asked, no chat's routing moves, and the row is what a NEW session using
+    /// that profile would read.
+    ///
+    /// The route is checked before anything is sent
+    /// ([`validate_agent_route`](gentle_core::rpc::config_store::validate_agent_route)):
+    /// a model over the characters a model id may carry, an effort among the
+    /// seven gentle-pi writes - only what gentle-desk's own reader already
+    /// enforces, so the owner's `invalid_data` stays the authority. A profile the
+    /// store does not define, an agent key it has no row for, and a row that
+    /// already holds both values write nothing. `None` in either cell CLEARS that
+    /// member: the row keeps `tier` and every member this editor does not name.
+    ///
+    /// Blocking, for the same reason and under the same one-deadline bound as
+    /// the read: the caller runs it off the window's thread.
+    pub fn save_chat_profile_agent(
+        &self,
+        chat: &ChatId,
+        profile: &str,
+        agent: &str,
+        model: Option<&str>,
+        thinking: Option<&str>,
+    ) -> ChatAgentWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatAgentWrite::unasked();
+        };
+        // ONE exchange with this chat at a time, read and write in the same
+        // hold: the token this read reports is the one the write sends, and the
+        // chat's single request counter numbers both.
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_agent(profile, agent, model, thinking);
+        // Whatever came of the attempt, the tab draws the store's truth, and the
+        // read is the SAME one a plain read makes (S6: never a broken pane).
+        let read = reads.the_three();
+        ChatAgentWrite { result, read }
+    }
+
     /// Saves ONE pin layer of this chat's worktree over `chat`'s own child, and
     /// then re-reads that chat's profile configuration exactly as
     /// [`Self::read_chat_profile`] does (profiles-editor T6, S2, S3).
@@ -612,6 +669,70 @@ impl ChainWriteResult {
     }
 
     /// Whether the tab may treat the drawn chain as the stored one: a save the
+    /// owner accepted, or one it did not need to make.
+    pub fn saved(&self) -> bool {
+        matches!(self, Self::Saved | Self::Unchanged)
+    }
+}
+
+/// What saving ONE agent row came to (profiles-editor T4), with the chat's
+/// profile configuration re-read after the attempt.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatAgentWrite {
+    pub result: AgentWriteResult,
+    /// The three stores read again after the attempt, exactly as a plain read
+    /// reads them. A failure writes nothing more, and this is still the truth
+    /// the tab draws.
+    pub read: ChatConfigRead,
+}
+
+impl ChatAgentWrite {
+    /// Nothing was asked, because the chat has no child to ask: every store is
+    /// the not-connected reason, the same state [`ChatConfigRead::unasked`]
+    /// describes.
+    pub fn unasked() -> Self {
+        Self {
+            result: AgentWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
+            read: ChatConfigRead::unasked(),
+        }
+    }
+}
+
+/// What one agent save came to, in the terms the page draws: saved, already the
+/// stored row, a profile or a row the store does not define, a route the owner's
+/// own rules refuse (so nothing was even sent), or the typed reason the write did
+/// not happen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentWriteResult {
+    /// The owner accepted the document and stored it (or found it identical).
+    Saved,
+    /// The store already records exactly this model and effort for that row, so
+    /// nothing was written.
+    Unchanged,
+    /// `value.profiles` has no key for that profile, and nothing was written.
+    UnknownProfile,
+    /// The profile exists and has no row under that agent key: nothing was
+    /// written, and no row was invented.
+    UnknownAgent,
+    /// A route the owner's rules would refuse, caught before the request
+    /// existed: nothing was sent at all.
+    Invalid(AgentRouteInvalid),
+    /// Nothing was written, and this is the typed reason the owner (or the
+    /// channel) gave: `revision_conflict`, `invalid_data`, `profile_apply_busy`,
+    /// an unsupported method, or no answer at all.
+    ///
+    /// Boxed: a typed reason is far larger than the other variants, and every
+    /// result would pay for it.
+    Failed(Box<SetConfigOutcome>),
+}
+
+impl AgentWriteResult {
+    /// The typed reason nothing was written.
+    pub fn failed(outcome: SetConfigOutcome) -> Self {
+        Self::Failed(Box::new(outcome))
+    }
+
+    /// Whether the tab may treat the drawn row as the stored one: a save the
     /// owner accepted, or one it did not need to make.
     pub fn saved(&self) -> bool {
         matches!(self, Self::Saved | Self::Unchanged)
@@ -877,6 +998,78 @@ impl Reads<'_> {
         ) {
             SetConfigOutcome::Written(_) => ChainWriteResult::Saved,
             failure => ChainWriteResult::failed(failure),
+        }
+    }
+
+    /// The attempt of one agent save (profiles-editor T4): the `profiles` read
+    /// that carries the document and its token, the owner's own rules checked
+    /// locally, and the `set_config` that follows - or the typed reason no write
+    /// was made.
+    fn write_profile_agent(
+        &mut self,
+        profile: &str,
+        agent: &str,
+        model: Option<&str>,
+        thinking: Option<&str>,
+    ) -> AgentWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => return AgentWriteResult::failed(as_set_config(outcome)),
+            // The first store of a chat's own agent save is never skipped:
+            // nothing was asked before it.
+            Asked::Skipped => {
+                return AgentWriteResult::failed(SetConfigOutcome::NoAnswer(
+                    NoAnswer::NotConnected,
+                ));
+            }
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return AgentWriteResult::failed(SetConfigOutcome::UnexpectedAnswer(
+                AnswerError::WrongType { field: "value" },
+            ));
+        };
+        // A profile or an agent key the store does not record is not something
+        // to add here: the write replaces a row that EXISTS (the view only offers
+        // those, and creating an agent is not this slice).
+        let Some(rows) = document.profiles.get(profile) else {
+            return AgentWriteResult::UnknownProfile;
+        };
+        let Some(stored) = rows.get(agent) else {
+            return AgentWriteResult::UnknownAgent;
+        };
+        // The owner's own rules, BEFORE a request exists: a route it would refuse
+        // is never sent, so an `invalid_data` is never this app's fault.
+        if let Err(refused) = validate_agent_route(model, thinking) {
+            return AgentWriteResult::Invalid(refused);
+        }
+        // The row the store already holds is not written again (the answer would
+        // be a no-op, and the page has nothing to say).
+        if stored.model.as_deref() == model && stored.thinking.as_deref() == thinking {
+            return AgentWriteResult::Unchanged;
+        }
+        // The document the owner sent, never the typed reading of it: the typed
+        // half drops every member this contract does not model, and `data` is
+        // the COMPLETE content of the store (S2).
+        let Some(verbatim) = verbatim.as_ref() else {
+            return AgentWriteResult::failed(SetConfigOutcome::UnexpectedAnswer(
+                AnswerError::MissingField { field: "value" },
+            ));
+        };
+        let Some(data) = with_profile_agent(verbatim, profile, agent, model, thinking) else {
+            return AgentWriteResult::UnknownAgent;
+        };
+        // S3: the token is the write target's, re-read per store per write, and a
+        // read that offers none cannot write this store.
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return AgentWriteResult::failed(*failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => AgentWriteResult::Saved,
+            failure => AgentWriteResult::failed(failure),
         }
     }
 

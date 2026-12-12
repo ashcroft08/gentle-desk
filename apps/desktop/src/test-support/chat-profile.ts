@@ -107,6 +107,7 @@ export function chatProfile(over: Partial<ChatProfile> = {}): ChatProfile {
     saving: false,
     save_failed: false,
     chain_failed: false,
+    agents_failed: false,
     pin_failed: false,
     // Nor is anything being applied, nothing failed to apply, no answer of the
     // child's is on screen, and no dialog is waiting for the human
