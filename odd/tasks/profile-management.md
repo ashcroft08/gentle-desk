@@ -93,8 +93,12 @@ feature stands on):
       entry created in `profile_fallbacks` when missing, steps through `validate_chain`), the runtime twin
       `save_chat_profile_new_chain` (the FALLBACKS store's `writeRevision`, never `apply_profile`), the seam
       with its own `new_chain_failed` slot, and `NewChain.svelte` inside the existing chain area.
-- T3 (S5) rename, duplicate and delete, with the neighbours each one drags (chains, pin, `active`).
-  Risk item 1: three stores in one action. Route: worker, own verification.
+- [x] T3 (S5) rename, duplicate and delete: DELIVERED. Core builders (`config_store/manage.rs`), the runtime
+      (profiles write first, each later write with its own store's `writeRevision`, a failing step stops and
+      re-reads, never `apply_profile`), the seam (one `manage_notice` slot naming action and step) and the web
+      (a per-profile menu and three dialogs on the app's card). Independent verify: S4, S5, S8, S9 met, no
+      blocker; its two advisories fixed (no promised retry; every naming pin layer named). Delete observed
+      accepted by the owner (L12 a).
 - T4 (S6) choose `active` explicitly. Route: worker.
 - T5 (S7) clear the session binding. Route: worker.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
