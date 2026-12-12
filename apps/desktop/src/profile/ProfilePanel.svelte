@@ -251,13 +251,10 @@
             onApply={applyProfile}
           />
         {/if}
-        <ProfileBody
-          {view}
-          {copy}
-          editable={used?.name ?? null}
-          {models}
+        <ProfileBody {view} {copy} chatId={chat} editable={used?.name ?? null} {models}
           saving={view.saving}
           chainFailed={view.chain_failed}
+          newChainFailed={view.new_chain_failed}
           agentsFailed={view.agents_failed}
           pinFailed={view.pin_failed}
           onSaveChain={saveChain}

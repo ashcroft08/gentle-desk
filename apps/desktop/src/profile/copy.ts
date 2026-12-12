@@ -15,6 +15,7 @@ import { applyCopy, type ApplyCopy } from './apply-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
 import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
+import { NEW_CHAIN_ENGLISH, NEW_CHAIN_SPANISH, type NewChainCopy } from './new-chain-copy'
 import { PIN_ENGLISH, PIN_SPANISH, type PinCopy } from './pin-copy'
 import type { StoreName } from './rules'
 
@@ -89,6 +90,9 @@ export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy {
    * module so this one stays a readable read-only dictionary.
    */
   create: CreateCopy
+  /** The new-chain action and its dialog (profile-management T2, S3, S4), in
+   * their own module for the same reason the create's are. */
+  newChain: NewChainCopy
   /** The pin group's own name (state 5). */
   pinTitle: string
   /** No profile is defined at all. */
@@ -162,6 +166,7 @@ const ENGLISH: ProfileCopy = {
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
   apply: applyCopy('en'),
   create: CREATE_ENGLISH,
+  newChain: NEW_CHAIN_ENGLISH,
   pinTitle: 'Pin',
   noProfiles: 'No profiles are defined.',
   noAgents: 'No agents.',
@@ -224,6 +229,7 @@ const SPANISH: ProfileCopy = {
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
   apply: applyCopy('es'),
   create: CREATE_SPANISH,
+  newChain: NEW_CHAIN_SPANISH,
   pinTitle: 'Perfil fijado',
   noProfiles: 'No hay perfiles definidos.',
   noAgents: 'No hay agentes.',

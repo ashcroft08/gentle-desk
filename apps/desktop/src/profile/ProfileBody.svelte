@@ -29,10 +29,12 @@
   let {
     view,
     copy,
+    chatId = null,
     editable = null,
     models = [],
     saving = false,
     chainFailed = false,
+    newChainFailed = false,
     agentsFailed = false,
     pinFailed = false,
     onSaveChain,
@@ -41,6 +43,8 @@
   }: {
     view: ChatProfile
     copy: ProfileCopy
+    /** The chat this view is of: the id a chain write travels back with. */
+    chatId?: string | null
     /** The profile whose chains this tab may edit: the one the chat USES. */
     editable?: string | null
     /** The model catalog the composer's chip pushed, for the agent rows (T4). */
@@ -49,6 +53,8 @@
     saving?: boolean
     /** The last chain save did not happen, and nothing was written. */
     chainFailed?: boolean
+    /** The last NEW chain did not happen, and nothing was written (T2). */
+    newChainFailed?: boolean
     /** The last agent-row save did not happen, and nothing was written (T4). */
     agentsFailed?: boolean
     /** The last pin save did not happen, and nothing was written (T6). */
@@ -140,11 +146,15 @@
         {#if profile.name === editable && onSaveChain !== undefined}
           <ProfileChains
             chains={profile.chains}
+            agents={profile.agents.map((row) => row.agent)}
+            {chatId}
             profile={profile.name}
             read={fallbacksRead}
             {copy}
+            {models}
             {saving}
             failed={chainFailed}
+            newChainFailed={newChainFailed}
             onSave={onSaveChain}
           />
         {:else}

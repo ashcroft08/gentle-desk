@@ -14,46 +14,91 @@
   //
   // When the store that holds the chains did not answer, the group says so instead
   // of drawing an empty list or an editor for content nobody read.
-  import type { ChatProfileChainView_Serialize as Chain, ChatProfileStepView_Serialize as Step } from '../contract/bindings'
+  //
+  // CREATING one chain lives here too (profile-management T2, S3, L30-3): the
+  // quiet `Nueva cadena` sits beside the editors, because this is the area the tab
+  // already edits, and it opens the dialog of the keys this profile has free. Its
+  // own notice is the parallel of the editor's: a chain that could not be CREATED
+  // never reads as one that could not be saved.
+  import type {
+    ChatProfileChainView_Serialize as Chain,
+    ChatProfileStepView_Serialize as Step,
+    ModelChoiceView as Model,
+  } from '../contract/bindings'
   import { chainName, type ProfileCopy } from './copy'
   import ChainEditor from './ChainEditor.svelte'
+  import NewChain from './NewChain.svelte'
 
   let {
     chains,
+    agents = [],
+    chatId = null,
     profile = '',
     read = true,
     copy,
+    models = [],
     saving = false,
     failed = false,
+    newChainFailed = false,
     onSave,
   }: {
     chains: Chain[]
+    /** The agents the profile records: the only agent keys a chain may follow. */
+    agents?: readonly string[]
+    /** The chat this view is of: the id a chain write travels back with (T2). */
+    chatId?: string | null
     /** The name of the profile these chains belong to, for the note's own line. */
     profile?: string
     /** Whether the fallbacks store's content is in this view at all. */
     read?: boolean
     copy: ProfileCopy
+    /** The model catalog the composer's chip pushed, for the new chain's step. */
+    models?: Model[]
     /** A chain save is in flight for this chat: every editor is disabled. */
     saving?: boolean
     /** The last chain save did not happen: one short line says so, once. */
     failed?: boolean
+    /** The last NEW chain did not happen, and nothing was written (T2). */
+    newChainFailed?: boolean
     /** Saves one chain in the profile; absent for a profile this chat does not use. */
     onSave?: (agent: string, steps: Step[]) => void
   } = $props()
 
   /** Whether this profile's chains are the EDITABLE ones. */
   const editing = $derived(onSave !== undefined && read)
+
+  /** The keys this profile already holds a chain under: never offered to create. */
+  const taken = $derived(chains.map((chain) => chain.agent))
+
+  /** Whether the new-chain dialog is drawn: it is mounted only while it is. */
+  let creating = $state<boolean>(false)
+
+  /**
+   * Opens the dialog, and never while a write is in flight: the button is drawn
+   * disabled for it, and this guard keeps a keyboard, a scripted click or a test
+   * from going around it (the same rule the create dialog's action keeps).
+   */
+  function open(): void {
+    if (saving) return
+    creating = true
+  }
 </script>
 
 {#if !read}
   <!-- The store that holds the chains did not answer: say so, never "no chains". -->
   <p class="quiet">{copy.storeMissing('fallbacks')}</p>
-{:else if chains.length === 0}
-  <p class="quiet">{copy.noChains}</p>
 {:else if editing}
-  <!-- The one notice of the whole group: a chain write that did not happen. -->
+  <!-- One notice per control: the editor's, and the new-chain dialog's. -->
   {#if failed}
     <p class="fail" role="status">{copy.chainNotSaved}</p>
+  {/if}
+  {#if newChainFailed}
+    <p class="fail" role="status">{copy.newChain.notSaved}</p>
+  {/if}
+  <!-- A profile with no chain at all says so AND offers the action: its first
+       chain is the one that could not exist until this slice (T2). -->
+  {#if chains.length === 0}
+    <p class="quiet">{copy.noChains}</p>
   {/if}
   {#each chains as chain (chain.agent)}
     <div class="one">
@@ -67,7 +112,25 @@
       />
     </div>
   {/each}
+  <!-- The affordance the artboard puts in this area: creating one chain more. -->
+  <div class="acts">
+    <button class="btn" type="button" disabled={saving} onclick={() => open()}>
+      {copy.newChain.newChain}
+    </button>
+  </div>
   <p class="note">{copy.chainNote(profile)}</p>
+  {#if creating}
+    <NewChain
+      {chatId}
+      {profile}
+      {agents}
+      {taken}
+      {models}
+      copy={copy.newChain}
+      {saving}
+      onClose={() => (creating = false)}
+    />
+  {/if}
 {:else}
   <ul class="chains">
     {#each chains as chain (chain.agent)}
@@ -162,6 +225,14 @@
     font-size: 11.5px;
     line-height: 1.5;
   }
+
+  /* The artboard's `.addrow`: the group's own quiet action, under the editors.
+     One rule per LINE - not per declaration - for the same budget reason the
+     agents table keeps. */
+  .acts { display: flex; gap: 6px; margin-top: 8px; }
+  .acts .btn { padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+  .acts .btn:hover:not(:disabled) { background: var(--surface2); color: var(--text); }
+  .acts .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
   .quiet {
     margin: 8px 0 0;
