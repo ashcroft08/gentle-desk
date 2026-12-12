@@ -319,6 +319,28 @@ pub enum ChatCommand {
         /// The name the user typed, as they typed it.
         name: String,
     },
+    /// ADD one fallback chain to one profile's `profile_fallbacks` entry, over
+    /// that chat's own child (profile-management T2, S3, S4): `*` or an agent key
+    /// the profile RECORDS, and the chain's steps.
+    ///
+    /// The write is the WHOLE `profile_fallbacks` document as this chat's child
+    /// read it, with only `profiles.<profile>.<key>` added, preconditioned on that
+    /// store's own `writeRevision` (`set_config`), and it is followed by the same
+    /// read `ReadChatProfile` makes so the tab draws the store's truth. The key is
+    /// `*` or an agent the `profiles` store records (read here, so a chain never
+    /// follows an agent that does not exist), it holds no chain yet, and the steps
+    /// are the owner's own rules: 1..=8 steps, each naming a model, no model twice.
+    ///
+    /// It STORES the definition and applies nothing (S8): no chat's routing moves
+    /// and no `apply_profile` is ever built from it. A chain that already exists is
+    /// the editor's ([`Self::SetChatProfileChain`]), never a create's.
+    SetChatProfileNewChain {
+        chat: ChatId,
+        profile: String,
+        /// `*` (the profile-wide chain) or an agent key the profile records.
+        key: String,
+        steps: Vec<gentle_core::rpc::config_store::FallbackStep>,
+    },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
     /// where `profile: None` clears that layer and the other layer's file is
@@ -371,6 +393,7 @@ impl ChatCommand {
             Self::SetChatProfileChain { chat, .. } => chat,
             Self::SetChatProfileAgent { chat, .. } => chat,
             Self::SetChatProfileNew { chat, .. } => chat,
+            Self::SetChatProfileNewChain { chat, .. } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

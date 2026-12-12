@@ -41,7 +41,7 @@ use gentle_core::rpc::profile_apply::ApplyProfileOutcome;
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
     AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult,
-    NewProfileWriteResult, PinSlot, PinWriteResult, PinsRead, StoreRead,
+    NewChainWriteResult, NewProfileWriteResult, PinSlot, PinWriteResult, PinsRead, StoreRead,
 };
 use gentle_runtime::session_profile::last_session_profile;
 
@@ -93,6 +93,7 @@ pub fn compose(chat: &ChatId, read: &ChatConfigRead, session: Option<&str>) -> C
         chain_failed: false,
         agents_failed: false,
         new_profile_failed: false,
+        new_chain_failed: false,
         pin_failed: false,
     }
 }
@@ -139,6 +140,10 @@ pub(super) struct ProfileWork {
     /// created, so it never lights the mode switch's, a chain's, a row's or the
     /// pin's line (profile-management T1).
     pub(super) new_profile_failed: bool,
+    /// The new-chain dialog's own notice: a second parallel slot, so a chain that
+    /// could not be ADDED never lights the editor's line for a chain that could
+    /// not be saved (profile-management T2).
+    pub(super) new_chain_failed: bool,
     /// The pin editor's own notice: the third parallel slot, so a pin write that
     /// did not happen never lights the mode switch's or a chain's line (T6).
     pub(super) pin_failed: bool,
@@ -176,6 +181,7 @@ impl ChatWork {
             | ChatCommand::SetChatProfileChain { .. }
             | ChatCommand::SetChatProfileAgent { .. }
             | ChatCommand::SetChatProfileNew { .. }
+            | ChatCommand::SetChatProfileNewChain { .. }
             | ChatCommand::SetChatProfilePin { .. } => Some(Self::Save),
             ChatCommand::ApplyChatProfile { .. } => Some(Self::Apply),
             // One session-mode command per chat, read or write: a read and a
@@ -546,6 +552,7 @@ impl AppStateHolder {
                     state.chain_failed = false;
                     state.agents_failed = false;
                     state.new_profile_failed = false;
+                    state.new_chain_failed = false;
                     state.pin_failed = false;
                     state.notice = None;
                     // The child's own answer to an apply that RAN goes with the
@@ -756,6 +763,60 @@ impl AppStateHolder {
             let state = held.entry(chat.as_str().to_owned()).or_default();
             state.saving = false;
             state.new_profile_failed = !result.saved();
+        }
+        if reached_a_store(read) {
+            let view = self.compose_view(chat, read);
+            self.install_chat_profile(view);
+        }
+        Some(self.view())
+    }
+
+    /// Records that an attempt to ADD a fallback chain over `chat` could not even
+    /// START (profile-management T2, the same liveness hole of L17(a)): the worker
+    /// thread its command runs on could not be created, so the write never ran and
+    /// will never answer.
+    ///
+    /// It is [`Self::note_chat_new_chain`] with the failure a child that did not
+    /// answer leaves: nothing was written, the action is usable again, and one
+    /// short line says the chain could not be added. A chat that closed meanwhile
+    /// is dropped with its state.
+    pub fn note_chat_new_chain_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
+        self.note_chat_new_chain(
+            chat,
+            &NewChainWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
+            &ChatConfigRead::unasked(),
+        )
+    }
+
+    /// Records what one attempt to ADD a fallback chain came to, with the
+    /// configuration the attempt re-read, and answers the slice to push
+    /// (profile-management T2, S3, S4).
+    ///
+    /// The same lifecycle as [`Self::note_chat_new_profile`]: the re-read is
+    /// installed exactly as a plain read installs it, so the chains the tab draws
+    /// are the store's truth (a key or steps the owner refused wrote nothing, and
+    /// the list it draws is the re-read one); the save slot comes free either way;
+    /// and the attempt's own answer - whether the chain could not be added -
+    /// travels in the dialog's own notice, never in the editor's, the switch's, a
+    /// row's, the create's or the pin's. A chat that closed while the write ran is
+    /// dropped with its state.
+    pub fn note_chat_new_chain(
+        &self,
+        chat: &ChatId,
+        result: &NewChainWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        if !self.is_open(chat) {
+            lock(&self.profile_work).remove(chat.as_str());
+            return None;
+        }
+        // One lock, one entry: the save's own answer, and nothing about a read
+        // that may be in flight at the same time (L18).
+        {
+            let mut held = lock(&self.profile_work);
+            let state = held.entry(chat.as_str().to_owned()).or_default();
+            state.saving = false;
+            state.new_chain_failed = !result.saved();
         }
         if reached_a_store(read) {
             let view = self.compose_view(chat, read);
@@ -1022,6 +1083,7 @@ impl AppStateHolder {
         view.chain_failed = state.chain_failed;
         view.agents_failed = state.agents_failed;
         view.new_profile_failed = state.new_profile_failed;
+        view.new_chain_failed = state.new_chain_failed;
         view.pin_failed = state.pin_failed;
         Some(view)
     }

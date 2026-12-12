@@ -584,6 +584,34 @@ impl AppStateHolder {
             }
             return (self.view(), vec![command]);
         }
+        // ADDING one fallback chain to one profile (profile-management T2, S3,
+        // S4) is the same kind of per-chat command and takes the SAME save slot
+        // (L18): a new chain, an edit of an existing one, an agent save, a mode
+        // save, a create and a pin write of one chat can never be in flight
+        // together, and a second ask is dropped with the slice as it stands. The
+        // key and the steps travel exactly as the page built them: the shell
+        // checks them against the owner's own rules, so the page needs no copy of
+        // them. A chain write stores the definition and applies nothing (S8): no
+        // `apply_profile` command is ever built from it.
+        if let UiIntent::SaveChatProfileNewChain {
+            chat_id,
+            profile,
+            key,
+            steps,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileNewChain {
+                chat,
+                profile: profile.clone(),
+                key: key.clone(),
+                steps: crate::intent::chain_steps(steps),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
         // (L18): a pin save, a chain save and a mode save of one chat can never be

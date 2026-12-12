@@ -450,6 +450,35 @@ pub enum UiIntent {
         /// The name the user typed, checked against the store's own rule.
         name: String,
     },
+    /// ADD one fallback chain to one profile's `profile_fallbacks` entry
+    /// (profile-management T2, S3, S4): one key and the chain's steps, stored
+    /// with the rest of that document byte-identical.
+    ///
+    /// The key and the steps are checked HERE, against the owner's own rules
+    /// before any request exists: `*` or an agent key the PROFILE records that
+    /// holds no chain yet, and 1..=8 steps, each naming a model, no model twice -
+    /// so a write can neither be answered `invalid_data` for them nor replace a
+    /// chain that exists (the editor is what edits one). The write is the whole
+    /// `profile_fallbacks` document as this chat's own child read it, with only
+    /// that chain added, preconditioned on THAT store's
+    /// `writeTargets[global].writeRevision` (S3), and it is followed by a fresh
+    /// read of that chat's configuration, so the tab draws the store's truth.
+    ///
+    /// It STORES the definition and applies nothing (S8): no chat's routing
+    /// moves. A write that did not happen - a stale token, a document the owner
+    /// refuses, an apply in flight, a child that does not answer, a key or steps
+    /// the owner's rules refuse - changes nothing and leaves
+    /// [`ChatProfileView::new_chain_failed`] set, which the tab says in one short
+    /// line and clears on the next successful read.
+    SaveChatProfileNewChain {
+        chat_id: String,
+        /// The profiles store's own key for the profile the chain belongs to.
+        profile: String,
+        /// `*` (the profile-wide chain) or an agent key the profile records.
+        key: String,
+        /// The steps the dialog built, in the order they were added.
+        steps: Vec<ChatProfileStepView>,
+    },
     /// Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
     /// profile (profiles-editor T6, S2, S3): the `pins` store's `data` for that
     /// layer, exactly `{source, profile}`, where a `null` profile CLEARS the
@@ -977,6 +1006,18 @@ pub struct ChatProfileView {
     /// by the read itself. A create holds the SAME one-save slot as the other
     /// writes, so [`Self::saving`] disables it.
     pub new_profile_failed: bool,
+    /// Whether the last attempt to ADD a fallback chain FAILED, and nothing was
+    /// written (profile-management T2): a stale `expectedRevision`, a document
+    /// the owner refuses, an apply in flight, a child that did not answer, a
+    /// profile the store does not define, a key the profile does not record, a
+    /// key that already has a chain, or steps the owner's rules refuse. It is the
+    /// PARALLEL of [`Self::chain_failed`] - one notice per control, never one for
+    /// both: the editor's line says a chain could not be SAVED, this one says a
+    /// chain could not be ADDED - with the same lifecycle: cleared by the next
+    /// successful read, by a write that worked, and never set by the read itself.
+    /// A new chain holds the SAME one-save slot as the other writes, so
+    /// [`Self::saving`] disables it.
+    pub new_chain_failed: bool,
     /// Whether the last attempt to write ONE pin layer FAILED, and nothing was
     /// written (profiles-editor T6): a stale `expectedRevision`, a name the
     /// profiles store does not define, no resolvable Git worktree, a child that

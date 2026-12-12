@@ -13,7 +13,7 @@ use gentle_core::rpc::permission::PermissionOutcome;
 use gentle_desk_lib::effects::ChatExecutor;
 use gentle_runtime::chat_runtime::{
     AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult,
-    NewProfileWriteResult, Outcome, PinWriteResult,
+    NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
 };
 
 /// A stored session, as the sidebar names one: by its path, before any chat of
@@ -57,6 +57,9 @@ pub enum Answer {
     /// A profile was CREATED in that chat's store (or not) and this is the
     /// configuration the attempt re-read (profile-management T1).
     ChatNewProfile(Box<NewProfileWriteResult>, Box<ChatConfigRead>),
+    /// ONE fallback chain was ADDED to a profile (or not) and this is the
+    /// configuration the attempt re-read (profile-management T2).
+    ChatNewChain(Box<NewChainWriteResult>, Box<ChatConfigRead>),
     /// The user's Close chat stopped that chat's child, as the host reports it
     /// (profiles-editor T2b-3).
     Closed,
@@ -143,6 +146,13 @@ impl Answer {
             }
             (Self::ChatNewProfile(result, read), ChatCommand::SetChatProfileNew { .. }) => {
                 Outcome::ChatNewProfile {
+                    chat,
+                    result: (**result).clone(),
+                    read: read.clone(),
+                }
+            }
+            (Self::ChatNewChain(result, read), ChatCommand::SetChatProfileNewChain { .. }) => {
+                Outcome::ChatNewChain {
                     chat,
                     result: (**result).clone(),
                     read: read.clone(),
