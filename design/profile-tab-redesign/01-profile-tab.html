@@ -77,8 +77,6 @@ main.shell{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
 .blabel{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
 .btitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:3px 0 4px;font-size:18px;font-weight:600}
 .pname{overflow-wrap:anywhere}
-.bline{color:var(--muted);font-size:12.5px;line-height:1.55;max-width:660px}
-.bline b{color:var(--text);font-weight:600}
 .tag{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:2px 8px;color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
 .tag.here{color:var(--accent)}
 .brows{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -318,7 +316,6 @@ table.agents td.act{text-align:right}
               <section class="band" aria-labelledby="lab-thischat">
                 <p class="blabel" id="lab-thischat">Este chat</p>
                 <h2 class="btitle"><span class="pname">Claude-CommandCode</span><span class="tag here" id="btag">solo este chat</span></h2>
-                <p class="bline" id="bline">Este chat usa <b>Claude-CommandCode</b>, solo aquí.</p>
 
                 <ul class="brows">
                   <li class="brow">
@@ -837,12 +834,9 @@ table.agents td.act{text-align:right}
     // the band's own reading: bound (this chat only) or on the default profile
     var bound = state.tag === "session";
     var tag = document.getElementById("btag");
-    var line = document.getElementById("bline");
     tag.textContent = bound ? "solo este chat" : "predeterminado";
     tag.className = bound ? "tag here" : "tag";
-    line.innerHTML = bound
-      ? "Este chat usa <b>Claude-CommandCode</b>, solo aquí."
-      : "Este chat usa el perfil predeterminado, <b>Claude-CommandCode</b>.";
+    // No sentence repeats the title: the name and its tag already say what this chat uses (maintainer's comment).
     document.getElementById("brow-unbind").hidden = !bound;
 
     setCard(state.open);

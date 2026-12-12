@@ -12,6 +12,18 @@
       "sentAt": "2026-12-12T23:57:00.399Z",
       "resolvedAt": "2026-12-12T23:57:27.099Z",
       "resolution": "«Añadir paso» pasa a «Añadir otro fallback» («Añadir fallback» si no hay ninguno); las filas se llaman «Fallback 2», «Fallback 3»… y la pista explica que se prueban en orden."
+    },
+    {
+      "id": "yvdst0ac",
+      "file": "01-profile-tab.html",
+      "selector": "#bline",
+      "excerpt": "Este chat usa Claude-CommandCode, solo aquí.",
+      "comment": "arriba ya esta que usa, este texto seria redundante",
+      "createdAt": "2026-12-12T23:57:59.556Z",
+      "status": "resolved",
+      "sentAt": "2026-12-12T23:57:59.579Z",
+      "resolvedAt": "2026-12-12T23:58:19.810Z",
+      "resolution": "Saqué la línea «Este chat usa…» en los dos estados: el título con su etiqueta («solo este chat» / «predeterminado») ya lo dice."
     }
   ]
 }
