@@ -93,6 +93,25 @@ export function deleteWrite(chat: string, profile: string, chosen: string | null
   return { type: 'DeleteChatProfile', data: { chat_id: chat, profile, default: chosen } }
 }
 
+/**
+ * CHOOSES `profile` as the default the global layer uses (profile-management T4,
+ * S6): `profiles.json`'s `active`, one member of one document. It applies nothing -
+ * `Make default` is [`applyWrite`]'s action, with its own confirmation - and a
+ * workspace pin still outranks the default at launch.
+ */
+export function defaultWrite(chat: string, profile: string): UiIntent {
+  return { type: 'DefaultChatProfile', data: { chat_id: chat, profile } }
+}
+
+/**
+ * CLEARS this chat's session profile binding (profile-management T5, S7): the
+ * owner's own `clear_profile_binding`, which writes no store and touches no other
+ * chat.
+ */
+export function unbindWrite(chat: string): UiIntent {
+  return { type: 'UnbindChatProfile', data: { chat_id: chat } }
+}
+
 /** Writes ONE pin layer of this chat's worktree (profiles-editor T6). */
 export function pinWrite(chat: string, source: string, profile: string | null): UiIntent {
   return { type: 'SaveChatProfilePin', data: { chat_id: chat, source, profile } }

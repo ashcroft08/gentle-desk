@@ -403,6 +403,34 @@ pub enum ChatCommand {
         /// default, and `None` otherwise.
         default: Option<String>,
     },
+    /// CHOOSE which profile the GLOBAL layer uses (`profiles.json`'s `active`) over
+    /// that chat's own child (profile-management T4, S6).
+    ///
+    /// The default is a member of the `profiles` document, so the write is a
+    /// `set_config` of the WHOLE document as this chat's child read it, with only
+    /// that member changed, preconditioned on that store's own `writeRevision`, and
+    /// it is followed by the same read `ReadChatProfile` makes. The name must be one
+    /// the document defines, which the runtime checks before a request exists.
+    ///
+    /// It STORES the choice and applies nothing (S6): no `apply_profile` is ever
+    /// built from it, no running chat's routing moves, and a workspace pin still
+    /// outranks the default at launch. Choosing the default and `Make default` are
+    /// therefore two different actions, and this is the first one.
+    SetChatProfileDefault {
+        chat: ChatId,
+        /// The profile that becomes `active`, as the store spells it.
+        profile: String,
+    },
+    /// CLEAR this chat's SESSION profile binding, over that chat's own child
+    /// (profile-management T5, S7): the owner's own `clear_profile_binding`, the
+    /// session's record rather than a store, so no `set_config` is ever built.
+    ///
+    /// Nothing of the profile, of the default, of the pin or of another chat moves,
+    /// and the live orchestrator is not re-routed: the launches from now on go back
+    /// to the profile the session started with. It is followed by the same read
+    /// `ReadChatProfile` makes when the owner answered, which is also what refreshes
+    /// the tab's own view of the binding (read from the session file).
+    ClearChatProfileBinding { chat: ChatId },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
     /// where `profile: None` clears that layer and the other layer's file is
@@ -459,6 +487,8 @@ impl ChatCommand {
             Self::SetChatProfileRename { chat, .. } => chat,
             Self::SetChatProfileDuplicate { chat, .. } => chat,
             Self::SetChatProfileDelete { chat, .. } => chat,
+            Self::SetChatProfileDefault { chat, .. } => chat,
+            Self::ClearChatProfileBinding { chat } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

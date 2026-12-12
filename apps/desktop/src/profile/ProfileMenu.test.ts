@@ -5,7 +5,7 @@ import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { chatProfile, definition } from '../test-support/chat-profile'
-import { resetTauriMock, setHandler } from '../test-support/tauri-mock'
+import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { profileCopy } from './copy'
 import ProfileMenu from './ProfileMenu.svelte'
 
@@ -48,16 +48,65 @@ describe('the per-profile actions menu', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('offers the three actions, with the suggested copy named in the item', async () => {
-    draw()
-    const menu = await open()
+  it('offers its actions, with the suggested copy named in the item', async () => {
+    // `fast` is not the default in the fixture, so its menu carries the choice too;
+    // the three actions keep the order they always had.
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
 
     const items = within(menu).getAllByRole('menuitem')
     expect(items.map((item) => item.textContent?.trim())).toEqual([
+      copy.markDefault,
       copy.rename,
-      copy.duplicateAs('team-copy'),
+      copy.duplicateAs('fast-copy'),
       copy.delete,
     ])
+  })
+
+  it('does not offer to mark the profile that already IS the default', async () => {
+    // The fixture's `active` is `team`, so that group's menu has nothing to choose.
+    draw({ profile: 'team' })
+    const menu = await open('team')
+
+    const items = within(menu).getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent?.trim())).not.toContain(copy.markDefault)
+  })
+
+  it('offers to mark another profile as the default', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+
+    expect(
+      within(menu).getByRole('menuitem', { name: copy.markDefault }),
+    ).toBeTruthy()
+  })
+
+  it('says what marking the default changes before it is chosen', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+
+    expect(within(menu).getByText(copy.markDefaultNote)).toBeTruthy()
+  })
+
+  it('asks the shell to mark that profile, for that chat, in one write', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.markDefault }))
+
+    expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
+      type: 'DefaultChatProfile',
+      data: { chat_id: 'foreground_chat', profile: 'fast' },
+    })
+  })
+
+  it('opens no dialog for the default: it is one write with nothing to confirm', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.markDefault }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('opens the rename dialog for the profile it belongs to', async () => {

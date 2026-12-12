@@ -9,6 +9,12 @@
   // neutral line is the whole truth then, and inventing a name for it would be a
   // guess.
   //
+  // Beside that line, and only for a chat that IS bound, one more quiet action
+  // (profile-management T5, S7): `Unbind from this chat`, with the one line that
+  // says what clearing does. A chat that binds nothing draws neither - there is
+  // nothing to clear - and a clear that did not happen leaves its own one line
+  // under the head, never the menu's and never a switch's.
+  //
   // Its ONE action is the quiet `Nuevo perfil` (profile-management T1, S1): a
   // second-row action beside the name, drawn in the artboard's own place
   // (`design/profile-management/01-profile-actions.html`, `.pact` in the title
@@ -19,6 +25,7 @@
   import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
   import type { ProfileCopy } from './copy'
   import ProfileCreate from './ProfileCreate.svelte'
+  import ProfileUnbind from './ProfileUnbind.svelte'
   import { noticeLine } from './manage'
   import { usedName } from './rules'
 
@@ -82,6 +89,11 @@
     </div>
   </div>
   <p class="line">{line}</p>
+  {#if bound && name !== null}
+    <!-- The clear of this chat's own binding (T5, S7), beside the line that says
+         which profile it uses: the action, its one line, and its answer. -->
+    <ProfileUnbind {view} {name} />
+  {/if}
   <p class="approx">{copy.approximation}</p>
   {#if createFailed}
     <!-- One short line, tied to this action: the profile was not created. -->
