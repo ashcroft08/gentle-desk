@@ -86,8 +86,11 @@ feature stands on):
       rule, `create-copy.ts` EN/ES, `ProfileCreate.svelte` wired from `ProfileHead`). The written profile
       is `{}`, exactly what the terminal's own `createProfile(file, name, {})` writes. The footer's copy
       that sent the user to the terminal was corrected in place.
-- T2 (S3) add a fallback chain: the core builder beside `with_profile_chain`, the runtime twin, the
-  editor's "new chain" path. Route: worker.
+- [x] T2 (S3) add a fallback chain: DELIVERED. `validate_new_chain`/`with_new_chain` beside
+      `with_profile_chain` (key `*` or an agent the profile records, `Taken` never replaced, the profile's
+      entry created in `profile_fallbacks` when missing, steps through `validate_chain`), the runtime twin
+      `save_chat_profile_new_chain` (the FALLBACKS store's `writeRevision`, never `apply_profile`), the seam
+      with its own `new_chain_failed` slot, and `NewChain.svelte` inside the existing chain area.
 - T3 (S5) rename, duplicate and delete, with the neighbours each one drags (chains, pin, `active`).
   Risk item 1: three stores in one action. Route: worker, own verification.
 - T4 (S6) choose `active` explicitly. Route: worker.
@@ -117,3 +120,24 @@ feature stands on):
   the dialog reuses the app's own card. Owed before this is called complete: the runtime proof with a
   real child (a create accepted by the owner's canonical-form rule), which needs the maintainer's
   approval for the command, and a real-window look at the dialog.
+- L5 (2026-12-12, the maintainer, real window): "si se creo mira" - a profile created from the tab
+  ("Perfil-Prueba") was ACCEPTED by the owner through the real child: the runtime proof L4 owed is
+  observed. Two findings from the same window:
+  (a) the created profile is `{}`, "0 agentes", and with agent rows not creatable from the tab (L3) it
+  cannot be configured at all - a dead end. The maintainer's ruling: a new profile is born WITH THE SAME
+  AGENTS, WITHOUT A MODEL ("Mismos agentes, sin modelo"). Whether the owner keeps an empty row `{}`
+  verbatim is being checked in its code before it is built. The dialog's line "Podrás agregarle agentes
+  y cadenas en esta misma pestaña" contradicts L3 and must change.
+  (b) the dialog's primary Save looks disabled on hover ("al poner el mouse sobre el boton se pone de ese
+  color"): the hover rule washes the accent out; it must darken like the app's other primary buttons.
+- L6 (parent, 2026-12-12): checked in the owner's code before building L5(a). An empty agent row `{}` is
+  KEPT verbatim (`lib/model-routing-authority.ts:85-87` returns `{}` for an empty object; no
+  `droppedAgents`, so `set_config` accepts it), and it is exactly how the terminal's own editor writes
+  an agent left to inherit (`extensions/gentle-ai.ts:5042-5060`). So a new profile is written as
+  `profiles.<name> = { <agent>: {}, ... }` with the SAME agent keys as the profile the chat uses, and the
+  tab's existing model/thinking editor (T4) fills them. A row with only `tier` is dropped unless the tier
+  is `standard` or `fast` - irrelevant here, since a new row carries no tier.
+- L7 (parent, 2026-12-12): T2 verified by the parent (fmt, clippy -D warnings, gentle-core, gentle-runtime,
+  gentle-app and gentle-desk-app with 0 failures, eslint 0, svelte-check 0, vitest 193 files green). Not
+  seen in a real window yet. The create dialog's hover defect (L5 b) is still open in ProfileCreate.svelte;
+  the new chain dialog already darkens on hover.
