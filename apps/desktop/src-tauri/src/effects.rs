@@ -22,9 +22,9 @@ use gentle_app::{ChatCommand, ChatId, Input};
 use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_runtime::chat_runtime::{
-    request_after_open, AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply,
-    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome,
-    PinWriteResult,
+    request_after_open, AgentWriteResult, ChainWriteResult, ChatBindingClear, ChatConfigRead,
+    ChatProfileApply, ManageWriteResult, ModeWriteResult, NewChainWriteResult,
+    NewProfileWriteResult, Outcome, PinWriteResult,
 };
 
 mod runtime;
@@ -92,6 +92,16 @@ pub struct Ran {
     /// Every profile DELETE one run answered, with the chat it belongs to and the
     /// profile configuration the attempt re-read (profile-management T3).
     pub chat_delete: Vec<(ChatId, ManageWriteResult, ChatConfigRead)>,
+    /// Every DEFAULT-profile choice one run answered, with the chat it belongs to
+    /// and the profile configuration the attempt re-read (profile-management T4).
+    /// Shell-owned like the ones above: the result says whether the write happened,
+    /// and the tab's one manage line names the action.
+    pub chat_default: Vec<(ChatId, ManageWriteResult, ChatConfigRead)>,
+    /// Every session-binding CLEAR one run answered, with the chat it belongs to
+    /// (profile-management T5). Shell-owned: the owner's typed answer, and the
+    /// configuration the attempt re-read when it ran - which is what refreshes the
+    /// view's own binding.
+    pub chat_unbind: Vec<(ChatId, ChatBindingClear)>,
     /// Every PIN-layer save one run answered, with the chat it belongs to and the
     /// profile configuration the save re-read (profiles-editor T6). Shell-owned
     /// like the three above: whether the pin write failed is a state of the tab's
@@ -213,6 +223,15 @@ fn run_into(command: ChatCommand, executor: &dyn ChatExecutor, ran: &mut Ran) {
         Outcome::ChatProfileDelete { chat, result, read } => {
             ran.chat_delete.push((chat, result, *read))
         }
+        // One profile was chosen as the DEFAULT, or it was not (profile-management
+        // T4): the same shell-owned shape as the delete's.
+        Outcome::ChatProfileDefault { chat, result, read } => {
+            ran.chat_default.push((chat, result, *read))
+        }
+        // This chat's session binding was CLEARED, or the owner's answer says it was
+        // not (profile-management T5): the shell's own state, kept whole so the page
+        // can draw one honest line and the re-read truth.
+        Outcome::ChatProfileUnbind { chat, attempt } => ran.chat_unbind.push((chat, *attempt)),
         // One pin layer of the chat's worktree was written, or it was not and the
         // result says why (profiles-editor T6): the same shell-owned shape as the
         // chain's, kept apart so the pin editor's notice never lights another

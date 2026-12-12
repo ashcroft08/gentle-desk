@@ -25,8 +25,9 @@ use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatManageWrite, ChatModeWrite,
-    ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply, ChatRuntime, Outcome,
+    ChatAgentWrite, ChatBindingClear, ChatChainWrite, ChatConfigRead, ChatManageWrite,
+    ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply,
+    ChatRuntime, Outcome,
 };
 
 use super::ChatExecutor;
@@ -216,6 +217,8 @@ impl ChatExecutor for RuntimeExecutor {
             | ChatCommand::SetChatProfileRename { .. }
             | ChatCommand::SetChatProfileDuplicate { .. }
             | ChatCommand::SetChatProfileDelete { .. }
+            | ChatCommand::SetChatProfileDefault { .. }
+            | ChatCommand::ClearChatProfileBinding { .. }
             | ChatCommand::SetChatProfilePin { .. }
             | ChatCommand::SessionMode { .. }
             | ChatCommand::SetWorking { .. } => None,
@@ -270,6 +273,12 @@ impl ChatExecutor for RuntimeExecutor {
                 ChatCommand::SetChatProfileRename { chat, .. } => unasked_rename(chat),
                 ChatCommand::SetChatProfileDuplicate { chat, .. } => unasked_duplicate(chat),
                 ChatCommand::SetChatProfileDelete { chat, .. } => unasked_delete(chat),
+                // Nor is there a child whose store a default could be chosen from:
+                // nothing is written (profile-management T4).
+                ChatCommand::SetChatProfileDefault { chat, .. } => unasked_default(chat),
+                // Nor is there a child whose session record a clear could reach:
+                // no binding was cleared and nothing is read (profile-management T5).
+                ChatCommand::ClearChatProfileBinding { chat } => unasked_unbind(chat),
                 // Nor is there a child whose worktree a pin could be written to:
                 // nothing is written, and the page hears the same reason
                 // (profiles-editor T6).
@@ -357,6 +366,12 @@ fn refuse(language: Language, command: ChatCommand) -> Outcome {
         ChatCommand::SetChatProfileRename { chat, .. } => unasked_rename(chat),
         ChatCommand::SetChatProfileDuplicate { chat, .. } => unasked_duplicate(chat),
         ChatCommand::SetChatProfileDelete { chat, .. } => unasked_delete(chat),
+        // Nor a default choice: the child whose store it would be written to is
+        // going away (profile-management T4).
+        ChatCommand::SetChatProfileDefault { chat, .. } => unasked_default(chat),
+        // Nor a clear of this chat's binding: the session record it would reach
+        // goes with the child (profile-management T5).
+        ChatCommand::ClearChatProfileBinding { chat } => unasked_unbind(chat),
         // Nor a pin write: the child whose worktree it would touch is going away
         // (profiles-editor T6).
         ChatCommand::SetChatProfilePin { chat, .. } => unasked_pin(chat),
@@ -466,6 +481,28 @@ fn unasked_delete(chat: gentle_app::ChatId) -> Outcome {
         chat,
         result: write.result,
         read: Box::new(write.read),
+    }
+}
+
+/// The default choice a run with no host - or a window that is closing - answers:
+/// no child to ask, so nothing was written and nothing was read (profile-management
+/// T4).
+fn unasked_default(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatManageWrite::unasked();
+    Outcome::ChatProfileDefault {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The unbind a run with no host - or a window that is closing - answers: no child
+/// to ask, so the binding was not cleared and nothing was read (profile-management
+/// T5).
+fn unasked_unbind(chat: gentle_app::ChatId) -> Outcome {
+    Outcome::ChatProfileUnbind {
+        chat,
+        attempt: Box::new(ChatBindingClear::unasked()),
     }
 }
 
