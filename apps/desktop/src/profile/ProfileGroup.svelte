@@ -55,10 +55,12 @@
 
 <style>
   /* The artboard's `.group`: a card whose head is a full-width button. */
+  /* No `overflow: hidden`: a cell's picker (AgentRoutePicker) opens BELOW its row and
+     must not be cut by the card's bottom edge. The head carries the card's inner
+     radius itself, so its hover fill still follows the rounded corners. */
   .group {
     border: 1px solid var(--border);
     border-radius: 12px;
-    overflow: hidden;
     background: var(--surface);
   }
 
@@ -85,6 +87,14 @@
 
   .ghead:hover {
     background: var(--surface2);
+  }
+
+  .ghead {
+    border-radius: 11px;
+  }
+
+  .ghead[aria-expanded='true'] {
+    border-radius: 11px 11px 0 0;
   }
 
   .gtitle {

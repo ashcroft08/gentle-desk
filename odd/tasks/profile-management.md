@@ -156,3 +156,11 @@ feature stands on):
   chains, each write named by ITS profile; the mode switch, "Usar en este chat" and "Hacer predeterminado"
   stay on the profile the chat uses. No Rust change was needed: the three runtime writes key into the
   store by the profile name they receive. A failure line is drawn on the profile that failed only.
+- L10 (2026-12-12, the maintainer, real window, verbatim): "no se puede eligir nada porque no aparece nada"
+  - the model and thinking pickers opened as an empty bar with a scrollbar. ROOT CAUSE: the picker's panel
+  was `class="popover"`, and app.css has a GLOBAL `.popover` (the composer's picker) with `bottom` and
+  `right`; the component's own rule set `top`/`left` but never unset `bottom`, so with both `top` and
+  `bottom` the panel's height collapsed to zero. jsdom has no layout, so every test passed. FIX: the
+  panel's class is its own (`route-pop`), and the profile card (`ProfileGroup .group`) no longer has
+  `overflow: hidden`, which would have cut the panel of the lower rows at the card's edge; the head carries
+  the card's inner radius so its hover fill still follows the corners.
