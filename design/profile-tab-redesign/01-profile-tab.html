@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Rediseño de la pestaña Perfil — orquestador y fallback dentro de cada perfil</title>
+<style>
+/* Tokens: design/system.md (apps/desktop/src/theme.css + app.css). Dark is the
+   drawn theme; the light block rides along so the pair can be checked. Ningún
+   valor nuevo: todo sale de theme.css/app.css. */
+:root,[data-theme="dark"]{--bg:#0e1116;--surface:#151a21;--surface2:#1c222b;--border:#2b333d;--text:#e4e8ee;--muted:#9aa4b2;--faint:#7d8593;--accent:#7aa2f7;--tint:rgba(122,162,247,.14);--success:#7edc9a;--warning:#e7b455;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.45);--chat-max:880px;--row-h:34px}
+[data-theme="light"]{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.10);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18)}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,h4,p,ol,ul,dl,dd,dt,figure{margin:0}
+.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i.s{width:12px;height:12px}
+
+/* ---------- artboard chrome ---------- */
+.board{padding:16px 24px 12px;border-bottom:1px solid var(--border);background:var(--surface)}
+.kicker{margin:0 0 3px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.board h1{margin:0 0 5px;font-size:18px;font-weight:600}
+.lead{margin:0 0 10px;max-width:1040px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.lead strong{color:var(--text);font-weight:600}
+.states{display:flex;flex-wrap:wrap;gap:6px}
+.states button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
+.states button:hover{background:var(--surface2);color:var(--text)}
+.states button[aria-pressed="true"]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+.legend{margin:8px 0 0;font-size:11.5px;color:var(--faint);max-width:1060px;line-height:1.5}
+
+/* ---------- the app shell (misma reja que 06-profile-tab.html) ---------- */
+.stage{padding:14px 24px 6px}
+.app{position:relative;display:grid;grid-template-columns:280px minmax(0,1fr);min-height:740px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;padding:12px 10px 8px}
+.new{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);cursor:pointer;font-weight:600;font-size:14px}
+.new:hover{border-color:var(--accent)}
+.wh{display:flex;align-items:center;margin:14px 0 6px;padding-left:10px}
+.wh h2{flex:1;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.tree{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.row{display:flex;align-items:center;gap:8px;min-height:var(--row-h);padding:0 10px;border-radius:8px;font-size:13px;cursor:pointer;user-select:none}
+.row:hover{background:var(--surface2);box-shadow:inset 0 0 0 1px var(--border)}
+.row[aria-selected="true"]{background:var(--tint)}
+.row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.folder{font-weight:600}
+.row.chat{padding-left:42px}
+.row svg.fi{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.foot{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.ic{position:relative;width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;padding:0;flex:none}
+.ic:hover{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.ic>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic[data-tip]::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;line-height:1;padding:6px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;z-index:20}
+.ic[data-tip]:hover::after,.ic[data-tip]:focus-visible::after{opacity:1}
+.ic.tip-r::after{left:auto;right:0;transform:none}
+main.shell{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.mh{display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border-bottom:1px solid var(--border)}
+.mh h1{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mh .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;padding:2px;gap:2px;background:var(--surface)}
+.seg [role="tab"]{border:0;background:transparent;color:var(--muted);padding:4px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+.seg [role="tab"]:hover{color:var(--text)}
+.seg [role="tab"][aria-selected="true"]{background:var(--tint);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+.view{position:relative;min-height:0;display:flex;flex-direction:column}
+
+/* ---------- the Profile tab ---------- */
+.pv{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.pv-in{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:22px 24px 26px}
+.col{max-width:var(--chat-max);margin:0 auto}
+
+/* a band: one scope of the same profile, said once */
+.band{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.blabel{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.btitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:3px 0 4px;font-size:18px;font-weight:600}
+.pname{overflow-wrap:anywhere}
+.bline{color:var(--muted);font-size:12.5px;line-height:1.55;max-width:660px}
+.bline b{color:var(--text);font-weight:600}
+.tag{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:2px 8px;color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
+.tag.here{color:var(--accent)}
+.brows{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.brow{display:grid;grid-template-columns:180px minmax(0,1fr);gap:4px 12px;align-items:baseline}
+.brow .btn{justify-self:start}
+.conseq{color:var(--muted);font-size:12.5px;line-height:1.5}
+.disc{border:0;background:transparent;color:var(--accent);font:inherit;font-size:11.5px;padding:0 2px;margin-left:6px;cursor:pointer;border-radius:4px}
+.disc:hover{text-decoration:underline}
+.disc:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.detail{grid-column:2;margin:2px 0 0;padding:8px 10px;border-left:2px solid var(--border);color:var(--muted);font-size:12px;line-height:1.55;max-width:600px}
+.detail b{color:var(--text);font-weight:600}
+.approx{margin-top:10px;color:var(--faint);font-size:11.5px;line-height:1.5}
+
+/* el conmutador del modo: la forma del .seg del app, con su propio nombre */
+.segctl{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.segctl [role="radio"]{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer}
+.segctl [role="radio"]:hover{background:var(--surface2);color:var(--text)}
+.segctl [role="radio"][aria-checked="true"]{background:var(--accent);color:var(--bg);font-weight:600}
+.segctl [role="radio"]:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+
+/* the buttons of the house (app.css .btn) */
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:5px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.quiet{background:transparent;color:var(--muted)}
+.btn.quiet:hover{background:var(--surface2);color:var(--text);border-color:var(--border)}
+.btn.mini{padding:3px 9px;font-size:11.5px}
+.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn[aria-disabled="true"]:hover{border-color:var(--border)}
+
+/* ---------- the profiles: one card per profile, the used one open ---------- */
+.shead{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.shead h3{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.shead .count{font-size:11.5px;color:var(--faint)}
+.shead .btn{margin-left:auto}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.pcard{border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.prow{display:flex;align-items:center;gap:2px;margin:0;padding-right:6px;font-size:inherit;font-weight:inherit}
+.pbtn{display:flex;flex:1 1 auto;min-width:0;align-items:center;gap:8px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.pbtn:hover{background:var(--surface2)}
+.pbtn[aria-expanded="true"]{border-radius:11px 11px 0 0}
+.pname2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psum{margin-left:auto;overflow:hidden;color:var(--faint);font-size:11.5px;font-weight:400;text-overflow:ellipsis;white-space:nowrap}
+.chev{display:inline-flex;flex:none;color:var(--muted);transition:transform 120ms ease}
+.pbtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.dots{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.dots:hover{background:var(--surface2);color:var(--text)}
+.dots:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+.cbody{padding:4px 12px 12px;border-top:1px solid var(--border)}
+.sec{margin-top:14px}
+.sech{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:6px}
+.sech h4{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.sech .n{font-size:11px;font-weight:600;color:var(--faint)}
+.sechint{margin-left:auto;font-size:11.5px;color:var(--faint)}
+.snote{margin:8px 0 0;color:var(--faint);font-size:11.5px;line-height:1.5}
+
+/* the orchestrator and the fallback: label + picker pairs */
+.pairs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.pair{display:flex;align-items:center;gap:8px;min-width:0}
+.pair.model{flex:1 1 340px}
+.pair.think{flex:0 1 210px}
+.plab{width:88px;flex:none;color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.pair.think .plab{width:auto;min-width:88px}
+.dcell{position:relative;flex:1 1 auto;min-width:0}
+.field{display:flex;align-items:center;gap:6px;width:100%;padding:4px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12.5px;text-align:left;cursor:pointer}
+.field:hover{border-color:var(--accent)}
+.field[aria-expanded="true"]{border-color:var(--accent)}
+.field .v{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field .v.none{color:var(--faint)}
+.field .chev{color:var(--faint)}
+.field[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.route-pop{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:320px;padding:4px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.route-pop.right{left:auto;right:0;width:200px}
+.route-search{width:100%;margin:2px 0;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.route-search::placeholder{color:var(--muted)}
+.route-search:focus{border-color:var(--accent)}
+.opts{list-style:none;margin:0;padding:0;max-height:230px;overflow:auto}
+.opt{display:flex;align-items:baseline;gap:8px;width:100%;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:12.5px;text-align:left;cursor:pointer}
+.opt:hover{background:var(--tint)}
+.opt[aria-selected="true"]{background:var(--tint);color:var(--accent)}
+.opt.active{background:var(--surface2)}
+.opt .hint{margin-left:auto;color:var(--faint);font-size:11px}
+.opt .raw{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12px}
+.popfoot{width:100%;margin-top:2px;padding:5px 7px;border:0;border-top:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;text-align:left;cursor:pointer}
+.popfoot:hover{color:var(--text)}
+
+/* the fallback: the same pickers, one row per step */
+.stepslist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.step{display:flex;align-items:center;gap:5px}
+.step .n{width:64px;flex:none;color:var(--faint);font:600 11px/1.6 ui-monospace,"Cascadia Code",Consolas,monospace}
+.step .n.first{color:var(--muted);text-transform:none}
+.step .dcell.model{flex:1 1 60%}
+.step .dcell.think{flex:0 1 26%}
+.iconbtn{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid var(--border);border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+.iconbtn:hover{background:var(--surface2);color:var(--text)}
+.iconbtn[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.sacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.sacts.inline{margin:0}
+
+/* the subagents: the house's .agents table */
+.fail{margin:0 0 8px;color:var(--danger);font-size:12px;line-height:1.5}
+table.agents{width:100%;border-collapse:collapse;font-size:13px}
+table.agents th{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);text-align:left;padding:6px 8px 8px;border-bottom:1px solid var(--border)}
+table.agents th.effc{text-align:right;width:150px}
+table.agents th.actc{width:132px}
+table.agents td{padding:4px 8px;vertical-align:middle}
+table.agents tbody th{width:168px;padding:4px 8px;border:0;color:var(--text);font-size:13px;font-weight:400;letter-spacing:0;text-align:left;text-transform:none}
+table.agents td.eff{text-align:right}
+table.agents tbody tr:hover td,table.agents tbody tr:hover th{background:var(--surface2)}
+table.agents td.act{text-align:right}
+.rowacts{display:inline-flex;gap:4px;justify-content:flex-end}
+.cardfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--border)}
+.cardfoot .cf{font-size:11.5px;color:var(--muted)}
+.cardfoot .btn{margin-left:auto}
+
+/* the pin group, last */
+.pingroup{border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.warnbox{margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);box-shadow:inset 3px 0 0 var(--warning);font-size:12.5px}
+.warnbox .wt{font-weight:600;margin-bottom:4px}
+.warnbox .why{color:var(--muted);font-size:12px;line-height:1.5}
+.example{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
+.exlabel{margin-bottom:6px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.pinrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.pinrow .plab{width:96px}
+.pinrow .dcell{flex:1 1 auto}
+
+/* ---------- the menu and the child's confirmation ---------- */
+.menu{position:absolute;z-index:31;min-width:286px;padding:6px 0;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.menu [role="menuitem"]{display:block;width:100%;padding:7px 12px;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.4;text-align:left;white-space:nowrap;cursor:pointer}
+.menu [role="menuitem"]:hover{background:var(--tint)}
+.menu [role="menuitem"].d{color:var(--danger)}
+.menu .mnote{max-width:268px;padding:2px 12px 8px;color:var(--faint);font-size:11.5px;line-height:1.45;white-space:normal}
+.ovl{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.5)}
+.dlg{position:absolute;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.dlg h2{margin-bottom:6px;font-size:15px;font-weight:600}
+.dlg p{margin-bottom:10px;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.dlg .cnote{margin:0;color:var(--faint);font-size:12px;line-height:1.5}
+.cacts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* ---------- notes for whoever maintains ---------- */
+.notes{max-width:1080px;padding:10px 24px 28px}
+.notes h2{margin-bottom:8px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.notes h3{margin:18px 0 6px;font-size:13px;font-weight:600;color:var(--text)}
+.notes p{max-width:960px;margin-bottom:8px;color:var(--muted);font-size:12px;line-height:1.6}
+.notes ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-width:960px}
+.notes li{position:relative;padding-left:14px;color:var(--muted);font-size:12px;line-height:1.6}
+.notes li::before{content:'';position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.notes b{color:var(--text);font-weight:600}
+.notes code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--text);background:var(--surface2);border-radius:4px;padding:1px 5px}
+.model{max-width:1080px;margin-top:10px;border-collapse:collapse;font-size:12px;width:100%}
+.model th{padding:6px 8px;border-bottom:1px solid var(--border);color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;text-align:left}
+.model td{padding:6px 8px;border-bottom:1px solid var(--border);color:var(--muted);line-height:1.5;vertical-align:top}
+.model tbody th{width:230px;color:var(--text);font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+.model td.where{width:180px;white-space:nowrap}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 0 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 0 1-2-2 2 2 0 0 1 2-2 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1A1.7 1.7 0 0 0 15 4.6l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 2z"/></symbol>
+</defs></svg>
+
+<header class="board">
+  <p class="kicker">Una sola propuesta · pestaña Perfil</p>
+  <h1>El perfil se lee de arriba abajo: este chat, sus perfiles, su espacio de trabajo</h1>
+  <p class="lead">La pestaña se ordena por lo que se está haciendo. <strong>Este chat</strong> dice qué perfil corre y ofrece <strong>las dos acciones que solo lo tocan a él</strong>. <strong>Todo gentle-pi</strong> contiene la única acción global, con su alcance escrito. Cada <strong>tarjeta de perfil</strong> elige primero su <strong>orquestador</strong> y su <strong>fallback</strong> —con los mismos selectores de modelo que el chat, nunca escribiendo un id— y debajo configura a sus <strong>subagentes</strong> y su modo. Al final, el <strong>perfil fijado</strong> del espacio de trabajo. Fuera la terminal, fuera el resumen de solo lectura de arriba, y el modo de orquestación dentro de la tarjeta que lo guarda.</p>
+  <div class="states" role="group" aria-label="Estados del artboard">
+    <button type="button" data-go="rest" aria-pressed="true">1 · en reposo</button>
+    <button type="button" data-go="card" aria-pressed="false">2 · tarjeta abierta</button>
+    <button type="button" data-go="fallback" aria-pressed="false">3 · fallback con selectores</button>
+    <button type="button" data-go="picker" aria-pressed="false">4 · selector de modelo</button>
+    <button type="button" data-go="thinking" aria-pressed="false">5 · selector de razonamiento</button>
+    <button type="button" data-go="detail" aria-pressed="false">6 · detalle de las acciones</button>
+    <button type="button" data-go="unbound" aria-pressed="false">7 · chat sin vínculo</button>
+    <button type="button" data-go="menu" aria-pressed="false">8 · menú del perfil</button>
+    <button type="button" data-go="failure" aria-pressed="false">9 · fallo en un perfil</button>
+    <button type="button" data-go="pin" aria-pressed="false">10 · perfil fijado</button>
+    <button type="button" data-go="confirm" aria-pressed="false">11 · confirmación de gentle-pi</button>
+  </div>
+  <p class="legend" id="legend" aria-live="polite"></p>
+</header>
+
+<main class="stage">
+  <div class="app" id="app">
+    <aside class="side" aria-label="Espacios de trabajo">
+      <button class="new" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nueva sesión</button>
+      <div class="wh"><h2>Espacio de trabajo</h2></div>
+      <nav class="tree" aria-label="Espacios de trabajo">
+        <div role="tree" aria-label="Espacios de trabajo">
+          <div role="treeitem" aria-level="1" aria-expanded="true" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder-open"/></svg><span class="t">gentle-desk</span></div>
+          <div role="group">
+            <div role="treeitem" aria-level="2" aria-selected="true" tabindex="-1" class="row chat"><span class="t">Rediseño de la pestaña Perfil</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">El badge muestra en cola como trabajando</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">Cerrar congela la ventana</span></div>
+          </div>
+          <div role="treeitem" aria-level="1" aria-expanded="false" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder"/></svg><span class="t">notes-site</span></div>
+        </div>
+      </nav>
+      <div class="foot">
+        <button class="ic" type="button" data-tip="Tema" aria-label="Tema"><svg aria-hidden="true"><use href="#i-theme"/></svg></button>
+        <button class="ic tip-r" type="button" data-tip="Ajustes" aria-label="Ajustes"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="shell">
+      <header class="mh">
+        <h1>Rediseño de la pestaña Perfil</h1>
+        <button class="ic" type="button" data-tip="Renombrar chat" aria-label="Renombrar chat"><svg aria-hidden="true"><use href="#i-pencil"/></svg></button>
+        <span class="sp"></span>
+        <div class="seg" role="tablist" aria-label="Vista del chat">
+          <button type="button" role="tab" aria-selected="false">Chat</button>
+          <button type="button" role="tab" aria-selected="false">Ayudas</button>
+          <button type="button" role="tab" aria-selected="true">Perfil</button>
+        </div>
+      </header>
+
+      <div class="view">
+        <section class="pv" role="tabpanel" aria-label="Perfil">
+          <div class="pv-in">
+            <div class="col">
+
+              <!-- ============ 1. lo que este chat usa, y lo que puede hacerle ============ -->
+              <section class="band" aria-labelledby="lab-thischat">
+                <p class="blabel" id="lab-thischat">Este chat</p>
+                <h2 class="btitle"><span class="pname">Claude-CommandCode</span><span class="tag here" id="btag">solo este chat</span></h2>
+                <p class="bline" id="bline">Este chat usa <b>Claude-CommandCode</b>, solo aquí.</p>
+
+                <ul class="brows">
+                  <li class="brow">
+                    <button class="btn primary" type="button" id="btn-use">Usar en este chat</button>
+                    <span class="conseq">Solo este chat cambia de perfil.
+                      <button class="disc" type="button" aria-expanded="false" aria-controls="det-use" data-disc="det-use">Detalle</button></span>
+                    <p class="detail" id="det-use" hidden>Envía el perfil al hijo de este chat y cambia el orquestador de este chat en marcha. Los otros chats abiertos conservan la ruta con la que empezaron, y no se escribe nada compartido: el predeterminado, el pin y los demás perfiles quedan como están.</p>
+                  </li>
+                  <li class="brow" id="brow-unbind">
+                    <button class="btn quiet" type="button">Quitar de este chat</button>
+                    <span class="conseq">Los subagentes nuevos vuelven al perfil anterior.
+                      <button class="disc" type="button" aria-expanded="false" aria-controls="det-unbind" data-disc="det-unbind">Detalle</button></span>
+                    <p class="detail" id="det-unbind" hidden>Los lanzamientos que este chat haga desde ahora dejan de usar el perfil vinculado: vuelven al perfil con el que empezó este chat, o al predeterminado; un perfil fijado del espacio de trabajo todavía puede mandar por encima. El perfil y los demás chats no cambian, y el orquestador que ya está en marcha sigue con su configuración.</p>
+                  </li>
+                </ul>
+                <p class="approx">Aproximado: el archivo de sesión de este chat dice qué perfil usa.</p>
+              </section>
+
+              <!-- ============ 2. la única acción global ============ -->
+              <section class="band" aria-labelledby="lab-global">
+                <p class="blabel" id="lab-global">Todo gentle-pi</p>
+                <ul class="brows" style="margin-top:6px">
+                  <li class="brow">
+                    <button class="btn" type="button">Aplicar en todo gentle-pi…</button>
+                    <span class="conseq">Reemplaza la ruta global de los agentes y el orquestador.
+                      <button class="disc" type="button" aria-expanded="false" aria-controls="det-apply" data-disc="det-apply">Detalle</button></span>
+                    <p class="detail" id="det-apply" hidden>Deja <b>Claude-CommandCode</b> como perfil predeterminado de los chats nuevos y escribe la ruta de cada agente en la configuración global de gentle-pi, junto con el orquestador. gentle-pi lo confirma antes, nombrando la ruta que se reemplaza y las que se limpian, y puede cambiar el orquestador de este chat. <b>En un repositorio con un perfil fijado, en cambio, re-fija este clon y no toca nada global.</b></p>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- ============ 3. los perfiles ============ -->
+              <section aria-labelledby="lab-profiles">
+                <div class="shead">
+                  <h3 id="lab-profiles">Perfiles</h3>
+                  <span class="count">2</span>
+                  <button class="btn mini quiet" type="button">Nuevo perfil</button>
+                </div>
+
+                <ol class="plist">
+                  <!-- ---- el perfil en uso ---- -->
+                  <li class="pcard">
+                    <h3 class="prow">
+                      <button class="pbtn" type="button" id="pbtn-0" aria-expanded="false" aria-controls="cbody-0">
+                        <span class="pname2">Claude-CommandCode</span>
+                        <span class="tag">predeterminado</span>
+                        <span class="psum">13 agentes · 1 cadena</span>
+                        <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                      </button>
+                      <button class="dots" type="button" aria-label="Acciones del perfil Claude-CommandCode" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+                    </h3>
+
+                    <div class="cbody" id="cbody-0" hidden>
+                      <!-- el orquestador: primero, y con selectores -->
+                      <section class="sec" aria-labelledby="h-orch">
+                        <div class="sech"><h4 id="h-orch">Orquestador</h4><span class="sechint">La voz de este perfil</span></div>
+                        <div class="pairs">
+                          <div class="pair model">
+                            <span class="plab" id="lab-orch-model">Modelo</span>
+                            <div class="dcell">
+                              <button class="field" type="button" id="orch-model" aria-labelledby="lab-orch-model" aria-expanded="false" aria-controls="pop-orch" title="claude-bridge/claude-sonnet-5-5">
+                                <span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                              <div class="route-pop" id="pop-orch" role="group" aria-label="Modelo del orquestador" hidden>
+                                <input class="route-search" type="text" placeholder="Buscar modelos…" aria-label="Buscar modelos" value="">
+                                <ul class="opts" role="listbox" aria-label="Modelo del orquestador">
+                                  <li><button class="opt" type="button" role="option" aria-selected="true">Claude Sonnet 5.5<span class="hint">claude-bridge</span></button></li>
+                                  <li><button class="opt active" type="button" role="option" aria-selected="false">Claude Haiku 4.5<span class="hint">claude-bridge</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">GLM 5.3 Flash<span class="hint">commandcode</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">DeepSeek V4.1 Flash<span class="hint">commandcode</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">GPT-5.4 Codex<span class="hint">openai</span></button></li>
+                                </ul>
+                                <button class="popfoot" type="button">Quitar el modelo</button>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="pair think">
+                            <span class="plab" id="lab-orch-think">Razonamiento</span>
+                            <div class="dcell">
+                              <button class="field" type="button" id="orch-think" aria-labelledby="lab-orch-think" aria-expanded="false" aria-controls="pop-think" title="medium">
+                                <span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                              <div class="route-pop right" id="pop-think" role="group" aria-label="Razonamiento del orquestador" hidden>
+                                <ul class="opts" role="listbox" aria-label="Razonamiento del orquestador">
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">off</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">minimal</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">low</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="true">medium</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">high</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">xhigh</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">max</button></li>
+                                </ul>
+                                <button class="popfoot" type="button">Quitar el razonamiento</button>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="sacts" data-slot="orch-dirty" hidden>
+                            <button class="btn mini primary" type="button">Guardar</button>
+                            <button class="btn mini quiet" type="button">Cancelar</button>
+                          </div>
+                        </div>
+                        <p class="snote">Se guarda en el perfil «Claude-CommandCode»: lo usan todos los chats con ese perfil. Elegir aquí no aplica nada.</p>
+                      </section>
+
+                      <!-- el fallback: los mismos selectores, un paso por fila -->
+                      <section class="sec" aria-labelledby="h-fb">
+                        <div class="sech"><h4 id="h-fb">Fallback</h4><span class="sechint">Si el orquestador no responde</span></div>
+                        <ol class="stepslist">
+                          <li class="step">
+                            <span class="n first">Fallback</span>
+                            <div class="dcell model">
+                              <button class="field" type="button" aria-label="Modelo del paso 1 del fallback" title="commandcode/z-ai/glm-5.3-flash">
+                                <span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <div class="dcell think">
+                              <button class="field" type="button" aria-label="Razonamiento del paso 1 del fallback" title="high">
+                                <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <button class="iconbtn" type="button" aria-label="Subir el paso 1" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el paso 1"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el paso 1"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                          </li>
+                          <li class="step">
+                            <span class="n">2</span>
+                            <div class="dcell model">
+                              <button class="field" type="button" aria-label="Modelo del paso 2 del fallback" title="commandcode/deepseek/deepseek-v4.1-flash">
+                                <span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <div class="dcell think">
+                              <button class="field" type="button" aria-label="Razonamiento del paso 2 del fallback" title="high">
+                                <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <button class="iconbtn" type="button" aria-label="Subir el paso 2"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el paso 2" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el paso 2"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                          </li>
+                        </ol>
+                        <div class="sacts">
+                          <button class="btn mini" type="button">Añadir paso</button>
+                          <div class="sacts inline" data-slot="fb-dirty" hidden>
+                            <button class="btn mini primary" type="button">Guardar</button>
+                            <button class="btn mini quiet" type="button">Cancelar</button>
+                          </div>
+                        </div>
+                        <p class="snote">Se guarda en el perfil «Claude-CommandCode» como la cadena del orquestador: el paso 1 es el fallback y los siguientes van en orden. Máximo 8 pasos y ningún modelo dos veces.</p>
+                      </section>
+
+                      <!-- los subagentes: sin la fila del orquestador -->
+                      <section class="sec" aria-labelledby="h-subs">
+                        <div class="sech"><h4 id="h-subs">Subagentes</h4><span class="n">12</span><span class="sechint">Cada uno puede tener su modelo, o heredar del orquestador</span></div>
+                        <p class="fail" data-slot="subs-fail" role="status" hidden>No se pudo guardar la fila. No se escribió nada.</p>
+                        <table class="agents">
+                          <caption class="vh">Modelo y razonamiento de cada subagente del perfil</caption>
+                          <thead>
+                            <tr><th scope="col">Agente</th><th scope="col">Modelo</th><th scope="col" class="effc">Razonamiento</th><th scope="col" class="actc"><span class="vh">Acciones</span></th></tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <th scope="row">gentle-ai-explore</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-explore" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-explore" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">gentle-ai-verify</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-verify" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-verify" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">gentle-ai-worker</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-worker" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-worker" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act">
+                                <span class="rowacts" data-slot="row-dirty" hidden>
+                                  <button class="btn mini primary" type="button">Guardar</button>
+                                  <button class="btn mini quiet" type="button">Cancelar</button>
+                                </span>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-fix-agent</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-fix-agent" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-fix-agent" title="medium"><span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-judge-a</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-judge-a" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-judge-a" title="max"><span class="v">max</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-judge-b</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-judge-b" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-judge-b" title="max"><span class="v">max</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-readability</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-readability" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-readability" title="minimal"><span class="v">minimal</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-refuter</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-refuter" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-refuter" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-reliability</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-reliability" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-reliability" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-resilience</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-resilience" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-resilience" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-risk</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-risk" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-risk" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-validator</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-validator" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-validator" title="medium"><span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                          </tbody>
+                        </table>
+                        <p class="snote">Se guarda en el perfil «Claude-CommandCode». El orquestador no está en esta tabla: se elige arriba.</p>
+                      </section>
+
+                      <!-- el modo: es del perfil, no de la app -->
+                      <section class="sec" aria-labelledby="h-mode">
+                        <div class="sech"><h4 id="h-mode">Modo de orquestación</h4></div>
+                        <div class="pairs">
+                          <div class="segctl" role="radiogroup" aria-labelledby="h-mode">
+                            <button type="button" role="radio" aria-checked="false">Orgánico</button>
+                            <button type="button" role="radio" aria-checked="true">Delegación total</button>
+                          </div>
+                        </div>
+                        <p class="snote">Se guarda en el perfil «Claude-CommandCode»: lo usan todos los chats con ese perfil. No cambia el chat que ya está en marcha.</p>
+                      </section>
+
+                      <!-- dónde viven las otras cadenas -->
+                      <div class="cardfoot">
+                        <span class="cf">Otras cadenas: subagentes y todos los agentes · 0</span>
+                        <button class="btn mini" type="button">Nueva cadena…</button>
+                      </div>
+                    </div>
+                  </li>
+
+                  <!-- ---- el otro perfil ---- -->
+                  <li class="pcard">
+                    <h3 class="prow">
+                      <button class="pbtn" type="button" id="pbtn-1" aria-expanded="false" aria-controls="cbody-1">
+                        <span class="pname2">Perfil-Prueba2</span>
+                        <span class="psum">13 agentes · 0 cadenas</span>
+                        <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                      </button>
+                      <button class="dots" type="button" id="dots-1" aria-label="Acciones del perfil Perfil-Prueba2" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+                    </h3>
+                    <div class="cbody" id="cbody-1" hidden>
+                      <section class="sec" aria-labelledby="h-orch2">
+                        <div class="sech"><h4 id="h-orch2">Orquestador</h4><span class="sechint">Todavía sin modelo</span></div>
+                        <div class="pairs">
+                          <div class="pair model">
+                            <span class="plab" id="lab-orch2-model">Modelo</span>
+                            <div class="dcell">
+                              <button class="field" type="button" aria-labelledby="lab-orch2-model" aria-expanded="false">
+                                <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                          </div>
+                          <div class="pair think">
+                            <span class="plab" id="lab-orch2-think">Razonamiento</span>
+                            <div class="dcell">
+                              <button class="field" type="button" aria-labelledby="lab-orch2-think" aria-expanded="false">
+                                <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                        <p class="snote">Un perfil nuevo nace con los mismos agentes y sin modelo: se elige aquí, y no se aplica nada.</p>
+                      </section>
+                      <section class="sec">
+                        <div class="sech"><h4>Fallback</h4><span class="sechint">Sin fallback</span></div>
+                        <p class="snote" style="margin-top:0">Este perfil no tiene ninguna cadena. «Añadir paso» crea el fallback del orquestador.</p>
+                        <div class="sacts"><button class="btn mini" type="button">Añadir paso</button></div>
+                      </section>
+                      <p class="snote">12 subagentes, todos sin modelo: heredan del orquestador en cuanto se elija.</p>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+
+              <!-- ============ 4. el espacio de trabajo ============ -->
+              <section class="sec" aria-labelledby="lab-pin">
+                <p class="blabel" id="lab-pin" style="margin-bottom:8px">Espacio de trabajo</p>
+                <div class="pingroup">
+                  <h3 class="prow">
+                    <button class="pbtn" type="button" id="pbtn-pin" aria-expanded="false" aria-controls="cbody-pin">
+                      <span class="pname2">Perfil fijado</span>
+                      <span class="psum" id="pinsum">Sin espacio de trabajo Git</span>
+                      <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                    </button>
+                  </h3>
+                  <div class="cbody" id="cbody-pin" hidden>
+                    <div class="warnbox" role="status">
+                      <p class="wt">Los perfiles fijados necesitan un espacio de trabajo Git</p>
+                      <p class="why">Este chat no tiene un directorio de trabajo en un worktree resoluble, así que no hay ningún perfil fijado que leer ni que escribir.</p>
+                    </div>
+                    <div class="example">
+                      <p class="exlabel">Con un espacio de trabajo Git, la misma sección:</p>
+                      <div class="pinrow">
+                        <span class="plab">Repositorio</span>
+                        <div class="dcell">
+                          <button class="field" type="button" aria-label="Perfil fijado del repositorio">
+                            <span class="v">Claude-CommandCode</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                          </button>
+                        </div>
+                        <span class="tag here">manda aquí</span>
+                        <button class="btn mini" type="button">Guardar</button>
+                      </div>
+                      <div class="pinrow">
+                        <span class="plab">Local</span>
+                        <div class="dcell">
+                          <button class="field" type="button" aria-label="Perfil fijado local">
+                            <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                          </button>
+                        </div>
+                        <button class="btn mini" type="button" aria-disabled="true">Guardar</button>
+                      </div>
+                      <p class="snote">Un pin pertenece al espacio de trabajo, no a un perfil: manda sobre el predeterminado aquí, y no cambia ningún chat ya abierto.</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+            </div>
+          </div>
+        </section>
+
+        <!-- el menú del perfil (estado 7) -->
+        <div class="menu" id="menu" role="menu" aria-label="Acciones del perfil Perfil-Prueba2" hidden>
+          <button role="menuitem" type="button">Usar como predeterminado</button>
+          <p class="mnote">Los chats nuevos empiezan con este perfil. No aplica nada y no toca el perfil fijado.</p>
+          <button role="menuitem" type="button">Renombrar…</button>
+          <button role="menuitem" type="button">Duplicar como «Perfil-Prueba2-copia»</button>
+          <button role="menuitem" class="d" type="button">Eliminar…</button>
+        </div>
+
+        <!-- la confirmación del hijo para «Aplicar en todo gentle-pi» (estado 11) -->
+        <div class="ovl" id="ovl" hidden></div>
+        <div class="dlg" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" aria-describedby="cf-d" hidden>
+          <h2 id="cf-t">Apply profile "Claude-CommandCode"?</h2>
+          <p id="cf-d">Profile "Claude-CommandCode" has agent routing entries. Applying it will replace global routing in ~/.config/gentle-pi/models.json with this profile's routes: gentle-ai-worker: commandcode/z-ai/glm-5.3-flash (high); jd-judge-a: claude-bridge/claude-sonnet-5-5 (max); review-risk cleared → inherit, and set the configured orchestrator entry in settings.json, and attempt to switch this session to that orchestrator model. Continue?</p>
+          <p class="cnote">gentle-pi pregunta esto por su cuenta; esta pestaña solo ofrece la acción.</p>
+          <div class="cacts">
+            <button class="btn" type="button">Cancelar</button>
+            <button class="btn primary" type="button">Aceptar</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</main>
+
+<!-- ============================ notas ============================ -->
+<section class="notes" aria-labelledby="n-title">
+  <h2 id="n-title">Notas para quien mantiene</h2>
+
+  <h3>Qué cambió y por qué</h3>
+  <ul>
+    <li><b>Fuera «Editar en la terminal» y su línea.</b> La pestaña ya hace todo lo que mandaba a la shell; el pie que lo pedía desapareció con el botón, y no queda ninguna frase que mande a la terminal.</li>
+    <li><b>Fuera el bloque ORQUESTADOR / FALLBACK de arriba.</b> Era un resumen de solo lectura del perfil en uso. Ahora el orquestador y su fallback <b>se eligen</b>, y se eligen dentro de cada tarjeta, que es donde vive el dato (<code>profiles.&lt;nombre&gt;.orchestrator</code> y la cadena con clave <code>orchestrator</code>).</li>
+    <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes van numeradas 2, 3… y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
+    <li><b>La tabla de agentes ya no lleva al orquestador.</b> Se llama «Subagentes», cuenta 12 y deja en cada fila solo el modelo y el razonamiento del subagente. El orquestador ya no se repite en dos sitios.</li>
+    <li><b>Nada de «Cadena de respaldo» ni de la clave suelta <code>orchestrator</code>.</b> La sección se llama «Fallback» y la clave no se imprime: la sección de arriba ya dice de quién es.</li>
+    <li><b>El resto de cadenas vive al pie de la tarjeta</b> («Otras cadenas: subagentes y todos los agentes · 0» con «Nueva cadena…»). Una cadena de un subagente se abre ahí, como una fila de editor más; la cadena <b>para todos los agentes</b> (<code>*</code>) también se crea ahí, y si existe sin que el perfil tenga una del orquestador, es la que la sección «Fallback» dibuja (la regla de <code>fallbackChainOf</code>). Ninguno de los dos perfiles del artboard tiene una <code>*</code>, así que no se inventó: se explica aquí y en la nota de la sección.</li>
+    <li><b>El modo de orquestación bajó a la tarjeta.</b> Es <code>workflow.&lt;perfil&gt;</code>, de cada perfil: se dibuja junto a los subagentes, con la línea que dice que lo usan todos los chats con ese perfil y que no cambia el chat en marcha.</li>
+    <li><b>Cada acción dice su consecuencia en una línea</b> y la explicación larga queda detrás de «Detalle»: «Usar en este chat» → «Solo este chat cambia de perfil.»; «Quitar de este chat» → «Los subagentes nuevos vuelven al perfil anterior.»; «Aplicar en todo gentle-pi…» → «Reemplaza la ruta global de los agentes y el orquestador.». La aproximación del archivo de sesión sigue como una sola línea al pie de la banda.</li>
+    <li><b>«Nuevo perfil» pasó de la cabecera a la sección Perfiles</b>, junto al recuento: crea perfiles, no cambia el chat.</li>
+    <li><b>El resumen del perfil fijado se acorta</b> a «Sin espacio de trabajo Git»; la frase completa («Los perfiles fijados necesitan un espacio de trabajo Git») y su razón quedan dentro, ya sin cortarse en la fila.</li>
+  </ul>
+
+  <h3>El modelo que resuelve el solapamiento de los dos «predeterminado»</h3>
+  <p><b>Definir no es aplicar, y las dos cosas ya no comparten ni nombre, ni sitio, ni peso.</b></p>
+  <ul>
+    <li><b>Definir el predeterminado</b> (<code>active</code>, solo eso): «Usar como predeterminado», dentro del menú <b>⋯ del perfil</b>. Una línea debajo: «Los chats nuevos empiezan con este perfil. No aplica nada y no toca el perfil fijado.». Un clic, sin diálogo, y el ítem no se dibuja en el perfil que ya es el predeterminado (la fila lleva la etiqueta «predeterminado», así que se ve sin abrir el menú). Es un dato del perfil, como sus agentes.</li>
+    <li><b>Aplicar</b> (<code>apply_profile</code> modo <code>default</code>): «Aplicar en todo gentle-pi…», en su propia banda <b>Todo gentle-pi</b>, la única acción global de la pestaña. Escribe <code>active</code>, reemplaza la ruta global de los agentes y el orquestador, y <b>gentle-pi pide confirmación nombrando el cambio</b>; en un repositorio con un perfil fijado no toca nada global: re-fija este clon (estado 11 y el «Detalle» de la acción lo dicen). Los chats abiertos conservan su ruta salvo el orquestador de este chat, que sí puede cambiar.</li>
+    <li>El viejo botón «Hacer predeterminado» no se borró: es esta segunda acción, renombrada por lo que de verdad hace. Nadie tiene que elegir entre dos botones parecidos: el del menú define, el de la banda aplica, y cada uno lo dice en su propia línea.</li>
+  </ul>
+
+  <h3>Cada control, y qué hace después del rediseño</h3>
+  <table class="model">
+    <caption class="vh">Control, dónde vive, qué hace y qué no hace</caption>
+    <thead><tr><th scope="col">Control</th><th scope="col">Dónde</th><th scope="col">Qué hace</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Usar en este chat</th><td class="where">Banda «Este chat»</td><td>Envía el perfil al hijo de este chat y cambia su orquestador en marcha (<code>apply_profile</code> modo <code>session</code>). No toca otros chats y no escribe nada compartido.</td></tr>
+      <tr><th scope="row">Quitar de este chat</th><td class="where">Banda «Este chat», solo si el chat está vinculado</td><td>Limpia el vínculo de sesión (<code>clear_profile_binding</code>). No cambia el perfil, ni el pin, ni el orquestador en marcha.</td></tr>
+      <tr><th scope="row">Aplicar en todo gentle-pi…</th><td class="where">Banda «Todo gentle-pi»</td><td><code>apply_profile</code> modo <code>default</code>: escribe <code>active</code>, reemplaza la ruta global y el orquestador, y gentle-pi confirma antes. Con un pin ganando en este repositorio, re-fija este clon y no escribe nada global.</td></tr>
+      <tr><th scope="row">Orquestador · Modelo</th><td class="where">Primera sección de la tarjeta</td><td>Elige el modelo del orquestador desde el catálogo del chat (nombre visible, <b>proveedor como pista</b>, búsqueda por nombre/id/proveedor, flechas y Enter) y lo guarda en el perfil.</td></tr>
+      <tr><th scope="row">Orquestador · Razonamiento</th><td class="where">Primera sección de la tarjeta</td><td>Los siete niveles (off · minimal · low · medium · high · xhigh · max) del orquestador. No aplica nada.</td></tr>
+      <tr><th scope="row">Fallback (cada paso)</th><td class="where">Segunda sección de la tarjeta</td><td>La cadena del orquestador, cada paso con los mismos selectores de modelo y razonamiento. Añadir, quitar y reordenar; máximo 8 pasos, ningún modelo dos veces. Guarda en el perfil y no aplica nada.</td></tr>
+      <tr><th scope="row">Añadir paso</th><td class="where">Sección «Fallback»</td><td>Añade un paso vacío al borrador del fallback. No guarda: eso es «Guardar».</td></tr>
+      <tr><th scope="row">Guardar / Cancelar</th><td class="where">Junto a la sección que está sucia (orquestador, fallback o una fila de subagente)</td><td>Guarda el borrador de esa sección / lo descarta. Una sección sucia no guarda las demás, y guardar no aplica nada.</td></tr>
+      <tr><th scope="row">Subagentes (tabla)</th><td class="where">Tercera sección de la tarjeta</td><td>Modelo y razonamiento de cada subagente, cada celda con el selector. Arriba no está el orquestador. No crea filas nuevas: los agentes ya están definidos.</td></tr>
+      <tr><th scope="row">Otras cadenas · Nueva cadena…</th><td class="where">Pie de la tarjeta</td><td>Añade una cadena para un subagente o para todos los agentes (<code>*</code>). Es donde viven las cadenas que no son el fallback del orquestador.</td></tr>
+      <tr><th scope="row">Modo de orquestación</th><td class="where">Cuarta sección de la tarjeta</td><td>Orgánico / Delegación total: escribe <code>workflow.&lt;perfil&gt;</code>. No cambia el chat que ya está en marcha.</td></tr>
+      <tr><th scope="row">Nuevo perfil</th><td class="where">Cabecera de «Perfiles»</td><td>Diálogo de un campo con la regla del almacén escrita al lado; el perfil nace con los mismos agentes y sin modelo. No aplica nada.</td></tr>
+      <tr><th scope="row">⋯ (fila del perfil)</th><td class="where">Derecha de la fila</td><td>Abre el menú de cuatro acciones del perfil.</td></tr>
+      <tr><th scope="row">Usar como predeterminado</th><td class="where">Menú ⋯</td><td>Escribe solo <code>active</code>. No aplica, no toca el pin y no abre diálogo. No se dibuja en el perfil que ya es el predeterminado.</td></tr>
+      <tr><th scope="row">Renombrar…</th><td class="where">Menú ⋯</td><td>Mueve el perfil, sus cadenas y el pin que lo nombra. No aplica.</td></tr>
+      <tr><th scope="row">Duplicar como «…-copia»</th><td class="where">Menú ⋯</td><td>Copia los agentes con su modelo y razonamiento; no copia cadenas ni modo. No aplica.</td></tr>
+      <tr><th scope="row">Eliminar…</th><td class="where">Menú ⋯</td><td>Pide confirmación, nombra lo que se va y, si el perfil era el predeterminado, pide cuál queda. No toca ningún chat abierto.</td></tr>
+      <tr><th scope="row">Perfil fijado · Repositorio / Local</th><td class="where">Última sección</td><td>El pin del worktree, una capa por editor y un «Guardar» por capa. No cambia el predeterminado.</td></tr>
+      <tr><th scope="row">Detalle</th><td class="where">Bandas «Este chat» y «Todo gentle-pi»</td><td>Abre la explicación larga de esa acción. No hace nada más.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Lo que este artboard no cambia, y lo que no pudo satisfacerse</h3>
+  <ul>
+    <li>Los diálogos de crear, renombrar, duplicar, eliminar y nueva cadena <b>no se redibujan aquí</b>: están implementados y su forma es la de <code>design/profile-management/01-profile-actions.html</code>. Este artboard solo decide dónde viven sus disparadores.</li>
+    <li>La cadena <code>*</code> («para todos los agentes») no se dibuja como existente porque <b>ninguno de los dos perfiles la tiene</b> (13 agentes · 1 cadena / 13 agentes · 0 cadenas, como en las capturas). Su sitio está dicho en el pie de la tarjeta y en la nota del «Fallback».</li>
+    <li><b>El orden pedido era: este chat → los perfiles → el pin, y este artboard mete una banda corta «Todo gentle-pi» entre la primera y los perfiles.</b> La razón: «Aplicar en todo gentle-pi…» no se podía borrar en silencio, y esconderla en el menú de un perfil o dentro del acordeón del pin dejaría invisible una acción que reemplaza la ruta global de gentle-pi. Es una banda de una fila con su alcance escrito y su «Detalle». Si se prefiere el orden literal, la alternativa es mover esa misma banda al final, junto al perfil fijado, sin cambiar nada más.</li>
+    <li>El estado «con un pin ganando» no tiene su propia captura: lo cuenta el «Detalle» de «Aplicar en todo gentle-pi…» y el estado 11 dibuja la confirmación del caso global, que es el que pide un diálogo.</li>
+    <li>Los estados 1–11 son del artboard, no de la app: «Detalle», las tarjetas y el menú se abren y se cierran de verdad, los dos desplegables del orquestador se dibujan abiertos en sus estados, y elegir un modelo del catálogo deja el borrador con Guardar/Cancelar. Nada de eso guarda ni aplica: la app escribe por el camino de siempre.</li>
+  </ul>
+</section>
+
+<script>
+(function(){
+  "use strict";
+  var LEGEND = {
+    rest:"Estado 1: la pestaña en reposo. Lo que este chat usa y sus dos acciones (una línea cada una, el resto tras «Detalle»), la única acción global con su alcance escrito, los dos perfiles con su etiqueta y su recuento, y el perfil fijado al final. Nada abierto.",
+    card:"Estado 2: la tarjeta del perfil en uso abierta. Primero «Orquestador» (modelo y razonamiento con los mismos selectores del chat), después «Fallback» con sus pasos, después los 12 subagentes sin la fila del orquestador, el modo del perfil y, al pie, las otras cadenas.",
+    fallback:"Estado 3: el fallback en borrador. La primera fila se llama «Fallback», las demás van numeradas, cada paso se elige con los dos selectores (nunca escribiendo un id) y Guardar/Cancelar viven en la sección que está sucia.",
+    picker:"Estado 4: el selector del modelo del orquestador abierto. El campo de búsqueda tiene el foco, la lista muestra el nombre del catálogo con el proveedor como pista, la fila activa es la que elegirían las flechas y Enter, y abajo está «Quitar el modelo».",
+    thinking:"Estado 5: el selector de razonamiento del orquestador, con los siete niveles del dueño y el guardado arriba. Es el mismo control en las tres secciones: orquestador, cada paso del fallback y cada subagente.",
+    detail:"Estado 6: los dos «Detalle» abiertos. La línea corta sigue a la vista y la explicación larga aparece solo cuando se pide: nada de tres líneas permanentes bajo la acción.",
+    unbound:"Estado 7: un chat sin vínculo propio. La etiqueta pasa a «predeterminado», la línea dice que usa el perfil predeterminado y «Quitar de este chat» no se dibuja: no hay nada que quitar.",
+    menu:"Estado 8: el menú ⋯ del perfil que no es el predeterminado. «Usar como predeterminado» va primero, con su línea debajo («no aplica nada»), y luego renombrar, duplicar y eliminar. Es el único sitio donde se define el predeterminado.",
+    failure:"Estado 9: una fila de subagente que no se pudo guardar. La línea roja aparece en la tarjeta que falló, la fila conserva su borrador con Guardar/Cancelar y el resto de la pestaña no cambia.",
+    pin:"Estado 10: el perfil fijado abierto en un chat sin espacio de trabajo Git: la frase completa y su razón, sin pin que leer. Debajo, la misma sección con worktree, con sus dos capas y «manda aquí».",
+    confirm:"Estado 11: «Aplicar en todo gentle-pi…» pide la confirmación del propio gentle-pi, con su texto y su idioma y el cambio concreto que va a escribir. Los botones y la nota son de la app."
+  };
+  var STATES = {
+    rest:{open:null, tag:"session", slots:[], legend:"rest"},
+    card:{open:"0", tag:"session", slots:[], legend:"card"},
+    fallback:{open:"0", tag:"session", slots:["fb-dirty"], legend:"fallback"},
+    picker:{open:"0", tag:"session", slots:["pop-orch"], legend:"picker"},
+    thinking:{open:"0", tag:"session", slots:["pop-think"], legend:"thinking"},
+    detail:{open:null, tag:"session", slots:["det-use","det-unbind","det-apply"], legend:"detail"},
+    unbound:{open:null, tag:"default", slots:[], legend:"unbound"},
+    menu:{open:null, tag:"session", slots:["menu"], legend:"menu"},
+    failure:{open:"0", tag:"session", slots:["subs-fail","row-dirty"], legend:"failure"},
+    pin:{open:"pin", tag:"session", slots:[], legend:"pin"},
+    confirm:{open:null, tag:"session", slots:["pop-confirm"], legend:"confirm"}
+  };
+  var buttons = [].slice.call(document.querySelectorAll("[data-go]"));
+  var legend = document.getElementById("legend");
+
+  function setCard(id){
+    ['0','1','pin'].forEach(function(key){
+      var body = document.getElementById("cbody-" + key);
+      var head = document.getElementById("pbtn-" + key);
+      var open = id === key;
+      if(body) body.hidden = !open;
+      if(head) head.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+
+  function setDisclosure(id, open){
+    var detail = document.getElementById(id);
+    var button = document.querySelector('[data-disc="' + id + '"]');
+    if(detail) detail.hidden = !open;
+    if(button) button.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function show(id){
+    var state = STATES[id];
+    if(!state) return;
+    var slots = state.slots || [];
+
+    // the one slot table: everything declared with data-slot follows the state
+    document.querySelectorAll("[data-slot]").forEach(function(el){
+      el.hidden = slots.indexOf(el.dataset.slot) < 0;
+    });
+    // the overlays, which are not slots of the tab
+    document.getElementById("menu").hidden = slots.indexOf("menu") < 0;
+    document.getElementById("ovl").hidden = slots.indexOf("pop-confirm") < 0;
+    document.getElementById("confirm").hidden = slots.indexOf("pop-confirm") < 0;
+    document.getElementById("pop-orch").hidden = slots.indexOf("pop-orch") < 0;
+    document.getElementById("orch-model").setAttribute("aria-expanded", slots.indexOf("pop-orch") >= 0 ? "true" : "false");
+    document.getElementById("pop-think").hidden = slots.indexOf("pop-think") < 0;
+    document.getElementById("orch-think").setAttribute("aria-expanded", slots.indexOf("pop-think") >= 0 ? "true" : "false");
+    document.getElementById("dots-1").setAttribute("aria-expanded", slots.indexOf("menu") >= 0 ? "true" : "false");
+
+    // the disclosures the state opens by itself
+    ["det-use","det-unbind","det-apply"].forEach(function(detail){
+      setDisclosure(detail, slots.indexOf(detail) >= 0);
+    });
+
+    // the band's own reading: bound (this chat only) or on the default profile
+    var bound = state.tag === "session";
+    var tag = document.getElementById("btag");
+    var line = document.getElementById("bline");
+    tag.textContent = bound ? "solo este chat" : "predeterminado";
+    tag.className = bound ? "tag here" : "tag";
+    line.innerHTML = bound
+      ? "Este chat usa <b>Claude-CommandCode</b>, solo aquí."
+      : "Este chat usa el perfil predeterminado, <b>Claude-CommandCode</b>.";
+    document.getElementById("brow-unbind").hidden = !bound;
+
+    setCard(state.open);
+    if(slots.indexOf("menu") >= 0) placeMenu();
+    buttons.forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.go === id ? "true" : "false"); });
+    legend.textContent = LEGEND[state.legend] || "";
+  }
+
+  // Picking an option is a DRAFT in the artboard too: the picker closes and the
+  // orchestrator's Guardar/Cancelar appear, exactly as the row editor behaves.
+  document.querySelectorAll("#pop-orch .opt").forEach(function(option){
+    option.addEventListener("click", function(){
+      document.getElementById("pop-orch").hidden = true;
+      document.getElementById("orch-model").setAttribute("aria-expanded", "false");
+      document.querySelectorAll("#pop-orch .opt").forEach(function(other){
+        other.setAttribute("aria-selected", other === option ? "true" : "false");
+        other.classList.remove("active");
+      });
+      document.querySelector('[data-slot="orch-dirty"]').hidden = false;
+    });
+  });
+
+  // the artboard's own interaction: the disclosures, the card heads and the dots
+  document.querySelectorAll("[data-disc]").forEach(function(button){
+    button.addEventListener("click", function(){
+      var detail = button.dataset.disc;
+      setDisclosure(detail, document.getElementById(detail).hidden);
+    });
+  });
+  ['0','1','pin'].forEach(function(key){
+    var head = document.getElementById("pbtn-" + key);
+    if(!head) return;
+    head.addEventListener("click", function(){
+      setCard(head.getAttribute("aria-expanded") === "true" ? null : key);
+    });
+  });
+  document.getElementById("dots-1").addEventListener("click", function(){
+    var menu = document.getElementById("menu");
+    menu.hidden = !menu.hidden;
+    this.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+    if(!menu.hidden) placeMenu();
+  });
+  function placeMenu(){
+    var dots = document.getElementById("dots-1").getBoundingClientRect();
+    var view = document.querySelector(".view").getBoundingClientRect();
+    var menu = document.getElementById("menu");
+    var width = menu.offsetWidth || 286;
+    menu.style.top = Math.round(dots.bottom - view.top + 4) + "px";
+    menu.style.left = Math.round(Math.min(Math.max(8, dots.right - view.left - width), view.width - width - 10)) + "px";
+  }
+  buttons.forEach(function(b){ b.addEventListener("click", function(){ show(b.dataset.go); }); });
+
+  show("rest");
+  window.addEventListener("resize", function(){
+    if(!document.getElementById("menu").hidden) placeMenu();
+  });
+})();
+</script>
+</body>
+</html>

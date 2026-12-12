@@ -223,3 +223,12 @@ feature stands on):
   its own ORCHESTRATOR (model + thinking pickers) and FALLBACK (the `orchestrator` chain, chosen with the SAME
   pickers, never a free-text input), labelled "Fallback"; the `orchestrator` row leaves the subagents table; the
   loose "orchestrator" key under the chain heading goes. Passed to the artboard worker while it was drawing.
+- L16 (parent, 2026-12-12): the redesign artboard is design/profile-tab-redesign/01-profile-tab.html (one
+  proposal, 11 states), drawn from the implemented tab and covering L12 c, L14 and L15. Order by task: Este chat
+  -> Todo gentle-pi -> Perfiles -> Espacio de trabajo. Each profile card opens with Orquestador and Fallback
+  (pickers, the first chain step labelled "Fallback"), then the subagents without the orchestrator, then the
+  mode, then other chains. The default/apply overlap is resolved as "defining is not applying": "Usar como
+  predeterminado" (only `active`) in the profile's menu, and "Aplicar en todo gentle-pi..." (the old "Hacer
+  predeterminado", `apply_profile` mode `default`) in its own band. One deviation from L12 c, stated in the
+  artboard: that global band sits between the chat and the profiles, not at the end. Awaiting the maintainer's
+  approval on the canvas; nothing is implemented until then.
