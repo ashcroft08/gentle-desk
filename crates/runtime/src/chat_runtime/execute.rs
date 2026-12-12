@@ -9,8 +9,9 @@ use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::RpcCommand;
 
 use super::{
-    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatNewProfileWrite,
-    ChatProfileApply, ChatRuntime, ModeWriteResult, NewProfileWriteResult, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatNewChainWrite,
+    ChatNewProfileWrite, ChatProfileApply, ChatRuntime, ModeWriteResult, NewChainWriteResult,
+    NewProfileWriteResult, PinWriteResult,
 };
 
 /// What running a [`ChatCommand`] came to. Plain data: a failure is a message
@@ -117,6 +118,19 @@ pub enum Outcome {
         /// What the attempt came to: stored, a name the owner's rules refuse (so
         /// nothing was sent), or the typed reason nothing was written.
         result: NewProfileWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE fallback chain was ADDED to one profile over that chat's own child, or
+    /// it was not and this is why (profile-management T2, S3, S4). The write is
+    /// followed by the same three reads a plain read makes, so the page draws the
+    /// store's truth instead of what it hoped for, and it applies nothing (S8).
+    ChatNewChain {
+        chat: ChatId,
+        /// What the attempt came to: stored, a profile the store does not define,
+        /// a key or steps the owner's rules refuse (so nothing was sent), or the
+        /// typed reason nothing was written.
+        result: NewChainWriteResult,
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
     },
@@ -308,6 +322,25 @@ impl ChatRuntime {
             ChatCommand::SetChatProfileNew { chat, name } => {
                 let write: ChatNewProfileWrite = self.save_chat_profile_new(&chat, &name);
                 Outcome::ChatNewProfile {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE fallback chain ADDED to one profile, over the desktop channel
+            // into that chat's own child, and then the same read a plain read
+            // makes (profile-management T2, S3, S4). Blocking on the channel's
+            // deadline under the chat's one client, so the caller runs it off the
+            // window's thread. Nothing is applied: the chain is stored (S8).
+            ChatCommand::SetChatProfileNewChain {
+                chat,
+                profile,
+                key,
+                steps,
+            } => {
+                let write: ChatNewChainWrite =
+                    self.save_chat_profile_new_chain(&chat, &profile, &key, &steps);
+                Outcome::ChatNewChain {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),
