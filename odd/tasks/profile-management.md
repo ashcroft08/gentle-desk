@@ -206,3 +206,12 @@ feature stands on):
   gentle-runtime 480, gentle-app 256, gentle-desk-app 839, eslint 0, svelte-check 0, vitest 206 files). Every
   task of this feature is now delivered; the real-child proof is observed for create and delete, and owed for
   rename, duplicate, the default choice and the unbind. Next: the redesign (L12 c), design-first.
+- L14 (2026-12-12, the maintainer, real window: two screenshots): "Perfil-Prueba2" was created with "13
+  agentes" (a new profile is born with the used profile's agents, observed), and each profile's menu shows
+  Marcar como predeterminado / Renombrar / Duplicar como "<name>-copia" / Eliminar. PR #227 merged (0893ca0):
+  every task of this feature is delivered. The same screenshots show what the redesign (L12 c) must fix: four
+  blocks pile up above the profiles (this chat, the unbind with a three-line explanation, the orchestrator/
+  fallback summary, the mode switch), the footer still sends the user to the terminal, and two actions overlap
+  in name and meaning: "Hacer predeterminado" (`apply_profile` mode `default`: gentle-pi applies the profile
+  globally and, in a pinned repo, may re-pin instead) and "Marcar como predeterminado" (a definition write of
+  `active` only). The redesign must make that distinction clear or reconcile it, not just move it.
