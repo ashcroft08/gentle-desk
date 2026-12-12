@@ -232,3 +232,12 @@ feature stands on):
   predeterminado", `apply_profile` mode `default`) in its own band. One deviation from L12 c, stated in the
   artboard: that global band sits between the chat and the profiles, not at the end. Awaiting the maintainer's
   approval on the canvas; nothing is implemented until then.
+- L17 (2026-12-12, the maintainer, verbatim): "una duda, en "..." de los perfiles solo se puede asignar
+  predeterminado pero como hago para elegir ese perfil para usarlo en el chat?". VERIFIED DEFECT in the shipped
+  code, not only in the artboard: "Usar en este chat" and "Hacer predeterminado" always apply the profile the
+  chat ALREADY uses (`ProfilePanel.svelte` sends `applyWrite(chat, used.name, mode)`), so no other profile can be
+  chosen for the chat - they date from when the tab drew a single profile. Ruling for the redesign: each card of a
+  profile not in use gets "Usar en este chat" in its head; each profile's menu gets "Aplicar en todo gentle-pi…";
+  both act on THAT card's profile; the separate global band goes, and the "Este chat" band keeps only the name,
+  its tag and the unbind. The implementation of the redesign must send the card's profile, with a test that a
+  profile other than the used one is the one applied.
