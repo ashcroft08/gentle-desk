@@ -99,8 +99,15 @@ feature stands on):
       (a per-profile menu and three dialogs on the app's card). Independent verify: S4, S5, S8, S9 met, no
       blocker; its two advisories fixed (no promised retry; every naming pin layer named). Delete observed
       accepted by the owner (L12 a).
-- T4 (S6) choose `active` explicitly. Route: worker.
-- T5 (S7) clear the session binding. Route: worker.
+- [x] T4 (S6) choose `active` explicitly: DELIVERED. `with_active_profile` (only `active` changed, unknown name
+      refused), `save_chat_profile_default` (profiles `writeRevision`, re-read, never `apply_profile`), reported on
+      the manage line (action `default`), and "Marcar como predeterminado" in each profile's menu, not drawn on
+      the profile that already is the default.
+- [x] T5 (S7) clear the session binding: DELIVERED. `profile_binding.rs` (gentle-pi 5.3.0's
+      `clear_profile_binding`, pinned with the owner's frames), `clear_chat_profile_binding` (re-read when
+      answered), its own `binding_failed` slot, and "Quitar de este chat" beside the head's line, drawn only when
+      the chat is bound. Wording from the owner's own `/gentle:profiles clear`: new launches only, the live
+      orchestrator is unchanged.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
   before T1. Route: parent plus the design skill.
 
@@ -195,3 +202,7 @@ feature stands on):
   the design shown on the canvas suggested, remove the top orchestrator/fallback block, and improve what
   "Usar en este chat" and "Hacer predeterminado" explain. The redesign is design-first: one artboard,
   approved on the canvas, before any change.
+- L13 (parent, 2026-12-12): T4 and T5 verified by the parent (fmt, clippy -D warnings, gentle-core 435,
+  gentle-runtime 480, gentle-app 256, gentle-desk-app 839, eslint 0, svelte-check 0, vitest 206 files). Every
+  task of this feature is now delivered; the real-child proof is observed for create and delete, and owed for
+  rename, duplicate, the default choice and the unbind. Next: the redesign (L12 c), design-first.
