@@ -18,6 +18,7 @@ mod fake;
 mod folder;
 mod mark;
 mod mode;
+mod new_profile;
 mod open_chat;
 mod packages;
 mod pin;
