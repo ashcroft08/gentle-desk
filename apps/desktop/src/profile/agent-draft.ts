@@ -117,6 +117,13 @@ export interface AgentCopy {
   agentClearThinking: string
   /** The line under a group whose model catalog has not arrived. */
   agentNoCatalog: string
+  /**
+   * The MODEL picker's search field and the line a search that matched nothing
+   * draws (profile-management L11 a). The thinking picker has seven levels and
+   * carries neither word: only one cell of a row is filterable.
+   */
+  agentModelSearch: string
+  agentModelNoMatch: string
   /** The one short line a row write that did not happen leaves, drawn once. */
   agentNotSaved: string
   /** The line under the group: the rows live in the PROFILE, never in a chat. */
@@ -135,6 +142,8 @@ export const AGENT_ENGLISH: AgentCopy = {
   agentClearModel: 'Clear the model',
   agentClearThinking: 'Clear the thinking',
   agentNoCatalog: 'The model catalog is not available yet.',
+  agentModelSearch: 'Search models...',
+  agentModelNoMatch: 'Nothing matches.',
   agentNotSaved: 'The row could not be saved. Nothing was written.',
   agentNote: (name) =>
     `Saved in the profile "${name}", the model and thinking every chat with that profile uses.`,
@@ -151,6 +160,8 @@ export const AGENT_SPANISH: AgentCopy = {
   agentClearModel: 'Quitar el modelo',
   agentClearThinking: 'Quitar el razonamiento',
   agentNoCatalog: 'El catálogo de modelos todavía no está disponible.',
+  agentModelSearch: 'Buscar modelos...',
+  agentModelNoMatch: 'No hay coincidencias.',
   agentNotSaved: 'No se pudo guardar la fila. No se escribió nada.',
   agentNote: (name) =>
     `Se guarda en el perfil "${name}", el modelo y el razonamiento que usan todos los chats con ese perfil.`,

@@ -137,6 +137,43 @@ describe('the new-chain dialog as the artboard draws it', () => {
     expect(onSave).toHaveBeenCalledWith('*', [{ model: 'openai/gpt-next', thinking: null }])
   })
 
+  it('filters the model of the first step by id and by provider, and still picks it with Enter', async () => {
+    const { onSave } = draw()
+
+    await fireEvent.click(modelPicker())
+    const field = screen.getByPlaceholderText(copy.modelSearch) as HTMLInputElement
+    await fireEvent.input(field, { target: { value: 'gpt' } })
+
+    // One row left, and it is the one the typed id names.
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('openai/gpt-next')
+
+    await fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(within(modelPicker()).getByText('openai/gpt-next')).toBeTruthy()
+    expect(screen.getByText(copy.limits)).toBeTruthy()
+    // The filter narrows the MODEL list only: the level is still no value.
+    expect(within(levelPicker()).getByText(copy.levelNone)).toBeTruthy()
+
+    await fireEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith('orchestrator', [
+      { model: 'openai/gpt-next', thinking: null },
+    ])
+  })
+
+  it('filters the model of the first step on the provider hint too', async () => {
+    draw()
+
+    await fireEvent.click(modelPicker())
+    const field = screen.getByPlaceholderText(copy.modelSearch) as HTMLInputElement
+    await fireEvent.input(field, { target: { value: 'anthropic' } })
+
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('anthropic/claude-sonnet-4')
+  })
+
   it('cancelling writes nothing at all', async () => {
     const { onClose, onSave } = draw()
 

@@ -184,6 +184,26 @@ describe('the agents of one profile, editable', () => {
     expect(ids[2]).toContain('openrouter/anthropic/claude-haiku')
   })
 
+  it('opens a search box on the model cell and none on the thinking cell', async () => {
+    draw()
+
+    await open('worker', copy.agentModelCell('worker'))
+    const field = screen.getByPlaceholderText(copy.agentModelSearch) as HTMLInputElement
+    expect(document.activeElement).toBe(field)
+
+    // Typing the provider narrows the catalog the cell offers.
+    await fireEvent.input(field, { target: { value: 'openrouter' } })
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('openrouter/anthropic/claude-haiku')
+
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    await open('worker', copy.agentThinkingCell('worker'))
+
+    expect(screen.queryByPlaceholderText(copy.agentModelSearch)).toBeNull()
+    expect(screen.getAllByRole('option')).toHaveLength(7)
+  })
+
   it('says so when the catalog has not arrived, and still lets a cell be cleared', async () => {
     draw({ models: [] })
 

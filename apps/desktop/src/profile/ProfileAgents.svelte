@@ -134,6 +134,9 @@
                 choices={catalog}
                 empty={copy.agentNoCatalog}
                 clearLabel={copy.agentClearModel}
+                filterable
+                searchPlaceholder={copy.agentModelSearch}
+                noMatch={copy.agentModelNoMatch}
                 disabled={saving}
                 onPick={(picked) => edit(row, withModel(draft, picked))}
                 onClear={() => edit(row, withModel(draft, ''))}

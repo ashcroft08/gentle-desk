@@ -136,6 +136,9 @@
         choices={catalog}
         empty={copy.noCatalog}
         clearLabel={copy.clearModel}
+        filterable
+        searchPlaceholder={copy.modelSearch}
+        noMatch={copy.modelNoMatch}
         disabled={saving}
         onPick={(picked) => (model = picked)}
         onClear={() => (model = '')}

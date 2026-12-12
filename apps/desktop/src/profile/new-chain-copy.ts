@@ -39,6 +39,11 @@ export interface NewChainCopy {
   clearModel: string
   clearLevel: string
   noCatalog: string
+  /** The model picker's search field and the line a search that matched
+   * nothing draws (profile-management L11 a): the same box the agent row's
+   * model cell opens, with this dialog's own words. */
+  modelSearch: string
+  modelNoMatch: string
   /** The two rules, said once a step exists: the cap and the no-repeat rule. */
   limits: string
   /** One line per reason Save is still off. */
@@ -68,6 +73,8 @@ export const NEW_CHAIN_ENGLISH: NewChainCopy = {
   clearModel: 'Clear the model',
   clearLevel: 'Clear the level',
   noCatalog: 'The model catalog is not available yet.',
+  modelSearch: 'Search models...',
+  modelNoMatch: 'Nothing matches.',
   limits:
     '1 of 8 steps. A model is never repeated in the same chain: pick one twice and the step is marked, and Save goes off.',
   error: (problem, key) => {
@@ -103,6 +110,8 @@ export const NEW_CHAIN_SPANISH: NewChainCopy = {
   clearModel: 'Quitar el modelo',
   clearLevel: 'Quitar el nivel',
   noCatalog: 'El catálogo de modelos todavía no está disponible.',
+  modelSearch: 'Buscar modelos...',
+  modelNoMatch: 'No hay coincidencias.',
   limits:
     '1 de 8 pasos. Un modelo no se repite dentro de la misma cadena: si eliges uno que ya está, el paso se marca y Guardar se apaga.',
   error: (problem, key) => {
