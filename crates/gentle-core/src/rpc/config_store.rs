@@ -31,6 +31,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+mod agent;
+
+pub use agent::{validate_agent_route, with_profile_agent, AgentRouteInvalid, THINKING_LEVELS};
+
 use serde_json::{json, Value};
 
 use super::answer::{

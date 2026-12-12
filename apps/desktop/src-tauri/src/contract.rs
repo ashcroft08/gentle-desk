@@ -385,6 +385,45 @@ pub enum UiIntent {
         /// the owner keeps no empty chain, so the shell refuses it too.
         steps: Vec<ChatProfileStepView>,
     },
+    /// Save ONE agent row of the used profile, the way the terminal edits a
+    /// profile's agent table (profiles-editor T4, S2, S3, S4): the row's `model`
+    /// and its `thinking`, stored under `profiles.<profile>.<agent>`. Every chat
+    /// using that profile reads it, never this chat alone.
+    ///
+    /// The route is the row's WHOLE route and not a patch: `None` in either cell
+    /// CLEARS that member, and the pair is exactly what the two cells of that row
+    /// hold, so a change of one still sends the other. `tier` and every member
+    /// this editor does not name survive untouched, and no row is created: an
+    /// agent key the store does not hold answers a refusal and nothing is
+    /// written.
+    ///
+    /// The model is one of the models the app's own catalog pushed
+    /// ([`ViewState::model_chip`]), spelled exactly as the catalog does; the
+    /// effort is one of the seven gentle-pi writes. The write is the whole
+    /// `profiles` document as this chat's own child read it, with only that row
+    /// changed, preconditioned on THAT store's `writeTargets[global].writeRevision`
+    /// (S2, S3), and it is followed by a fresh read of that chat's configuration.
+    ///
+    /// It STORES the definition and applies nothing (S4): no chat's routing moves,
+    /// and making a profile usable is [`Self::ApplyChatProfile`]'s job and nobody
+    /// else's. A write that did not happen - a stale token, a document the owner
+    /// refuses, an apply in flight, a child that does not answer, a route the
+    /// owner's rules refuse, a profile or agent the store does not record -
+    /// changes nothing and leaves [`ChatProfileView::agents_failed`] set, which the
+    /// tab says in one short line and clears on the next successful read.
+    SaveChatProfileAgent {
+        chat_id: String,
+        /// The profiles store's own key for the profile (the one this chat uses).
+        profile: String,
+        /// The store's own agent key, which must already have a row.
+        agent: String,
+        /// The chosen model as the catalog spells it (`provider/modelId`), or
+        /// `None` to clear the cell.
+        model: Option<String>,
+        /// The chosen effort, one of the seven gentle-pi writes, or `None` to
+        /// clear the cell.
+        thinking: Option<String>,
+    },
     /// Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
     /// profile (profiles-editor T6, S2, S3): the `pins` store's `data` for that
     /// layer, exactly `{source, profile}`, where a `null` profile CLEARS the
@@ -892,6 +931,16 @@ pub struct ChatProfileView {
     /// that worked, and never set by the read itself. A chain save holds the SAME
     /// one-save slot as the mode switch, so [`Self::saving`] disables both.
     pub chain_failed: bool,
+    /// Whether the last attempt to save ONE agent row of this profile FAILED, and
+    /// nothing was written (profiles-editor T4): a stale `expectedRevision`, a
+    /// document the owner refuses, an apply in flight, a child that did not
+    /// answer, a route the owner's own rules refuse, or a profile/agent key the
+    /// store does not record. It is the PARALLEL of [`Self::chain_failed`] and
+    /// [`Self::save_failed`] - one notice per control, never one for all - with
+    /// the same lifecycle: cleared by the next successful read, by a save that
+    /// worked, and never set by the read itself. An agent save holds the SAME
+    /// one-save slot as the other two, so [`Self::saving`] disables all three.
+    pub agents_failed: bool,
     /// Whether the last attempt to write ONE pin layer FAILED, and nothing was
     /// written (profiles-editor T6): a stale `expectedRevision`, a name the
     /// profiles store does not define, no resolvable Git worktree, a child that

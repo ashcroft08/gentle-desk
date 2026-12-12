@@ -9,8 +9,8 @@ use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::RpcCommand;
 
 use super::{
-    ChainWriteResult, ChatConfigRead, ChatProfileApply, ChatRuntime, ModeWriteResult,
-    PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatProfileApply,
+    ChatRuntime, ModeWriteResult, PinWriteResult,
 };
 
 /// What running a [`ChatCommand`] came to. Plain data: a failure is a message
@@ -92,6 +92,19 @@ pub enum Outcome {
         /// store does not record, a chain the owner's rules refuse, or the typed
         /// reason nothing was written.
         result: ChainWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE agent row of one profile was saved over that chat's own child, or it
+    /// was not and this is why (profiles-editor T4, S2, S3, S4). The write is
+    /// followed by the same three reads a plain read makes, so the page draws the
+    /// store's truth instead of what it hoped for, and it applies nothing (S4).
+    ChatAgent {
+        chat: ChatId,
+        /// What the attempt came to: saved, already stored, a profile or agent the
+        /// store does not record, a route the owner's rules refuse, or the typed
+        /// reason nothing was written.
+        result: AgentWriteResult,
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
     },
@@ -244,6 +257,31 @@ impl ChatRuntime {
             } => {
                 let write = self.save_chat_profile_chain(&chat, &profile, &agent, &steps);
                 Outcome::ChatChain {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE agent row of one profile, over the desktop channel into that
+            // chat's own child, and then the same read a plain read makes
+            // (profiles-editor T4, S2, S3, S4). Blocking on the channel's deadline
+            // under the chat's one client, so the caller runs it off the window's
+            // thread. Nothing is applied: the write stores the definition (S4).
+            ChatCommand::SetChatProfileAgent {
+                chat,
+                profile,
+                agent,
+                model,
+                thinking,
+            } => {
+                let write: ChatAgentWrite = self.save_chat_profile_agent(
+                    &chat,
+                    &profile,
+                    &agent,
+                    model.as_deref(),
+                    thinking.as_deref(),
+                );
+                Outcome::ChatAgent {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),

@@ -1407,6 +1407,12 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileChain { chat, .. } => {
             holder.note_chat_chain_unstarted(chat)
         }
+        // An agent-row write that never ran owes the page the same answer a write
+        // that got no answer gives: nothing was written, the editor is usable
+        // again, and one short line says so (profiles-editor T4).
+        gentle_app::ChatCommand::SetChatProfileAgent { chat, .. } => {
+            holder.note_chat_agent_unstarted(chat)
+        }
         // A pin write that never ran owes the page the same answer: nothing was
         // written, the picker is usable again, and one short line says so
         // (profiles-editor T6).
@@ -1467,6 +1473,15 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     // configuration the attempt re-read.
     for (chat, result, read) in ran.chat_chain {
         if let Some(view) = holder.note_chat_chain(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    // One agent row of one profile was saved, or it was not (profiles-editor
+    // T4): the same answer as a chain save's, in the agent editor's own notice,
+    // with the configuration the attempt re-read. A save stores and never
+    // applies (S4), so nothing else follows from it.
+    for (chat, result, read) in ran.chat_agent {
+        if let Some(view) = holder.note_chat_agent(&chat, &result, &read) {
             push(emit, view);
         }
     }

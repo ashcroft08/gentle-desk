@@ -12,7 +12,8 @@ use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::PermissionOutcome;
 use gentle_desk_lib::effects::ChatExecutor;
 use gentle_runtime::chat_runtime::{
-    ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult, Outcome, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult, Outcome,
+    PinWriteResult,
 };
 
 /// A stored session, as the sidebar names one: by its path, before any chat of
@@ -50,6 +51,9 @@ pub enum Answer {
     /// ONE pin layer of that chat's worktree was written (or not) and this is the
     /// configuration the attempt re-read (profiles-editor T6).
     ChatPin(Box<PinWriteResult>, Box<ChatConfigRead>),
+    /// ONE agent row of that chat's profile was saved (or not) and this is the
+    /// configuration the attempt re-read (profiles-editor T4).
+    ChatAgent(Box<AgentWriteResult>, Box<ChatConfigRead>),
     /// The user's Close chat stopped that chat's child, as the host reports it
     /// (profiles-editor T2b-3).
     Closed,
@@ -122,6 +126,13 @@ impl Answer {
             }
             (Self::ChatPin(result, read), ChatCommand::SetChatProfilePin { .. }) => {
                 Outcome::ChatPin {
+                    chat,
+                    result: (**result).clone(),
+                    read: read.clone(),
+                }
+            }
+            (Self::ChatAgent(result, read), ChatCommand::SetChatProfileAgent { .. }) => {
+                Outcome::ChatAgent {
                     chat,
                     result: (**result).clone(),
                     read: read.clone(),

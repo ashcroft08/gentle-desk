@@ -143,7 +143,16 @@ es valor de producto".
       `apply_profile` mode `session` ("Use in this chat") / `default` ("Make default") with the
       `confirmation_required` round trip (0f5e939, PR #201), drawn by `ProfileApply.svelte` and
       `ProfileConfirm.svelte`. L40 records the merge.
-- [ ] T4 model + thinking per agent (reuses the 0.1.11 model catalog).
+- [x] T4 (S1, S2, S3, S4, S6) model and thinking per agent: DELIVERED in four layers - the pure
+      core (`crates/gentle-core/src/rpc/config_store/agent.rs`: `validate_agent_route`,
+      `with_profile_agent`, the reader's seven levels), the runtime write
+      (`save_chat_profile_agent` over `set_config` with that store's `writeRevision`, re-read after
+      every attempt, never `apply_profile`), the seam (`ChatCommand::SetChatProfileAgent` ->
+      `Outcome::ChatAgent` -> `Ran.chat_agent`, its OWN `agents_failed` slot, the spawn-failure
+      fold), and the editor (`AgentRoutePicker.svelte` + `agent-draft.ts` + an editable
+      `ProfileAgents.svelte`). `tier` is preserved verbatim and is NOT editable; no row is created;
+      nothing applies. The model list is the app's pushed catalog; the picker draws no filter box yet
+      (the artboard's state 3 does), which is the one drawn difference.
 - [~] T5 fallback-chain editing: T5a DELIVERED (06bcc0c, PR #205) - the USED profile's chains are
       edited in place through `ChainEditor.svelte` (<=8 steps, no repeated model, `*` default), and
       `write_profile_chain` REFUSES a chain that does not exist yet (`UnknownChain`), so a NEW chain
@@ -696,3 +705,11 @@ es valor de producto".
   1-64 of `[A-Za-z0-9._-]` starting alphanumeric, rejecting `constructor`/`prototype`; `create_profile`
   rejects an existing name; `set_active` requires the profile to exist) and its draft-vs-stored rule,
   "nothing is written until Save, and leaving with edits asks first".
+
+- L46 (parent, 2026-12-10): T4 delivered and verified by the parent (fmt, clippy -D warnings, gentle-core
+  356, gentle-runtime 413, gentle-app 256, gentle-desk-app 747, vitest profile suites 184, eslint 0,
+  svelte-check 0). Two deliberate gaps for the next slice: the model picker has no type-to-filter box
+  although 06-profile-tab.html state 3 draws one, and the editable table keeps the read-only Tier
+  column (the artboard draws three columns; tier must stay visible and is never a control). Not yet
+  seen in a real window: contrast, the popover over a scrolling table, and the row actions - the
+  L16/L44 lesson still applies before calling the tab done.

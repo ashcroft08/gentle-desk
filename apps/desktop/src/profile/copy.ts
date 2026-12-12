@@ -10,6 +10,7 @@
 // names, the agent keys, the models, the efforts and the tiers. The one key the
 // view INTERPRETS is `*`, whose label is ours (`profileWide`).
 import type { LanguageView } from '../contract/bindings'
+import { AGENT_ENGLISH, AGENT_SPANISH, type AgentCopy } from './agent-draft'
 import { applyCopy, type ApplyCopy } from './apply-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
@@ -27,7 +28,7 @@ import type { StoreName } from './rules'
  * ([`PinCopy`](pin-copy)), spread in so a component names one object - D4's
  * whole-dictionary builder - and still fits the file lint.
  */
-export interface ProfileCopy extends ChainCopy, PinCopy {
+export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy {
   /** The line above the name: which chat this view belongs to. */
   kicker: string
   /** The tag of a chat that follows the global default (state 1). */
@@ -129,6 +130,7 @@ export interface ProfileCopy extends ChainCopy, PinCopy {
 const ENGLISH: ProfileCopy = {
   ...CHAIN_ENGLISH,
   ...PIN_ENGLISH,
+  ...AGENT_ENGLISH,
   kicker: 'This chat',
   tagDefault: 'default',
   tagSession: 'this chat only',
@@ -187,6 +189,7 @@ const ENGLISH: ProfileCopy = {
 const SPANISH: ProfileCopy = {
   ...CHAIN_SPANISH,
   ...PIN_SPANISH,
+  ...AGENT_SPANISH,
   kicker: 'Este chat',
   tagDefault: 'predeterminado',
   tagSession: 'solo este chat',
