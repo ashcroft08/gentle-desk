@@ -37,8 +37,9 @@ pub use packages::{
 };
 pub use profile::{
     AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatChainWrite, ChatConfigRead,
-    ChatModeWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply, ModeWriteResult,
-    NewProfileWriteResult, PinLayerState, PinSlot, PinWriteResult, PinsRead, StoreRead,
+    ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinLayerState, PinSlot,
+    PinWriteResult, PinsRead, StoreRead,
 };
 pub use rekey::session_file_of;
 

@@ -4,8 +4,9 @@
 // to, remove from and reorder, and saved through the shell one chain at a time
 // (`SaveChatProfileChain`). The editor writes NOTHING until Save: typing is a
 // draft, Cancel throws it away, a chain the owner would refuse never leaves, and
-// an unchanged chain is never sent. Every other profile keeps the read-only
-// drawing, because only the used profile is edited here.
+// an unchanged chain is never sent. Every profile the tab lists is edited here,
+// each under its own name (profile-management L8): a chain of a profile this chat
+// does not run is STORED, never applied.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
@@ -92,7 +93,7 @@ describe('the used profile chains, as an editor', () => {
     expect((efforts[1] as HTMLInputElement).value).toBe('')
   })
 
-  it('keeps the read-only drawing for a profile this chat does not use', async () => {
+  it('draws the same editor for a profile this chat does not use, under its own name', async () => {
     draw()
 
     await fireEvent.click(screen.getByRole('button', { name: /^fast/ }))
@@ -100,8 +101,25 @@ describe('the used profile chains, as an editor', () => {
     const fast = document.getElementById(
       screen.getByRole('button', { name: /^fast/ }).getAttribute('aria-controls') ?? '',
     ) as HTMLElement
-    expect(within(fast).queryAllByRole('textbox')).toHaveLength(0)
-    expect(within(fast).queryByRole('button', { name: copy.chainSave })).toBeNull()
+    expect(within(fast).getAllByRole('textbox').length).toBeGreaterThan(0)
+    expect(
+      (within(fast).getByRole('textbox', { name: copy.chainModel(1) }) as HTMLInputElement).value,
+    ).toBe('openai/gpt-5-mini')
+
+    // And its Save names THAT profile, never the one this chat uses.
+    await fireEvent.input(within(fast).getByRole('textbox', { name: copy.chainModel(1) }), {
+      target: { value: 'openai/gpt-faster' },
+    })
+    await fireEvent.click(within(fast).getByRole('button', { name: copy.chainSave }))
+
+    expect(saves()).toEqual([
+      {
+        chat_id: 'foreground_chat',
+        profile: 'fast',
+        agent: 'worker',
+        steps: [{ model: 'openai/gpt-faster', thinking: 'low' }],
+      },
+    ])
   })
 
   it('writes nothing until Save, and then sends the whole chain', async () => {

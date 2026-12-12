@@ -93,7 +93,7 @@ describe('the profile this chat uses', () => {
   })
 })
 
-describe('the profiles listed read-only', () => {
+describe('the profiles the tab lists', () => {
   it('draws every profile with its agents, its chains and the profile-wide chain labelled', async () => {
     draw()
 
@@ -124,9 +124,14 @@ describe('the profiles listed read-only', () => {
     expect(group(/^team/).getAttribute('aria-expanded')).toBe('false')
     expect(bodyOf(group(/^team/)).hidden).toBe(true)
     expect(group(/^fast/).getAttribute('aria-expanded')).toBe('true')
-    // The fast profile's own route: its worker's model, and the same model as
-    // its worker chain's only step.
-    expect(within(bodyOf(group(/^fast/))).getAllByText('openai/gpt-5-mini')).toHaveLength(2)
+    // The fast profile's own route: its worker's model in the row's own cell, and
+    // the same model as its worker chain's only step - which is an EDITOR's value
+    // for every profile the tab lists (L8), so it is drawn as an input.
+    const fast = bodyOf(group(/^fast/))
+    expect(within(fast).getAllByText('openai/gpt-5-mini')).toHaveLength(1)
+    expect(
+      (within(fast).getByRole('textbox', { name: copy.chainModel(1) }) as HTMLInputElement).value,
+    ).toBe('openai/gpt-5-mini')
   })
 
   it('opens the group of the profile this chat runs, not the first one in the store', () => {
@@ -141,16 +146,16 @@ describe('the profiles listed read-only', () => {
   it('draws the mode switch, the chain editors and the two apply outcomes, and nothing else that edits', () => {
     draw()
 
-    // The profile's mode (T3-mode), its chains (T5) and its two apply outcomes
-    // (T3b) are the only things that write for the used profile; the profile
-    // editor itself is T3, so no control of it is drawn.
+    // The profile's mode (T3-mode), its chains and its agent rows (T4, T5, L8)
+    // and its two apply outcomes (T3b) are what this tab writes; no profile
+    // create/rename/duplicate/delete control is drawn (T3, S5).
     for (const name of [/^Edit$/, /^Clear$/]) {
       expect(screen.queryByRole('button', { name }), String(name)).toBeNull()
     }
     expect(screen.queryByRole('combobox')).toBeNull()
-    // Every text field on screen is one of the chain editor's own (T5), and the
-    // only Save is that editor's, one per chain of the used profile: the tab
-    // draws no other input and no other write, disabled or not.
+    // Every text field on screen is one of the OPEN profile's chain editors (T5),
+    // and the only Save is that editor's: the tab draws no other input and no
+    // other write, disabled or not.
     const chainFields = [1, 2].flatMap((n) => [copy.chainModel(n), copy.chainThinking(n)])
     const fields = screen.getAllByRole('textbox').map((field) => field.getAttribute('aria-label'))
     expect(fields.length).toBeGreaterThan(0)
@@ -162,20 +167,23 @@ describe('the profiles listed read-only', () => {
     expect(screen.getByText(copy.footer)).toBeTruthy()
   })
 
-  it('draws no edit control for a profile this chat does not use', async () => {
+  it('draws the same editor for a profile this chat does not use, in that profile`s scope', async () => {
     draw()
 
-    // The used profile's group is the only one that may be written (T5): opening
-    // another one draws the same read-only list the whole tab drew before it.
+    // Every profile the tab lists is editable (L8): opening another one draws its
+    // own rows and chains as controls, each saving under ITS name.
     await fireEvent.click(group(/^fast/))
 
     const fast = bodyOf(group(/^fast/))
-    expect(within(fast).queryByRole('textbox')).toBeNull()
-    for (const name of [/^Save$/, /^Cancel$/, /^Edit$/, /^Use in this chat$/, /^Make default$/]) {
-      expect(within(fast).queryByRole('button', { name }), String(name)).toBeNull()
-    }
-    expect(within(fast).queryByRole('combobox')).toBeNull()
-    // The one control outside the chains is still the used profile's mode switch.
+    expect(
+      within(fast).getByRole('button', { name: copy.agentModelCell('worker') }),
+    ).toBeTruthy()
+    expect(within(fast).getByRole('textbox', { name: copy.chainModel(1) })).toBeTruthy()
+    expect(within(fast).getByRole('button', { name: copy.chainSave })).toBeTruthy()
+    expect(within(fast).getByText(copy.agentNote('fast'))).toBeTruthy()
+    expect(within(fast).getByText(copy.chainNote('fast'))).toBeTruthy()
+    // What is the USED profile's stays outside every group, drawn once: this chat's
+    // mode switch, and the two outcomes of applying it.
     expect(screen.getByRole('radiogroup')).toBeTruthy()
     expect(screen.getByRole('button', { name: copy.apply.useInChat })).toBeTruthy()
     expect(screen.getByRole('button', { name: copy.apply.makeDefault })).toBeTruthy()

@@ -302,8 +302,9 @@ pub enum ChatCommand {
         thinking: Option<String>,
     },
     /// CREATE one profile in the `profiles` store, over that chat's own child
-    /// (profile-management T1, S1, S4): a new key under `profiles`, holding an
-    /// EMPTY routing object, with the rest of the document byte-identical.
+    /// (profile-management T1, S1, S4, L5(a)): a new key under `profiles`,
+    /// holding one empty routing object per agent key of the profile this chat
+    /// uses, with the rest of the document byte-identical.
     ///
     /// The write is the WHOLE `profiles` document as this chat's child read it,
     /// preconditioned on that store's own `writeRevision` (`set_config`), and it is
@@ -313,11 +314,39 @@ pub enum ChatCommand {
     /// before anything is sent.
     ///
     /// It STORES the definition and applies nothing (S1, S8): no chat's routing
-    /// moves and no agent row is created (S2).
+    /// moves and no agent key is invented (S2).
     SetChatProfileNew {
         chat: ChatId,
         /// The name the user typed, as they typed it.
         name: String,
+        /// The profile this chat USES, whose agent keys the new profile is born
+        /// with, or `None` when it uses none. Only the NAME travels: the keys are
+        /// read from the `profiles` document the write already asks, so a page can
+        /// never hand the store an agent key it does not record, and no model,
+        /// thinking or tier is copied of them.
+        source: Option<String>,
+    },
+    /// ADD one fallback chain to one profile's `profile_fallbacks` entry, over
+    /// that chat's own child (profile-management T2, S3, S4): `*` or an agent key
+    /// the profile RECORDS, and the chain's steps.
+    ///
+    /// The write is the WHOLE `profile_fallbacks` document as this chat's child
+    /// read it, with only `profiles.<profile>.<key>` added, preconditioned on that
+    /// store's own `writeRevision` (`set_config`), and it is followed by the same
+    /// read `ReadChatProfile` makes so the tab draws the store's truth. The key is
+    /// `*` or an agent the `profiles` store records (read here, so a chain never
+    /// follows an agent that does not exist), it holds no chain yet, and the steps
+    /// are the owner's own rules: 1..=8 steps, each naming a model, no model twice.
+    ///
+    /// It STORES the definition and applies nothing (S8): no chat's routing moves
+    /// and no `apply_profile` is ever built from it. A chain that already exists is
+    /// the editor's ([`Self::SetChatProfileChain`]), never a create's.
+    SetChatProfileNewChain {
+        chat: ChatId,
+        profile: String,
+        /// `*` (the profile-wide chain) or an agent key the profile records.
+        key: String,
+        steps: Vec<gentle_core::rpc::config_store::FallbackStep>,
     },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
@@ -371,6 +400,7 @@ impl ChatCommand {
             Self::SetChatProfileChain { chat, .. } => chat,
             Self::SetChatProfileAgent { chat, .. } => chat,
             Self::SetChatProfileNew { chat, .. } => chat,
+            Self::SetChatProfileNewChain { chat, .. } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

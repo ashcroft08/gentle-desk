@@ -1,7 +1,8 @@
-// The Agent rows of the profile this chat USES, editable (profiles-editor T4,
-// artboard 06 state 3 `data-go="edit"`): one row per agent, its model and its
-// thinking level each a button that opens a picker - the app's own model catalog
-// for the model, the seven efforts for the thinking - and Save per row.
+// The Agent rows of one profile, editable (profiles-editor T4, artboard 06 state 3
+// `data-go="edit"`; every profile the tab lists, profile-management L8): one row
+// per agent, its model and its thinking level each a button that opens a picker -
+// the app's own model catalog for the model, the seven efforts for the thinking -
+// and Save per row. Without a save handler the same table is drawn read-only.
 //
 // What is pinned here, one test per rule:
 //
@@ -58,7 +59,7 @@ async function open(agent: string, cell: string): Promise<void> {
   await fireEvent.click(within(row(agent)).getByRole('button', { name: cell }))
 }
 
-describe('the agents of the used profile, editable', () => {
+describe('the agents of one profile, editable', () => {
   it('draws the model and the effort the store holds, each on a button', () => {
     draw()
 
@@ -192,7 +193,7 @@ describe('the agents of the used profile, editable', () => {
     expect(screen.getByRole('button', { name: copy.agentClearModel })).toBeTruthy()
   })
 
-  it('draws every other profile`s rows read-only', () => {
+  it('draws the rows read-only when the tab offers no row write at all', () => {
     render(ProfileAgents, { props: { agents: ROWS, copy } })
 
     expect(screen.getByText('anthropic/claude-sonnet-4')).toBeTruthy()

@@ -862,6 +862,142 @@ pub fn with_profile_chain(
     Some(Value::Object(document))
 }
 
+/// Why one chain key is not one this tab may CREATE a chain under
+/// (profile-management T2, S3, S4).
+///
+/// The owner's own rules decide these: a chain key is `*` or an agent key that
+/// matches `^[A-Za-z0-9._:@/+%-]+$` (`lib/model-routing-authority.ts:39`), and
+/// the terminal refuses a chain for a profile that does not exist
+/// (`extensions/gentle-ai.ts:4521`), which is why the profile's own agent keys
+/// are handed in rather than guessed at.
+///
+/// Each case is one thing the user can fix, so the dialog can say it in its own
+/// words instead of repeating the store's `invalid_data` (S4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewChainInvalid {
+    /// No key at all.
+    BlankKey,
+    /// A character an agent key may not carry (the key is not `*`).
+    UnsafeKey { character: char },
+    /// An agent the profile does not record: a chain follows an agent that
+    /// exists, never one invented with it.
+    UnknownAgent { agent: String },
+    /// The key already has a chain: a new chain never replaces one, because the
+    /// editor is what edits a chain that exists.
+    Taken { key: String },
+    /// The steps, by the owner's own chain rules.
+    Steps(ChainInvalid),
+}
+
+impl fmt::Display for NewChainInvalid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BlankKey => write!(f, "a chain key cannot be empty"),
+            Self::UnsafeKey { character } => write!(
+                f,
+                "the key carries {character:?}, and a chain key is `*` or an agent key: letters, digits, `.`, `_`, `:`, `@`, `/`, `+`, `%` and `-`"
+            ),
+            Self::UnknownAgent { agent } => {
+                write!(f, "the profile records no agent called {agent}")
+            }
+            Self::Taken { key } => {
+                write!(f, "the profile already has a chain under {key}")
+            }
+            Self::Steps(refused) => refused.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for NewChainInvalid {}
+
+/// Whether `character` is one an agent key may carry
+/// (`lib/model-routing-authority.ts:39`).
+fn safe_key_char(character: char) -> bool {
+    character.is_ascii_alphanumeric()
+        || matches!(character, '.' | '_' | ':' | '@' | '/' | '+' | '%' | '-')
+}
+
+/// Whether `key` is a chain key this tab may create a chain under, or the first
+/// rule it breaks.
+///
+/// The key is `*` (the profile-wide chain) or a safe agent key the PROFILE
+/// records (`agents`) that does not hold a chain already (`taken`). The steps
+/// are the owner's own chain rules, by [`validate_chain`].
+pub fn validate_new_chain(
+    key: &str,
+    agents: &[&str],
+    taken: &[&str],
+    steps: &[FallbackStep],
+) -> Result<(), NewChainInvalid> {
+    if key.is_empty() {
+        return Err(NewChainInvalid::BlankKey);
+    }
+    if key != "*" {
+        if let Some(character) = key.chars().find(|character| !safe_key_char(*character)) {
+            return Err(NewChainInvalid::UnsafeKey { character });
+        }
+        if !agents.contains(&key) {
+            return Err(NewChainInvalid::UnknownAgent {
+                agent: key.to_owned(),
+            });
+        }
+    }
+    if taken.contains(&key) {
+        return Err(NewChainInvalid::Taken {
+            key: key.to_owned(),
+        });
+    }
+    validate_chain(steps).map_err(NewChainInvalid::Steps)
+}
+
+/// The `profile_fallbacks` document `verbatim` with ONE new chain added under
+/// `profiles.<profile>.<key>`, or `None` when there is nothing this rule may
+/// write.
+///
+/// The document is the store's own `value`, taken exactly as the owner sent it
+/// ([`VerbatimAnswer::verbatim`](VerbatimAnswer)), and the new chain is ADDED to
+/// it: every other member - the envelope's unknown ones, the other profiles, the
+/// chains of this profile, and even an unknown member inside another chain's
+/// step - survives byte for byte, because `data` is the COMPLETE content of the
+/// store (`desktop-rpc.md:275-302`).
+///
+/// A profile the document does not hold yet gains its own entry, holding this
+/// one chain and nothing else: that is the first chain of a profile the store
+/// has none for, and it is the only shape this builder produces.
+///
+/// `agents` is what the PROFILE records in the `profiles` store - handed in
+/// because this builder holds no profiles document - so a chain can never be
+/// created for an agent that does not exist. `None` - nothing is written - for a
+/// key or steps [`validate_new_chain`] refuses, a `value` that is not an object,
+/// a `profiles` that is not one, and a profile entry that is not one.
+pub fn with_new_chain(
+    verbatim: &Value,
+    profile: &str,
+    key: &str,
+    agents: &[&str],
+    steps: &[FallbackStep],
+) -> Option<Value> {
+    let mut document = verbatim.as_object()?.clone();
+    let profiles = document.get_mut("profiles")?.as_object_mut()?;
+    // The keys this profile already has a chain under, taken before anything is
+    // added: a key that holds one is refused, never replaced.
+    let taken: Vec<String> = match profiles.get(profile) {
+        Some(entry) => entry.as_object()?.keys().cloned().collect(),
+        None => Vec::new(),
+    };
+    let held: Vec<&str> = taken.iter().map(String::as_str).collect();
+    validate_new_chain(key, agents, &held, steps).ok()?;
+    let chains = profiles
+        .entry(profile.to_owned())
+        .or_insert_with(|| Value::Object(serde_json::Map::new()))
+        .as_object_mut()?;
+    chains.insert(
+        key.to_owned(),
+        Value::Array(steps.iter().map(fallback_step_json).collect()),
+    );
+    Some(Value::Object(document))
+}
+
 /// One step as the owner's own shape: `{model, thinking?}`.
 fn fallback_step_json(step: &FallbackStep) -> Value {
     let mut object = serde_json::Map::new();
@@ -1140,4 +1276,242 @@ fn parse_orchestrator_mode(value: &str) -> Result<OrchestratorMode, AnswerError>
         field: "orchestratorMode",
         value: value.to_owned(),
     })
+}
+
+#[cfg(test)]
+mod new_chain_tests {
+    use serde_json::{json, Value};
+
+    use super::{validate_new_chain, with_new_chain, ChainInvalid, FallbackStep, NewChainInvalid};
+
+    /// A fallbacks document carrying every trap this rule must survive: an
+    /// unknown member of its own, a second profile, the chains of the profile a
+    /// new one is added to, and the step of another profile.
+    fn document() -> Value {
+        json!({
+            "kind": "gentle-pi.profile_model_fallbacks",
+            "version": 1,
+            "future": {"seed": true},
+            "profiles": {
+                "team": {
+                    "*": [{"model": "openai/gpt-shared"}],
+                    "worker": [{"model": "openai/gpt-fallback", "thinking": "low"}]
+                },
+                "busy": {
+                    "*": [{"model": "openai/gpt-busy", "futureStep": {"weight": 2}}]
+                }
+            }
+        })
+    }
+
+    /// The agents the `team` profile records, as the runtime reads them from the
+    /// profiles store and hands them in.
+    const TEAM_AGENTS: [&str; 3] = ["orchestrator", "worker", "review-refuter"];
+
+    /// The chains the document already holds for `team`.
+    fn taken() -> Vec<&'static str> {
+        vec!["*", "worker"]
+    }
+
+    /// One chain as the owner writes it.
+    fn steps(pairs: &[(&str, Option<&str>)]) -> Vec<FallbackStep> {
+        pairs
+            .iter()
+            .map(|(model, thinking)| FallbackStep {
+                model: (*model).to_owned(),
+                thinking: thinking.map(str::to_owned),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn accepts_the_profile_wide_key_and_an_agent_the_profile_records() {
+        let first = steps(&[("openai/gpt-next", Some("high"))]);
+        assert_eq!(
+            validate_new_chain("*", &TEAM_AGENTS, &[], &first),
+            Ok(()),
+            "`*` is the profile-wide key, never an agent"
+        );
+        assert_eq!(
+            validate_new_chain("review-refuter", &TEAM_AGENTS, &taken(), &first),
+            Ok(()),
+            "an agent the profile records, with no chain of its own yet"
+        );
+    }
+
+    #[test]
+    fn refuses_an_empty_key_and_a_character_an_agent_key_may_not_carry() {
+        let first = steps(&[("openai/gpt-next", None)]);
+        assert_eq!(
+            validate_new_chain("", &TEAM_AGENTS, &[], &first),
+            Err(NewChainInvalid::BlankKey)
+        );
+        assert_eq!(
+            validate_new_chain("team worker", &TEAM_AGENTS, &[], &first),
+            Err(NewChainInvalid::UnsafeKey { character: ' ' })
+        );
+        assert_eq!(
+            validate_new_chain("equipo-ñ", &TEAM_AGENTS, &[], &first),
+            Err(NewChainInvalid::UnsafeKey { character: 'ñ' }),
+            "an accented letter is not one of the key's characters"
+        );
+    }
+
+    #[test]
+    fn refuses_an_agent_the_profile_does_not_record() {
+        let first = steps(&[("openai/gpt-next", None)]);
+        assert_eq!(
+            validate_new_chain("invented", &TEAM_AGENTS, &[], &first),
+            Err(NewChainInvalid::UnknownAgent {
+                agent: "invented".to_owned()
+            }),
+            "a chain follows an agent the profile defines, never one invented here"
+        );
+    }
+
+    #[test]
+    fn refuses_a_key_that_already_has_a_chain() {
+        let first = steps(&[("openai/gpt-next", None)]);
+        for key in ["*", "worker"] {
+            assert_eq!(
+                validate_new_chain(key, &TEAM_AGENTS, &taken(), &first),
+                Err(NewChainInvalid::Taken {
+                    key: key.to_owned()
+                }),
+                "{key} already has a chain: the editor edits it, a create never replaces it"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_steps_the_owners_chain_rules_refuse() {
+        let case = |pairs: &[(&str, Option<&str>)], expected: ChainInvalid| {
+            assert_eq!(
+                validate_new_chain("*", &TEAM_AGENTS, &[], &steps(pairs)),
+                Err(NewChainInvalid::Steps(expected)),
+                "the owner's own chain rules decide the steps"
+            );
+        };
+        case(&[], ChainInvalid::Empty);
+        case(
+            &[("p/a", None), ("p/b", None), ("p/a", Some("high"))],
+            ChainInvalid::RepeatedModel {
+                model: "p/a".to_owned(),
+            },
+        );
+        case(
+            &[("p/a", None), ("   ", None)],
+            ChainInvalid::MissingModel { index: 1 },
+        );
+        let nine: Vec<String> = (1..=9).map(|index| format!("p/model-{index}")).collect();
+        let owned: Vec<(&str, Option<&str>)> =
+            nine.iter().map(|model| (model.as_str(), None)).collect();
+        case(&owned, ChainInvalid::TooLong { steps: 9 });
+    }
+
+    #[test]
+    fn adds_a_chain_under_a_profile_the_document_already_records() {
+        let built = with_new_chain(
+            &document(),
+            "team",
+            "review-refuter",
+            &TEAM_AGENTS,
+            &steps(&[("openai/gpt-next", Some("high")), ("openai/gpt-last", None)]),
+        )
+        .expect("a key and steps the rule keeps");
+
+        assert_eq!(
+            built["profiles"]["team"]["review-refuter"],
+            json!([
+                {"model": "openai/gpt-next", "thinking": "high"},
+                {"model": "openai/gpt-last"}
+            ]),
+            "the new chain is the only thing the profile gained"
+        );
+    }
+
+    #[test]
+    fn creates_the_profiles_entry_when_the_document_has_none() {
+        let built = with_new_chain(&document(), "fresh", "*", &[], &steps(&[("p/m", None)]))
+            .expect("a profile the fallbacks document does not hold yet");
+
+        assert_eq!(
+            built["profiles"]["fresh"],
+            json!({"*": [{"model": "p/m"}]}),
+            "a profile with no chains at all gains its entry, holding this one chain"
+        );
+    }
+
+    #[test]
+    fn no_other_chain_or_profile_changes() {
+        let original = document();
+        let mut built = with_new_chain(&original, "fresh", "*", &[], &steps(&[("p/m", None)]))
+            .expect("a profile the fallbacks document does not hold yet");
+        built["profiles"]
+            .as_object_mut()
+            .expect("profiles")
+            .remove("fresh");
+        assert_eq!(
+            built, original,
+            "removing the profile the create added gives back the document it was given"
+        );
+    }
+
+    #[test]
+    fn writes_nothing_for_a_key_or_steps_the_rule_refuses() {
+        let good = steps(&[("p/m", None)]);
+        for key in ["", "invented", "team worker", "*", "worker"] {
+            assert_eq!(
+                with_new_chain(&document(), "team", key, &TEAM_AGENTS, &good),
+                None,
+                "{key:?} is never written"
+            );
+        }
+        assert_eq!(
+            with_new_chain(&document(), "fresh", "*", &[], &[]),
+            None,
+            "an empty chain is never written"
+        );
+        assert_eq!(
+            with_new_chain(
+                &document(),
+                "fresh",
+                "*",
+                &[],
+                &steps(&[("p/m", None), ("p/m", Some("high"))])
+            ),
+            None,
+            "a repeated model is never written"
+        );
+    }
+
+    #[test]
+    fn writes_nothing_for_a_document_this_rule_cannot_extend() {
+        let good = steps(&[("p/m", None)]);
+        assert_eq!(
+            with_new_chain(&json!("nope"), "team", "*", &[], &good),
+            None
+        );
+        assert_eq!(
+            with_new_chain(&json!({"kind": "x"}), "team", "*", &[], &good),
+            None,
+            "a document with no `profiles` is not one to invent a chain in"
+        );
+        assert_eq!(
+            with_new_chain(&json!({"profiles": []}), "team", "*", &[], &good),
+            None,
+            "a `profiles` that is not an object has no key to add"
+        );
+        assert_eq!(
+            with_new_chain(
+                &json!({"profiles": {"team": []}}),
+                "team",
+                "worker",
+                &TEAM_AGENTS,
+                &good
+            ),
+            None,
+            "a chain map that is not an object is not one to add a chain to"
+        );
+    }
 }

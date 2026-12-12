@@ -5,22 +5,28 @@
   // artboard draws it, and the profile this chat RUNS opens by itself so the view
   // never starts empty-handed.
   //
-  // The chains of the profile this chat USES are EDITABLE (profiles-editor T5,
-  // L30-3) and every other profile keeps the read-only drawing: only `editable`
-  // names a profile whose chains may be written from here. The pin group is
-  // edited too (T6): a pin belongs to this chat's WORKTREE, not to a profile, so
-  // every layer the worktree offers a write target for is drawn as an editor.
+  // EVERY profile the store defines is EDITABLE here, not only the one this chat
+  // uses (profile-management L8, S2): with a save handler each group's agent rows
+  // and chains are written under ITS OWN name, and each write only STORES that
+  // profile's definition - nothing is applied to this chat or to any other - so
+  // editing a profile the chat does not run is safe. What is specific to the used
+  // profile (the mode switch, `Use in this chat`, `Make default`) is not drawn
+  // here at all. The pin group is edited too (T6): a pin belongs to this chat's
+  // WORKTREE, not to a profile, so every layer the worktree offers a write target
+  // for is drawn as an editor.
   //
   // A store that did not answer is marked WHERE ITS CONTENT WOULD BE (a profile
   // list, the chains of a profile, the pin layers) instead of being drawn as an
   // empty one: nothing here can tell "this store is empty" from "nobody asked".
+  // And a failed write is drawn on the profile THAT write named, never on every
+  // group: the panel says which one it was.
   import type {
-    ChatProfileStepView_Serialize as Step,
     ChatProfileView_Serialize as ChatProfile,
     ModelChoiceView as Model,
   } from '../contract/bindings'
   import { pinLayerName, profileSummary, type ProfileCopy } from './copy'
   import { storeRead, usedName } from './rules'
+  import { failedProfile, type Attempt, type ProfileWrite } from './write-intents'
   import ProfileAgents from './ProfileAgents.svelte'
   import ProfileChains from './ProfileChains.svelte'
   import ProfileGroup from './ProfileGroup.svelte'
@@ -29,37 +35,46 @@
   let {
     view,
     copy,
-    editable = null,
     models = [],
     saving = false,
+    attempted = null,
     chainFailed = false,
+    newChainFailed = false,
     agentsFailed = false,
     pinFailed = false,
-    onSaveChain,
-    onSaveAgent,
+    onSave,
     onSavePin,
   }: {
     view: ChatProfile
     copy: ProfileCopy
-    /** The profile whose chains this tab may edit: the one the chat USES. */
-    editable?: string | null
     /** The model catalog the composer's chip pushed, for the agent rows (T4). */
     models?: Model[]
     /** A save is in flight for this chat: every editor is disabled. */
     saving?: boolean
-    /** The last chain save did not happen, and nothing was written. */
+    /** The profile and kind of write this tab last asked for (L8). */
+    attempted?: Attempt | null
+    /** The last chain save did not happen, and nothing was written (T5). */
     chainFailed?: boolean
+    /** The last NEW chain did not happen, and nothing was written (T2). */
+    newChainFailed?: boolean
     /** The last agent-row save did not happen, and nothing was written (T4). */
     agentsFailed?: boolean
     /** The last pin save did not happen, and nothing was written (T6). */
     pinFailed?: boolean
-    /** Saves one chain's steps in the profile the chat uses. */
-    onSaveChain?: (agent: string, steps: Step[]) => void
-    /** Saves one agent row - its model and its thinking - in that profile (T4). */
-    onSaveAgent?: (agent: string, route: { model: string | null; thinking: string | null }) => void
+    /** Saves one write - a row, a chain or a new one - in the profile it names. */
+    onSave?: (profile: string, write: ProfileWrite) => void
     /** Writes one pin layer of this chat's worktree (T6). */
     onSavePin?: (source: string, profile: string | null) => void
   } = $props()
+
+  /** The profile whose agent-row write failed, by name (T4, L8). */
+  const agentFailedIn = $derived(failedProfile(attempted, 'agent', agentsFailed, usedName(view)))
+  /** The profile whose chain write failed, by name (T5, L8). */
+  const chainFailedIn = $derived(failedProfile(attempted, 'chain', chainFailed, usedName(view)))
+  /** The profile whose NEW chain failed, by name (T2, L8). */
+  const newChainFailedIn = $derived(
+    failedProfile(attempted, 'new-chain', newChainFailed, usedName(view)),
+  )
 
   const profilesRead = $derived(storeRead(view, 'profiles'))
   const fallbacksRead = $derived(storeRead(view, 'fallbacks'))
@@ -123,29 +138,34 @@
         panelId={id}
         onToggle={() => toggle(id)}
       >
-        {#if profile.name === editable && onSaveAgent !== undefined}
+        {#if onSave !== undefined}
           <ProfileAgents
             agents={profile.agents}
             {copy}
             profile={profile.name}
             {models}
             {saving}
-            failed={agentsFailed}
-            onSave={onSaveAgent}
+            failed={agentFailedIn === profile.name}
+            onSave={(agent, route) => onSave?.(profile.name, { kind: 'agent', agent, route })}
           />
         {:else}
           <ProfileAgents agents={profile.agents} {copy} />
         {/if}
         <h4 class="sub">{copy.chainTitle}</h4>
-        {#if profile.name === editable && onSaveChain !== undefined}
+        {#if onSave !== undefined}
           <ProfileChains
             chains={profile.chains}
+            agents={profile.agents.map((row) => row.agent)}
             profile={profile.name}
             read={fallbacksRead}
             {copy}
+            {models}
             {saving}
-            failed={chainFailed}
-            onSave={onSaveChain}
+            failed={chainFailedIn === profile.name}
+            newChainFailed={newChainFailedIn === profile.name}
+            onSave={(agent, steps) => onSave?.(profile.name, { kind: 'chain', agent, steps })}
+            onNewChain={(key, steps) =>
+              onSave?.(profile.name, { kind: 'new-chain', key, steps })}
           />
         {:else}
           <ProfileChains chains={profile.chains} read={fallbacksRead} {copy} />

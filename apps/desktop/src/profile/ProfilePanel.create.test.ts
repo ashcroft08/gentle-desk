@@ -97,7 +97,10 @@ describe('the create action beside the profile name', () => {
     await fireEvent.click(save())
 
     expect(creates()).toEqual([
-      { type: 'SaveChatProfileNew', data: { chat_id: 'foreground_chat', name: 'fresh' } },
+      {
+        type: 'SaveChatProfileNew',
+        data: { chat_id: 'foreground_chat', name: 'fresh', source: 'team' },
+      },
     ])
     expect(screen.queryByRole('dialog')).toBeNull()
   })

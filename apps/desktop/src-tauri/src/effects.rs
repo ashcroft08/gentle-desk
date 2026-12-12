@@ -23,7 +23,7 @@ use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_runtime::chat_runtime::{
     request_after_open, AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply,
-    ModeWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
 };
 
 mod runtime;
@@ -75,6 +75,11 @@ pub struct Ran {
     /// Shell-owned like the ones above: whether the create failed is a state of the
     /// tab's own, not the reducer's, and the re-read is the ledger it draws.
     pub chat_new_profile: Vec<(ChatId, NewProfileWriteResult, ChatConfigRead)>,
+    /// Every NEW fallback chain one run added, with the chat it belongs to and
+    /// the profile configuration the write re-read (profile-management T2).
+    /// Shell-owned like [`Self::chat_new_profile`]: whether the write failed is a
+    /// state of the tab's own, not the reducer's.
+    pub chat_new_chain: Vec<(ChatId, NewChainWriteResult, ChatConfigRead)>,
     /// Every PIN-layer save one run answered, with the chat it belongs to and the
     /// profile configuration the save re-read (profiles-editor T6). Shell-owned
     /// like the three above: whether the pin write failed is a state of the tab's
@@ -173,6 +178,13 @@ fn run_into(command: ChatCommand, executor: &dyn ChatExecutor, ran: &mut Ran) {
         // the configuration the attempt re-read.
         Outcome::ChatNewProfile { chat, result, read } => {
             ran.chat_new_profile.push((chat, result, *read))
+        }
+        // One fallback chain was ADDED to a profile, or it was not and the result
+        // says why (profile-management T2): the same shell-owned shape as the
+        // create's, kept apart so the new chain's notice never lights another
+        // control's, with the configuration the attempt re-read.
+        Outcome::ChatNewChain { chat, result, read } => {
+            ran.chat_new_chain.push((chat, result, *read))
         }
         // One pin layer of the chat's worktree was written, or it was not and the
         // result says why (profiles-editor T6): the same shell-owned shape as the

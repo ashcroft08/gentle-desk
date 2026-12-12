@@ -33,7 +33,8 @@
     copy: CreateCopy
     /** The profile names the store already records: a create never replaces one. */
     existing?: readonly string[]
-    /** The profile this chat uses, which the dialog says this chat keeps. */
+    /** The profile this chat uses, which the dialog names and whose agents the
+     * new profile is born with. */
     current?: string | null
     /** A create is in flight: both buttons are disabled while it is. */
     saving?: boolean
@@ -62,11 +63,19 @@
    * truth, so the dialog closes at once and a refusal comes back as one line in
    * the tab. One write per chat at a time, which is the button's own disabled
    * state and this guard.
+   *
+   * `source` names the profile this chat uses and NOTHING else (L5(a), L6): the
+   * new profile is born with that profile's agent keys, and which agents it
+   * records is the store's own answer, so the page never sends a list of them.
+   * `null` when this chat uses no profile - then there are no keys to copy.
    */
   function submit(event: SubmitEvent): void {
     event.preventDefault()
     if (chatId === null || saving || problem !== null) return
-    void dispatchIntent({ type: 'SaveChatProfileNew', data: { chat_id: chatId, name: typed } })
+    void dispatchIntent({
+      type: 'SaveChatProfileNew',
+      data: { chat_id: chatId, name: typed, source: current },
+    })
     onClose()
   }
 
@@ -213,8 +222,16 @@
     cursor: pointer;
   }
 
-  .abtn:hover:not(:disabled) {
+  /* The runner's own idiom for a filled button (`app.css`, and the new-chain
+     dialog beside this one): the quiet button takes the surface on hover, and a
+     PRIMARY one keeps its accent and brightens - so a hovered Save never reads as
+     the washed-out, disabled one the maintainer saw (L5(b)). */
+  .abtn:hover:not(:disabled):not(.primary) {
     background: var(--surface2);
+  }
+
+  .abtn.primary:hover:not(:disabled) {
+    filter: brightness(1.08);
   }
 
   .abtn:disabled {

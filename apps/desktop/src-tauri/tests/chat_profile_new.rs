@@ -76,11 +76,17 @@ fn drawn() -> (Arc<AppStateHolder>, ChatId) {
     (holder, chat)
 }
 
-/// The tab's ask to create one profile.
+/// The tab's ask to create one profile, naming the profile this chat uses.
 fn create(chat: &ChatId, name: &str) -> UiIntent {
+    create_from(chat, name, Some("team"))
+}
+
+/// The same ask, from a chat that uses `source` (or uses no profile at all).
+fn create_from(chat: &ChatId, name: &str, source: Option<&str>) -> UiIntent {
     UiIntent::SaveChatProfileNew {
         chat_id: chat.as_str().to_owned(),
         name: name.to_owned(),
+        source: source.map(str::to_owned),
     }
 }
 
@@ -89,6 +95,7 @@ fn create_command(chat: &ChatId, name: &str) -> ChatCommand {
     ChatCommand::SetChatProfileNew {
         chat: chat.clone(),
         name: name.to_owned(),
+        source: Some("team".to_owned()),
     }
 }
 
@@ -139,6 +146,39 @@ fn the_name_travels_exactly_as_the_user_typed_it() {
         name, "team.v2-local_9",
         "the shell checks the name against the store's own rule; the page does not \
          translate it on the way"
+    );
+}
+
+#[test]
+fn the_profile_the_chat_uses_travels_as_the_only_thing_the_agents_come_from() {
+    let (holder, chat) = open_stored();
+
+    // The page names the profile in use; which AGENTS that profile records is the
+    // store's own business, so only the name crosses the seam (L5(a), L6).
+    let (_view, commands) = holder.dispatch_commands(create_from(&chat, "fresh", Some("team")));
+
+    let ChatCommand::SetChatProfileNew { source, .. } = &commands[0] else {
+        panic!("expected the create");
+    };
+    assert_eq!(
+        source.as_deref(),
+        Some("team"),
+        "the create copies the agent keys of the profile this chat uses"
+    );
+}
+
+#[test]
+fn a_chat_that_uses_no_profile_sends_no_source() {
+    let (holder, chat) = open_stored();
+
+    let (_view, commands) = holder.dispatch_commands(create_from(&chat, "fresh", None));
+
+    let ChatCommand::SetChatProfileNew { source, .. } = &commands[0] else {
+        panic!("expected the create");
+    };
+    assert_eq!(
+        source, &None,
+        "no profile in use means no agent key to copy: the new profile is born empty"
     );
 }
 
