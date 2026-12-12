@@ -25,8 +25,8 @@ use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatModeWrite, ChatNewChainWrite,
-    ChatNewProfileWrite, ChatPinWrite, ChatProfileApply, ChatRuntime, Outcome,
+    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatManageWrite, ChatModeWrite,
+    ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply, ChatRuntime, Outcome,
 };
 
 use super::ChatExecutor;
@@ -213,6 +213,9 @@ impl ChatExecutor for RuntimeExecutor {
             | ChatCommand::SetChatProfileAgent { .. }
             | ChatCommand::SetChatProfileNew { .. }
             | ChatCommand::SetChatProfileNewChain { .. }
+            | ChatCommand::SetChatProfileRename { .. }
+            | ChatCommand::SetChatProfileDuplicate { .. }
+            | ChatCommand::SetChatProfileDelete { .. }
             | ChatCommand::SetChatProfilePin { .. }
             | ChatCommand::SessionMode { .. }
             | ChatCommand::SetWorking { .. } => None,
@@ -260,6 +263,13 @@ impl ChatExecutor for RuntimeExecutor {
                 // Nor is there a child whose fallbacks store a new chain could be
                 // added to: nothing is written (profile-management T2).
                 ChatCommand::SetChatProfileNewChain { chat, .. } => unasked_new_chain(chat),
+                // Nor is there a child whose store a profile could be renamed,
+                // duplicated or deleted over: nothing is written, and every
+                // action answers the not-connected reason at its first write
+                // (profile-management T3).
+                ChatCommand::SetChatProfileRename { chat, .. } => unasked_rename(chat),
+                ChatCommand::SetChatProfileDuplicate { chat, .. } => unasked_duplicate(chat),
+                ChatCommand::SetChatProfileDelete { chat, .. } => unasked_delete(chat),
                 // Nor is there a child whose worktree a pin could be written to:
                 // nothing is written, and the page hears the same reason
                 // (profiles-editor T6).
@@ -342,6 +352,11 @@ fn refuse(language: Language, command: ChatCommand) -> Outcome {
         // Nor a new chain: the store it would be added to goes with it
         // (profile-management T2).
         ChatCommand::SetChatProfileNewChain { chat, .. } => unasked_new_chain(chat),
+        // Nor a rename, a duplicate or a delete: the child whose store they
+        // would touch is going away (profile-management T3).
+        ChatCommand::SetChatProfileRename { chat, .. } => unasked_rename(chat),
+        ChatCommand::SetChatProfileDuplicate { chat, .. } => unasked_duplicate(chat),
+        ChatCommand::SetChatProfileDelete { chat, .. } => unasked_delete(chat),
         // Nor a pin write: the child whose worktree it would touch is going away
         // (profiles-editor T6).
         ChatCommand::SetChatProfilePin { chat, .. } => unasked_pin(chat),
@@ -414,6 +429,40 @@ fn unasked_new_profile(chat: gentle_app::ChatId) -> Outcome {
 fn unasked_new_chain(chat: gentle_app::ChatId) -> Outcome {
     let write = ChatNewChainWrite::unasked();
     Outcome::ChatNewChain {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The rename a run with no host - or a window that is closing - answers: no
+/// child to ask, so nothing was written and nothing was read (profile-management
+/// T3).
+fn unasked_rename(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatManageWrite::unasked();
+    Outcome::ChatProfileRename {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The duplicate a run with no host - or a window that is closing - answers
+/// (profile-management T3).
+fn unasked_duplicate(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatManageWrite::unasked();
+    Outcome::ChatProfileDuplicate {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The delete a run with no host - or a window that is closing - answers
+/// (profile-management T3).
+fn unasked_delete(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatManageWrite::unasked();
+    Outcome::ChatProfileDelete {
         chat,
         result: write.result,
         read: Box::new(write.read),

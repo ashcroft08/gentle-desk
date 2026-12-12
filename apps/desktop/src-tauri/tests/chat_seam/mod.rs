@@ -12,8 +12,8 @@ use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::PermissionOutcome;
 use gentle_desk_lib::effects::ChatExecutor;
 use gentle_runtime::chat_runtime::{
-    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult,
-    NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ManageWriteResult,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
 };
 
 /// A stored session, as the sidebar names one: by its path, before any chat of
@@ -60,6 +60,15 @@ pub enum Answer {
     /// ONE fallback chain was ADDED to a profile (or not) and this is the
     /// configuration the attempt re-read (profile-management T2).
     ChatNewChain(Box<NewChainWriteResult>, Box<ChatConfigRead>),
+    /// ONE profile was RENAMED, or the action stopped at one of its three writes,
+    /// with the configuration the attempt re-read (profile-management T3).
+    ChatRename(Box<ManageWriteResult>, Box<ChatConfigRead>),
+    /// ONE profile was DUPLICATED (or not), with the configuration the attempt
+    /// re-read (profile-management T3).
+    ChatDuplicate(Box<ManageWriteResult>, Box<ChatConfigRead>),
+    /// ONE profile was DELETED (or not), with the configuration the attempt
+    /// re-read (profile-management T3).
+    ChatDelete(Box<ManageWriteResult>, Box<ChatConfigRead>),
     /// The user's Close chat stopped that chat's child, as the host reports it
     /// (profiles-editor T2b-3).
     Closed,
@@ -153,6 +162,27 @@ impl Answer {
             }
             (Self::ChatNewChain(result, read), ChatCommand::SetChatProfileNewChain { .. }) => {
                 Outcome::ChatNewChain {
+                    chat,
+                    result: (**result).clone(),
+                    read: read.clone(),
+                }
+            }
+            (Self::ChatRename(result, read), ChatCommand::SetChatProfileRename { .. }) => {
+                Outcome::ChatProfileRename {
+                    chat,
+                    result: (**result).clone(),
+                    read: read.clone(),
+                }
+            }
+            (Self::ChatDuplicate(result, read), ChatCommand::SetChatProfileDuplicate { .. }) => {
+                Outcome::ChatProfileDuplicate {
+                    chat,
+                    result: (**result).clone(),
+                    read: read.clone(),
+                }
+            }
+            (Self::ChatDelete(result, read), ChatCommand::SetChatProfileDelete { .. }) => {
+                Outcome::ChatProfileDelete {
                     chat,
                     result: (**result).clone(),
                     read: read.clone(),

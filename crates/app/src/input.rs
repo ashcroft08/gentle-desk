@@ -348,6 +348,61 @@ pub enum ChatCommand {
         key: String,
         steps: Vec<gentle_core::rpc::config_store::FallbackStep>,
     },
+    /// RENAME one profile in the `profiles` store, over that chat's own child
+    /// (profile-management T3, S5): the profile under the new name, the old key
+    /// removed, its `workflow` entry moved and an `active` that named it
+    /// rewritten - then its chains in `profile_fallbacks`, then the pin layer that
+    /// named it.
+    ///
+    /// The three writes go in that order because `set_config` maintains none of
+    /// those neighbours (L2): an `active` left naming a removed profile is
+    /// `invalid_data` for the whole document, and the chains and the pin live in
+    /// other stores. Each carries its own store's `writeRevision`, and a failure
+    /// stops the action there with the reason, followed by the same read
+    /// `ReadChatProfile` makes. The name is checked here against the store's own
+    /// rule - the old name is not "taken" by itself - before anything is sent.
+    ///
+    /// It STORES the definition and applies nothing (S8): no chat's routing moves.
+    SetChatProfileRename {
+        chat: ChatId,
+        /// The name the store records now.
+        from: String,
+        /// The name it should record instead.
+        to: String,
+    },
+    /// DUPLICATE one profile under a new name, over that chat's own child
+    /// (profile-management T3, S5): ONE `profiles` write adding a copy of the
+    /// source's routing object, verbatim.
+    ///
+    /// No chain and no `workflow` entry is copied - they are other members and
+    /// another store - and nothing is applied (S8). The new name is checked with
+    /// the same rule a create uses, so a duplicate can neither fail with
+    /// `invalid_data` nor replace a profile that exists.
+    SetChatProfileDuplicate {
+        chat: ChatId,
+        /// The profile whose routing object is copied.
+        source: String,
+        /// The name the copy is written under.
+        name: String,
+    },
+    /// DELETE one profile, over that chat's own child (profile-management T3, S5,
+    /// L11 b): the profile and its `workflow` entry removed from the `profiles`
+    /// document, with `active` set to `default` in that SAME write when the
+    /// deleted profile was the default - the store refuses a document whose
+    /// default names a profile it does not have; then its chains removed from
+    /// `profile_fallbacks`; then the pin layer that named it cleared.
+    ///
+    /// A delete of the ONLY profile, and of the default without a chosen
+    /// replacement, is refused here before a request exists. It applies nothing
+    /// (S8).
+    SetChatProfileDelete {
+        chat: ChatId,
+        /// The profile to remove.
+        profile: String,
+        /// The profile that becomes the default when the removed one WAS the
+        /// default, and `None` otherwise.
+        default: Option<String>,
+    },
     /// Write ONE pin layer of that chat's WORKTREE, over that chat's own child
     /// (profiles-editor T6, S2, S3): `{source, profile}` for the `pins` store,
     /// where `profile: None` clears that layer and the other layer's file is
@@ -401,6 +456,9 @@ impl ChatCommand {
             Self::SetChatProfileAgent { chat, .. } => chat,
             Self::SetChatProfileNew { chat, .. } => chat,
             Self::SetChatProfileNewChain { chat, .. } => chat,
+            Self::SetChatProfileRename { chat, .. } => chat,
+            Self::SetChatProfileDuplicate { chat, .. } => chat,
+            Self::SetChatProfileDelete { chat, .. } => chat,
             Self::SetChatProfilePin { chat, .. } => chat,
             Self::SessionMode { chat, .. } => chat,
             Self::SetWorking { chat, .. } => chat,

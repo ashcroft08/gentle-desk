@@ -621,6 +621,73 @@ impl AppStateHolder {
             }
             return (self.view(), vec![command]);
         }
+        // RENAMING one profile (profile-management T3, S5) is the same kind of
+        // per-chat command and takes the SAME save slot (L18): a rename, a
+        // duplicate, a delete, a create, a chain write, an agent save, a mode save
+        // and a pin write of one chat can never be in flight together, and a
+        // second ask is dropped with the slice as it stands. Both names travel
+        // exactly as the page built them: the shell checks them against the
+        // store's own rule, and the runtime puts the `profiles` document first,
+        // so no page can reorder the three writes. Nothing is applied here (S8).
+        if let UiIntent::RenameChatProfile {
+            chat_id,
+            profile,
+            name,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileRename {
+                chat,
+                from: profile.clone(),
+                to: name.clone(),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
+        // DUPLICATING one profile (profile-management T3, S5) is the same kind of
+        // per-chat command and takes the SAME save slot: ONE `profiles` write that
+        // copies the source's routing object, verbatim, and nothing applied.
+        if let UiIntent::DuplicateChatProfile {
+            chat_id,
+            profile,
+            name,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileDuplicate {
+                chat,
+                source: profile.clone(),
+                name: name.clone(),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
+        // DELETING one profile (profile-management T3, S5, L11 b) is the same kind
+        // of per-chat command and takes the SAME save slot. `default` travels only
+        // as a NAME and only when the dialog asked: the runtime decides whether
+        // the removed profile IS the default, from the store's own document, so
+        // the page can never point the default at something it did not read.
+        if let UiIntent::DeleteChatProfile {
+            chat_id,
+            profile,
+            default,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileDelete {
+                chat,
+                profile: profile.clone(),
+                default: default.clone(),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.view(), Vec::new());
+            }
+            return (self.view(), vec![command]);
+        }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
         // (L18): a pin save, a chain save and a mode save of one chat can never be

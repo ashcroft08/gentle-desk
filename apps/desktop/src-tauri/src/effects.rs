@@ -23,7 +23,8 @@ use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_runtime::chat_runtime::{
     request_after_open, AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply,
-    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
+    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome,
+    PinWriteResult,
 };
 
 mod runtime;
@@ -80,6 +81,17 @@ pub struct Ran {
     /// Shell-owned like [`Self::chat_new_profile`]: whether the write failed is a
     /// state of the tab's own, not the reducer's.
     pub chat_new_chain: Vec<(ChatId, NewChainWriteResult, ChatConfigRead)>,
+    /// Every profile RENAME one run answered, with the chat it belongs to and the
+    /// profile configuration the attempt re-read (profile-management T3).
+    /// Shell-owned like the ones above: the result says which of the three writes
+    /// stopped, which is what the tab's one line needs.
+    pub chat_rename: Vec<(ChatId, ManageWriteResult, ChatConfigRead)>,
+    /// Every profile DUPLICATE one run answered, with the chat it belongs to and
+    /// the profile configuration the attempt re-read (profile-management T3).
+    pub chat_duplicate: Vec<(ChatId, ManageWriteResult, ChatConfigRead)>,
+    /// Every profile DELETE one run answered, with the chat it belongs to and the
+    /// profile configuration the attempt re-read (profile-management T3).
+    pub chat_delete: Vec<(ChatId, ManageWriteResult, ChatConfigRead)>,
     /// Every PIN-layer save one run answered, with the chat it belongs to and the
     /// profile configuration the save re-read (profiles-editor T6). Shell-owned
     /// like the three above: whether the pin write failed is a state of the tab's
@@ -185,6 +197,21 @@ fn run_into(command: ChatCommand, executor: &dyn ChatExecutor, ran: &mut Ran) {
         // control's, with the configuration the attempt re-read.
         Outcome::ChatNewChain { chat, result, read } => {
             ran.chat_new_chain.push((chat, result, *read))
+        }
+        // One profile was RENAMED, or the action stopped at one of its three
+        // writes (profile-management T3): the same shell-owned shape as the
+        // create's, kept apart so this line never lights another control's.
+        Outcome::ChatProfileRename { chat, result, read } => {
+            ran.chat_rename.push((chat, result, *read))
+        }
+        // One profile was DUPLICATED, or it was not (profile-management T3).
+        Outcome::ChatProfileDuplicate { chat, result, read } => {
+            ran.chat_duplicate.push((chat, result, *read))
+        }
+        // One profile was DELETED, or the action stopped at one of its three
+        // writes (profile-management T3).
+        Outcome::ChatProfileDelete { chat, result, read } => {
+            ran.chat_delete.push((chat, result, *read))
         }
         // One pin layer of the chat's worktree was written, or it was not and the
         // result says why (profiles-editor T6): the same shell-owned shape as the

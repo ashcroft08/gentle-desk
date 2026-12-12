@@ -1425,6 +1425,19 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileNewChain { chat, .. } => {
             holder.note_chat_new_chain_unstarted(chat)
         }
+        // A rename, a duplicate or a delete that never ran owes the page the same
+        // answer a write that got no answer gives: nothing was written, the
+        // action is usable again, and one short line says so (profile-management
+        // T3).
+        gentle_app::ChatCommand::SetChatProfileRename { chat, .. } => {
+            holder.note_chat_rename_unstarted(chat)
+        }
+        gentle_app::ChatCommand::SetChatProfileDuplicate { chat, .. } => {
+            holder.note_chat_duplicate_unstarted(chat)
+        }
+        gentle_app::ChatCommand::SetChatProfileDelete { chat, .. } => {
+            holder.note_chat_delete_unstarted(chat)
+        }
         // A pin write that never ran owes the page the same answer: nothing was
         // written, the picker is usable again, and one short line says so
         // (profiles-editor T6).
@@ -1512,6 +1525,25 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     // (S8), so nothing else follows from it.
     for (chat, result, read) in ran.chat_new_chain {
         if let Some(view) = holder.note_chat_new_chain(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    // One profile was renamed, duplicated or deleted, or the action stopped at
+    // one of its writes (profile-management T3): the same answer as a create's,
+    // in its own notice, with the configuration the attempt re-read - so the tab
+    // says in one line what was done and what was not (S9).
+    for (chat, result, read) in ran.chat_rename {
+        if let Some(view) = holder.note_chat_rename(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    for (chat, result, read) in ran.chat_duplicate {
+        if let Some(view) = holder.note_chat_duplicate(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    for (chat, result, read) in ran.chat_delete {
+        if let Some(view) = holder.note_chat_delete(&chat, &result, &read) {
             push(emit, view);
         }
     }
