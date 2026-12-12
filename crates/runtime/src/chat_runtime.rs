@@ -36,9 +36,9 @@ pub use packages::{
     GET_UPDATE_STATUS, MAX_ITEMS, REFRESH_DEADLINE,
 };
 pub use profile::{
-    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatChainWrite, ChatConfigRead,
-    ChatManageWrite, ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite,
-    ChatProfileApply, ManageInvalid, ManageStep, ManageWriteResult, ModeWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatBindingClear, ChatChainWrite,
+    ChatConfigRead, ChatManageWrite, ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite,
+    ChatPinWrite, ChatProfileApply, ManageInvalid, ManageStep, ManageWriteResult, ModeWriteResult,
     NewChainWriteResult, NewProfileWriteResult, PinLayerState, PinSlot, PinWriteResult, PinsRead,
     StoreRead,
 };

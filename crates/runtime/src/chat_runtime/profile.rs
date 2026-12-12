@@ -20,8 +20,8 @@
 //! marked [`StoreRead::Skipped`] and never asked: a stalled child holds the mutex
 //! for one deadline, not three.
 //!
-//! The SIX writes this module makes go through the same store shape, and five of
-//! them are whole documents. One saves a profile's orchestration mode
+//! SEVEN writes and one owner action. The seven go through the same store shape,
+//! and six of them are whole documents. One saves a profile's orchestration mode
 //! (profiles-editor T3-mode, S2, S3): a `set_config` of the whole `profiles`
 //! document exactly as the chat's own `get_config` sent it, with only
 //! `workflow.<profile>` changed. The second saves ONE agent's fallback chain, or
@@ -51,26 +51,36 @@
 //! `writeTargets` entry, because `pins` has one file per layer and the other
 //! layer's token would conflict for ever (`desktop-rpc.md:246-273`).
 //!
-//! All six are followed by the same three reads, and all six write nothing
-//! when the owner refuses or the answer never comes - reported with the owner's
-//! typed reason so the page can say the change was not saved.
+//! The seventh CHOOSES which profile is the default (profile-management T4, S6):
+//! a `set_config` of the whole `profiles` document with only `active` changed,
+//! and nothing applied.
+//!
+//! The one owner action that is NOT a store write is
+//! [`ChatRuntime::clear_chat_profile_binding`] (profile-management T5, S7):
+//! `clear_profile_binding`, the session's own binding, which the owner keeps in
+//! the session record. Nothing of it is written with `set_config`.
+//!
+//! All seven writes are followed by the same three reads, and all seven write
+//! nothing when the owner refuses or the answer never comes - reported with the
+//! owner's typed reason so the page can say the change was not saved.
 
 use gentle_app::ChatId;
 use gentle_backend::chat_host::HostDesktopChannel;
 use gentle_core::rpc::config_store::{
     pin_data, read_config_verbatim, validate_agent_route, validate_chain, validate_new_chain,
     validate_new_profile, validate_pin, validate_removal, validate_rename_name,
-    with_duplicated_profile, with_new_chain, with_new_profile, with_profile_agent,
-    with_profile_chain, with_profile_mode, with_removed_fallbacks, with_removed_profile,
-    with_renamed_fallbacks, with_renamed_profile, write_config, AgentRouteInvalid, ChainInvalid,
-    ConfigProjection, FallbackStep, FallbacksDocument, GetConfigOutcome, NewChainInvalid,
-    NewProfileInvalid, OrchestratorMode, PinInvalid, PinSource, PinsValue, ProfilesDocument,
-    RemoveProfileInvalid, RenameProfileInvalid, SetConfigOutcome, StoreId, WritableStore,
-    WriteTargetName,
+    with_active_profile, with_duplicated_profile, with_new_chain, with_new_profile,
+    with_profile_agent, with_profile_chain, with_profile_mode, with_removed_fallbacks,
+    with_removed_profile, with_renamed_fallbacks, with_renamed_profile, write_config,
+    AgentRouteInvalid, ChainInvalid, ConfigProjection, FallbackStep, FallbacksDocument,
+    GetConfigOutcome, NewChainInvalid, NewProfileInvalid, OrchestratorMode, PinInvalid, PinSource,
+    PinsValue, ProfilesDocument, RemoveProfileInvalid, RenameProfileInvalid, SetConfigOutcome,
+    StoreId, WritableStore, WriteTargetName,
 };
 use gentle_core::rpc::profile_apply::{
     apply_profile, ApplyMode, ApplyProfileOutcome, ConfirmationToken,
 };
+use gentle_core::rpc::profile_binding::{clear_profile_binding, ClearBindingOutcome};
 use gentle_core::rpc::{
     AnswerError, DesktopClient, LayerStatus, NoAnswer, StoreValue, WriteRevision,
 };
@@ -679,6 +689,92 @@ impl ChatRuntime {
         ChatNewChainWrite { result, read }
     }
 
+    /// Chooses `profile` as the DEFAULT the global layer uses, over `chat`'s own
+    /// child, and then re-reads that chat's profile configuration exactly as
+    /// [`Self::read_chat_profile`] does (profile-management T4, S6).
+    ///
+    /// The default is `active`, a member of the `profiles` document, so this is a
+    /// `set_config` of the WHOLE document as that child's `get_config` sent it
+    /// ([`with_active_profile`] changes one member), preconditioned on THAT store's
+    /// `writeTargets[global]` `writeRevision` - never on the store's `revision`.
+    ///
+    /// It STORES the choice and applies nothing: no `apply_profile` is asked, no
+    /// running chat's routing moves, and a workspace pin still outranks the global
+    /// default at launch (profiles-editor L8 (5)). The two actions stay distinct -
+    /// choosing the default is a definition write, `Make default` is the channel's
+    /// own apply with its confirmation - which is exactly what S6 asks for.
+    ///
+    /// A name the document does not define is refused before a request exists, and
+    /// a default the store already records writes nothing at all. Every failure the
+    /// owner words itself - a stale token, a document it refuses, an apply in
+    /// flight, a child that does not answer or does not advertise the method - is
+    /// reported as [`ManageWriteResult::Stopped`] at the `profiles` step, so the
+    /// page says the default was not changed and draws the re-read truth.
+    ///
+    /// Blocking, for the same reason and under the same one-deadline bound as the
+    /// read: the caller runs it off the window's thread.
+    pub fn save_chat_profile_default(&self, chat: &ChatId, profile: &str) -> ChatManageWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatManageWrite::unasked();
+        };
+        // ONE exchange with this chat at a time, read and write in the same
+        // hold: the token this read reports is the one the write sends, and the
+        // chat's single request counter numbers both.
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_default(profile);
+        // Whatever came of the attempt, the tab draws the store's truth, and the
+        // read is the SAME one a plain read makes (S9: never a broken pane).
+        let read = reads.the_three();
+        ChatManageWrite { result, read }
+    }
+
+    /// CLEARS this chat's SESSION profile binding over `chat`'s own child, and
+    /// then re-reads that chat's profile configuration exactly as
+    /// [`Self::read_chat_profile`] does (profile-management T5, S7).
+    ///
+    /// The binding is the profile this ONE chat routes its subagents with, and it
+    /// lives in the session's own record rather than in a store, so the request is
+    /// the owner's `clear_profile_binding` and no `set_config` is ever built from
+    /// it. Nothing else of the chat moves: the profile's definition, the default,
+    /// the pin and every other chat are untouched.
+    ///
+    /// What the clear does NOT do is re-route a live chat: the owner's own copy of
+    /// the action says the live orchestrator is unchanged, and the launches from
+    /// now on go back to the profile the session started with (or to the routing
+    /// without a session profile, where a pin and the global default decide).
+    ///
+    /// The attempt re-reads the three stores only when the owner ANSWERED: a busy
+    /// owner, a method the child does not advertise and an answer this contract
+    /// cannot read changed nothing, so there is nothing new to draw. The re-read is
+    /// also what refreshes the tab's own view of the binding, which comes from the
+    /// chat's session file (the owner wrote a clear record there).
+    ///
+    /// Blocking on the channel's deadline under the chat's one client, so the
+    /// caller runs it off the window's thread.
+    pub fn clear_chat_profile_binding(&self, chat: &ChatId) -> ChatBindingClear {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatBindingClear::unasked();
+        };
+        // ONE exchange with this chat at a time: the clear, and the re-read that
+        // follows it, are numbered by the chat's single request counter.
+        let mut client = super::lock(&client);
+        let result = clear_profile_binding(&mut client);
+        let read = if result.answered() {
+            let mut reads = Reads {
+                client: &mut client,
+                stopped: false,
+            };
+            Some(reads.the_three())
+        } else {
+            None
+        };
+        ChatBindingClear { result, read }
+    }
+
     /// RENAMES one profile over `chat`'s own child, dragging what names it, and
     /// then re-reads that chat's profile configuration exactly as
     /// [`Self::read_chat_profile`] does (profile-management T3, S5).
@@ -1083,8 +1179,9 @@ impl NewChainWriteResult {
     }
 }
 
-/// What RENAMING, DUPLICATING or DELETING one profile came to (profile-management
-/// T3), with the chat's profile configuration re-read after the attempt.
+/// What RENAMING, DUPLICATING, DELETING or CHOOSING the default of one profile came
+/// to (profile-management T3, T4), with the chat's profile configuration re-read
+/// after the attempt.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatManageWrite {
     pub result: ManageWriteResult,
@@ -1113,6 +1210,7 @@ impl ChatManageWrite {
 /// every action, then the chains it drags in `profile_fallbacks`, then the pin
 /// layer. A step that fails stops the action there, and this is what tells the
 /// page which line to say: everything before it happened, nothing after it did.
+/// Choosing the default has exactly one step, the `profiles` document itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManageStep {
     /// The `profiles` document: the action itself, its `workflow` entry and the
@@ -1196,6 +1294,32 @@ impl ManageWriteResult {
     /// happened, or it needed none.
     pub fn saved(&self) -> bool {
         matches!(self, Self::Saved | Self::Unchanged)
+    }
+}
+
+/// What CLEARING this chat's session binding came to (profile-management T5,
+/// S7), with the chat's profile configuration re-read after an answer that ran.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatBindingClear {
+    /// The owner's typed answer: what happened, and which profile the session
+    /// routes with afterwards.
+    pub result: ClearBindingOutcome,
+    /// The three stores read again after an answer that RAN (`cleared`,
+    /// `unchanged`, `not_cleared`), exactly as a plain read reads them - which is
+    /// also what refreshes the tab's own view of the binding, since that view is
+    /// read from the chat's session file. `None` for an attempt that wrote
+    /// nothing.
+    pub read: Option<ChatConfigRead>,
+}
+
+impl ChatBindingClear {
+    /// Nothing was asked, because the chat has no child to ask: no binding was
+    /// cleared and there is nothing to read.
+    pub fn unasked() -> Self {
+        Self {
+            result: ClearBindingOutcome::NoAnswer(NoAnswer::NotConnected),
+            read: None,
+        }
     }
 }
 
@@ -1703,6 +1827,55 @@ impl Reads<'_> {
         ) {
             SetConfigOutcome::Written(_) => NewChainWriteResult::Saved,
             failure => NewChainWriteResult::failed(failure),
+        }
+    }
+
+    /// The attempt to choose the DEFAULT profile (profile-management T4, S6): the
+    /// `profiles` read that carries the document and its token, the name checked
+    /// against what that document DEFINES, and the `set_config` that follows - or
+    /// the typed reason no write was made.
+    fn write_profile_default(&mut self, name: &str) -> ManageWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => return first_write_failed(as_set_config(outcome)),
+            // The first store of a chat's own choice is never skipped: nothing was
+            // asked before it.
+            Asked::Skipped => return first_write_failed(not_connected()),
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return first_write_failed(wrong_shape());
+        };
+        let existing: Vec<&str> = document.profiles.keys().map(String::as_str).collect();
+        // A default never names a profile the document does not define: the owner
+        // refuses such a document whole (`invalid_data`), and this app never
+        // invents a profile by pointing the default at it.
+        if !existing.contains(&name) {
+            return ManageWriteResult::UnknownProfile;
+        }
+        // The default the store already records is not written again (the answer
+        // would be a no-op, and the page has nothing to say).
+        if document.active.as_deref() == Some(name) {
+            return ManageWriteResult::Unchanged;
+        }
+        // The document the owner sent, never the typed reading of it: the typed
+        // half drops every member this contract does not model, and `data` is the
+        // COMPLETE content of the store (S6).
+        let Some(verbatim) = verbatim.as_ref() else {
+            return first_write_failed(missing_value());
+        };
+        let Some(data) = with_active_profile(verbatim, name) else {
+            return first_write_failed(wrong_shape());
+        };
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return ManageWriteResult::Stopped(ManageStep::Profiles, failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => ManageWriteResult::Saved,
+            failure => ManageWriteResult::stopped(ManageStep::Profiles, failure),
         }
     }
 
