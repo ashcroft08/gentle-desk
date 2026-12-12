@@ -1007,6 +1007,18 @@ export type ChatProfileView_Deserialize = {
 	 */
 	agents_failed: boolean,
 	/**
+	 *  Whether the last attempt to CREATE a profile FAILED, and nothing was
+	 *  written (profile-management T1): a stale `expectedRevision`, a document the
+	 *  owner refuses, an apply in flight, a child that did not answer, or a name
+	 *  the store's own rule refuses (the pattern, a reserved name, or one the
+	 *  document already records). It is the PARALLEL of [`Self::agents_failed`] -
+	 *  one notice per control, never one for all - with the same lifecycle:
+	 *  cleared by the next successful read, by a create that worked, and never set
+	 *  by the read itself. A create holds the SAME one-save slot as the other
+	 *  writes, so [`Self::saving`] disables it.
+	 */
+	new_profile_failed: boolean,
+	/**
 	 *  Whether the last attempt to write ONE pin layer FAILED, and nothing was
 	 *  written (profiles-editor T6): a stale `expectedRevision`, a name the
 	 *  profiles store does not define, no resolvable Git worktree, a child that
@@ -1150,6 +1162,18 @@ export type ChatProfileView_Serialize = {
 	 *  one-save slot as the other two, so [`Self::saving`] disables all three.
 	 */
 	agents_failed: boolean,
+	/**
+	 *  Whether the last attempt to CREATE a profile FAILED, and nothing was
+	 *  written (profile-management T1): a stale `expectedRevision`, a document the
+	 *  owner refuses, an apply in flight, a child that did not answer, or a name
+	 *  the store's own rule refuses (the pattern, a reserved name, or one the
+	 *  document already records). It is the PARALLEL of [`Self::agents_failed`] -
+	 *  one notice per control, never one for all - with the same lifecycle:
+	 *  cleared by the next successful read, by a create that worked, and never set
+	 *  by the read itself. A create holds the SAME one-save slot as the other
+	 *  writes, so [`Self::saving`] disables it.
+	 */
+	new_profile_failed: boolean,
 	/**
 	 *  Whether the last attempt to write ONE pin layer FAILED, and nothing was
 	 *  written (profiles-editor T6): a stale `expectedRevision`, a name the
@@ -3202,6 +3226,34 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	thinking?: string | null,
 } } | 
 /**
+ *  CREATE one profile in the `profiles` store (profile-management T1, S1, S4):
+ *  one name, stored as a new key holding an EMPTY routing object, with the rest
+ *  of the document byte-identical.
+ * 
+ *  The name is checked HERE, against the store's own rule before any request
+ *  exists: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never `__proto__`,
+ *  `constructor` or `prototype`, and never a name the document already
+ *  records - so a create can neither be answered `invalid_data` for its name
+ *  nor replace a profile that exists. The write is the whole `profiles`
+ *  document as this chat's own child read it, with only that key added,
+ *  preconditioned on THAT store's `writeTargets[global].writeRevision` (S1,
+ *  S4), and it is followed by a fresh read of that chat's configuration, so
+ *  the ledger draws the store's truth.
+ * 
+ *  It STORES the definition and applies nothing (S1, S8): no chat's routing
+ *  moves, no agent row is created (S2), and making a profile usable is
+ *  [`Self::ApplyChatProfile`]'s job and nobody else's. A write that did not
+ *  happen - a stale token, a document the owner refuses, an apply in flight, a
+ *  child that does not answer, a name the owner's rules refuse - changes
+ *  nothing and leaves [`ChatProfileView::new_profile_failed`] set, which the
+ *  tab says in one short line and clears on the next successful read.
+ */
+{ type: "SaveChatProfileNew"; data: {
+	chat_id: string,
+	/**  The name the user typed, checked against the store's own rule. */
+	name: string,
+} } | 
+/**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
  *  profile (profiles-editor T6, S2, S3): the `pins` store's `data` for that
  *  layer, exactly `{source, profile}`, where a `null` profile CLEARS the
@@ -3611,6 +3663,34 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	 *  clear the cell.
 	 */
 	thinking: string | null,
+} } | 
+/**
+ *  CREATE one profile in the `profiles` store (profile-management T1, S1, S4):
+ *  one name, stored as a new key holding an EMPTY routing object, with the rest
+ *  of the document byte-identical.
+ * 
+ *  The name is checked HERE, against the store's own rule before any request
+ *  exists: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never `__proto__`,
+ *  `constructor` or `prototype`, and never a name the document already
+ *  records - so a create can neither be answered `invalid_data` for its name
+ *  nor replace a profile that exists. The write is the whole `profiles`
+ *  document as this chat's own child read it, with only that key added,
+ *  preconditioned on THAT store's `writeTargets[global].writeRevision` (S1,
+ *  S4), and it is followed by a fresh read of that chat's configuration, so
+ *  the ledger draws the store's truth.
+ * 
+ *  It STORES the definition and applies nothing (S1, S8): no chat's routing
+ *  moves, no agent row is created (S2), and making a profile usable is
+ *  [`Self::ApplyChatProfile`]'s job and nobody else's. A write that did not
+ *  happen - a stale token, a document the owner refuses, an apply in flight, a
+ *  child that does not answer, a name the owner's rules refuse - changes
+ *  nothing and leaves [`ChatProfileView::new_profile_failed`] set, which the
+ *  tab says in one short line and clears on the next successful read.
+ */
+{ type: "SaveChatProfileNew"; data: {
+	chat_id: string,
+	/**  The name the user typed, checked against the store's own rule. */
+	name: string,
 } } | 
 /**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
