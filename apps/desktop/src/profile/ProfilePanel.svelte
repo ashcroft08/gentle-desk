@@ -5,14 +5,15 @@
   // 06-profile-tab.html): which profile this chat runs and in whose scope, the
   // profiles the store defines, the pins of this chat's own worktree - and what it
   // WRITES: the used profile's orchestration mode (the Organic / Full delegation
-  // switch, T3-mode), its fallback chains (T5: an agent's own and the profile-wide
-  // `*`), the pin of THIS chat's worktree (T6, one layer at a time), and the
-  // terminal's other two outcomes, `Use in this chat` and `Make default` (T3b).
-  // It also CREATES a profile (profile-management T1, S1, S4): the quiet `Nuevo
-  // perfil` beside the name opens one dialog with one name field, and a create
-  // STORES the definition and never applies it. Every other profile edit (an agent
-  // row's model and thinking, T4) is the only thing this tab sets on a profile's
-  // agents.
+  // switch, T3-mode), the fallback chains and agent rows of EVERY profile the tab
+  // lists (T4, T5, L8: each write names its profile and only STORES its
+  // definition), the pin of THIS chat's worktree (T6, one layer at a time), and
+  // the terminal's other two outcomes, `Use in this chat` and `Make default`
+  // (T3b). It also CREATES a profile (profile-management T1, S1, S4): the quiet
+  // `Nuevo perfil` beside the name opens one dialog with one name field, and a
+  // create STORES the definition and never applies it. Every other profile edit
+  // (an agent row's model and thinking, T4) is the only thing this tab sets on a
+  // profile's agents.
   //
   // The model pickers are T4: not drawn here, not even disabled.
   //
@@ -39,7 +40,6 @@
   import { dispatchIntent } from '../bridge'
   import type {
     ChatProfileApplyConfirmationView as Confirmation,
-    ChatProfileStepView_Serialize as Step,
     ChatProfileView_Serialize as ChatProfile,
     ModelChoiceView as Model,
     OrchestratorModeView,
@@ -54,6 +54,14 @@
   import ProfileRoutes from './ProfileRoutes.svelte'
   import { profileCopy } from './copy'
   import { panelState, usedProfile } from './rules'
+  import {
+    applyWrite,
+    modeWrite,
+    pinWrite,
+    profileWrite,
+    type Attempt,
+    type ProfileWrite,
+  } from './write-intents'
 
   let {
     chatId = null,
@@ -83,6 +91,15 @@
   /** The profile this chat runs, when the store still defines it (L19). */
   const used = $derived(usedProfile(view))
 
+  /**
+   * The profile the last write of this tab named, and which of the three it was:
+   * the answer's notice belongs to THAT profile, never to every group the tab
+   * draws (L8). The flags the view carries stay the truth about WHETHER a write
+   * failed; this only says whose it is.
+   */
+  let attempted = $state<(Attempt & { chat: string }) | null>(null)
+
+
   /** This open tab's read, so Try again and a window focus share one path. */
   let read: CoalescedRead | null = null
 
@@ -95,6 +112,8 @@
    * when the string does, so the effect depends on the chat, not on the push.
    */
   const chat = $derived(chatId)
+  /** The same attempt, as THIS chat's: another chat's failed write is not its own. */
+  const attempt = $derived(attempted !== null && attempted.chat === chat ? attempted : null)
 
   /** One ask for this chat's view, or nothing when there is no chat to ask about. */
   function ask(): Promise<void> {
@@ -138,10 +157,7 @@
    */
   function saveMode(mode: OrchestratorModeView): void {
     if (chat === null || used === null || mode === used.mode) return
-    void dispatchIntent({
-      type: 'SaveChatProfileMode',
-      data: { chat_id: chat, profile: used.name, mode },
-    })
+    void dispatchIntent(modeWrite(chat, used.name, mode))
   }
 
   /**
@@ -152,10 +168,7 @@
    */
   function applyProfile(mode: 'session' | 'default'): void {
     if (chat === null || used === null || view?.applying === true) return
-    void dispatchIntent({
-      type: 'ApplyChatProfile',
-      data: { chat_id: chat, profile: used.name, mode, confirmation: null },
-    })
+    void dispatchIntent(applyWrite(chat, used.name, mode))
   }
 
   /**
@@ -168,41 +181,23 @@
    */
   function savePin(source: string, profile: string | null): void {
     if (chat === null || view === null || view.saving) return
-    void dispatchIntent({
-      type: 'SaveChatProfilePin',
-      data: { chat_id: chat, source, profile },
-    })
+    void dispatchIntent(pinWrite(chat, source, profile))
   }
 
   /**
-   * Saves ONE chain of the used profile (profiles-editor T5, L30-3): the chat the
-   * tab is about, the profile THIS chat uses, the chain's own key (an agent's
-   * name or `*`) and the steps the editor built. The editor already refuses an
-   * unchanged draft and a chain the owner would reject; this guard keeps a
-   * keyboard or a second click from going around a save in flight.
+   * Saves ONE write on one profile (profiles-editor T4, T5; profile-management
+   * T2, L8): the chat the tab is about, the profile the EDITOR belongs to - the
+   * one this chat uses or any other the tab lists - and the write itself (a row's
+   * whole route, a chain's steps, or a new chain and its first step). Each write
+   * STORES that profile's definition and applies nothing. The editor already
+   * refuses an unchanged draft and anything the owner would reject; this guard
+   * keeps a keyboard or a second click from going around a save in flight, and
+   * remembers WHOSE write it was so a failure lands on that profile alone.
    */
-  function saveChain(agent: string, steps: Step[]): void {
-    if (chat === null || used === null || view === null || view.saving) return
-    void dispatchIntent({
-      type: 'SaveChatProfileChain',
-      data: { chat_id: chat, profile: used.name, agent, steps },
-    })
-  }
-
-  /**
-   * Saves ONE agent row of the used profile (profiles-editor T4): the chat the
-   * tab is about, the profile THIS chat uses, the store's own agent key and the
-   * row's WHOLE route - its model and its thinking, with `null` for a cleared
-   * cell. It STORES the definition and applies nothing (S4). The editor already
-   * refuses an unchanged row and a route the reader would reject; this guard
-   * keeps a keyboard or a second click from going around a save in flight.
-   */
-  function saveAgent(agent: string, route: { model: string | null; thinking: string | null }): void {
-    if (chat === null || used === null || view === null || view.saving) return
-    void dispatchIntent({
-      type: 'SaveChatProfileAgent',
-      data: { chat_id: chat, profile: used.name, agent, model: route.model, thinking: route.thinking },
-    })
+  function save(profile: string, write: ProfileWrite): void {
+    if (chat === null || view === null || view.saving) return
+    attempted = { profile, kind: write.kind, chat }
+    void dispatchIntent(profileWrite(chat, profile, write))
   }
 
   /**
@@ -251,14 +246,13 @@
             onApply={applyProfile}
           />
         {/if}
-        <ProfileBody {view} {copy} chatId={chat} editable={used?.name ?? null} {models}
+        <ProfileBody {view} {copy} {models} attempted={attempt}
           saving={view.saving}
           chainFailed={view.chain_failed}
           newChainFailed={view.new_chain_failed}
           agentsFailed={view.agents_failed}
           pinFailed={view.pin_failed}
-          onSaveChain={saveChain}
-          onSaveAgent={saveAgent}
+          onSave={save}
           onSavePin={savePin}
         />
       {/key}

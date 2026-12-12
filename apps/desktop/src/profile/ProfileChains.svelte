@@ -5,19 +5,20 @@
   // interprets - while every other key, every model and every effort is drawn
   // exactly as stored (D7).
   //
-  // EDITED for the profile this chat USES, and read-only for every other one
+  // EDITED for EVERY profile the tab lists, each under its own name
+  // (profile-management L8, S2), and read-only only when no save handler is given
   // (profiles-editor T5, L30-3): with `onSave` the chains become one
   // [`ChainEditor`] each - the ordered steps, add/remove/reorder within the
   // owner's cap, Save and Cancel per chain - and the tab says, once, that the
-  // chains live in the PROFILE. Without it (a profile this chat does not use) the
-  // same list is drawn as text, exactly as before.
+  // chains live in the PROFILE being edited. Without it the same list is drawn as
+  // text, exactly as before.
   //
   // When the store that holds the chains did not answer, the group says so instead
   // of drawing an empty list or an editor for content nobody read.
   //
   // CREATING one chain lives here too (profile-management T2, S3, L30-3): the
   // quiet `Nueva cadena` sits beside the editors, because this is the area the tab
-  // already edits, and it opens the dialog of the keys this profile has free. Its
+  // already edits, and it opens the dialog of the keys THIS profile has free. Its
   // own notice is the parallel of the editor's: a chain that could not be CREATED
   // never reads as one that could not be saved.
   import type {
@@ -32,7 +33,6 @@
   let {
     chains,
     agents = [],
-    chatId = null,
     profile = '',
     read = true,
     copy,
@@ -41,12 +41,11 @@
     failed = false,
     newChainFailed = false,
     onSave,
+    onNewChain,
   }: {
     chains: Chain[]
     /** The agents the profile records: the only agent keys a chain may follow. */
     agents?: readonly string[]
-    /** The chat this view is of: the id a chain write travels back with (T2). */
-    chatId?: string | null
     /** The name of the profile these chains belong to, for the note's own line. */
     profile?: string
     /** Whether the fallbacks store's content is in this view at all. */
@@ -56,16 +55,18 @@
     models?: Model[]
     /** A chain save is in flight for this chat: every editor is disabled. */
     saving?: boolean
-    /** The last chain save did not happen: one short line says so, once. */
+    /** The last chain save of THIS profile did not happen: one short line, once. */
     failed?: boolean
-    /** The last NEW chain did not happen, and nothing was written (T2). */
+    /** The last NEW chain of THIS profile did not happen (T2). */
     newChainFailed?: boolean
-    /** Saves one chain in the profile; absent for a profile this chat does not use. */
+    /** Saves one chain in the profile; absent when the tab offers no write here. */
     onSave?: (agent: string, steps: Step[]) => void
+    /** Adds one chain to the profile; absent when the tab offers no create here. */
+    onNewChain?: (key: string, steps: Step[]) => void
   } = $props()
 
-  /** Whether this profile's chains are the EDITABLE ones. */
-  const editing = $derived(onSave !== undefined && read)
+  /** Whether this profile's chains are the EDITABLE ones: both writes are on offer. */
+  const editing = $derived(onSave !== undefined && onNewChain !== undefined && read)
 
   /** The keys this profile already holds a chain under: never offered to create. */
   const taken = $derived(chains.map((chain) => chain.agent))
@@ -121,7 +122,6 @@
   <p class="note">{copy.chainNote(profile)}</p>
   {#if creating}
     <NewChain
-      {chatId}
       {profile}
       {agents}
       {taken}
@@ -129,6 +129,7 @@
       copy={copy.newChain}
       {saving}
       onClose={() => (creating = false)}
+      onSave={onNewChain as (key: string, steps: Step[]) => void}
     />
   {/if}
 {:else}

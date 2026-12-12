@@ -4,11 +4,13 @@
   // drawn as NOTHING, never as a guess - the artboard's own rule - so the cells are
   // always there and sometimes empty, and the table never shifts.
   //
-  // EDITED for the profile this chat USES (profiles-editor T4, artboard state 3
+  // EDITED for EVERY profile the tab lists, each under its own name
+  // (profile-management L8, profiles-editor T4, artboard state 3
   // `data-go="edit"`): with `onSave` the model and the thinking of each row become
   // a cell button that opens a picker - the app's own model catalog, the same one
-  // the composer's chip opens, and the seven efforts gentle-pi writes. Every other
-  // profile keeps the read-only drawing of exactly the same table.
+  // the composer's chip opens, and the seven efforts gentle-pi writes - and the
+  // write only STORES that profile. Without it the same table is drawn read-only,
+  // exactly as before.
   //
   // A row is a DRAFT until Save: picking writes nothing, Cancel throws the draft
   // away, an unchanged row offers no Save at all, and Save is disabled while a
@@ -52,7 +54,7 @@
     saving?: boolean
     /** The last row write did not happen: one short line says so, once. */
     failed?: boolean
-    /** Saves one row in the profile; absent for a profile this chat does not use. */
+    /** Saves one row in the profile; absent when the tab offers no row write. */
     onSave?: (agent: string, route: { model: string | null; thinking: string | null }) => void
   } = $props()
 

@@ -1,8 +1,7 @@
 // The Profile tab's NEW-CHAIN affordance (profile-management T2, S3, L30-3): a
-// quiet action in the area that already edits the chains, for the profile whose
-// chains this tab edits, opening the dialog with the keys that profile has free
-// and dispatching ONE write through the shell. Every other profile keeps the
-// read-only drawing and offers nothing to create. The action's own notice is the
+// quiet action in the area that already edits the chains, for every profile the
+// tab lists (L8), opening the dialog with the keys THAT profile has free and
+// dispatching ONE write under its own name. The action's own notice is the
 // parallel of the editor's: a chain that could not be CREATED never reads as one
 // that could not be saved.
 import '../test-support/dom-env'
@@ -97,15 +96,22 @@ async function pickModel(choice: string | RegExp): Promise<void> {
 }
 
 describe('the new-chain action of the chain editor area', () => {
-  it('offers it for the profile whose chains this tab edits, and only there', async () => {
+  it('offers it for every profile the tab lists, each with its own free keys', async () => {
     draw()
 
     expect(within(group(/^team/)).getByRole('button', { name: copy.newChain.newChain })).toBeTruthy()
 
-    // A profile this chat does not use keeps the read-only drawing: no editors,
-    // and nothing to create.
+    // Another profile offers the same action, and the dialog it opens is its own:
+    // fast records one agent, so `*` is the key this profile has free.
     await fireEvent.click(action(/^fast/))
-    expect(within(group(/^fast/)).queryByRole('button', { name: copy.newChain.newChain })).toBeNull()
+    expect(within(group(/^fast/)).getByRole('button', { name: copy.newChain.newChain })).toBeTruthy()
+
+    await fireEvent.click(
+      within(group(/^fast/)).getByRole('button', { name: copy.newChain.newChain }),
+    )
+    expect(screen.getByRole('dialog', { name: copy.newChain.title })).toBeTruthy()
+    expect(screen.getByText(copy.newChain.sub('fast'))).toBeTruthy()
+    expect(action(/^\*/).hasAttribute('disabled')).toBe(false)
   })
 
   it('offers it for a profile with no chain at all, so its first one can be created', async () => {

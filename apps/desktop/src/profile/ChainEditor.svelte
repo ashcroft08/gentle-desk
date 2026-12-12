@@ -1,6 +1,6 @@
 <script lang="ts">
   // ONE fallback chain, editable (profiles-editor T5, L30-3): the steps of a chain
-  // the fallback store records for the profile this chat USES, as an ordered list
+  // the fallback store records for the profile the tab is editing, as an ordered list
   // of `model + optional thinking` rows the user can add to, remove from and
   // reorder - within the owner's own cap of eight, and never emptied.
   //

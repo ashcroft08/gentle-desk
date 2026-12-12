@@ -5,15 +5,11 @@
 // test per rule the artboard draws (design/profile-management/01-profile-actions.html,
 // state 4), through the public dialog and nothing internal.
 import '../test-support/dom-env'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import type { ModelChoiceView as Model } from '../contract/bindings'
-import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import NewChain from './NewChain.svelte'
 import { newChainCopy } from './new-chain-copy'
-
-vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
-vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
 const copy = newChainCopy('en')
 
@@ -24,27 +20,24 @@ const MODELS: Model[] = [
 ]
 
 afterEach(cleanup)
-beforeEach(() => {
-  resetTauriMock()
-  setHandler('dispatch_intent', () => null)
-})
 
 /** The dialog as the tab opens it: `*` and `worker` already hold a chain. */
 function draw(over: Record<string, unknown> = {}) {
   const onClose = vi.fn()
+  const onSave = vi.fn()
   const drawn = render(NewChain, {
     props: {
-      chatId: 'foreground_chat',
       profile: 'team',
       agents: ['orchestrator', 'worker'],
       taken: ['*', 'worker'],
       models: MODELS,
       copy,
       onClose,
+      onSave,
       ...over,
     },
   })
-  return { ...drawn, onClose }
+  return { ...drawn, onClose, onSave }
 }
 
 /** One key row, by the key it names. */
@@ -73,16 +66,9 @@ async function pick(field: HTMLButtonElement, choice: string | RegExp): Promise<
   await fireEvent.click(within(list).getByRole('option', { name: choice }))
 }
 
-/** Every new chain the page asked the shell for, in order. */
-function creates(): unknown[] {
-  return handlerArgs('dispatch_intent')
-    .map((args) => args.intent as { type: string })
-    .filter((intent) => intent.type === 'SaveChatProfileNewChain')
-}
-
 describe('the new-chain dialog as the artboard draws it', () => {
   it('draws the key picker, the free keys and the ones a chain already holds', () => {
-    draw()
+    const { onSave } = draw()
 
     expect(screen.getByRole('dialog', { name: copy.title })).toBeTruthy()
     // The sentence this dialog exists for: stored, and NOT applied.
@@ -97,10 +83,10 @@ describe('the new-chain dialog as the artboard draws it', () => {
     // `*` is labelled as the whole profile, not as an agent called `*`.
     expect(screen.getByText(copy.keyWide)).toBeTruthy()
 
-    // The first step's two cells, and nothing asked of the shell by drawing it.
+    // The first step's two cells, and nothing written by drawing it.
     expect(modelPicker()).toBeTruthy()
     expect(levelPicker()).toBeTruthy()
-    expect(creates()).toEqual([])
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('seeds the key with the first free one and says the two rules only once a step exists', async () => {
@@ -128,66 +114,58 @@ describe('the new-chain dialog as the artboard draws it', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('asks the shell for the chosen key and the first step, for that profile, and closes', async () => {
-    const { onClose } = draw()
+  it('asks the tab for the chosen key and the first step, and closes', async () => {
+    const { onClose, onSave } = draw()
 
     await fireEvent.click(keyRow('orchestrator'))
     await pick(modelPicker(), /gpt-next/)
     await pick(levelPicker(), /^high$/)
     await fireEvent.click(save())
 
-    expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
-      type: 'SaveChatProfileNewChain',
-      data: {
-        chat_id: 'foreground_chat',
-        profile: 'team',
-        key: 'orchestrator',
-        steps: [{ model: 'openai/gpt-next', thinking: 'high' }],
-      },
-    })
+    expect(onSave).toHaveBeenCalledWith('orchestrator', [
+      { model: 'openai/gpt-next', thinking: 'high' },
+    ])
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('writes no effort when no level was chosen, and `*` travels as `*`', async () => {
-    draw({ taken: ['worker'], agents: ['orchestrator', 'worker'] })
+    const { onSave } = draw({ taken: ['worker'], agents: ['orchestrator', 'worker'] })
     // `*` is free in this profile, so it is the seeded key.
     await pick(modelPicker(), /gpt-next/)
     await fireEvent.click(save())
 
-    const [asked] = creates() as { data: { key: string; steps: unknown[] } }[]
-    expect(asked.data.key).toBe('*')
-    expect(asked.data.steps).toEqual([{ model: 'openai/gpt-next', thinking: null }])
+    expect(onSave).toHaveBeenCalledWith('*', [{ model: 'openai/gpt-next', thinking: null }])
   })
 
   it('cancelling writes nothing at all', async () => {
-    const { onClose } = draw()
+    const { onClose, onSave } = draw()
 
     await pick(modelPicker(), /gpt-next/)
     await fireEvent.click(screen.getByRole('button', { name: copy.cancel }))
 
-    expect(creates()).toEqual([])
+    expect(onSave).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('Escape closes the dialog and writes nothing', async () => {
-    const { onClose } = draw()
+    const { onClose, onSave } = draw()
     await pick(modelPicker(), /gpt-next/)
 
     await fireEvent.keyDown(window, { key: 'Escape' })
 
-    expect(creates()).toEqual([])
+    expect(onSave).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('writes nothing and disables every action while a write is in flight', async () => {
-    draw({ saving: true })
+  it('writes nothing and disables every action while a write is in flight', () => {
+    const { onSave } = draw({ saving: true })
 
     const busy = screen.getByRole('button', { name: copy.saving }) as HTMLButtonElement
     expect(busy.disabled).toBe(true)
     expect(screen.getByRole('button', { name: copy.cancel }).hasAttribute('disabled')).toBe(true)
     expect(keyRow('orchestrator').disabled).toBe(true)
     expect(modelPicker().disabled).toBe(true)
-    expect(creates()).toEqual([])
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('draws an empty free key list honestly when every key already holds a chain', () => {

@@ -20,16 +20,18 @@
   // Mounted only while open (the parent draws it with `{#if}`), so every open
   // starts from the first free key and an empty step, and nothing of a cancelled
   // draft survives.
+  //
+  // It asks the TAB for the write (`onSave`), never the shell itself: the tab owns
+  // the intent, so the profile the chain is written under and the notice a refusal
+  // leaves are named in ONE place (profile-management L8).
   import { untrack } from 'svelte'
-  import { dispatchIntent } from '../bridge'
-  import type { ModelChoiceView as Model } from '../contract/bindings'
+  import type { ChatProfileStepView_Serialize as Step, ModelChoiceView as Model } from '../contract/bindings'
   import { THINKING_LEVELS, modelIdOf } from './agent-draft'
   import AgentRoutePicker from './AgentRoutePicker.svelte'
   import { firstFreeKey, keyChoices, newChainProblem, type KeyChoice } from './new-chain'
   import type { NewChainCopy } from './new-chain-copy'
 
   let {
-    chatId = null,
     profile,
     agents = [],
     taken = [],
@@ -37,9 +39,8 @@
     copy,
     saving = false,
     onClose,
+    onSave,
   }: {
-    /** The chat the write goes through: the shell asks THAT chat's own child. */
-    chatId?: string | null
     /** The profile the chain is written in, which the tab says out loud. */
     profile: string
     /** The agents the profile RECORDS: the only agent keys a chain may follow. */
@@ -53,6 +54,8 @@
     saving?: boolean
     /** Close the dialog. A save closes it at once: its answer is the re-read. */
     onClose: () => void
+    /** Asks the tab for the chain, under the profile it belongs to. */
+    onSave: (key: string, steps: Step[]) => void
   } = $props()
 
   /** The keys this dialog offers, `*` first and every recorded agent after it. */
@@ -79,23 +82,15 @@
   const levels = THINKING_LEVELS.map((level) => ({ value: level }))
 
   /**
-   * Asks the shell to ADD the chain (profile-management T2, S3, S4), and never for
-   * a key or a step the store would refuse: the click is answered by the re-read
-   * truth, so the dialog closes at once and a refusal comes back as one line in
-   * the tab.
+   * Asks the TAB to add the chain (profile-management T2, S3, S4, L8), and never
+   * for a key or a step the store would refuse: the click is answered by the
+   * re-read truth, so the dialog closes at once and a refusal comes back as one
+   * line in the tab, on this profile.
    */
   function submit(event: SubmitEvent): void {
     event.preventDefault()
-    if (chatId === null || saving || problem !== null || key === null) return
-    void dispatchIntent({
-      type: 'SaveChatProfileNewChain',
-      data: {
-        chat_id: chatId,
-        profile,
-        key,
-        steps: [{ model, thinking: thinking === '' ? null : thinking }],
-      },
-    })
+    if (saving || problem !== null || key === null) return
+    onSave(key, [{ model, thinking: thinking === '' ? null : thinking }])
     onClose()
   }
 
