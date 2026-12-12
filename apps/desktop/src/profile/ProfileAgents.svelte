@@ -62,6 +62,13 @@
   /** The model cell's choices: the catalog, spelled exactly as the chip does. */
   const catalog = $derived(models.map((model) => ({ value: modelIdOf(model), hint: model.provider })))
 
+  /**
+   * Whether the Tier column is drawn at all: it is the profile's own member, it is
+   * never a control, and a profile where no row records one would otherwise carry
+   * an empty column with a header (the maintainer's real window, 0.9.1).
+   */
+  const showsTier = $derived(agents.some((row) => row.tier))
+
   /** The thinking cell's choices: the seven levels, drawn as the owner spells them. */
   const levels = THINKING_LEVELS.map((level) => ({ value: level }))
 
@@ -106,7 +113,7 @@
         <th scope="col">{copy.agentColumn}</th>
         <th scope="col">{copy.modelColumn}</th>
         <th scope="col" class="eff">{copy.thinkingColumn}</th>
-        <th scope="col" class="eff">{copy.tierColumn}</th>
+        {#if showsTier}<th scope="col" class="eff">{copy.tierColumn}</th>{/if}
       </tr>
     </thead>
     <tbody>
@@ -147,7 +154,7 @@
             <td class="mono">{row.model ?? ''}</td>
             <td class="mono think">{row.thinking ?? ''}</td>
           {/if}
-          <td class="eff">{row.tier ?? ''}</td>
+          {#if showsTier}<td class="eff">{row.tier ?? ''}</td>{/if}
           {#if editing}
             <td class="act">
               {#if dirty}

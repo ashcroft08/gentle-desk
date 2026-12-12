@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte'
   // ONE cell of an agent row (profiles-editor T4, artboard 06 state 3): the value
   // is a BUTTON, and the button opens a picker of the choices that cell may hold -
   // the app's own model catalog for a model, the seven efforts for a thinking
@@ -93,7 +94,7 @@
     onclick={() => (open = disabled ? false : !open)}
   >
     <span class="v mono" class:none={value === ''}>{value === '' ? none : value}</span>
-    <span class="chev" aria-hidden="true">▾</span>
+    <span class="chev" aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
   </button>
 
   {#if open}
@@ -166,6 +167,7 @@
   }
 
   .chev {
+    display: inline-flex;
     color: var(--faint);
     font-size: 10px;
   }

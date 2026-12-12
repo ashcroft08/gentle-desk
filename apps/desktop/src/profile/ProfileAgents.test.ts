@@ -73,6 +73,18 @@ describe('the agents of the used profile, editable', () => {
     ).toContain(copy.agentNone)
   })
 
+  // A profile where NO row records a tier carries no Tier column at all: an empty
+  // column under its own header is what the maintainer saw in the real window.
+  it('draws no Tier column when no row records one', () => {
+    draw({
+      agents: [
+        { agent: 'orchestrator', model: 'anthropic/claude-sonnet-4', thinking: 'high', tier: null },
+      ],
+    })
+
+    expect(screen.queryByText(copy.tierColumn)).toBeNull()
+  })
+
   it('draws `tier` as stored and never as a control', () => {
     draw()
 
