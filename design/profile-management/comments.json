@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "mmqyl8ut",
+      "file": "01-profile-actions.html",
+      "selector": "#g-agents > div > button",
+      "excerpt": "Agregar agente",
+      "comment": "esto no va, ya que los agentes ya son definidos, uno solo configura el modelo y el pensamiento",
+      "createdAt": "2026-12-12T19:04:35.698Z",
+      "status": "resolved",
+      "sentAt": "2026-12-12T19:04:35.715Z",
+      "resolvedAt": "2026-12-12T19:05:36.914Z",
+      "resolution": "Quité «Agregar agente»: la acción, su diálogo y su estado. La tabla de agentes queda como está, configurando solo modelo y pensamiento, y los estados se renumeraron."
+    }
+  ]
+}

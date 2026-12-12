@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Administrar perfiles — la pestaña Perfil con sus acciones</title>
+<style>
+/* Tokens: design/system.md (apps/desktop/src/theme.css + app.css). Dark is the
+   drawn theme; the light block is included so the pair can be checked.
+   Todo valor usado aquí ya aparece en design/system.md: ningún token inventado. */
+:root,[data-theme="dark"]{--bg:#0e1116;--surface:#151a21;--surface2:#1c222b;--border:#2b333d;--text:#e4e8ee;--muted:#9aa4b2;--faint:#7d8593;--accent:#7aa2f7;--tint:rgba(122,162,247,.14);--success:#7edc9a;--warning:#e7b455;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.45);--chat-max:880px;--row-h:34px}
+[data-theme="light"]{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.10);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18)}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,h4,p,ol,ul,dl,dd,dt{margin:0}
+.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i.s{width:12px;height:12px}
+
+/* ---------- artboard chrome ---------- */
+.board{padding:16px 24px 12px;border-bottom:1px solid var(--border);background:var(--surface)}
+.kicker{margin:0 0 3px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.board h1{margin:0 0 5px;font-size:18px;font-weight:600}
+.lead{margin:0 0 10px;max-width:1010px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.lead strong{color:var(--text);font-weight:600}
+.states{display:flex;flex-wrap:wrap;gap:6px}
+.states button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
+.states button:hover{background:var(--surface2);color:var(--text)}
+.states button[aria-pressed="true"]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+.legend{margin:8px 0 0;font-size:11.5px;color:var(--faint);max-width:1030px;line-height:1.5}
+
+/* ---------- the app shell (misma reja que 06) ---------- */
+.stage{padding:14px 24px 6px}
+.app{position:relative;display:grid;grid-template-columns:280px minmax(0,1fr);height:1130px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;padding:12px 10px 8px}
+.new{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);cursor:pointer;font-weight:600;font-size:14px}
+.new:hover{border-color:var(--accent)}
+.wh{display:flex;align-items:center;margin:14px 0 6px;padding-left:10px}
+.wh h2{flex:1;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.tree{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.row{display:flex;align-items:center;gap:8px;min-height:var(--row-h);padding:0 10px;border-radius:8px;font-size:13px;cursor:pointer;user-select:none}
+.row:hover{background:var(--surface2);box-shadow:inset 0 0 0 1px var(--border)}
+.row[aria-selected="true"]{background:var(--tint)}
+.row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.folder{font-weight:600}
+.row.chat{padding-left:42px}
+.row svg.fi{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.foot{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.ic{position:relative;width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;padding:0;flex:none}
+.ic:hover{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.ic[data-tip]::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;line-height:1;padding:6px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;z-index:20}
+.ic[data-tip]:hover::after,.ic[data-tip]:focus-visible::after{opacity:1}
+.ic.tip-r::after{left:auto;right:0;transform:none}
+.ic>svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.mh{display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border-bottom:1px solid var(--border)}
+.mh h1{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mh .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;padding:2px;gap:2px;background:var(--surface)}
+.seg [role="tab"]{border:0;background:transparent;color:var(--muted);padding:4px 14px;border-radius:8px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.seg [role="tab"]:hover{color:var(--text)}
+.seg [role="tab"][aria-selected="true"]{background:var(--tint);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+.view{position:relative;min-height:0;display:flex;flex-direction:column}
+.panel{flex:1;min-height:0;display:flex;flex-direction:column}
+.tag{font-size:11px;font-weight:600;border-radius:999px;padding:3px 8px;border:1px solid currentColor;white-space:nowrap;display:inline-block}
+.tag.ok{color:var(--success)}
+.tag.warn{color:var(--warning)}
+.tag.quiet{color:var(--muted)}
+.tag.bad{color:var(--danger)}
+.tag.here{color:var(--accent)}
+
+/* ---------- la pestaña Perfil ---------- */
+.pv{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.pv-in{flex:1;min-height:0;overflow:auto;padding:16px 24px 8px}
+.pv-head{max-width:var(--chat-max);margin:0 auto}
+.pv-kicker{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--faint)}
+.pv-titlerow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 4px}
+.pv-titlerow h2{font-size:18px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pact{margin-left:auto;display:flex;align-items:center;gap:2px}
+.menuwrap{position:relative}
+.pv-line{font-size:12.5px;color:var(--muted);line-height:1.55;max-width:640px}
+.pv-line strong{color:var(--text);font-weight:600}
+.pv-meta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px;font-size:11.5px;color:var(--faint)}
+.pv-meta .sep{color:var(--border)}
+.pv-body{max-width:var(--chat-max);margin:14px auto 0;display:flex;flex-direction:column;gap:8px}
+.pv-foot{border-top:1px solid var(--border);background:var(--surface);padding:10px 24px 12px}
+.pv-foot .fin{max-width:var(--chat-max);margin:0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pv-foot .count{margin-left:auto;font-size:12px;color:var(--muted)}
+.pv-foot .scope{max-width:var(--chat-max);margin:6px auto 0;font-size:11.5px;color:var(--muted);line-height:1.45}
+.pv-foot .scope b{color:var(--text);font-weight:600}
+
+/* grupos: la misma tarjeta que 06 */
+.group{border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.ghead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;padding:10px 12px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
+.ghead:hover{background:var(--surface2)}
+.ghead .gsum{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:58%}
+.ghead .chev{transition:transform 120ms ease}
+.ghead[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.gb{padding:2px 12px 12px;border-top:1px solid var(--border)}
+.key{display:inline-block;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--accent);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:0 4px}
+
+.options{list-style:none;margin:0;padding:0}
+.option{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 8px;font-size:12.5px;cursor:pointer}
+.option:hover{background:var(--surface2)}
+.option[aria-selected="true"]{border-color:var(--accent);background:var(--tint);color:var(--accent)}
+.option .value{color:var(--text);font-weight:600}
+.option[aria-selected="true"] .value{font-weight:600}
+.option .note{font-size:11px;color:var(--faint)}
+.option .use{margin-left:auto;font-size:11px;color:var(--accent)}
+
+table.agents{width:100%;border-collapse:collapse;font-size:13px}
+table.agents caption{text-align:left}
+table.agents th{font-size:11px;font-weight:600;color:var(--faint);text-align:left;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px 8px;border-bottom:1px solid var(--border)}
+table.agents th.effc{text-align:right}
+table.agents td{padding:5px 8px;vertical-align:middle}
+table.agents tbody th{font-size:13px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text);padding:5px 8px;border:0;width:150px}
+table.agents td.eff{text-align:right;width:132px}
+table.agents tr:hover td,table.agents tr:hover tbody th{background:var(--surface2)}
+
+.field{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer}
+.field:hover{border-color:var(--accent)}
+.field.wide{display:flex;width:100%;justify-content:space-between;min-width:0}
+.field .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field .v.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12px}
+.field[aria-invalid="true"]{border-color:var(--danger)}
+
+.steps{margin:6px 0 0;padding:0;list-style:none;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.steps li{display:flex;align-items:center;gap:6px;padding:5px 7px;border-bottom:1px solid var(--border)}
+.steps li:last-child{border-bottom:0}
+.steps .step{width:16px;flex:none;text-align:center;font:600 11px/1 ui-monospace,"Cascadia Code",Consolas,monospace;color:var(--muted)}
+.stepmain{flex:1;min-width:0}
+.iconbtn{width:24px;height:24px;flex:none;display:inline-grid;place-items:center;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.iconbtn:hover{background:var(--surface2);color:var(--text)}
+.iconbtn[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.addrow{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.addrow .limit{font-size:11.5px;color:var(--warning)}
+.pinrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.pinrow .plab{width:52px;flex:none;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--faint)}
+.pinrow dd{margin:0;font-size:12.5px}
+
+.banner{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 10px 8px 12px;box-shadow:inset 3px 0 0 var(--accent);font-size:12.5px}
+.banner .bt{font-weight:600}
+.banner .why{margin-top:3px;color:var(--muted);font-size:12px;line-height:1.5}
+.banner.bad{box-shadow:inset 3px 0 0 var(--danger)}
+.banner.bad .bt{color:var(--danger)}
+.bacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+.note{margin:8px 0 0;font-size:11.5px;color:var(--faint);line-height:1.5}
+
+/* ---------- botones ---------- */
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.quiet{background:transparent;color:var(--muted)}
+.btn.quiet:hover{color:var(--text)}
+.btn.d{border-color:var(--danger);background:var(--danger);color:var(--bg);font-weight:600}
+.btn.d:hover{border-color:var(--danger);filter:brightness(1.08)}
+.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn[aria-disabled="true"]:hover{border-color:var(--border)}
+.btn.primary[aria-disabled="true"]:hover{filter:none}
+
+/* ---------- menú de perfil (reglas de .menu del app) ---------- */
+.menu{position:absolute;right:0;top:calc(100% + 4px);z-index:15;min-width:210px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:6px 0}
+.menu button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:transparent;color:var(--text);padding:7px 12px;font-size:13px;line-height:1.4;white-space:nowrap;cursor:pointer}
+.menu button:hover{background:var(--tint)}
+.menu button.d{color:var(--danger)}
+.menu .msep{height:1px;background:var(--border);margin:5px 0}
+
+/* ---------- overlays y diálogos (la forma de los diálogos del app) ---------- */
+.ovl{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:40}
+.dlg{position:absolute;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:18px}
+.dlg .dt{font-size:15px;font-weight:600;margin-bottom:6px}
+.dlg .sub{font-size:12.5px;color:var(--muted);line-height:1.55}
+.dlg .sub.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12.5px;color:var(--muted)}
+.dlg .sub strong,.dlg .sub b{color:var(--text);font-weight:600}
+.flab{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:14px 0 6px}
+.dlg input{width:100%;border:1px solid var(--accent);border-radius:8px;padding:7px 10px;background:var(--bg);color:var(--text);font-size:13px;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.dlg input[aria-invalid="true"]{border-color:var(--danger)}
+.frule{margin-top:6px;font-size:12px;color:var(--faint);line-height:1.5}
+.fmsg{margin-top:6px;font-size:12px;color:var(--danger);line-height:1.5}
+.why-line{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.55}
+.why-line b,.why-line strong{color:var(--text);font-weight:600}
+.fmove{margin-top:10px;padding:8px 10px 8px 12px;border-radius:10px;background:var(--surface2);box-shadow:inset 3px 0 0 var(--warning);font-size:12.5px;color:var(--muted);line-height:1.55}
+.fmove b{color:var(--text);font-weight:600}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.pulse{display:inline-flex;gap:3px;vertical-align:middle;margin-right:2px}
+.pulse i{width:4px;height:4px;border-radius:50%;background:currentColor;animation:pp 1.2s ease-in-out infinite}
+.pulse i:nth-child(2){animation-delay:.2s}
+.pulse i:nth-child(3){animation-delay:.4s}
+@keyframes pp{0%,100%{opacity:.25}50%{opacity:1}}
+
+/* la lista de lo que se va: lista llana, no tarjeta */
+.evi{list-style:none;margin:8px 0 0;padding:0}
+.evi li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:5px 2px 5px 0;font-size:12.5px;color:var(--muted)}
+.evi li+li{border-top:1px dashed var(--border)}
+.evi b{color:var(--text);font-weight:600}
+.ev-tag{flex:none;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--faint)}
+details.disc{margin-top:10px}
+details.disc summary{color:var(--accent);font-size:12.5px;cursor:pointer;list-style:none;padding:2px 0}
+details.disc summary::-webkit-details-marker{display:none}
+details.disc summary:hover{text-decoration:underline;text-underline-offset:3px}
+details.disc summary::before{content:'▸ '}
+details.disc[open] summary::before{content:'▾ '}
+.disc .rows{list-style:none;margin:4px 0 0;padding:0}
+.disc .rows li{display:flex;justify-content:space-between;gap:12px;padding:5px 2px 5px 14px;font-size:12.5px;color:var(--muted)}
+.disc .rows li+li{border-top:1px dashed var(--border)}
+.disc .rows .sz{flex:none;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--faint)}
+
+/* la clave de la cadena: solo se ofrece lo que no tiene ya una cadena */
+.keylist{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.keylist li+li{border-top:1px solid var(--border)}
+.keylist .krow{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--text);padding:6px 8px;font-size:12.5px;cursor:pointer}
+.keylist .krow:hover{background:var(--surface2)}
+.keylist .krow[aria-selected="true"]{background:var(--tint);color:var(--accent)}
+.keylist .krow[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.keylist .krow[aria-disabled="true"]:hover{background:transparent}
+.keylist .kname{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12px}
+.keylist .knote{margin-left:auto;font-size:11px;color:var(--faint)}
+.pickrow{display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px}
+
+/* ---------- notas para quien mantiene ---------- */
+.notes{padding:6px 24px 20px;max-width:1080px}
+.notes h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);margin-bottom:6px}
+.notes ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.notes li{position:relative;padding-left:14px;font-size:12px;color:var(--muted);line-height:1.55}
+.notes li::before{content:'';position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.notes b{color:var(--text);font-weight:600}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important}
+  .pulse i{opacity:.8}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18 20a6.4 6.4 0 0 0-2-4.6"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 0 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 0 1-2-2 2 2 0 0 1 2-2 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1A1.7 1.7 0 0 0 15 4.6l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 2z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="m-working" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+<symbol id="m-reply" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></symbol>
+</defs></svg>
+
+<header class="board">
+  <p class="kicker">Administrar perfiles · una sola propuesta</p>
+  <h1>La pestaña Perfil hace todo: crear, renombrar, duplicar y eliminar sin abrir una terminal</h1>
+  <p class="lead">La reja es la de <strong>06-profile-tab</strong>: misma barra de pestañas (Chat · Ayudas · Perfil), mismo libro de perfiles, mismo registro de agentes, misma cadena y mismo pin. Lo nuevo es de segunda fila: un <strong>Nuevo perfil</strong> callado junto al nombre, un menú <strong>⋯</strong> con Renombrar, Duplicar y Eliminar, y cuatro diálogos que hablan como el app. <strong>Crear nunca aplica</strong>: guarda la definición y deja este chat donde estaba.</p>
+  <div class="states" role="group" aria-label="Estados del tablero">
+    <button type="button" data-go="tab" aria-pressed="true">1 · la pestaña</button>
+    <button type="button" data-go="create" aria-pressed="false">2 · nuevo perfil</button>
+    <button type="button" data-go="create-error" aria-pressed="false">3 · nombre rechazado</button>
+    <button type="button" data-go="chain" aria-pressed="false">4 · nueva cadena</button>
+    <button type="button" data-go="rename" aria-pressed="false">5 · renombrar</button>
+    <button type="button" data-go="delete" aria-pressed="false">6 · eliminar</button>
+    <button type="button" data-go="busy" aria-pressed="false">7 · guardando</button>
+    <button type="button" data-go="refused" aria-pressed="false">8 · el dueño rechaza</button>
+  </div>
+  <p class="legend" id="legend" aria-live="polite"></p>
+</header>
+
+<div class="stage">
+  <div class="app" id="app">
+    <aside class="side" aria-label="Espacios de trabajo">
+      <button class="new" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nueva sesión</button>
+      <div class="wh"><h2>Espacio de trabajo</h2></div>
+      <nav class="tree" aria-label="Espacios de trabajo">
+        <div role="tree" aria-label="Espacios de trabajo">
+          <div role="treeitem" aria-level="1" aria-expanded="true" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder-open"/></svg><span class="t">gentle-desk</span></div>
+          <div role="group">
+            <div role="treeitem" aria-level="2" aria-selected="true" tabindex="-1" class="row chat"><span class="t">Pestaña Perfil con acciones</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">El pin resuelve el worktree</span><svg class="i s" aria-hidden="true" style="color:var(--accent)"><use href="#m-working"/></svg></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">Cerrar congela la ventana</span><svg class="i s" aria-hidden="true" style="color:var(--success)"><use href="#m-reply"/></svg></div>
+          </div>
+          <div role="treeitem" aria-level="1" aria-expanded="true" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder-open"/></svg><span class="t">gentle-shell</span></div>
+          <div role="group">
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">Orden de los hilos de ayuda</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">Respaldos del cargador de temas</span></div>
+          </div>
+          <div role="treeitem" aria-level="1" aria-expanded="false" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder"/></svg><span class="t">notes-site</span></div>
+        </div>
+      </nav>
+      <div class="foot">
+        <button class="ic" type="button" data-tip="Tema" aria-label="Tema"><svg aria-hidden="true"><use href="#i-theme"/></svg></button>
+        <button class="ic" type="button" data-tip="Ajustes" aria-label="Ajustes"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="mh">
+        <h1>Pestaña Perfil con acciones</h1>
+        <button class="ic" type="button" data-tip="Renombrar chat" aria-label="Renombrar chat"><svg aria-hidden="true"><use href="#i-pencil"/></svg></button>
+        <span class="sp"></span>
+        <div class="seg" role="tablist" aria-label="Vista">
+          <button type="button" role="tab" aria-selected="false">Chat</button>
+          <button type="button" role="tab" aria-selected="false">Ayudas</button>
+          <button type="button" role="tab" aria-selected="true">Perfil</button>
+        </div>
+      </header>
+
+      <div class="view">
+        <section class="panel" role="tabpanel" aria-label="Perfil">
+          <div class="pv">
+            <div class="pv-in">
+              <header class="pv-head">
+                <p class="pv-kicker">Este chat · gentle-desk</p>
+                <div class="pv-titlerow">
+                  <h2><span>Claude-CommandCode</span> <span class="tag quiet">predeterminado</span></h2>
+                  <div class="pact">
+                    <button class="btn quiet" type="button" id="new-profile" data-go="create"><svg class="i s" aria-hidden="true"><use href="#i-plus"/></svg> Nuevo perfil</button>
+                    <div class="menuwrap">
+                      <button class="ic tip-r" type="button" id="prof-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="prof-menu" data-tip="Acciones del perfil" aria-label="Acciones de Claude-CommandCode"><svg aria-hidden="true"><use href="#i-dots"/></svg></button>
+                      <div class="menu" id="prof-menu" role="menu" aria-label="Acciones de Claude-CommandCode" data-slot="menu" hidden>
+                        <button type="button" role="menuitem" data-go="rename"><svg class="i s" aria-hidden="true" style="margin-right:6px;vertical-align:-1px"><use href="#i-pencil"/></svg>Renombrar…</button>
+                        <button type="button" role="menuitem"><svg class="i s" aria-hidden="true" style="margin-right:6px;vertical-align:-1px"><use href="#i-copy"/></svg>Duplicar como «Claude-CommandCode-copia»</button>
+                        <div class="msep" role="separator"></div>
+                        <button type="button" role="menuitem" class="d" data-go="delete"><svg class="i s" aria-hidden="true" style="margin-right:6px;vertical-align:-1px"><use href="#i-trash"/></svg>Eliminar…</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <p class="pv-line">Este chat usa <strong>Claude-CommandCode</strong>. Lo que cambies aquí se guarda en su definición, no se aplica.</p>
+                <div class="pv-meta">
+                  <span>4 agentes</span><span class="sep">·</span>
+                  <span>cadena de 2 pasos</span><span class="sep">·</span>
+                  <span>pin de repo <span class="mono">Claude-CommandCode</span></span><span class="sep">·</span>
+                  <span>leído a las 14:18</span>
+                </div>
+              </header>
+
+              <div class="pv-body">
+                <div class="banner bad" role="alert" data-slot="refused" hidden>
+                  <p class="bt">El dueño rechazó el cambio.</p>
+                  <p class="why">No se escribió nada: el perfil sigue como estaba y lo que ves abajo es lo que quedó guardado, releído a las 14:26. <span class="code">invalid_data · profiles.Claude-CommandCode: el documento no está en la forma canónica</span></p>
+                  <div class="bacts">
+                    <button class="btn primary" type="button">Volver al formulario</button>
+                    <button class="btn quiet" type="button">Recargar</button>
+                  </div>
+                </div>
+
+                <section class="group" data-group="profiles">
+                  <button class="ghead" type="button" aria-expanded="true" aria-controls="g-profiles">
+                    Perfiles <span class="gsum">3 perfiles · predeterminado Claude-CommandCode</span>
+                    <svg class="i s chev" aria-hidden="true"><use href="#i-chev"/></svg>
+                  </button>
+                  <div class="gb" id="g-profiles">
+                    <ul class="options" role="listbox" aria-label="Usar un perfil en este chat">
+                      <li><button class="option" type="button" role="option" aria-selected="true"><span class="value">Claude-CommandCode</span><span class="note">4 agentes · cadena de 2 · predeterminado</span><span class="use">en este chat</span></button></li>
+                      <li><button class="option" type="button" role="option" aria-selected="false"><span class="value">revision-local</span><span class="note">3 agentes · cadena de 1</span><span class="use"></span></button></li>
+                      <li><button class="option" type="button" role="option" aria-selected="false"><span class="value">rapido</span><span class="note">2 agentes · sin cadena</span><span class="use"></span></button></li>
+                    </ul>
+                    <p class="note">El <b>predeterminado</b> es el que arrancan los chats nuevos. Elegir aquí es <em>Usar en este chat</em>: solo este chat. Crear lo añade a la lista y no lo aplica.</p>
+                  </div>
+                </section>
+
+                <section class="group" data-group="agents">
+                  <button class="ghead" type="button" aria-expanded="true" aria-controls="g-agents">
+                    Agentes <span class="gsum">orchestrator · gentle-ai-worker · jd-judge-a · review-refuter</span>
+                    <svg class="i s chev" aria-hidden="true"><use href="#i-chev"/></svg>
+                  </button>
+                  <div class="gb" id="g-agents">
+                    <table class="agents">
+                      <caption class="vh">Modelo y nivel de pensamiento que guarda el perfil</caption>
+                      <thead><tr><th scope="col">Agente</th><th scope="col">Modelo</th><th scope="col" class="effc">Pensamiento</th></tr></thead>
+                      <tbody>
+                        <tr><th scope="row">orchestrator</th>
+                          <td><button class="field wide" type="button"><span class="v mono">commandcode/deepseek/deepseek-v4.1-flash</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td>
+                          <td class="eff"><button class="field" type="button"><span class="v mono">high</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td></tr>
+                        <tr><th scope="row">gentle-ai-worker</th>
+                          <td><button class="field wide" type="button"><span class="v mono">commandcode/deepseek/deepseek-v4.1-flash</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td>
+                          <td class="eff"><button class="field" type="button"><span class="v mono">medium</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td></tr>
+                        <tr><th scope="row">jd-judge-a</th>
+                          <td><button class="field wide" type="button"><span class="v mono">claude-bridge/claude-sonnet-5-5</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td>
+                          <td class="eff"><button class="field" type="button"><span class="v mono">high</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td></tr>
+                        <tr><th scope="row">review-refuter</th>
+                          <td><button class="field wide" type="button"><span class="v mono">claude-bridge/claude-sonnet-5-5</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td>
+                          <td class="eff"><button class="field" type="button"><span class="v mono">medium</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></td></tr>
+                      </tbody>
+                    </table>
+                    <p class="note">Modelo y pensamiento salen del catálogo del propio app. Pensamiento: <span class="mono">off · minimal · low · medium · high · xhigh · max</span>.</p>
+                  </div>
+                </section>
+
+                <section class="group" data-group="chain">
+                  <button class="ghead" type="button" aria-expanded="true" aria-controls="g-chain">
+                    Cadena de respaldo <span class="key">orchestrator</span> <span class="gsum">2 pasos</span>
+                    <svg class="i s chev" aria-hidden="true"><use href="#i-chev"/></svg>
+                  </button>
+                  <div class="gb" id="g-chain">
+                    <ol class="steps">
+                      <li><span class="step">1</span><div class="stepmain"><button class="field wide" type="button"><span class="v mono">commandcode/deepseek/deepseek-v4.1-flash</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+                        <button class="iconbtn" type="button" aria-label="Subir el paso 1" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
+                        <button class="iconbtn" type="button" aria-label="Bajar el paso 1"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+                        <button class="iconbtn" type="button" aria-label="Quitar el paso 1"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></li>
+                      <li><span class="step">2</span><div class="stepmain"><button class="field wide" type="button"><span class="v mono">claude-bridge/claude-sonnet-5-5</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+                        <button class="iconbtn" type="button" aria-label="Subir el paso 2"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
+                        <button class="iconbtn" type="button" aria-label="Bajar el paso 2" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+                        <button class="iconbtn" type="button" aria-label="Quitar el paso 2"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></li>
+                    </ol>
+                    <div class="addrow">
+                      <button class="btn quiet" type="button"><svg class="i s" aria-hidden="true"><use href="#i-plus"/></svg> Paso</button>
+                      <button class="btn quiet" type="button" data-go="chain"><svg class="i s" aria-hidden="true"><use href="#i-plus"/></svg> Nueva cadena</button>
+                    </div>
+                    <p class="note">Una cadena por clave: <span class="key">✳</span> el perfil entero, o un agente. Hasta 8 pasos, sin repetir modelo.</p>
+                  </div>
+                </section>
+
+                <section class="group" data-group="pin">
+                  <button class="ghead" type="button" aria-expanded="true" aria-controls="g-pin">
+                    Pin <span class="gsum">repo Claude-CommandCode · local sin pin</span>
+                    <svg class="i s chev" aria-hidden="true"><use href="#i-chev"/></svg>
+                  </button>
+                  <div class="gb" id="g-pin">
+                    <dl>
+                      <div class="pinrow"><dt class="plab">Repo</dt><dd><span class="mono">Claude-CommandCode</span> <span class="tag here">manda aquí</span></dd></div>
+                      <div class="pinrow"><dt class="plab">Local</dt><dd><span class="mono" style="color:var(--faint)">sin pin</span></dd></div>
+                    </dl>
+                    <p class="note">Un perfil que un pin nombra no se borra sin borrar el pin.</p>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div class="pv-foot">
+              <div class="fin">
+                <button class="btn primary" type="button">Guardar</button>
+                <button class="btn" type="button">Usar en este chat</button>
+                <button class="btn" type="button">Hacer predeterminado</button>
+                <span class="count" id="foot-count">Sin cambios</span>
+              </div>
+              <p class="scope"><b>Guardar</b> escribe la definición · <b>Usar en este chat</b> se la manda solo a este chat · <b>Hacer predeterminado</b> es global y pregunta primero.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ===== 2 · Nuevo perfil ===== -->
+    <div class="ovl" data-slot="create" hidden></div>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="nc-t" aria-describedby="nc-d" data-slot="create" hidden>
+      <h2 class="dt" id="nc-t">Nuevo perfil</h2>
+      <p class="sub" id="nc-d">Nace vacío: sin agentes y sin cadena. Se guarda la definición y <b>no se aplica</b>: este chat sigue con Claude-CommandCode.</p>
+      <label class="flab" for="nc-name">Nombre</label>
+      <input id="nc-name" type="text" value="Claude-CommandCode-local" autocomplete="off" spellcheck="false" aria-describedby="nc-rule">
+      <p class="frule" id="nc-rule">Letras, dígitos, punto, guion y guion bajo. Empieza por letra o dígito. Hasta 64 caracteres.</p>
+      <p class="why-line">Podrás agregarle agentes y cadenas en esta misma pestaña, en cuanto exista.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn primary" type="button">Guardar</button>
+      </div>
+    </div>
+
+    <!-- ===== 3 · Nombre que el almacén rechaza ===== -->
+    <div class="ovl" data-slot="create-error" hidden></div>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ne-t" data-slot="create-error" hidden>
+      <h2 class="dt" id="ne-t">Nuevo perfil</h2>
+      <p class="sub">Nace vacío: sin agentes y sin cadena. Se guarda la definición y <b>no se aplica</b>: este chat sigue con Claude-CommandCode.</p>
+      <label class="flab" for="ne-name">Nombre</label>
+      <input id="ne-name" type="text" value="Claude CommandCode" autocomplete="off" spellcheck="false" aria-invalid="true" aria-describedby="ne-err ne-rule">
+      <p class="fmsg" id="ne-err">Un nombre no lleva espacios: solo letras, dígitos, punto, guion y guion bajo, y empieza por letra o dígito.</p>
+      <p class="frule" id="ne-rule">Letras, dígitos, punto, guion y guion bajo. Empieza por letra o dígito. Hasta 64 caracteres. Tampoco puede ser uno que ya exista.</p>
+      <p class="why-line">Nada se escribió y nada se envió: el aviso está antes de que exista una petición.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn primary" type="button" aria-disabled="true" aria-describedby="ne-err">Guardar</button>
+      </div>
+    </div>
+
+    <!-- ===== 4 · Nueva cadena de respaldo ===== -->
+    <div class="ovl" data-slot="chain" hidden></div>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ch-t" data-slot="chain" hidden>
+      <h2 class="dt" id="ch-t">Nueva cadena de respaldo</h2>
+      <p class="sub">Una cadena por clave: <span class="mono">✳</span> cubre el perfil entero, un nombre de agente cubre esa fila. Se escribe en el almacén de respaldos; <b>no se aplica</b>.</p>
+      <p class="flab" id="ch-klab">Clave</p>
+      <ul class="keylist" aria-labelledby="ch-klab">
+        <li><button class="krow" type="button" role="option" aria-selected="true"><span class="kname">✳</span><span>todo el perfil</span><span class="knote">libre</span></button></li>
+        <li><button class="krow" type="button" role="option" aria-selected="false"><span class="kname">gentle-ai-worker</span><span class="knote">libre</span></button></li>
+        <li><button class="krow" type="button" role="option" aria-selected="false"><span class="kname">jd-judge-a</span><span class="knote">libre</span></button></li>
+        <li><button class="krow" type="button" role="option" aria-disabled="true" aria-selected="false"><span class="kname">orchestrator</span><span class="knote">ya tiene cadena</span></button></li>
+        <li><button class="krow" type="button" role="option" aria-disabled="true" aria-selected="false"><span class="kname">review-refuter</span><span class="knote">ya tiene cadena</span></button></li>
+      </ul>
+      <label class="flab" for="ch-step">Primer paso</label>
+      <div class="pickrow">
+        <button class="field wide" type="button" id="ch-step"><span class="v mono">commandcode/deepseek/deepseek-v4.1-flash</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <button class="field" type="button"><span class="v mono">high</span><svg class="i s" aria-hidden="true"><use href="#i-chev"/></svg></button>
+      </div>
+      <p class="frule" id="ch-lim">1 de 8 pasos. Un modelo no se repite dentro de la misma cadena: si eliges uno que ya está, el paso se marca y Guardar se apaga. Las dos reglas aparecen al elegir el primer paso; con la cadena vacía no se dicen.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn primary" type="button" aria-describedby="ch-lim">Guardar</button>
+      </div>
+    </div>
+
+    <!-- ===== 5 · Renombrar ===== -->
+    <div class="ovl" data-slot="rename" hidden></div>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rn-t" data-slot="rename" hidden>
+      <h2 class="dt" id="rn-t">Renombrar Claude-CommandCode</h2>
+      <p class="sub">Es el mismo perfil con otro nombre: sus agentes, sus modelos y sus niveles no cambian.</p>
+      <label class="flab" for="rn-name">Nombre nuevo</label>
+      <input id="rn-name" type="text" value="Claude-CommandCode-local" autocomplete="off" spellcheck="false" aria-describedby="rn-rule">
+      <p class="frule" id="rn-rule">Letras, dígitos, punto, guion y guion bajo. Empieza por letra o dígito. Hasta 64 caracteres.</p>
+      <p class="fmove">Su cadena en el almacén de respaldos y el <b>pin de este espacio de trabajo</b> pasan al nombre nuevo en la misma escritura: nada queda apuntando al viejo.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn primary" type="button">Renombrar</button>
+      </div>
+    </div>
+
+    <!-- ===== 6 · Eliminar ===== -->
+    <div class="ovl" data-slot="delete" hidden></div>
+    <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dl-t" aria-describedby="dl-d" data-slot="delete" hidden>
+      <h2 class="dt" id="dl-t">¿Eliminar el perfil Claude-CommandCode?</h2>
+      <p class="sub mono" id="dl-d">Claude-CommandCode · 4 filas de agente</p>
+      <p class="why-line">Esto se va del disco y no se puede deshacer:</p>
+      <ul class="evi">
+        <li><span>El perfil y sus <b>4 filas de agente</b></span><span class="ev-tag">profiles.json</span></li>
+        <li><span>Su cadena en el almacén de respaldos</span><span class="ev-tag">orchestrator</span></li>
+        <li><span>El pin de este espacio de trabajo, que lo nombra</span><span class="ev-tag">repo</span></li>
+      </ul>
+      <p class="why-line">Es el <b>predeterminado</b> (<span class="code">active</span>): el predeterminado pasa a <b>revision-local</b> en la misma escritura, así que ningún chat nuevo se queda sin perfil.</p>
+      <details class="disc">
+        <summary>Ver las 4 filas de agente</summary>
+        <ul class="rows">
+          <li><span>orchestrator</span><span class="sz">commandcode/deepseek/deepseek-v4.1-flash</span></li>
+          <li><span>gentle-ai-worker</span><span class="sz">commandcode/deepseek/deepseek-v4.1-flash</span></li>
+          <li><span>jd-judge-a</span><span class="sz">claude-bridge/claude-sonnet-5-5</span></li>
+          <li><span>review-refuter</span><span class="sz">claude-bridge/claude-sonnet-5-5</span></li>
+        </ul>
+      </details>
+      <p class="why-line" style="font-size:12px;color:var(--faint)">Un chat que ya lo tenga aplicado sigue con él hasta que cambie de perfil; su conversación no se toca.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn d" type="button">Eliminar perfil, cadena y pin</button>
+      </div>
+    </div>
+
+    <!-- ===== 8 · Guardando ===== -->
+    <div class="ovl" data-slot="busy" hidden></div>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="bz-t" data-slot="busy" hidden>
+      <h2 class="dt" id="bz-t">Nuevo perfil</h2>
+      <p class="sub">Nace vacío: sin agentes y sin cadena. Se guarda la definición y <b>no se aplica</b>: este chat sigue con Claude-CommandCode.</p>
+      <label class="flab" for="bz-name">Nombre</label>
+      <input id="bz-name" type="text" value="Claude-CommandCode-local" autocomplete="off" spellcheck="false" aria-describedby="bz-rule" readonly>
+      <p class="frule" id="bz-rule">Letras, dígitos, punto, guion y guion bajo. Empieza por letra o dígito. Hasta 64 caracteres.</p>
+      <p class="why-line" id="bz-why">Escribiendo la definición. El resto de la pestaña sigue legible detrás.</p>
+      <div class="acts">
+        <button class="btn" type="button">Cancelar</button>
+        <button class="btn primary" type="button" aria-disabled="true" aria-describedby="bz-why"><span class="pulse" aria-hidden="true"><i></i><i></i><i></i></span>Guardando…</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="notes" aria-label="Notas para quien mantiene">
+  <h2>Notas</h2>
+  <ul>
+    <li><b>Crear nunca aplica.</b> Guarda la definición y nada más: este chat, los demás chats abiertos y el arranque del app siguen con lo que tenían. Aplicar es <em>Usar en este chat</em> o <em>Hacer predeterminado</em>, y son otras dos acciones.</li>
+    <li><b>Eliminar arrastra tres cosas.</b> El perfil, su cadena en el almacén de respaldos y el pin que lo nombra; y el predeterminado (<span class="mono">active</span>) tiene que quedar nombrando un perfil que exista. Si no queda ninguno válido, se niega antes de escribir. El diálogo nombra cada pieza antes del botón rojo.</li>
+    <li><b>La lista de modelos es la del propio app</b> —el catálogo que ya abre el compositor—, no una copia: lo que el catálogo no trae, el campo no lo ofrece, y por eso los identificadores no se escriben a mano.</li>
+    <li><b>El texto es del app, no del canal.</b> El diálogo de confirmación verbatim de gentle-pi se queda solo para aplicar; aquí se habla con las palabras de esta app, también cuando el dueño rechaza la escritura.</li>
+  </ul>
+</section>
+
+<script>
+(function(){
+  var LEGEND = {
+    tab:"Estado 1: la pestaña tal como está, con lo nuevo callado. «Nuevo perfil» y el menú ⋯ viven al lado del nombre, en segunda fila; el libro de perfiles, los agentes con sus modelo y pensamiento, la cadena y el pin siguen siendo el asunto de la página.",
+    create:"Estado 2: crear un perfil. Un solo campo, la regla del almacén escrita sin tecnicismos, Guardar y Cancelar, y la frase que importa: se guarda la definición y no se aplica. Este chat sigue donde estaba.",
+    "create-error":"Estado 3: el mismo diálogo con «Claude CommandCode», un nombre que el almacén no admite por el espacio. El aviso está junto al campo, la regla sigue visible y Guardar se apaga: nada se escribió porque nunca hubo petición.",
+    chain:"Estado 4: una cadena nueva. La clave solo ofrece lo que está libre —✳ o un agente sin cadena—, el primer paso ya trae modelo y nivel, y las dos reglas (8 pasos, sin repetir modelo) aparecen con ese primer paso, no antes.",
+    rename:"Estado 5: renombrar. Un campo, la misma regla, y la línea que evita la sorpresa: la cadena del almacén de respaldos y el pin de este espacio pasan al nombre nuevo en la misma escritura.",
+    delete:"Estado 6: eliminar, con lo que se va nombrado pieza por pieza: el perfil y sus 4 filas de agente, su cadena en el almacén de respaldos, el pin que lo nombra, y que es el predeterminado —el predeterminado pasa a revision-local en la misma escritura—. Botón rojo con nombre, Cancelar, y las palabras de la app.",
+    busy:"Estado 7: guardando. El botón Guardar se apaga y lleva la marca de trabajo del app; Cancelar sigue en su sitio y el resto de la pestaña se lee detrás del velo. No hay barra de progreso inventada.",
+    refused:"Estado 8: el dueño rechazó la escritura con invalid_data. Una línea honesta, nada cambió, y lo que se dibuja abajo es la verdad releída: 4 filas, sin la nueva. Volver al formulario o recargar."
+  };
+  var STATES = {
+    tab:{slots:['menu'], count:'Sin cambios'},
+    "tab-nomenu":{slots:[], count:'Sin cambios'},
+    create:{slots:['create'], count:'Sin cambios'},
+    "create-error":{slots:['create-error'], count:'Sin cambios'},
+    chain:{slots:['chain'], count:'Sin cambios'},
+    rename:{slots:['rename'], count:'Sin cambios'},
+    delete:{slots:['delete'], count:'Sin cambios'},
+    busy:{slots:['busy'], count:'Guardando…'},
+    refused:{slots:['refused'], count:'Nada escrito · lo releído es lo que ves'}
+  };
+  var buttons = [].slice.call(document.querySelectorAll('.states [data-go]'));
+  var openers = [].slice.call(document.querySelectorAll('.pact [data-go], .addrow [data-go], .menu [data-go]'));
+  var legend = document.getElementById('legend');
+  var footCount = document.getElementById('foot-count');
+  var menu = document.getElementById('prof-menu');
+  var menuBtn = document.getElementById('prof-menu-btn');
+
+  function show(id){
+    var state = STATES[id];
+    if(!state) return;
+    document.querySelectorAll('[data-slot]').forEach(function(el){
+      el.hidden = state.slots.indexOf(el.dataset.slot) < 0;
+    });
+    var openMenu = state.slots.indexOf('menu') >= 0;
+    menuBtn.setAttribute('aria-expanded', openMenu ? 'true' : 'false');
+    footCount.textContent = state.count;
+    buttons.forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.go === id ? 'true' : 'false'); });
+    legend.textContent = LEGEND[id] || LEGEND.tab;
+  }
+  buttons.forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.go); }); });
+  openers.forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.go); }); });
+  menuBtn.addEventListener('click', function(){
+    show(menuBtn.getAttribute('aria-expanded') === 'true' ? 'tab-nomenu' : 'tab');
+  });
+  // #estado abre el tablero en ese estado, para revisar uno solo
+  var initial = (location.hash || '').replace('#','');
+  show(STATES[initial] ? initial : 'tab');
+})();
+</script>
+</body>
+</html>
