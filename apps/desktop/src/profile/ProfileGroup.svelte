@@ -4,6 +4,12 @@
   // The chevron is the house's own `chevronDown` glyph, turned by CSS rather than
   // swapped for a picture, and the whole head is one button, so a group is one tab
   // stop and Enter or Space opens it.
+  //
+  // A group of a PROFILE also carries its own quiet actions menu (profile-management
+  // T3): the `menu` snippet, drawn at the head's right edge in the same row as the
+  // name, so the actions belong to the profile they act on and to no other. It is a
+  // sibling of the head button and never inside it - a button cannot hold one - and
+  // the head keeps every rule it had: one tab stop, one Enter to open.
   import type { Snippet } from 'svelte'
   import Icon from '../icons/Icon.svelte'
 
@@ -13,6 +19,7 @@
     expanded,
     panelId,
     onToggle,
+    menu,
     children,
   }: {
     /** The group's own name: a profile's name, or the pin group's word. */
@@ -25,6 +32,8 @@
     panelId: string
     /** Opens this group, or closes it when it is the open one. */
     onToggle: () => void
+    /** The group's own actions, drawn beside its name (profile-management T3). */
+    menu?: Snippet
     /** The group's body. */
     children: Snippet
   } = $props()
@@ -32,21 +41,28 @@
 
 <div class="group">
   <h3 class="gh3">
-    <button
-      class="ghead"
-      type="button"
-      aria-expanded={expanded}
-      aria-controls={panelId}
-      onclick={onToggle}
-    >
-      <span class="gtitle">{title}</span>
-      {#if summary !== ''}
-        <span class="gsum">{summary}</span>
+    <div class="ghrow">
+      <button
+        class="ghead"
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onclick={onToggle}
+      >
+        <span class="gtitle">{title}</span>
+        {#if summary !== ''}
+          <span class="gsum">{summary}</span>
+        {/if}
+        <span class="chev" class:open={expanded} aria-hidden="true">
+          <Icon name="chevronDown" size={12} />
+        </span>
+      </button>
+      {#if menu}
+        <div class="gacts">
+          {@render menu()}
+        </div>
       {/if}
-      <span class="chev" class:open={expanded} aria-hidden="true">
-        <Icon name="chevronDown" size={12} />
-      </span>
-    </button>
+    </div>
   </h3>
   <div class="gb" id={panelId} hidden={!expanded}>
     {@render children()}
@@ -70,11 +86,27 @@
     font-weight: inherit;
   }
 
-  .ghead {
+  /* The head's row: the button takes what the actions leave, so the two never
+     overlap and the button stays one full-width target. */
+  .ghrow {
     display: flex;
     align-items: center;
+    gap: 2px;
+    padding-right: 6px;
+  }
+
+  .gacts {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .ghead {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
     gap: 8px;
-    width: 100%;
     padding: 10px 12px;
     border: 0;
     background: transparent;

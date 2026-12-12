@@ -71,6 +71,28 @@ export function applyWrite(chat: string, profile: string, mode: 'session' | 'def
   return { type: 'ApplyChatProfile', data: { chat_id: chat, profile, mode, confirmation: null } }
 }
 
+/**
+ * RENAMES `profile` to `name` (profile-management T3, S5): the shell puts the
+ * `profiles` document first, then the chains, then the pin, and the page never
+ * chooses that order.
+ */
+export function renameWrite(chat: string, profile: string, name: string): UiIntent {
+  return { type: 'RenameChatProfile', data: { chat_id: chat, profile, name } }
+}
+
+/** DUPLICATES `profile` under `name` (profile-management T3, S5): one write. */
+export function duplicateWrite(chat: string, profile: string, name: string): UiIntent {
+  return { type: 'DuplicateChatProfile', data: { chat_id: chat, profile, name } }
+}
+
+/**
+ * DELETES `profile` (profile-management T3, S5, L11 b), naming the profile that
+ * becomes the default when the deleted one IS the default, and `null` otherwise.
+ */
+export function deleteWrite(chat: string, profile: string, chosen: string | null): UiIntent {
+  return { type: 'DeleteChatProfile', data: { chat_id: chat, profile, default: chosen } }
+}
+
 /** Writes ONE pin layer of this chat's worktree (profiles-editor T6). */
 export function pinWrite(chat: string, source: string, profile: string | null): UiIntent {
   return { type: 'SaveChatProfilePin', data: { chat_id: chat, source, profile } }

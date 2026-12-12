@@ -15,6 +15,7 @@ import { applyCopy, type ApplyCopy } from './apply-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
 import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
+import { MANAGE_ENGLISH, MANAGE_SPANISH, type ManageCopy } from './manage-copy'
 import { NEW_CHAIN_ENGLISH, NEW_CHAIN_SPANISH, type NewChainCopy } from './new-chain-copy'
 import { PIN_ENGLISH, PIN_SPANISH, type PinCopy } from './pin-copy'
 import type { StoreName } from './rules'
@@ -30,7 +31,7 @@ import type { StoreName } from './rules'
  * ([`PinCopy`](pin-copy)), spread in so a component names one object - D4's
  * whole-dictionary builder - and still fits the file lint.
  */
-export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy {
+export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy {
   /** The line above the name: which chat this view belongs to. */
   kicker: string
   /** The tag of a chat that follows the global default (state 1). */
@@ -167,6 +168,7 @@ const ENGLISH: ProfileCopy = {
   apply: applyCopy('en'),
   create: CREATE_ENGLISH,
   newChain: NEW_CHAIN_ENGLISH,
+  ...MANAGE_ENGLISH,
   pinTitle: 'Pin',
   noProfiles: 'No profiles are defined.',
   noAgents: 'No agents.',
@@ -230,6 +232,7 @@ const SPANISH: ProfileCopy = {
   apply: applyCopy('es'),
   create: CREATE_SPANISH,
   newChain: NEW_CHAIN_SPANISH,
+  ...MANAGE_SPANISH,
   pinTitle: 'Perfil fijado',
   noProfiles: 'No hay perfiles definidos.',
   noAgents: 'No hay agentes.',

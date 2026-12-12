@@ -30,11 +30,13 @@
   import ProfileAgents from './ProfileAgents.svelte'
   import ProfileChains from './ProfileChains.svelte'
   import ProfileGroup from './ProfileGroup.svelte'
+  import ProfileMenu from './ProfileMenu.svelte'
   import ProfilePins from './ProfilePins.svelte'
 
   let {
     view,
     copy,
+    chatId = null,
     models = [],
     saving = false,
     attempted = null,
@@ -47,6 +49,8 @@
   }: {
     view: ChatProfile
     copy: ProfileCopy
+    /** The chat whose own child performs the writes, `null` while none is open. */
+    chatId?: string | null
     /** The model catalog the composer's chip pushed, for the agent rows (T4). */
     models?: Model[]
     /** A save is in flight for this chat: every editor is disabled. */
@@ -138,6 +142,9 @@
         panelId={id}
         onToggle={() => toggle(id)}
       >
+        {#snippet menu()}
+          <ProfileMenu {chatId} {profile} {view} {copy} {saving} />
+        {/snippet}
         {#if onSave !== undefined}
           <ProfileAgents
             agents={profile.agents}
