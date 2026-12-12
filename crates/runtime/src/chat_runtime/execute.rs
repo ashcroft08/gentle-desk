@@ -315,12 +315,15 @@ impl ChatRuntime {
             }
             // ONE new profile in the `profiles` store, over the desktop channel
             // into that chat's own child, and then the same read a plain read
-            // makes (profile-management T1, S1, S4). Blocking on the channel's
-            // deadline under the chat's one client, so the caller runs it off the
-            // window's thread. Nothing is applied: the write stores the definition
-            // and creates no agent row (S1, S2, S8).
-            ChatCommand::SetChatProfileNew { chat, name } => {
-                let write: ChatNewProfileWrite = self.save_chat_profile_new(&chat, &name);
+            // makes (profile-management T1, S1, S4). The new profile is born with
+            // the agent keys of the profile this chat uses (L5(a)), read from the
+            // store's own document under the name the intent carried. Blocking on
+            // the channel's deadline under the chat's one client, so the caller
+            // runs it off the window's thread. Nothing is applied: the write stores
+            // the definition and invents no agent key (S1, S2, S8).
+            ChatCommand::SetChatProfileNew { chat, name, source } => {
+                let write: ChatNewProfileWrite =
+                    self.save_chat_profile_new(&chat, &name, source.as_deref());
                 Outcome::ChatNewProfile {
                     chat,
                     result: write.result,

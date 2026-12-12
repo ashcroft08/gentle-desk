@@ -302,8 +302,9 @@ pub enum ChatCommand {
         thinking: Option<String>,
     },
     /// CREATE one profile in the `profiles` store, over that chat's own child
-    /// (profile-management T1, S1, S4): a new key under `profiles`, holding an
-    /// EMPTY routing object, with the rest of the document byte-identical.
+    /// (profile-management T1, S1, S4, L5(a)): a new key under `profiles`,
+    /// holding one empty routing object per agent key of the profile this chat
+    /// uses, with the rest of the document byte-identical.
     ///
     /// The write is the WHOLE `profiles` document as this chat's child read it,
     /// preconditioned on that store's own `writeRevision` (`set_config`), and it is
@@ -313,11 +314,17 @@ pub enum ChatCommand {
     /// before anything is sent.
     ///
     /// It STORES the definition and applies nothing (S1, S8): no chat's routing
-    /// moves and no agent row is created (S2).
+    /// moves and no agent key is invented (S2).
     SetChatProfileNew {
         chat: ChatId,
         /// The name the user typed, as they typed it.
         name: String,
+        /// The profile this chat USES, whose agent keys the new profile is born
+        /// with, or `None` when it uses none. Only the NAME travels: the keys are
+        /// read from the `profiles` document the write already asks, so a page can
+        /// never hand the store an agent key it does not record, and no model,
+        /// thinking or tier is copied of them.
+        source: Option<String>,
     },
     /// ADD one fallback chain to one profile's `profile_fallbacks` entry, over
     /// that chat's own child (profile-management T2, S3, S4): `*` or an agent key

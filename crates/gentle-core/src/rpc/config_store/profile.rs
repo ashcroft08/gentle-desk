@@ -19,9 +19,16 @@
 //! precondition for it (`planProfilesWrite`), and it refuses the whole document
 //! unless it is already canonical. The value this module receives is the child's
 //! own `verbatim` from `get_config`, which IS canonical, so the create only ADDS
-//! a key: no member is dropped, normalised or invented, and the new profile is
-//! an EMPTY routing object - exactly what the owner's own `createProfile(file,
-//! name, {})` writes.
+//! a key: no member is dropped, normalised or invented.
+//!
+//! The new profile is born with the SAME AGENT KEYS as the profile the chat uses,
+//! each row the empty object `{}` (profile-management L5(a), L6): the owner keeps
+//! an empty routing object verbatim for an agent left to inherit
+//! (`lib/model-routing-authority.ts:85-87`), and it is exactly how the terminal's
+//! own editor writes such a row (`extensions/gentle-ai.ts:5042-5060`). No model,
+//! no thinking and no tier travels over: the tab's existing editor (T4) sets each
+//! agent's model and thinking afterwards. Nothing here invents an agent key either
+//! (S2, L3): a source with no rows gives `{}`, as the create wrote before.
 //!
 //! Nothing here applies anything (S1): a profile write STORES the definition.
 
@@ -120,7 +127,7 @@ pub fn validate_new_profile(name: &str, existing_names: &[&str]) -> Result<(), N
     Ok(())
 }
 
-/// The `profiles` document `verbatim` with an EMPTY routing object under
+/// The `profiles` document `verbatim` with one new routing object under
 /// `profiles.<name>`, or `None` when there is nothing this rule may write.
 ///
 /// The document is the store's own `value`, taken exactly as the owner sent it
@@ -129,22 +136,35 @@ pub fn validate_new_profile(name: &str, existing_names: &[&str]) -> Result<(), N
 /// other profile, and any member this contract does not model - survives byte for
 /// byte: `data` is the COMPLETE content of the store.
 ///
-/// The new profile is `{}`: an empty routing object is what the owner's own
-/// create writes (`createProfile(file, name, {})`), and it is the only shape this
-/// builder may produce - a profile's agents are its own business (S2).
+/// `agents` are the agent KEYS of the profile this chat uses, as the store's own
+/// document records them (read by the caller from the document it already asked,
+/// never from a list a page sent). Each one becomes an empty routing object `{}`:
+/// the shape the owner keeps verbatim for an agent left to inherit (L6), and the
+/// one the tab's own editor then fills with a model and an effort (T4). Nothing
+/// of that source profile's rows travels - no model, no thinking, no tier - and a
+/// new profile never invents an agent key (S2, L3): `agents` empty writes `{}`,
+/// exactly what the owner's own `createProfile(file, name, {})` writes.
 ///
 /// `None` - nothing is written - for a name [`validate_new_profile`] refuses, a
 /// name the document already records, a `value` that is not an object, and a
 /// `profiles` that is not an object: a create never invents the envelope.
-pub fn with_new_profile(verbatim: &serde_json::Value, name: &str) -> Option<serde_json::Value> {
+pub fn with_new_profile(
+    verbatim: &serde_json::Value,
+    name: &str,
+    agents: &[&str],
+) -> Option<serde_json::Value> {
     let mut document = verbatim.as_object()?.clone();
     let profiles = document.get_mut("profiles")?.as_object_mut()?;
     let existing: Vec<&str> = profiles.keys().map(String::as_str).collect();
     validate_new_profile(name, &existing).ok()?;
-    profiles.insert(
-        name.to_owned(),
-        serde_json::Value::Object(serde_json::Map::new()),
-    );
+    let mut routing = serde_json::Map::new();
+    for agent in agents {
+        routing.insert(
+            (*agent).to_owned(),
+            serde_json::Value::Object(serde_json::Map::new()),
+        );
+    }
+    profiles.insert(name.to_owned(), serde_json::Value::Object(routing));
     Some(serde_json::Value::Object(document))
 }
 
@@ -297,19 +317,70 @@ mod tests {
     }
 
     #[test]
+    fn is_born_with_the_agent_keys_of_the_profile_in_use() {
+        let original = document();
+        let built =
+            with_new_profile(&original, "fresh", &["orchestrator"]).expect("a name the rule keeps");
+        assert_eq!(
+            built["profiles"]["fresh"],
+            json!({"orchestrator": {}}),
+            "L5(a): a new profile carries the source profile's agent keys, each row empty"
+        );
+        assert_eq!(
+            built["profiles"]["team"], original["profiles"]["team"],
+            "and nothing of the profile it copies those keys from changes"
+        );
+    }
+
+    #[test]
+    fn carries_no_model_no_thinking_and_no_tier_from_the_source() {
+        let original = json!({
+            "profiles": {
+                "team": {
+                    "orchestrator": {"model": "anthropic/claude-opus-4", "thinking": "high"},
+                    "worker": {"model": "openai/gpt-5", "tier": "fast"}
+                }
+            }
+        });
+        let built = with_new_profile(&original, "fresh", &["orchestrator", "worker"])
+            .expect("a name the rule keeps");
+        assert_eq!(
+            built["profiles"]["fresh"],
+            json!({"orchestrator": {}, "worker": {}}),
+            "L6: every row is the empty object the owner keeps verbatim - the tab's editor \
+             sets each agent's model and thinking afterwards"
+        );
+        assert_eq!(
+            built["profiles"]["team"], original["profiles"]["team"],
+            "the source profile keeps its own model, thinking and tier"
+        );
+    }
+
+    #[test]
+    fn writes_an_empty_profile_for_a_source_with_no_agent_keys() {
+        assert_eq!(
+            with_new_profile(&document(), "fresh", &[]).expect("a name the rule keeps")
+                ["profiles"]["fresh"],
+            json!({}),
+            "a chat with no source profile, or one with no agent keys, gives an empty profile as before"
+        );
+    }
+
+    #[test]
     fn adds_an_empty_routing_object_under_the_new_name() {
-        let built = with_new_profile(&document(), "fresh").expect("a name the rule keeps");
+        let built = with_new_profile(&document(), "fresh", &[]).expect("a name the rule keeps");
         assert_eq!(
             built["profiles"]["fresh"],
             json!({}),
-            "a new profile starts empty: its agents are its own business (S2)"
+            "a source with no agent key gives the empty profile the create wrote before"
         );
     }
 
     #[test]
     fn leaves_every_other_member_of_the_document_byte_identical() {
         let original = document();
-        let mut built = with_new_profile(&original, "fresh").expect("a name the rule keeps");
+        let mut built =
+            with_new_profile(&original, "fresh", &["orchestrator"]).expect("a name the rule keeps");
         built["profiles"]
             .as_object_mut()
             .expect("profiles")
@@ -323,7 +394,8 @@ mod tests {
     #[test]
     fn the_create_adds_one_key_and_keeps_the_profiles_that_were_there() {
         let original = document();
-        let built = with_new_profile(&original, "fresh").expect("a name the rule keeps");
+        let built =
+            with_new_profile(&original, "fresh", &["orchestrator"]).expect("a name the rule keeps");
         let before = original["profiles"].as_object().expect("profiles");
         let after = built["profiles"].as_object().expect("profiles");
         assert_eq!(after.len(), before.len() + 1, "one key was added");
@@ -344,13 +416,13 @@ mod tests {
     fn writes_nothing_for_a_name_the_owner_would_refuse() {
         for name in ["", ".hidden", "team two", "equipo-ñ", "__proto__"] {
             assert_eq!(
-                with_new_profile(&document(), name),
+                with_new_profile(&document(), name, &[]),
                 None,
                 "{name:?} is never written"
             );
         }
         assert_eq!(
-            with_new_profile(&document(), &name_of(PROFILE_NAME_MAX + 1)),
+            with_new_profile(&document(), &name_of(PROFILE_NAME_MAX + 1), &[]),
             None
         );
     }
@@ -358,7 +430,7 @@ mod tests {
     #[test]
     fn writes_nothing_for_a_name_the_document_already_records() {
         assert_eq!(
-            with_new_profile(&document(), "team"),
+            with_new_profile(&document(), "team", &["orchestrator"]),
             None,
             "an existing profile is never replaced by a create"
         );
@@ -366,14 +438,14 @@ mod tests {
 
     #[test]
     fn writes_nothing_for_a_document_this_rule_cannot_extend() {
-        assert_eq!(with_new_profile(&json!("nope"), "fresh"), None);
+        assert_eq!(with_new_profile(&json!("nope"), "fresh", &[]), None);
         assert_eq!(
-            with_new_profile(&json!({"active": "team"}), "fresh"),
+            with_new_profile(&json!({"active": "team"}), "fresh", &[]),
             None,
             "a document with no `profiles` is not one to invent a profile in"
         );
         assert_eq!(
-            with_new_profile(&json!({"profiles": []}), "fresh"),
+            with_new_profile(&json!({"profiles": []}), "fresh", &[]),
             None,
             "a `profiles` that is not an object has no key to add"
         );

@@ -33,9 +33,11 @@
 //! `writeTargets[global].writeRevision`, and none of them applies anything (S4):
 //! a profile write STORES the definition.
 //!
-//! The fourth CREATES one profile (profile-management T1, S1, S4): a
+//! The fourth CREATES one profile (profile-management T1, S1, S4, L5(a)): a
 //! `set_config` of the whole `profiles` document with only `profiles.<name>`
-//! added, as an empty routing object, and nothing applied.
+//! added - one empty routing object per agent key of the profile this chat uses,
+//! so the new profile is born with the same agents and no model (L6), and nothing
+//! applied.
 //!
 //! The fifth ADDS one fallback chain to a profile (profile-management T2, S3,
 //! S4): a `set_config` of the whole `profile_fallbacks` document with only the
@@ -570,13 +572,22 @@ impl ChatRuntime {
     /// The write is a `set_config` of the WHOLE `profiles` document, as that
     /// child's own `get_config` sent it
     /// ([`with_new_profile`](gentle_core::rpc::config_store::with_new_profile)
-    /// adds one empty routing object and changes nothing else), preconditioned on
+    /// adds one routing object and changes nothing else), preconditioned on
     /// THAT store's `writeTargets[global]` `writeRevision` - never on the store's
     /// `revision`, and never on another store's token.
     ///
+    /// `source` is the profile THIS chat uses, or `None` when it uses none. The
+    /// new profile is born with that profile's agent KEYS, each row the empty
+    /// object `{}` (L5(a), L6): no model, no thinking and no tier travels over, and
+    /// the tab's own editor fills them (T4). The keys are read from the `profiles`
+    /// document this create already asks, under that name - never from a list a
+    /// page sent, so a page cannot invent an agent key the store does not record.
+    /// A source the document does not define, or one with no rows, gives the empty
+    /// profile the create wrote before.
+    ///
     /// It STORES the definition and applies nothing (S1, S8): no `apply_profile`
     /// is asked, no chat's routing moves, and the profile is what a NEW session
-    /// using it would read - with no agent row in it at all (S2).
+    /// using it would read.
     ///
     /// The name is checked before anything is sent
     /// ([`validate_new_profile`](gentle_core::rpc::config_store::validate_new_profile)):
@@ -589,7 +600,12 @@ impl ChatRuntime {
     ///
     /// Blocking, for the same reason and under the same one-deadline bound as
     /// the read: the caller runs it off the window's thread.
-    pub fn save_chat_profile_new(&self, chat: &ChatId, name: &str) -> ChatNewProfileWrite {
+    pub fn save_chat_profile_new(
+        &self,
+        chat: &ChatId,
+        name: &str,
+        source: Option<&str>,
+    ) -> ChatNewProfileWrite {
         let Some(client) = self.desktop_client(chat) else {
             return ChatNewProfileWrite::unasked();
         };
@@ -601,7 +617,7 @@ impl ChatRuntime {
             client: &mut client,
             stopped: false,
         };
-        let result = reads.write_profile_new(name);
+        let result = reads.write_profile_new(name, source);
         // Whatever came of the attempt, the tab draws the store's truth, and the
         // read is the SAME one a plain read makes (S6: never a broken pane).
         let read = reads.the_three();
@@ -1294,11 +1310,11 @@ impl Reads<'_> {
         }
     }
 
-    /// The attempt of one create (profile-management T1): the `profiles` read that
-    /// carries the document and its token, the owner's own name rule checked
-    /// locally, and the `set_config` that follows - or the typed reason no write
-    /// was made.
-    fn write_profile_new(&mut self, name: &str) -> NewProfileWriteResult {
+    /// The attempt of one create (profile-management T1, L5(a)): the `profiles`
+    /// read that carries the document, its token and the agent keys the source
+    /// profile records, the owner's own name rule checked locally, and the
+    /// `set_config` that follows - or the typed reason no write was made.
+    fn write_profile_new(&mut self, name: &str, source: Option<&str>) -> NewProfileWriteResult {
         let (projection, verbatim) = match self.ask(StoreId::Profiles) {
             Asked::Projection {
                 projection,
@@ -1336,7 +1352,15 @@ impl Reads<'_> {
                 AnswerError::MissingField { field: "value" },
             ));
         };
-        let Some(data) = with_new_profile(verbatim, name) else {
+        // The agent keys the new profile is born with are the SOURCE profile's own,
+        // read from THIS document: a page names the profile in use, and the store
+        // says which agents it records. A source it does not define - or one with no
+        // row - gives no key at all, and the new profile is `{}` as before.
+        let agents: Vec<&str> = source
+            .and_then(|source| document.profiles.get(source))
+            .map(|rows| rows.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        let Some(data) = with_new_profile(verbatim, name, &agents) else {
             // The name was just accepted and the read answered a profiles
             // document, so the only way here is a `value` that is not shaped like
             // one: nothing is written for it.

@@ -3269,17 +3269,30 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  *  the ledger draws the store's truth.
  * 
  *  It STORES the definition and applies nothing (S1, S8): no chat's routing
- *  moves, no agent row is created (S2), and making a profile usable is
+ *  moves, no agent key is invented (S2, L3), and making a profile usable is
  *  [`Self::ApplyChatProfile`]'s job and nobody else's. A write that did not
  *  happen - a stale token, a document the owner refuses, an apply in flight, a
  *  child that does not answer, a name the owner's rules refuse - changes
  *  nothing and leaves [`ChatProfileView::new_profile_failed`] set, which the
  *  tab says in one short line and clears on the next successful read.
+ * 
+ *  The new profile is born with the SAME AGENTS, WITHOUT A MODEL (L5(a), L6):
+ *  `source` names the profile this chat uses, and the shell reads that
+ *  profile's agent keys from the `profiles` document it already has - so the
+ *  page names a profile and never a list of agent keys.
  */
 { type: "SaveChatProfileNew"; data: {
 	chat_id: string,
 	/**  The name the user typed, checked against the store's own rule. */
 	name: string,
+	/**
+	 *  The profile this chat USES - the one the tab draws and its editors write -
+	 *  whose agent keys the new profile is born with, or `null` when it uses
+	 *  none. Only the name travels: the shell reads the keys from the store's
+	 *  own document, so the new profile can carry no agent key the store does
+	 *  not record, and no model, thinking or tier is copied with them.
+	 */
+	source?: string | null,
 } } | 
 /**
  *  ADD one fallback chain to one profile's `profile_fallbacks` entry
@@ -3739,17 +3752,30 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  the ledger draws the store's truth.
  * 
  *  It STORES the definition and applies nothing (S1, S8): no chat's routing
- *  moves, no agent row is created (S2), and making a profile usable is
+ *  moves, no agent key is invented (S2, L3), and making a profile usable is
  *  [`Self::ApplyChatProfile`]'s job and nobody else's. A write that did not
  *  happen - a stale token, a document the owner refuses, an apply in flight, a
  *  child that does not answer, a name the owner's rules refuse - changes
  *  nothing and leaves [`ChatProfileView::new_profile_failed`] set, which the
  *  tab says in one short line and clears on the next successful read.
+ * 
+ *  The new profile is born with the SAME AGENTS, WITHOUT A MODEL (L5(a), L6):
+ *  `source` names the profile this chat uses, and the shell reads that
+ *  profile's agent keys from the `profiles` document it already has - so the
+ *  page names a profile and never a list of agent keys.
  */
 { type: "SaveChatProfileNew"; data: {
 	chat_id: string,
 	/**  The name the user typed, checked against the store's own rule. */
 	name: string,
+	/**
+	 *  The profile this chat USES - the one the tab draws and its editors write -
+	 *  whose agent keys the new profile is born with, or `null` when it uses
+	 *  none. Only the name travels: the shell reads the keys from the store's
+	 *  own document, so the new profile can carry no agent key the store does
+	 *  not record, and no model, thinking or tier is copied with them.
+	 */
+	source: string | null,
 } } | 
 /**
  *  ADD one fallback chain to one profile's `profile_fallbacks` entry

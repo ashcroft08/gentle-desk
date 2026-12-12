@@ -36,7 +36,8 @@ fn document() -> Value {
         "future": {"seed": true},
         "profiles": {
             "team": {
-                "orchestrator": {"model": "openai/gpt-big", "thinking": "high"}
+                "orchestrator": {"model": "openai/gpt-big", "thinking": "high"},
+                "worker": {"model": "openai/gpt-small"}
             },
             "busy": {
                 "orchestrator": {"model": "p/busy", "futureRow": {"weight": 2}}
@@ -191,11 +192,100 @@ fn asked_stores(spawner: &FakeSpawner) -> Vec<String> {
 }
 
 #[test]
+fn the_new_profile_is_born_with_the_agent_keys_of_the_profile_in_use() {
+    let (script, stored, writes_seen) = scripted(document(), None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    let write = runtime.save_chat_profile_new(&chat, "fresh", Some("team"));
+
+    assert_eq!(write.result, NewProfileWriteResult::Saved, "{write:?}");
+    let sent = writes(&writes_seen);
+    assert_eq!(
+        sent[0]["data"]["profiles"]["fresh"],
+        json!({"orchestrator": {}, "worker": {}}),
+        "L5(a): the new profile carries the source profile's agent keys, each row the empty \
+         object the owner keeps verbatim (L6)"
+    );
+    assert_eq!(
+        sent[0]["data"]["profiles"]["team"],
+        document()["profiles"]["team"],
+        "and nothing of the profile it copies those keys from changes"
+    );
+    assert_eq!(
+        stored.lock().unwrap()["profiles"]["team"],
+        document()["profiles"]["team"],
+        "the store keeps the source profile exactly as it was"
+    );
+}
+
+#[test]
+fn no_model_no_thinking_and_no_tier_travels_from_the_source() {
+    let (script, _stored, writes_seen) = scripted(document(), None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    runtime.save_chat_profile_new(&chat, "fresh", Some("team"));
+
+    let fresh = writes(&writes_seen)[0]["data"]["profiles"]["fresh"].clone();
+    let rows = fresh.as_object().expect("an object of rows");
+    assert_eq!(
+        rows.len(),
+        2,
+        "one row per agent key of the source: {fresh}"
+    );
+    for (agent, row) in rows {
+        assert_eq!(
+            row,
+            &json!({}),
+            "{agent}: the row is empty, so the tab's own editor sets its model and thinking (T4)"
+        );
+    }
+}
+
+#[test]
+fn the_agent_keys_come_from_the_store_and_never_from_a_page() {
+    let (script, _stored, writes_seen) = scripted(document(), None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    // `busy` records ONE agent key, so the keys are the source profile's own and
+    // not a fixed set. A name the document does not record yields the empty
+    // profile the create wrote before: nothing is invented and nothing is refused.
+    runtime.save_chat_profile_new(&chat, "from-busy", Some("busy"));
+    runtime.save_chat_profile_new(&chat, "from-gone", Some("gone"));
+
+    let sent = writes(&writes_seen);
+    assert_eq!(
+        sent[0]["data"]["profiles"]["from-busy"],
+        json!({"orchestrator": {}}),
+        "the keys are read from the document's own entry for the profile the intent names"
+    );
+    assert_eq!(
+        sent[1]["data"]["profiles"]["from-gone"],
+        json!({}),
+        "a source the store does not define gives an empty profile, as before"
+    );
+}
+
+#[test]
+fn a_chat_that_uses_no_profile_creates_an_empty_profile() {
+    let (script, _stored, writes_seen) = scripted(document(), None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    let write = runtime.save_chat_profile_new(&chat, "fresh", None);
+
+    assert_eq!(write.result, NewProfileWriteResult::Saved, "{write:?}");
+    assert_eq!(
+        writes(&writes_seen)[0]["data"]["profiles"]["fresh"],
+        json!({}),
+        "no profile in use means no agent key to copy"
+    );
+}
+
+#[test]
 fn the_new_key_is_the_only_member_that_changes_and_the_token_is_the_write_one() {
     let (script, _stored, writes_seen) = scripted(document(), None);
     let (runtime, _spawner, chat, _events) = opened(script);
 
-    let write = runtime.save_chat_profile_new(&chat, "fresh");
+    let write = runtime.save_chat_profile_new(&chat, "fresh", None);
 
     assert_eq!(
         write.result,
@@ -228,7 +318,8 @@ fn the_new_key_is_the_only_member_that_changes_and_the_token_is_the_write_one() 
     expected["profiles"]["fresh"] = json!({});
     assert_eq!(
         sent[0]["data"], expected,
-        "the new profile is an empty routing object and every other member is the child's own (S1)"
+        "a chat that uses no profile creates an empty routing object, and every other member is \
+         the child's own (S1)"
     );
     assert_eq!(
         sent[0]
@@ -246,7 +337,7 @@ fn the_write_is_followed_by_the_same_three_reads_a_plain_read_makes() {
     let (script, _stored, _writes) = scripted(document(), None);
     let (runtime, spawner, chat, _events) = opened(script);
 
-    runtime.save_chat_profile_new(&chat, "fresh");
+    runtime.save_chat_profile_new(&chat, "fresh", None);
 
     assert_eq!(
         asked_stores(&spawner),
@@ -284,14 +375,14 @@ fn the_reread_shows_the_profile_the_store_now_holds() {
     let (script, _stored, _writes) = scripted(document(), None);
     let (runtime, _spawner, chat, _events) = opened(script);
 
-    let write = runtime.save_chat_profile_new(&chat, "fresh");
+    let write = runtime.save_chat_profile_new(&chat, "fresh", None);
 
     let StoreRead::Read(profiles) = &write.read.profiles else {
         panic!("the re-read answers the profiles store: {write:?}");
     };
     assert!(
         profiles.profiles["fresh"].is_empty(),
-        "a new profile carries no agent row: creating one is not this tab's (S2)"
+        "with no profile in use there is no agent key to copy, so the create invents none (S2)"
     );
     let StoreRead::Read(fallbacks) = &write.read.fallbacks else {
         panic!("the re-read answers the fallbacks store: {write:?}");
@@ -317,7 +408,7 @@ fn the_store_keeps_the_member_this_app_does_not_model() {
     let (script, stored, _writes) = scripted(document(), None);
     let (runtime, _spawner, chat, _events) = opened(script);
 
-    let write = runtime.save_chat_profile_new(&chat, "fresh");
+    let write = runtime.save_chat_profile_new(&chat, "fresh", None);
 
     assert_eq!(write.result, NewProfileWriteResult::Saved, "{write:?}");
     assert_eq!(
@@ -337,7 +428,7 @@ fn a_name_the_store_already_holds_writes_nothing_at_all() {
     let (script, _stored, writes_seen) = scripted(document(), None);
     let (runtime, spawner, chat, _events) = opened(script);
 
-    let write = runtime.save_chat_profile_new(&chat, "team");
+    let write = runtime.save_chat_profile_new(&chat, "team", None);
 
     assert_eq!(
         write.result,
@@ -384,7 +475,7 @@ fn a_name_the_owners_rules_refuse_is_never_sent() {
         let (script, stored, writes_seen) = scripted(document(), None);
         let (runtime, spawner, chat, _events) = opened(script);
 
-        let write = runtime.save_chat_profile_new(&chat, name);
+        let write = runtime.save_chat_profile_new(&chat, name, None);
 
         assert_eq!(
             write.result,
@@ -415,7 +506,7 @@ fn every_refusal_writes_nothing_more_and_re_reads() {
         let (script, stored, writes_seen) = scripted(document(), Some(code));
         let (runtime, spawner, chat, _events) = opened(script);
 
-        let write = runtime.save_chat_profile_new(&chat, "fresh");
+        let write = runtime.save_chat_profile_new(&chat, "fresh", None);
 
         let NewProfileWriteResult::Failed(failure) = &write.result else {
             panic!("{code}: expected a typed failure, got {write:?}");
@@ -470,7 +561,7 @@ fn a_child_that_does_not_advertise_set_config_is_never_written() {
     });
     let (runtime, _spawner, chat, _events) = opened(script);
 
-    let write = runtime.save_chat_profile_new(&chat, "fresh");
+    let write = runtime.save_chat_profile_new(&chat, "fresh", None);
 
     assert_eq!(
         write.result,
@@ -490,7 +581,7 @@ fn a_chat_with_no_child_writes_nothing_and_answers_the_not_connected_reason() {
     }));
     let chat = gentle_app::ChatId::fresh();
 
-    let write: ChatNewProfileWrite = runtime.save_chat_profile_new(&chat, "fresh");
+    let write: ChatNewProfileWrite = runtime.save_chat_profile_new(&chat, "fresh", None);
 
     assert_eq!(
         write.result,
