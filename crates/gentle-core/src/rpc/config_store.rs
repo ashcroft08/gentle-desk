@@ -32,8 +32,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 mod agent;
+mod profile;
 
 pub use agent::{validate_agent_route, with_profile_agent, AgentRouteInvalid, THINKING_LEVELS};
+pub use profile::{
+    validate_new_profile, with_new_profile, NewProfileInvalid, PROFILE_NAME_MAX,
+    RESERVED_PROFILE_NAMES,
+};
 
 use serde_json::{json, Value};
 
