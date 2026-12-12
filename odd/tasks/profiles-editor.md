@@ -98,7 +98,10 @@ es valor de producto".
       inside the chat. CHOSEN: 06-profile-tab.html (maintainer, L7).: the editor's directions on the canvas (profile list,
       per-agent model + thinking, fallback chain, pin, the conflict and rejection
       states). Maintainer picks one before any code.
-- [~] T2 (S2, S3, S9, S6) channel through the CHAT's own child, sliced:
+- [x] T2 (S2, S3, S9, S6) channel through the CHAT's own child, sliced: DELIVERED - T2a (pure core,
+      `crates/gentle-core/src/rpc/config_store.rs` + `profile_apply.rs`), T2b (per-chat request,
+      `crates/runtime/src/chat_runtime/profile.rs`), T2c (#192, a563ee7), T2c-2 (2578e6a), T2d (below).
+      Every slice has its own line; the parent was written before any of them landed.
       T2a PURE CORE (this slice first): typed builders and answer parsers for
       `get_config` (profiles, profile_fallbacks, pins), `set_config`
       (`expectedRevision` from `writeTargets[].writeRevision`) and `apply_profile`
@@ -131,17 +134,20 @@ es valor de producto".
       the mode could not be saved and shows the re-read truth. Copy says it is saved in
       the profile, never that a live chat changes. Risk item 1 (rewrites the user's
       profiles.json): independent verify. Route: worker.
-- [ ] T3 (S2, S3, S4) write path: `set_config` with `expectedRevision` from
-      `get_config`, `revision_conflict` -> re-read and ask, `invalid_data` ->
-      show and keep the draft, `profile_apply_busy` -> wait/retry copy, whole
-      document replacement.
-- [ ] T3b (S4, S8, S9) apply: `apply_profile` mode `session` (this chat, the
-      terminal's "Use in this session") and `default` with the
-      `confirmation_required` round trip, the `unknown_profile` and
-      `profile_apply_busy` answers, and the copy that says live chats keep their
-      routing.
+- [x] T3 (S2, S3, S4) write path: DELIVERED and in use by three shipped slices - the whole-document
+      `set_config` with `expectedRevision` from `writeTargets[].writeRevision`, every refusal mapped
+      to its own user-facing word, and a re-read after each write live in
+      `crates/runtime/src/chat_runtime/profile.rs` (`save_chat_profile_mode`, `save_chat_profile_chain`,
+      `save_chat_profile_pin`). Landed with T3-mode (#194), and exercised by #205 (T5a) and #206 (T6).
+- [x] T3b (S4, S8, S9) apply: DELIVERED - the one-work-item-in-flight cap (4b103a7, PR #200) and
+      `apply_profile` mode `session` ("Use in this chat") / `default` ("Make default") with the
+      `confirmation_required` round trip (0f5e939, PR #201), drawn by `ProfileApply.svelte` and
+      `ProfileConfirm.svelte`. L40 records the merge.
 - [ ] T4 model + thinking per agent (reuses the 0.1.11 model catalog).
-- [ ] T5 fallback-chain editing (<=8 steps, no repeated model, `*` default).
+- [~] T5 fallback-chain editing: T5a DELIVERED (06bcc0c, PR #205) - the USED profile's chains are
+      edited in place through `ChainEditor.svelte` (<=8 steps, no repeated model, `*` default), and
+      `write_profile_chain` REFUSES a chain that does not exist yet (`UnknownChain`), so a NEW chain
+      still needs the terminal. Creation is the open half.
 - [x] T6 the pin (local/repo, null clears; read on open since it is not watched) - 124d49b on feat/profile-pin; L43.
 - [x] T7 (close) battery, roadmap note, README fix, version 0.6.0 - L44.
 
@@ -674,3 +680,19 @@ es valor de producto".
   entry) is the maintainer's gate as before. RDD stays OFF in this clone per L42, so
   these two docs/manifest commits carry no native review.
 
+
+- L45 (parent, 2026-12-10): the checkboxes were stale against main, so they are reconciled here by
+  evidence, not by memory. VERIFIED MERGED: #192 (a563ee7, T2c), #200 (4b103a7, the one-in-flight cap
+  for T3b), #201 (0f5e939, apply), #205 (06bcc0c, T5a) and #206 (13bb4a3, T6). VERIFIED IN THE CODE:
+  the write path (T3) is `crates/runtime/src/chat_runtime/profile.rs` (`save_chat_profile_*` over
+  `set_config` with `expectedRevision`, each refusal its own word, a re-read after every write), used
+  by all three writing slices. Ticked T2, T3 and T3b; T5 became partial, because `write_profile_chain`
+  refuses an `UnknownChain` on purpose ("the terminal is where a new one is created"), so NEW chains
+  and NEW profiles are still impossible from the interface. Open work in substance: T4 (model, thinking
+  and tier per agent, reusing the 0.1.11 model catalog), creation of profiles and chains, adding or
+  removing agent rows, rename/duplicate/delete, choosing the default profile explicitly, and clearing
+  a chat's session binding (gentle-shell-gpui has `clear_profile_binding`; this app has no command).
+  The gpui reference for creation rules: `crates/core/src/profiles/store.rs` (`is_valid_profile_name`
+  1-64 of `[A-Za-z0-9._-]` starting alphanumeric, rejecting `constructor`/`prototype`; `create_profile`
+  rejects an existing name; `set_active` requires the profile to exist) and its draft-vs-stored rule,
+  "nothing is written until Save, and leaving with edits asks first".
