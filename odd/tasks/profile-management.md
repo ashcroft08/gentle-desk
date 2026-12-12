@@ -44,7 +44,9 @@ feature stands on):
   (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never `__proto__`/`constructor`/`prototype`, never a name the
   document already records), written as a new key in the `profiles` document with the rest of the
   document byte-identical. It STORES the definition and never applies it.
-- S2 Agent rows are NOT created from the tab. The maintainer's ruling (L3): the profile's agents are
+- S2 Agent rows are NOT created from the tab, one by one. A NEW profile is born with the same agent KEYS as
+  the profile the chat uses, each row the empty object `{}` (L5 a, L6), taken from the store's own document,
+  never from the page. The maintainer's ruling (L3): the profile's agents are
   already defined, and the tab only configures each one's model and thinking (T4). A create therefore
   never invents an agent row, and the delete's evidence still counts the rows the profile carries.
 - S3 From the Profile tab the user can ADD a fallback chain to any profile whose own chains it can
@@ -141,3 +143,11 @@ feature stands on):
   gentle-app and gentle-desk-app with 0 failures, eslint 0, svelte-check 0, vitest 193 files green). Not
   seen in a real window yet. The create dialog's hover defect (L5 b) is still open in ProfileCreate.svelte;
   the new chain dialog already darkens on hover.
+- L8 (parent, 2026-12-12): L5 a, L5 b and the dialog copy DELIVERED and verified by the parent (fmt, clippy
+  -D warnings, gentle-core, gentle-runtime, gentle-app and gentle-desk-app with 0 failures, eslint 0,
+  svelte-check 0, vitest 193 files). Only the used profile's NAME travels; the runtime reads its agent keys
+  from the profiles document. FOUND while verifying: the agent table and the chains are editable ONLY for
+  the profile the chat uses (`ProfileBody.svelte`: `profile.name === editable`), so a freshly created
+  profile would still show its `{}` rows read-only - the same dead end by another door. Next slice: every
+  profile's rows and chains are editable from the tab; each write already names its profile and only
+  STORES the definition, so editing a profile the chat does not use applies nothing.
