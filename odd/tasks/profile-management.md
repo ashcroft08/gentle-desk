@@ -77,9 +77,15 @@ feature stands on):
 
 ## Tasks
 
-- T1 (S1, S4) create a profile: the core builder (`with_new_profile` beside `with_profile_agent`), the
-  runtime twin of `save_chat_profile_agent`, the intent and the tab's own create form. Route: worker,
-  artboard first (T0).
+- [x] T1 (S1, S4) create a profile: DELIVERED. The core rule and builder
+      (`crates/gentle-core/src/rpc/config_store/profile.rs`: the store's pattern, the three reserved names
+      checked BEFORE the pattern, `Taken`), the runtime twin `save_chat_profile_new` (the child's
+      `verbatim`, that store's `writeRevision`, re-read, never `apply_profile`), the seam
+      (`SaveChatProfileNew` -> `ChatCommand::SetChatProfileNew` -> `Outcome::ChatNewProfile` ->
+      `Ran::chat_new_profile`, its OWN `new_profile_failed` slot) and the web dialog (`new-profile.ts`
+      rule, `create-copy.ts` EN/ES, `ProfileCreate.svelte` wired from `ProfileHead`). The written profile
+      is `{}`, exactly what the terminal's own `createProfile(file, name, {})` writes. The footer's copy
+      that sent the user to the terminal was corrected in place.
 - T2 (S3) add a fallback chain: the core builder beside `with_profile_chain`, the runtime twin, the
   editor's "new chain" path. Route: worker.
 - T3 (S5) rename, duplicate and delete, with the neighbours each one drags (chains, pin, `active`).
@@ -104,3 +110,10 @@ feature stands on):
   "Agregar agente" affordance removed from the artboard: the tab creates PROFILES, and an agent row's
   model and thinking are the only thing it sets on them (T4). The owner's store would accept a new
   agent key, but this app does not offer it.
+
+- L4 (parent, 2026-12-10): T1 delivered and verified by the parent (fmt, clippy -D warnings, gentle-core
+  369, gentle-runtime 422, gentle-app 256, gentle-desk-app 766, profile vitest 213, eslint 0,
+  svelte-check 0). Look unchanged, as the maintainer ruled: the action sits beside the profile's name and
+  the dialog reuses the app's own card. Owed before this is called complete: the runtime proof with a
+  real child (a create accepted by the owner's canonical-form rule), which needs the maintainer's
+  approval for the command, and a real-window look at the dialog.
