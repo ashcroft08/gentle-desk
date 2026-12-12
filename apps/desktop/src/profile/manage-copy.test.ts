@@ -8,10 +8,12 @@ import { manageCopy } from './manage-copy'
 /** The words of one language, read the way the components read them. */
 function words(language: 'en' | 'es') {
   const copy = manageCopy(language)
-  const actions: ChatProfileManageActionView[] = ['rename', 'duplicate', 'delete']
+  const actions: ChatProfileManageActionView[] = ['default', 'rename', 'duplicate', 'delete']
   const steps: ChatProfileManageStepView[] = ['profiles', 'chains', 'pin']
   return {
     actionsFor: copy.actionsFor('team'),
+    markDefault: copy.markDefault,
+    markDefaultNote: copy.markDefaultNote,
     rename: copy.rename,
     duplicateAs: copy.duplicateAs('team-copy'),
     delete: copy.delete,

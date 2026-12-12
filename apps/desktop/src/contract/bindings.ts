@@ -647,7 +647,13 @@ export type ChatProfileDefinitionView_Serialize = {
  *  the tab's one line names, so the sentence says "renamed" or "deleted" and
  *  never a word that covers all three.
  */
-export type ChatProfileManageActionView = "rename" | "duplicate" | "delete";
+export type ChatProfileManageActionView = "rename" | "duplicate" | "delete" | 
+/**
+ *  Choosing the profile the global layer uses (profile-management T4, S6): one
+ *  `profiles` write with only `active` changed, whose single step is that
+ *  document.
+ */
+"default";
 
 /**
  *  The one line a rename, a duplicate or a delete that did not finish leaves
@@ -1092,6 +1098,17 @@ export type ChatProfileView_Deserialize = {
 	 *  holds the SAME one-save slot, so [`Self::saving`] disables it.
 	 */
 	manage_notice?: ChatProfileManageNoticeView | null,
+	/**
+	 *  Whether the last attempt to CLEAR this chat's session binding failed, and
+	 *  nothing was changed (profile-management T5, S7): the owner was busy applying,
+	 *  no profiles owner answered (or it predates the method), the child refused
+	 *  (`invalid_request`), the answer was not this contract's, or no answer came at
+	 *  all. It is the PARALLEL of the notices above - one notice per control: this
+	 *  one belongs to the head's unbind action and to nothing else - with the same
+	 *  lifecycle: cleared by the next successful read, by a clear that worked, and
+	 *  never set by the read itself.
+	 */
+	binding_failed: boolean,
 };
 
 /**
@@ -1276,6 +1293,17 @@ export type ChatProfileView_Serialize = {
 	 *  holds the SAME one-save slot, so [`Self::saving`] disables it.
 	 */
 	manage_notice: ChatProfileManageNoticeView | null,
+	/**
+	 *  Whether the last attempt to CLEAR this chat's session binding failed, and
+	 *  nothing was changed (profile-management T5, S7): the owner was busy applying,
+	 *  no profiles owner answered (or it predates the method), the child refused
+	 *  (`invalid_request`), the answer was not this contract's, or no answer came at
+	 *  all. It is the PARALLEL of the notices above - one notice per control: this
+	 *  one belongs to the head's unbind action and to nothing else - with the same
+	 *  lifecycle: cleared by the next successful read, by a clear that worked, and
+	 *  never set by the read itself.
+	 */
+	binding_failed: boolean,
 };
 
 /**
@@ -3461,6 +3489,52 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	default?: string | null,
 } } | 
 /**
+ *  CHOOSE which profile the GLOBAL layer uses (`profiles.json`'s `active`),
+ *  the plain choice beside `Make default` (profile-management T4, S6).
+ * 
+ *  It is one `set_config` of the whole `profiles` document as this chat's own
+ *  child read it, with only that member changed, preconditioned on that store's
+ *  `writeTargets[global].writeRevision`, followed by a fresh read of that chat's
+ *  configuration. The name must be one the document defines: a profile it does
+ *  not is refused before a request exists, and a default the store already
+ *  records writes nothing at all.
+ * 
+ *  It STORES the choice and applies nothing (S6): no running chat's routing
+ *  moves, `Make default` stays [`Self::ApplyChatProfile`]'s action and nobody
+ *  else's, and a workspace pin still outranks the default at launch. The page
+ *  says both facts beside the action. A write that did not happen changes
+ *  nothing and leaves [`ChatProfileView::manage_notice`] set, naming this
+ *  action, which the tab says in one line.
+ */
+{ type: "DefaultChatProfile"; data: {
+	chat_id: string,
+	/**  The profile the store should record as `active`. */
+	profile: string,
+} } | 
+/**
+ *  CLEAR this chat's SESSION profile binding, the way `/gentle:profiles clear`
+ *  does (profile-management T5, S7): the owner's own `clear_profile_binding`
+ *  over that chat's own child, which writes no store at all - the binding is
+ *  the session's record.
+ * 
+ *  One record, one chat: the profile's definition, the default, the pin and
+ *  every other chat are untouched, and the live orchestrator is NOT re-routed.
+ *  The launches this chat makes from now on go back to the profile it started
+ *  with (or to the routing without a session profile, where a pin and the
+ *  default decide) - the page says exactly that beside the action.
+ * 
+ *  `params` is an empty object: any member is `invalid_request` at the owner.
+ *  An answer that ran is followed by a fresh read of that chat's configuration,
+ *  which is also what refreshes the tab's own view of the binding (it is read
+ *  from the session file the owner just wrote). A refusal, an owner that is
+ *  busy applying or no answer at all changes nothing and leaves
+ *  [`ChatProfileView::binding_failed`] set, which the tab says in one line and
+ *  clears on the next successful read.
+ */
+{ type: "UnbindChatProfile"; data: {
+	chat_id: string,
+} } | 
+/**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
  *  profile (profiles-editor T6, S2, S3): the `pins` store's `data` for that
  *  layer, exactly `{source, profile}`, where a `null` profile CLEARS the
@@ -4015,6 +4089,52 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	 *  default, and `null` otherwise.
 	 */
 	default: string | null,
+} } | 
+/**
+ *  CHOOSE which profile the GLOBAL layer uses (`profiles.json`'s `active`),
+ *  the plain choice beside `Make default` (profile-management T4, S6).
+ * 
+ *  It is one `set_config` of the whole `profiles` document as this chat's own
+ *  child read it, with only that member changed, preconditioned on that store's
+ *  `writeTargets[global].writeRevision`, followed by a fresh read of that chat's
+ *  configuration. The name must be one the document defines: a profile it does
+ *  not is refused before a request exists, and a default the store already
+ *  records writes nothing at all.
+ * 
+ *  It STORES the choice and applies nothing (S6): no running chat's routing
+ *  moves, `Make default` stays [`Self::ApplyChatProfile`]'s action and nobody
+ *  else's, and a workspace pin still outranks the default at launch. The page
+ *  says both facts beside the action. A write that did not happen changes
+ *  nothing and leaves [`ChatProfileView::manage_notice`] set, naming this
+ *  action, which the tab says in one line.
+ */
+{ type: "DefaultChatProfile"; data: {
+	chat_id: string,
+	/**  The profile the store should record as `active`. */
+	profile: string,
+} } | 
+/**
+ *  CLEAR this chat's SESSION profile binding, the way `/gentle:profiles clear`
+ *  does (profile-management T5, S7): the owner's own `clear_profile_binding`
+ *  over that chat's own child, which writes no store at all - the binding is
+ *  the session's record.
+ * 
+ *  One record, one chat: the profile's definition, the default, the pin and
+ *  every other chat are untouched, and the live orchestrator is NOT re-routed.
+ *  The launches this chat makes from now on go back to the profile it started
+ *  with (or to the routing without a session profile, where a pin and the
+ *  default decide) - the page says exactly that beside the action.
+ * 
+ *  `params` is an empty object: any member is `invalid_request` at the owner.
+ *  An answer that ran is followed by a fresh read of that chat's configuration,
+ *  which is also what refreshes the tab's own view of the binding (it is read
+ *  from the session file the owner just wrote). A refusal, an owner that is
+ *  busy applying or no answer at all changes nothing and leaves
+ *  [`ChatProfileView::binding_failed`] set, which the tab says in one line and
+ *  clears on the next successful read.
+ */
+{ type: "UnbindChatProfile"; data: {
+	chat_id: string,
 } } | 
 /**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a

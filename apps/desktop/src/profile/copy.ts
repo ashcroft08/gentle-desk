@@ -44,6 +44,7 @@ export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy {
   lineDefaultNone: string
   /** State 2: the profile this chat bound to itself. */
   lineSession: (name: string) => string
+
   /**
    * The approximation L9 accepted: the binding is read from the chat's own session
    * file, never from the channel, so the tab says so in one line.

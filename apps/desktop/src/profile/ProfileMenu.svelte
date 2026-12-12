@@ -1,6 +1,7 @@
 <script lang="ts">
-  // One profile's quiet actions menu (profile-management T3, S5): the row's three
-  // actions, and the dialogs they open.
+  // One profile's quiet actions menu (profile-management T3, S5; T4, S6): the
+  // actions it offers - the plain choice of the default profile, and the three
+  // dialogs (rename, duplicate, delete).
   //
   // It is the app's own menu: bits-ui's DropdownMenu, so the trigger carries
   // `aria-haspopup` and `aria-expanded`, the items are menu items, the arrow keys,
@@ -12,7 +13,14 @@
   // dialog at a time is mounted (so a cancelled draft never survives). What each
   // dialog says comes from the stores the view already holds ([`followsOf`]): the
   // chains, the pin and the default are read, never guessed.
+  //
+  // Choosing the default (T4) is the ONE action with no dialog: it is a single
+  // `profiles` write with only `active` changed, so the line under its item says
+  // what it changes BEFORE it is chosen - which profile NEW chats start with, and
+  // that a workspace pin can still outrank it. The item is not drawn at all on the
+  // profile that already is the default: there is nothing to choose there.
   import { DropdownMenu } from 'bits-ui'
+  import { dispatchIntent } from '../bridge'
   import type {
     ChatProfileDefinitionView_Serialize as Definition,
     ChatProfileView_Serialize as ChatProfile,
@@ -23,6 +31,7 @@
   import ProfileRename from './ProfileRename.svelte'
   import Icon from '../icons/Icon.svelte'
   import { copyNameFor, defaultChoices, followsOf } from './manage'
+  import { defaultWrite } from './write-intents'
 
   let {
     chatId = null,
@@ -67,11 +76,26 @@
     copyNameFor(profile.name, existing, copy.duplicateSuffix),
   )
 
+  /** Whether this profile already IS the global default, so there is nothing to
+   * choose: the item is not drawn for it (the store's own `active` says so). */
+  const isDefault = $derived(view.default_profile === profile.name)
+
   /** Opens one dialog, and closes the menu it was chosen from. */
   function choose(which: 'rename' | 'duplicate' | 'delete'): void {
     if (saving) return
     open = false
     dialog = which
+  }
+
+  /**
+   * Marks THIS profile as the default (profile-management T4, S6): one `profiles`
+   * write with only `active` changed, for the chat whose child performs it. It
+   * applies nothing, so no dialog stands in the way and the menu closes at once.
+   */
+  function markDefault(): void {
+    if (saving || chatId === null) return
+    open = false
+    void dispatchIntent(defaultWrite(chatId, profile.name))
   }
 </script>
 
@@ -91,6 +115,14 @@
       align="end"
       sideOffset={4}
     >
+      {#if !isDefault}
+        <DropdownMenu.Item onSelect={markDefault}>
+          {copy.markDefault}
+        </DropdownMenu.Item>
+        <!-- What the choice changes, in the menu itself: it is the one action
+             here that opens no dialog, so its explanation has to travel with it. -->
+        <p class="mdef-note">{copy.markDefaultNote}</p>
+      {/if}
       <DropdownMenu.Item onSelect={() => choose('rename')}>
         {copy.rename}
       </DropdownMenu.Item>
@@ -167,5 +199,17 @@
   :global(.pact-btn:focus-visible) {
     outline: 1px solid var(--text);
     outline-offset: -2px;
+  }
+
+  /* The default choice's own line, inside the menu card and right under its item:
+     the same quiet weight the tab's notes carry, wrapped instead of cut. */
+  .mdef-note {
+    max-width: 260px;
+    margin: 0;
+    padding: 2px 12px 6px;
+    color: var(--faint);
+    font-size: 11.5px;
+    line-height: 1.45;
+    white-space: normal;
   }
 </style>
