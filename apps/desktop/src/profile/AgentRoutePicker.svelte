@@ -10,6 +10,11 @@
   // The same component draws both cells, so the two pickers cannot drift apart:
   // what differs between them is only the choice list, its label and the word for
   // an empty cell, and all three are props.
+  //
+  // The panel's class is its own (`route-pop`), never `.popover`: app.css has a GLOBAL
+  // `.popover` (the composer's picker) whose `bottom` and `right` also applied here, and
+  // with `top` and `bottom` both set the panel collapsed to a bar with no options (the
+  // maintainer's real window, 2026-12-12).
   let {
     label,
     value,
@@ -98,7 +103,7 @@
   </button>
 
   {#if open}
-    <div class="popover" id={panel} role="group" aria-label={label}>
+    <div class="route-pop" id={panel} role="group" aria-label={label}>
       <ul class="options" role="listbox" aria-label={label}>
         {#each choices as choice (choice.value)}
           <li>
@@ -177,7 +182,7 @@
     font-size: 12px;
   }
 
-  .popover {
+  .route-pop {
     position: absolute;
     z-index: 20;
     top: calc(100% + 4px);
