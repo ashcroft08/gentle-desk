@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "mm2zmpd9",
+      "file": "01-profile-tab.html",
+      "selector": "#cbody-0 > section:nth-of-type(2) > div:nth-of-type(2) > button",
+      "excerpt": "Añadir paso",
+      "comment": "\"Añadir paso\", no se comprende con ese texto como paso?",
+      "createdAt": "2026-12-12T23:57:00.374Z",
+      "status": "resolved",
+      "sentAt": "2026-12-12T23:57:00.399Z",
+      "resolvedAt": "2026-12-12T23:57:27.099Z",
+      "resolution": "«Añadir paso» pasa a «Añadir otro fallback» («Añadir fallback» si no hay ninguno); las filas se llaman «Fallback 2», «Fallback 3»… y la pista explica que se prueban en orden."
+    }
+  ]
+}

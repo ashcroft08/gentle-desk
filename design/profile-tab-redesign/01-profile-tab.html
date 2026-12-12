@@ -425,7 +425,7 @@ table.agents td.act{text-align:right}
 
                       <!-- el fallback: los mismos selectores, un paso por fila -->
                       <section class="sec" aria-labelledby="h-fb">
-                        <div class="sech"><h4 id="h-fb">Fallback</h4><span class="sechint">Si el orquestador no responde</span></div>
+                        <div class="sech"><h4 id="h-fb">Fallback</h4><span class="sechint">Si el orquestador no responde, se prueba el Fallback; si ese también falla, el siguiente, en orden</span></div>
                         <ol class="stepslist">
                           <li class="step">
                             <span class="n first">Fallback</span>
@@ -444,7 +444,7 @@ table.agents td.act{text-align:right}
                             <button class="iconbtn" type="button" aria-label="Quitar el paso 1"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
                           </li>
                           <li class="step">
-                            <span class="n">2</span>
+                            <span class="n">Fallback 2</span>
                             <div class="dcell model">
                               <button class="field" type="button" aria-label="Modelo del paso 2 del fallback" title="commandcode/deepseek/deepseek-v4.1-flash">
                                 <span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
@@ -461,7 +461,7 @@ table.agents td.act{text-align:right}
                           </li>
                         </ol>
                         <div class="sacts">
-                          <button class="btn mini" type="button">Añadir paso</button>
+                          <button class="btn mini" type="button">Añadir otro fallback</button>
                           <div class="sacts inline" data-slot="fb-dirty" hidden>
                             <button class="btn mini primary" type="button">Guardar</button>
                             <button class="btn mini quiet" type="button">Cancelar</button>
@@ -617,8 +617,8 @@ table.agents td.act{text-align:right}
                       </section>
                       <section class="sec">
                         <div class="sech"><h4>Fallback</h4><span class="sechint">Sin fallback</span></div>
-                        <p class="snote" style="margin-top:0">Este perfil no tiene ninguna cadena. «Añadir paso» crea el fallback del orquestador.</p>
-                        <div class="sacts"><button class="btn mini" type="button">Añadir paso</button></div>
+                        <p class="snote" style="margin-top:0">Este perfil no tiene ninguna cadena. «Añadir fallback» le da uno al orquestador.</p>
+                        <div class="sacts"><button class="btn mini" type="button">Añadir fallback</button></div>
                       </section>
                       <p class="snote">12 subagentes, todos sin modelo: heredan del orquestador en cuanto se elija.</p>
                     </div>
@@ -706,7 +706,7 @@ table.agents td.act{text-align:right}
   <ul>
     <li><b>Fuera «Editar en la terminal» y su línea.</b> La pestaña ya hace todo lo que mandaba a la shell; el pie que lo pedía desapareció con el botón, y no queda ninguna frase que mande a la terminal.</li>
     <li><b>Fuera el bloque ORQUESTADOR / FALLBACK de arriba.</b> Era un resumen de solo lectura del perfil en uso. Ahora el orquestador y su fallback <b>se eligen</b>, y se eligen dentro de cada tarjeta, que es donde vive el dato (<code>profiles.&lt;nombre&gt;.orchestrator</code> y la cadena con clave <code>orchestrator</code>).</li>
-    <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes van numeradas 2, 3… y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
+    <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes se llaman «Fallback 2», «Fallback 3»… (se prueban en ese orden) y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
     <li><b>La tabla de agentes ya no lleva al orquestador.</b> Se llama «Subagentes», cuenta 12 y deja en cada fila solo el modelo y el razonamiento del subagente. El orquestador ya no se repite en dos sitios.</li>
     <li><b>Nada de «Cadena de respaldo» ni de la clave suelta <code>orchestrator</code>.</b> La sección se llama «Fallback» y la clave no se imprime: la sección de arriba ya dice de quién es.</li>
     <li><b>El resto de cadenas vive al pie de la tarjeta</b> («Otras cadenas: subagentes y todos los agentes · 0» con «Nueva cadena…»). Una cadena de un subagente se abre ahí, como una fila de editor más; la cadena <b>para todos los agentes</b> (<code>*</code>) también se crea ahí, y si existe sin que el perfil tenga una del orquestador, es la que la sección «Fallback» dibuja (la regla de <code>fallbackChainOf</code>). Ninguno de los dos perfiles del artboard tiene una <code>*</code>, así que no se inventó: se explica aquí y en la nota de la sección.</li>
@@ -735,7 +735,7 @@ table.agents td.act{text-align:right}
       <tr><th scope="row">Orquestador · Modelo</th><td class="where">Primera sección de la tarjeta</td><td>Elige el modelo del orquestador desde el catálogo del chat (nombre visible, <b>proveedor como pista</b>, búsqueda por nombre/id/proveedor, flechas y Enter) y lo guarda en el perfil.</td></tr>
       <tr><th scope="row">Orquestador · Razonamiento</th><td class="where">Primera sección de la tarjeta</td><td>Los siete niveles (off · minimal · low · medium · high · xhigh · max) del orquestador. No aplica nada.</td></tr>
       <tr><th scope="row">Fallback (cada paso)</th><td class="where">Segunda sección de la tarjeta</td><td>La cadena del orquestador, cada paso con los mismos selectores de modelo y razonamiento. Añadir, quitar y reordenar; máximo 8 pasos, ningún modelo dos veces. Guarda en el perfil y no aplica nada.</td></tr>
-      <tr><th scope="row">Añadir paso</th><td class="where">Sección «Fallback»</td><td>Añade un paso vacío al borrador del fallback. No guarda: eso es «Guardar».</td></tr>
+      <tr><th scope="row">Añadir fallback / Añadir otro fallback</th><td class="where">Sección «Fallback»</td><td>Añade un fallback más al final del orden (hasta 8): si el orquestador y los anteriores fallan, se prueba ese. Queda en el borrador; no guarda hasta «Guardar». Antes se llamaba «Añadir paso», que no se entendía (comentario del mantenedor).</td></tr>
       <tr><th scope="row">Guardar / Cancelar</th><td class="where">Junto a la sección que está sucia (orquestador, fallback o una fila de subagente)</td><td>Guarda el borrador de esa sección / lo descarta. Una sección sucia no guarda las demás, y guardar no aplica nada.</td></tr>
       <tr><th scope="row">Subagentes (tabla)</th><td class="where">Tercera sección de la tarjeta</td><td>Modelo y razonamiento de cada subagente, cada celda con el selector. Arriba no está el orquestador. No crea filas nuevas: los agentes ya están definidos.</td></tr>
       <tr><th scope="row">Otras cadenas · Nueva cadena…</th><td class="where">Pie de la tarjeta</td><td>Añade una cadena para un subagente o para todos los agentes (<code>*</code>). Es donde viven las cadenas que no son el fallback del orquestador.</td></tr>
