@@ -1,0 +1,106 @@
+# Managing profiles from the interface: create, rename, duplicate, delete
+
+The maintainer, after T4 landed (2026-12-10): everything about a profile has to be manageable from
+the Profile tab, with no terminal. Today the tab EDITS what exists - the orchestrator mode, the used
+profile's chains, its pins and each agent's model and thinking - and nothing else: a profile, an
+agent row or a fallback chain that does not exist yet can only be created in the terminal, and the
+app says so in its own copy ("type /gentle:profiles there to edit, create and switch profiles").
+
+Verified against the owner's own code (gentle-pi 5.3.0, read 2026-12-10; this is the ground the whole
+feature stands on):
+
+- `set_config` of the `profiles` store does NOT require a profile to exist: the document is validated
+  and replaced as given (`lib/desktop-rpc-config.ts:786` `planProfilesWrite`). A NEW profile name, a
+  NEW agent key inside an existing profile and a NEW chain key in `profile_fallbacks` are all
+  accepted (`:811` `planFallbacksWrite`). The app's own `UnknownProfile`/`UnknownChain` refusals are
+  therefore THIS app's rule, not the store's.
+- What the store DOES require, and what makes a careless create fail with `invalid_data`:
+  the document must already be in the owner's canonical form - `normalizeProfilesFile(data)` must
+  equal `data` exactly (`:786-800`), with no drop counted in `hasNormalizationDrops` (`:776`).
+  Unknown members in a row, unknown top-level keys, an alias instead of `thinking`, an empty string
+  where a member is absent, a `kind`/`version` mismatch, or an `active` naming a profile that does not
+  exist all answer `invalid_data`. The document this app already sends is the child's own `verbatim`
+  from `get_config`, so it IS canonical; a create must keep it canonical by ADDING a valid key and
+  changing nothing else.
+- Name rules the store enforces: a profile name matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` and is not
+  `__proto__`, `constructor` or `prototype` (`lib/agent-profiles.ts:77-80`, `:116`); an agent key matches
+  `^[A-Za-z0-9._:@/+%-]+$` (`lib/model-routing-authority.ts:39`); a chain key is `*` or a safe agent key,
+  at most 8 steps, no repeated model (`lib/model-fallback-store.ts:14-76`).
+- `set_config` does NOT maintain the neighbours of a rename or a delete: it does not follow fallbacks
+  (`followProfileFallbacks`/`followProfileRename` exist at `lib/model-fallback-store.ts:127-148` but only
+  the terminal calls them, `extensions/gentle-ai.ts:6874`), it does not move or clear a pin, and an
+  `active` left naming a removed profile makes the whole write `invalid_data`. A delete therefore has to
+  keep `active` valid and deal with the pin and the chains ITSELF, in the same or a following write.
+- `pins` is the ONE store with an existence prerequisite: a pin naming a profile the profiles store does
+  not define answers `invalid_data` (`desktop-rpc-config.ts:839-846`).
+- `clear_profile_binding` exists (`lib/desktop-rpc-profile-binding.ts:22`); this app has no command for
+  it yet.
+- There is no `create_profile`, `rename_profile`, `duplicate_profile` or `delete_profile` RPC: the
+  terminal writes `profiles.json` directly (`extensions/gentle-ai.ts:6827`, `:6849`, `:6872`, `:6925`).
+
+## Specs
+
+- S1 From the Profile tab the user can CREATE a profile: one name, validated with the store's own rule
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never `__proto__`/`constructor`/`prototype`, never a name the
+  document already records), written as a new key in the `profiles` document with the rest of the
+  document byte-identical. It STORES the definition and never applies it.
+- S2 Agent rows are NOT created from the tab. The maintainer's ruling (L3): the profile's agents are
+  already defined, and the tab only configures each one's model and thinking (T4). A create therefore
+  never invents an agent row, and the delete's evidence still counts the rows the profile carries.
+- S3 From the Profile tab the user can ADD a fallback chain to any profile whose own chains it can
+  already edit: the chain key is `*` or a safe agent name, at most 8 steps, no model twice, and the
+  chains STORE is written with the rest of its document byte-identical.
+- S4 A create that the owner would refuse is refused BEFORE a request exists, with the reason in the
+  user's words, and nothing is written: a name the store's pattern rejects, a name already taken, an
+  empty chain step, a repeated model, a chain key already taken. The owner's own `invalid_data` is
+  still the authority: it is shown and nothing changes.
+- S5 The user can RENAME, DUPLICATE and DELETE a profile from the tab.
+  - Duplicate writes the whole profile under a new name, in one `profiles` write.
+  - Rename writes the profile under the new name (new key, old key removed) AND moves its chains in
+    `profile_fallbacks` AND follows (`moves`) or clears the pin that names it, so no neighbour is left
+    naming a profile that does not exist.
+  - Delete removes the profile, and: `active` never ends up naming a profile that does not exist (the
+    delete that would do that is either refused or writes a valid `active` in the same document), the
+    profile's chains in `profile_fallbacks` are removed in their own write, and a pin naming it is
+    cleared. A delete asks first, in the app's own words, and names what it will remove.
+- S6 The profile the global layer uses (`active`) can be chosen explicitly from the tab, as a write of
+  the `profiles` document with only `active` changed, without going through "make default" and its
+  confirmation. The two actions stay distinct: choosing the default is not applying a profile.
+- S7 `clear_profile_binding` is offered for a chat that is bound: one action, one honest line when the
+  owner refuses, and the tab re-reads.
+- S8 Nothing else changes: the existing edits (mode, chains of the used profile, pins, an agent's model
+  and thinking), the apply path, the Separado home and every read behave exactly as today. A create
+  never applies and never touches a running chat.
+- S9 Every failure is local: `revision_conflict`, `invalid_data`, `profile_apply_busy`, `read_only`,
+  no answer -> nothing changes, the tab says in one line what did not happen and shows the re-read
+  truth. Copy bilingual EN/ES.
+
+## Tasks
+
+- T1 (S1, S4) create a profile: the core builder (`with_new_profile` beside `with_profile_agent`), the
+  runtime twin of `save_chat_profile_agent`, the intent and the tab's own create form. Route: worker,
+  artboard first (T0).
+- T2 (S3) add a fallback chain: the core builder beside `with_profile_chain`, the runtime twin, the
+  editor's "new chain" path. Route: worker.
+- T3 (S5) rename, duplicate and delete, with the neighbours each one drags (chains, pin, `active`).
+  Risk item 1: three stores in one action. Route: worker, own verification.
+- T4 (S6) choose `active` explicitly. Route: worker.
+- T5 (S7) clear the session binding. Route: worker.
+- T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
+  before T1. Route: parent plus the design skill.
+
+## Log
+
+- L1 (2026-12-10, the maintainer, verbatim): "dalea mergea, falta trabajar en que quede funcional por
+  completo que se pueda manejar de ahi todo lo que es perfil sin tener que abrir una terminal".
+- L2 (parent, 2026-12-10): the owner's code read (gentle-pi 5.3.0 at
+  C:\Users\josep\AppData\Roaming\npm\node_modules\gentle-pi) established the ground above: creation IS
+  reachable through `set_config` (no existence precondition), the canonical-form rule is what makes a
+  careless write fail, and rename/delete carry neighbours that `set_config` does not maintain. This
+  is a CODE reading, not a runtime observation; the runtime proof is owed with a real child, with the
+  maintainer's approval before any real command runs.
+- L3 (2026-12-10, the maintainer, on the artboard's own comment, verbatim): "esto no va, ya que los
+  agentes ya son definidos, uno solo configura el modelo y el pensamiento". S2 rewritten and the
+  "Agregar agente" affordance removed from the artboard: the tab creates PROFILES, and an agent row's
+  model and thinking are the only thing it sets on them (T4). The owner's store would accept a new
+  agent key, but this app does not offer it.

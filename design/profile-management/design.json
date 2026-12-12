@@ -1,0 +1,14 @@
+{
+  "title": "Administrar perfiles desde la pestaña Perfil",
+  "brief": "Una sola propuesta (orden del mantenedor: nada de tres direcciones). La pestaña Perfil del chat deja de ser solo edición: crea un perfil, le agrega una fila de agente, le agrega una cadena de respaldo, lo renombra, lo duplica y lo elimina, sin abrir una terminal. La reja es la del artboard elegido design/profiles-editor/06-profile-tab.html: misma barra Chat · Ayudas · Perfil, mismo libro de perfiles, misma tabla de agentes con sus selectores de modelo y pensamiento, misma cadena y mismo pin. Lo nuevo es de segunda fila: un «Nuevo perfil» callado y un menú ⋯ (Renombrar / Duplicar / Eliminar) junto al nombre. Los diálogos usan la forma del propio app (design/profiles-editor/06 y design/workspace-removal-dialog/02-evidence-disclosure): el de eliminar nombra cada pieza que se va antes del botón rojo. Copy en español, contenido real (Claude-CommandCode, orchestrator, gentle-ai-worker, jd-judge-a, review-refuter, commandcode/deepseek/deepseek-v4.1-flash, claude-bridge/claude-sonnet-5-5). Sirve a S1-S9 de odd/tasks/profile-management.md; crear nunca aplica, y eliminar mantiene válido el predeterminado, la cadena y el pin.",
+  "feature": "odd/tasks/profile-management.md",
+  "artboards": [
+    {
+      "file": "01-profile-actions.html",
+      "title": "Una pestaña, nueve estados: crear, agregar agente, agregar cadena, renombrar, duplicar y eliminar",
+      "tradeoff": "Hace fácil: nada que aprender — las acciones viven donde ya se edita el perfil, dentro del chat, con el mismo libro, la misma tabla, la misma cadena y el mismo pin; crear, agregar y renombrar son un diálogo de un campo con la regla del almacén escrita al lado, así que el error se ve antes de que exista una petición; eliminar enseña la evidencia (cuántas filas, qué cadena, qué pin, si es el predeterminado y a quién pasa) antes del botón rojo; y guardar, usar en este chat y hacer predeterminado siguen siendo tres acciones distintas y visibles en el pie. Cuesta: la cabecera del perfil ahora lleva dos controles callados que compiten con el nombre y pueden no verse a la primera, así que el menú ⋯ necesita su propio tirador y su tooltip; un estado por diálogo multiplica el copy que hay que traducir y mantener; el estado «guardando» tapa el resto de la pestaña con el velo del app, que es el precio de no inventar un guardado en línea; y una escritura que arrastra tres almacenes (perfil, cadena, pin) se cuenta en una línea del diálogo, no se puede ensayar dentro del artboard.",
+      "width": 1440,
+      "height": 1580
+    }
+  ]
+}
