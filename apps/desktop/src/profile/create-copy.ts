@@ -21,8 +21,9 @@ export interface CreateCopy {
   newProfile: string
   title: string
   /**
-   * What the new profile IS: empty, stored, and not applied. `name` is the
-   * profile this chat uses, so the line can say the chat stays where it is.
+   * What the new profile IS: the agents of the profile this chat uses, each one
+   * without a model, stored and NOT applied. `name` is the profile this chat
+   * uses, so the line can say the chat stays where it is (L5(a), L6).
    */
   sub: (name: string | null) => string
   nameLabel: string
@@ -32,7 +33,7 @@ export interface CreateCopy {
   ruleTaken: string
   /** One line per reason the name is not one the store would keep. */
   error: (problem: NewProfileProblem) => string
-  /** The line that says the profile can be filled in from this same tab. */
+  /** The line that says the profile is finished from this same tab (L3, T2). */
   why: string
   save: string
   cancel: string
@@ -48,8 +49,8 @@ export const CREATE_ENGLISH: CreateCopy = {
   title: 'New profile',
   sub: (name) =>
     name === null
-      ? 'It starts empty: no agents and no chain. The definition is stored and NOT applied: this chat keeps the profile it uses.'
-      : `It starts empty: no agents and no chain. The definition is stored and NOT applied: this chat keeps using ${name}.`,
+      ? 'It is born with no agents: this chat uses no profile whose agents it can take. The definition is stored and NOT applied.'
+      : `It is born with the same agents as ${name}, each one without a model. The definition is stored and NOT applied: this chat keeps using ${name}.`,
   nameLabel: 'Name',
   rule: 'Letters, digits, dot, dash and underscore. It starts with a letter or a digit. Up to 64 characters.',
   ruleTaken: 'It cannot be a name that already exists either.',
@@ -71,7 +72,7 @@ export const CREATE_ENGLISH: CreateCopy = {
         return `A profile named ${problem.name} already exists.`
     }
   },
-  why: 'You can add its agents and chains in this same tab as soon as it exists.',
+  why: "Set each agent's model and thinking in this tab's agent table, and add its chains here too.",
   save: 'Save',
   cancel: 'Cancel',
   saving: 'Saving...',
@@ -84,8 +85,8 @@ export const CREATE_SPANISH: CreateCopy = {
   title: 'Nuevo perfil',
   sub: (name) =>
     name === null
-      ? 'Nace vacío: sin agentes y sin cadena. Se guarda la definición y no se aplica: este chat sigue con el perfil que usa.'
-      : `Nace vacío: sin agentes y sin cadena. Se guarda la definición y no se aplica: este chat sigue con ${name}.`,
+      ? 'Nace sin agentes: este chat no usa ningún perfil del que tomarlos. Se guarda la definición y no se aplica.'
+      : `Nace con los mismos agentes que ${name}, cada uno sin modelo. Se guarda la definición y no se aplica: este chat sigue con ${name}.`,
   nameLabel: 'Nombre',
   rule: 'Letras, dígitos, punto, guion y guion bajo. Empieza por letra o dígito. Hasta 64 caracteres.',
   ruleTaken: 'Tampoco puede ser uno que ya exista.',
@@ -107,7 +108,7 @@ export const CREATE_SPANISH: CreateCopy = {
         return `Ya existe un perfil llamado ${problem.name}.`
     }
   },
-  why: 'Podrás agregarle agentes y cadenas en esta misma pestaña, en cuanto exista.',
+  why: 'Ajusta el modelo y el pensamiento de cada agente en la tabla de esta pestaña, y agrega sus cadenas aquí también.',
   save: 'Guardar',
   cancel: 'Cancelar',
   saving: 'Guardando...',

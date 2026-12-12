@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 /** The dialog as the tab opens it for one chat, with two profiles already stored. */
-function draw(over: { saving?: boolean } = {}) {
+function draw(over: { saving?: boolean; current?: string | null } = {}) {
   const onClose = vi.fn()
   const drawn = render(ProfileCreate, {
     props: {
@@ -110,9 +110,35 @@ describe('the create dialog as the artboard draws it', () => {
 
     expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
       type: 'SaveChatProfileNew',
-      data: { chat_id: 'foreground_chat', name: 'fresh' },
+      data: { chat_id: 'foreground_chat', name: 'fresh', source: 'team' },
     })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the profile this chat uses so the new one is born with its agents', async () => {
+    draw({ current: 'fast' })
+
+    await fireEvent.input(field(), { target: { value: 'fresh' } })
+    await fireEvent.click(save())
+
+    // Only the NAME travels (L5(a), L6): which agents that profile records is the
+    // store's own answer, so the page never sends a list of agent keys.
+    expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
+      type: 'SaveChatProfileNew',
+      data: { chat_id: 'foreground_chat', name: 'fresh', source: 'fast' },
+    })
+  })
+
+  it('sends no source when this chat uses no profile at all', async () => {
+    draw({ current: null })
+
+    await fireEvent.input(field(), { target: { value: 'fresh' } })
+    await fireEvent.click(save())
+
+    expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
+      type: 'SaveChatProfileNew',
+      data: { chat_id: 'foreground_chat', name: 'fresh', source: null },
+    })
   })
 
   it('cancelling writes nothing at all', async () => {
