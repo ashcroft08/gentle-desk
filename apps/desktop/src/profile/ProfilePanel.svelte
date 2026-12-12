@@ -246,7 +246,7 @@
             onApply={applyProfile}
           />
         {/if}
-        <ProfileBody {view} {copy} {models} attempted={attempt}
+        <ProfileBody {view} {copy} {chatId} {models} attempted={attempt}
           saving={view.saving}
           chainFailed={view.chain_failed}
           newChainFailed={view.new_chain_failed}

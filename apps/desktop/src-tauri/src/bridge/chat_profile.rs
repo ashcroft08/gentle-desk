@@ -40,8 +40,9 @@ use gentle_core::rpc::config_store::{
 use gentle_core::rpc::profile_apply::ApplyProfileOutcome;
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ModeWriteResult,
-    NewChainWriteResult, NewProfileWriteResult, PinSlot, PinWriteResult, PinsRead, StoreRead,
+    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ManageStep,
+    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinSlot,
+    PinWriteResult, PinsRead, StoreRead,
 };
 use gentle_runtime::session_profile::last_session_profile;
 
@@ -49,7 +50,8 @@ use super::{lock, AppStateHolder};
 use crate::contract::{
     ApplyModeView, ChatProfileAgentView, ChatProfileApplyAnswerView,
     ChatProfileApplyConfirmationView, ChatProfileApplyNoticeView, ChatProfileAvailabilityView,
-    ChatProfileChainView, ChatProfileDefinitionView, ChatProfilePinLayerView,
+    ChatProfileChainView, ChatProfileDefinitionView, ChatProfileManageActionView,
+    ChatProfileManageNoticeView, ChatProfileManageStepView, ChatProfilePinLayerView,
     ChatProfilePinMarkView, ChatProfilePinStatusView, ChatProfilePinsView, ChatProfileStepView,
     ChatProfileStoresView, ChatProfileView, OrchestratorModeView, ViewState,
 };
@@ -95,6 +97,9 @@ pub fn compose(chat: &ChatId, read: &ChatConfigRead, session: Option<&str>) -> C
         new_profile_failed: false,
         new_chain_failed: false,
         pin_failed: false,
+        // The manage line is the shell's, overlaid from `profile_work` like the
+        // other save states.
+        manage_notice: None,
     }
 }
 
@@ -147,6 +152,11 @@ pub(super) struct ProfileWork {
     /// The pin editor's own notice: the third parallel slot, so a pin write that
     /// did not happen never lights the mode switch's or a chain's line (T6).
     pub(super) pin_failed: bool,
+    /// The one line a RENAME, a DUPLICATE or a DELETE that did not finish leaves
+    /// (profile-management T3, S9): the action and the first of its writes that
+    /// did not happen. The parallel slot of the ones above, so a failed delete
+    /// never lights a line about a chain or a pin.
+    pub(super) manage_notice: Option<ChatProfileManageNoticeView>,
     /// A session-mode read or change of this chat is in flight (composer-dock
     /// T3b, L7): one at a time per chat, and a second ask is dropped rather than
     /// queued. Independent of the profile slots, because the mode is another
@@ -182,6 +192,9 @@ impl ChatWork {
             | ChatCommand::SetChatProfileAgent { .. }
             | ChatCommand::SetChatProfileNew { .. }
             | ChatCommand::SetChatProfileNewChain { .. }
+            | ChatCommand::SetChatProfileRename { .. }
+            | ChatCommand::SetChatProfileDuplicate { .. }
+            | ChatCommand::SetChatProfileDelete { .. }
             | ChatCommand::SetChatProfilePin { .. } => Some(Self::Save),
             ChatCommand::ApplyChatProfile { .. } => Some(Self::Apply),
             // One session-mode command per chat, read or write: a read and a
@@ -486,6 +499,21 @@ fn notice_of(result: &ApplyProfileOutcome) -> Option<ChatProfileApplyNoticeView>
     }
 }
 
+/// The runtime's step as the view names it, one to one.
+fn step_view(step: ManageStep) -> ChatProfileManageStepView {
+    match step {
+        ManageStep::Profiles => ChatProfileManageStepView::Profiles,
+        ManageStep::Chains => ChatProfileManageStepView::Chains,
+        ManageStep::Pin => ChatProfileManageStepView::Pin,
+    }
+}
+
+/// The result of a manage action that never ran: no child answered, so nothing
+/// was written.
+fn unstarted_manage() -> ManageWriteResult {
+    ManageWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected))
+}
+
 /// The child's own answer to an attempt that RAN, `None` for one that wrote
 /// nothing and for one the child is asking about.
 ///
@@ -554,6 +582,7 @@ impl AppStateHolder {
                     state.new_profile_failed = false;
                     state.new_chain_failed = false;
                     state.pin_failed = false;
+                    state.manage_notice = None;
                     state.notice = None;
                     // The child's own answer to an apply that RAN goes with the
                     // notice: the next successful read is the truth the tab
@@ -825,6 +854,96 @@ impl AppStateHolder {
         Some(self.view())
     }
 
+    /// Records that a RENAME, a DUPLICATE or a DELETE of one of `chat`'s profiles
+    /// could not even START (profile-management T3, the same liveness hole of
+    /// L17(a)): the worker thread its command runs on could not be created, so no
+    /// write ran and none will answer.
+    ///
+    /// It is the note method with the failure a child that did not answer leaves:
+    /// nothing was written, the action is usable again, and one short line says
+    /// the first write did not happen.
+    pub fn note_chat_rename_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
+        self.note_chat_rename(chat, &unstarted_manage(), &ChatConfigRead::unasked())
+    }
+
+    /// [`Self::note_chat_rename_unstarted`] for the duplicate.
+    pub fn note_chat_duplicate_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
+        self.note_chat_duplicate(chat, &unstarted_manage(), &ChatConfigRead::unasked())
+    }
+
+    /// [`Self::note_chat_rename_unstarted`] for the delete.
+    pub fn note_chat_delete_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
+        self.note_chat_delete(chat, &unstarted_manage(), &ChatConfigRead::unasked())
+    }
+
+    /// Records what one attempt to RENAME a profile came to, with the
+    /// configuration the attempt re-read, and answers the slice to push
+    /// (profile-management T3, S5, S9).
+    pub fn note_chat_rename(
+        &self,
+        chat: &ChatId,
+        result: &ManageWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        self.note_chat_manage(chat, ChatProfileManageActionView::Rename, result, read)
+    }
+
+    /// Records what one attempt to DUPLICATE a profile came to (profile-management
+    /// T3, S5).
+    pub fn note_chat_duplicate(
+        &self,
+        chat: &ChatId,
+        result: &ManageWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        self.note_chat_manage(chat, ChatProfileManageActionView::Duplicate, result, read)
+    }
+
+    /// Records what one attempt to DELETE a profile came to (profile-management
+    /// T3, S5, L11 b).
+    pub fn note_chat_delete(
+        &self,
+        chat: &ChatId,
+        result: &ManageWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        self.note_chat_manage(chat, ChatProfileManageActionView::Delete, result, read)
+    }
+
+    /// The one lifecycle the three manage actions share: the re-read is installed
+    /// exactly as a plain read installs it, the save slot comes free either way,
+    /// and the attempt's answer is ONE line naming the action and the first of its
+    /// writes that did not happen - `None` for an action that finished, so a
+    /// successful rename says nothing at all (S9).
+    fn note_chat_manage(
+        &self,
+        chat: &ChatId,
+        action: ChatProfileManageActionView,
+        result: &ManageWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        if !self.is_open(chat) {
+            lock(&self.profile_work).remove(chat.as_str());
+            return None;
+        }
+        // One lock, one entry: the action's own answer, and nothing about a read
+        // that may be in flight at the same time (L18).
+        {
+            let mut held = lock(&self.profile_work);
+            let state = held.entry(chat.as_str().to_owned()).or_default();
+            state.saving = false;
+            state.manage_notice = result.step().map(|step| ChatProfileManageNoticeView {
+                action,
+                step: step_view(step),
+            });
+        }
+        if reached_a_store(read) {
+            let view = self.compose_view(chat, read);
+            self.install_chat_profile(view);
+        }
+        Some(self.view())
+    }
+
     /// Records that an attempt to write ONE pin layer of `chat`'s worktree could
     /// not even START (profiles-editor T6, the same liveness hole of L17(a)): the
     /// worker thread its command runs on could not be created, so the write never
@@ -1085,6 +1204,7 @@ impl AppStateHolder {
         view.new_profile_failed = state.new_profile_failed;
         view.new_chain_failed = state.new_chain_failed;
         view.pin_failed = state.pin_failed;
+        view.manage_notice = state.manage_notice;
         Some(view)
     }
 

@@ -3,7 +3,13 @@
 // and the chat whose child writes it, and none of them applies anything. The
 // failure rule too: a notice belongs to the profile the attempt named.
 import { describe, expect, it } from 'vitest'
-import { failedProfile, profileWrite } from './write-intents'
+import {
+  deleteWrite,
+  duplicateWrite,
+  failedProfile,
+  profileWrite,
+  renameWrite,
+} from './write-intents'
 
 const STEPS = [{ model: 'openai/gpt-next', thinking: null }]
 
@@ -48,6 +54,30 @@ describe('the writes on one profile', () => {
     ).toEqual({
       type: 'SaveChatProfileAgent',
       data: { chat_id: 'chat-1', profile: 'fast', agent: 'worker', model: null, thinking: null },
+    })
+  })
+})
+
+describe('the three manage writes', () => {
+  it('names the chat and both profiles, and chooses no order of its own', () => {
+    expect(renameWrite('chat-1', 'fast', 'fast.v2')).toEqual({
+      type: 'RenameChatProfile',
+      data: { chat_id: 'chat-1', profile: 'fast', name: 'fast.v2' },
+    })
+    expect(duplicateWrite('chat-1', 'fast', 'fast-copy')).toEqual({
+      type: 'DuplicateChatProfile',
+      data: { chat_id: 'chat-1', profile: 'fast', name: 'fast-copy' },
+    })
+    expect(deleteWrite('chat-1', 'fast', 'team')).toEqual({
+      type: 'DeleteChatProfile',
+      data: { chat_id: 'chat-1', profile: 'fast', default: 'team' },
+    })
+  })
+
+  it('carries no default at all when the dialog did not ask for one', () => {
+    expect(deleteWrite('chat-1', 'fast', null)).toEqual({
+      type: 'DeleteChatProfile',
+      data: { chat_id: 'chat-1', profile: 'fast', default: null },
     })
   })
 })

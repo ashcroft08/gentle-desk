@@ -93,8 +93,12 @@ feature stands on):
       entry created in `profile_fallbacks` when missing, steps through `validate_chain`), the runtime twin
       `save_chat_profile_new_chain` (the FALLBACKS store's `writeRevision`, never `apply_profile`), the seam
       with its own `new_chain_failed` slot, and `NewChain.svelte` inside the existing chain area.
-- T3 (S5) rename, duplicate and delete, with the neighbours each one drags (chains, pin, `active`).
-  Risk item 1: three stores in one action. Route: worker, own verification.
+- [x] T3 (S5) rename, duplicate and delete: DELIVERED. Core builders (`config_store/manage.rs`), the runtime
+      (profiles write first, each later write with its own store's `writeRevision`, a failing step stops and
+      re-reads, never `apply_profile`), the seam (one `manage_notice` slot naming action and step) and the web
+      (a per-profile menu and three dialogs on the app's card). Independent verify: S4, S5, S8, S9 met, no
+      blocker; its two advisories fixed (no promised retry; every naming pin layer named). Delete observed
+      accepted by the owner (L12 a).
 - T4 (S6) choose `active` explicitly. Route: worker.
 - T5 (S7) clear the session binding. Route: worker.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
@@ -172,3 +176,22 @@ feature stands on):
   (b) Deleting the profile that is the default (`active`): the delete dialog ASKS which profile becomes the
   default before it confirms ("Preguntarme en el momento"), and the same `profiles` write sets that
   `active`, so the store never names a profile that does not exist.
+- L12 (2026-12-12, the maintainer, real window, verbatim): "si se elimino bien, otra cosa lo de orquestador
+  y fallback del perfil falta que tambien se puede cambiar, tambien toca analizar la interfaz y realizar un
+  rediseño cuando todo ya este implementado porque lo de editar en la terminar habria que eliminar y tambien
+  mejorar la organizacion, como tenias en el diseño que me enseñaste pero prefiero que todo este implementado
+  bien y luego solo nos concentramos en el rediseño, tambien los boton de usar en este chat y hacer
+  predeterminado toca mejorar la informacion, lo del orquestador y fallback que esta al principio toca
+  eliminar porque eso va en los perfiles porque eso es de cada perfil o no es asi?"
+  Findings and rulings:
+  (a) DELETE observed accepted by the owner through the real child ("Perfil-Prueba" removed): the runtime
+  proof T3 owed for delete is observed. Rename and duplicate are still code-reading only.
+  (b) The ORQUESTADOR / FALLBACK block at the top of the tab is a read-only SUMMARY of the profile in use:
+  the orchestrator is that profile's `orchestrator` agent row, the fallback the first step of its chain.
+  Both are already editable inside the profile's own card (T4's agent table and the chain editor / New
+  chain). The maintainer is right that they belong to each profile: in the redesign the top block goes.
+  (c) ORDER, the maintainer's ruling: finish the implementation first (T4 default explicitly, T5 clear the
+  binding), THEN one redesign pass over the whole tab: remove "Editar en la terminal", reorganise the tab as
+  the design shown on the canvas suggested, remove the top orchestrator/fallback block, and improve what
+  "Usar en este chat" and "Hacer predeterminado" explain. The redesign is design-first: one artboard,
+  approved on the canvas, before any change.

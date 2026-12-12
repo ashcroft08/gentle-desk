@@ -643,6 +643,40 @@ export type ChatProfileDefinitionView_Serialize = {
 };
 
 /**
+ *  The action one failed manage write belongs to (profile-management T3): what
+ *  the tab's one line names, so the sentence says "renamed" or "deleted" and
+ *  never a word that covers all three.
+ */
+export type ChatProfileManageActionView = "rename" | "duplicate" | "delete";
+
+/**
+ *  The one line a rename, a duplicate or a delete that did not finish leaves
+ *  (profile-management T3, S9): which action it was, and the first write of it
+ *  that did not happen.
+ */
+export type ChatProfileManageNoticeView = {
+	action: ChatProfileManageActionView,
+	/**
+	 *  The first write the action needed and did not make. Every write before it
+	 *  landed, and none after it was attempted.
+	 */
+	step: ChatProfileManageStepView,
+};
+
+/**
+ *  The write of a manage action that did not happen, in the order it makes them
+ *  (profile-management T3, S5): everything before it happened, nothing after it
+ *  did - which is exactly what the tab's one line says (S9).
+ */
+export type ChatProfileManageStepView = 
+/**  The `profiles` document: the action itself. */
+"profiles" | 
+/**  The `profile_fallbacks` document: the chains the action drags. */
+"chains" | 
+/**  The `pins` store: the layer that named the profile. */
+"pin";
+
+/**
  *  One pin layer: the file it lives in, the profile it names, and what became of
  *  it.
  * 
@@ -1044,6 +1078,20 @@ export type ChatProfileView_Deserialize = {
 	 *  chain editor, so [`Self::saving`] disables all three.
 	 */
 	pin_failed: boolean,
+	/**
+	 *  The one line a RENAME, a DUPLICATE or a DELETE that did not finish leaves
+	 *  (profile-management T3, S9): the action, and the first of its writes that
+	 *  did not happen. `None` when every write the action needed landed, and when
+	 *  nothing was attempted yet.
+	 * 
+	 *  It is separate from the row, chain, mode, pin and create notices for the
+	 *  same reason they are separate from each other: one notice per control, so a
+	 *  failed delete never lights a line that says a chain could not be saved. Its
+	 *  lifecycle is theirs too - cleared by the next successful read and by an
+	 *  action that finished, never set by the read itself - and a manage action
+	 *  holds the SAME one-save slot, so [`Self::saving`] disables it.
+	 */
+	manage_notice?: ChatProfileManageNoticeView | null,
 };
 
 /**
@@ -1214,6 +1262,20 @@ export type ChatProfileView_Serialize = {
 	 *  chain editor, so [`Self::saving`] disables all three.
 	 */
 	pin_failed: boolean,
+	/**
+	 *  The one line a RENAME, a DUPLICATE or a DELETE that did not finish leaves
+	 *  (profile-management T3, S9): the action, and the first of its writes that
+	 *  did not happen. `None` when every write the action needed landed, and when
+	 *  nothing was attempted yet.
+	 * 
+	 *  It is separate from the row, chain, mode, pin and create notices for the
+	 *  same reason they are separate from each other: one notice per control, so a
+	 *  failed delete never lights a line that says a chain could not be saved. Its
+	 *  lifecycle is theirs too - cleared by the next successful read and by an
+	 *  action that finished, never set by the read itself - and a manage action
+	 *  holds the SAME one-save slot, so [`Self::saving`] disables it.
+	 */
+	manage_notice: ChatProfileManageNoticeView | null,
 };
 
 /**
@@ -3326,6 +3388,79 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	steps: ChatProfileStepView_Deserialize[],
 } } | 
 /**
+ *  RENAME one profile (profile-management T3, S5): the profile under the new
+ *  name with the same routing, the old key removed, in ONE `profiles` write
+ *  that also moves its `workflow` entry and rewrites `active` when it named
+ *  the old profile - then, when the store has them, its chains in a second
+ *  write and the pin layer that named it in a third.
+ * 
+ *  `set_config` maintains none of those neighbours (L2), which is why the app
+ *  does: an `active` left naming a removed profile is `invalid_data` for the
+ *  whole document, and the chains and the pin live in other stores. Each
+ *  write carries ITS store's own `writeRevision`, the `profiles` document
+ *  goes first in every case, and a write that fails stops the action there -
+ *  the tab then says in one line what was done and what was not (S9).
+ * 
+ *  The new name is checked HERE against the store's own rule before a request
+ *  exists: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never a reserved name, and
+ *  never a name another profile records (the old name is freed by the rename
+ *  itself, so renaming to it is simply nothing to do).
+ * 
+ *  It STORES the definition and applies nothing (S8): no chat's routing moves,
+ *  and the chat that was using the old name keeps its current routing until a
+ *  profile is applied again. A failure - a stale token, a document the owner
+ *  refuses, a name the rules refuse, no answer - leaves
+ *  [`ChatProfileView::manage_notice`] set, in one line.
+ */
+{ type: "RenameChatProfile"; data: {
+	chat_id: string,
+	/**  The store's own key now. */
+	profile: string,
+	/**  The name the store should record instead. */
+	name: string,
+} } | 
+/**
+ *  DUPLICATE one profile under a new name (profile-management T3, S5): ONE
+ *  `profiles` write adding `profiles.<name>` as a copy of the source's routing
+ *  object, verbatim.
+ * 
+ *  It copies no fallback chain and no orchestration mode - they are other
+ *  members and another store, and the dialog says so - and it applies nothing
+ *  (S8). The name is checked with the same rule a create uses, so a duplicate
+ *  can neither be answered `invalid_data` for its name nor replace a profile
+ *  that exists. A failure leaves [`ChatProfileView::manage_notice`] set.
+ */
+{ type: "DuplicateChatProfile"; data: {
+	chat_id: string,
+	/**  The profile whose routing object is copied. */
+	profile: string,
+	/**  The name the copy is written under. */
+	name: string,
+} } | 
+/**
+ *  DELETE one profile (profile-management T3, S5, L11 b): the profile and its
+ *  `workflow` entry removed from the `profiles` document, with `default` set
+ *  as the new `active` in that SAME write when the deleted profile was the
+ *  default - the store refuses a document whose default names a profile it
+ *  does not have; then its chains in their own write; then the pin layer that
+ *  named it, cleared.
+ * 
+ *  A delete of the ONLY profile, and of the default without `default`, is
+ *  refused here before a request exists. Nothing is applied (S8). A failure
+ *  leaves [`ChatProfileView::manage_notice`] set, naming the step it stopped
+ *  at.
+ */
+{ type: "DeleteChatProfile"; data: {
+	chat_id: string,
+	/**  The profile to remove. */
+	profile: string,
+	/**
+	 *  The profile that becomes the default when the removed one WAS the
+	 *  default, and `null` otherwise.
+	 */
+	default?: string | null,
+} } | 
+/**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a
  *  profile (profiles-editor T6, S2, S3): the `pins` store's `data` for that
  *  layer, exactly `{source, profile}`, where a `null` profile CLEARS the
@@ -3807,6 +3942,79 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	key: string,
 	/**  The steps the dialog built, in the order they were added. */
 	steps: ChatProfileStepView_Serialize[],
+} } | 
+/**
+ *  RENAME one profile (profile-management T3, S5): the profile under the new
+ *  name with the same routing, the old key removed, in ONE `profiles` write
+ *  that also moves its `workflow` entry and rewrites `active` when it named
+ *  the old profile - then, when the store has them, its chains in a second
+ *  write and the pin layer that named it in a third.
+ * 
+ *  `set_config` maintains none of those neighbours (L2), which is why the app
+ *  does: an `active` left naming a removed profile is `invalid_data` for the
+ *  whole document, and the chains and the pin live in other stores. Each
+ *  write carries ITS store's own `writeRevision`, the `profiles` document
+ *  goes first in every case, and a write that fails stops the action there -
+ *  the tab then says in one line what was done and what was not (S9).
+ * 
+ *  The new name is checked HERE against the store's own rule before a request
+ *  exists: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, never a reserved name, and
+ *  never a name another profile records (the old name is freed by the rename
+ *  itself, so renaming to it is simply nothing to do).
+ * 
+ *  It STORES the definition and applies nothing (S8): no chat's routing moves,
+ *  and the chat that was using the old name keeps its current routing until a
+ *  profile is applied again. A failure - a stale token, a document the owner
+ *  refuses, a name the rules refuse, no answer - leaves
+ *  [`ChatProfileView::manage_notice`] set, in one line.
+ */
+{ type: "RenameChatProfile"; data: {
+	chat_id: string,
+	/**  The store's own key now. */
+	profile: string,
+	/**  The name the store should record instead. */
+	name: string,
+} } | 
+/**
+ *  DUPLICATE one profile under a new name (profile-management T3, S5): ONE
+ *  `profiles` write adding `profiles.<name>` as a copy of the source's routing
+ *  object, verbatim.
+ * 
+ *  It copies no fallback chain and no orchestration mode - they are other
+ *  members and another store, and the dialog says so - and it applies nothing
+ *  (S8). The name is checked with the same rule a create uses, so a duplicate
+ *  can neither be answered `invalid_data` for its name nor replace a profile
+ *  that exists. A failure leaves [`ChatProfileView::manage_notice`] set.
+ */
+{ type: "DuplicateChatProfile"; data: {
+	chat_id: string,
+	/**  The profile whose routing object is copied. */
+	profile: string,
+	/**  The name the copy is written under. */
+	name: string,
+} } | 
+/**
+ *  DELETE one profile (profile-management T3, S5, L11 b): the profile and its
+ *  `workflow` entry removed from the `profiles` document, with `default` set
+ *  as the new `active` in that SAME write when the deleted profile was the
+ *  default - the store refuses a document whose default names a profile it
+ *  does not have; then its chains in their own write; then the pin layer that
+ *  named it, cleared.
+ * 
+ *  A delete of the ONLY profile, and of the default without `default`, is
+ *  refused here before a request exists. Nothing is applied (S8). A failure
+ *  leaves [`ChatProfileView::manage_notice`] set, naming the step it stopped
+ *  at.
+ */
+{ type: "DeleteChatProfile"; data: {
+	chat_id: string,
+	/**  The profile to remove. */
+	profile: string,
+	/**
+	 *  The profile that becomes the default when the removed one WAS the
+	 *  default, and `null` otherwise.
+	 */
+	default: string | null,
 } } | 
 /**
  *  Write ONE pin layer of this chat's WORKTREE, the way the terminal pins a

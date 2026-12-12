@@ -16,6 +16,7 @@ mod calls;
 mod chain;
 mod fake;
 mod folder;
+mod manage;
 mod mark;
 mod mode;
 mod new_chain;

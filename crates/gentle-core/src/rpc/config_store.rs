@@ -32,9 +32,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 mod agent;
+mod manage;
 mod profile;
 
 pub use agent::{validate_agent_route, with_profile_agent, AgentRouteInvalid, THINKING_LEVELS};
+pub use manage::{
+    validate_removal, validate_rename_name, with_duplicated_profile, with_removed_fallbacks,
+    with_removed_profile, with_renamed_fallbacks, with_renamed_profile, RemoveProfileInvalid,
+    RenameProfileInvalid,
+};
 pub use profile::{
     validate_new_profile, with_new_profile, NewProfileInvalid, PROFILE_NAME_MAX,
     RESERVED_PROFILE_NAMES,

@@ -19,6 +19,7 @@
   import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
   import type { ProfileCopy } from './copy'
   import ProfileCreate from './ProfileCreate.svelte'
+  import { noticeLine } from './manage'
   import { usedName } from './rules'
 
   let { view, copy }: { view: ChatProfile; copy: ProfileCopy } = $props()
@@ -31,6 +32,15 @@
 
   /** Whether the last create did not happen: one short line says so. */
   const createFailed = $derived(view.new_profile_failed)
+
+  /**
+   * The one line a rename, a duplicate or a delete that did not finish leaves
+   * (profile-management T3, S9): the action, and the first of its writes that did
+   * not happen - so the sentence never claims a write that did not happen either.
+   */
+  const manageLine = $derived(
+    view.manage_notice === null ? null : noticeLine(copy, view.manage_notice),
+  )
 
   /** Whether the create dialog is drawn: it is mounted only while it is. */
   let creating = $state<boolean>(false)
@@ -76,6 +86,11 @@
   {#if createFailed}
     <!-- One short line, tied to this action: the profile was not created. -->
     <p class="fail" role="status">{copy.create.notSaved}</p>
+  {/if}
+  {#if manageLine !== null}
+    <!-- The same one short line for the menu's three actions (T3): what was done
+         and what was not, and the re-read truth below it. -->
+    <p class="fail" role="status">{manageLine}</p>
   {/if}
 </header>
 
