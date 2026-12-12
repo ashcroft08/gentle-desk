@@ -59,11 +59,14 @@ use gentle_app::ChatId;
 use gentle_backend::chat_host::HostDesktopChannel;
 use gentle_core::rpc::config_store::{
     pin_data, read_config_verbatim, validate_agent_route, validate_chain, validate_new_chain,
-    validate_new_profile, validate_pin, with_new_chain, with_new_profile, with_profile_agent,
-    with_profile_chain, with_profile_mode, write_config, AgentRouteInvalid, ChainInvalid,
+    validate_new_profile, validate_pin, validate_removal, validate_rename_name,
+    with_duplicated_profile, with_new_chain, with_new_profile, with_profile_agent,
+    with_profile_chain, with_profile_mode, with_removed_fallbacks, with_removed_profile,
+    with_renamed_fallbacks, with_renamed_profile, write_config, AgentRouteInvalid, ChainInvalid,
     ConfigProjection, FallbackStep, FallbacksDocument, GetConfigOutcome, NewChainInvalid,
     NewProfileInvalid, OrchestratorMode, PinInvalid, PinSource, PinsValue, ProfilesDocument,
-    SetConfigOutcome, StoreId, WritableStore, WriteTargetName,
+    RemoveProfileInvalid, RenameProfileInvalid, SetConfigOutcome, StoreId, WritableStore,
+    WriteTargetName,
 };
 use gentle_core::rpc::profile_apply::{
     apply_profile, ApplyMode, ApplyProfileOutcome, ConfirmationToken,
@@ -675,6 +678,110 @@ impl ChatRuntime {
         let read = reads.the_three();
         ChatNewChainWrite { result, read }
     }
+
+    /// RENAMES one profile over `chat`'s own child, dragging what names it, and
+    /// then re-reads that chat's profile configuration exactly as
+    /// [`Self::read_chat_profile`] does (profile-management T3, S5).
+    ///
+    /// Three writes, in this order and never another (S5):
+    ///
+    /// 1. ONE `set_config` of the whole `profiles` document with the routing
+    ///    object under `to`, the old key removed, its `workflow` entry moved and
+    ///    the default followed when it named the old name - because `set_config`
+    ///    maintains none of those neighbours (L2);
+    /// 2. the `profile_fallbacks` document with that profile's chains moved, when
+    ///    the store records any;
+    /// 3. the `pins` layer that named the old profile, pointed at the new name,
+    ///    when one does.
+    ///
+    /// A step that fails stops the action there: the reads that follow are still
+    /// made, so the page says in one line what was done and what was not (S9).
+    /// It applies nothing: no `apply_profile` is asked (S8).
+    ///
+    /// Blocking, for the same reason and under the same one-deadline bound as
+    /// the read: the caller runs it off the window's thread.
+    pub fn save_chat_profile_rename(&self, chat: &ChatId, from: &str, to: &str) -> ChatManageWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatManageWrite::unasked();
+        };
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_rename(from, to);
+        let read = reads.the_three();
+        ChatManageWrite { result, read }
+    }
+
+    /// DUPLICATES one profile under a new name over `chat`'s own child, and then
+    /// re-reads that chat's profile configuration exactly as
+    /// [`Self::read_chat_profile`] does (profile-management T3, S5).
+    ///
+    /// ONE `set_config` of the whole `profiles` document, adding
+    /// `profiles.<name>` as a copy of the source's routing object, verbatim. It
+    /// copies no chain and no orchestrator mode - they live in other members and
+    /// another store - and the dialog says so. It applies nothing (S8).
+    ///
+    /// Blocking, for the same reason and under the same one-deadline bound as
+    /// the read: the caller runs it off the window's thread.
+    pub fn save_chat_profile_duplicate(
+        &self,
+        chat: &ChatId,
+        source: &str,
+        name: &str,
+    ) -> ChatManageWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatManageWrite::unasked();
+        };
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_duplicate(source, name);
+        let read = reads.the_three();
+        ChatManageWrite { result, read }
+    }
+
+    /// DELETES one profile over `chat`'s own child, dragging what named it, and
+    /// then re-reads that chat's profile configuration exactly as
+    /// [`Self::read_chat_profile`] does (profile-management T3, S5, L11 b).
+    ///
+    /// Three writes, in this order and never another:
+    ///
+    /// 1. ONE `set_config` of the whole `profiles` document with the profile and
+    ///    its `workflow` entry removed and `active` set to `chosen` when the
+    ///    deleted profile WAS the default - the store refuses a document whose
+    ///    default names a profile it does not have, so the removal and the new
+    ///    default are one write or they are nothing;
+    /// 2. the `profile_fallbacks` document with that profile's chains removed,
+    ///    when it records any;
+    /// 3. the `pins` layer that named it, cleared, when one does.
+    ///
+    /// The ONLY profile is refused here, before a request exists: a delete never
+    /// leaves the default naming nothing. It applies nothing (S8).
+    ///
+    /// Blocking, for the same reason and under the same one-deadline bound as
+    /// the read: the caller runs it off the window's thread.
+    pub fn save_chat_profile_delete(
+        &self,
+        chat: &ChatId,
+        name: &str,
+        chosen: Option<&str>,
+    ) -> ChatManageWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatManageWrite::unasked();
+        };
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_delete(name, chosen);
+        let read = reads.the_three();
+        ChatManageWrite { result, read }
+    }
 }
 
 /// What saving one profile's orchestration mode came to (profiles-editor
@@ -973,6 +1080,122 @@ impl NewChainWriteResult {
     /// Whether the tab may treat the created chain as one the store now holds.
     pub fn saved(&self) -> bool {
         matches!(self, Self::Saved)
+    }
+}
+
+/// What RENAMING, DUPLICATING or DELETING one profile came to (profile-management
+/// T3), with the chat's profile configuration re-read after the attempt.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatManageWrite {
+    pub result: ManageWriteResult,
+    /// The three stores read again after the attempt, exactly as a plain read
+    /// reads them - so the tab draws the store's truth, including after a write
+    /// that stopped half way (S9).
+    pub read: ChatConfigRead,
+}
+
+impl ChatManageWrite {
+    /// Nothing was asked, because the chat has no child to ask: every store is
+    /// the not-connected reason, the same state [`ChatConfigRead::unasked`]
+    /// describes.
+    pub fn unasked() -> Self {
+        Self {
+            result: ManageWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
+            read: ChatConfigRead::unasked(),
+        }
+    }
+}
+
+/// The write of one manage action that did not happen, in the order the action
+/// makes them.
+///
+/// The ORDER is the action's own (S5): the `profiles` document goes FIRST in
+/// every action, then the chains it drags in `profile_fallbacks`, then the pin
+/// layer. A step that fails stops the action there, and this is what tells the
+/// page which line to say: everything before it happened, nothing after it did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManageStep {
+    /// The `profiles` document: the action itself, its `workflow` entry and the
+    /// `active` marker.
+    Profiles,
+    /// The `profile_fallbacks` document: the chains the action drags.
+    Chains,
+    /// The `pins` store: the layer that named the profile.
+    Pin,
+}
+
+/// Why one manage action is refused BEFORE a request exists (S4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ManageInvalid {
+    Rename(RenameProfileInvalid),
+    Duplicate(NewProfileInvalid),
+    Remove(RemoveProfileInvalid),
+}
+
+impl std::fmt::Display for ManageInvalid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rename(refused) => refused.fmt(f),
+            Self::Duplicate(refused) => refused.fmt(f),
+            Self::Remove(refused) => refused.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for ManageInvalid {}
+
+/// What one manage action came to, in the terms the page draws: every write it
+/// needed happened, it needed none, the store defines no such profile, the
+/// action was refused locally (so nothing was even sent), or the write at
+/// [`ManageStep`] did not happen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ManageWriteResult {
+    /// The owner accepted every document the action needed (or found it
+    /// identical).
+    Saved,
+    /// There was nothing to write: a rename to the name it already has.
+    Unchanged,
+    /// The store defines no profile by the name the action named, and nothing
+    /// was written.
+    UnknownProfile,
+    /// The name, the removal or the chosen default is one this app refuses
+    /// before a request exists: nothing was sent at all.
+    Invalid(ManageInvalid),
+    /// The write at that step did not happen, and nothing after it was
+    /// attempted.
+    ///
+    /// Boxed: a typed reason is far larger than the step, and every result would
+    /// pay for it.
+    Stopped(ManageStep, Box<SetConfigOutcome>),
+}
+
+impl ManageWriteResult {
+    /// Nothing was written, and the reason is the one the channel gave for the
+    /// FIRST write - the `profiles` document, which goes first in every action.
+    pub fn failed(outcome: SetConfigOutcome) -> Self {
+        Self::Stopped(ManageStep::Profiles, Box::new(outcome))
+    }
+
+    /// The action stopped at `step`, and this is the typed reason.
+    pub fn stopped(step: ManageStep, outcome: SetConfigOutcome) -> Self {
+        Self::Stopped(step, Box::new(outcome))
+    }
+
+    /// The step a stopped action stopped at, `Some(ManageStep::Profiles)` for an
+    /// action refused before its first request, and `None` for one that wrote
+    /// everything it needed.
+    pub fn step(&self) -> Option<ManageStep> {
+        match self {
+            Self::Stopped(step, _) => Some(*step),
+            Self::Invalid(_) | Self::UnknownProfile => Some(ManageStep::Profiles),
+            Self::Saved | Self::Unchanged => None,
+        }
+    }
+
+    /// Whether the tab may treat the action as done: every write it needed
+    /// happened, or it needed none.
+    pub fn saved(&self) -> bool {
+        matches!(self, Self::Saved | Self::Unchanged)
     }
 }
 
@@ -1483,6 +1706,265 @@ impl Reads<'_> {
         }
     }
 
+    /// The attempt of one RENAME (profile-management T3, S5): the `profiles` write
+    /// that moves the definition, its mode and the default; then the chains; then
+    /// the pin - each in its own store, each with ITS OWN `writeRevision`, and a
+    /// failure anywhere stops the action there.
+    fn write_profile_rename(&mut self, from: &str, to: &str) -> ManageWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => return first_write_failed(as_set_config(outcome)),
+            // The first store of a chat's own rename is never skipped: nothing
+            // was asked before it.
+            Asked::Skipped => return first_write_failed(not_connected()),
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return first_write_failed(wrong_shape());
+        };
+        let existing: Vec<&str> = document.profiles.keys().map(String::as_str).collect();
+        if !existing.contains(&from) {
+            return ManageWriteResult::UnknownProfile;
+        }
+        // A rename to the name it already has is not a write at all.
+        if from == to {
+            return ManageWriteResult::Unchanged;
+        }
+        // The store's own name rule, BEFORE a request exists: the pattern, a
+        // reserved name, or one another profile already records.
+        if let Err(refused) = validate_rename_name(&existing, from, to) {
+            return ManageWriteResult::Invalid(ManageInvalid::Rename(refused));
+        }
+        let Some(verbatim) = verbatim.as_ref() else {
+            return first_write_failed(missing_value());
+        };
+        let Some(data) = with_renamed_profile(verbatim, from, to) else {
+            return first_write_failed(wrong_shape());
+        };
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return ManageWriteResult::Stopped(ManageStep::Profiles, failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => {}
+            failure => return ManageWriteResult::stopped(ManageStep::Profiles, failure),
+        }
+        if let Some(stopped) = self.move_chains(from, Some(to)) {
+            return stopped;
+        }
+        self.move_pin(from, Some(to))
+            .unwrap_or(ManageWriteResult::Saved)
+    }
+
+    /// The attempt of one DUPLICATE (profile-management T3, S5): ONE `profiles`
+    /// write that copies the source's routing object under the new name.
+    fn write_profile_duplicate(&mut self, source: &str, name: &str) -> ManageWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => return first_write_failed(as_set_config(outcome)),
+            Asked::Skipped => return first_write_failed(not_connected()),
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return first_write_failed(wrong_shape());
+        };
+        if !document.profiles.contains_key(source) {
+            return ManageWriteResult::UnknownProfile;
+        }
+        let existing: Vec<&str> = document.profiles.keys().map(String::as_str).collect();
+        if let Err(refused) = validate_new_profile(name, &existing) {
+            return ManageWriteResult::Invalid(ManageInvalid::Duplicate(refused));
+        }
+        let Some(verbatim) = verbatim.as_ref() else {
+            return first_write_failed(missing_value());
+        };
+        let Some(data) = with_duplicated_profile(verbatim, source, name) else {
+            return first_write_failed(wrong_shape());
+        };
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return ManageWriteResult::Stopped(ManageStep::Profiles, failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => ManageWriteResult::Saved,
+            failure => ManageWriteResult::stopped(ManageStep::Profiles, failure),
+        }
+    }
+
+    /// The attempt of one DELETE (profile-management T3, S5, L11 b): the
+    /// `profiles` write that removes the definition (and points the default at a
+    /// profile that exists), then the chains, then the pin.
+    fn write_profile_delete(&mut self, name: &str, chosen: Option<&str>) -> ManageWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => return first_write_failed(as_set_config(outcome)),
+            Asked::Skipped => return first_write_failed(not_connected()),
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return first_write_failed(wrong_shape());
+        };
+        let existing: Vec<&str> = document.profiles.keys().map(String::as_str).collect();
+        if !existing.contains(&name) {
+            return ManageWriteResult::UnknownProfile;
+        }
+        // The default is the rule with teeth (L11 b): the store refuses a
+        // document whose `active` names a profile it does not have, so the only
+        // profile and a default with no replacement are refused HERE.
+        if let Err(refused) = validate_removal(&existing, name, document.active.as_deref(), chosen)
+        {
+            return ManageWriteResult::Invalid(ManageInvalid::Remove(refused));
+        }
+        let Some(verbatim) = verbatim.as_ref() else {
+            return first_write_failed(missing_value());
+        };
+        let Some(data) = with_removed_profile(verbatim, name, chosen) else {
+            return first_write_failed(wrong_shape());
+        };
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return ManageWriteResult::Stopped(ManageStep::Profiles, failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => {}
+            failure => return ManageWriteResult::stopped(ManageStep::Profiles, failure),
+        }
+        if let Some(stopped) = self.move_chains(name, None) {
+            return stopped;
+        }
+        self.move_pin(name, None)
+            .unwrap_or(ManageWriteResult::Saved)
+    }
+
+    /// The chains step of a rename (`to` names the new profile) or a delete
+    /// (`to` is `None`: the entry goes).
+    ///
+    /// `None` when the store records no chains for the profile - there is nothing
+    /// to move, and no write is made - and `Some(result)` when the step stopped the
+    /// action, either because no answer came or because the owner refused it.
+    fn move_chains(&mut self, from: &str, to: Option<&str>) -> Option<ManageWriteResult> {
+        let (projection, verbatim) = match self.ask(StoreId::ProfileFallbacks) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => {
+                return Some(ManageWriteResult::stopped(
+                    ManageStep::Chains,
+                    as_set_config(outcome),
+                ))
+            }
+            // Unreachable after a window answered, and still no write.
+            Asked::Skipped => {
+                return Some(ManageWriteResult::stopped(
+                    ManageStep::Chains,
+                    not_connected(),
+                ))
+            }
+        };
+        let Some(StoreValue::Fallbacks(document)) = projection.value.as_ref() else {
+            return Some(ManageWriteResult::stopped(
+                ManageStep::Chains,
+                wrong_shape(),
+            ));
+        };
+        // A profile the store records no chains for has nothing to move: the
+        // action continues to the pin, and nothing is written here.
+        if !document.profiles.contains_key(from) {
+            return None;
+        }
+        let Some(verbatim) = verbatim.as_ref() else {
+            return Some(ManageWriteResult::stopped(
+                ManageStep::Chains,
+                missing_value(),
+            ));
+        };
+        let built = match to {
+            Some(to) => with_renamed_fallbacks(verbatim, from, to),
+            None => with_removed_fallbacks(verbatim, from),
+        };
+        let Some(data) = built else {
+            return Some(ManageWriteResult::stopped(
+                ManageStep::Chains,
+                wrong_shape(),
+            ));
+        };
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return Some(ManageWriteResult::Stopped(ManageStep::Chains, failure)),
+        };
+        match write_config(
+            self.client,
+            WritableStore::ProfileFallbacks,
+            data,
+            &expected,
+        ) {
+            SetConfigOutcome::Written(_) => None,
+            failure => Some(ManageWriteResult::stopped(ManageStep::Chains, failure)),
+        }
+    }
+
+    /// The pin step of a rename (`to` names the new profile) or a delete (`to` is
+    /// `None`: the layer is cleared).
+    ///
+    /// A layer this client PROVES names the profile - the one that wins here, and
+    /// one the owner reports as stale - is written; a layer whose content is not
+    /// reported is never guessed at (`PinsRead::slot`). `None` when no layer names
+    /// it, and `Some(result)` when the step stopped the action.
+    fn move_pin(&mut self, name: &str, to: Option<&str>) -> Option<ManageWriteResult> {
+        let projection = match self.ask(StoreId::Pins) {
+            Asked::Projection { projection, .. } => projection,
+            Asked::Answered(outcome) => {
+                return Some(ManageWriteResult::stopped(
+                    ManageStep::Pin,
+                    as_set_config(outcome),
+                ))
+            }
+            Asked::Skipped => {
+                return Some(ManageWriteResult::stopped(ManageStep::Pin, not_connected()))
+            }
+        };
+        let Some(StoreValue::Pins(value)) = projection.value.as_ref() else {
+            return Some(ManageWriteResult::stopped(ManageStep::Pin, wrong_shape()));
+        };
+        let pins = PinsRead::of(value.clone(), &projection);
+        for source in [PinSource::Local, PinSource::Repo] {
+            if !names_profile(&pins.slot(source), name) {
+                continue;
+            }
+            let data = match pin_data(source, to) {
+                Ok(data) => data,
+                // `to` is `None` or a name the profiles write just stored, and
+                // [`validate_pin`] refuses neither: a `value` this rule cannot
+                // build leaves the layer alone and says so.
+                Err(_) => return Some(ManageWriteResult::stopped(ManageStep::Pin, wrong_shape())),
+            };
+            // S3: the token is THIS layer's write target's. A layer that offers
+            // none cannot be written at all.
+            let Some(expected) = projection.write_revision(source.write_target()) else {
+                return Some(ManageWriteResult::Stopped(
+                    ManageStep::Pin,
+                    Box::new(SetConfigOutcome::UnexpectedAnswer(
+                        AnswerError::MissingField {
+                            field: "writeRevision",
+                        },
+                    )),
+                ));
+            };
+            match write_config(self.client, WritableStore::Pins, data, expected) {
+                SetConfigOutcome::Written(_) => {}
+                failure => return Some(ManageWriteResult::stopped(ManageStep::Pin, failure)),
+            }
+        }
+        None
+    }
+
     /// The attempt of one pin save (profiles-editor T6): the `pins` read that
     /// carries this worktree's write target and ITS token, the owner's own rules
     /// checked locally, and the `set_config` that follows - or the typed reason no
@@ -1580,13 +2062,37 @@ fn expected_revision(
     projection
         .write_revision(WriteTargetName::Global)
         .cloned()
-        .ok_or_else(|| {
-            Box::new(SetConfigOutcome::UnexpectedAnswer(
-                AnswerError::MissingField {
-                    field: "writeRevision",
-                },
-            ))
-        })
+        .ok_or_else(|| Box::new(missing_value()))
+}
+
+/// A manage action's first write did not happen, and the `profiles` document is
+/// the step it did not happen at.
+fn first_write_failed(outcome: SetConfigOutcome) -> ManageWriteResult {
+    ManageWriteResult::stopped(ManageStep::Profiles, outcome)
+}
+
+/// There was no child to ask at all.
+fn not_connected() -> SetConfigOutcome {
+    SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)
+}
+
+/// The store answered a `value` this contract cannot read as its own shape: the
+/// document is not one to rebuild, so nothing is written.
+fn wrong_shape() -> SetConfigOutcome {
+    SetConfigOutcome::UnexpectedAnswer(AnswerError::WrongType { field: "value" })
+}
+
+/// The store answered no `value`, or no `writeRevision`: a document the owner
+/// sent is what these writes rebuild, and without it there is nothing to rebuild.
+fn missing_value() -> SetConfigOutcome {
+    SetConfigOutcome::UnexpectedAnswer(AnswerError::MissingField { field: "value" })
+}
+
+/// Whether the owner's own report PROVES this layer names `name`: the layer that
+/// wins here, and one it reports as stale. A layer whose content is not reported
+/// is never guessed at (`PinsRead::slot`).
+fn names_profile(slot: &PinSlot, name: &str) -> bool {
+    matches!(slot, PinSlot::Pinned(held) | PinSlot::Stale(held) if held == name)
 }
 
 /// What one store's `get_config` came to.

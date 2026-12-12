@@ -9,9 +9,9 @@ use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::RpcCommand;
 
 use super::{
-    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatNewChainWrite,
-    ChatNewProfileWrite, ChatProfileApply, ChatRuntime, ModeWriteResult, NewChainWriteResult,
-    NewProfileWriteResult, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatManageWrite,
+    ChatNewChainWrite, ChatNewProfileWrite, ChatProfileApply, ChatRuntime, ManageWriteResult,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinWriteResult,
 };
 
 /// What running a [`ChatCommand`] came to. Plain data: a failure is a message
@@ -144,6 +144,43 @@ pub enum Outcome {
         /// layer a request may never carry, or the typed reason nothing was
         /// written.
         result: PinWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE profile was RENAMED over that chat's own child, or it was not and the
+    /// result says where it stopped (profile-management T3, S5). Three writes in
+    /// order - the `profiles` document, the chains, the pin - each with its own
+    /// store's token, followed by the same three reads a plain read makes, so the
+    /// page says in one line what was done and what was not (S9).
+    ChatProfileRename {
+        chat: ChatId,
+        /// What the attempt came to: every write done, a name the owner's rules
+        /// refuse (so nothing was sent), or the step that did not happen.
+        result: ManageWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE profile was DUPLICATED over that chat's own child, or it was not
+    /// (profile-management T3, S5): one `profiles` write, then the same three
+    /// reads.
+    ChatProfileDuplicate {
+        chat: ChatId,
+        /// What the attempt came to: the copy stored, a name the owner's rules
+        /// refuse (so nothing was sent), or the reason nothing was written.
+        result: ManageWriteResult,
+        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
+        read: Box<ChatConfigRead>,
+    },
+    /// ONE profile was DELETED over that chat's own child, or it was not
+    /// (profile-management T3, S5, L11 b): three writes in order - the profile
+    /// (with the chosen default), its chains, the pin - then the same three
+    /// reads.
+    ChatProfileDelete {
+        chat: ChatId,
+        /// What the attempt came to: every write done, a removal the app refuses
+        /// (the only profile, no chosen default: so nothing was sent), or the
+        /// step that did not happen.
+        result: ManageWriteResult,
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
     },
@@ -344,6 +381,53 @@ impl ChatRuntime {
                 let write: ChatNewChainWrite =
                     self.save_chat_profile_new_chain(&chat, &profile, &key, &steps);
                 Outcome::ChatNewChain {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE profile RENAMED, over the desktop channel into that chat's own
+            // child, and then the same read a plain read makes (profile-management
+            // T3, S5). Three writes in the order S5 fixes - the profiles document
+            // first, then its chains, then the pin - and a failure stops the action
+            // there, with the reason, after re-reading so the tab can say what was
+            // done and what was not (S9). Blocking on the channel's deadline under
+            // the chat's one client, so the caller runs it off the window's
+            // thread. Nothing is applied: a rename stores a definition (S8).
+            ChatCommand::SetChatProfileRename { chat, from, to } => {
+                let write: ChatManageWrite = self.save_chat_profile_rename(&chat, &from, &to);
+                Outcome::ChatProfileRename {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE profile DUPLICATED, over the desktop channel into that chat's own
+            // child, and then the same read a plain read makes (profile-management
+            // T3, S5): ONE profiles write, and nothing applied (S8).
+            ChatCommand::SetChatProfileDuplicate { chat, source, name } => {
+                let write: ChatManageWrite =
+                    self.save_chat_profile_duplicate(&chat, &source, &name);
+                Outcome::ChatProfileDuplicate {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            // ONE profile DELETED, over the desktop channel into that chat's own
+            // child, and then the same read a plain read makes (profile-management
+            // T3, S5, L11 b): the profiles document first (with the chosen default
+            // when the deleted one was the default), then its chains, then the pin.
+            // The only profile and a default with no replacement are refused before
+            // a request exists. Nothing is applied (S8).
+            ChatCommand::SetChatProfileDelete {
+                chat,
+                profile,
+                default,
+            } => {
+                let write: ChatManageWrite =
+                    self.save_chat_profile_delete(&chat, &profile, default.as_deref());
+                Outcome::ChatProfileDelete {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),
