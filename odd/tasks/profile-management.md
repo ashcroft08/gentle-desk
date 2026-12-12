@@ -151,3 +151,8 @@ feature stands on):
   profile would still show its `{}` rows read-only - the same dead end by another door. Next slice: every
   profile's rows and chains are editable from the tab; each write already names its profile and only
   STORES the definition, so editing a profile the chat does not use applies nothing.
+- L9 (parent, 2026-12-12): L8's edit gate CLOSED and verified by the parent (fmt, eslint 0, svelte-check 0,
+  vitest 195 files). Every profile the tab lists edits its agent rows, its existing chains and adds new
+  chains, each write named by ITS profile; the mode switch, "Usar en este chat" and "Hacer predeterminado"
+  stay on the profile the chat uses. No Rust change was needed: the three runtime writes key into the
+  store by the profile name they receive. A failure line is drawn on the profile that failed only.
