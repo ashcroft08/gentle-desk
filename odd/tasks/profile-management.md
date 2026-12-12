@@ -164,3 +164,11 @@ feature stands on):
   panel's class is its own (`route-pop`), and the profile card (`ProfileGroup .group`) no longer has
   `overflow: hidden`, which would have cut the panel of the lower rows at the card's edge; the head carries
   the card's inner radius so its hover fill still follows the corners.
+- L11 (2026-12-12, the maintainer, after the picker fix showed every option): two rulings.
+  (a) The agent pickers stay inline selectors, not a modal; the MODEL picker gets a search box ("Sí, solo
+  en modelo"): focus goes to it on open, arrows move, Enter picks, Escape closes. The thinking picker keeps
+  its seven levels with no filter. The composer's model chip already filters, and design/profiles-editor
+  06 state 3 drew the box.
+  (b) Deleting the profile that is the default (`active`): the delete dialog ASKS which profile becomes the
+  default before it confirms ("Preguntarme en el momento"), and the same `profiles` write sets that
+  `active`, so the store never names a profile that does not exist.
