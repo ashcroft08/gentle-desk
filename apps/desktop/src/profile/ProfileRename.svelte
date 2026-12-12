@@ -66,11 +66,12 @@
 
   const rule = $derived(problem?.kind === 'taken' ? `${copy.rule} ${copy.ruleTaken}` : copy.rule)
 
-  /** The neighbours this rename moves, in the words the dialog says them. */
+  /** The neighbours this rename moves, in the words the dialog says them. One
+   * line per pin layer: the runtime moves every layer that names the profile. */
   const moving = $derived.by(() => {
     const parts: string[] = []
     if (follows.chains) parts.push(manage.followChains)
-    if (follows.pin !== null) parts.push(manage.followPin(follows.pin))
+    for (const layer of follows.pins) parts.push(manage.followPin(layer))
     if (follows.isDefault) parts.push(manage.followDefault)
     return parts
   })

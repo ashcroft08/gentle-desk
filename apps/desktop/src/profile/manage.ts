@@ -2,7 +2,7 @@
 // (profile-management T3, S5, S9).
 //
 // The dialogs say, BEFORE the user confirms, which of the three neighbours the
-// action will touch - its chains, the pin layer that names it, the global default
+// action will touch - its chains, the pin layers that name it, the global default
 // - and that answer comes from the stores the tab already drew, never from a
 // guess. Pure functions here, so a test reads the answer as a value instead of a
 // click, and the components only draw what it says.
@@ -22,23 +22,27 @@ export interface Follows {
   agents: number
   /** The profile has at least one fallback chain: its own second write. */
   chains: boolean
-  /** The pin layer that names it, `null` when none does (or it is not reported). */
-  pin: string | null
+  /** Every pin layer that names it, in the store's order, empty when none does. */
+  pins: string[]
   /** It is the store's global default, which a rename follows and a delete replaces. */
   isDefault: boolean
 }
 
 /**
- * The pin layer that names `name`, `null` when none does.
+ * Every pin layer that names `name`, in the store's order (`local`, then `repo`),
+ * empty when none does.
+ *
+ * EVERY layer is read, not just the first one: the runtime moves or clears each
+ * layer that names the profile (`move_pin`), so a dialog that named one of two
+ * would undercount what the action touches.
  *
  * Only what the read REPORTS counts: a valid pin another layer outranks is not
  * named by the store at all (`ChatProfilePinLayerView::outranked`), so the dialog
  * never claims to know one, and a layer with no resolvable worktree reports none.
  */
-export function pinLayerNaming(view: ChatProfile, name: string): string | null {
+export function pinLayersNaming(view: ChatProfile, name: string): string[] {
   const layers = view.pins?.layers ?? []
-  const found = layers.find((layer) => layer.profile === name)
-  return found === undefined ? null : found.source
+  return layers.filter((layer) => layer.profile === name).map((layer) => layer.source)
 }
 
 /** What one profile's rename or delete drags, from the stores the tab drew. */
@@ -46,7 +50,7 @@ export function followsOf(profile: Definition, view: ChatProfile): Follows {
   return {
     agents: profile.agents.length,
     chains: profile.chains.length > 0,
-    pin: pinLayerNaming(view, profile.name),
+    pins: pinLayersNaming(view, profile.name),
     isDefault: view.default_profile === profile.name,
   }
 }

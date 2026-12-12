@@ -14,8 +14,8 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 
 const manage = manageCopy('en')
 
-/** A profile that is not the default and that nothing else names. */
-const PLAIN: Follows = { agents: 3, chains: true, pin: 'repo', isDefault: false }
+/** A profile that is not the default and that one pin layer names. */
+const PLAIN: Follows = { agents: 3, chains: true, pins: ['repo'], isDefault: false }
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -67,10 +67,18 @@ describe('the delete dialog', () => {
   })
 
   it('says when the profile has no chains and no pin', () => {
-    draw({ follows: { ...PLAIN, chains: false, pin: null } })
+    draw({ follows: { ...PLAIN, chains: false, pins: [] } })
 
     expect(screen.getByText(manage.deleteNoChains)).toBeTruthy()
     expect(screen.getByText(manage.deleteNoPin)).toBeTruthy()
+  })
+
+  it('names EVERY pin layer that names it, not only the winning one', () => {
+    draw({ follows: { ...PLAIN, pins: ['local', 'repo'] } })
+
+    expect(screen.getByText(manage.deletePin('local'))).toBeTruthy()
+    expect(screen.getByText(manage.deletePin('repo'))).toBeTruthy()
+    expect(screen.queryByText(manage.deleteNoPin)).toBeNull()
   })
 
   it('names the default when the profile going IS the default', () => {

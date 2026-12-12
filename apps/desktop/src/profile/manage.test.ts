@@ -7,7 +7,7 @@
 // guess. So the arithmetic lives here, where a test reads it as a value instead of
 // a click, and the components only draw what it answers.
 import { describe, expect, it } from 'vitest'
-import { FAST, TEAM, chatProfile, definition, pins } from '../test-support/chat-profile'
+import { FAST, TEAM, chatProfile, definition, pinLayer, pins } from '../test-support/chat-profile'
 import {
   DEFAULT_NONE,
   canDelete,
@@ -16,7 +16,7 @@ import {
   deleteHint,
   followsOf,
   noticeLine,
-  pinLayerNaming,
+  pinLayersNaming,
 } from './manage'
 import { manageCopy } from './manage-copy'
 
@@ -30,12 +30,52 @@ describe('what an action drags', () => {
     expect(followsOf(definition('fresh', { chains: [] }), view).chains).toBe(false)
   })
 
-  it('reads the pin layer that names the profile, and only that one', () => {
+  it('reads the pin layer that names the profile', () => {
     const view = chatProfile()
-    expect(followsOf(FAST, view).pin).toBe('repo')
-    expect(followsOf(TEAM, view).pin).toBe(null)
-    expect(pinLayerNaming(view, 'team')).toBe(null)
-    expect(pinLayerNaming(view, 'fast')).toBe('repo')
+    expect(followsOf(FAST, view).pins).toEqual(['repo'])
+    expect(pinLayersNaming(view, 'fast')).toEqual(['repo'])
+  })
+
+  it('reads EVERY pin layer that names it, in the store order', () => {
+    // The read a rename whose pin step failed leaves behind: the profile is gone
+    // from the store, and both layers still name it, so both are stale.
+    const view = chatProfile({
+      pins: {
+        resolved: false,
+        winner: null,
+        layers: [
+          pinLayer({ source: 'local', profile: 'fast', mark: 'stale' }),
+          pinLayer({ source: 'repo', profile: 'fast', mark: 'stale' }),
+        ],
+        reason: null,
+        worktree_unresolved: false,
+      },
+    })
+
+    expect(
+      pinLayersNaming(view, 'fast'),
+      'both layers are moved or cleared by the runtime, so both are named here',
+    ).toEqual(['local', 'repo'])
+    expect(followsOf(FAST, view).pins).toEqual(['local', 'repo'])
+  })
+
+  it('names no layer when none names the profile', () => {
+    const view = chatProfile()
+    expect(followsOf(TEAM, view).pins).toEqual([])
+    expect(pinLayersNaming(view, 'team')).toEqual([])
+  })
+
+  it('never names a layer that holds another profile', () => {
+    const view = chatProfile({
+      pins: pins('fast', {
+        layers: [
+          pinLayer({ source: 'local', profile: 'team' }),
+          pinLayer({ source: 'repo', profile: 'fast', mark: 'winner' }),
+        ],
+      }),
+    })
+
+    expect(pinLayersNaming(view, 'fast')).toEqual(['repo'])
   })
 
   it('a pin this client cannot read is not claimed', () => {
@@ -56,9 +96,9 @@ describe('what an action drags', () => {
     })
 
     expect(
-      pinLayerNaming(view, 'fast'),
+      pinLayersNaming(view, 'fast'),
       'a valid pin another layer outranks is not reported: the dialog never claims it',
-    ).toBe(null)
+    ).toEqual([])
   })
 
   it('reads the default from the store, and never from the used profile', () => {
@@ -106,10 +146,16 @@ describe('the one line an action that did not finish leaves', () => {
       'The profile was not renamed. Nothing was written.',
     )
     expect(noticeLine(copy, { action: 'rename', step: 'chains' })).toBe(
-      'Renamed, but its chains could not be moved: open the tab again to retry.',
+      'Renamed, but its chains could not be moved: they are still stored under the old name in the fallbacks file.',
     )
     expect(noticeLine(copy, { action: 'rename', step: 'pin' })).toBe(
-      'Renamed, but the pin still names the old profile: open the tab again to retry.',
+      'Renamed, but the pin still names the old profile: it is drawn stale in this tab.',
+    )
+    expect(noticeLine(copy, { action: 'delete', step: 'chains' })).toBe(
+      'Deleted, but its chains could not be removed: they are still stored under the old name in the fallbacks file.',
+    )
+    expect(noticeLine(copy, { action: 'delete', step: 'pin' })).toBe(
+      'Deleted, but a pin still names it: it is drawn stale in this tab.',
     )
     expect(noticeLine(copy, { action: 'duplicate', step: 'profiles' })).toBe(
       'The profile was not duplicated. Nothing was written.',
@@ -118,6 +164,18 @@ describe('the one line an action that did not finish leaves', () => {
       noticeLine(copy, { action: 'duplicate', step: 'chains' }),
       'a duplicate makes ONE write, so any other step still says it was not duplicated',
     ).toBe('The profile was not duplicated. Nothing was written.')
+  })
+
+  it('never promises a retry the tab cannot perform', () => {
+    for (const action of ['rename', 'duplicate', 'delete'] as const) {
+      for (const step of ['profiles', 'chains', 'pin'] as const) {
+        expect(noticeLine(copy, { action, step }), `${action}/${step}`).not.toMatch(/retry/i)
+        expect(
+          noticeLine(manageCopy('es'), { action, step }),
+          `${action}/${step} in Spanish`,
+        ).not.toMatch(/reintentar/i)
+      }
+    }
   })
 
   it('says it in Spanish too', () => {

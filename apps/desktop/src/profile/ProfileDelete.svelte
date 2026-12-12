@@ -46,11 +46,13 @@
   /** The chosen replacement, `null` until the user picks one. */
   let chosen = $state<string | null>(null)
 
-  /** What goes with the profile, in the order the dialog says it. */
+  /** What goes with the profile, in the order the dialog says it. One line per
+   * pin layer: a delete clears every layer that names the profile. */
   const going = $derived.by(() => {
     const parts = [manage.deleteWhat(follows.agents)]
     parts.push(follows.chains ? manage.deleteChains : manage.deleteNoChains)
-    parts.push(follows.pin === null ? manage.deleteNoPin : manage.deletePin(follows.pin))
+    if (follows.pins.length === 0) parts.push(manage.deleteNoPin)
+    for (const layer of follows.pins) parts.push(manage.deletePin(layer))
     if (follows.isDefault) parts.push(manage.deleteDefault)
     return parts
   })

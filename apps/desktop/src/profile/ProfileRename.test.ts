@@ -17,7 +17,7 @@ const manage = manageCopy('en')
 const copy = createCopy('en')
 
 /** What nothing else names: the rename is one write. */
-const ALONE: Follows = { agents: 2, chains: false, pin: null, isDefault: false }
+const ALONE: Follows = { agents: 2, chains: false, pins: [], isDefault: false }
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -101,12 +101,19 @@ describe('the rename dialog', () => {
   })
 
   it('says which neighbours follow, before it confirms', () => {
-    draw({ follows: { agents: 2, chains: true, pin: 'repo', isDefault: true } })
+    draw({ follows: { agents: 2, chains: true, pins: ['repo'], isDefault: true } })
 
     expect(screen.getByText(manage.followIntro)).toBeTruthy()
     expect(screen.getByText(manage.followChains)).toBeTruthy()
     expect(screen.getByText(manage.followPin('repo'))).toBeTruthy()
     expect(screen.getByText(manage.followDefault)).toBeTruthy()
+  })
+
+  it('names EVERY pin layer that follows, not only the first', () => {
+    draw({ follows: { agents: 2, chains: false, pins: ['local', 'repo'], isDefault: false } })
+
+    expect(screen.getByText(manage.followPin('local'))).toBeTruthy()
+    expect(screen.getByText(manage.followPin('repo'))).toBeTruthy()
   })
 
   it('says so when nothing else names the profile', () => {
@@ -116,7 +123,7 @@ describe('the rename dialog', () => {
   })
 
   it('never claims a chain or a pin the stores did not report', () => {
-    draw({ follows: { agents: 2, chains: false, pin: null, isDefault: true } })
+    draw({ follows: { agents: 2, chains: false, pins: [], isDefault: true } })
 
     expect(screen.queryByText(manage.followChains)).toBeNull()
     expect(screen.queryByText(manage.followPin('repo'))).toBeNull()

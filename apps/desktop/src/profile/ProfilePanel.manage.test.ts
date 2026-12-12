@@ -58,7 +58,7 @@ describe('the one line a manage action leaves', () => {
 
     expect(
       screen.getByText(
-        'Renamed, but its chains could not be moved: open the tab again to retry.',
+        'Renamed, but its chains could not be moved: they are still stored under the old name in the fallbacks file.',
       ),
     ).toBeTruthy()
   })
@@ -67,7 +67,7 @@ describe('the one line a manage action leaves', () => {
     draw(chatProfile({ manage_notice: { action: 'delete', step: 'pin' } }))
 
     expect(
-      screen.getByText('Deleted, but a pin still names it: open the tab again to retry.'),
+      screen.getByText('Deleted, but a pin still names it: it is drawn stale in this tab.'),
     ).toBeTruthy()
   })
 
@@ -75,7 +75,7 @@ describe('the one line a manage action leaves', () => {
     draw()
 
     expect(screen.queryByText(/Nothing was written\./)).toBeNull()
-    expect(screen.queryByText(/open the tab again to retry/)).toBeNull()
+    expect(screen.queryByText(/to retry/)).toBeNull()
   })
 
   it('says it in Spanish too', () => {

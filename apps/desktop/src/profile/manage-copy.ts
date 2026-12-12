@@ -59,7 +59,10 @@ export interface ManageCopy {
   deleteOnly: (name: string) => string
   deleteConfirm: (name: string) => string
   deleteKeepsChat: string
-  /** The one line a rename, a duplicate or a delete that did not finish leaves. */
+  /** The one line a rename, a duplicate or a delete that did not finish leaves.
+   * A step that stopped AFTER the profiles write names where the leftover is, and
+   * never a retry: no tab action reaches an orphaned fallbacks entry, and a pin
+   * layer is read back as stale here instead. */
   notice: (action: ChatProfileManageActionView, step: ChatProfileManageStepView) => string
   cancel: string
   saving: string
@@ -106,13 +109,13 @@ export const MANAGE_ENGLISH: ManageCopy = {
     if (step !== 'profiles') {
       if (action === 'rename') {
         return step === 'chains'
-          ? 'Renamed, but its chains could not be moved: open the tab again to retry.'
-          : 'Renamed, but the pin still names the old profile: open the tab again to retry.'
+          ? 'Renamed, but its chains could not be moved: they are still stored under the old name in the fallbacks file.'
+          : 'Renamed, but the pin still names the old profile: it is drawn stale in this tab.'
       }
       if (action === 'delete') {
         return step === 'chains'
-          ? 'Deleted, but its chains could not be removed: open the tab again to retry.'
-          : 'Deleted, but a pin still names it: open the tab again to retry.'
+          ? 'Deleted, but its chains could not be removed: they are still stored under the old name in the fallbacks file.'
+          : 'Deleted, but a pin still names it: it is drawn stale in this tab.'
       }
     }
     return action === 'duplicate'
@@ -167,13 +170,13 @@ export const MANAGE_SPANISH: ManageCopy = {
     if (step !== 'profiles') {
       if (action === 'rename') {
         return step === 'chains'
-          ? 'Se renombró, pero sus cadenas no se pudieron mover: abre la pestaña otra vez para reintentar.'
-          : 'Se renombró, pero el perfil fijado todavía nombra el nombre anterior: abre la pestaña otra vez para reintentar.'
+          ? 'Se renombró, pero sus cadenas no se pudieron mover: siguen guardadas con el nombre anterior en el archivo de fallbacks.'
+          : 'Se renombró, pero el perfil fijado todavía nombra el nombre anterior: se muestra obsoleto en esta pestaña.'
       }
       if (action === 'delete') {
         return step === 'chains'
-          ? 'Se eliminó, pero sus cadenas no se pudieron quitar: abre la pestaña otra vez para reintentar.'
-          : 'Se eliminó, pero un perfil fijado todavía lo nombra: abre la pestaña otra vez para reintentar.'
+          ? 'Se eliminó, pero sus cadenas no se pudieron quitar: siguen guardadas con el nombre anterior en el archivo de fallbacks.'
+          : 'Se eliminó, pero un perfil fijado todavía lo nombra: se muestra obsoleto en esta pestaña.'
       }
     }
     return action === 'duplicate'
