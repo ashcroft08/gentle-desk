@@ -40,6 +40,8 @@ const ENGLISH = {
   agentClearModel: 'Clear the model',
   agentClearThinking: 'Clear the thinking',
   agentNoCatalog: 'The model catalog is not available yet.',
+  agentModelSearch: 'Search models...',
+  agentModelNoMatch: 'Nothing matches.',
   agentNotSaved: 'The row could not be saved. Nothing was written.',
   agentNote:
     'Saved in the profile "team", the model and thinking every chat with that profile uses.',
@@ -103,6 +105,8 @@ const SPANISH = {
   agentClearModel: 'Quitar el modelo',
   agentClearThinking: 'Quitar el razonamiento',
   agentNoCatalog: 'El catálogo de modelos todavía no está disponible.',
+  agentModelSearch: 'Buscar modelos...',
+  agentModelNoMatch: 'No hay coincidencias.',
   agentNotSaved: 'No se pudo guardar la fila. No se escribió nada.',
   agentNote:
     'Se guarda en el perfil "team", el modelo y el razonamiento que usan todos los chats con ese perfil.',
@@ -171,6 +175,8 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
     agentClearModel: copy.agentClearModel,
     agentClearThinking: copy.agentClearThinking,
     agentNoCatalog: copy.agentNoCatalog,
+    agentModelSearch: copy.agentModelSearch,
+    agentModelNoMatch: copy.agentModelNoMatch,
     agentNotSaved: copy.agentNotSaved,
     agentNote: copy.agentNote('team'),
     agentUnsafe: copy.agentUnsafe('ultra'),

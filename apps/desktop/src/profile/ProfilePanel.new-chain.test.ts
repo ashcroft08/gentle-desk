@@ -148,7 +148,7 @@ describe('the new-chain action of the chain editor area', () => {
 
     await fireEvent.click(action(new RegExp(`^${copy.newChain.newChain}$`)))
     await fireEvent.click(action(/^orchestrator/))
-    await pickModel(/gpt-5-codex/)
+    await pickModel(/GPT-5 Codex/)
     // Scoped to the dialog: every chain editor has a Save of its own.
     const dialog = screen.getByRole('dialog', { name: copy.newChain.title })
     await fireEvent.click(within(dialog).getByRole('button', { name: copy.newChain.save }))

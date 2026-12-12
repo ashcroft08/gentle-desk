@@ -8,6 +8,7 @@ import {
   THINKING_LEVELS,
   agentProblem,
   draftOf,
+  modelChoices,
   modelIdOf,
   routeOf,
   sameRoute,
@@ -63,6 +64,15 @@ describe('the id a catalog choice stands for', () => {
     expect(modelIdOf(choice('openrouter', 'anthropic/claude-sonnet-4'))).toBe(
       'openrouter/anthropic/claude-sonnet-4',
     )
+  })
+})
+
+describe('the model cell`s choices', () => {
+  it('keeps the id it stores and adds the name it draws, with the provider as hint', () => {
+    expect(modelChoices([choice('openai', 'gpt-5-codex', 'GPT-5 Codex')])).toEqual([
+      { value: 'openai/gpt-5-codex', label: 'GPT-5 Codex', hint: 'openai' },
+    ])
+    expect(modelChoices([])).toEqual([])
   })
 })
 

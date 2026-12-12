@@ -96,9 +96,12 @@ describe('the new-chain dialog as the artboard draws it', () => {
     // No step yet, so the cap and the no-repeat rule are not said.
     expect(screen.queryByText(copy.limits)).toBeNull()
 
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
 
-    expect(within(modelPicker()).getByText('openai/gpt-next')).toBeTruthy()
+    // The step draws the catalog's name; the id it stores is one hover away.
+    const cell = within(modelPicker()).getByText('GPT Next')
+    expect(cell).toBeTruthy()
+    expect(modelPicker().getAttribute('title')).toBe('openai/gpt-next')
     expect(screen.getByText(copy.limits)).toBeTruthy()
   })
 
@@ -108,7 +111,7 @@ describe('the new-chain dialog as the artboard draws it', () => {
     expect(save().disabled).toBe(true)
     expect(screen.getByRole('status').textContent).toBe(copy.error('no-model', ''))
 
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
 
     expect(save().disabled).toBe(false)
     expect(screen.queryByRole('status')).toBeNull()
@@ -118,7 +121,7 @@ describe('the new-chain dialog as the artboard draws it', () => {
     const { onClose, onSave } = draw()
 
     await fireEvent.click(keyRow('orchestrator'))
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
     await pick(levelPicker(), /^high$/)
     await fireEvent.click(save())
 
@@ -131,16 +134,52 @@ describe('the new-chain dialog as the artboard draws it', () => {
   it('writes no effort when no level was chosen, and `*` travels as `*`', async () => {
     const { onSave } = draw({ taken: ['worker'], agents: ['orchestrator', 'worker'] })
     // `*` is free in this profile, so it is the seeded key.
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
     await fireEvent.click(save())
 
     expect(onSave).toHaveBeenCalledWith('*', [{ model: 'openai/gpt-next', thinking: null }])
   })
 
+  it('filters the model of the first step by id and by provider, and still picks it with Enter', async () => {
+    const { onSave } = draw()
+
+    await fireEvent.click(modelPicker())
+    const field = screen.getByPlaceholderText(copy.modelSearch) as HTMLInputElement
+    await fireEvent.input(field, { target: { value: 'gpt' } })
+
+    // One row left, and it is the one the typed id names.
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('GPT Next')
+
+    await fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(screen.getByText(copy.limits)).toBeTruthy()
+    // The filter narrows the MODEL list only: the level is still no value.
+    expect(within(levelPicker()).getByText(copy.levelNone)).toBeTruthy()
+
+    await fireEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith('orchestrator', [
+      { model: 'openai/gpt-next', thinking: null },
+    ])
+  })
+
+  it('filters the model of the first step on the provider hint too', async () => {
+    draw()
+
+    await fireEvent.click(modelPicker())
+    const field = screen.getByPlaceholderText(copy.modelSearch) as HTMLInputElement
+    await fireEvent.input(field, { target: { value: 'anthropic' } })
+
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('Sonnet 4')
+  })
+
   it('cancelling writes nothing at all', async () => {
     const { onClose, onSave } = draw()
 
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
     await fireEvent.click(screen.getByRole('button', { name: copy.cancel }))
 
     expect(onSave).not.toHaveBeenCalled()
@@ -149,7 +188,7 @@ describe('the new-chain dialog as the artboard draws it', () => {
 
   it('Escape closes the dialog and writes nothing', async () => {
     const { onClose, onSave } = draw()
-    await pick(modelPicker(), /gpt-next/)
+    await pick(modelPicker(), /GPT Next/)
 
     await fireEvent.keyDown(window, { key: 'Escape' })
 

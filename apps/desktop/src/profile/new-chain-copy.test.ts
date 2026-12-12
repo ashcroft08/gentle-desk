@@ -29,6 +29,8 @@ function words(language: 'en' | 'es') {
     clearModel: copy.clearModel,
     clearLevel: copy.clearLevel,
     noCatalog: copy.noCatalog,
+    modelSearch: copy.modelSearch,
+    modelNoMatch: copy.modelNoMatch,
     limits: copy.limits,
     noKey: copy.error('no-key', ''),
     taken: copy.error('taken', 'worker'),
@@ -57,6 +59,8 @@ describe('the new-chain dialog copy', () => {
       clearModel: 'Clear the model',
       clearLevel: 'Clear the level',
       noCatalog: 'The model catalog is not available yet.',
+      modelSearch: 'Search models...',
+      modelNoMatch: 'Nothing matches.',
       limits:
         '1 of 8 steps. A model is never repeated in the same chain: pick one twice and the step is marked, and Save goes off.',
       noKey: 'Pick a key: a chain belongs to one.',

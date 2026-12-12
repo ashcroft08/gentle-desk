@@ -26,7 +26,7 @@
   // leaves are named in ONE place (profile-management L8).
   import { untrack } from 'svelte'
   import type { ChatProfileStepView_Serialize as Step, ModelChoiceView as Model } from '../contract/bindings'
-  import { THINKING_LEVELS, modelIdOf } from './agent-draft'
+  import { THINKING_LEVELS, modelChoices } from './agent-draft'
   import AgentRoutePicker from './AgentRoutePicker.svelte'
   import { firstFreeKey, keyChoices, newChainProblem, type KeyChoice } from './new-chain'
   import type { NewChainCopy } from './new-chain-copy'
@@ -75,8 +75,8 @@
     problem === null ? null : copy.error(problem.kind, 'key' in problem ? problem.key : ''),
   )
 
-  /** The model choices: the catalog, spelled exactly as the composer's chip does. */
-  const catalog = $derived(models.map((choice) => ({ value: modelIdOf(choice), hint: choice.provider })))
+  /** The model choices: the catalog, its name drawn and its id stored. */
+  const catalog = $derived(modelChoices(models))
 
   /** The level choices: the seven efforts gentle-pi writes. */
   const levels = THINKING_LEVELS.map((level) => ({ value: level }))
@@ -136,6 +136,9 @@
         choices={catalog}
         empty={copy.noCatalog}
         clearLabel={copy.clearModel}
+        filterable
+        searchPlaceholder={copy.modelSearch}
+        noMatch={copy.modelNoMatch}
         disabled={saving}
         onPick={(picked) => (model = picked)}
         onClear={() => (model = '')}
