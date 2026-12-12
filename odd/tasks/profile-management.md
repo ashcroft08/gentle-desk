@@ -215,3 +215,11 @@ feature stands on):
   in name and meaning: "Hacer predeterminado" (`apply_profile` mode `default`: gentle-pi applies the profile
   globally and, in a pinned repo, may re-pin instead) and "Marcar como predeterminado" (a definition write of
   `active` only). The redesign must make that distinction clear or reconcile it, not just move it.
+- L15 (2026-12-12, the maintainer, verbatim, on what the redesign must fix about the orchestrator and the
+  fallback): "ya si que si estan los dos pero el orquestador esta entre los agentes, este debe estar de primero
+  para escogerse, y el fallback esta en español dice cadena de respaldo y no es un selector ya que es un input,
+  y debajo de cadena de respaldo dice orwuestador, arriba antes de la tabla de subagentes en el perdil debe haber
+  la seccion para escoger el orquestador y el fallback". Rulings for the redesign: each profile card opens with
+  its own ORCHESTRATOR (model + thinking pickers) and FALLBACK (the `orchestrator` chain, chosen with the SAME
+  pickers, never a free-text input), labelled "Fallback"; the `orchestrator` row leaves the subagents table; the
+  loose "orchestrator" key under the chain heading goes. Passed to the artboard worker while it was drawing.
