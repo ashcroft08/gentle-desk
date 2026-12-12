@@ -42,3 +42,17 @@ with `gentle-shell` and sent a chat message with the word `upgrade`, because the
   pi update y para el paquete de gentle-shell ... pi install npm:gentle-pi@version por ejemplo la ultima
   fue la 5.0.0 asi que el comando fue pi install npm:gentle-pi@5.0.0 ... al actualizar abrio la terminal
   con gentle-shell y mando un mensaje con la palabra upgrade".
+
+- L6 (2026-12-10, the maintainer, on the shipped 0.9.1): "sucede el mismo error abre gentle-shell y en
+  el chat escribe upgrade, cuando deberia abrir la terminal y ejecutar en la terminal gentle-shell
+  upgrade y no se si las otras cosas que se deben actualizar sucede lo mismo". Reproduced against
+  gentle-shell 5.3.0: the shell reads its own verb ONLY as the first argument. `gentle-shell upgrade
+  --help` answers `gentle-shell upgrade: upgrade-usage: ...`; `gentle-shell --isolated upgrade --help`
+  answers pi's help, i.e. the verb is handed to pi, which opened a chat and typed "upgrade" - the
+  symptom exactly. S3's "byte for byte" therefore cannot hold for `upgrade`: it now leads, with its
+  home flags after the verb (where the shell still parses them; `--home X` + `--link` is still
+  rejected as a combination, so the flags are read). Measured in the same run: `update`,
+  `update --extensions` and `install` answer IDENTICALLY with the flags in front and behind, so they
+  keep today's bytes and the two other buttons were never affected. Live check:
+  apps/desktop/src-tauri/tests/live_upgrade_argv.rs (ignored, runs the real shell). Unit tests:
+  terminal::tests::the_separado_home_keeps_todays_lines now pins the one exception.
