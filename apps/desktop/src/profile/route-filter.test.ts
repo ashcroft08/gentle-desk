@@ -2,7 +2,14 @@
 // search keeps and where the highlighted row stands. One test per rule the
 // search owes the user, through the functions the component calls.
 import { describe, expect, it } from 'vitest'
-import { activeAt, filterChoices, moveActive, type RouteChoice } from './route-filter'
+import {
+  activeAt,
+  choiceLabel,
+  filterChoices,
+  labelOf,
+  moveActive,
+  type RouteChoice,
+} from './route-filter'
 
 /** One catalog, with the providers the search must read as well as the ids. */
 const CATALOG: RouteChoice[] = [
@@ -36,6 +43,56 @@ describe('the choices a typed search keeps', () => {
 
   it('reads a choice that carries no hint without failing', () => {
     expect(filterChoices([{ value: 'high' }, { value: 'low' }], 'high')).toEqual([{ value: 'high' }])
+  })
+})
+
+/**
+ * The catalog as the profile tab receives it: the display name the chat's own
+ * picker draws, the id the cell stores, the provider beside it. The maintainer's
+ * own examples - "opus", "sonnet-5-5", "claude-bridge" - all find one.
+ */
+const NAMED: RouteChoice[] = [
+  { value: 'claude-bridge/claude-opus-5-5', label: 'Claude Opus 5.5 1M', hint: 'claude-bridge' },
+  { value: 'claude-bridge/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: 'claude-bridge' },
+  { value: 'commandcode/glm-5', label: 'GLM 5', hint: 'commandcode' },
+  // A catalog that reports no name at all: the id is what there is to draw.
+  { value: 'deepseek/deepseek-chat', label: '', hint: 'deepseek' },
+]
+
+describe('what one choice draws', () => {
+  it('draws the catalog name, never the id, when the catalog has a name', () => {
+    expect(choiceLabel(NAMED[0])).toBe('Claude Opus 5.5 1M')
+    expect(choiceLabel(NAMED[2])).toBe('GLM 5')
+  })
+
+  it('falls back to the id when the name is empty or absent', () => {
+    expect(choiceLabel(NAMED[3])).toBe('deepseek/deepseek-chat')
+    expect(choiceLabel({ value: 'high' })).toBe('high')
+  })
+
+  it('answers the stored cell with the catalog name, and an unknown id as itself', () => {
+    expect(labelOf(NAMED, 'claude-bridge/claude-sonnet-5-5')).toBe('Claude Sonnet 5.5')
+    // A model the catalog does not hold (an auth that did not resolve) is drawn
+    // as the id it stores - never blank, never invented.
+    expect(labelOf(NAMED, 'ghost/unknown-model')).toBe('ghost/unknown-model')
+    expect(labelOf(NAMED, '')).toBe('')
+  })
+})
+
+describe('the search reads the name as well as the id and the provider', () => {
+  it('finds a model by its catalog name', () => {
+    expect(filterChoices(NAMED, 'opus')).toEqual([NAMED[0]])
+    expect(filterChoices(NAMED, 'GLM 5')).toEqual([NAMED[2]])
+    expect(filterChoices(NAMED, 'opus 5.5')).toEqual([NAMED[0]])
+  })
+
+  it('finds it by the id the cell stores', () => {
+    expect(filterChoices(NAMED, 'sonnet-5-5')).toEqual([NAMED[1]])
+    expect(filterChoices(NAMED, 'deepseek-chat')).toEqual([NAMED[3]])
+  })
+
+  it('finds every model behind a provider', () => {
+    expect(filterChoices(NAMED, 'claude-bridge')).toEqual([NAMED[0], NAMED[1]])
   })
 })
 

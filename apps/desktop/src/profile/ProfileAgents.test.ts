@@ -60,11 +60,16 @@ async function open(agent: string, cell: string): Promise<void> {
 }
 
 describe('the agents of one profile, editable', () => {
-  it('draws the model and the effort the store holds, each on a button', () => {
+  it('draws the model name the catalog gives and the effort the store holds, each on a button', () => {
     draw()
 
-    expect(within(row('orchestrator')).getByRole('button', { name: copy.agentModelCell('orchestrator') }))
-      .toBeTruthy()
+    const model = within(row('orchestrator')).getByRole('button', {
+      name: copy.agentModelCell('orchestrator'),
+    })
+    // The cell draws the catalog's own name, the way the composer's chip does,
+    // and keeps the stored id one hover away.
+    expect(model.textContent).toContain('Sonnet 4')
+    expect(model.getAttribute('title')).toBe('anthropic/claude-sonnet-4')
     expect(
       within(row('orchestrator')).getByRole('button', { name: copy.agentThinkingCell('orchestrator') }),
     ).toBeTruthy()
@@ -72,6 +77,18 @@ describe('the agents of one profile, editable', () => {
     expect(
       within(row('worker')).getByRole('button', { name: copy.agentThinkingCell('worker') }).textContent,
     ).toContain(copy.agentNone)
+  })
+
+  it('keeps a stored id the catalog does not hold, drawn as itself', () => {
+    draw({
+      agents: [{ agent: 'orchestrator', model: 'ghost/unknown-model', thinking: null, tier: null }],
+    })
+
+    const cell = within(row('orchestrator')).getByRole('button', {
+      name: copy.agentModelCell('orchestrator'),
+    })
+    expect(cell.textContent).toContain('ghost/unknown-model')
+    expect(cell.getAttribute('title')).toBe('ghost/unknown-model')
   })
 
   // A profile where NO row records a tier carries no Tier column at all: an empty
@@ -100,7 +117,7 @@ describe('the agents of one profile, editable', () => {
     const { onSave } = draw()
 
     await open('worker', copy.agentModelCell('worker'))
-    await fireEvent.click(screen.getByRole('option', { name: /anthropic\/claude-sonnet-4/ }))
+    await fireEvent.click(screen.getByRole('option', { name: /Sonnet 4/ }))
 
     expect(onSave).not.toHaveBeenCalled()
     expect(within(row('worker')).getByRole('button', { name: copy.agentSave })).toBeTruthy()
@@ -110,7 +127,7 @@ describe('the agents of one profile, editable', () => {
     const { onSave } = draw()
 
     await open('orchestrator', copy.agentModelCell('orchestrator'))
-    await fireEvent.click(screen.getByRole('option', { name: /openrouter\/anthropic\/claude-haiku/ }))
+    await fireEvent.click(screen.getByRole('option', { name: /Haiku/ }))
     await fireEvent.click(within(row('orchestrator')).getByRole('button', { name: copy.agentSave }))
 
     expect(onSave).toHaveBeenCalledWith('orchestrator', {
@@ -136,13 +153,13 @@ describe('the agents of one profile, editable', () => {
     const { onSave } = draw()
 
     await open('orchestrator', copy.agentModelCell('orchestrator'))
-    await fireEvent.click(screen.getByRole('option', { name: /openai\/gpt-5-codex/ }))
+    await fireEvent.click(screen.getByRole('option', { name: /GPT-5 Codex/ }))
     await fireEvent.click(within(row('orchestrator')).getByRole('button', { name: copy.agentCancel }))
 
     expect(
       within(row('orchestrator')).getByRole('button', { name: copy.agentModelCell('orchestrator') })
         .textContent,
-    ).toContain('anthropic/claude-sonnet-4')
+    ).toContain('Sonnet 4')
     expect(within(row('orchestrator')).queryByRole('button', { name: copy.agentSave })).toBeNull()
     expect(onSave).not.toHaveBeenCalled()
   })
@@ -174,14 +191,18 @@ describe('the agents of one profile, editable', () => {
     expect(screen.getByText(copy.agentNote('team'))).toBeTruthy()
   })
 
-  it('offers the catalog the composer`s chip pushed, provider and model id together', async () => {
+  it('offers the catalog the composer`s chip pushed, each name with its provider beside it', async () => {
     draw()
 
     await open('worker', copy.agentModelCell('worker'))
 
     const ids = screen.getAllByRole('option').map((option) => option.textContent ?? '')
-    expect(ids[0]).toContain('anthropic/claude-sonnet-4')
-    expect(ids[2]).toContain('openrouter/anthropic/claude-haiku')
+    expect(ids[0]).toContain('Sonnet 4')
+    expect(ids[0]).toContain('anthropic')
+    expect(ids[2]).toContain('Haiku')
+    expect(ids[2]).toContain('openrouter')
+    // The id the cell stores is what picking answers, and is not what it draws.
+    expect(ids[2]).not.toContain('openrouter/anthropic/claude-haiku')
   })
 
   it('opens a search box on the model cell and none on the thinking cell', async () => {
@@ -195,7 +216,7 @@ describe('the agents of one profile, editable', () => {
     await fireEvent.input(field, { target: { value: 'openrouter' } })
     const options = screen.getAllByRole('option')
     expect(options).toHaveLength(1)
-    expect(options[0].textContent).toContain('openrouter/anthropic/claude-haiku')
+    expect(options[0].textContent).toContain('Haiku')
 
     await fireEvent.keyDown(window, { key: 'Escape' })
     await open('worker', copy.agentThinkingCell('worker'))

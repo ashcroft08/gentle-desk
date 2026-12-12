@@ -1,11 +1,19 @@
-// The ROUTE picker's pure rules (profile-management L11 a): which of a cell's
-// choices the typed search keeps, and where the highlighted row stands once the
-// list has shrunk under it. Plain functions, so the component draws a decision
-// and a test pins the decision itself (the `chain-draft.ts` pattern).
+// The ROUTE picker's pure rules (profile-management L11 a): what one choice DRAWS,
+// which of a cell's choices the typed search keeps, and where the highlighted row
+// stands once the list has shrunk under it. Plain functions, so the component
+// draws a decision and a test pins the decision itself (the `chain-draft.ts`
+// pattern).
 //
-// The search looks at BOTH halves of a choice: the model id the cell stores and
-// the provider hint drawn beside it, case-insensitively, as a substring. Typing
-// `glm`, `deepseek` or `commandcode` narrows the list, and so does `anthropic`.
+// A model cell draws what the chat's own picker draws (the maintainer's request):
+// the catalog's display NAME, with the provider as the hint beside it, never the
+// raw `provider/model_id` it stores. A choice the catalog gave no name for - or a
+// cell whose stored id the catalog does not hold at all, as a provider whose auth
+// did not resolve - falls back to the id: the value is what there is to draw, and
+// a blank cell would hide a row that does have a model.
+//
+// The search looks at every half of a choice: the name it draws, the id the cell
+// stores, and the provider hint, case-insensitively, as a substring. Typing
+// `opus`, `sonnet-5-5` or `claude-bridge` all find a model.
 //
 // MOVING CLAMPS, it does not wrap (the composer's own pill does the same): the
 // highlighted row stops at the first and the last of the filtered list, so
@@ -13,17 +21,35 @@
 export interface RouteChoice {
   /** The value the cell stores when this choice is picked. */
   value: string
+  /** The catalog's display name for it; empty or absent when it has none. */
+  label?: string
   /** The provider drawn beside it, which the search reads too. */
   hint?: string
 }
 
-/** The choices whose value or hint contains `query`, in the order given. */
+/** What one choice draws: the catalog's name, or the id when the name is empty. */
+export function choiceLabel(choice: RouteChoice): string {
+  const name = (choice.label ?? '').trim()
+  return name === '' ? choice.value : name
+}
+
+/**
+ * What a CLOSED cell draws for `value`: the catalog's name for the id it holds,
+ * or the id itself when the catalog does not hold it.
+ */
+export function labelOf(choices: readonly RouteChoice[], value: string): string {
+  const found = choices.find((choice) => choice.value === value)
+  return found === undefined ? value : choiceLabel(found)
+}
+
+/** The choices whose name, value or hint contains `query`, in the order given. */
 export function filterChoices(choices: readonly RouteChoice[], query: string): RouteChoice[] {
   const needle = query.trim().toLowerCase()
   if (needle === '') return [...choices]
   return choices.filter(
     (choice) =>
       choice.value.toLowerCase().includes(needle) ||
+      choiceLabel(choice).toLowerCase().includes(needle) ||
       (choice.hint ?? '').toLowerCase().includes(needle),
   )
 }

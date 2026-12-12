@@ -110,7 +110,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
 
     await pick(
       within(team).getByRole('button', { name: copy.agentModelCell('orchestrator') }),
-      /gpt-5-codex/,
+      /GPT-5 Codex/,
     )
     await fireEvent.click(rowSave(team, 'orchestrator'))
 
@@ -130,7 +130,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
     const fast = await open(/^fast/)
 
     // The row is a control, and the note names the profile being edited.
-    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /gpt-5-codex/)
+    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /GPT-5 Codex/)
     await fireEvent.click(rowSave(fast, 'worker'))
 
     expect(agentSaves()).toEqual([
@@ -177,7 +177,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: /^\*/ }))
     await pick(
       within(dialog).getByRole('button', { name: copy.newChain.modelLabel }),
-      /gpt-5-codex/,
+      /GPT-5 Codex/,
     )
     await fireEvent.click(within(dialog).getByRole('button', { name: copy.newChain.save }))
 
@@ -210,7 +210,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
     const drawn = draw()
     const fast = await open(/^fast/)
 
-    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /gpt-5-codex/)
+    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /GPT-5 Codex/)
     await fireEvent.click(rowSave(fast, 'worker'))
 
     // The answer: nothing was written, and the re-read truth is the same store.
@@ -231,7 +231,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
     const drawn = draw()
     const fast = await open(/^fast/)
 
-    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /gpt-5-codex/)
+    await pick(within(fast).getByRole('button', { name: copy.agentModelCell('worker') }), /GPT-5 Codex/)
     await fireEvent.click(rowSave(fast, 'worker'))
 
     // Another chat's own view: its notice belongs to ITS used profile, never to
@@ -258,7 +258,7 @@ describe('a profile this chat does not use, edited from the tab', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: /^\*/ }))
     await pick(
       within(dialog).getByRole('button', { name: copy.newChain.modelLabel }),
-      /gpt-5-codex/,
+      /GPT-5 Codex/,
     )
     await fireEvent.click(within(dialog).getByRole('button', { name: copy.newChain.save }))
 

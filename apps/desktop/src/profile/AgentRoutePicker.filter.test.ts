@@ -21,12 +21,16 @@ afterEach(cleanup)
 const SEARCH = 'Search models...'
 const NO_MATCH = 'Nothing matches.'
 
-/** The catalog one model cell offers, provider hint beside each id. */
+/**
+ * The catalog one model cell offers: the id it stores, the name it draws and the
+ * provider beside it, as the composer's chip receives it.
+ */
 const CATALOG = [
-  { value: 'anthropic/claude-haiku-4-5', hint: 'anthropic' },
-  { value: 'commandcode/glm-5', hint: 'commandcode' },
-  { value: 'deepseek/deepseek-chat', hint: 'deepseek' },
-  { value: 'openai/gpt-5-codex', hint: 'openai' },
+  { value: 'claude-bridge/claude-opus-5-5', label: 'Claude Opus 5.5 1M', hint: 'claude-bridge' },
+  { value: 'claude-bridge/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: 'claude-bridge' },
+  { value: 'commandcode/glm-5', label: 'GLM 5', hint: 'commandcode' },
+  { value: 'deepseek/deepseek-chat', label: 'DeepSeek Chat', hint: 'deepseek' },
+  { value: 'openai/gpt-5-codex', label: 'GPT-5 Codex', hint: 'openai' },
 ]
 
 /** One filterable model cell, drawn with the words a test can name. */
@@ -92,7 +96,28 @@ describe('the model picker and its search box', () => {
     await type('glm')
 
     expect(ids()).toHaveLength(1)
-    expect(ids()[0]).toContain('commandcode/glm-5')
+    expect(ids()[0]).toContain('GLM 5')
+  })
+
+  it('finds a model by the name it draws, as the chat`s own picker does', async () => {
+    await open()
+
+    await type('opus')
+    expect(ids()).toHaveLength(1)
+    expect(ids()[0]).toContain('Claude Opus 5.5 1M')
+
+    // The name is matched case-insensitively, exactly like the id.
+    await type('DEEPSEEK CHAT')
+    expect(ids()).toHaveLength(1)
+    expect(ids()[0]).toContain('DeepSeek Chat')
+  })
+
+  it('finds it by the id it stores, which is the value the cell keeps', async () => {
+    await open()
+
+    await type('sonnet-5-5')
+    expect(ids()).toHaveLength(1)
+    expect(ids()[0]).toContain('Claude Sonnet 5.5')
   })
 
   it('narrows the list on the provider hint too', async () => {
@@ -100,11 +125,15 @@ describe('the model picker and its search box', () => {
 
     await type('deepseek')
     expect(ids()).toHaveLength(1)
-    expect(ids()[0]).toContain('deepseek/deepseek-chat')
+    expect(ids()[0]).toContain('DeepSeek Chat')
 
     await type('COMMANDCODE')
     expect(ids()).toHaveLength(1)
-    expect(ids()[0]).toContain('commandcode/glm-5')
+    expect(ids()[0]).toContain('GLM 5')
+
+    // A provider with two models keeps both.
+    await type('claude-bridge')
+    expect(ids()).toHaveLength(2)
   })
 
   it('moves the highlighted row through the filtered list and picks it with Enter', async () => {
@@ -120,7 +149,7 @@ describe('the model picker and its search box', () => {
     await fireEvent.keyDown(field(), { key: 'ArrowDown' })
     const active = list.querySelectorAll('.opt.active')
     expect(active).toHaveLength(1)
-    expect(active[0].textContent).toContain('openai/gpt-5-codex')
+    expect(active[0].textContent).toContain('GPT-5 Codex')
 
     await fireEvent.keyDown(field(), { key: 'Enter' })
 
@@ -135,7 +164,7 @@ describe('the model picker and its search box', () => {
     const list = screen.getByRole('listbox', { name: 'Model of orchestrator' })
 
     await fireEvent.keyDown(field(), { key: 'ArrowUp' })
-    expect(list.querySelectorAll('.opt.active')[0].textContent).toContain('commandcode/glm-5')
+    expect(list.querySelectorAll('.opt.active')[0].textContent).toContain('GLM 5')
 
     await fireEvent.keyDown(field(), { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith('commandcode/glm-5')
@@ -157,7 +186,7 @@ describe('the model picker and its search box', () => {
     await fireEvent.click(cell())
     await type('deepseek')
 
-    await fireEvent.click(screen.getByRole('option', { name: /deepseek\/deepseek-chat/ }))
+    await fireEvent.click(screen.getByRole('option', { name: /DeepSeek Chat/ }))
 
     expect(onPick).toHaveBeenCalledWith('deepseek/deepseek-chat')
   })

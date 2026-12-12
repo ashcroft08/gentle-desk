@@ -25,7 +25,7 @@
     THINKING_LEVELS,
     agentProblem,
     draftOf,
-    modelIdOf,
+    modelChoices,
     routeOf,
     sameRoute,
     withModel,
@@ -61,8 +61,8 @@
   /** Whether these rows are the EDITABLE ones: only the used profile's are. */
   const editing = $derived(onSave !== undefined)
 
-  /** The model cell's choices: the catalog, spelled exactly as the chip does. */
-  const catalog = $derived(models.map((model) => ({ value: modelIdOf(model), hint: model.provider })))
+  /** The model cell's choices: the catalog, its name drawn and its id stored. */
+  const catalog = $derived(modelChoices(models))
 
   /**
    * Whether the Tier column is drawn at all: it is the profile's own member, it is

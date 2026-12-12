@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import Icon from '../icons/Icon.svelte'
-  import { activeAt, filterChoices, moveActive } from './route-filter'
+  import { activeAt, choiceLabel, filterChoices, labelOf, moveActive } from './route-filter'
   // ONE cell of an agent row (profiles-editor T4, artboard 06 state 3): the value
   // is a BUTTON, and the button opens a picker of the choices that cell may hold -
   // the app's own model catalog for a model, the seven efforts for a thinking
@@ -15,10 +15,16 @@
   //
   // The MODEL picker is the long one, so it alone can be FILTERED (the maintainer's
   // ruling, profile-management L11 a): with `filterable` the picker opens with the
-  // caret in a search field, typing narrows on the model id and on its provider
-  // hint, arrows move one highlighted row through the FILTERED list, Enter picks
-  // it, and Escape still closes. The thinking picker keeps its seven levels and
-  // draws no field at all.
+  // caret in a search field, typing narrows on the name the cell draws, on the id
+  // it stores and on the provider hint, arrows move one highlighted row through
+  // the FILTERED list, Enter picks it, and Escape still closes. The thinking picker
+  // keeps its seven levels and draws no field at all.
+  //
+  // The two MODEL cells draw what the chat's own picker draws (the maintainer's
+  // request): the catalog's display NAME, with the provider beside it, never the
+  // raw `provider/model_id` the cell stores. An id the catalog does not hold - a
+  // provider whose auth did not resolve - is drawn as the id itself, and the id
+  // stays one hover away on every filled cell, so it is never lost to a name.
   //
   // The panel's class is its own (`route-pop`), never `.popover`: app.css has a GLOBAL
   // `.popover` (the composer's picker) whose `bottom` and `right` also applied here, and
@@ -46,7 +52,7 @@
     /** The word drawn for a cell that holds no value. */
     none: string
     /** The choices, in the order the catalog reports them. */
-    choices: { value: string; hint?: string }[]
+    choices: { value: string; label?: string; hint?: string }[]
     /** One line for a cell that has nothing to offer (a catalog that is empty). */
     empty: string
     /** The action that empties the cell, beside the choices. */
@@ -78,6 +84,11 @@
   /** The choices the typed search keeps, and the row highlighted among them. */
   const visible = $derived(filterChoices(choices, filter))
   const activeIndex = $derived(activeAt(visible, active))
+
+  /** What the closed cell draws: the catalog's name, else the id it stores. */
+  // A catalog NAME is drawn in the app's own font, as the chat's picker draws it; a raw
+  // id (a level, or a model the catalog lacks) keeps the monospace that ids wear.
+  const shown = $derived(labelOf(choices, value))
 
   /**
    * The id the cell points at with `aria-controls`. One counter per instance:
@@ -161,10 +172,11 @@
     aria-label={label}
     aria-expanded={open}
     aria-controls={panel}
+    title={value === '' ? undefined : value}
     {disabled}
     onclick={() => (open = disabled ? false : !open)}
   >
-    <span class="v mono" class:none={value === ''}>{value === '' ? none : value}</span>
+    <span class="v" class:mono={shown === value} class:none={value === ''}>{value === '' ? none : shown}</span>
     <span class="chev" aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
   </button>
 
@@ -193,7 +205,7 @@
               aria-selected={choice.value === value}
               onclick={() => choose(choice.value)}
             >
-              <span class="mono">{choice.value}</span>
+              <span class:mono={choice.label === undefined}>{choiceLabel(choice)}</span>
               {#if choice.hint !== undefined}
                 <span class="hint">{choice.hint}</span>
               {/if}

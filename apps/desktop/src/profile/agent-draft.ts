@@ -15,6 +15,7 @@
 //   to. Nothing stricter is added: the owner stays the authority for everything
 //   else.
 import type { LanguageView, ModelChoiceView as Model } from '../contract/bindings'
+import type { RouteChoice } from './route-filter'
 
 /** The seven effort levels gentle-pi writes, in its own order (`THINKING_LEVELS`). */
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -42,6 +43,20 @@ export interface AgentDraft {
  * recovered from the string later. */
 export function modelIdOf(choice: Model): string {
   return `${choice.provider}/${choice.model_id}`
+}
+
+/**
+ * The model cell's choices: the id the cell STORES, the name the cell and the
+ * picker DRAW (as the chat's own picker does), and the provider as the hint. One
+ * function, because the table and the new-chain dialog offer the same catalog and
+ * may not spell it two ways.
+ */
+export function modelChoices(models: readonly Model[]): RouteChoice[] {
+  return models.map((model) => ({
+    value: modelIdOf(model),
+    label: model.name,
+    hint: model.provider,
+  }))
 }
 
 /** The store's row as the editor holds it. */
