@@ -84,3 +84,9 @@ independent verifier.
   nor set - so the desk now owns the walk (chat_host/fallback.rs FallbackWatch on agent_settled). The
   desktop-rpc rate_limit event is subscription-usage snapshots, NOT a model failure; not consumed by design.
   Delivery shape: 2326 authored lines in 4 commits - chained/squash decision at publish.
+- L5 (2026-12-13): Independent verifier: S1-S4 MET. Hardening shipped (fail-closed probe, aborted runs move
+  nothing, pre-question reports answer nothing, one walk per episode). Known divergences from gentle-pi's policy,
+  accepted: no model cooldown (a dead primary is retried after a working turn clears the episode; visible cost is
+  one failed turn per chat reopen), the resume prompt may race a queued user prompt at the same settle, and an
+  abort that never emits a final message_end would leave the failure pending (the child's agent_settled.aborted
+  flag is dropped by the decoder - follow-up if it ever bites).
