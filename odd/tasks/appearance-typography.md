@@ -38,15 +38,15 @@ The ground, verified in the code earlier (still true as of 0.9.2, re-checked whe
 
 ## Tasks
 
-- T1 (S4) Rust config: additive `font: Font` (unit enum: System/Arial/Verdana/Georgia, lenient
+- [x] T1 (S4) Rust config: additive `font: Font` (unit enum: System/Arial/Verdana/Georgia, lenient
   `or_default` reader, `set_font`) and `font_size: FontSize` (unit enum: S90/S100/S110/S125) in
   crates/runtime/src/app_config, the Document fields with the theme's serde tolerance, tests mirroring
   app_config/config/tests.rs and theme.rs.
-- T2 (S4, S5) Seam: `UiIntent::SetFont { font, font_size }` (one intent, both fields, mirroring SetTheme),
+- [x] T2 (S4, S5) Seam: `UiIntent::SetFont { font, font_size }` (one intent, both fields, mirroring SetTheme),
   bridge/font.rs beside bridge/theme.rs (update_config + the window needs nothing), settings_snapshot
   carrying both, the contract views + ViewState, the regenerated bindings, and the intent tests mirroring
   theme_intent.rs.
-- T3 (S1, S2, S3, S4, S6) Web: `theme/font.ts` beside paint.ts (sets `documentElement.style` font-family and
+- [x] T3 (S1, S2, S3, S4, S6) Web: `theme/font.ts` beside paint.ts (sets `documentElement.style` font-family and
   font-size from the view, called in main.ts before mount beside startTheme(), with index.html's default for
   first paint), the pane's Typography block (FontCards.svelte beside ThemeCards, the family picker with
   options in their own families, the size .seg extension with "Aa", the preview line), copy EN/ES + tests,
@@ -58,3 +58,7 @@ The ground, verified in the code earlier (still true as of 0.9.2, re-checked whe
   fue lo que nunca se hizo". The artboard design/appearance-typography/01-typography.html was approved by
   handoff the same day; the family set (4 Windows-shipped faces, no Inter) and the size scale (4 steps, no
   150%) were ratified by the handoff.
+- L2 (2026-12-13, the maintainer, real window, verbatim "todo bien, continua"): the typography is APPROVED. T1
+  (8fecf38) the config, T2 (f6c1420) the seam, T3 (aaafeaa) the web, all verified by the parent (fmt, clippy
+  -D warnings, the four crates green, eslint 0, svelte-check 0, vitest 211 files) and shipped in PR #234. Not
+  drawn from the artboard by choice of the T3 handoff: the per-block "why" hint lines and the monospace note.
