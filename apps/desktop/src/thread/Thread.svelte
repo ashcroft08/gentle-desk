@@ -28,13 +28,16 @@
     MessageView,
     SessionModeView_Serialize as SessionModeView,
     ThinkingItemView_Serialize as ThinkingItem,
+    ThreadWindowView,
     ToolCallItemView_Serialize as ToolItem,
+    UserIndexView,
   } from '../contract/bindings'
   import { dispatchIntent } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import Activity from './Activity.svelte'
   import Message from './Message.svelte'
   import ReasoningRow from './ReasoningRow.svelte'
+  import ThreadLane from './ThreadLane.svelte'
   import ToolCard from './ToolCard.svelte'
   import WorkingLine from './WorkingLine.svelte'
   import { threadCopy } from './copy'
@@ -50,6 +53,8 @@
     mark = null,
     sessionMode = null,
     provisional = false,
+    userIndex = null,
+    threadWindow = null,
   }: {
     /** The foreground chat's messages, oldest first, as Rust pushed them. */
     messages?: MessageView[]
@@ -74,6 +79,13 @@
     /** Whether the rows above came from the session file rather than from the
      * child (chat-open-latency T1): drawn, and never acted on. */
     provisional?: boolean
+    /** Every message the user sent in this chat's session, with the session's
+     * row count (thread-navigation T1, S2): what the rail is drawn from. `null`
+     * while no index exists - no chat, or a thread painted from a session file. */
+    userIndex?: UserIndexView | null
+    /** The history window drawn around one message, or `null` for the tail
+     * (thread-navigation T1, S4). */
+    threadWindow?: ThreadWindowView | null
   } = $props()
 
   /** The thread's own words in the language the app holds (0.2.0, S3/D4). */
@@ -107,8 +119,12 @@
 
   /** The scroll container. */
   let box: HTMLElement | null = $state(null)
-  /** Whether the reader is stuck to the bottom; scrolling up unsticks them. */
-  let stick = true
+  /**
+   * Whether the reader is stuck to the bottom; scrolling up unsticks them. It is
+   * the SAME flag the follow rule below has always read - the arrow of T2 only
+   * reads it too, so there is never a second rule (S1, S6).
+   */
+  let stick = $state(true)
   /** The chat the box was last laid out for. */
   let shown: string | null = null
   /** Whether the Chat view was the one on screen last time this ran. */
@@ -147,6 +163,9 @@
   const streaming = $derived(
     rows.some((row) => row.kind === 'message' && row.message.streaming),
   )
+
+  /** Whether the thread reserves the rail's lane on both sides (S2). */
+  const hasRail = $derived(userIndex !== null && userIndex.entries.length > 0)
 
   // The cache follows the window Rust pushes: a message that left the last fifty
   // keeps nothing, so a long session does not keep a render cache per turn.
@@ -196,27 +215,71 @@
   }
 </script>
 
-<section class="thread" aria-label={copy.threadLabel} bind:this={box} onscroll={onScroll}>
-  <div class="thread-in">
-    {#each rows as row (row.id)}
-      {#if row.kind === 'message'}
-        <Message message={row.message} html={row.html} {provisional} />
-      {:else if row.kind === 'thinking'}
-        <ReasoningRow item={row.thinking} />
-      {:else}
-        <ToolCard tool={row.tool} />
-      {/if}
-    {/each}
-    <Activity {mark} />
-    <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
-         reasoning row's anatomy and the web's own clock on its left while the
-         chat works, the session mode control on its right (T3c) always - the row
-         is PERMANENT, so the mode is reachable while the chat is idle too. -->
-    <WorkingLine {mark} chatId={foregroundChat} {sessionMode} />
-  </div>
-  {#if streaming}
-    <!-- The only live region of the thread: the reply bodies stay out of it, so
-         a screen reader is never made to re-read the whole answer per delta. -->
-    <p class="vh" role="status" aria-live="polite">{copy.replying}</p>
-  {/if}
-</section>
+<!-- The thread's own box, and the lane that holds the rail and the arrow: the
+     scroller keeps its element and its place, and the lane sits OUTSIDE it (the
+     thread reserves its 18 px on both sides so the column keeps its centre). -->
+<div class="thread-lane">
+  <section
+    class="thread"
+    class:has-rail={hasRail}
+    aria-label={copy.threadLabel}
+    bind:this={box}
+    onscroll={onScroll}
+  >
+    <div class="thread-in">
+      {#each rows as row (row.id)}
+        {#if row.kind === 'message'}
+          <Message message={row.message} html={row.html} {provisional} />
+        {:else if row.kind === 'thinking'}
+          <ReasoningRow item={row.thinking} />
+        {:else}
+          <ToolCard tool={row.tool} />
+        {/if}
+      {/each}
+      <Activity {mark} />
+      <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
+           reasoning row's anatomy and the web's own clock on its left while the
+           chat works, the session mode control on its right (T3c) always - the row
+           is PERMANENT, so the mode is reachable while the chat is idle too. -->
+      <WorkingLine {mark} chatId={foregroundChat} {sessionMode} />
+    </div>
+    {#if streaming}
+      <!-- The only live region of the thread: the reply bodies stay out of it, so
+           a screen reader is never made to re-read the whole answer per delta. -->
+      <p class="vh" role="status" aria-live="polite">{copy.replying}</p>
+    {/if}
+  </section>
+  <ThreadLane
+    {box}
+    index={userIndex}
+    drawn={rows.length}
+    chat={foregroundChat}
+    {threadWindow}
+    bind:following={stick}
+  />
+</div>
+
+<style>
+  /* The thread's box, and the lane beside it: the scroller takes what is left,
+     exactly as it did as the pane's own child. */
+  .thread-lane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .thread-lane > .thread {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  /* The 18 px the rail takes, on BOTH sides: 10 px of the themed scrollbar, 3 of
+     air and 18 of lane on the right, and the same 18 on the left so the 880 px
+     column keeps its centre. */
+  .thread.has-rail {
+    padding-left: 42px;
+    padding-right: 42px;
+  }
+</style>

@@ -167,6 +167,8 @@
       mark={chat.mark}
       sessionMode={chat.sessionMode}
       provisional={thread.provisional}
+      userIndex={thread.index}
+      threadWindow={thread.window}
       {visible}
       bind:scrollTop
     />

@@ -33,7 +33,9 @@
   const whoId = $derived(`msg-who-${message.id}`)
 </script>
 
-<article class="msg" class:u={fromUser} class:a={!fromUser} aria-labelledby={whoId}>
+<article id={message.id} class="msg" class:u={fromUser} class:a={!fromUser} aria-labelledby={whoId}>
+  <!-- The row's id is the message's own: it is what the rail's jump scrolls to
+       (thread-navigation T3, S4), and the shell names the same id in its index. -->
   <!-- The author, for a screen reader only: the bubble is drawn without a
        visible name, and the article is what a reader navigates by. -->
   <p class="vh" id={whoId}>{fromUser ? copy.youSaid : copy.assistantSaid}</p>

@@ -225,8 +225,10 @@ p {
   display: none;
 }
 
-/* The thread takes what the composer leaves inside the pane's body. */
-.chat-pane-body > .thread {
+/* The thread's box takes what the composer leaves inside the pane's body. The
+   thread itself keeps its element one level down, in the lane that holds its
+   rail and its arrow (thread-navigation T3), so the flexible child is the lane. */
+.chat-pane-body > .thread-lane {
   flex: 1 1 0;
   min-height: 0;
 }

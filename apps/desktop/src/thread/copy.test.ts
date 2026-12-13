@@ -93,6 +93,26 @@ describe('the thread copy', () => {
     }
   })
 
+  it('pins the two navigations of the thread in both columns', () => {
+    // thread-navigation T2/T3: the rail's name and each tick's place, the arrow's
+    // name with and without the count of what arrived, and the one wait a jump
+    // into history draws.
+    const en = threadCopy('en')
+    const es = threadCopy('es')
+
+    expect(en.railLabel).toBe('Messages you sent')
+    expect(es.railLabel).toBe('Mensajes que enviaste')
+    expect(en.railTick(3, 30)).toBe('Go to message 3 of 30')
+    expect(es.railTick(3, 30)).toBe('Ir al mensaje 3 de 30')
+    expect(en.jumpLatest).toBe('Jump to latest')
+    expect(es.jumpLatest).toBe('Ir al último mensaje')
+    expect(en.jumpLatestNew(3)).toBe('Jump to latest (3 new)')
+    expect(es.jumpLatestNew(3)).toBe('Ir al último mensaje (3 nuevos)')
+    expect(es.jumpLatestNew(1)).toBe('Ir al último mensaje (1 nuevo)')
+    expect(en.loading).toBe('Loading…')
+    expect(es.loading).toBe('Cargando…')
+  })
+
   it('counts the folded lines in both languages', () => {
     expect(threadCopy('en').earlierLines(14)).toBe('14 earlier lines')
     expect(threadCopy('es').earlierLines(14)).toBe('14 líneas antes')
