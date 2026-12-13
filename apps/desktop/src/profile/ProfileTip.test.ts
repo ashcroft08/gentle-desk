@@ -1,0 +1,156 @@
+// The tooltip bubble's own SIZE, and the window's right edge (T6's redesign, the
+// maintainer's screenshots): the `...` menu's note, the foot's Cancelar and the
+// Orquestador/Fallback section hints all opened as a narrow vertical strip, one
+// word per line.
+//
+// The cause is geometry, not copy. `.ptipwrap` is an `inline-flex` box as narrow
+// as the control it carries (a 24 px glyph, a button, a section title) and the
+// bubble is `position: absolute` inside it, so a bubble with only a `max-width`
+// shrinks to the containing block's width; `white-space: normal` then wraps every
+// word. The fix is a rule of its own - the bubble is as wide as its TEXT
+// (`width: max-content`, still capped at 320 px) - plus the right edge: a control
+// near the window's right edge opens the bubble the other way (`.ptip.end`,
+// anchored to the control's right edge), re-measured each time it opens.
+//
+// jsdom lays nothing out, and this project's Vitest turns every stylesheet but
+// theme.css/app.css into an empty module, so the rule is read as TEXT out of the
+// component's own `<style>` block with its comments stripped - the way
+// `chat/chrome-styles.test.ts` reads app.css. What the test checks in the DOM is
+// the class the component draws; what that class means is pinned here.
+import '../test-support/dom-env'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createRawSnippet } from 'svelte'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import ProfileTip from './ProfileTip.svelte'
+import SOURCE from './ProfileTip.svelte?raw'
+
+const TEXT = 'Abri esto en un chat nuevo.'
+
+/** The component's own sheet, without the prose that explains it. */
+const SHEET = SOURCE.slice(SOURCE.indexOf('<style>'), SOURCE.indexOf('</style>')).replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+/** The body of the rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = SHEET.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
+
+/** A box jsdom does not compute, mutable so a test can move a control. */
+type Box = { left: number; width: number }
+
+/** Report these boxes when the component measures; jsdom reports all of them 0. */
+function boxes(entries: Array<[HTMLElement, Box]>): () => void {
+  const original = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement): DOMRect {
+    const hit = entries.find(([node]) => node === this)
+    if (hit === undefined) return original.call(this)
+    return new DOMRect(hit[1].left, 0, hit[1].width, 20)
+  }
+  return () => {
+    HTMLElement.prototype.getBoundingClientRect = original
+  }
+}
+
+/** A bubble's own chrome, drawn as a real button, which is what a user hovers. */
+function draw() {
+  const children = createRawSnippet(() => ({ render: () => '<button>Control</button>' }))
+  return render(ProfileTip, { props: { text: TEXT, children } })
+}
+
+/** The wrapper and the bubble, at `left`, the bubble 300 px wide. */
+function place(left: number): { wrap: HTMLElement; tip: HTMLElement; box: Box } {
+  const wrap = document.querySelector<HTMLElement>('.ptipwrap')
+  const tip = document.querySelector<HTMLElement>('.ptip')
+  if (wrap === null || tip === null) throw new Error('the tooltip drew no wrapper and no bubble')
+  const box: Box = { left, width: 60 }
+  boxes([
+    [wrap, box],
+    [tip, { left, width: 300 }],
+  ])
+  return { wrap, tip, box }
+}
+
+/** The one control the snippet above drew. */
+const control = (): HTMLElement => screen.getByRole('button', { name: 'Control' })
+
+afterEach(cleanup)
+
+describe('the bubble is as wide as its text', () => {
+  it('sets the width from the text and keeps the 320 px cap', () => {
+    const tip = rule('.ptip')
+
+    expect(tip).toContain('width: max-content')
+    expect(tip).toContain('max-width: 320px')
+  })
+
+  it('draws the bubble under the component`s own class, so the rule reaches it', () => {
+    const { container } = draw()
+    const tip = container.querySelector('.ptip')
+
+    expect(tip?.getAttribute('role')).toBe('tooltip')
+    expect(tip?.textContent).toBe(TEXT)
+  })
+})
+
+describe('the window`s right edge', () => {
+  it('anchors to the control`s right edge when the bubble would leave the window', async () => {
+    draw()
+    const { tip } = place(window.innerWidth - 40)
+
+    await fireEvent.mouseEnter(control())
+
+    expect(tip.classList.contains('end')).toBe(true)
+    expect(rule('.ptip.end')).toContain('right: 0')
+    expect(rule('.ptip.end')).toContain('left: auto')
+  })
+
+  it('keeps the control`s left edge when there is room for the bubble', async () => {
+    draw()
+    const { tip } = place(100)
+
+    await fireEvent.mouseEnter(control())
+
+    expect(tip.classList.contains('end')).toBe(false)
+  })
+
+  it('measures again every time it opens', async () => {
+    draw()
+    const { tip, box } = place(100)
+
+    await fireEvent.mouseEnter(control())
+    expect(tip.classList.contains('end')).toBe(false)
+
+    await fireEvent.mouseLeave(control())
+    box.left = window.innerWidth - 40
+    await fireEvent.mouseEnter(control())
+
+    expect(tip.classList.contains('end')).toBe(true)
+  })
+})
+
+describe('what it already promised', () => {
+  it('opens on hover and on focus, closes on leave and on blur, described by the bubble', async () => {
+    const { container } = draw()
+    const tip = container.querySelector('.ptip')
+
+    expect(control().getAttribute('aria-describedby')).toBe(tip?.id)
+    expect(tip?.getAttribute('aria-hidden')).toBe('true')
+    expect(tip?.classList.contains('on')).toBe(false)
+
+    await fireEvent.mouseEnter(control())
+    expect(tip?.classList.contains('on')).toBe(true)
+
+    await fireEvent.mouseLeave(control())
+    expect(tip?.classList.contains('on')).toBe(false)
+
+    await fireEvent.focus(control())
+    expect(tip?.classList.contains('on')).toBe(true)
+
+    await fireEvent.blur(control())
+    expect(tip?.classList.contains('on')).toBe(false)
+  })
+})
