@@ -2133,7 +2133,14 @@ pub struct HelperRowView {
     pub status_label: String,
     pub turns: u32,
     pub tool_calls: u32,
-    /// The step the helper is on or was last on, when it reported one.
+    /// The last REAL step the helper took, when it ran anything: the last tool
+    /// call of its own thread, as `bash · cargo test` (status-panel S12).
+    ///
+    /// It is DERIVED from the thread's tool items ([`crate::helpers`]) and is
+    /// never the child's own `lastStep` field, which carries its status phrases -
+    /// `running`, `completed`, `prompt accepted` - the very words the card's
+    /// spinner, check or cross already says, so the card never repeats them.
+    /// `None` for a helper that ran no call yet.
     pub last_step: Option<String>,
     /// The failure the helper ended with, when it failed.
     pub error: Option<String>,
@@ -2415,8 +2422,16 @@ pub struct HelperThreadView {
     /// accessible name for the status mark, so the text, not the colour, carries
     /// the state.
     pub status_label: String,
-    /// The task's prompt, truncated to the length iced echoes at the top.
+    /// The task's prompt as the child published it, bounded by the desk's own
+    /// [`PROMPT_CHARS`](crate::helper_thread::PROMPT_CHARS) - the longest prompt
+    /// the desk itself can send, so this echo is never shorter than what the child
+    /// sent (it cuts this field at 200 characters on its own side).
     pub prompt: String,
+    /// Whether [`prompt`](Self::prompt) is NOT the whole request: the child cut it
+    /// at its own bound, or - for a child that stopped bounding this field - this
+    /// push did (status-panel S12). The view says so in a quiet line, so a cut
+    /// prompt is never mistaken for the person's whole request.
+    pub prompt_cut: bool,
     /// How many earlier items the thread does not show: the ones the helper
     /// state itself dropped, plus the ones this push left out of a long thread.
     pub dropped: u32,
