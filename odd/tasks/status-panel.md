@@ -86,7 +86,7 @@ drawing it.
   irrelevant: text only).
 - [x] T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
   agent thread's back to the chat; artboard 02 is the spec.
-- T5 (S12) Route: gentle-ai-worker after artboard 03 is approved.
+- [x] T5 (S12) Route: gentle-ai-worker after artboard 03 is approved.
 
 ## Allowed edit surfaces
 
@@ -132,3 +132,6 @@ drawing it.
   working); they chose to merge and polish the agent thread in a separate PR. Their verbatim ask is S12's quote.
 - L12 (2026-12-13): artboard 03-agent-thread.html approved on the canvas; implement handoff received. T5 starts on
   feat/agent-thread-polish.
+- L13 (2026-12-13): T5 delivered. Findings: the card step was the child's lastStep (status phrases) - now derived
+  from the thread's last tool call; gentle-pi bounds an agent's prompt to 200 UTF-16 units on the wire
+  (agents-rpc-publisher PROMPT_LIMIT), so the desk shows a cut note; a whole prompt needs an upstream change.
