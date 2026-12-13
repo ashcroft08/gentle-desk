@@ -109,19 +109,28 @@
 </script>
 
 <section class="ht" aria-label={copy.threadLabel}>
-  <div class="bar">
-    <h2 class="name">{heading}</h2>
-    <Mark kind={markOfStatus(thread.status)} label={thread.status_label} />
-    <button
-      class="ic danger tip-r stop"
-      type="button"
-      data-tip={running ? copy.stop : copy.stopped}
-      aria-label={running ? copy.stopNamed(heading) : copy.alreadyStopped(heading)}
-      disabled={!running}
-      onclick={() => onStop(thread.id)}
-    >
-      <Icon name="stop" size={14} />
-    </button>
+  <!-- The column's head (03-agent-thread.html's `.th`, inside `.col` since S12):
+       the row that names the agent lives in the SAME capped, centred column as the
+       prompt and the items, so the name sits on their left edge and the stop
+       square on their right - never pinned to the window's two edges. Its hairline
+       is the column's own, as the artboard draws it. -->
+  <div class="ht-head">
+    <div class="ht-col">
+      <div class="bar">
+        <h2 class="name">{heading}</h2>
+        <Mark kind={markOfStatus(thread.status)} label={thread.status_label} />
+        <button
+          class="ic danger tip-r stop"
+          type="button"
+          data-tip={running ? copy.stop : copy.stopped}
+          aria-label={running ? copy.stopNamed(heading) : copy.alreadyStopped(heading)}
+          disabled={!running}
+          onclick={() => onStop(thread.id)}
+        >
+          <Icon name="stop" size={14} />
+        </button>
+      </div>
+    </div>
   </div>
   <div class="body" bind:this={box} onscroll={onScroll}>
     <div class="ht-col">
@@ -157,12 +166,21 @@
     height: 100%;
   }
 
+  /* The head takes the body's own horizontal padding, so the column inside it
+     lands on the same two edges as the column the items are read in (S12). */
+  .ht-head {
+    flex: none;
+    padding: 0 24px;
+  }
+
+  /* The title row itself: the helper's name, its mark and its stop square, and
+     the hairline under them INSIDE the column - no width and no padding of its
+     own, because the column places it. */
   .bar {
     display: flex;
     align-items: center;
     gap: 8px;
     height: 48px;
-    padding: 0 12px;
     border-bottom: 1px solid var(--border);
   }
 
@@ -216,9 +234,8 @@
   }
 
   /* The reading column (S5): the chat's own width, centred in the panel, so a
-     helper's lines hold the same ~75 characters the chat's do. The bar above
-     stays full width - only this scrolling column is capped - and the padding
-     around it is the same the body always had. */
+     helper's lines hold the same ~75 characters the chat's do. Both columns - the
+     head's and the scrolling one - are this rule: one width, one centring (S12). */
   .ht-col {
     display: flex;
     flex-direction: column;

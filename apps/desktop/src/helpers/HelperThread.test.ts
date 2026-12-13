@@ -302,9 +302,26 @@ describe('HelperThread', () => {
 
     expect(column).toContain('max-width: var(--chat-max)')
     expect(column).toContain('margin: 0 auto')
-    // Only the scrolling content is capped: the bar stays full width.
+    // The column caps, never the rows: the title row states no width of its own,
+    // so it takes the width of the column it now lives in.
     expect(rule('.bar')).not.toContain('max-width')
     expect(rule('.bar')).not.toContain('margin: 0 auto')
+  })
+
+  it('keeps the title row inside that reading column, heading the same lines (S12)', () => {
+    // 03-agent-thread.html's `.col` wraps the `.th` title row, the prompt and the
+    // items: the name lines up with the prompt box's left edge and the stop
+    // square with its right edge. A row across the whole window does neither.
+    const head = SOURCE.slice(SOURCE.indexOf('<div class="ht-head">'), SOURCE.indexOf('<div class="bar">'))
+    expect(head).toContain('class="ht-col"')
+    // The hairline under the row is drawn inside the column, as the artboard has
+    // it, and the head shares the body's horizontal padding so both columns sit
+    // on the same two edges.
+    expect(rule('.bar')).toContain('border-bottom')
+    expect(rule('.ht-head')).toContain('padding: 0 24px')
+    expect(rule('.body')).toContain('padding: 16px 24px 20px')
+    // The name is no longer pinned to the window's left edge.
+    expect(rule('.bar')).not.toContain('padding: 0 12px')
   })
 
   it('lets the reading column cap the prompt, never a width of its own', () => {

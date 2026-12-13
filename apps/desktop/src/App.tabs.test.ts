@@ -426,7 +426,7 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
       )
 
       const card = within(panelAside()).getByRole('button', { name: /explore/ })
-      expect(card.textContent).toContain(panelWords.agentRunning('1m 28s'))
+      expect(card.textContent).toContain('1m 28s')
       const line = region.querySelector('.ht-work') as HTMLElement
       expect(line).toBeTruthy()
       expect(line.textContent).toContain('1m 28s')

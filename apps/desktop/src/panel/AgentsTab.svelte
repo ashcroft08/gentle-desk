@@ -23,7 +23,7 @@
   import type { IconName } from '../icons/shapes'
   import { language } from '../i18n/language.svelte'
   import { DOT, panelCopy } from './copy'
-  import { elapsed, span } from './format'
+  import { elapsed, noteOf, span } from './format'
 
   let {
     helpers = null,
@@ -55,17 +55,18 @@
   }
 
   /**
-   * The card's own clock (S10), in the words the panel uses: while the agent runs,
-   * how long it has run - drawn at the panel's shared clock, so it ticks; once it
-   * ended, its total. `null` for a card the child gave no clock (a queued agent),
-   * so no time is invented for it.
+   * The card's own clock (S10, S12), as the TIME alone: while the agent runs, how
+   * long it has run - drawn at the panel's shared clock, so it ticks; once it
+   * ended, its total. The spinner, the check or the cross already says which of
+   * the two it is, so no «corre ·»/«terminó ·» prefixes it. `null` for a card the
+   * child gave no clock (a queued agent), so no time is invented for it.
    */
   function timeOf(row: HelperRow): string | null {
     const clock = clocks?.find((entry) => entry.id === row.id)
     if (clock === undefined) return null
     const at = span(clock.started_at ?? null, clock.ended_at ?? null, now)
     if (at === null) return null
-    return at.running ? copy.agentRunning(elapsed(at.ms)) : copy.agentEnded(elapsed(at.ms))
+    return elapsed(at.ms)
   }
 
   /**
@@ -77,6 +78,20 @@
     const counts = copy.agentMeta(row.turns, row.tool_calls)
     const time = timeOf(row)
     return time === null ? counts : `${counts} ${DOT} ${time}`
+  }
+
+  /**
+   * The card's one note line (S12): the desk's own stop in the app's words, else a
+   * bare cancel in its word, else the child's own failure exactly as written, else
+   * the last real step it ran - and NOTHING when it has none of them. The task's
+   * title is the thread's headline, not a step, so it is no fallback here.
+   */
+  function noteOfRow(row: HelperRow): string | null {
+    const note = noteOf(row.error)
+    if (note === null) return row.last_step
+    if (note.kind === 'stopped') return copy.agentStopped
+    if (note.kind === 'cancelled') return copy.agentCancelled
+    return note.text
   }
 
   /**
@@ -99,6 +114,7 @@
 {:else}
   <p class="sp-sum">{copy.agentsSummary(cards.length, helpers?.running ?? 0)}</p>
   {#each cards as row (row.id)}
+    {@const note = noteOfRow(row)}
     <button
       type="button"
       class="sp-agent"
@@ -119,7 +135,9 @@
         <span class="sp-agent-name">{row.agent}</span>
       </span>
       <span class="sp-agent-meta">{metaOf(row)}</span>
-      <span class="sp-agent-snip">{row.error ?? row.last_step ?? row.title}</span>
+      {#if note !== null}
+        <span class="sp-agent-snip">{note}</span>
+      {/if}
     </button>
   {/each}
 {/if}
@@ -222,8 +240,8 @@
     margin-top: 4px;
   }
 
-  /* The artboard's two-line summary: the step it is on, its failure, else the
-     task it was given, cut by CSS after two lines. */
+  /* The card's one note (S12): the step it is on, or why it stopped, cut by CSS
+     after two lines. A card with neither draws NO line at all. */
   .sp-agent-snip {
     display: -webkit-box;
     margin-top: 6px;

@@ -40,10 +40,14 @@ export interface PanelCopy {
    * card would only repeat what its mark draws.
    */
   agentMeta: (turns: number, toolCalls: number) => string
-  /** A running agent's clock (S10): the maintainer's «corre · 1m 28s». */
-  agentRunning: (duration: string) => string
-  /** A finished agent's total (S10): the maintainer's «terminó · 3m 02s». */
-  agentEnded: (duration: string) => string
+  /**
+   * The card's line for an agent the DESK stopped (S12): gentle-pi's own
+   * `cancelled: stopped from desktop` is the desk's doing, so it is said in the
+   * app's words instead of the child's.
+   */
+  agentStopped: string
+  /** The card's line for a bare cancel the child recorded with no reason (S12). */
+  agentCancelled: string
   /** "N of M", the Tareas line (S4). */
   taskCount: (done: number, total: number) => string
   /** The word before the title of the task in progress (S4). */
@@ -84,8 +88,8 @@ const ENGLISH: PanelCopy = {
       `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
       `${toolCalls} ${toolCalls === 1 ? 'tool call' : 'tool calls'}`,
     ].join(` ${DOT} `),
-  agentRunning: (duration) => `running ${DOT} ${duration}`,
-  agentEnded: (duration) => `ended ${DOT} ${duration}`,
+  agentStopped: 'Stopped from the app',
+  agentCancelled: 'Cancelled',
   taskCount: (done, total) => `${done} of ${total}`,
   currentLabel: 'Now',
   todoMarks: {
@@ -138,8 +142,8 @@ const SPANISH: typeof ENGLISH = {
       `${turns} ${turns === 1 ? 'turno' : 'turnos'}`,
       `${toolCalls} ${toolCalls === 1 ? 'llamada' : 'llamadas'}`,
     ].join(` ${DOT} `),
-  agentRunning: (duration) => `corre ${DOT} ${duration}`,
-  agentEnded: (duration) => `terminó ${DOT} ${duration}`,
+  agentStopped: 'Detenido desde la app',
+  agentCancelled: 'Cancelado',
   taskCount: (done, total) => `${done} de ${total}`,
   currentLabel: 'Ahora',
   todoMarks: {
