@@ -36,6 +36,29 @@ fn event(path: &str, event: RpcEvent) -> Input {
     }
 }
 
+/// [`event`] for a chat named by its id, a fresh `new-N` chat included.
+fn event_at(chat: &ChatId, event: RpcEvent) -> Input {
+    Input::ChatEvent {
+        chat: chat.clone(),
+        event,
+    }
+}
+
+/// One assistant reply as the child reports it: the message opens and its text
+/// arrives as a delta.
+fn assistant_says(text: &str) -> Vec<RpcEvent> {
+    vec![
+        RpcEvent::MessageStart(gentle_core::rpc::RpcMessage {
+            role: "assistant".to_owned(),
+            raw: serde_json::json!({}),
+        }),
+        RpcEvent::MessageUpdate(gentle_core::rpc::AssistantMessageEvent::TextDelta {
+            content_index: 0,
+            delta: text.to_owned(),
+        }),
+    ]
+}
+
 fn opened(state: AppState, path: &str) -> AppState {
     // The real UI sends `ChatOpened` the moment the host answers an open, so
     // the opening phase is over from the next step on. The opening phase
@@ -169,4 +192,62 @@ fn the_activity_snapshot_by_path_holds_only_the_chats_that_are_not_idle() {
     assert_eq!(snapshot.get(&b), None, "an idle chat costs nothing");
     assert_eq!(snapshot.get(&c), None, "a chat never opened is not in it");
     assert_eq!(snapshot.len(), 1);
+}
+
+/// A chat started from New session has no session row, so it has no mark a
+/// sidebar can draw: the row a chat is listed in is keyed by its session path.
+/// When its child reports that file the chat becomes the stored chat, and from
+/// then on the row's own path answers for it - the same chat, its thread, its
+/// foreground place and its working mark included.
+#[test]
+fn a_new_chat_that_becomes_stored_answers_under_its_rows_path() {
+    let path = session("new");
+    // The click of New session, and the turn its child is running.
+    let (state, _) = update_chats(AppState::default(), Input::Intent(Intent::OpenNewChat));
+    let fresh = state
+        .chats
+        .foreground()
+        .cloned()
+        .expect("the new chat is in front");
+    assert_eq!(state.activity_by_path().len(), 0, "it names no row yet");
+    let (state, _) = update_chats(state, event_at(&fresh, RpcEvent::AgentStart));
+    let state = assistant_says("working")
+        .into_iter()
+        .fold(state, |state, reported| {
+            update_chats(state, event_at(&fresh, reported)).0
+        });
+
+    let stored = ChatId::of_session(&path);
+    let (state, _) = update_chats(
+        state,
+        Input::ChatRekeyed {
+            from: fresh.clone(),
+            to: stored.clone(),
+        },
+    );
+
+    assert_eq!(
+        state.chats.foreground(),
+        Some(&stored),
+        "the same chat, renamed"
+    );
+    assert_eq!(state.chats.len(), 1, "one chat, never two");
+    assert_eq!(
+        state.activity_by_path().get(&path),
+        Some(&ChatActivity::Working),
+        "the row's own path carries the mark from now on"
+    );
+    let thread = state
+        .chats
+        .state(&stored)
+        .expect("the stored chat")
+        .messages();
+    assert_eq!(
+        thread
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["working"],
+        "the turn the user watched came with it"
+    );
 }

@@ -412,6 +412,20 @@ impl AppStateHolder {
         lock(&self.folder_hints).remove(chat.as_str());
     }
 
+    /// Moves a chat's folder hint to the id it takes when a new chat's child
+    /// reports its session file (`Input::ChatRekeyed`, composer-dock L12): the
+    /// chat is the same chat, so the folder chip its composer draws keeps naming
+    /// the workspace's folder while the session list catches up with the file.
+    /// The other per-chat slices stay with the id they were read under: a
+    /// profile view, a permission mode and pending images belong to the chat
+    /// whose child answered, and are re-read from the stored chat.
+    fn rekeyed_folder_hint(&self, from: &str, to: &str) {
+        let mut hints = lock(&self.folder_hints);
+        if let Some(hint) = hints.remove(from) {
+            hints.insert(to.to_owned(), hint);
+        }
+    }
+
     /// Asks the branch question again for the foreground chat's folder, and
     /// answers whether the cache really held an answer to drop (composer-dock
     /// L12). The next slice starts the fresh read, which pushes on its own.
@@ -1029,6 +1043,13 @@ impl AppStateHolder {
             // Nor does the folder the workspace handed it before its session
             // existed (composer-dock L12).
             self.forget_folder_hint(chat);
+        }
+        // A fresh chat that just became the stored chat of its session file is
+        // the SAME chat under a new id (composer-dock L12): the folder its
+        // composer names travels with it rather than blanking until the session
+        // list catches up with the file the child just created.
+        if let gentle_app::Input::ChatRekeyed { from, to } = &input {
+            self.rekeyed_folder_hint(from.as_str(), to.as_str());
         }
         // One lock for the fold and the slice it answers: a revision read here
         // describes exactly the state it is pushed with. Everything the shell
