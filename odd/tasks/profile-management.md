@@ -241,3 +241,7 @@ feature stands on):
   both act on THAT card's profile; the separate global band goes, and the "Este chat" band keeps only the name,
   its tag and the unbind. The implementation of the redesign must send the card's profile, with a test that a
   profile other than the used one is the one applied.
+- L18 (2026-12-12, the maintainer, canvas comment 2sbuyeic on the "solo este chat" tag, verbatim): "Elimina, ya
+  arriba dice ESTE CHAT, se sobre entiende que este chat usa este perfil". The bound tag leaves the "Este chat"
+  band; "predeterminado" stays only when the chat is not bound and follows the shared default (different
+  information). In the profiles list, a quiet "en este chat" mark still tells which card is the one in use.
