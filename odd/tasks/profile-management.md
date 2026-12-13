@@ -253,3 +253,17 @@ feature stands on):
   area leave the tab. Chains a file already holds for other keys are never deleted or rewritten (every write
   keeps the verbatim document); the tab just does not draw or create them. The card summary reads "con
   fallback / sin fallback".
+- L20 (2026-12-12, the maintainer): asked "si modifico el perfil que estoy usando en un chat automaticamente se
+  aplica? no debo dar a un boton?", then ruled (verbatim) "entonces no deberia ser un boton llamado "Usar en este
+  chat" y no deberia ir afuera, deberia ir abajo al ultimo del perfil y deberia decir como aplicar cambios o
+  guardar cambios", and picked "Guardar cambios + Aplicar en este chat". VERIFIED in gentle-pi 5.3.0's code: a
+  profile edit does NOT reach a running chat. A bound chat launches subagents from the SNAPSHOT its bind entry
+  stored (`session-profile-freeze.ts:272`, `gentle-agents.ts:2702,2778`) and only shows a drift notice; its
+  live orchestrator is the snapshot's too; a chat on the default FREEZES the profile at start; nothing re-applies
+  on a `config_changed`. The one exception: the orchestrator's fallback chain is read from
+  profile-fallbacks.json at use time (`model-fallback-notice.ts:52`, `orchestrator-fallback.ts:47`), so an edit
+  of it reaches the next fallback without an apply. Ruling for the redesign: ONE draft per profile card (its
+  orchestrator, fallback, subagents and mode); at the card's foot "N cambios sin guardar" with Cancelar /
+  Guardar cambios (stores everything, applies nothing) / Aplicar en este chat (`apply_profile` session on THAT
+  profile). On the card in use, after a save the chat has not applied, the apply is emphasised with one line.
+  The head's "Usar en este chat" and its strip go; the per-section Guardar/Cancelar go.
