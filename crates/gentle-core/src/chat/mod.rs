@@ -5,11 +5,16 @@
 //! dialogs and the last extension error. Nothing here reimplements agent
 //! logic; it only mirrors what `gentle-shell --mode rpc` reports.
 
+mod fallback;
 mod history;
 pub mod limits;
 mod reducer;
 mod state;
 
+pub use fallback::{
+    category_of, chain_for, continue_prompt, effective_profile, failure_of, falls_back, next_step,
+    notice, split_model, ErrorCategory, Failure, CHAT_AGENT,
+};
 pub use history::{
     messages_from_history, messages_from_session_file, PROVISIONAL_PREFIX, SESSION_FILE_MAX_BYTES,
 };

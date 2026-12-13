@@ -1071,6 +1071,49 @@ pub const fn unknown_model_error(language: Language) -> &'static str {
     }
 }
 
+/// The cause of a failed model turn, as the fallback notice names it
+/// (model-fallback S3). The closed vocabulary is gentle-pi's own, so a cause it
+/// adds without a word here still reads as a provider error, never as a code.
+pub const fn model_failure_reason(
+    language: Language,
+    cause: crate::chat::ErrorCategory,
+) -> &'static str {
+    use crate::chat::ErrorCategory as Cause;
+    match language {
+        Language::En => match cause {
+            Cause::Quota => "its usage limit",
+            Cause::Auth => "an authentication error",
+            Cause::RateLimit => "a rate limit",
+            Cause::ProviderUnavailable => "a provider outage",
+            Cause::Timeout => "a timeout",
+            Cause::Network => "a network error",
+            Cause::ContextLength => "a context that is too long",
+            Cause::InvalidRequest => "an invalid request",
+            Cause::Unavailable => "a provider error",
+        },
+        Language::Es => match cause {
+            Cause::Quota => "su límite de uso",
+            Cause::Auth => "un error de autenticación",
+            Cause::RateLimit => "un límite de peticiones",
+            Cause::ProviderUnavailable => "una caída del proveedor",
+            Cause::Timeout => "un tiempo de espera agotado",
+            Cause::Network => "un error de red",
+            Cause::ContextLength => "un contexto demasiado largo",
+            Cause::InvalidRequest => "una petición no válida",
+            Cause::Unavailable => "un error del proveedor",
+        },
+    }
+}
+
+/// The one line a chat shows after it moved to another model (model-fallback S3):
+/// the model that failed, the one that continues, and why.
+pub fn model_fallback_notice(language: Language, from: &str, to: &str, reason: &str) -> String {
+    match language {
+        Language::En => format!("{from} hit {reason}; continuing on {to}."),
+        Language::Es => format!("{from} alcanzó {reason}; sigue en {to}."),
+    }
+}
+
 /// "the app is closing": the one line a chat command answers once the close has
 /// stopped new work.
 pub const fn closing(language: Language) -> &'static str {

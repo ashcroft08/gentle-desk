@@ -7,6 +7,7 @@
 
 use serde_json::Value;
 
+use super::fallback::Failure;
 use crate::helpers::HelpersActivity;
 
 /// Who wrote a chat message.
@@ -328,6 +329,13 @@ pub struct ChatState {
     pub activity: u64,
     /// Last `extension_error` the child reported.
     pub last_error: Option<String>,
+    /// The turn that failed at the provider, with the model it came from, while
+    /// no turn has worked since (model-fallback S1, S3).
+    ///
+    /// The row the failure drew is the transcript's own (`ChatMessage::error`);
+    /// this is the fact the app reads after a switch, to say from -> to and the
+    /// cause. A turn that works forgets it, which is where the episode ends.
+    pub provider_failure: Option<Failure>,
     /// Delegated helpers of this chat, from the `gentle-agents` widget.
     pub helpers: HelpersActivity,
 }
