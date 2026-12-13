@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "wozyoq8c",
+      "file": "01-panel.html",
+      "selector": "body > aside > div:nth-of-type(2) > button:nth-of-type(1) > span:nth-of-type(4)",
+      "excerpt": "Abrir hilo en el chat →",
+      "comment": "Crees que es necesario este texto? siento que al darle clic a la card se deberia abrir para ver lo que esta haciendo ese agente",
+      "createdAt": "2026-12-13T18:44:08.977Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T18:44:09.003Z",
+      "resolvedAt": "2026-12-13T18:44:25.719Z",
+      "resolution": "Saqué el «Abrir hilo en el chat →» de las tres tarjetas: la tarjeta entera es el botón y el clic abre el hilo, sin etiqueta."
+    },
+    {
+      "id": "9d3vtdqf",
+      "file": "01-panel.html",
+      "selector": "body > aside",
+      "excerpt": "Cambios 2 Tareas 3/6 Agentes 3 Trabajos 1 Revisión — 3 agentes 1 corriendo gentle-ai-verify corre · 1m 28s · 12 llamadas verificar la batería de T6a: fmt, clippy -D warnings, tests de core y app… gentle-ai-worker terminó · 3m 02s · 24 llamadas implementó el pegado de capturas: parser CF_DIB con test",
+      "comment": "para esconder el panel es con un juego de teclas, podriamos poner un icono para hacer en el header del chat? o cual crees que seria lo mejor?",
+      "createdAt": "2026-12-13T18:50:33.648Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T18:50:33.671Z",
+      "resolvedAt": "2026-12-13T18:50:49.211Z",
+      "resolution": "Sumé un ícono de panel en el header del chat (pressed = visible) y el pie del panel ahora menciona las dos vías: el ícono o Ctrl+Shift+P."
+    }
+  ]
+}
