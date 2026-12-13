@@ -155,7 +155,12 @@ impl ChatHost {
                 .map(|child| child.take_events())
         };
         if let Some(events) = forwarded {
-            self.forward(tag, alive, stopped, events);
+            // The chat's own model fallback (model-fallback T1) watches the very
+            // events the app's stream carries, over this child's writer and the
+            // desktop channel into it. It is built here, while the child is in
+            // hand, because it needs no host to reach it.
+            let watch = self.fallback_watch(&key);
+            self.forward(tag, alive, stopped, events, watch);
         }
         Ok(Opened::Started)
     }
