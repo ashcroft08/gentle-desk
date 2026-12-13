@@ -77,7 +77,7 @@ drawing it.
   agent start/end time (list_subagents / agents_update / the gentle-agents activity frame), carry it through the
   contract to the agent card, and make running agents and jobs tick live (one shared clock, reduced-motion
   irrelevant: text only).
-- T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
+- [x] T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
   agent thread's back to the chat; artboard 02 is the spec.
 
 ## Allowed edit surfaces
@@ -117,3 +117,6 @@ drawing it.
   maintainer's look in the real window.
 - L9 (2026-12-13, maintainer, verbatim): see S11. Artboard 02-header-icons.html drawn as ONE proposal and approved;
   implement handoff received. T4 added. The earlier optional "time on the top Agentes tab cards" is moot: the tab goes.
+- L10 (2026-12-13): T4 delivered (S11): tablist, ViewTabs, chat/tabs.ts, HelpersPanel and HelperCard removed (no
+  remaining consumer); Perfil icon button; badge on the panel icon. Open notes: Back from an agent thread leaves focus
+  on <body> (no landing spot specified); HelpersView.summary_line is now unused on the wire.
