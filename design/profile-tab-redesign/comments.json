@@ -48,6 +48,54 @@
       "sentAt": "2026-12-13T00:08:02.085Z",
       "resolvedAt": "2026-12-13T00:09:16.805Z",
       "resolution": "Saqué «Otras cadenas · Nueva cadena…»: cada perfil se configura igual (orquestador, su fallback, subagentes). El resumen dice «con fallback / sin fallback» y no queda «paso» en la sección Fallback."
+    },
+    {
+      "id": "496hl4gt",
+      "file": "01-profile-tab.html",
+      "selector": "#app > main > div > section > div > div > section:nth-of-type(1)",
+      "excerpt": "ESTE CHAT Claude-CommandCode Quitar de este chat Los subagentes nuevos vuelven al perfil anterior. Detalle Aproximado: el archivo de sesión de este chat dice qué perfil usa; para usar otro, «Usar en este chat» en la tarjeta de ese perfil.",
+      "comment": "Eliminemos lo de quitar chat ya que abajo en los perfiles elijo cual quiero cambiar y hacer predeterminado asi que quitar y luego bajar a elegir uno no esta bien mejor de una vez bajar y elegir uno para cambiar y de ahi se cambia",
+      "createdAt": "2026-12-13T00:15:46.189Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:15:46.213Z",
+      "resolvedAt": "2026-12-13T00:33:17.952Z",
+      "resolution": "Sin «Quitar de este chat»; «Aproximado» como tooltip del nombre; toda explicación pasó a tooltip (27, accesibles por teclado); cada ⋯ abre el menú de su tarjeta con las opciones válidas para su tipo."
+    },
+    {
+      "id": "ysut13ec",
+      "file": "01-profile-tab.html",
+      "selector": "#app > main > div > section > div > div > section:nth-of-type(1) > p:nth-of-type(2)",
+      "excerpt": "Aproximado: el archivo de sesión de este chat dice qué perfil usa. Para cambiarlo, «Usar en este chat» al pie del perfil que quieras o en su menú ⋯.",
+      "comment": "este texto tambien va en el diseño o solo es una nota?",
+      "createdAt": "2026-12-13T00:23:54.217Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:23:54.242Z",
+      "resolvedAt": "2026-12-13T00:33:17.952Z",
+      "resolution": "Sin «Quitar de este chat»; «Aproximado» como tooltip del nombre; toda explicación pasó a tooltip (27, accesibles por teclado); cada ⋯ abre el menú de su tarjeta con las opciones válidas para su tipo."
+    },
+    {
+      "id": "n81tidlb",
+      "file": "01-profile-tab.html",
+      "selector": "#menu > p:nth-of-type(1)",
+      "excerpt": "Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.",
+      "comment": "todo texto asi que sea tooltip",
+      "createdAt": "2026-12-13T00:24:38.596Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:24:38.618Z",
+      "resolvedAt": "2026-12-13T00:33:17.952Z",
+      "resolution": "Sin «Quitar de este chat»; «Aproximado» como tooltip del nombre; toda explicación pasó a tooltip (27, accesibles por teclado); cada ⋯ abre el menú de su tarjeta con las opciones válidas para su tipo."
+    },
+    {
+      "id": "r5d0bepe",
+      "file": "01-profile-tab.html",
+      "selector": "#app > main > div > section > div > div > section:nth-of-type(2) > ol > li:nth-of-type(1) > h3 > button:nth-of-type(2) > svg",
+      "excerpt": "",
+      "comment": "en el perfil que tengo como predeterminado y en este chat, no aparece alguna opcion valida en los tres puntos eso es solo en el diseño porque si hay opciones validas que deberian aparecer, no todas pero si ciertas",
+      "createdAt": "2026-12-13T00:29:29.589Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:29:29.613Z",
+      "resolvedAt": "2026-12-13T00:33:17.952Z",
+      "resolution": "Sin «Quitar de este chat»; «Aproximado» como tooltip del nombre; toda explicación pasó a tooltip (27, accesibles por teclado); cada ⋯ abre el menú de su tarjeta con las opciones válidas para su tipo."
     }
   ]
 }
