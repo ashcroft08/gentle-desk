@@ -54,6 +54,13 @@ drawing it.
   chat; another click or Escape returns to the chat), a separator, the panel toggle. The running-agents count moves
   to a badge on the panel icon (visible with the panel closed; its accessible name says how many). An agent's
   thread, opened from a panel card, replaces the chat with a back arrow reading "Volver al chat" / "Back to chat".
+- S12 (L11 verbatim: «debo ir a la fecha para volver al chat, no seria mejor volver a darle a la tarjeta del subagente
+  para cerrar esa ventana y eliminar esa flecha, como ves el diseño de la parte de donde se abre para ver que hace el
+  agente?»; artboard design/status-panel/03-agent-thread.html): the agent card TOGGLES its thread (pressed while open;
+  a second click returns to the chat), the back arrow is removed, Escape closes the thread, and hiding the panel
+  closes it too. Polish: the agent's prompt renders as markdown, clamped to three lines with Ver más / Ver menos; the
+  card meta drops the redundant status word (the spinner says it); the thread's working line shows the SAME clock as
+  the card (the agent's total), so one number; the child's raw status phrases (e.g. "prompt accepted") are not drawn.
 - S9: nothing else changes - no persistence of panel visibility this cycle, no
   shortcut, no new settings section.
 
@@ -79,6 +86,7 @@ drawing it.
   irrelevant: text only).
 - [x] T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
   agent thread's back to the chat; artboard 02 is the spec.
+- T5 (S12) Route: gentle-ai-worker after artboard 03 is approved.
 
 ## Allowed edit surfaces
 
@@ -120,3 +128,7 @@ drawing it.
 - L10 (2026-12-13): T4 delivered (S11): tablist, ViewTabs, chat/tabs.ts, HelpersPanel and HelperCard removed (no
   remaining consumer); Perfil icon button; badge on the panel icon. Open notes: Back from an agent thread leaves focus
   on <body> (no landing spot specified); HelpersView.summary_line is now unused on the wire.
+- L11 (2026-12-13): PR #244 MERGED (c93c8b1) after the maintainer tried it in the real window (line aligned, panel
+  working); they chose to merge and polish the agent thread in a separate PR. Their verbatim ask is S12's quote.
+- L12 (2026-12-13): artboard 03-agent-thread.html approved on the canvas; implement handoff received. T5 starts on
+  feat/agent-thread-polish.
