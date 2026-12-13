@@ -41,8 +41,8 @@ The ground, verified in the code (explorer map, 2026-12-13):
 - T0 design: one artboard, design/thread-navigation/, approved on the canvas before any code.
 - [x] T1 (S2, S4) Rust: the user-message index on the chat's view (id + first line, all user messages of the
   session, cheap to compute and to push), and a history window around a message id loaded on demand.
-- T2 (S1, S5, S6) Web: the jump-to-latest arrow on the existing follow rule, with the unread mark.
-- T3 (S2, S3, S4, S5) Web: the rail, its ticks, the visible-band emphasis, the tooltips and the jump (with the
+- [x] T2 (S1, S5, S6) Web: the jump-to-latest arrow on the existing follow rule, with the unread mark.
+- [x] T3 (S2, S3, S4, S5) Web: the rail, its ticks, the visible-band emphasis, the tooltips and the jump (with the
   history load for an unloaded message).
 
 ## Log
@@ -68,3 +68,7 @@ The ground, verified in the code (explorer map, 2026-12-13):
   «Cargando…» is the web's own frame between the click and the push. Boundaries: no index during the provisional
   file paint (a reopened chat's first seconds); a running turn's deltas are not drawn into a window; a compacted
   session indexes what gentle-pi keeps.
+- L5 (parent, 2026-12-13): T2 and T3 DELIVERED and verified (fmt, gentle-desk-app green, eslint 0, svelte-check
+  0, vitest 217 files). Not drawn from the artboard: the 1.4 s accent ring on the landed message and aria-busy on
+  the thread while a window is in flight (the landing reads through the band emphasis). Known edge: a jump to an
+  id the session no longer holds keeps «Cargando…» until the arrow or a chat change (needs a stale index).
