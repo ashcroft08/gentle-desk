@@ -104,10 +104,15 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
             state.models_status = ModelsStatus::Loading;
             (state, vec![Command::Send(RpcCommand::GetAvailableModels)])
         }
-        Intent::SelectModel { provider, model_id } => (
-            state,
-            vec![Command::Send(RpcCommand::SetModel { provider, model_id })],
-        ),
+        Intent::SelectModel { provider, model_id } => {
+            // The user's own switch: the model is theirs, so no fallback notice
+            // follows the reply (model-fallback S4).
+            state.chat.provider_failure = None;
+            (
+                state,
+                vec![Command::Send(RpcCommand::SetModel { provider, model_id })],
+            )
+        }
         // The reply carries no data, so the level applies when the command
         // goes out; a failed reply drops it to unknown (events.rs).
         Intent::SelectThinkingLevel { level } => {

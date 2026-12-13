@@ -4,6 +4,7 @@ use gentle_core::chat::{messages_from_history, reduce_chat_at};
 use gentle_core::i18n::messages;
 use gentle_core::rpc::{RpcCommand, RpcEvent, RpcResponse};
 
+use crate::chats;
 use crate::chip;
 use crate::input::Command;
 use crate::notices::{notice_from, push_notice};
@@ -60,6 +61,13 @@ fn apply_response(state: &mut AppState, response: &RpcResponse, commands: &mut V
             // The chip's new model owns the levels list and the current
             // level: ask for both again (R3-002).
             chip::apply_ok(state, "set_model", data);
+            // A switch after a failed turn is the fallback's own news
+            // (model-fallback S3): the reply proves the chat moved, and the
+            // sentence names from -> to and the cause.
+            let language = state.language();
+            if let Some(text) = chats::chat_fallback_notice(&mut state.chat, data, language) {
+                push_notice(state, NoticeLevel::Warning, text);
+            }
             commands.push(Command::Send(RpcCommand::GetState));
             commands.push(Command::Send(RpcCommand::GetAvailableThinkingLevels));
         }

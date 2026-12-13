@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::fallback::failure_of;
 use super::state::{ChatItem, ChatMessage, ChatRole, ChatState, Dialog, ToolPayload};
 use crate::helpers::fold_widget;
 use crate::i18n::{messages, Language};
@@ -449,6 +450,11 @@ fn close_assistant_message(
     if message.role != "assistant" {
         return state;
     }
+    // The failed turn and the model it came from are what a switch is announced
+    // from, and a turn that worked ends the episode (model-fallback S1-S3).
+    // Set before the row is looked for: a failure is the turn's fact whether or
+    // not its bubble survived.
+    state.provider_failure = failure_of(&message.raw);
     let Some((index, empty)) = close_open_assistant(
         &mut state.items,
         extract_text(message),

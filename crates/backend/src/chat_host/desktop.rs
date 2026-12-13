@@ -33,7 +33,7 @@ use gentle_core::rpc::{
 };
 
 use super::{ChatHost, ChatKey};
-
+use crate::chat_host::child::Writer;
 /// How long one request waits for its widget answer.
 ///
 /// gentle-shell answers a `/gentle:desktop` prompt within the same turn, so a
@@ -161,15 +161,54 @@ impl Drop for DesktopWait {
 /// The real [`DesktopChannel`]: one chat's child, written through the host's
 /// existing routing and answered by the frames the host observes.
 pub struct HostDesktopChannel {
-    host: Arc<ChatHost>,
+    /// The waiters every answer of this chat lands in.
+    hub: Arc<DesktopHub>,
+    /// How a request reaches the child: through the host, or through the
+    /// child's own writer for a caller that holds no host - the host's own model
+    /// fallback watch, which is built while the child is adopted.
+    route: Route,
     key: ChatKey,
     deadline: Duration,
+}
+
+/// Where a request is written.
+enum Route {
+    /// The host's own routing: it checks that the child is alive and marks the
+    /// chat as touched before the write.
+    Host(Arc<ChatHost>),
+    /// The child's writer, already taken while the host held it.
+    Child {
+        writer: Arc<dyn Writer>,
+        interactive: bool,
+    },
 }
 
 impl HostDesktopChannel {
     pub(super) fn new(host: Arc<ChatHost>, key: ChatKey) -> Self {
         Self {
-            host,
+            hub: Arc::clone(&host.desktop),
+            route: Route::Host(host),
+            key,
+            deadline: DEFAULT_DESKTOP_DEADLINE,
+        }
+    }
+
+    /// The channel over one chat's child as this caller holds it: the writer it
+    /// took while the host held it, and whether the child is an interactive RPC
+    /// host at all. The answers still arrive through the host's hub, which is
+    /// the one place every widget frame of that chat passes.
+    pub fn over_child(
+        hub: Arc<DesktopHub>,
+        writer: Arc<dyn Writer>,
+        interactive: bool,
+        key: ChatKey,
+    ) -> Self {
+        Self {
+            hub,
+            route: Route::Child {
+                writer,
+                interactive,
+            },
             key,
             deadline: DEFAULT_DESKTOP_DEADLINE,
         }
@@ -179,6 +218,14 @@ impl HostDesktopChannel {
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
         self
+    }
+
+    /// Whether the child behind this channel serves the desktop RPC channel.
+    fn interactive(&self) -> bool {
+        match &self.route {
+            Route::Host(host) => host.interactive(),
+            Route::Child { interactive, .. } => *interactive,
+        }
     }
 }
 
@@ -195,32 +242,42 @@ impl DesktopChannel for HostDesktopChannel {
     fn exchange_within(&self, request: &DesktopRequest, deadline: Duration) -> ChannelReply {
         // The channel only exists for an interactive RPC host; everywhere else
         // it is inactive and nothing is written.
-        if !self.host.interactive() {
+        if !self.interactive() {
             return ChannelReply::Inactive;
         }
         // Registered before the write, so an answer can never arrive first.
-        let wait = self.host.watch_desktop(&self.key, request.request_id());
+        let wait = self.hub.watch(&self.key, request.request_id());
         let started = Instant::now();
         // One deadline covers the whole exchange, the write included: a child
-        // that has stopped reading its stdin parks `ChatHost::send` inside the
-        // pipe for as long as it likes, so the write runs on a thread of its
-        // own and this call waits for that thread only while the deadline
-        // lasts. A write that does not finish in time is abandoned - its
-        // thread ends when the pipe drains or the child goes away, and it holds
-        // no lock the host needs - and reported as the same timeout the wait
-        // returns, so the caller never blocks past the deadline (R3-1).
+        // that has stopped reading its stdin parks the write inside the pipe for
+        // as long as it likes, so the write runs on a thread of its own and this
+        // call waits for that thread only while the deadline lasts. A write that
+        // does not finish in time is abandoned - its thread ends when the pipe
+        // drains or the child goes away, and it holds no lock the host needs -
+        // and reported as the same timeout the wait returns, so the caller never
+        // blocks past the deadline (R3-1).
         let (done, finished) = mpsc::channel();
-        let writer = {
-            let host = Arc::clone(&self.host);
-            let key = self.key.clone();
-            let command = request.command();
-            thread::spawn(move || {
-                let _ = done.send(host.send(&key, &command).is_ok());
-            })
-        };
-        // Detached: the abandoned writer is not joined, so a parked write can
-        // never hold the caller.
-        drop(writer);
+        match &self.route {
+            Route::Host(host) => {
+                let host = Arc::clone(host);
+                let key = self.key.clone();
+                let command = request.command();
+                let writer = thread::spawn(move || {
+                    let _ = done.send(host.send(&key, &command).is_ok());
+                });
+                // Detached: the abandoned writer is not joined, so a parked
+                // write can never hold the caller.
+                drop(writer);
+            }
+            Route::Child { writer, .. } => {
+                let writer = Arc::clone(writer);
+                let command = request.command();
+                let writing = thread::spawn(move || {
+                    let _ = done.send(writer.send(&command).is_ok());
+                });
+                drop(writing);
+            }
+        }
         match finished.recv_timeout(deadline) {
             Ok(true) => {}
             Ok(false) => return ChannelReply::Closed,
