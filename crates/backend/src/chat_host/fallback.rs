@@ -85,7 +85,8 @@ const PROBE_STEP: Duration = Duration::from_millis(10);
 /// A seam of its own, and not a nicety: gentle-pi's own orchestrator walker is
 /// armed in the same child, and when it already moved the run the desk must not
 /// move it again - two switches would cost two steps of the chain and two
-/// resumed runs.
+/// resumed runs. The walk trusts this answer and nothing else: `None` - a child
+/// that did not answer in time - is a child the desk leaves alone.
 pub trait ModelProbe: Send + Sync {
     /// The model the child's own `get_state` reports, `provider/model`, or
     /// `None` when it does not answer in time.
@@ -278,13 +279,16 @@ impl FallbackWatch {
     /// no more commands - because today's behaviour is exactly that: nothing
     /// happens and the error row stays.
     fn walk(&self, failure: &Failure) {
-        // gentle-pi's own walker may have moved the run already: a child that
-        // says it is on another model is a run this watch must not move again.
-        if let Some(current) = self.probe.current() {
-            if current != failure.from {
-                lock(&self.state).running = false;
-                return;
-            }
+        // The probe FAILS CLOSED: the walk moves the chat only when the child
+        // itself says it is still on the model that failed. A child that cannot
+        // be probed is left alone (a silent child says nothing about what its
+        // own walker did), and one that reports another model was already moved
+        // by gentle-pi's walker - two switches would cost two steps and two
+        // resumed runs.
+        let probed = self.probe.current();
+        if probed.as_deref() != Some(failure.from.as_str()) {
+            lock(&self.state).running = false;
+            return;
         }
         if let Some(step) = self.step(failure) {
             self.move_to(failure, &step);
@@ -414,6 +418,16 @@ mod tests {
     impl ModelProbe for FixedProbe {
         fn current(&self) -> Option<String> {
             self.0.map(str::to_owned)
+        }
+    }
+
+    /// A probe whose answer the test sets as it goes, so a walk of several steps
+    /// can be told each time which model the child is on.
+    struct SettableProbe(Arc<Mutex<Option<String>>>);
+
+    impl ModelProbe for SettableProbe {
+        fn current(&self) -> Option<String> {
+            self.0.lock().unwrap().clone()
         }
     }
 
@@ -549,6 +563,24 @@ mod tests {
         })
     }
 
+    /// The final assistant message of a run the USER aborted: pi stamps it
+    /// `stopReason: "aborted"`, never `"error"`
+    /// (`pi-agent-core/dist/agent.js:376`, and gentle-pi reads it as its own
+    /// outcome: `lib/agents-protocol.ts:333,351`).
+    fn aborted(from: &str) -> RpcEvent {
+        let (provider, model) = from.split_once('/').expect("provider/model");
+        RpcEvent::MessageEnd(RpcMessage {
+            role: "assistant".to_owned(),
+            raw: json!({
+                "role": "assistant",
+                "content": [],
+                "provider": provider,
+                "model": model,
+                "stopReason": "aborted",
+            }),
+        })
+    }
+
     fn settled() -> RpcEvent {
         RpcEvent::AgentSettled
     }
@@ -576,6 +608,31 @@ mod tests {
             None,
         ));
         (watch, recorder)
+    }
+
+    /// A watch whose child reports the model the test names next, so a multi-step
+    /// episode is told each time which model that child is on.
+    fn watched_settable(
+        stores: Stores,
+    ) -> (
+        Arc<FallbackWatch>,
+        Arc<Recorder>,
+        Arc<Mutex<Option<String>>>,
+    ) {
+        let recorder = Arc::new(Recorder::default());
+        let on = Arc::new(Mutex::new(None));
+        let watch = Arc::new(FallbackWatch::new(
+            Arc::new(stores),
+            Arc::clone(&recorder) as Arc<dyn Writer>,
+            Arc::new(SettableProbe(Arc::clone(&on))),
+            None,
+        ));
+        (watch, recorder, on)
+    }
+
+    /// Tells the settable probe which model the child is on.
+    fn child_is_on(on: &Arc<Mutex<Option<String>>>, model: &str) {
+        *on.lock().unwrap() = Some(model.to_owned());
     }
 
     /// Folds `event` and waits for any walk it started to finish.
@@ -667,19 +724,19 @@ mod tests {
 
     #[test]
     fn the_chain_is_walked_once_per_episode() {
-        let (watch, recorder) = watched_on(
-            stores(chain_steps(&[
-                ("orx/main", None),
-                ("orx/backup", None),
-                ("orx/last", None),
-            ])),
-            None,
-        );
+        let (watch, recorder, on) = watched_settable(stores(chain_steps(&[
+            ("orx/main", None),
+            ("orx/backup", None),
+            ("orx/last", None),
+        ])));
 
+        child_is_on(&on, "orx/main");
         fold(&watch, failed("orx/main", "429 too many requests"));
         fold(&watch, settled());
+        child_is_on(&on, "orx/backup");
         fold(&watch, failed("orx/backup", "429 too many requests"));
         fold(&watch, settled());
+        child_is_on(&on, "orx/last");
         fold(&watch, failed("orx/last", "429 too many requests"));
         fold(&watch, settled());
 
@@ -702,14 +759,16 @@ mod tests {
 
     #[test]
     fn a_turn_that_works_starts_a_fresh_episode() {
-        let (watch, recorder) = watched_on(
-            stores(chain_steps(&[("orx/main", None), ("orx/backup", None)])),
-            None,
-        );
+        let (watch, recorder, on) = watched_settable(stores(chain_steps(&[
+            ("orx/main", None),
+            ("orx/backup", None),
+        ])));
 
+        child_is_on(&on, "orx/main");
         fold(&watch, failed("orx/main", "429 too many requests"));
         fold(&watch, settled());
         fold(&watch, worked("orx/backup"));
+        child_is_on(&on, "orx/backup");
         fold(&watch, failed("orx/backup", "429 too many requests"));
         fold(&watch, settled());
 
@@ -872,5 +931,96 @@ mod tests {
         let silent =
             ReportedModel::new(Arc::new(Reported::default()), Arc::new(Recorder::default()));
         assert_eq!(silent.current(), None, "no answer, no model");
+    }
+
+    /// The probe FAILS CLOSED: a child that does not say which model it is on is
+    /// never switched by the desk. Nothing is moved, nothing is resumed and
+    /// nothing is announced, so a child that cannot answer is left exactly as it
+    /// is today.
+    #[test]
+    fn a_child_that_cannot_be_probed_is_never_switched() {
+        let (watch, recorder) = watched_on(
+            stores(chain_steps(&[("orx/main", None), ("orx/backup", None)])),
+            None,
+        );
+        fold(&watch, failed("orx/main", "429 too many requests"));
+        fold(&watch, settled());
+        assert_eq!(
+            recorder.commands(),
+            Vec::new(),
+            "an unprobeable child is not auto-switched"
+        );
+    }
+
+    /// A run the user aborted moves nothing, even when an earlier attempt of it
+    /// failed: pi's final message of an aborted run is `stopReason: "aborted"`
+    /// (`pi-agent-core/dist/agent.js:376`), which no category classifies
+    /// (`crates/gentle-core/src/chat/reducer.rs:518`), so the failure of the
+    /// earlier attempt is not the one that decides.
+    #[test]
+    fn an_aborted_run_after_a_failed_attempt_moves_nothing() {
+        let (watch, recorder) = watched(stores(chain_steps(&[("orx/backup", None)])));
+        fold(&watch, failed("orx/main", "429 too many requests"));
+        fold(&watch, aborted("orx/main"));
+        fold(&watch, settled());
+        assert_eq!(
+            recorder.commands(),
+            Vec::new(),
+            "the user stopped the run: it is never resumed on another model"
+        );
+    }
+
+    /// A `get_state` answer that arrived BEFORE the walk's question must not
+    /// satisfy the probe: an old report is not the child's answer to what the
+    /// walk just asked.
+    #[test]
+    fn a_report_from_before_the_question_is_not_an_answer() {
+        let recorder = Arc::new(Recorder::default());
+        let reported = Arc::new(Reported::default());
+        // An earlier `get_state` (the chip's own, on the chat's open) already
+        // reported the model: the walk must not take it for an answer.
+        reported.note(Some("orx/main".to_owned()));
+        let probe = ReportedModel::new(
+            Arc::clone(&reported),
+            Arc::clone(&recorder) as Arc<dyn Writer>,
+        );
+
+        assert_eq!(
+            probe.current(),
+            None,
+            "the report that came before the question answers nothing"
+        );
+        assert_eq!(
+            recorder.commands(),
+            vec![RpcCommand::GetState],
+            "the walk still asked"
+        );
+    }
+
+    /// The verifier's durable pin: one failure starts one walk, however many
+    /// times the child settles afterwards.
+    #[test]
+    fn a_second_settle_of_the_same_failure_starts_no_second_walk() {
+        let (watch, recorder) = watched(stores(chain_steps(&[
+            ("orx/main", None),
+            ("orx/backup", None),
+        ])));
+        fold(&watch, failed("orx/main", "429 too many requests"));
+        fold(&watch, settled());
+        fold(&watch, settled());
+
+        let switched = recorder
+            .commands()
+            .iter()
+            .filter(|command| matches!(command, RpcCommand::SetModel { .. }))
+            .count();
+        let resumed = recorder
+            .commands()
+            .iter()
+            .filter(|command| matches!(command, RpcCommand::Prompt { .. }))
+            .count();
+        assert_eq!(switched, 1, "exactly one switch");
+        assert_eq!(resumed, 1, "exactly one resume");
+        assert_eq!(recorder.commands().len(), 2, "and nothing else");
     }
 }
