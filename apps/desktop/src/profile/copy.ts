@@ -12,6 +12,7 @@
 import type { LanguageView } from '../contract/bindings'
 import { AGENT_ENGLISH, AGENT_SPANISH, type AgentCopy } from './agent-draft'
 import { applyCopy, type ApplyCopy } from './apply-copy'
+import { CARD_ENGLISH, CARD_SPANISH, type CardCopy } from './card-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
 import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
@@ -33,6 +34,11 @@ import { DEFAULT_CHAIN, ORCHESTRATOR_ROLE, type StoreName } from './rules'
  * whole-dictionary builder - and still fits the file lint.
  */
 export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, TabCopy {
+  /**
+   * One card's draft and its foot (profile-management T6b, L20, L23, L24), in
+   * their own module so this dictionary stays a readable read-only one.
+   */
+  card: CardCopy
   /** "4 agents", singular at one. */
   agentCount: (count: number) => string
   /** "2 chains", singular at one. */
@@ -144,6 +150,7 @@ const ENGLISH: ProfileCopy = {
   modeNote: (name) =>
     `It is workflow.${name}: every chat with that profile uses it. A chat already running keeps its routing.`,
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
+  card: CARD_ENGLISH,
   apply: applyCopy('en'),
   create: CREATE_ENGLISH,
   newChain: NEW_CHAIN_ENGLISH,
@@ -202,6 +209,7 @@ const SPANISH: ProfileCopy = {
   modeNote: (name) =>
     `Es workflow.${name}: lo usan todos los chats con ese perfil. El chat que ya está en marcha no cambia.`,
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
+  card: CARD_SPANISH,
   apply: applyCopy('es'),
   create: CREATE_SPANISH,
   newChain: NEW_CHAIN_SPANISH,

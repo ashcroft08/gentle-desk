@@ -38,9 +38,10 @@
     agentsFailed = false,
     modeFailed = false,
     pinFailed = false,
+    applyFailedIn = null,
     onSave,
-    onSavePin,
     onApply,
+    onSavePin,
   }: {
     view: ChatProfile
     copy: ProfileCopy
@@ -49,7 +50,7 @@
     models?: Model[]
     saving?: boolean
     applying?: boolean
-    /** The profile and kind of write this tab last asked for (L8). */
+    /** The profile and kinds of write this tab last asked for (L8). */
     attempted?: Attempt | null
     chainFailed?: boolean
     newChainFailed?: boolean
@@ -57,11 +58,13 @@
     /** The last mode save did not happen (profiles-editor T3-mode). */
     modeFailed?: boolean
     pinFailed?: boolean
-    /** Saves one write - a row, a chain, a new chain or the mode - in its profile. */
-    onSave?: (profile: string, write: ProfileWrite) => void
+    /** The profile whose save landed but whose apply to this chat did not (L24). */
+    applyFailedIn?: string | null
+    /** Sends ONE card's bundle - its rows, its mode and its fallback - in order. */
+    onSave?: (profile: string, writes: ProfileWrite[], apply: boolean) => void
+    /** Told that a card's menu asked for an apply, which is a new one (T6b). */
+    onApply?: () => void
     onSavePin?: (source: string, profile: string | null) => void
-    /** Applies one profile to THIS chat (`session`), from that profile's card. */
-    onApply?: (profile: string) => void
   } = $props()
 
   /** The used profile's name, which is where a nameless failure lands (L8). */
@@ -148,6 +151,7 @@
         {chatId}
         {models}
         used={profile.name === used}
+        isDefault={profile.name === view.default_profile}
         expanded={opened === id}
         panelId={id}
         {saving}
@@ -157,6 +161,7 @@
         chainFailed={chainFailedIn === profile.name}
         newChainFailed={newChainFailedIn === profile.name}
         modeFailed={modeFailedIn === profile.name}
+        applyFailed={applyFailedIn === profile.name}
         onToggle={() => toggle(id)}
         {onSave}
         {onApply}

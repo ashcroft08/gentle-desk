@@ -82,6 +82,11 @@ function fallback(name: RegExp): HTMLElement {
   return within(body(name)).getByRole('region', { name: copy.fallbackLabel })
 }
 
+/** One card's own Save: since T6b the fallback has no Save of its own (L20). */
+function save(name: RegExp): HTMLElement {
+  return within(body(name)).getByRole('button', { name: copy.card.save })
+}
+
 /** Picks one value in the picker `label` opens, as a person would. */
 async function pick(scope: HTMLElement, label: string, choice: string | RegExp): Promise<void> {
   await fireEvent.click(within(scope).getByRole('button', { name: label }))
@@ -127,7 +132,7 @@ describe("one profile's fallback, as an editor", () => {
     await pick(section, copy.fallbackModel(1), /GPT Fallback/)
     expect(saves()).toEqual([])
 
-    await fireEvent.click(within(section).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(save(/^team/))
 
     expect(saves()).toEqual([
       {
@@ -148,7 +153,7 @@ describe("one profile's fallback, as an editor", () => {
     const section = fallback(/^fast/)
 
     await pick(section, copy.fallbackModel(1), /GPT Last/)
-    await fireEvent.click(within(section).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(save(/^fast/))
 
     expect(saves()).toEqual([
       {
@@ -165,7 +170,7 @@ describe("one profile's fallback, as an editor", () => {
     const section = fallback(/^team/)
 
     await pick(section, copy.fallbackModel(1), /GPT Fallback/)
-    await fireEvent.click(within(section).getByRole('button', { name: copy.chainCancel }))
+    await fireEvent.click(within(body(/^team/)).getByRole('button', { name: copy.card.cancel }))
 
     expect(
       within(section).getByRole('button', { name: copy.fallbackModel(1) }).textContent,
@@ -175,11 +180,10 @@ describe("one profile's fallback, as an editor", () => {
 
   it('never sends an unchanged chain', async () => {
     draw()
-    const section = fallback(/^team/)
 
-    const save = within(section).getByRole('button', { name: copy.chainSave }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
-    await fireEvent.click(save)
+    const unchanged = save(/^team/) as HTMLButtonElement
+    expect(unchanged.disabled).toBe(true)
+    await fireEvent.click(unchanged)
 
     expect(saves()).toEqual([])
   })
@@ -192,8 +196,11 @@ describe("one profile's fallback, as an editor", () => {
       (within(section).getByRole('button', { name: copy.fallbackModel(1) }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
-    for (const name of [copy.chainSave, copy.chainCancel, copy.fallbackAdd]) {
-      expect((within(section).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(
+    expect(
+      (within(section).getByRole('button', { name: copy.fallbackAdd }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    for (const name of [copy.card.save, copy.card.cancel]) {
+      expect((within(body(/^team/)).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(
         true,
       )
     }
@@ -211,14 +218,13 @@ describe("one profile's fallback, as an editor", () => {
     expect(screen.queryByText(copy.chainNotSaved)).toBeNull()
   })
 
-  it('carries the chain`s scope as the Save`s tooltip, never as a printed line', () => {
+  it('carries the chain`s own explanation as its title`s tooltip, never as a printed line', () => {
     draw()
-    const section = fallback(/^team/)
 
-    const save = within(section).getByRole('button', { name: copy.chainSave })
-    const id = save.getAttribute('aria-describedby') ?? ''
-    expect(document.getElementById(id)?.textContent).toBe(copy.chainNote('team'))
-    expect(copy.chainNote('team').toLowerCase()).not.toContain('this chat changes')
+    const title = within(fallback(/^team/)).getByRole('heading', { level: 4, name: copy.fallbackLabel })
+    const id = title.getAttribute('aria-describedby') ?? ''
+    expect(document.getElementById(id)?.textContent).toBe(copy.tipFallback)
+    expect(copy.tipFallback.toLowerCase()).not.toContain('this chat changes')
   })
 
   it('draws the store missing instead of an editor when the chains could not be read', () => {

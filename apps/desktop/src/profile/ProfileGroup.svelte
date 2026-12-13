@@ -1,10 +1,11 @@
 <script lang="ts">
   // One card of the Profile tab (profile-management T6a, the artboard's `.pcard`):
-  // the head that opens it - the profile's name, the quiet "in this chat" mark of
-  // the card this chat runs (L18), its summary and the chevron - and the body it
-  // controls. The whole head is one button, so a card is one tab stop and Enter or
-  // Space opens it; the `...` menu is a SIBLING of that button, because a button
-  // cannot hold another one.
+  // the head that opens it - the profile's name, the quiet "predeterminado" mark of
+  // the profile the global layer uses (T6b, the artboard's own line), the quiet "in
+  // this chat" mark of the card this chat runs (L18), its summary and the chevron -
+  // and the body it controls. The whole head is one button, so a card is one tab
+  // stop and Enter or Space opens it; the `...` menu is a SIBLING of that button,
+  // because a button cannot hold another one.
   //
   // The pin group is the same card with an explanation of its own, which is why
   // `tip` wraps the head in the shared tooltip: the sentence that says a pin
@@ -17,6 +18,7 @@
     title,
     summary = '',
     tag = '',
+    defaultTag = '',
     tip = '',
     expanded,
     panelId,
@@ -30,6 +32,8 @@
     summary?: string
     /** A quiet mark beside the name: "in this chat" on the card in use. */
     tag?: string
+    /** The other quiet mark: "predeterminado", on the profile gentle-pi uses. */
+    defaultTag?: string
     /** The head's explanation, when it has one; empty for a profile card. */
     tip?: string
     /** Whether its body is drawn. */
@@ -54,6 +58,9 @@
     onclick={onToggle}
   >
     <span class="pvtitle">{title}</span>
+    {#if defaultTag !== ''}
+      <span class="pvdefmark">{defaultTag}</span>
+    {/if}
     {#if tag !== ''}
       <span class="pvmark">{tag}</span>
     {/if}
@@ -155,6 +162,19 @@
     border: 1px solid currentColor;
     border-radius: 999px;
     color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* The artboard's other tag (line 328): "predeterminado", quieter than the one
+     that says this chat's own profile, because it is about every other chat. */
+  .pvdefmark {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--muted);
     font-size: 10.5px;
     font-weight: 600;
     white-space: nowrap;

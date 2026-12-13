@@ -1,25 +1,18 @@
 // The Agent rows of one profile, editable (profiles-editor T4, artboard 06 state 3
 // `data-go="edit"`; every profile the tab lists, profile-management L8): one row
 // per agent, its model and its thinking level each a button that opens a picker -
-// the app's own model catalog for the model, the seven efforts for the thinking -
-// and Save per row. Without a save handler the same table is drawn read-only.
+// the app's own model catalog for the model, the seven efforts for the thinking.
+// Without an edit handler the same table is drawn read-only.
 //
-// What is pinned here, one test per rule:
-//
-// - the row is a DRAFT: picking a value writes nothing, Save is what asks the
-//   shell, and Cancel throws the draft away;
-// - the pair is the row's WHOLE route: a save sends the value the other cell
-//   draws, never a patch, and a cleared cell is `null` and not an empty string;
-// - `tier` is drawn as stored and is never a control: this slice does not edit it,
-//   and nothing in the row can change it;
-// - an unchanged row offers nothing to save, and a save in flight disables the
-//   cells;
-// - a write that did not happen says so in one short line, beside the re-read
-//   truth the page draws.
+// Since T6b (L20) a row SAVES NOTHING: it answers the CARD's draft, and the card's
+// own foot is what writes, once, every row the card changed. What is pinned here is
+// therefore the row's own job: the cells, the draft it answers, and the rules it
+// never breaks. The save itself is pinned in `ProfilePanel.draft.test.ts`.
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import type { ModelChoiceView as Model } from '../contract/bindings'
+import type { AgentDraft } from './agent-draft'
 import ProfileAgents from './ProfileAgents.svelte'
 import { profileCopy } from './copy'
 
@@ -40,13 +33,11 @@ const MODELS: Model[] = [
   { provider: 'openrouter', model_id: 'anthropic/claude-haiku', name: 'Haiku', reasoning: true },
 ]
 
-/** The rows, drawn as the used profile's editor. */
+/** The rows, drawn as one card's editor. */
 function draw(over: Record<string, unknown> = {}) {
-  const onSave = vi.fn()
-  render(ProfileAgents, {
-    props: { agents: ROWS, copy, profile: 'team', models: MODELS, onSave, ...over },
-  })
-  return { onSave }
+  const onEdit = vi.fn()
+  render(ProfileAgents, { props: { agents: ROWS, copy, models: MODELS, onEdit, ...over } })
+  return { onEdit }
 }
 
 /** The row of one agent. */
@@ -113,62 +104,59 @@ describe('the agents of one profile, editable', () => {
     expect(screen.queryByRole('button', { name: /tier/i })).toBeNull()
   })
 
-  it('sends nothing while the user is only picking', async () => {
-    const { onSave } = draw()
-
-    await open('worker', copy.agentModelCell('worker'))
-    await fireEvent.click(screen.getByRole('option', { name: /Sonnet 4/ }))
-
-    expect(onSave).not.toHaveBeenCalled()
-    expect(within(row('worker')).getByRole('button', { name: copy.agentSave })).toBeTruthy()
-  })
-
-  it('saves the row`s WHOLE route, with the cell the user did not touch', async () => {
-    const { onSave } = draw()
+  it('answers the card with the row`s WHOLE route, never a patch', async () => {
+    const { onEdit } = draw()
 
     await open('orchestrator', copy.agentModelCell('orchestrator'))
     await fireEvent.click(screen.getByRole('option', { name: /Haiku/ }))
-    await fireEvent.click(within(row('orchestrator')).getByRole('button', { name: copy.agentSave }))
 
-    expect(onSave).toHaveBeenCalledWith('orchestrator', {
+    // Both cells travel, the one the user did not touch included.
+    expect(onEdit).toHaveBeenCalledWith('orchestrator', {
       model: 'openrouter/anthropic/claude-haiku',
       thinking: 'high',
     })
   })
 
-  it('sends a cleared cell as no value at all', async () => {
-    const { onSave } = draw()
+  it('answers a cleared cell with no value at all, never an empty string twice', async () => {
+    const { onEdit } = draw()
 
     await open('orchestrator', copy.agentThinkingCell('orchestrator'))
     await fireEvent.click(screen.getByRole('button', { name: copy.agentClearThinking }))
-    await fireEvent.click(within(row('orchestrator')).getByRole('button', { name: copy.agentSave }))
 
-    expect(onSave).toHaveBeenCalledWith('orchestrator', {
+    expect(onEdit).toHaveBeenCalledWith('orchestrator', {
       model: 'anthropic/claude-sonnet-4',
-      thinking: null,
+      thinking: '',
     })
   })
 
-  it('cancels a draft back to the stored row', async () => {
-    const { onSave } = draw()
+  it('draws the draft the card holds, so Cancelar in the foot puts the row back', async () => {
+    const { rerender } = render(ProfileAgents, {
+      props: { agents: ROWS, copy, models: MODELS, onEdit: () => {} },
+    })
+    await open('worker', copy.agentModelCell('worker'))
+    await fireEvent.click(screen.getByRole('option', { name: /Sonnet 4/ }))
 
-    await open('orchestrator', copy.agentModelCell('orchestrator'))
-    await fireEvent.click(screen.getByRole('option', { name: /GPT-5 Codex/ }))
-    await fireEvent.click(within(row('orchestrator')).getByRole('button', { name: copy.agentCancel }))
-
+    const draft: Record<string, AgentDraft> = {
+      worker: { model: 'anthropic/claude-sonnet-4', thinking: '' },
+    }
+    await rerender({ agents: ROWS, copy, models: MODELS, rows: draft, onEdit: () => {} })
     expect(
-      within(row('orchestrator')).getByRole('button', { name: copy.agentModelCell('orchestrator') })
-        .textContent,
+      within(row('worker')).getByRole('button', { name: copy.agentModelCell('worker') }).textContent,
     ).toContain('Sonnet 4')
-    expect(within(row('orchestrator')).queryByRole('button', { name: copy.agentSave })).toBeNull()
-    expect(onSave).not.toHaveBeenCalled()
+
+    // The card's Cancelar hands the table an empty draft: the stored row is back.
+    await rerender({ agents: ROWS, copy, models: MODELS, rows: {}, onEdit: () => {} })
+    expect(
+      within(row('worker')).getByRole('button', { name: copy.agentModelCell('worker') }).textContent,
+    ).toContain('GPT-5 Codex')
   })
 
-  it('offers nothing to save for a row that still says what the store holds', () => {
+  it('offers no row action of its own: the card`s foot carries them (T6b)', () => {
     draw()
 
     for (const agent of ['orchestrator', 'worker']) {
       expect(within(row(agent)).queryByRole('button', { name: copy.agentSave })).toBeNull()
+      expect(within(row(agent)).queryByRole('button', { name: copy.agentCancel })).toBeNull()
     }
   })
 
@@ -177,24 +165,6 @@ describe('the agents of one profile, editable', () => {
 
     const cell = within(row('worker')).getByRole('button', { name: copy.agentModelCell('worker') })
     expect(cell.hasAttribute('disabled')).toBe(true)
-  })
-
-  it('says the row could not be saved, once for the group', () => {
-    draw({ failed: true })
-
-    expect(screen.getByRole('status').textContent).toBe(copy.agentNotSaved)
-  })
-
-  it('carries the rows` scope as the Save`s tooltip, never as a printed line', async () => {
-    draw()
-
-    await open('worker', copy.agentModelCell('worker'))
-    await fireEvent.click(screen.getByRole('option', { name: /Sonnet 4/ }))
-
-    const save = within(row('worker')).getByRole('button', { name: copy.agentSave })
-    const id = save.getAttribute('aria-describedby') ?? ''
-    expect(document.getElementById(id)?.textContent).toBe(copy.agentNote('team'))
-    expect(screen.queryByText(copy.agentNote('team'))).toBeTruthy()
   })
 
   it('offers the catalog the composer`s chip pushed, each name with its provider beside it', async () => {

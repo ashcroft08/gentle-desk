@@ -162,9 +162,10 @@ describe('the card of a profile', () => {
     draw()
 
     const team = body(/^team/)
-    const section = within(team).getByRole('region', { name: copy.orchestratorLabel })
     await pick(copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(within(section).getByRole('button', { name: copy.agentSave }))
+    // One Save for the whole card since T6b (L20); this card is the one in use, so
+    // its own profile is applied here right after the write.
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
 
     expect(intents('SaveChatProfileAgent')).toEqual([
       {
@@ -181,9 +182,8 @@ describe('the card of a profile', () => {
     draw()
 
     const team = body(/^team/)
-    const section = within(team).getByRole('region', { name: copy.fallbackLabel })
     await pick(copy.fallbackModel(1), /Sonnet 4/)
-    await fireEvent.click(within(section).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
 
     expect(intents('SaveChatProfileChain')).toEqual([
       {
@@ -209,7 +209,7 @@ describe('the card of a profile', () => {
     expect(within(card).getByText(copy.withoutFallback)).toBeTruthy()
     await fireEvent.click(within(card).getByRole('button', { name: copy.addFallback }))
     await pick(copy.fallbackModel(1), /Haiku/)
-    await fireEvent.click(within(card).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(within(card).getByRole('button', { name: copy.card.save }))
 
     expect(intents('SaveChatProfileNewChain')).toEqual([
       {
@@ -229,6 +229,7 @@ describe('the card of a profile', () => {
     await fireEvent.click(
       within(fast).getByRole('radio', { name: copy.modeFullDelegation }),
     )
+    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.save }))
 
     expect(intents('SaveChatProfileMode')).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'full-delegation' },
@@ -242,7 +243,7 @@ describe('the card`s actions', () => {
     await fireEvent.click(head(/^fast/))
 
     const fast = body(/^fast/)
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.apply.useInChat }))
+    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.use }))
 
     expect(intents('ApplyChatProfile')).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
@@ -253,7 +254,9 @@ describe('the card`s actions', () => {
     draw()
 
     const team = body(/^team/)
-    expect(within(team).queryByRole('button', { name: copy.apply.useInChat })).toBeNull()
+    expect(within(team).queryByRole('button', { name: copy.card.use })).toBeNull()
+    // Its save is the action that also applies it here (L24).
+    expect(within(team).getByText(copy.card.appliesOnSave)).toBeTruthy()
   })
 
   it('filters the default card`s menu down to the three plain actions', async () => {
@@ -312,9 +315,9 @@ describe('every explanation is a tooltip, and the removed blocks are gone', () =
     draw()
 
     const team = body(/^team/)
-    // The fallback section's own Save explains the profile it writes in.
-    const save = within(team).getByRole('button', { name: copy.chainSave })
-    expect(tipOf(save).textContent).toBe(copy.chainNote('team'))
+    // The card's Save explains what it writes and what it applies (L24, L26).
+    const save = within(team).getByRole('button', { name: copy.card.save })
+    expect(tipOf(save).textContent).toBe(copy.card.tipSaveUsed)
     // The mode's explanation belongs to its title, not to a line under it.
     const modeTitle = within(team).getByRole('heading', { level: 4, name: copy.modeLabel })
     expect(tipOf(modeTitle).textContent).toBe(copy.modeNote('team'))

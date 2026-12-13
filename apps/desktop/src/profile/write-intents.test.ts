@@ -9,6 +9,7 @@ import {
   failedProfile,
   profileWrite,
   renameWrite,
+  type Attempt,
 } from './write-intents'
 
 const STEPS = [{ model: 'openai/gpt-next', thinking: null }]
@@ -84,15 +85,24 @@ describe('the three manage writes', () => {
 
 describe('the profile a failed write belongs to', () => {
   it('is the one the attempt named, per kind of write', () => {
-    const attempt = { profile: 'fast', kind: 'chain' } as const
+    const attempt: Attempt = { profile: 'fast', kinds: ['chain'] }
 
     expect(failedProfile(attempt, 'chain', true, 'team')).toBe('fast')
     // A notice of another kind is not that attempt's: the used profile's view.
     expect(failedProfile(attempt, 'agent', true, 'team')).toBe('team')
   })
 
+  it('names a card whose bundle carried several kinds, so each line lands on it', () => {
+    const attempt: Attempt = { profile: 'fast', kinds: ['agent', 'mode', 'chain'] }
+
+    for (const kind of ['agent', 'mode', 'chain'] as const) {
+      expect(failedProfile(attempt, kind, true, 'team')).toBe('fast')
+    }
+    expect(failedProfile(attempt, 'new-chain', true, 'team')).toBe('team')
+  })
+
   it('says nothing when nothing failed, and falls back to the used profile', () => {
-    expect(failedProfile({ profile: 'fast', kind: 'agent' }, 'agent', false, 'team')).toBeNull()
+    expect(failedProfile({ profile: 'fast', kinds: ['agent'] }, 'agent', false, 'team')).toBeNull()
     expect(failedProfile(null, 'new-chain', true, 'team')).toBe('team')
     expect(failedProfile(null, 'agent', true, null)).toBeNull()
   })

@@ -1,21 +1,18 @@
 <script lang="ts">
-  // One profile's FALLBACK (profile-management T6a, L15, L19): the orchestrator's
-  // chain, drawn with the SAME pickers as the chat - a model from the catalog and
-  // one of the seven efforts per step - never a free-text input.
+  // One profile's FALLBACK (profile-management T6a, L15, L19; T6b, L20): the
+  // orchestrator's chain, drawn with the SAME pickers as the chat - a model from
+  // the catalog and one of the seven efforts per step - never a free-text input.
   //
   // The tab edits ONE fallback per profile (L19): the chain keyed `orchestrator`,
   // or the profile-wide `*` one when that is what the file holds (the key travels
   // with the chain, so no stored chain is ever rewritten under another name). A
-  // profile with neither gets "Add fallback", which creates the `orchestrator` one
-  // through the write profile-management T2 already shipped - no key picker, and
-  // the subagents' chains are neither drawn nor created.
+  // profile with neither gets "Add fallback", which asks the card for the
+  // `orchestrator` one - no key picker, and no subagent chain drawn or created.
   //
-  // The steps obey the owner's own rules (at most 8, a model on every step, no
-  // model twice) and are a DRAFT until their own Save: Cancel throws it away, an
-  // unchanged chain offers nothing to send, and a draft gentle-pi would refuse
-  // never leaves, with the reason printed (state and errors stay visible, L26).
-  // Its scope is the tooltip of that Save, not a line under the section.
-  import { untrack } from 'svelte'
+  // It writes NOTHING: the steps are the CARD's draft (T6b), so editing, adding,
+  // moving and removing only answer the card, and the card's own foot saves them
+  // together with everything else the card holds. A draft the owner would refuse is
+  // printed under the steps with its reason; the card's Save stays off.
   import type {
     ChatProfileChainView_Serialize as Chain,
     ModelChoiceView as Model,
@@ -24,33 +21,32 @@
     MAX_CHAIN_STEPS,
     addStep,
     chainProblem,
-    draftOf,
     moveStep,
     removeStep,
-    sameChain,
-    stepsOf,
     type DraftStep,
   } from './chain-draft'
   import { problemText } from './chain-copy'
   import type { ProfileCopy } from './copy'
   import FallbackStep from './FallbackStep.svelte'
   import ProfileTip from './ProfileTip.svelte'
-  import { ORCHESTRATOR_ROLE } from './rules'
 
   let {
-    profile,
     chain = null,
+    steps,
+    creating = false,
     copy,
     models = [],
     saving = false,
     read = true,
-    onSave,
-    onNew,
+    onSteps,
+    onBegin,
   }: {
-    /** The name of the profile the fallback is saved in, for its scope's tooltip. */
-    profile: string
     /** The chain the tab edits, or `null` when the profile records none. */
     chain?: Chain | null
+    /** The card's draft for this chain: the steps it draws, in order. */
+    steps: DraftStep[]
+    /** Whether a profile with no fallback is being given its first one. */
+    creating?: boolean
     copy: ProfileCopy
     /** The model catalog the composer's chip pushed. */
     models?: Model[]
@@ -58,74 +54,18 @@
     read?: boolean
     /** A write is in flight for this chat: every cell and action is disabled. */
     saving?: boolean
-    /** Saves the chain the section drew, under the key it was drawn with. */
-    onSave?: (agent: string, steps: { model: string; thinking: string | null }[]) => void
-    /** Creates the profile's first fallback, keyed for the orchestrator (L19). */
-    onNew?: (agent: string, steps: { model: string; thinking: string | null }[]) => void
+    /** The steps changed: the card keeps them and its foot saves them. */
+    onSteps: (next: DraftStep[]) => void
+    /** The profile has no fallback and is being given its first one (L19). */
+    onBegin: () => void
   } = $props()
 
-  /** The store's chain as a value: the effect below watches THIS, not the array. */
-  const stored = $derived(
-    chain === null ? '' : JSON.stringify(chain.steps.map((step) => [step.model, step.thinking])),
-  )
-
-  // Seeded ONCE from the chain the section was drawn with: `untrack` because this
-  // is a starting value, never a subscription to the prop.
-  let draft = $state<DraftStep[]>(untrack(() => draftOf(chain?.steps ?? [])))
-
-  /** Whether the profile that has no fallback is being given its first one. */
-  let adding = $state(false)
-
-  /** The store's chain the draft was last seeded from; `null` before the first run. */
-  let seeded: string | null = null
-
-  $effect(() => {
-    if (stored === seeded) return
-    seeded = stored
-    // Untracked on purpose: a push that rebuilds an equal chain re-seeds nothing.
-    untrack(() => {
-      draft = draftOf(chain?.steps ?? [])
-      adding = false
-    })
-  })
-
   /** The rules apply only once a chain exists, or while one is being created. */
-  const problem = $derived(chain !== null || adding ? chainProblem(draft) : null)
-  const dirty = $derived(
-    chain === null ? draft.length > 0 : !sameChain(draft, chain.steps),
-  )
-  const canSave = $derived(!saving && dirty && problem === null)
+  const problem = $derived(chain !== null || creating ? chainProblem(steps) : null)
 
+  /** One cell of one step changed. */
   function edit(index: number, field: 'model' | 'thinking', value: string): void {
-    draft = draft.map((step, at) => (at === index ? { ...step, [field]: value } : step))
-  }
-
-  function more(): void {
-    draft = addStep(draft)
-  }
-
-  /** Gives a profile that has no fallback its first, empty step to fill in. */
-  function begin(): void {
-    if (saving) return
-    adding = true
-    draft = addStep([])
-  }
-
-  function save(): void {
-    if (!canSave) return
-    if (chain !== null) onSave?.(chain.agent, stepsOf(draft))
-    else {
-      onNew?.(ORCHESTRATOR_ROLE, stepsOf(draft))
-      adding = false
-    }
-  }
-
-  function cancel(): void {
-    if (chain !== null) draft = draftOf(chain.steps)
-    else {
-      adding = false
-      draft = []
-    }
+    onSteps(steps.map((step, at) => (at === index ? { ...step, [field]: value } : step)))
   }
 </script>
 
@@ -138,46 +78,38 @@
   </div>
   {#if !read}
     <p class="pvquiet">{copy.storeMissing('fallbacks')}</p>
-  {:else if chain === null && !adding}
+  {:else if chain === null && !creating}
     <ProfileTip text={copy.tipAddFallback}>
-      <button class="pvmini" type="button" disabled={saving} onclick={begin}>
+      <button class="pvmini" type="button" disabled={saving} onclick={onBegin}>
         {copy.addFallback}
       </button>
     </ProfileTip>
   {:else}
     <ol class="pvsteps">
-      {#each draft as step, index (index)}
+      {#each steps as step, index (index)}
         <FallbackStep
           index={index + 1}
-          total={draft.length}
+          total={steps.length}
           {step}
           {copy}
           {models}
           {saving}
           onEdit={(field, value) => edit(index, field, value)}
-          onMove={(by) => (draft = moveStep(draft, index, by))}
-          onRemove={() => (draft = removeStep(draft, index))}
+          onMove={(by) => onSteps(moveStep(steps, index, by))}
+          onRemove={() => onSteps(removeStep(steps, index))}
         />
       {/each}
     </ol>
-    <div class="pvacts">
-      {#if chain !== null}
+    {#if chain !== null}
+      <div class="pvacts">
         <button
           class="pvmini"
           type="button"
-          disabled={saving || draft.length >= MAX_CHAIN_STEPS}
-          onclick={more}>{copy.fallbackAdd}</button
+          disabled={saving || steps.length >= MAX_CHAIN_STEPS}
+          onclick={() => onSteps(addStep(steps))}>{copy.fallbackAdd}</button
         >
-      {/if}
-      <ProfileTip text={copy.chainNote(profile)}>
-        <button class="pvmini" type="button" disabled={!canSave} onclick={save}>
-          {copy.chainSave}
-        </button>
-      </ProfileTip>
-      <button class="pvmini" type="button" disabled={saving || !dirty} onclick={cancel}>
-        {copy.chainCancel}
-      </button>
-    </div>
+      </div>
+    {/if}
     {#if problem !== null}
       <p class="pvbadv" role="status">{problemText(copy, problem)}</p>
     {/if}

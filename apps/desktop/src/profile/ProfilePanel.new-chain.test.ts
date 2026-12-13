@@ -63,6 +63,12 @@ function section(): HTMLElement {
   return within(card).getByRole('region', { name: copy.fallbackLabel })
 }
 
+/** The used profile's whole card, whose foot is what saves (T6b). */
+function card(): HTMLElement {
+  const head = screen.getByRole('button', { name: /^bare/ })
+  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+}
+
 /** Every new chain the page asked the shell for, in order. */
 function creates(): {
   chat_id: string
@@ -101,7 +107,7 @@ describe('giving a profile its first fallback', () => {
 
     await fireEvent.click(within(section()).getByRole('button', { name: copy.addFallback }))
     await pickModel(/GPT-5 Codex/)
-    await fireEvent.click(within(section()).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(within(card()).getByRole('button', { name: copy.card.save }))
 
     expect(creates()).toEqual([
       {

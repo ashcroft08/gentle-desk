@@ -29,10 +29,10 @@ export type ProfileWrite =
 /** The kind of a profile write: one notice per kind, never a shared one (L8). */
 export type WriteKind = ProfileWrite['kind']
 
-/** The write this tab last asked for: the profile it named, and which one it was. */
+/** The write this tab last asked for: the profile it named, and which ones it was. */
 export interface Attempt {
   profile: string
-  kind: WriteKind
+  kinds: WriteKind[]
 }
 
 /** Saves ONE row, chain or new chain of `profile`, under that profile's own name. */
@@ -134,5 +134,5 @@ export function failedProfile(
   used: string | null,
 ): string | null {
   if (!failed) return null
-  return attempt !== null && attempt.kind === kind ? attempt.profile : used
+  return attempt !== null && attempt.kinds.includes(kind) ? attempt.profile : used
 }

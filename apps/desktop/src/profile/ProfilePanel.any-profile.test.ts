@@ -105,7 +105,7 @@ describe('a profile this chat does not use, edited from its card', () => {
 
     const orchestrator = section(/^team/, copy.orchestratorLabel)
     await pick(orchestrator, copy.agentModelCell('orchestrator'), /GPT-5 Codex/)
-    await fireEvent.click(within(orchestrator).getByRole('button', { name: copy.agentSave }))
+    await fireEvent.click(within(body(/^team/)).getByRole('button', { name: copy.card.save }))
 
     expect(writes('SaveChatProfileAgent')).toEqual([
       {
@@ -124,8 +124,7 @@ describe('a profile this chat does not use, edited from its card', () => {
 
     const subagents = section(/^fast/, copy.subagentsLabel)
     await pick(subagents, copy.agentModelCell('worker'), /Sonnet 4/)
-    const row = within(subagents).getByRole('row', { name: /^worker/ })
-    await fireEvent.click(within(row).getByRole('button', { name: copy.agentSave }))
+    await fireEvent.click(within(body(/^fast/)).getByRole('button', { name: copy.card.save }))
 
     expect(writes('SaveChatProfileAgent')).toEqual([
       {
@@ -144,7 +143,7 @@ describe('a profile this chat does not use, edited from its card', () => {
 
     const fallback = section(/^fast/, copy.fallbackLabel)
     await pick(fallback, copy.fallbackModel(1), /Sonnet 4/)
-    await fireEvent.click(within(fallback).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(within(body(/^fast/)).getByRole('button', { name: copy.card.save }))
 
     expect(writes('SaveChatProfileChain')).toEqual([
       {
@@ -163,6 +162,8 @@ describe('a profile this chat does not use, edited from its card', () => {
     await fireEvent.click(
       within(body(/^fast/)).getByRole('radio', { name: copy.modeFullDelegation }),
     )
+    // T6b: the mode is part of the card's draft, and the foot's Save writes it.
+    await fireEvent.click(within(body(/^fast/)).getByRole('button', { name: copy.card.save }))
 
     expect(writes('SaveChatProfileMode')).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'full-delegation' },
@@ -185,8 +186,7 @@ describe('a profile this chat does not use, edited from its card', () => {
     await open(/^fast/)
     const subagents = section(/^fast/, copy.subagentsLabel)
     await pick(subagents, copy.agentModelCell('worker'), /Sonnet 4/)
-    const row = within(subagents).getByRole('row', { name: /^worker/ })
-    await fireEvent.click(within(row).getByRole('button', { name: copy.agentSave }))
+    await fireEvent.click(within(body(/^fast/)).getByRole('button', { name: copy.card.save }))
 
     // The answer: nothing was written, and the re-read truth is the same store.
     await drawn.rerender({
@@ -207,8 +207,7 @@ describe('a profile this chat does not use, edited from its card', () => {
     await open(/^fast/)
     const subagents = section(/^fast/, copy.subagentsLabel)
     await pick(subagents, copy.agentModelCell('worker'), /Sonnet 4/)
-    const row = within(subagents).getByRole('row', { name: /^worker/ })
-    await fireEvent.click(within(row).getByRole('button', { name: copy.agentSave }))
+    await fireEvent.click(within(body(/^fast/)).getByRole('button', { name: copy.card.save }))
 
     // Another chat's own view: its notice belongs to ITS used profile, never to
     // the profile the previous chat was editing.

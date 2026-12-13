@@ -7,9 +7,12 @@
   //
   // What it WRITES is unchanged: an agent row's whole route, a chain, a new chain,
   // a profile's orchestration mode, a pin layer, and (through the menu) the two
-  // applies. A section's write STORES its profile and applies nothing; an apply is
-  // the separate action, and it names the profile of the CARD it was clicked from,
-  // never "the profile this chat already uses" (L17).
+  // applies. A card's Save sends its WHOLE bundle at once (T6b, L20): each write is
+  // the same intent a section used to send alone, the profiles document's ones go
+  // first and the fallback chain after them (T3's order), and - on the card of the
+  // profile THIS chat uses - the session apply follows the writes (L24). A write
+  // STORES its profile; an apply from the menu is the separate action, and it names
+  // the profile of the CARD it was clicked from (L17).
   //
   // The owner's own confirmation for a global apply is drawn by `ProfileConfirm`,
   // verbatim, at the panel's level, because the child asks the chat, not a card.
@@ -67,12 +70,19 @@
   const shape = $derived(panelState(view, asked))
 
   /**
-   * The profile the last write of this tab named, and which of the four it was:
-   * the answer's notice belongs to THAT profile, never to every card the tab
-   * draws (L8). The flags the view carries stay the truth about WHETHER a write
-   * failed; this only says whose it is.
+   * The profile the last commit of this tab named, which of the four kinds of write
+   * it bundled, and the chat it was for: the answer's notice belongs to THAT
+   * profile, never to every card the tab draws (L8). The flags the view carries
+   * stay the truth about WHETHER a write failed; this only says whose it is.
    */
   let attempted = $state<(Attempt & { chat: string }) | null>(null)
+
+  /**
+   * The save-then-apply this tab asked for (L24), and the profile it was for: its
+   * second call can fail after the first one landed, and that is a state of its
+   * own - the profile IS saved and this chat was not updated.
+   */
+  let afterSave = $state<{ profile: string; chat: string } | null>(null)
 
   /** This open tab's read, so Try again and a window focus share one path. */
   let read: CoalescedRead | null = null
@@ -89,6 +99,14 @@
 
   /** The same attempt, as THIS chat's: another chat's failed write is not its own. */
   const attempt = $derived(attempted !== null && attempted.chat === chat ? attempted : null)
+
+  /** Whether the apply of that sequence did not happen: the card's foot says it. */
+  const applyAfterSaveFailed = $derived(
+    afterSave !== null &&
+      afterSave.chat === chat &&
+      view !== null &&
+      view.apply_notice !== null,
+  )
 
   /** One ask for this chat's view, or nothing when there is no chat to ask about. */
   function ask(): Promise<void> {
@@ -118,33 +136,32 @@
     }
   })
 
-  /** The unavailable state's one action: the same coalesced read as the rest. */
+  /** The unavailable state's one action: the same coalesced read. */
   function tryAgain(): void {
     void read?.()
   }
 
-  /**
-   * Saves ONE write on one profile (T4, T5; profile-management T2, L8, T6a): the
-   * chat the tab is about, the profile the SECTION belongs to - any card the tab
-   * lists, not only the one this chat uses - and the write itself. A row's Save,
-   * a chain's, a new chain's and the mode switch all land here, so a failure is
-   * remembered as WHOSE it was and the notice is drawn on that card alone.
-   */
-  function save(profile: string, write: ProfileWrite): void {
-    if (chat === null || view === null || view.saving) return
-    attempted = { profile, kind: write.kind, chat }
-    void dispatchIntent(profileWrite(chat, profile, write))
+  /** A card's menu asked for an apply of its own: the earlier sequence's line goes. */
+  function forgetApplied(): void {
+    afterSave = null
   }
 
   /**
-   * Applies THIS card's profile to this chat (`session`, L17): the action the
-   * redesign adds, so a profile other than the used one can be chosen. The card is
-   * disabled while an apply is in flight; this guard keeps a second click from
-   * asking twice.
+   * Sends ONE card's bundle (T6b, L20, L24): the writes in the order the card built
+   * them - the `profiles` document first, its fallback chain after - one exchange at
+   * a time, so each write reads the store the previous one left. With `apply`, the
+   * session apply of the SAME profile follows them, which is what makes saving the
+   * card in use reach this chat. A failed dispatch is not thrown back: the view's
+   * own flags say what did not happen, and the card draws its lines (S9).
    */
-  function apply(profile: string): void {
-    if (chat === null || view === null || view.applying) return
-    void dispatchIntent(applyWrite(chat, profile, 'session'))
+  async function save(profile: string, writes: ProfileWrite[], apply: boolean): Promise<void> {
+    if (chat === null || view === null || view.saving || view.applying) return
+    attempted = { profile, kinds: writes.map((write) => write.kind), chat }
+    afterSave = null
+    for (const write of writes) await dispatchIntent(profileWrite(chat, profile, write))
+    if (!apply) return
+    afterSave = { profile, chat }
+    await dispatchIntent(applyWrite(chat, profile, 'session'))
   }
 
   /**
@@ -186,8 +203,10 @@
         <div class="pvcol">
           <ProfileBand {view} {copy} />
           <!-- The apply outcomes are evidence, not explanation (L26): a line per
-               answer that wrote nothing, and the child's own notes when one ran. -->
-          {#if view.apply_notice !== null}
+               answer that wrote nothing, and the child's own notes when one ran.
+               An apply that followed a save has its own line on that card, so it
+               is never doubled here (L24). -->
+          {#if view.apply_notice !== null && !applyAfterSaveFailed}
             <p class="pvfail" role="status">{copy.apply.notices[view.apply_notice]}</p>
           {/if}
           {#if view.apply_answer !== null && view.apply_answer.notes.length > 0}
@@ -210,9 +229,10 @@
             agentsFailed={view.agents_failed}
             modeFailed={view.save_failed}
             pinFailed={view.pin_failed}
+            applyFailedIn={applyAfterSaveFailed ? (afterSave?.profile ?? null) : null}
             onSave={save}
+            onApply={forgetApplied}
             onSavePin={savePin}
-            onApply={apply}
           />
         </div>
       {/key}
@@ -269,12 +289,7 @@
     line-height: 1.5;
   }
 
-  .pvanswers {
-    margin-top: 10px;
-    color: var(--text);
-    font-size: 12px;
-    line-height: 1.55;
-  }
+  .pvanswers { margin-top: 10px; color: var(--text); font-size: 12px; line-height: 1.55; }
 
   .pvanswer {
     margin: 0;

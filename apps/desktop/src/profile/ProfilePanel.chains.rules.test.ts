@@ -61,11 +61,20 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
+/** The used profile's whole card, which is where the fallback is saved (T6b). */
+function card(): HTMLElement {
+  const head = screen.getByRole('button', { name: /^team/ })
+  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+}
+
 /** The Fallback section of the used profile's card. */
 function section(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^team/ })
-  const card = document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
-  return within(card).getByRole('region', { name: copy.fallbackLabel })
+  return within(card()).getByRole('region', { name: copy.fallbackLabel })
+}
+
+/** The card's own Save, the only one in the card since T6b (L20). */
+function save(): HTMLElement {
+  return within(card()).getByRole('button', { name: copy.card.save })
 }
 
 /** One step's model cell, as it draws the stored value. */
@@ -105,7 +114,7 @@ describe('the fallback step rules', () => {
     expect(within(section()).getByText(copy.chainMissingModel(3))).toBeTruthy()
 
     await pick(copy.fallbackModel(3), /GPT New/)
-    await fireEvent.click(within(section()).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(save())
 
     expect(saves()[0].steps).toEqual([
       { model: 'openai/gpt-last', thinking: null },
@@ -145,9 +154,9 @@ describe('the fallback step rules', () => {
     await pick(copy.fallbackModel(1), /GPT Last/)
 
     expect(within(section()).getByText(copy.chainRepeatedModel('openai/gpt-last'))).toBeTruthy()
-    const save = within(section()).getByRole('button', { name: copy.chainSave }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
-    await fireEvent.click(save)
+    const refused = save() as HTMLButtonElement
+    expect(refused.disabled).toBe(true)
+    await fireEvent.click(refused)
     expect(saves()).toEqual([])
   })
 
@@ -159,9 +168,7 @@ describe('the fallback step rules', () => {
     await fireEvent.click(screen.getByRole('button', { name: copy.agentClearModel }))
 
     expect(within(section()).getByText(copy.chainMissingModel(3))).toBeTruthy()
-    expect(
-      (within(section()).getByRole('button', { name: copy.chainSave }) as HTMLButtonElement).disabled,
-    ).toBe(true)
+    expect((save() as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
@@ -177,7 +184,7 @@ describe('the fallback editor in Spanish', () => {
     const body = document.getElementById(card.getAttribute('aria-controls') ?? '') as HTMLElement
     expect(within(body).getByRole('region', { name: spanish.fallbackLabel })).toBeTruthy()
     expect(within(section()).getByRole('button', { name: spanish.fallbackAdd })).toBeTruthy()
-    expect(screen.queryByText(spanish.chainNote('team'))).toBeTruthy()
+    expect(within(body).getByRole('button', { name: spanish.card.save })).toBeTruthy()
   })
 
   it('draws the failure and the refusal lines in Spanish', async () => {

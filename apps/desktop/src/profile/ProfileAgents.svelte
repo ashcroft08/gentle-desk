@@ -6,17 +6,16 @@
   //
   // EDITED for EVERY profile the tab lists, each under its own name
   // (profile-management L8, profiles-editor T4, artboard state 3
-  // `data-go="edit"`): with `onSave` the model and the thinking of each row become
+  // `data-go="edit"`): with `onEdit` the model and the thinking of each row become
   // a cell button that opens a picker - the app's own model catalog, the same one
   // the composer's chip opens, and the seven efforts gentle-pi writes - and the
   // write only STORES that profile. Without it the same table is drawn read-only,
   // exactly as before.
   //
-  // A row is a DRAFT until Save: picking writes nothing, Cancel throws the draft
-  // away, an unchanged row offers no Save at all, and Save is disabled while a
-  // write is in flight or while the draft is not a route the reader would accept.
-  // The pair sent is the row's WHOLE route, never a patch (`routeOf`), and `tier`
-  // is drawn as stored and stays out of the write: this slice does not edit it.
+  // A row writes NOTHING here: it is part of the CARD's draft (profile-management
+  // T6b, L20), so a pick answers the card and the card's own foot saves every
+  // changed row in one go. The route sent is the row's WHOLE route, never a patch
+  // (`routeOf`), and `tier` is drawn as stored and stays out of the write.
   import type {
     ChatProfileAgentView_Serialize as Agent,
     ModelChoiceView as Model,
@@ -26,41 +25,35 @@
     agentProblem,
     draftOf,
     modelChoices,
-    routeOf,
-    sameRoute,
     withModel,
     withThinking,
     type AgentDraft,
   } from './agent-draft'
   import AgentRoutePicker from './AgentRoutePicker.svelte'
   import type { ProfileCopy } from './copy'
-  import ProfileTip from './ProfileTip.svelte'
 
   let {
     agents,
     copy,
-    profile = '',
     models = [],
     saving = false,
-    failed = false,
-    onSave,
+    rows = {},
+    onEdit,
   }: {
     agents: Agent[]
     copy: ProfileCopy
-    /** The name of the profile these rows belong to, for the note's own line. */
-    profile?: string
     /** The model catalog the composer's chip pushed, as this tab received it. */
     models?: Model[]
-    /** A save is in flight for this chat: every cell and action is disabled. */
+    /** A save is in flight for this chat: every cell is disabled. */
     saving?: boolean
-    /** The last row write did not happen: one short line says so, once. */
-    failed?: boolean
-    /** Saves one row in the profile; absent when the tab offers no row write. */
-    onSave?: (agent: string, route: { model: string | null; thinking: string | null }) => void
+    /** The card's draft, by the store's own agent key. */
+    rows?: Record<string, AgentDraft>
+    /** One cell changed: absent when the tab offers no row write at all. */
+    onEdit?: (agent: string, next: AgentDraft) => void
   } = $props()
 
-  /** Whether these rows are the EDITABLE ones: only the used profile's are. */
-  const editing = $derived(onSave !== undefined)
+  /** Whether these rows are EDITABLE: only the tab that offers a row write is. */
+  const editing = $derived(onEdit !== undefined)
 
   /** The model cell's choices: the catalog, its name drawn and its id stored. */
   const catalog = $derived(modelChoices(models))
@@ -75,41 +68,20 @@
   /** The thinking cell's choices: the seven levels, drawn as the owner spells them. */
   const levels = THINKING_LEVELS.map((level) => ({ value: level }))
 
-  /** One draft per edited row, keyed by the store's own agent key. */
-  let drafts = $state<Record<string, AgentDraft>>({})
-
-  /** The row as the editor holds it: the draft the user made, else the store's row. */
+  /** One row as the card holds it: the draft the user made, else the store's row. */
   function draftFor(row: Agent): AgentDraft {
-    return drafts[row.agent] ?? draftOf({ model: row.model, thinking: row.thinking })
+    return rows[row.agent] ?? draftOf({ model: row.model, thinking: row.thinking })
   }
 
-  /** Keeps a new draft for one row, leaving every other row's draft alone. */
+  /** One cell changed: the card keeps the draft, and its foot saves it. */
   function edit(row: Agent, next: AgentDraft): void {
-    drafts = { ...drafts, [row.agent]: next }
-  }
-
-  /** Throws one row's draft away: the row goes back to what the store holds. */
-  function cancel(agent: string): void {
-    const kept = { ...drafts }
-    delete kept[agent]
-    drafts = kept
-  }
-
-  /** Saves one row's whole route, when the draft is dirty and the owner would keep it. */
-  function save(row: Agent, draft: AgentDraft): void {
-    if (saving || agentProblem(draft) !== null) return
-    if (sameRoute(draft, { model: row.model, thinking: row.thinking })) return
-    onSave?.(row.agent, routeOf(draft))
+    onEdit?.(row.agent, next)
   }
 </script>
 
 {#if agents.length === 0}
   <p class="quiet">{copy.noAgents}</p>
 {:else}
-  <!-- The one notice of the whole group: a row write that did not happen. -->
-  {#if editing && failed}
-    <p class="fail" role="status">{copy.agentNotSaved}</p>
-  {/if}
   <table class="agents">
     <thead>
       <tr>
@@ -123,7 +95,6 @@
       {#each agents as row (row.agent)}
         {@const draft = draftFor(row)}
         {@const problem = agentProblem(draft)}
-        {@const dirty = !sameRoute(draft, { model: row.model, thinking: row.thinking })}
         <tr>
           <th scope="row">{row.agent}</th>
           {#if editing}
@@ -155,39 +126,19 @@
                 onPick={(picked) => edit(row, withThinking(draft, picked))}
                 onClear={() => edit(row, withThinking(draft, ''))}
               />
-            </td>
-          {:else}
-            <td class="mono">{row.model ?? ''}</td>
-            <td class="mono think">{row.thinking ?? ''}</td>
-          {/if}
-          {#if showsTier}<td class="eff">{row.tier ?? ''}</td>{/if}
-          {#if editing}
-            <td class="act">
-              {#if dirty}
-                <ProfileTip text={copy.agentNote(profile)}>
-                  <button
-                    class="mini"
-                    type="button"
-                    disabled={saving || problem !== null}
-                    onclick={() => save(row, draft)}>{copy.agentSave}</button
-                  >
-                </ProfileTip>
-                <button
-                  class="mini"
-                  type="button"
-                  disabled={saving}
-                  onclick={() => cancel(row.agent)}>{copy.agentCancel}</button
-                >
-              {/if}
               {#if problem !== null}
-                <p class="problem">
+                <p class="problem" role="status">
                   {copy.agentUnsafe(
                     problem.kind === 'unsafe-model' ? problem.model : problem.thinking,
                   )}
                 </p>
               {/if}
             </td>
+          {:else}
+            <td class="mono">{row.model ?? ''}</td>
+            <td class="mono think">{row.thinking ?? ''}</td>
           {/if}
+          {#if showsTier}<td class="eff">{row.tier ?? ''}</td>{/if}
         </tr>
       {/each}
     </tbody>
@@ -206,11 +157,7 @@
   .mono { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
   .think { color: var(--accent); }
   th.eff, td.eff { width: 90px; text-align: right; }
-  td.act { width: 116px; text-align: right; }
   tbody tr:hover td, tbody tr:hover th { background: var(--surface2); }
-  .mini { margin-left: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; font-size: 11.5px; }
-  .mini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-  .mini:disabled { color: var(--faint); cursor: default; }
-  .problem, .fail { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 11.5px; line-height: 1.4; }
-  .fail { margin: 0 0 6px; font-size: 12px; }
-  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }</style>
+  .problem { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 11.5px; line-height: 1.4; text-align: right; }
+  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+</style>

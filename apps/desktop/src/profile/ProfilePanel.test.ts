@@ -51,7 +51,9 @@ describe('the profile this chat uses', () => {
     draw()
 
     expect(screen.getByRole('heading', { level: 2, name: /team/ })).toBeTruthy()
-    expect(screen.getByText(copy.tagDefault)).toBeTruthy()
+    // The band's tag is the band's: the card's own "predeterminado" mark is its
+    // own state (T6b, the artboard's line 328) and is pinned in the draft file.
+    expect(within(screen.getByRole('region', { name: copy.kicker })).getByText(copy.tagDefault)).toBeTruthy()
     // L25: the approximation is the name's tooltip, so it is still drawn - as a
     // description, never as the paragraph the tab used to print.
     expect(screen.getByText(copy.approximation)).toBeTruthy()
@@ -75,7 +77,8 @@ describe('the profile this chat uses', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: /fast/ })).toBeTruthy()
     // The band's label already says "this chat": no second tag repeats it (L18).
-    expect(screen.queryByText(copy.tagDefault)).toBeNull()
+    const band = screen.getByRole('region', { name: copy.kicker })
+    expect(within(band).queryByText(copy.tagDefault)).toBeNull()
     // The global default is still named in the list, never mixed with the bound one.
     expect(card(/^team/)).toBeTruthy()
   })
@@ -220,7 +223,9 @@ describe('the tab in Spanish', () => {
     await tick()
 
     expect(screen.getByText(spanish.approximation)).toBeTruthy()
-    expect(screen.getByText(spanish.tagDefault)).toBeTruthy()
+    expect(
+      within(screen.getByRole('region', { name: spanish.kicker })).getByText(spanish.tagDefault),
+    ).toBeTruthy()
     expect(screen.getByRole('region', { name: spanish.kicker })).toBeTruthy()
     expect(screen.queryByText(copy.approximation)).toBeNull()
   })

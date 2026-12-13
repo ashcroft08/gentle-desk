@@ -1,17 +1,15 @@
 <script lang="ts">
   // One profile's ORCHESTRATION MODE as a switch (profiles-editor T3-mode, L23;
-  // profile-management T6a): the mode is the PROFILE's - `workflow.<profile>` -
-  // which is why it is drawn inside that profile's card now, not once above the
-  // list.
+  // profile-management T6a, T6b): the mode is the PROFILE's -
+  // `workflow.<profile>` - which is why it is drawn inside that profile's card, and
+  // why it is part of the card's ONE draft (L20): picking an option answers the
+  // card, the count moves, and the card's own foot saves it with everything else
+  // through the same intent the switch used to send alone (`SaveChatProfileMode`).
   //
   // The explanation of L26 is the tooltip of the section's own title: what is
   // saved and whose setting it is, and that a chat already running keeps its
-  // routing. Nothing is printed under the switch. The switch keeps the app's
-  // radiogroup shape under its own class (`pvseg`, never app.css's `.seg`), its
-  // stored mode is never written again, and a save in flight disables both options.
-  //
-  // A mode save that did not happen still draws one short line, because that is
-  // state and evidence, never an explanation.
+  // routing. Nothing is printed under the switch, and the switch keeps the app's
+  // radiogroup shape under its own class (`pvseg`, never app.css's `.seg`).
   import type {
     ChatProfileDefinitionView_Serialize as ProfileDefinition,
     OrchestratorModeView,
@@ -21,29 +19,28 @@
 
   let {
     profile,
+    mode,
     copy,
     saving = false,
-    saveFailed = false,
-    onSave,
+    onPick,
   }: {
     profile: ProfileDefinition
+    /** The card's draft: the mode the switch draws as checked. */
+    mode: OrchestratorModeView
     copy: ProfileCopy
     /** A save is in flight: both options are disabled until it answers. */
     saving?: boolean
-    /** The last save did not happen: one short line says so, nothing is written. */
-    saveFailed?: boolean
-    /** Ask the shell to save this mode in THIS profile. */
-    onSave?: (mode: OrchestratorModeView) => void
+    /** One option was picked: the card keeps it and its foot saves it. */
+    onPick: (mode: OrchestratorModeView) => void
   } = $props()
 
   /**
-   * One option of the switch. The stored mode is never written again, and nothing
-   * is sent while a save is in flight - the disabled buttons say so, and this guard
-   * keeps a keyboard or a test from going around them.
+   * One option of the switch. The stored mode is never written again - picking it
+   * leaves the card clean - and nothing changes while a save is in flight.
    */
   function choose(next: OrchestratorModeView): void {
-    if (saving || next === profile.mode) return
-    onSave?.(next)
+    if (saving || next === mode) return
+    onPick(next)
   }
 </script>
 
@@ -53,21 +50,18 @@
     <button
       type="button"
       role="radio"
-      aria-checked={profile.mode === 'organic'}
+      aria-checked={mode === 'organic'}
       disabled={saving}
       onclick={() => choose('organic')}>{copy.modeOrganic}</button
     >
     <button
       type="button"
       role="radio"
-      aria-checked={profile.mode === 'full-delegation'}
+      aria-checked={mode === 'full-delegation'}
       disabled={saving}
       onclick={() => choose('full-delegation')}>{copy.modeFullDelegation}</button
     >
   </div>
-  {#if saveFailed}
-    <p class="pvmfail" role="status">{copy.modeNotSaved}</p>
-  {/if}
 </div>
 
 <style>
@@ -123,12 +117,5 @@
   .pvseg [role='radio']:disabled {
     cursor: default;
     opacity: 0.55;
-  }
-
-  .pvmfail {
-    margin: 6px 0 0;
-    color: var(--danger);
-    font-size: 11.5px;
-    line-height: 1.5;
   }
 </style>

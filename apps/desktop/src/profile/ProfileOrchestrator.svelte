@@ -1,19 +1,16 @@
 <script lang="ts">
-  // One profile's ORCHESTRATOR, first in its card (profile-management T6a, L15):
-  // the row stored under the reserved `orchestrator` agent, drawn as the two
-  // pickers the chat itself uses - the model catalog and the seven efforts, never
-  // a free-text field - with the row's own Save and Cancel.
+  // One profile's ORCHESTRATOR, first in its card (profile-management T6a, L15;
+  // T6b, L20): the row stored under the reserved `orchestrator` agent, drawn as the
+  // two pickers the chat itself uses - the model catalog and the seven efforts,
+  // never a free-text field.
   //
-  // The pair is the row's WHOLE route: Save sends the model and the thinking the
-  // two cells draw (`routeOf`), never a patch, and a cell that is cleared travels
-  // as `null`. Nothing is written until Save, an unchanged row offers no Save at
-  // all, and a draft gentle-pi would refuse keeps Save disabled with the reason
-  // printed under it (state and errors stay visible, L26).
+  // It writes NOTHING: the pair is the CARD's draft (T6b), so a pick only answers
+  // the card and the card's own foot is what saves, once, everything the card
+  // holds. A draft gentle-pi would refuse is drawn under the pair with the reason,
+  // because state and errors stay visible (L26), and the card's Save stays off.
   //
   // Its scope - saved in THIS profile, whose setting every chat with it uses - is
-  // the tooltip of the Save action, not a line under the section: that is the
-  // maintainer's rule for the whole tab (L26).
-  import { untrack } from 'svelte'
+  // the tooltip of the section's title.
   import type {
     ChatProfileAgentView_Serialize as Agent,
     ModelChoiceView as Model,
@@ -21,10 +18,7 @@
   import {
     THINKING_LEVELS,
     agentProblem,
-    draftOf,
     modelChoices,
-    routeOf,
-    sameRoute,
     withModel,
     withThinking,
     type AgentDraft,
@@ -36,62 +30,35 @@
   let {
     profile,
     row = null,
+    draft,
     copy,
     models = [],
     saving = false,
-    onSave,
+    onEdit,
   }: {
     /** The name of the profile this row belongs to, for its scope's tooltip. */
     profile: string
     /** The `orchestrator` agent row, or `null` for a profile that records none. */
     row?: Agent | null
+    /** The card's draft for this row: what the two cells draw. */
+    draft: AgentDraft
     copy: ProfileCopy
     /** The model catalog the composer's chip pushed, as this tab received it. */
     models?: Model[]
-    /** A save is in flight for this chat: every cell and action is disabled. */
+    /** A save is in flight for this chat: every cell is disabled. */
     saving?: boolean
-    /** Saves this row's whole route in THIS profile. */
-    onSave?: (agent: string, route: { model: string | null; thinking: string | null }) => void
+    /** One cell changed: the card keeps the draft and its foot saves it. */
+    onEdit: (next: AgentDraft) => void
   } = $props()
 
-  /** The store's row as a value: the effect below watches THIS, not the object. */
-  const stored = $derived(
-    row === null ? '' : JSON.stringify([row.model, row.thinking]),
-  )
-
-  const route = $derived({
-    model: row?.model ?? null,
-    thinking: row?.thinking ?? null,
-  })
-
-  // Seeded ONCE from the row the editor was drawn with: `untrack` because this is
-  // a starting value, never a subscription to the prop.
-  let draft = $state<AgentDraft>(untrack(() => draftOf(route)))
-
-  /** The store's row the draft was last seeded from; `null` before the first run. */
-  let seeded: string | null = null
-
-  $effect(() => {
-    if (stored === seeded) return
-    seeded = stored
-    // Untracked on purpose: a push that rebuilds an equal row re-runs nothing.
-    draft = untrack(() => draftOf(route))
-  })
-
+  /** Why the draft is not a route the owner would keep, or `null` when it is. */
   const problem = $derived(agentProblem(draft))
-  const dirty = $derived(row !== null && !sameRoute(draft, route))
-  const canSave = $derived(row !== null && !saving && dirty && problem === null)
 
   /** The model cell's choices: the catalog, its name drawn and its id stored. */
   const catalog = $derived(modelChoices(models))
 
   /** The thinking cell's choices: the seven levels, drawn as the owner spells them. */
   const levels = THINKING_LEVELS.map((level) => ({ value: level }))
-
-  function save(): void {
-    if (!canSave || row === null) return
-    onSave?.(row.agent, routeOf(draft))
-  }
 </script>
 
 <section class="pvsec" aria-label={copy.orchestratorLabel}>
@@ -118,8 +85,8 @@
           searchPlaceholder={copy.agentModelSearch}
           noMatch={copy.agentModelNoMatch}
           disabled={saving}
-          onPick={(picked) => (draft = withModel(draft, picked))}
-          onClear={() => (draft = withModel(draft, ''))}
+          onPick={(picked) => onEdit(withModel(draft, picked))}
+          onClear={() => onEdit(withModel(draft, ''))}
         />
       </div>
       <div class="pvpair">
@@ -132,23 +99,10 @@
           empty={copy.agentNoCatalog}
           clearLabel={copy.agentClearThinking}
           disabled={saving}
-          onPick={(picked) => (draft = withThinking(draft, picked))}
-          onClear={() => (draft = withThinking(draft, ''))}
+          onPick={(picked) => onEdit(withThinking(draft, picked))}
+          onClear={() => onEdit(withThinking(draft, ''))}
         />
       </div>
-      {#if dirty}
-        <ProfileTip text={copy.agentNote(profile)}>
-          <button class="pvmini" type="button" disabled={!canSave} onclick={save}>
-            {copy.agentSave}
-          </button>
-        </ProfileTip>
-        <button
-          class="pvmini"
-          type="button"
-          disabled={saving}
-          onclick={() => (draft = draftOf(route))}>{copy.agentCancel}</button
-        >
-      {/if}
     </div>
     {#if problem !== null}
       <p class="pvbadv" role="status">
@@ -210,26 +164,6 @@
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-  }
-
-  .pvmini {
-    padding: 2px 6px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text);
-    font-size: 11.5px;
-    cursor: pointer;
-  }
-
-  .pvmini:hover:not(:disabled) {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .pvmini:disabled {
-    color: var(--faint);
-    cursor: default;
   }
 
   .pvbadv,

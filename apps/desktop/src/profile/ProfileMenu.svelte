@@ -40,6 +40,7 @@
     copy,
     saving = false,
     applying = false,
+    onApply,
   }: {
     /** The chat whose own child performs the writes, `null` while none is open. */
     chatId?: string | null
@@ -53,6 +54,9 @@
     saving?: boolean
     /** An apply is in flight for this chat: the two apply items wait for it. */
     applying?: boolean
+    /** Told that THIS menu asked for an apply: the tab's own save-then-apply line
+     * belongs to the sequence it started, never to a later apply asked for here. */
+    onApply?: (mode: 'session' | 'default') => void
   } = $props()
 
   /** Which dialog is open, `null` for none: one at a time, mounted only then. */
@@ -101,6 +105,7 @@
   function apply(mode: 'session' | 'default'): void {
     if (busy || chatId === null) return
     open = false
+    onApply?.(mode)
     void dispatchIntent(applyWrite(chatId, profile.name, mode))
   }
 </script>
@@ -234,24 +239,9 @@
     z-index: 15;
   }
 
-  :global(.pvmitem) {
-    display: block;
-  }
+  :global(.pvmitem) { display: block; }
 
-  :global(.pvmenu [role='menuitem']) {
-    display: block;
-    width: 100%;
-    padding: 7px 12px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--text);
-    font-size: 13px;
-    line-height: 1.4;
-    text-align: left;
-    white-space: nowrap;
-    cursor: pointer;
-  }
+  :global(.pvmenu [role='menuitem']) { display: block; width: 100%; padding: 7px 12px; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: 13px; line-height: 1.4; text-align: left; white-space: nowrap; cursor: pointer; }
 
   :global(.pvmenu [role='menuitem']:hover),
   :global(.pvmenu [role='menuitem'][data-highlighted]) {

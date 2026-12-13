@@ -56,10 +56,12 @@ it('does not re-dispatch a mode save on the pushes that answer it', async () => 
   render(PanelHost, { props: { source } })
   await waitFor(() => expect(reads()).toBe(1))
 
-  // The switch writes once, as the user clicked it.
+  // The switch drafts the mode (T6b), and the card's foot writes it once.
   const switchOf = async () =>
     screen.getByRole('radio', { name: profileCopy('en').modeFullDelegation })
   await fireEvent.click(await switchOf())
+  expect(saves()).toBe(0)
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(saves()).toBe(1))
 
   // The pushes that answer the write (a save in flight, the failure notice, the
@@ -115,10 +117,10 @@ it('does not re-dispatch a chain save on the pushes that answer it', async () =>
   render(PanelHost, { props: { source } })
   await waitFor(() => expect(reads()).toBe(1))
 
-  // The section writes once, as the user clicked Save.
+  // The card's own Save writes once, with the draft the section drew (T6b).
   await pickEffort('high')
   expect(chainSaves()).toEqual([])
-  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').chainSave }))
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(chainSaves()).toHaveLength(1))
 
   // The pushes that answer the write (a save in flight, the failure notice, the
@@ -165,7 +167,9 @@ it('keeps the typed draft when a push carries the same chain', async () => {
   }
 
   expect(stepEffort()).toContain('high')
-  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').chainSave }))
+  // The card still counts the change a push did not clear (L18).
+  expect(screen.getByText(profileCopy('en').card.unsaved(1))).toBeTruthy()
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(chainSaves()).toHaveLength(1))
   expect(chainSaves()[0].steps).toEqual([{ model: 'openai/gpt-fallback', thinking: 'high' }])
 })
