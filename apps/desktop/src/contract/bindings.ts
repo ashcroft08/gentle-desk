@@ -100,6 +100,13 @@ export const commands = {
 	 */
 	attachImages: (paths: string[]) => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("attach_images", { paths })),
 	/**
+	 *  Pastes the image the clipboard holds into the foreground chat
+	 *  (paste-screenshot T2, S1, S3): the bitmap is in the SYSTEM clipboard, so the
+	 *  page names nothing and only the shell can read it. A clipboard holding text
+	 *  answers `null` and nothing is pushed, because that paste is the webview's own.
+	 */
+	pasteImage: () => typedError<ViewState_Serialize | null, string>(__TAURI_INVOKE("paste_image")),
+	/**
 	 *  Takes one attached image away before its send, named by the id
 	 *  [`crate::contract::ImageView`] carried. Nothing is sent.
 	 */

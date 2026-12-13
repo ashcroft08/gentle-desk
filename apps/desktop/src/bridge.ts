@@ -152,6 +152,21 @@ export async function attachImages(paths: string[]): Promise<void> {
 }
 
 /**
+ * Pastes the image the clipboard holds (paste-screenshot T2, S1, S3): the bitmap
+ * lives in the SYSTEM clipboard, so the page names nothing and only the shell can
+ * read it, encode it and attach it to the foreground chat. A clipboard holding
+ * text answers nothing and pushes nothing, and the box's own paste is what pastes
+ * that text - a paste the shell answered leaves it exactly as it was.
+ */
+export async function pasteImage(): Promise<void> {
+  try {
+    await commands.pasteImage()
+  } catch {
+    // The next push carries what the chat really holds.
+  }
+}
+
+/**
  * The dismiss of the what's-new modal (S5): it stores the version this run runs
  * as and clears the notes it pushed. It takes no argument on purpose - the page
  * says it put the modal away, and the shell is the one that knows its version -
