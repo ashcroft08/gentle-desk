@@ -110,7 +110,7 @@ feature stands on):
       orchestrator is unchanged.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
   before T1. Route: parent plus the design skill.
-- [ ] T6 (L12-L27) the redesign of the Profile tab, implemented from the approved artboard
+- [x] T6 (L12-L27) the redesign of the Profile tab, implemented from the approved artboard
       design/profile-tab-redesign/01-profile-tab.html (handoff 2026-12-12), in three slices:
   - [x] T6a the tab reordered and its actions put right, web only: DELIVERED and verified by the parent
         (fmt, clippy -D warnings, gentle-desk-app green, eslint 0, svelte-check 0, vitest 203 files). The band, the
@@ -380,3 +380,11 @@ feature stands on):
   contract_bindings`). Verified after: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
   warnings`, gentle-core 415, gentle-runtime 460, gentle-app 256, gentle-desk-app 806, eslint 0, svelte-check
   0, vitest 206 files / 1670 tests.
+- L30 (2026-12-12, the maintainer, real window, verbatim "todo funciona bien, continuemos"): the redesigned
+  tab is APPROVED. Three presentation fixes shipped during the look, each from a real-window screenshot:
+  #230 (the tooltips sized to their text and edge-anchored), #231 (the ⋯ menu stacking its items vertically).
+  With L28-L29 (the three implementation slices, PR #229 merged 1a1a8e6) the feature is CLOSED in its ruled
+  scope. Still owed, and only owed as observation: rename, duplicate, the full default apply and the
+  save-then-apply have code-level verification (builders, runtime tests over the scripted child, the seam
+  suites) but no real-child observation; create and delete are observed (L5, L12). The redesign's T6a-c are
+  delivered; no open task remains in this document.
