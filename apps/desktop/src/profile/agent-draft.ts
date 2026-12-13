@@ -120,9 +120,7 @@ export function agentProblem(draft: AgentDraft): AgentProblem | null {
  * model ids and the effort levels.
  */
 export interface AgentCopy {
-  /** One row's two actions, and the word for a cell that holds nothing. */
-  agentSave: string
-  agentCancel: string
+  /** The word for a cell that holds nothing. */
   agentNone: string
   /** The two cells' names, by the agent the row is for. */
   agentModelCell: (agent: string) => string
@@ -141,16 +139,12 @@ export interface AgentCopy {
   agentModelNoMatch: string
   /** The one short line a row write that did not happen leaves, drawn once. */
   agentNotSaved: string
-  /** The line under the group: the rows live in the PROFILE, never in a chat. */
-  agentNote: (name: string) => string
   /** A draft that is not a model or an effort gentle-pi writes, quoted back. */
   agentUnsafe: (value: string) => string
 }
 
 /** English: the same words the rest of the tab uses for a save. */
 export const AGENT_ENGLISH: AgentCopy = {
-  agentSave: 'Save',
-  agentCancel: 'Cancel',
   agentNone: 'none',
   agentModelCell: (agent) => `Model of ${agent}`,
   agentThinkingCell: (agent) => `Thinking of ${agent}`,
@@ -160,15 +154,11 @@ export const AGENT_ENGLISH: AgentCopy = {
   agentModelSearch: 'Search models...',
   agentModelNoMatch: 'Nothing matches.',
   agentNotSaved: 'The row could not be saved. Nothing was written.',
-  agentNote: (name) =>
-    `Saved in the profile "${name}", the model and thinking every chat with that profile uses.`,
   agentUnsafe: (value) => `${value} is not a model or an effort gentle-pi accepts.`,
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 export const AGENT_SPANISH: AgentCopy = {
-  agentSave: 'Guardar',
-  agentCancel: 'Cancelar',
   agentNone: 'ninguno',
   agentModelCell: (agent) => `Modelo de ${agent}`,
   agentThinkingCell: (agent) => `Razonamiento de ${agent}`,
@@ -178,8 +168,6 @@ export const AGENT_SPANISH: AgentCopy = {
   agentModelSearch: 'Buscar modelos...',
   agentModelNoMatch: 'No hay coincidencias.',
   agentNotSaved: 'No se pudo guardar la fila. No se escribió nada.',
-  agentNote: (name) =>
-    `Se guarda en el perfil "${name}", el modelo y el razonamiento que usan todos los chats con ese perfil.`,
   agentUnsafe: (value) => `${value} no es un modelo ni un razonamiento que gentle-pi acepte.`,
 }
 

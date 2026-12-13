@@ -18,17 +18,10 @@ import type {
   LanguageView,
 } from '../contract/bindings'
 
-/** The menu, its default choice and its three dialogs, in one language. */
+/** The menu and its three dialogs, in one language. */
 export interface ManageCopy {
   /** The trigger's own accessible name: "Profile actions for team". */
   actionsFor: (name: string) => string
-  /**
-   * The choice of DEFAULT profile (profile-management T4, S6): the item, and the
-   * line under it that says what it changes BEFORE it is chosen - which is the
-   * whole difference between this action and `Make default`, the apply.
-   */
-  markDefault: string
-  markDefaultNote: string
   /** The menu's three items. */
   rename: string
   duplicateAs: (suggestion: string) => string
@@ -66,8 +59,8 @@ export interface ManageCopy {
   deleteOnly: (name: string) => string
   deleteConfirm: (name: string) => string
   deleteKeepsChat: string
-  /** The one line a rename, a duplicate, a delete or a default choice that did not
-   * finish leaves. A step that stopped AFTER the profiles write names where the
+  /** The one line a rename, a duplicate or a delete that did not finish
+   * leaves. A step that stopped AFTER the profiles write names where the
    * leftover is, and never a retry: no tab action reaches an orphaned fallbacks
    * entry, and a pin layer is read back as stale here instead. */
   notice: (action: ChatProfileManageActionView, step: ChatProfileManageStepView) => string
@@ -78,9 +71,6 @@ export interface ManageCopy {
 /** English: the artboard's voice, short enough that the Spanish column fits. */
 export const MANAGE_ENGLISH: ManageCopy = {
   actionsFor: (name) => `Profile actions for ${name}`,
-  markDefault: 'Mark as default',
-  markDefaultNote:
-    'Changes which profile NEW chats start with. A workspace pin can still outrank it.',
   rename: 'Rename...',
   duplicateAs: (suggestion) => `Duplicate as "${suggestion}"`,
   delete: 'Delete...',
@@ -116,9 +106,6 @@ export const MANAGE_ENGLISH: ManageCopy = {
   deleteKeepsChat:
     'This chat keeps the routing it runs now until a profile is applied again.',
   notice: (action, step) => {
-    if (action === 'default') {
-      return 'The default profile was not changed. Nothing was written.'
-    }
     if (step !== 'profiles') {
       if (action === 'rename') {
         return step === 'chains'
@@ -144,9 +131,6 @@ export const MANAGE_ENGLISH: ManageCopy = {
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 export const MANAGE_SPANISH: ManageCopy = {
   actionsFor: (name) => `Acciones del perfil ${name}`,
-  markDefault: 'Marcar como predeterminado',
-  markDefaultNote:
-    'Cambia con qué perfil empiezan los chats NUEVOS. Un perfil fijado del espacio de trabajo todavía puede mandar por encima.',
   rename: 'Renombrar...',
   duplicateAs: (suggestion) => `Duplicar como "${suggestion}"`,
   delete: 'Eliminar...',
@@ -183,9 +167,6 @@ export const MANAGE_SPANISH: ManageCopy = {
   deleteKeepsChat:
     'Este chat sigue con la configuración que tiene ahora hasta que se aplique un perfil de nuevo.',
   notice: (action, step) => {
-    if (action === 'default') {
-      return 'No se pudo cambiar el perfil predeterminado. No se escribió nada.'
-    }
     if (step !== 'profiles') {
       if (action === 'rename') {
         return step === 'chains'

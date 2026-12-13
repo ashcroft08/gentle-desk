@@ -11,9 +11,7 @@ import type { ChainProblem } from './chain-draft'
 
 /** One chain editor's words, in one language. */
 export interface ChainCopy {
-  /** The two actions of one chain, and the one that adds a step. */
-  chainSave: string
-  chainCancel: string
+  /** The action that adds a step. */
   chainAddStep: string
   /** The actions of one step, by its 1-based number. */
   chainRemoveStep: (index: number) => string
@@ -26,8 +24,6 @@ export interface ChainCopy {
   chainThinkingHint: string
   /** The one short line a chain write that did not happen leaves, drawn once. */
   chainNotSaved: string
-  /** The line under the group: the chains live in the PROFILE, never in a chat. */
-  chainNote: (name: string) => string
   /** The owner's own rules, in the tab's words, for a draft that breaks one. */
   chainEmpty: string
   chainTooLong: string
@@ -37,8 +33,6 @@ export interface ChainCopy {
 
 /** English: short, and the same words the rest of the tab uses for a save. */
 export const CHAIN_ENGLISH: ChainCopy = {
-  chainSave: 'Save',
-  chainCancel: 'Cancel',
   chainAddStep: 'Add step',
   chainRemoveStep: (index) => `Remove step ${index}`,
   chainMoveUp: (index) => `Move step ${index} up`,
@@ -47,8 +41,6 @@ export const CHAIN_ENGLISH: ChainCopy = {
   chainThinking: (index) => `Thinking ${index}`,
   chainThinkingHint: 'none',
   chainNotSaved: 'The chain could not be saved. Nothing was written.',
-  chainNote: (name) =>
-    `Saved in the profile "${name}", the chains every chat with that profile uses.`,
   chainEmpty: 'A chain needs at least one step.',
   chainTooLong: 'A chain holds at most 8 steps.',
   chainMissingModel: (index) => `Step ${index} needs a model.`,
@@ -57,8 +49,6 @@ export const CHAIN_ENGLISH: ChainCopy = {
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 export const CHAIN_SPANISH: ChainCopy = {
-  chainSave: 'Guardar',
-  chainCancel: 'Cancelar',
   chainAddStep: 'Añadir paso',
   chainRemoveStep: (index) => `Quitar el paso ${index}`,
   chainMoveUp: (index) => `Subir el paso ${index}`,
@@ -67,8 +57,6 @@ export const CHAIN_SPANISH: ChainCopy = {
   chainThinking: (index) => `Razonamiento ${index}`,
   chainThinkingHint: 'ninguno',
   chainNotSaved: 'No se pudo guardar la cadena. No se escribió nada.',
-  chainNote: (name) =>
-    `Se guarda en el perfil "${name}", las cadenas que usan todos los chats con ese perfil.`,
   chainEmpty: 'Una cadena necesita al menos un paso.',
   chainTooLong: 'Una cadena tiene como máximo 8 pasos.',
   chainMissingModel: (index) => `El paso ${index} necesita un modelo.`,

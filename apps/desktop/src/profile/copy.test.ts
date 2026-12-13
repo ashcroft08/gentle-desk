@@ -28,8 +28,6 @@ const ENGLISH = {
   tierColumn: 'Tier',
   profileWide: '* profile-wide',
   chainTitle: 'Fallback chain',
-  agentSave: 'Save',
-  agentCancel: 'Cancel',
   agentNone: 'none',
   agentModelCell: 'Model of orchestrator',
   agentThinkingCell: 'Thinking of orchestrator',
@@ -39,8 +37,6 @@ const ENGLISH = {
   agentModelSearch: 'Search models...',
   agentModelNoMatch: 'Nothing matches.',
   agentNotSaved: 'The row could not be saved. Nothing was written.',
-  agentNote:
-    'Saved in the profile "team", the model and thinking every chat with that profile uses.',
   agentUnsafe: 'ultra is not a model or an effort gentle-pi accepts.',
   pinTitle: 'Pin',
   noProfiles: 'No profiles are defined.',
@@ -67,7 +63,6 @@ const ENGLISH = {
   modeNote:
     'It is workflow.team: every chat with that profile uses it. A chat already running keeps its routing.',
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
-  chainNote: 'Saved in the profile "team", the chains every chat with that profile uses.',
   footer:
     "From this tab: a new profile, the profile's orchestration mode, its fallback chains, the pin of this chat's worktree, and applying it here or as the default.",
   editInTerminal: 'Edit in terminal',
@@ -124,8 +119,6 @@ const SPANISH = {
   tierColumn: 'Nivel',
   profileWide: '* de todo el perfil',
   chainTitle: 'Cadena de respaldo',
-  agentSave: 'Guardar',
-  agentCancel: 'Cancelar',
   agentNone: 'ninguno',
   agentModelCell: 'Modelo de orchestrator',
   agentThinkingCell: 'Razonamiento de orchestrator',
@@ -135,8 +128,6 @@ const SPANISH = {
   agentModelSearch: 'Buscar modelos...',
   agentModelNoMatch: 'No hay coincidencias.',
   agentNotSaved: 'No se pudo guardar la fila. No se escribió nada.',
-  agentNote:
-    'Se guarda en el perfil "team", el modelo y el razonamiento que usan todos los chats con ese perfil.',
   agentUnsafe: 'ultra no es un modelo ni un razonamiento que gentle-pi acepte.',
   pinTitle: 'Perfil fijado',
   noProfiles: 'No hay perfiles definidos.',
@@ -163,7 +154,6 @@ const SPANISH = {
   modeNote:
     'Es workflow.team: lo usan todos los chats con ese perfil. El chat que ya está en marcha no cambia.',
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
-  chainNote: 'Se guarda en el perfil "team", las cadenas que usan todos los chats con ese perfil.',
   footer:
     'Desde esta pestaña: un perfil nuevo, el modo de orquestación del perfil, sus cadenas de respaldo, el perfil fijado de este espacio de trabajo, y aplicarlo aquí o como predeterminado.',
   editInTerminal: 'Editar en la terminal',
@@ -229,8 +219,6 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
     tierColumn: copy.tierColumn,
     profileWide: copy.profileWide,
     chainTitle: copy.chainTitle,
-    agentSave: copy.agentSave,
-    agentCancel: copy.agentCancel,
     agentNone: copy.agentNone,
     agentModelCell: copy.agentModelCell('orchestrator'),
     agentThinkingCell: copy.agentThinkingCell('orchestrator'),
@@ -240,7 +228,6 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
     agentModelSearch: copy.agentModelSearch,
     agentModelNoMatch: copy.agentModelNoMatch,
     agentNotSaved: copy.agentNotSaved,
-    agentNote: copy.agentNote('team'),
     agentUnsafe: copy.agentUnsafe('ultra'),
     pinTitle: copy.pinTitle,
     noProfiles: copy.noProfiles,
@@ -265,7 +252,6 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
     storeMissing: copy.storeMissing('pins'),
     modeNote: copy.modeNote('team'),
     modeNotSaved: copy.modeNotSaved,
-    chainNote: copy.chainNote('team'),
     footer: copy.footer,
     editInTerminal: copy.editInTerminal,
     editNote: copy.editNote,

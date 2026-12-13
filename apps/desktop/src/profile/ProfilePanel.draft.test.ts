@@ -147,8 +147,7 @@ describe('one draft per card', () => {
     draw()
     const team = body(/^team/)
 
-    expect(within(team).queryByRole('button', { name: copy.agentSave })).toBeNull()
-    expect(within(team).queryByRole('button', { name: copy.chainSave })).toBeNull()
+    expect(within(team).queryByRole('button', { name: /^save$/i })).toBeNull()
     // One Cancelar in the card: the foot's, never one per section.
     expect(within(team).getAllByRole('button', { name: copy.card.cancel })).toHaveLength(1)
     expect(within(team).getByRole('button', { name: copy.card.save })).toBeTruthy()

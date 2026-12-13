@@ -155,8 +155,7 @@ describe('the agents of one profile, editable', () => {
     draw()
 
     for (const agent of ['orchestrator', 'worker']) {
-      expect(within(row(agent)).queryByRole('button', { name: copy.agentSave })).toBeNull()
-      expect(within(row(agent)).queryByRole('button', { name: copy.agentCancel })).toBeNull()
+      expect(within(row(agent)).queryByRole('button', { name: /^(save|cancel)$/i })).toBeNull()
     }
   })
 
