@@ -207,7 +207,8 @@ describe('the pins of this chat, as an editor', () => {
     draw()
     await openPins()
 
-    expect(within(pinBody()).getByText(copy.pinNote)).toBeTruthy()
+    // One description per writable layer's Save: the pin belongs to the workspace.
+    expect(within(pinBody()).getAllByText(copy.pinNote)).toHaveLength(2)
     expect(copy.pinNote.toLowerCase()).not.toContain('this chat changes')
   })
 

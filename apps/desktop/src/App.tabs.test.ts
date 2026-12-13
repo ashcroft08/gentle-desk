@@ -13,6 +13,7 @@ import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
 import { resetTauriMock, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
+import { profileCopy } from './profile/copy'
 import App from './App.svelte'
 
 vi.mock('@tauri-apps/api/core', () => import('./test-support/tauri-mock').then((m) => m.coreModule()))
@@ -206,12 +207,17 @@ describe('the Chat | Helpers views', () => {
 
     const panel = document.getElementById('p-profile')
     if (panel === null) throw new Error('the Profile tab points at no panel')
-    await waitFor(() =>
-      expect(within(panel).getByRole('heading', { level: 2, name: /team/ })).toBeTruthy(),
+    const heading = await waitFor(() =>
+      within(panel).getByRole('heading', { level: 2, name: /team/ }),
     )
-    expect(within(panel).getByText('This chat uses the default profile, team.')).toBeTruthy()
+    // L25: the approximation is the name's TOOLTIP, not a printed line - the name
+    // carries it as its accessible description, and no paragraph repeats it.
+    const control = heading.querySelector('[aria-describedby]')
+    if (control === null) throw new Error('the profile name carries no description')
+    expect(
+      document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe(profileCopy('en').approximation)
     // The Profile view has no COMPOSER either: it is a view of the chat, not it.
-    // (It does have text boxes of its own since T5: the used profile's chains.)
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
   })
 })

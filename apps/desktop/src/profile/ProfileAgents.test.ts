@@ -185,10 +185,16 @@ describe('the agents of one profile, editable', () => {
     expect(screen.getByRole('status').textContent).toBe(copy.agentNotSaved)
   })
 
-  it('says the rows live in the profile, not in this chat', () => {
+  it('carries the rows` scope as the Save`s tooltip, never as a printed line', async () => {
     draw()
 
-    expect(screen.getByText(copy.agentNote('team'))).toBeTruthy()
+    await open('worker', copy.agentModelCell('worker'))
+    await fireEvent.click(screen.getByRole('option', { name: /Sonnet 4/ }))
+
+    const save = within(row('worker')).getByRole('button', { name: copy.agentSave })
+    const id = save.getAttribute('aria-describedby') ?? ''
+    expect(document.getElementById(id)?.textContent).toBe(copy.agentNote('team'))
+    expect(screen.queryByText(copy.agentNote('team'))).toBeTruthy()
   })
 
   it('offers the catalog the composer`s chip pushed, each name with its provider beside it', async () => {

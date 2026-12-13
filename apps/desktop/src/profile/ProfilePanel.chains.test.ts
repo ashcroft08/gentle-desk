@@ -1,18 +1,19 @@
-// The Profile tab's FALLBACK-CHAIN EDITOR (profiles-editor T5, L30-3): the chains
-// the fallback store records for the profile THIS chat uses - an agent's own, and
-// the profile-wide `*` - drawn as an ordered list of steps the user can edit, add
-// to, remove from and reorder, and saved through the shell one chain at a time
-// (`SaveChatProfileChain`). The editor writes NOTHING until Save: typing is a
-// draft, Cancel throws it away, a chain the owner would refuse never leaves, and
-// an unchanged chain is never sent. Every profile the tab lists is edited here,
-// each under its own name (profile-management L8): a chain of a profile this chat
-// does not run is STORED, never applied.
+// One profile's FALLBACK (profile-management T6a, L15, L19): the chain keyed
+// `orchestrator`, or the profile-wide `*` one the file already holds, drawn as
+// steps with the SAME model and effort pickers as the chat - never a free-text
+// input. The steps are a draft: nothing is written until Save, Cancel throws it
+// away, an unchanged chain offers nothing to send, and a chain the owner would
+// refuse never leaves. The tab edits ONE fallback per profile and draws no other
+// chain.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
-import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
+import type {
+  ChatProfileView_Serialize as ChatProfile,
+  ModelChoiceView as Model,
+} from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
-import { chain, chatProfile, definition, FAST } from '../test-support/chat-profile'
+import { chain, chatProfile, definition } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
 import { profileCopy } from './copy'
@@ -23,6 +24,34 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 /** The tab's own words in English, read through the dictionary (D4). */
 const copy = profileCopy('en')
 
+/** The catalog the composer's chip pushed, as this tab receives it. */
+const MODELS: Model[] = [
+  { provider: 'anthropic', model_id: 'claude-haiku-4-5', name: 'Haiku', reasoning: true },
+  { provider: 'openai', model_id: 'gpt-fallback', name: 'GPT Fallback', reasoning: true },
+  { provider: 'openai', model_id: 'gpt-last', name: 'GPT Last', reasoning: true },
+]
+
+/** A profile with one fallback of two steps, and another chain that is not drawn. */
+const USED = definition('team', {
+  agents: [
+    { agent: 'orchestrator', model: 'anthropic/claude-sonnet-4', thinking: 'high', tier: null },
+    { agent: 'worker', model: 'openai/gpt-5-codex', thinking: 'high', tier: null },
+  ],
+  chains: [
+    chain('*', [
+      { model: 'anthropic/claude-haiku-4-5', thinking: 'low' },
+      { model: 'openai/gpt-last', thinking: null },
+    ]),
+    chain('worker', [{ model: 'openai/gpt-fallback', thinking: 'low' }]),
+  ],
+})
+
+/** The other profile, with a fallback of its own. */
+const OTHER = definition('fast', {
+  agents: [{ agent: 'orchestrator', model: 'prov/fast', thinking: 'low', tier: null }],
+  chains: [chain('orchestrator', [{ model: 'openai/gpt-fallback', thinking: 'low' }])],
+})
+
 afterEach(cleanup)
 beforeEach(() => {
   resetTauriMock()
@@ -30,27 +59,34 @@ beforeEach(() => {
   setLanguage('en')
 })
 
-/** A used profile with one agent chain and the profile-wide one, so a test can
- * tell the two apart. */
-const USED = definition('team', {
-  agents: [
-    { agent: 'orchestrator', model: 'anthropic/claude-sonnet-4', thinking: 'high', tier: null },
-    { agent: 'worker', model: 'openai/gpt-5-codex', thinking: 'high', tier: null },
-  ],
-  chains: [
-    chain('*', [{ model: 'anthropic/claude-haiku-4-5', thinking: 'low' }]),
-    chain('worker', [
-      { model: 'openai/gpt-fallback', thinking: 'low' },
-      { model: 'openai/gpt-last', thinking: null },
-    ]),
-  ],
-})
-
 /** Draws the tab as the shell draws it: the open tab of one chat. */
-function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?: boolean } = {}) {
+function draw(over: Partial<ChatProfile> = {}) {
   return render(ProfilePanel, {
-    props: { chatId: 'foreground_chat', view: chatProfile({ profiles: [USED, FAST] }), active: true, ...over },
+    props: {
+      chatId: 'foreground_chat',
+      view: chatProfile({ profiles: [USED, OTHER], ...over }),
+      models: MODELS,
+      active: true,
+    },
   })
+}
+
+/** The card body whose head starts with `name`. */
+function body(name: RegExp): HTMLElement {
+  const head = screen.getByRole('button', { name })
+  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+}
+
+/** The Fallback section of one card. */
+function fallback(name: RegExp): HTMLElement {
+  return within(body(name)).getByRole('region', { name: copy.fallbackLabel })
+}
+
+/** Picks one value in the picker `label` opens, as a person would. */
+async function pick(scope: HTMLElement, label: string, choice: string | RegExp): Promise<void> {
+  await fireEvent.click(within(scope).getByRole('button', { name: label }))
+  const list = screen.getByRole('listbox', { name: label })
+  await fireEvent.click(within(list).getByRole('option', { name: choice }))
 }
 
 /** Every chain save the page asked the shell for, in order. */
@@ -66,134 +102,105 @@ function saves(): {
     .map((intent) => intent.data as never)
 }
 
-/** The editor of one chain, by the name the tab gives it. */
-function editor(name: string | RegExp): HTMLElement {
-  return screen.getByRole('group', { name })
-}
-
-/** Every model input of one chain's editor, in order. */
-function models(name: string | RegExp): HTMLInputElement[] {
-  return within(editor(name)).getAllByRole('textbox', { name: /^model/i }) as HTMLInputElement[]
-}
-
-describe('the used profile chains, as an editor', () => {
-  it('draws every chain the store records for the used profile, with its steps', () => {
+describe("one profile's fallback, as an editor", () => {
+  it('draws only the fallback the tab edits, with its steps in order', () => {
     draw()
 
-    // The profile-wide chain keeps our own label; the agent chain keeps its key.
-    expect(within(editor(copy.profileWide)).getAllByRole('textbox')).toHaveLength(2)
-    expect(models(copy.profileWide)[0].value).toBe('anthropic/claude-haiku-4-5')
-    expect(models('worker').map((input) => input.value)).toEqual([
-      'openai/gpt-fallback',
-      'openai/gpt-last',
-    ])
-    // The effort is its own field, drawn as the store keeps it.
-    const efforts = within(editor('worker')).getAllByRole('textbox', { name: /^thinking/i })
-    expect((efforts[0] as HTMLInputElement).value).toBe('low')
-    expect((efforts[1] as HTMLInputElement).value).toBe('')
-  })
-
-  it('draws the same editor for a profile this chat does not use, under its own name', async () => {
-    draw()
-
-    await fireEvent.click(screen.getByRole('button', { name: /^fast/ }))
-
-    const fast = document.getElementById(
-      screen.getByRole('button', { name: /^fast/ }).getAttribute('aria-controls') ?? '',
-    ) as HTMLElement
-    expect(within(fast).getAllByRole('textbox').length).toBeGreaterThan(0)
+    const section = fallback(/^team/)
     expect(
-      (within(fast).getByRole('textbox', { name: copy.chainModel(1) }) as HTMLInputElement).value,
-    ).toBe('openai/gpt-5-mini')
-
-    // And its Save names THAT profile, never the one this chat uses.
-    await fireEvent.input(within(fast).getByRole('textbox', { name: copy.chainModel(1) }), {
-      target: { value: 'openai/gpt-faster' },
-    })
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.chainSave }))
-
-    expect(saves()).toEqual([
-      {
-        chat_id: 'foreground_chat',
-        profile: 'fast',
-        agent: 'worker',
-        steps: [{ model: 'openai/gpt-faster', thinking: 'low' }],
-      },
-    ])
+      within(section).getByRole('button', { name: copy.fallbackModel(1) }).textContent,
+    ).toContain('Haiku')
+    expect(
+      within(section).getByRole('button', { name: copy.fallbackModel(2) }).textContent,
+    ).toContain('GPT Last')
+    expect(
+      within(section).getByRole('button', { name: copy.fallbackThinking(1) }).textContent,
+    ).toContain('low')
+    // The worker's own chain is not drawn: the tab edits one fallback per profile.
+    expect(within(section).queryByRole('button', { name: copy.fallbackModel(3) })).toBeNull()
   })
 
-  it('writes nothing until Save, and then sends the whole chain', async () => {
+  it('writes nothing until Save, and then sends the whole chain under its own key', async () => {
     draw()
+    const section = fallback(/^team/)
 
-    const [first] = models('worker')
-    await fireEvent.input(first, { target: { value: 'openai/gpt-edited' } })
-
+    await pick(section, copy.fallbackModel(1), /GPT Fallback/)
     expect(saves()).toEqual([])
 
-    await fireEvent.click(within(editor('worker')).getByRole('button', { name: copy.chainSave }))
+    await fireEvent.click(within(section).getByRole('button', { name: copy.chainSave }))
 
     expect(saves()).toEqual([
       {
         chat_id: 'foreground_chat',
         profile: 'team',
-        agent: 'worker',
+        agent: '*',
         steps: [
-          { model: 'openai/gpt-edited', thinking: 'low' },
+          { model: 'openai/gpt-fallback', thinking: 'low' },
           { model: 'openai/gpt-last', thinking: null },
         ],
       },
     ])
   })
 
-  it('sends the profile-wide chain under its own key', async () => {
+  it('edits the fallback of a profile this chat does not use, under its own name', async () => {
     draw()
+    await fireEvent.click(screen.getByRole('button', { name: /^fast/ }))
+    const section = fallback(/^fast/)
 
-    await fireEvent.input(models(copy.profileWide)[0], { target: { value: 'openai/gpt-shared' } })
-    await fireEvent.click(
-      within(editor(copy.profileWide)).getByRole('button', { name: copy.chainSave }),
-    )
+    await pick(section, copy.fallbackModel(1), /GPT Last/)
+    await fireEvent.click(within(section).getByRole('button', { name: copy.chainSave }))
 
-    expect(saves()[0].agent).toBe('*')
-    expect(saves()[0].steps).toEqual([{ model: 'openai/gpt-shared', thinking: 'low' }])
+    expect(saves()).toEqual([
+      {
+        chat_id: 'foreground_chat',
+        profile: 'fast',
+        agent: 'orchestrator',
+        steps: [{ model: 'openai/gpt-last', thinking: 'low' }],
+      },
+    ])
   })
 
   it('throws the draft away on Cancel, and sends nothing', async () => {
     draw()
+    const section = fallback(/^team/)
 
-    await fireEvent.input(models('worker')[0], { target: { value: 'openai/gpt-edited' } })
-    await fireEvent.click(within(editor('worker')).getByRole('button', { name: copy.chainCancel }))
+    await pick(section, copy.fallbackModel(1), /GPT Fallback/)
+    await fireEvent.click(within(section).getByRole('button', { name: copy.chainCancel }))
 
-    expect(models('worker')[0].value).toBe('openai/gpt-fallback')
+    expect(
+      within(section).getByRole('button', { name: copy.fallbackModel(1) }).textContent,
+    ).toContain('Haiku')
     expect(saves()).toEqual([])
   })
 
   it('never sends an unchanged chain', async () => {
     draw()
+    const section = fallback(/^team/)
 
-    const save = within(editor('worker')).getByRole('button', {
-      name: copy.chainSave,
-    }) as HTMLButtonElement
+    const save = within(section).getByRole('button', { name: copy.chainSave }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
     await fireEvent.click(save)
 
     expect(saves()).toEqual([])
   })
 
-  it('disables every field and action while a save is in flight', async () => {
-    draw({ view: chatProfile({ profiles: [USED, FAST], saving: true }) })
+  it('disables every cell and action while a save is in flight', () => {
+    draw({ saving: true })
+    const section = fallback(/^team/)
 
-    for (const field of within(editor('worker')).getAllByRole('textbox')) {
-      expect((field as HTMLInputElement).disabled).toBe(true)
-    }
-    for (const name of [copy.chainSave, copy.chainCancel, copy.chainAddStep]) {
-      expect(
-        (within(editor('worker')).getByRole('button', { name }) as HTMLButtonElement).disabled,
-      ).toBe(true)
+    expect(
+      (within(section).getByRole('button', { name: copy.fallbackModel(1) }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    for (const name of [copy.chainSave, copy.chainCancel, copy.fallbackAdd]) {
+      expect((within(section).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(
+        true,
+      )
     }
   })
 
-  it('says the chain could not be saved, once for the whole group', () => {
-    draw({ view: chatProfile({ profiles: [USED, FAST], chain_failed: true }) })
+  it('says the chain could not be saved, once for the whole tab', () => {
+    draw({ chain_failed: true })
 
     expect(screen.getAllByText(copy.chainNotSaved)).toHaveLength(1)
   })
@@ -204,23 +211,23 @@ describe('the used profile chains, as an editor', () => {
     expect(screen.queryByText(copy.chainNotSaved)).toBeNull()
   })
 
-  it('says the chains are saved in the profile, never that this chat changes', () => {
+  it('carries the chain`s scope as the Save`s tooltip, never as a printed line', () => {
     draw()
+    const section = fallback(/^team/)
 
-    expect(screen.getByText(copy.chainNote('team'))).toBeTruthy()
-    expect(copy.chainNote('team')).toContain('team')
+    const save = within(section).getByRole('button', { name: copy.chainSave })
+    const id = save.getAttribute('aria-describedby') ?? ''
+    expect(document.getElementById(id)?.textContent).toBe(copy.chainNote('team'))
     expect(copy.chainNote('team').toLowerCase()).not.toContain('this chat changes')
   })
 
   it('draws the store missing instead of an editor when the chains could not be read', () => {
     draw({
-      view: chatProfile({
-        profiles: [USED],
-        stores: { profiles: 'read', fallbacks: 'unavailable', pins: 'read' },
-      }),
+      stores: { profiles: 'read', fallbacks: 'unavailable', pins: 'read' },
     })
 
-    expect(screen.getByText(copy.storeMissing('fallbacks'))).toBeTruthy()
-    expect(screen.queryByRole('textbox')).toBeNull()
+    const section = fallback(/^team/)
+    expect(within(section).getByText(copy.storeMissing('fallbacks'))).toBeTruthy()
+    expect(within(section).queryByRole('button', { name: copy.fallbackModel(1) })).toBeNull()
   })
 })

@@ -34,6 +34,7 @@
   } from './agent-draft'
   import AgentRoutePicker from './AgentRoutePicker.svelte'
   import type { ProfileCopy } from './copy'
+  import ProfileTip from './ProfileTip.svelte'
 
   let {
     agents,
@@ -163,12 +164,14 @@
           {#if editing}
             <td class="act">
               {#if dirty}
-                <button
-                  class="mini"
-                  type="button"
-                  disabled={saving || problem !== null}
-                  onclick={() => save(row, draft)}>{copy.agentSave}</button
-                >
+                <ProfileTip text={copy.agentNote(profile)}>
+                  <button
+                    class="mini"
+                    type="button"
+                    disabled={saving || problem !== null}
+                    onclick={() => save(row, draft)}>{copy.agentSave}</button
+                  >
+                </ProfileTip>
                 <button
                   class="mini"
                   type="button"
@@ -189,9 +192,6 @@
       {/each}
     </tbody>
   </table>
-  {#if editing}
-    <p class="note">{copy.agentNote(profile)}</p>
-  {/if}
 {/if}
 
 <style>
@@ -213,7 +213,4 @@
   .mini:disabled { color: var(--faint); cursor: default; }
   .problem, .fail { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 11.5px; line-height: 1.4; }
   .fail { margin: 0 0 6px; font-size: 12px; }
-  .note, .quiet { color: var(--faint); font-size: 11.5px; line-height: 1.5; }
-  .note { margin: 6px 0 0; }
-  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
-</style>
+  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }</style>

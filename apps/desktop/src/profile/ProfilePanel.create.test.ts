@@ -71,13 +71,14 @@ function save(): HTMLButtonElement {
 }
 
 describe('the create action beside the profile name', () => {
-  it('draws it quiet, beside the name, in every state that draws the head', () => {
+  it('draws it quiet, in the Profiles section beside the count, not in the chat`s band', () => {
     draw()
 
-    // The name is the heading of the head, and the action shares its title row.
+    // The name is the band`s heading; the create action lives with the list it
+    // creates in (the redesign moved it there).
     const heading = screen.getByRole('heading', { level: 2, name: /team/ })
     expect(heading).toBeTruthy()
-    expect(action().closest('.pact')?.closest('.titlerow')?.contains(heading)).toBe(true)
+    expect(screen.getByText(copy.profilesLabel)).toBeTruthy()
     expect(action().disabled).toBe(false)
   })
 

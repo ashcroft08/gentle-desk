@@ -24,6 +24,7 @@ export type ProfileWrite =
   | { kind: 'agent'; agent: string; route: Route }
   | { kind: 'chain'; agent: string; steps: Step[] }
   | { kind: 'new-chain'; key: string; steps: Step[] }
+  | { kind: 'mode'; mode: OrchestratorModeView }
 
 /** The kind of a profile write: one notice per kind, never a shared one (L8). */
 export type WriteKind = ProfileWrite['kind']
@@ -58,6 +59,8 @@ export function profileWrite(chat: string, profile: string, write: ProfileWrite)
         type: 'SaveChatProfileNewChain',
         data: { chat_id: chat, profile, key: write.key, steps: write.steps },
       }
+    case 'mode':
+      return modeWrite(chat, profile, write.mode)
   }
 }
 

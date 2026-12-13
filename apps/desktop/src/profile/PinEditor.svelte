@@ -27,6 +27,7 @@
     type PinChoice,
   } from './pin-draft'
   import { pinProblemText } from './pin-copy'
+  import ProfileTip from './ProfileTip.svelte'
 
   let {
     layer,
@@ -84,9 +85,11 @@
     <option value={name}>{name}</option>
   {/each}
 </select>
-<button class="btn save" type="button" disabled={!saveable} onclick={save}>
-  {copy.pinSaveLayer(label)}
-</button>
+<ProfileTip text={copy.pinNote}>
+  <button class="pvpinbtn save" type="button" disabled={!saveable} onclick={save}>
+    {copy.pinSaveLayer(label)}
+  </button>
+</ProfileTip>
 {#if problem !== null}
   <span class="bad" role="status">{pinProblemText(copy, problem)}</span>
 {/if}
@@ -117,6 +120,26 @@
   .save {
     font-size: 11.5px;
     padding: 3px 9px;
+  }
+
+  /* The Save is the control whose tooltip carries the pin's scope (T6a, L26): a
+     pin belongs to the workspace, never to a profile or to a chat. */
+  .pvpinbtn {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .pvpinbtn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .pvpinbtn:focus-visible {
+    outline: 1px solid var(--text);
+    outline-offset: -2px;
   }
 
   .bad {

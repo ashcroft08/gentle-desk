@@ -1,62 +1,40 @@
 <script lang="ts">
-  // The Profile tab of one chat (profiles-editor T2c, T3-mode, T5, artboard
-  // 06-profile-tab.html): which profile this chat runs and in whose scope, the
-  // The Profile tab of one chat (profiles-editor T2c, T3-mode, T3b, T5, artboard
-  // 06-profile-tab.html): which profile this chat runs and in whose scope, the
-  // profiles the store defines, the pins of this chat's own worktree - and what it
-  // WRITES: the used profile's orchestration mode (the Organic / Full delegation
-  // switch, T3-mode), the fallback chains and agent rows of EVERY profile the tab
-  // lists (T4, T5, L8: each write names its profile and only STORES its
-  // definition), the pin of THIS chat's worktree (T6, one layer at a time), and
-  // the terminal's other two outcomes, `Use in this chat` and `Make default`
-  // (T3b). It also CREATES a profile (profile-management T1, S1, S4): the quiet
-  // `Nuevo perfil` beside the name opens one dialog with one name field, and a
-  // create STORES the definition and never applies it. Every other profile edit
-  // (an agent row's model and thinking, T4) is the only thing this tab sets on a
-  // profile's agents.
+  // The Profile tab of one chat, as the redesign reorders it (profile-management
+  // T6a, artboard 01-profile-tab.html): the "Este chat" band (the profile this chat
+  // runs, its one tag and its approximation as a tooltip), then the profiles - one
+  // card per profile, each with its Orquestador, its Fallback, its subagents and
+  // its mode - then the pin of this chat's worktree.
   //
-  // The model pickers are T4: not drawn here, not even disabled.
+  // What it WRITES is unchanged: an agent row's whole route, a chain, a new chain,
+  // a profile's orchestration mode, a pin layer, and (through the menu) the two
+  // applies. A section's write STORES its profile and applies nothing; an apply is
+  // the separate action, and it names the profile of the CARD it was clicked from,
+  // never "the profile this chat already uses" (L17).
   //
-  // `Make default` is the channel's own GLOBAL apply, and gentle-pi asks before it
-  // writes: its confirmation is drawn verbatim, in the child's own words, with
-  // Accept (resend the same profile and mode with its token) and Cancel (send
-  // nothing at all). An apply that wrote nothing says so in one short line and
-  // never claims a live chat changed its routing (S9, L30); an apply that RAN says
-  // what it did in the child's own notes, drawn verbatim (T3b, L32). A mode or a
-  // chain that could not be saved says that too, one notice per control (T5).
-  //
-  // The one action it does offer is the terminal (T2d, L21-L22): Settings > Profiles
-  // is gone, so the profiles screen the terminal already edits is opened from this
-  // footer. It is honest about what it is - a window, not a write - and it is drawn
-  // in every state, because a chat whose read failed is exactly when a profile may
-  // need the terminal.
+  // The owner's own confirmation for a global apply is drawn by `ProfileConfirm`,
+  // verbatim, at the panel's level, because the child asks the chat, not a card.
   //
   // When it reads (L13): opening the tab asks ONCE for the foreground chat's view;
   // the window taking the focus back while the tab is open asks again, and so does
   // the unavailable state's own Try again. The asks are COALESCED like the Settings
   // panes' (`settings/files-changed.ts`): one read at a time, one queued, and
-  // nothing at all once the tab closes - a follow-up queued while a read was in
-  // flight is dropped with it. A chat with no id asks for nothing.
+  // nothing at all once the tab closes. A chat with no id asks for nothing.
   import { dispatchIntent } from '../bridge'
   import type {
     ChatProfileApplyConfirmationView as Confirmation,
     ChatProfileView_Serialize as ChatProfile,
     ModelChoiceView as Model,
-    OrchestratorModeView,
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { coalesced, type CoalescedRead } from '../settings/files-changed'
+  import { profileCopy } from './copy'
+  import ProfileBand from './ProfileBand.svelte'
   import ProfileBody from './ProfileBody.svelte'
   import ProfileConfirm from './ProfileConfirm.svelte'
-  import ProfileFooter from './ProfileFooter.svelte'
-  import ProfileHead from './ProfileHead.svelte'
   import ProfileNotice from './ProfileNotice.svelte'
-  import ProfileRoutes from './ProfileRoutes.svelte'
-  import { profileCopy } from './copy'
-  import { panelState, usedProfile } from './rules'
+  import { panelState } from './rules'
   import {
     applyWrite,
-    modeWrite,
     pinWrite,
     profileWrite,
     type Attempt,
@@ -73,7 +51,7 @@
     chatId?: string | null
     /** The profile view Rust pushed for that chat, or `null`. */
     view?: ChatProfile | null
-    /** The model catalog the composer's chip pushed, for the agent rows (T4). */
+    /** The model catalog the composer's chip pushed, for the agent rows. */
     models?: Model[]
     /** Whether this is the tab on screen: a read happens only while it is. */
     active?: boolean
@@ -88,17 +66,13 @@
   // subscription of a local, and the rune itself is what this file needs.
   const shape = $derived(panelState(view, asked))
 
-  /** The profile this chat runs, when the store still defines it (L19). */
-  const used = $derived(usedProfile(view))
-
   /**
-   * The profile the last write of this tab named, and which of the three it was:
-   * the answer's notice belongs to THAT profile, never to every group the tab
+   * The profile the last write of this tab named, and which of the four it was:
+   * the answer's notice belongs to THAT profile, never to every card the tab
    * draws (L8). The flags the view carries stay the truth about WHETHER a write
    * failed; this only says whose it is.
    */
   let attempted = $state<(Attempt & { chat: string }) | null>(null)
-
 
   /** This open tab's read, so Try again and a window focus share one path. */
   let read: CoalescedRead | null = null
@@ -109,9 +83,10 @@
    * object: without this derived, each push - one per child event of a streaming
    * chat, and one per answered read - re-ran the read effect below and asked
    * again, a read loop that froze the window. A derived of a string changes only
-   * when the string does, so the effect depends on the chat, not on the push.
+   * when the string does.
    */
   const chat = $derived(chatId)
+
   /** The same attempt, as THIS chat's: another chat's failed write is not its own. */
   const attempt = $derived(attempted !== null && attempted.chat === chat ? attempted : null)
 
@@ -123,8 +98,7 @@
 
   // One read per open, one per focus, and none after the tab closes. The read is
   // built per activation, so a tab opened a second time reads again instead of
-  // inheriting the cancelled one. A chat with no id asks for nothing and answers
-  // nothing: the tab is not drawn without a chat anyway.
+  // inheriting the cancelled one.
   $effect(() => {
     if (!active) return
     asked = false
@@ -150,49 +124,11 @@
   }
 
   /**
-   * Saves the used profile's orchestration mode (profiles-editor T3-mode): the
-   * chat the tab is about, the profile THIS chat uses, and the mode the user
-   * chose. Nothing is sent for the mode the profile already stores, and nothing
-   * while a save is in flight - the switch draws both rules disabled.
-   */
-  function saveMode(mode: OrchestratorModeView): void {
-    if (chat === null || used === null || mode === used.mode) return
-    void dispatchIntent(modeWrite(chat, used.name, mode))
-  }
-
-  /**
-   * Applies the used profile (profiles-editor T3b): `session` binds it to this
-   * chat's own child, `default` runs the channel's own global apply, which may
-   * answer its own confirmation first. The profile is the one this chat USES, and
-   * nothing is sent while an apply is in flight - the buttons draw that disabled.
-   */
-  function applyProfile(mode: 'session' | 'default'): void {
-    if (chat === null || used === null || view?.applying === true) return
-    void dispatchIntent(applyWrite(chat, used.name, mode))
-  }
-
-  /**
-   * Writes ONE pin layer of this chat's WORKTREE (profiles-editor T6): the chat
-   * the tab is about, the layer the user chose (`local` or `repo`) and the
-   * profile that layer should hold, or `null` to clear it. The pin belongs to the
-   * worktree, not to the used profile. The picker already refuses an unchanged
-   * choice and a name the store does not define; this guard keeps a keyboard or a
-   * second click from going around a save in flight.
-   */
-  function savePin(source: string, profile: string | null): void {
-    if (chat === null || view === null || view.saving) return
-    void dispatchIntent(pinWrite(chat, source, profile))
-  }
-
-  /**
-   * Saves ONE write on one profile (profiles-editor T4, T5; profile-management
-   * T2, L8): the chat the tab is about, the profile the EDITOR belongs to - the
-   * one this chat uses or any other the tab lists - and the write itself (a row's
-   * whole route, a chain's steps, or a new chain and its first step). Each write
-   * STORES that profile's definition and applies nothing. The editor already
-   * refuses an unchanged draft and anything the owner would reject; this guard
-   * keeps a keyboard or a second click from going around a save in flight, and
-   * remembers WHOSE write it was so a failure lands on that profile alone.
+   * Saves ONE write on one profile (T4, T5; profile-management T2, L8, T6a): the
+   * chat the tab is about, the profile the SECTION belongs to - any card the tab
+   * lists, not only the one this chat uses - and the write itself. A row's Save,
+   * a chain's, a new chain's and the mode switch all land here, so a failure is
+   * remembered as WHOSE it was and the notice is drawn on that card alone.
    */
   function save(profile: string, write: ProfileWrite): void {
     if (chat === null || view === null || view.saving) return
@@ -201,23 +137,41 @@
   }
 
   /**
+   * Applies THIS card's profile to this chat (`session`, L17): the action the
+   * redesign adds, so a profile other than the used one can be chosen. The card is
+   * disabled while an apply is in flight; this guard keeps a second click from
+   * asking twice.
+   */
+  function apply(profile: string): void {
+    if (chat === null || view === null || view.applying) return
+    void dispatchIntent(applyWrite(chat, profile, 'session'))
+  }
+
+  /**
+   * Writes ONE pin layer of this chat's WORKTREE (profiles-editor T6): the chat
+   * the tab is about, the layer the user chose (`local` or `repo`) and the
+   * profile that layer should hold, or `null` to clear it.
+   */
+  function savePin(source: string, profile: string | null): void {
+    if (chat === null || view === null || view.saving) return
+    void dispatchIntent(pinWrite(chat, source, profile))
+  }
+
+  /**
    * The child's own dialog, as the last answer carried it (L30 ruling 2). Its
-   * text is drawn exactly as it arrived: this tab never translates it, and the
-   * component that draws it owns the accept/cancel flow.
+   * text is drawn exactly as it arrived: this tab never translates it.
    */
   const confirmation = $derived<Confirmation | null>(view?.apply_confirmation ?? null)
 </script>
 
 <div class="pv">
-  <div class="pv-in">
+  <div class="pvin">
     {#if shape === 'reading'}
       <!-- The first read of a freshly opened tab: quiet, never an error. -->
-      <p class="quiet">{copy.reading}</p>
+      <p class="pvquiet">{copy.reading}</p>
     {:else if shape === 'unavailable'}
-      <!-- State 10: this chat's child did not answer, or no store could be read.
-           The footer's terminal action stays: editing a profile in the terminal
-           does not depend on this chat answering. -->
-      <div class="notice">
+      <!-- This chat's child did not answer, or no store could be read. -->
+      <div class="pvnotice">
         <ProfileNotice
           title={copy.unavailable}
           why={copy.unavailableWhy}
@@ -226,51 +180,48 @@
         />
       </div>
     {:else if view !== null}
-      <!-- Keyed by chat: another chat's profile starts from its own first group,
+      <!-- Keyed by chat: another chat's profile starts from its own first card,
            never from the one the reader left open. -->
       {#key view.chat_id}
-        <ProfileHead {view} {copy} />
-        {#if used !== null}
-          <!-- The profile's own pairs and its mode, as Settings > Profiles draws
-               them (L19): the switch SAVES the profile's mode through the shell
-               (T3-mode, L23), and the copy says whose mode it is. -->
-          <ProfileRoutes
-            profile={used}
+        <div class="pvcol">
+          <ProfileBand {view} {copy} />
+          <!-- The apply outcomes are evidence, not explanation (L26): a line per
+               answer that wrote nothing, and the child's own notes when one ran. -->
+          {#if view.apply_notice !== null}
+            <p class="pvfail" role="status">{copy.apply.notices[view.apply_notice]}</p>
+          {/if}
+          {#if view.apply_answer !== null && view.apply_answer.notes.length > 0}
+            <div class="pvanswers" role="status">
+              {#each view.apply_answer.notes as note}
+                <p class="pvanswer">{note}</p>
+              {/each}
+            </div>
+          {/if}
+          <ProfileBody
+            {view}
             {copy}
+            {chatId}
+            {models}
             saving={view.saving}
-            saveFailed={view.save_failed}
             applying={view.applying}
-            applyNotice={view.apply_notice}
-            applyAnswer={view.apply_answer}
-            onSave={saveMode}
-            onApply={applyProfile}
+            attempted={attempt}
+            chainFailed={view.chain_failed}
+            newChainFailed={view.new_chain_failed}
+            agentsFailed={view.agents_failed}
+            modeFailed={view.save_failed}
+            pinFailed={view.pin_failed}
+            onSave={save}
+            onSavePin={savePin}
+            onApply={apply}
           />
-        {/if}
-        <ProfileBody {view} {copy} {chatId} {models} attempted={attempt}
-          saving={view.saving}
-          chainFailed={view.chain_failed}
-          newChainFailed={view.new_chain_failed}
-          agentsFailed={view.agents_failed}
-          pinFailed={view.pin_failed}
-          onSave={save}
-          onSavePin={savePin}
-        />
+        </div>
       {/key}
-      <!-- The footer line says what this tab writes: a new profile
-           (profile-management T1), the profile's mode and its two apply outcomes
-           (T3-mode, T3b), and the pin below (T6). -->
-      <p class="foot-line">{copy.footer}</p>
     {/if}
 
     <!-- The channel's own question, over the panel, in its own words (T3b, L30
          ruling 2): its title, its message, and the app's two buttons. It draws
          nothing while there is no dialog. -->
     <ProfileConfirm chatId={chat} {confirmation} copy={copy.apply} />
-
-    <!-- The footer, in every state (T2d, L21-L22): this tab writes the profile's
-         mode, its chains and this worktree's pin, and applies it (T3b, T5, T6),
-         but every profile EDIT is still the terminal's. -->
-    <ProfileFooter {copy} />
   </div>
 </div>
 
@@ -284,19 +235,26 @@
     background: var(--bg);
   }
 
-  .pv-in {
+  .pvin {
     flex: 1 1 0;
     min-height: 0;
-    padding: 22px 24px 8px;
+    padding: 22px 24px 26px;
     overflow: auto;
+    scrollbar-gutter: stable;
   }
 
-  .notice {
+  /* The artboard's `.col`: the thread's width, so the view lines up with the chat. */
+  .pvcol {
     max-width: var(--chat-max);
     margin: 0 auto;
   }
 
-  .quiet {
+  .pvnotice {
+    max-width: var(--chat-max);
+    margin: 0 auto;
+  }
+
+  .pvquiet {
     max-width: var(--chat-max);
     margin: 0 auto;
     color: var(--muted);
@@ -304,13 +262,22 @@
     line-height: 1.5;
   }
 
-  /* The line e892d5d drew in the footer before the terminal action joined it:
-     what this tab saves, in the footer's own quiet weight. */
-  .foot-line {
-    max-width: var(--chat-max);
-    margin: 16px auto 8px;
-    color: var(--faint);
-    font-size: 11.5px;
+  .pvfail {
+    margin: 10px 0 0;
+    color: var(--danger);
+    font-size: 12px;
+    line-height: 1.5;
   }
 
+  .pvanswers {
+    margin-top: 10px;
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .pvanswer {
+    margin: 0;
+    white-space: pre-wrap;
+  }
 </style>

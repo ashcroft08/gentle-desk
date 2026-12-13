@@ -1,15 +1,15 @@
-// The Profile tab's one way out: the terminal (profiles-editor T2d, L21-L22).
-// Settings > Profiles is gone, so the profiles screen the terminal already edits
-// is opened from the chat's own tab. The action writes nothing and reads nothing
-// by itself: it opens a window, it is drawn in every state, and a refusal is the
-// one line under the button instead of a button that did nothing.
+// The terminal is GONE from the Profile tab (profile-management T6a; L12 c removed
+// "Editar en la terminal", and profile-management made the tab able to do the work
+// the terminal was reached for). This file pins the removal, so no later change
+// brings the footer back by accident: the tab draws no terminal action, no
+// terminal note and no footer line, in every state it can be in.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { cleanup, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { setLanguage } from '../i18n/language.svelte'
 import { chatProfile } from '../test-support/chat-profile'
-import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
+import { resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
 import { profileCopy } from './copy'
 
@@ -34,20 +34,16 @@ function draw(over: { view?: ReturnType<typeof chatProfile> | null } = {}) {
   })
 }
 
-describe('the way out: the terminal', () => {
-  it('draws the terminal action and its note in the footer, beside the line saying what is saved', () => {
+describe('the terminal, which the tab no longer offers', () => {
+  it('draws no terminal action, note or footer line', () => {
     draw()
 
-    // The footer's own line, once T3-mode made the tab write the used profile's
-    // orchestration mode: it is no longer a read-only tab, so it no longer says so.
-    expect(screen.getByText(copy.footer)).toBeTruthy()
-    expect(screen.getByRole('button', { name: copy.editInTerminal })).toBeTruthy()
-    expect(screen.getByText(copy.editNote)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: copy.editInTerminal })).toBeNull()
+    expect(screen.queryByText(copy.editNote)).toBeNull()
+    expect(screen.queryByText(copy.footer)).toBeNull()
   })
 
-  it('offers the terminal even when this chat could not be read', () => {
-    // The way out must not depend on the child answering: a chat whose read
-    // failed is exactly when its profile may need the terminal.
+  it('draws none of it in the unavailable state either', () => {
     draw({
       view: chatProfile({
         bound: null,
@@ -58,41 +54,20 @@ describe('the way out: the terminal', () => {
       }),
     })
 
-    expect(screen.getByRole('button', { name: copy.editInTerminal })).toBeTruthy()
+    expect(screen.getByText(copy.unavailable)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: copy.editInTerminal })).toBeNull()
+    expect(screen.queryByText(copy.footer)).toBeNull()
   })
 
-  it('opens the shell profiles screen in a terminal, and sends nothing else', async () => {
-    draw()
-    const asked = handlerArgs('dispatch_intent').map((args) => args.intent)
-
-    await fireEvent.click(screen.getByRole('button', { name: copy.editInTerminal }))
-
-    expect(handlerArgs('open_terminal')).toEqual([{ action: 'Profiles' }])
-    // It opens a window: the tab asks the shell for nothing else.
-    expect(handlerArgs('dispatch_intent').map((args) => args.intent)).toEqual(asked)
-  })
-
-  it('says the terminal could not open, instead of a button that does nothing', async () => {
-    setHandler('open_terminal', () => Promise.reject('gentle-shell could not be found'))
-    draw()
-
-    await fireEvent.click(screen.getByRole('button', { name: copy.editInTerminal }))
-
-    await vi.waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('gentle-shell could not be found'),
-    )
-  })
-
-  it('flips the action and its note with the language, in the same tick', async () => {
+  it('keeps it gone when the language flips', async () => {
     const spanish = profileCopy('es')
     draw()
-    expect(screen.getByRole('button', { name: copy.editInTerminal })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByRole('button', { name: spanish.editInTerminal })).toBeTruthy()
-    expect(screen.getByText(spanish.editNote)).toBeTruthy()
-    expect(screen.queryByText(copy.editNote)).toBeNull()
+    expect(screen.queryByRole('button', { name: spanish.editInTerminal })).toBeNull()
+    expect(screen.queryByText(spanish.editNote)).toBeNull()
+    expect(screen.queryByText(spanish.footer)).toBeNull()
   })
 })

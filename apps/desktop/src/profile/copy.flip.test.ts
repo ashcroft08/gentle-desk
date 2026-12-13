@@ -42,31 +42,28 @@ function row(agent: string): HTMLElement {
 }
 
 describe('the agent rows, drawn in the language of the moment', () => {
-  it('flips the cells` names and the scope note in the same tick', async () => {
+  it('flips the cells` names in the same tick', async () => {
     draw()
 
     expect(
-      within(row('orchestrator')).getByRole('button', {
-        name: ENGLISH.agentModelCell('orchestrator'),
+      within(row('worker')).getByRole('button', {
+        name: ENGLISH.agentModelCell('worker'),
       }),
-    ).toBeTruthy()
-    expect(screen.getByText(ENGLISH.agentNote('team'))).toBeTruthy()
+    ).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
     expect(
-      within(row('orchestrator')).getByRole('button', {
-        name: SPANISH.agentModelCell('orchestrator'),
+      within(row('worker')).getByRole('button', {
+        name: SPANISH.agentModelCell('worker'),
       }),
     ).toBeTruthy()
     expect(
-      within(row('orchestrator')).getByRole('button', {
-        name: SPANISH.agentThinkingCell('orchestrator'),
+      within(row('worker')).getByRole('button', {
+        name: SPANISH.agentThinkingCell('worker'),
       }),
-    ).toBeTruthy()
-    expect(screen.getByText(SPANISH.agentNote('team'))).toBeTruthy()
-    expect(screen.queryByText(ENGLISH.agentNote('team'))).toBeNull()
+    ).toBeTruthy()
 
     setLanguage('en')
   })
@@ -75,20 +72,20 @@ describe('the agent rows, drawn in the language of the moment', () => {
     draw()
 
     await fireEvent.click(
-      within(row('orchestrator')).getByRole('button', {
-        name: ENGLISH.agentModelCell('orchestrator'),
+      within(row('worker')).getByRole('button', {
+        name: ENGLISH.agentModelCell('worker'),
       }),
     )
     await fireEvent.click(screen.getByRole('button', { name: ENGLISH.agentClearModel }))
 
-    expect(within(row('orchestrator')).getByRole('button', { name: ENGLISH.agentSave })).toBeTruthy()
+    expect(within(row('worker')).getByRole('button', { name: ENGLISH.agentSave })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(within(row('orchestrator')).getByRole('button', { name: SPANISH.agentSave })).toBeTruthy()
+    expect(within(row('worker')).getByRole('button', { name: SPANISH.agentSave })).toBeTruthy()
     expect(
-      within(row('orchestrator')).getByRole('button', { name: SPANISH.agentCancel }),
+      within(row('worker')).getByRole('button', { name: SPANISH.agentCancel }),
     ).toBeTruthy()
 
     setLanguage('en')
