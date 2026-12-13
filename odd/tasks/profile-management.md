@@ -308,3 +308,8 @@ feature stands on):
   tooltip on the control it explains, with an accessible description so it is not hover-only. What stays
   visible because it is state or evidence: "N cambios sin guardar", failure and partial-failure lines, dialog
   validation errors, the delete dialog's list of what goes, the owner's confirmation text, labels and values.
+- L27 (2026-12-12, the maintainer, canvas comment r5d0bepe on the ⋯ of the profile that is the default and in
+  use): "en el perfil que tengo como predeterminado y en este chat, no aparece alguna opcion valida en los tres
+  puntos…". An artboard defect (only one card's menu was wired; the shipped app draws every card's menu). The
+  menu's items by card kind: in use -> no "Usar en este chat"; default -> no "Usar como predeterminado…";
+  Renombrar…, Duplicar… and Eliminar… always (Eliminar of the default asks for the replacement default, L11 b).
