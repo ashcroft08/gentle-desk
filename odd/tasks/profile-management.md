@@ -112,7 +112,11 @@ feature stands on):
   before T1. Route: parent plus the design skill.
 - [ ] T6 (L12-L27) the redesign of the Profile tab, implemented from the approved artboard
       design/profile-tab-redesign/01-profile-tab.html (handoff 2026-12-12), in three slices:
-  - [ ] T6a the tab reordered and its actions put right, web only: the "Este chat" band (name, "predeterminado"
+  - [x] T6a the tab reordered and its actions put right, web only: DELIVERED and verified by the parent
+        (fmt, clippy -D warnings, gentle-desk-app green, eslint 0, svelte-check 0, vitest 203 files). The band, the
+        cards in the artboard order, kind-filtered menus, the card's profile on every apply, the reusable
+        ProfileTip, and the dead cluster (9 components + 4 copy keys) deleted. Owed to the artboard: the quiet
+        "predeterminado" tag on the default card, which joins T6b. the "Este chat" band (name, "predeterminado"
         tag when unbound, the approximation as the name's tooltip); the top orchestrator/fallback block, the
         top mode switch and apply buttons, "Quitar de este chat", the terminal footer and every New chain / other
         chains control leave; each card's head and menu filtered by kind (L27) with "Usar en este chat" and
