@@ -41,6 +41,9 @@ describe('chatOf', () => {
       helpers: null,
       selectedHelper: null,
       helperThread: null,
+      // Nothing answered for the status panel yet (status-panel S4-S7): the four
+      // sections are absent, which is what a child that does not serve it draws.
+      panel: { todo: null, changes: null, jobs: null, review: null },
       dialog: null,
       images: [],
       imagesNotice: null,
@@ -171,6 +174,8 @@ describe('chatOf', () => {
       helpers: null,
       selectedHelper: null,
       helperThread: null,
+      // The panel is the foreground chat's own: with none open, none at all.
+      panel: null,
       dialog: null,
       images: [],
       imagesNotice: null,

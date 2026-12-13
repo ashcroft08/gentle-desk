@@ -1,8 +1,10 @@
 // The Chat | Helpers | Profile views of the shell (T7b-1, profiles-editor T2c),
 // one test per rule: no chat means no tabs, the header's tabs switch the three
 // panels, the composer keeps its draft and the thread keeps its place across a
-// trip to Helpers, the helpers panel follows the pushed state, and opening the
-// Profile tab reads that chat's profile once.
+// trip to Helpers, the helpers panel follows the pushed state, opening the
+// Profile tab reads that chat's profile once, and - since status-panel S1-S3 -
+// the header's icon draws the status panel beside the chat and a card there opens
+// that agent's thread in the Agents view.
 
 import './test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +15,8 @@ import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
 import { resetTauriMock, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
+import { changesView, panelView } from './test-support/panel'
+import { panelCopy } from './panel/copy'
 import { profileCopy } from './profile/copy'
 import App from './App.svelte'
 
@@ -40,6 +44,19 @@ async function tab(name: RegExp): Promise<void> {
 /** The intents the app sent, oldest first. */
 function intentTypes(intents: UiIntent[]): string[] {
   return intents.map((intent) => intent.type)
+}
+
+/** The status panel's own words, as the English run draws them. */
+const panelWords = panelCopy('en')
+
+/** The status panel's toggle in the chat header (status-panel S3). */
+function panelToggle(): HTMLElement {
+  return screen.getByRole('button', { name: panelWords.label })
+}
+
+/** The status panel the header's icon draws beside the chat (S1). */
+function panelAside(): HTMLElement {
+  return screen.getByRole('complementary', { name: panelWords.label })
 }
 
 afterEach(cleanup)
@@ -219,5 +236,84 @@ describe('the Chat | Agents views', () => {
     ).toBe(profileCopy('en').approximation)
     // The Profile view has no COMPOSER either: it is a view of the chat, not it.
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+  })
+})
+
+describe('the status panel beside the chat (status-panel S1-S3)', () => {
+  /** A state whose child answered every tab, so the panel has something to draw. */
+  function withPanel(over: Parameters<typeof viewState>[0] = {}) {
+    return open({
+      panel: panelView({
+        changes: changesView({ count: 2, added: 7, deleted: 1 }),
+      }),
+      ...over,
+    })
+  }
+
+  it('stays folded until the header icon asks for it, and folds again (S3)', async () => {
+    serveSidebar({ view: withPanel() })
+    render(App)
+    const toggle = await screen.findByRole('button', { name: panelWords.label })
+    expect(toggle).toBe(panelToggle())
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
+
+    await fireEvent.click(toggle)
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    const aside = panelAside()
+    expect(aside.getAttribute('aria-label')).toBe(panelWords.label)
+    const list = within(aside).getByRole('tablist', { name: panelWords.tabsLabel })
+    expect(within(list).getAllByRole('tab')).toHaveLength(5)
+    expect(within(list).getByRole('tab', { name: /^Changes 2/ })).toBeTruthy()
+
+    await fireEvent.click(toggle)
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
+  })
+
+  it('opens that agent thread where the chat is when a card there is clicked (S2)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+      }),
+    })
+    render(App)
+    await screen.findByRole('tablist', { name: 'View' })
+    await fireEvent.click(panelToggle())
+
+    await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
+
+    // The Agents tab's own selection path, and the shell's switch to that view.
+    expect(fixture.intents()).toContainEqual({
+      type: 'SelectHelper',
+      data: { helper_id: 'h1' },
+    })
+    const view = within(screen.getByRole('tablist', { name: 'View' }))
+    await waitFor(() =>
+      expect(view.getByRole('tab', { name: /^Agents/ }).getAttribute('aria-selected')).toBe('true'),
+    )
+    // The thread is drawn where the chat is shown, and the panel is still beside it.
+    expect(screen.getByRole('listbox', { name: 'Agents' })).toBeTruthy()
+    expect(panelAside()).toBeTruthy()
+  })
+
+  it('keeps the panel open across a push that moves no panel slice (S8)', async () => {
+    // A push that moves no panel slice leaves the aside as it is: the panel is the
+    // chat's own state, and a chat switch draws the new one (S8).
+    const fixture = serveSidebar({ view: withPanel() })
+    render(App)
+    await screen.findByRole('tablist', { name: 'View' })
+    await fireEvent.click(panelToggle())
+
+    fixture.view = withPanel()
+    fixture.push()
+
+    await waitFor(() =>
+      expect(
+        within(panelAside()).getByRole('tab', { name: /^Changes 2/ }),
+      ).toBeTruthy(),
+    )
   })
 })

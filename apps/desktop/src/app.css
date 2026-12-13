@@ -167,6 +167,20 @@ p {
   cursor: pointer;
 }
 
+/* The status panel's column (status-panel S1): a fixed third column beside the
+   chat while the header's icon says so. The chat keeps minmax(0, 1fr) for the
+   reason above - the panel takes its 320px and never the conversation's width. */
+.app.panelopen {
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
+}
+
+/* With the sidebar folded or floating, the panel is still the last column and
+   the main area still the one that gives way. */
+.app.panelopen.scollapsed,
+.app.panelopen.soverlay {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
 /* The sidebar collapse toggle: the header's first control, quiet until
    hovered, the same circle the other icon buttons draw. */
 .side-toggle {

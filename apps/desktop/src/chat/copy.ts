@@ -50,6 +50,12 @@ export interface ChatCopy {
   newSessionTitle: string
   /** The rose's accessible name in that view: decoration, with a name (R5). */
   roseLabel: string
+  /**
+   * The status panel's toggle (status-panel S3): what the icon does, drawn as its
+   * tooltip and read as its accessible name. The artboard's "(Ctrl+Shift+P)" is
+   * gone with the footer hint - this cycle ships no shortcut (S9).
+   */
+  panelToggle: string
 }
 
 /** English: the words 01b already drew. */
@@ -64,6 +70,7 @@ const ENGLISH: ChatCopy = {
   // composer's own row already names the folder (the maintainer: redundant).
   newSessionTitle: 'New session',
   roseLabel: 'The gentle-shell rose',
+  panelToggle: 'Status panel',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -78,6 +85,7 @@ const SPANISH: typeof ENGLISH = {
     running === 1 ? '1 agente trabajando' : `${running} agentes trabajando`,
   newSessionTitle: 'Nueva sesión',
   roseLabel: 'La rosa de gentle shell',
+  panelToggle: 'Panel de estado',
 }
 
 /**

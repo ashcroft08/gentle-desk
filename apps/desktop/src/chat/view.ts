@@ -11,6 +11,8 @@
 // - the foreground chat's helpers: the counters line and the cards the panel
 //   draws, the selection the reducer keeps for it, and the thread that
 //   selection opens (T7b-2);
+// - that chat's status panel (status-panel S4-S7), the four sections its child
+//   answered, which the right-hand panel draws beside the chat;
 // - the first pending dialog of that chat, one at a time, which the dialogs
 //   slice draws as a modal;
 // - the images the chat holds and the line that says why a drop was refused,
@@ -49,6 +51,7 @@ import type {
   HelpersView_Serialize as HelpersView,
   ModelChipView_Serialize as ModelChipView,
   NoticeView,
+  PanelView_Serialize as PanelView,
   SessionModeView_Serialize as SessionModeView,
   ShellView_Serialize as ShellView,
   ViewState_Serialize as ViewState,
@@ -56,6 +59,7 @@ import type {
   WhatsNewView,
 } from '../contract/bindings'
 import { createSessionsStore, type SessionsStore } from '../sessions/store'
+import { NO_SHELL, samePanel, sameShell, sameWelcome } from './same'
 
 /** What the main area can draw around the thread right now. */
 export type ChatViewState = {
@@ -73,6 +77,10 @@ export type ChatViewState = {
   selectedHelper: string | null
   /** The selected helper's thread, or `null` while no thread is open. */
   helperThread: HelperThreadView | null
+  /** The foreground chat's status panel (status-panel S4-S7): the four sections
+   * its child answered, each absent until it does. `null` while no chat is open,
+   * and every section of it absent for a child that does not serve the panel. */
+  panel: PanelView | null
   /** The first dialog that chat's extension is waiting on, or `null`. */
   dialog: DialogView | null
   /** The images the foreground chat holds, waiting for its send. */
@@ -130,16 +138,6 @@ const NO_NOTICES: NoticeView[] = []
 /** The one empty image list, for the same reason. */
 const NO_IMAGES: ImageView[] = []
 
-/** Before the first push: no pi found, nothing chosen, nothing asked. */
-const NO_SHELL: ShellView = {
-  pi_path: null,
-  choice: null,
-  ask: false,
-  launcher_found: true,
-  install: { type: 'Idle' },
-  restart_needed: false,
-}
-
 /** The slice of `view` the main area's chrome draws. */
 export function chatOf(view: ViewState | null): ChatViewState {
   const chat = view?.foreground_chat ?? null
@@ -160,6 +158,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
       helpers: null,
       selectedHelper: null,
       helperThread: null,
+      panel: null,
       dialog: null,
       images: NO_IMAGES,
       imagesNotice: null,
@@ -183,6 +182,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
     helpers: view?.helpers ?? null,
     selectedHelper: view?.selected_helper ?? null,
     helperThread: view?.helper_thread ?? null,
+    panel: view?.panel ?? null,
     dialog: view?.dialog ?? null,
     images: view?.images ?? NO_IMAGES,
     imagesNotice: view?.images_notice ?? null,
@@ -200,22 +200,6 @@ export function chatOf(view: ViewState | null): ChatViewState {
 }
 
 /**
- * Whether two pushes say the same about the shell. By value, because every push
- * brings a new object: comparing identity would redraw the app on every text
- * delta, and ignoring it would never draw the answer to the welcome question.
- */
-function sameShell(a: ShellView, b: ShellView): boolean {
-  return (
-    a.pi_path === b.pi_path &&
-    a.choice === b.choice &&
-    a.ask === b.ask &&
-    a.launcher_found === b.launcher_found &&
-    a.restart_needed === b.restart_needed &&
-    JSON.stringify(a.install) === JSON.stringify(b.install)
-  )
-}
-
-/**
  * Whether two pushes say the same about the session mode. By value, because the
  * shell builds the slice afresh on every push and it is three plain fields
  * (composer-dock T3c).
@@ -223,15 +207,6 @@ function sameShell(a: ShellView, b: ShellView): boolean {
 function sameSessionMode(a: SessionModeView | null, b: SessionModeView | null): boolean {
   if (a === null || b === null) return a === b
   return a.mode === b.mode && a.refusal === b.refusal && a.attempt === b.attempt
-}
-
-/**
- * Whether two pushes say the same about view A (welcome-screen T2). By value,
- * because Rust builds the slice afresh on every push - a text delta included -
- * and it is three plain lists: identity would redraw the welcome for every delta.
- */
-function sameWelcome(a: WelcomeView | null, b: WelcomeView | null): boolean {
-  return a === null || b === null ? a === b : JSON.stringify(a) === JSON.stringify(b)
 }
 
 /**
@@ -257,6 +232,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
     helpers: null,
     selectedHelper: null,
     helperThread: null,
+    panel: null,
     dialog: null,
     images: [],
     imagesNotice: null,
@@ -290,6 +266,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
       next.helpers === state.helpers &&
       next.selectedHelper === state.selectedHelper &&
       next.helperThread === state.helperThread &&
+      samePanel(next.panel, state.panel) &&
       next.dialog === state.dialog &&
       next.images === state.images &&
       next.imagesNotice === state.imagesNotice &&

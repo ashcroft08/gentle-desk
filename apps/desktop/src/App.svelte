@@ -18,6 +18,7 @@
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
   import ProfilePanel from './profile/ProfilePanel.svelte'
+  import StatePanel from './panel/StatePanel.svelte'
   import Sidebar from './sidebar/Sidebar.svelte'
   import SidebarToggle from './chat/SidebarToggle.svelte'
   import { collapsedOf, overlayOf } from './sidebar/collapse'
@@ -59,6 +60,11 @@
   // The active view is the shell's own choice, never Rust's state: it survives a
   // push and a chat switch, and the next start begins on Chat.
   let tab = $state<ViewTab>('chat')
+
+  // The status panel beside the chat (status-panel S3): the header's icon opens
+  // and folds it, and nothing remembers the choice - no config, no storage (S9),
+  // so the next run starts with the chat's full width.
+  let panelOpen = $state(false)
 
   /** The header's pencil (chat-chrome-helpers S2): the same rename the row sends.
    * The header is told whether there is a chat to rename (`canRename`), so the one
@@ -160,7 +166,7 @@
 {#if chat.fatal !== null}
   <FatalBanner text={chat.fatal} />
 {/if}
-<div class="app" class:scollapsed={sidebarCollapsed} class:soverlay={sidebarOverlay}>
+<div class="app" class:scollapsed={sidebarCollapsed} class:soverlay={sidebarOverlay} class:panelopen={panelOpen && model.chat !== null}>
   <Sidebar />
   {#if sidebarOverlay}
     <!-- Click outside the floating sidebar closes it; the manual choice wins. -->
@@ -184,7 +190,9 @@
         {tab}
         running={chat.helpers?.running ?? 0}
         collapsed={sidebarCollapsed}
+        panelOpen={panelOpen}
         onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)}
+        onTogglePanel={() => (panelOpen = !panelOpen)}
         onSelect={(next) => (tab = next)}
         onRename={renameChat}
         canRename={chat.chat !== null}
@@ -197,13 +205,7 @@
       <!-- Both views stay mounted, one `hidden`, as 01b draws them: the composer
            keeps its draft and the thread keeps its place across a switch. -->
       <div class="views">
-        <div
-          class="view chat"
-          id="p-chat"
-          role="tabpanel"
-          aria-labelledby="t-chat"
-          hidden={tab !== 'chat'}
-        >
+        <div class="view chat" id="p-chat" role="tabpanel" aria-labelledby="t-chat" hidden={tab !== 'chat'}>
           <!-- One tree for both faces of a chat: the thread and the composer,
                or the new-session hero above the centred composer
                (welcome-screen T3). Never a second composer. -->
@@ -231,6 +233,12 @@
       </div>
     {/if}
   </main>
+  {#if panelOpen && model.chat !== null}
+    <!-- The status panel (status-panel S1): the third column, drawn only beside an
+         open chat, because every section is that chat's own. A card's click asks
+         here for the thread, and the shell answers by drawing its Agents view. -->
+    <StatePanel panel={chat.panel} helpers={chat.helpers} onOpenThread={() => (tab = 'helpers')} />
+  {/if}
 </div>
 <Dialogs dialog={chat.dialog} />
 <!-- The run's own notes (S4): the slice decides WHETHER it stands, so it is a

@@ -20,6 +20,9 @@ const ENGLISH = {
   chatName: 'Chat name',
   // Why the pencil renames nothing while no chat is open.
   renameReason: 'No chat is open to rename.',
+  // The status panel's toggle (status-panel S3): one word for the tooltip and
+  // the accessible name, and no shortcut in it (S9 ships none).
+  panelToggle: 'Status panel',
 }
 
 /** The new-session view's words (welcome-screen T3): the hero's title and the
@@ -43,6 +46,7 @@ const SPANISH = {
   renameChat: 'Renombrar el chat',
   chatName: 'Nombre del chat',
   renameReason: 'Ningún chat abierto para renombrar.',
+  panelToggle: 'Panel de estado',
 }
 
 /** The one tab both languages spell the same. */
@@ -57,6 +61,7 @@ function words(language: 'en' | 'es'): unknown {
     renameChat: copy.renameChat,
     chatName: copy.chatName,
     renameReason: copy.renameReason,
+    panelToggle: copy.panelToggle,
   }
 }
 
@@ -87,6 +92,7 @@ describe('the chat copy', () => {
     expect(spanish.renameChat).not.toBe(english.renameChat)
     expect(spanish.chatName).not.toBe(english.chatName)
     expect(spanish.renameReason).not.toBe(english.renameReason)
+    expect(spanish.panelToggle).not.toBe(english.panelToggle)
     expect(Object.keys(spanish.tabs).sort()).toEqual(Object.keys(english.tabs).sort())
     for (const tab of ['chat', 'helpers', 'profile'] as const) {
       if (SAME_IN_BOTH.has(tab)) {

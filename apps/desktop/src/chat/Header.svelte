@@ -12,12 +12,18 @@
   // sends as the row's own rename intent. The house has no pencil glyph in
   // `icons/shapes.ts`, so the artboard's Lucide outline is inlined here.
   //
+  // Since status-panel S3 the row ends with the status panel's toggle: the
+  // sidebar toggle's own pattern on the other edge - the column painted while the
+  // panel is drawn, outlined while it is folded - with `aria-pressed` saying
+  // which, and no shortcut or footer hint anywhere (S9).
+  //
   // The pencil needs a chat to rename: drawn before the foreground chat reached
   // the shell, there is none. It is then `aria-disabled` and described by the line
   // that says why, so it stays reachable by the keyboard and NOTHING is silently
   // dropped - the field never opens, so no typed name is committed into a void.
   import SidebarToggle from './SidebarToggle.svelte'
   import ViewTabs from './ViewTabs.svelte'
+  import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { RENAME_WHY_ID, chatCopy } from './copy'
   import type { ViewTab } from './tabs'
@@ -28,9 +34,11 @@
     running = 0,
     collapsed = false,
     canRename = true,
+    panelOpen = false,
     onToggleSidebar = () => {},
     onSelect = () => {},
     onRename = () => {},
+    onTogglePanel = () => {},
   }: {
     title: string
     /** The active view, as the shell keeps it. */
@@ -42,11 +50,16 @@
     /** Whether there is a chat the pencil can rename (a header drawn before the
      * foreground chat arrives has none). */
     canRename?: boolean
+    /** Whether the status panel is drawn beside the chat, for the toggle's
+     * `aria-pressed` and its two glyphs (status-panel S3). */
+    panelOpen?: boolean
     onToggleSidebar?: () => void
     /** The view the user asked for. */
     onSelect?: (tab: ViewTab) => void
     /** The name the user typed for this chat, once the field commits. */
     onRename?: (name: string) => void
+    /** The user asked for the status panel to open or close (S3). */
+    onTogglePanel?: () => void
   } = $props()
 
   /** The header's own words in the language the app holds (S5). */
@@ -143,6 +156,21 @@
   {/if}
   <span class="sp"></span>
   <ViewTabs {tab} {running} {onSelect} />
+  <!-- The status panel's toggle (status-panel S3): the sidebar toggle's own
+       pattern on the other edge - the column PAINTED while the panel is drawn,
+       outlined while it is folded - with `aria-pressed` saying which, so the
+       state is never a colour alone. No shortcut and no footer hint: the icon
+       is the whole affordance (S9). -->
+  <button
+    type="button"
+    class="ic tip-r"
+    aria-label={copy.panelToggle}
+    aria-pressed={panelOpen}
+    data-tip={copy.panelToggle}
+    onclick={onTogglePanel}
+  >
+    <Icon name={panelOpen ? 'panel-right-filled' : 'panel-right'} size={18} />
+  </button>
 </header>
 
 <style>

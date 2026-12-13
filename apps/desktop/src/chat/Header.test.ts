@@ -1,9 +1,10 @@
 // The chat header, one test per rule: it names the open chat, the whole title is
 // there for whoever asks (a hover, a screen reader) even when CSS cuts it short,
-// it carries the Chat | Agents tablist with the tab's working badge, and since
-// chat-chrome-helpers S2 it carries the pencil that renames the chat in place -
-// Enter commits, Escape cancels, losing the focus commits - beside the switch
-// pinned to the right edge.
+// it carries the Chat | Agents tablist with the tab's working badge, since
+// chat-chrome-helpers S2 the pencil that renames the chat in place - Enter
+// commits, Escape cancels, losing the focus commits - beside the switch pinned to
+// the right edge, and since status-panel S3 the status panel's toggle, whose two
+// glyphs say whether the panel beside the chat is drawn.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
@@ -49,21 +50,22 @@ describe('Header', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(3)
     expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
     // The artboard's "..." menu (Delete and the rest) is not built; the buttons
-    // are the sidebar toggle and the pencil (S2).
-    expect(screen.getAllByRole('button')).toHaveLength(2)
+    // are the sidebar toggle, the pencil and the status panel's toggle (S2, S3).
+    expect(screen.getAllByRole('button')).toHaveLength(3)
     expect(pencil()).toBeTruthy()
   })
 
-  it('pins the Chat | Agents switch to the right edge (S2)', () => {
+  it('pins the view switch and the panel toggle to the right edge (S2)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
     const row = screen.getByRole('banner')
     const children = [...row.children]
-    // The switch closes the row, and the one flexible spacer sits right before
-    // it: nothing between the two, so the switch takes the edge and the title
-    // takes what is left.
-    expect(children.at(-1)?.getAttribute('role')).toBe('tablist')
-    expect(children.at(-2)?.classList.contains('sp')).toBe(true)
+    // The two right-hand controls close the row - the status panel's icon last,
+    // as 01-panel.html draws it - and the one flexible spacer sits right before
+    // them, so the switch takes the edge and the title takes what is left.
+    expect(children.at(-1)?.getAttribute('aria-label')).toBe('Status panel')
+    expect(children.at(-2)?.getAttribute('role')).toBe('tablist')
+    expect(children.at(-3)?.classList.contains('sp')).toBe(true)
   })
 
   it('reports the tab the user picks and draws the working badge when told to', async () => {
@@ -184,5 +186,42 @@ describe('Header', () => {
     expect(document.getElementById(RENAME_WHY_ID)).toBeNull()
     expect(pencil().getAttribute('aria-disabled')).toBeNull()
     expect(pencil().getAttribute('aria-describedby')).toBeNull()
+  })
+
+  /** The status panel's toggle: its accessible name is the word it draws. */
+  function panelToggle(): HTMLElement {
+    return screen.getByRole('button', { name: chatCopy('en').panelToggle })
+  }
+
+  it('carries the status panel toggle, unpressed and outlined while it is folded (S3)', () => {
+    render(Header, { props: { title: 'Idle one' } })
+
+    const toggle = panelToggle()
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(toggle.getAttribute('data-tip')).toBe(chatCopy('en').panelToggle)
+    // The outline: the window and its right column's line, no painted column.
+    expect(toggle.querySelector('rect')).toBeNull()
+    expect(toggle.querySelectorAll('path')).toHaveLength(2)
+  })
+
+  it('paints the panel column while it is open, as the sidebar icon does (S3)', () => {
+    render(Header, { props: { title: 'Idle one', panelOpen: true } })
+
+    const toggle = panelToggle()
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    const painted = toggle.querySelectorAll('rect[fill="currentColor"]')
+    expect(painted).toHaveLength(1)
+    expect(painted[0].getAttribute('x')).toBe('15')
+  })
+
+  it('reports the toggle the user asked for and never its own state (S3)', async () => {
+    const onTogglePanel = vi.fn()
+    render(Header, { props: { title: 'Idle one', onTogglePanel } })
+
+    await fireEvent.click(panelToggle())
+
+    expect(onTogglePanel).toHaveBeenCalledTimes(1)
+    // The shell owns whether the panel is open, so nothing moved here.
+    expect(panelToggle().getAttribute('aria-pressed')).toBe('false')
   })
 })

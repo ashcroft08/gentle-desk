@@ -24,6 +24,15 @@ const NAMES: IconName[] = [
   // The General rail entry (0.9.0 general S1): Lucide's `activity`, the path the
   // approved artboard `08-general.html` draws first in the rail.
   'activity',
+  // The status panel's five sections and the two states of its toggle
+  // (status-panel S1-S3).
+  'file',
+  'list-checks',
+  'cog',
+  'shield',
+  'check',
+  'panel-right',
+  'panel-right-filled',
 ]
 
 describe('Icon', () => {
