@@ -625,3 +625,124 @@ fn a_rewrite_for_the_skip_keeps_every_other_setting() {
     assert_eq!(back.config.workspaces.len(), 1);
     assert!(back.config.workspaces[0].collapsed);
 }
+
+/// A v1 document as the version BEFORE the typography fields wrote it.
+const WITHOUT_FONT: &[u8] = br#"{"version":1,"theme":"dark","language":"es","notifications":"off","shell_home":"isolated","workspaces":[{"path":"C:/dev/p","collapsed":true}]}"#;
+
+#[test]
+fn a_config_without_the_font_fields_loads_with_the_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    write_damaged(&path, WITHOUT_FONT);
+
+    let loaded = load(&path);
+
+    assert_eq!(loaded.notice, None, "an older file is still this document");
+    assert_eq!(
+        loaded.config.font,
+        crate::app_config::Font::System,
+        "a file written before the field says the system font"
+    );
+    assert_eq!(
+        loaded.config.font_size,
+        crate::app_config::FontSize::S100,
+        "and the size it was drawn at until now"
+    );
+    assert_eq!(loaded.config.theme, crate::app_config::Theme::Dark);
+    assert_eq!(
+        loaded.config.workspaces.len(),
+        1,
+        "the rest of the file is kept"
+    );
+}
+
+#[test]
+fn every_font_and_size_round_trips_through_the_file() {
+    for font in crate::app_config::Font::ALL {
+        for font_size in crate::app_config::FontSize::ALL {
+            let dir = tempfile::tempdir().unwrap();
+            let path = config_file(dir.path());
+            let mut config = AppConfig::default();
+            assert!(config.add_workspace(r"C:\dev\p"));
+            config.set_font(font);
+            config.set_font_size(font_size);
+
+            save(&path, &config).unwrap();
+
+            let loaded = load(&path);
+            assert_eq!(loaded.notice, None);
+            assert_eq!(
+                loaded.config, config,
+                "{font:?} at {font_size:?} did not survive the file"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unknown_font_or_size_loads_as_the_default_and_keeps_the_rest_of_the_file() {
+    for (font, size) in [("Inter", "150"), ("system", "100.5"), ("", "")] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = config_file(dir.path());
+        let document = format!(
+            r#"{{"version":1,"theme":"Gentle","font":{},"font_size":{},"workspaces":[{{"path":"C:/dev/p","collapsed":false}}]}}"#,
+            serde_json::json!(font),
+            serde_json::json!(size)
+        );
+        write_damaged(&path, document.as_bytes());
+
+        let loaded = load(&path);
+
+        assert_eq!(
+            loaded.notice, None,
+            "{font:?}/{size:?} is not a damaged file"
+        );
+        assert_eq!(
+            loaded.config.font,
+            crate::app_config::Font::System,
+            "a value this version does not know reads as the default"
+        );
+        assert_eq!(
+            loaded.config.font_size,
+            crate::app_config::FontSize::S100,
+            "and so does an unknown size"
+        );
+        assert_eq!(loaded.config.theme, crate::app_config::Theme::Gentle);
+        assert_eq!(loaded.config.workspaces.len(), 1);
+        assert!(path.exists(), "the file is not moved aside");
+    }
+}
+
+#[test]
+fn the_saved_document_carries_the_font_and_the_size_under_their_own_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    let mut config = AppConfig::default();
+    assert!(config.set_font(crate::app_config::Font::Verdana));
+    assert!(config.set_font_size(crate::app_config::FontSize::S125));
+
+    save(&path, &config).unwrap();
+
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(document["font"], serde_json::json!("verdana"));
+    assert_eq!(document["font_size"], serde_json::json!("125"));
+    assert_eq!(document["version"], serde_json::json!(CONFIG_VERSION));
+}
+
+#[test]
+fn the_default_typography_is_not_written_at_all() {
+    // A file of a user who never touched the setting stays byte-for-byte what
+    // older builds wrote: the keys only appear once a family or a size is chosen.
+    let config = AppConfig {
+        theme: crate::app_config::Theme::Dark,
+        ..AppConfig::default()
+    };
+
+    let bytes = super::document::bytes(&config).expect("serialises");
+
+    assert_eq!(
+        String::from_utf8(bytes).unwrap(),
+        r#"{"version":1,"theme":"dark","workspaces":[]}"#,
+        "nothing of this setting reaches a file at its default"
+    );
+}

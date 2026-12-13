@@ -1,5 +1,6 @@
-//! The config document: the version, the chosen theme, the added workspaces and
-//! their collapse state, plus the folder identity two spellings share.
+//! The config document: the version, the chosen theme, the font family and base
+//! text size, the added workspaces and their collapse state, plus the folder
+//! identity two spellings share.
 //!
 //! Pure: no file system, no environment. A workspace is stored by its canonical
 //! path (the Windows verbatim prefix removed) and compared by its
@@ -16,13 +17,18 @@
 //! the same way; it is not written while it IS the default, so such a file stays
 //! what older builds wrote. So is the version the user skipped
 //! ([`AppConfig::skipped_update`]): absent, mistyped or a value this app cannot
-//! compare as a version reads as "nothing skipped".
+//! compare as a version reads as "nothing skipped". The font family
+//! ([`AppConfig::font`]) and the base text size ([`AppConfig::font_size`]) are
+//! additive the same way: a file written before them loads with the system family
+//! at 100%, a value this version does not know loads the same way, and neither is
+//! written while it IS the default.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 use gentle_backend::home::HomeChoice;
 use gentle_core::i18n::Language;
 
+use super::font::{self, Font, FontSize};
 use super::last_run;
 use super::notifications::{self, Notifications};
 use super::shell_home;
@@ -44,6 +50,19 @@ pub struct AppConfig {
     /// file, so the workspaces below are never discarded for it.
     #[serde(default, deserialize_with = "theme::or_default")]
     pub theme: Theme,
+    /// The family the whole window is drawn in ([`Font`]), read leniently: absent,
+    /// or a value this version does not know, is [`Font::System`] - today's list -
+    /// and never a damaged file, so the workspaces below are never discarded for
+    /// it. One of the four families the system ships, so no choice waits for a
+    /// font someone would have to install.
+    #[serde(default, deserialize_with = "font::or_default")]
+    pub font: Font,
+    /// One step of the base text size ([`FontSize`]), read leniently the same way:
+    /// absent, or a value this version does not know, is [`FontSize::S100`], the
+    /// size the window has always been drawn at. A unit enum, so the document
+    /// stays comparable (`Eq`) and no size is ever stored as a float.
+    #[serde(default, deserialize_with = "font::size_or_default")]
+    pub font_size: FontSize,
     /// The language the app's own words are written in, `None` until the user
     /// chooses one. An ADDITIVE field like the theme, read leniently: an absent
     /// value, one that is not a stored tag (`"ES"` and `" es "` are, `"xx"`, an
@@ -110,6 +129,8 @@ impl Default for AppConfig {
         Self {
             version: CONFIG_VERSION,
             theme: Theme::default(),
+            font: Font::default(),
+            font_size: FontSize::default(),
             language: None,
             notifications: Notifications::default(),
             shell_home: None,
@@ -182,6 +203,27 @@ impl AppConfig {
             return false;
         }
         self.theme = theme;
+        true
+    }
+
+    /// Sets the family the whole window is drawn in. Answers whether it changed:
+    /// the same family again changes nothing, so nothing is saved and no revision
+    /// moves.
+    pub fn set_font(&mut self, font: Font) -> bool {
+        if self.font == font {
+            return false;
+        }
+        self.font = font;
+        true
+    }
+
+    /// Sets one step of the base text size. Answers whether it changed: the same
+    /// step again changes nothing, so nothing is saved and no revision moves.
+    pub fn set_font_size(&mut self, font_size: FontSize) -> bool {
+        if self.font_size == font_size {
+            return false;
+        }
+        self.font_size = font_size;
         true
     }
 
