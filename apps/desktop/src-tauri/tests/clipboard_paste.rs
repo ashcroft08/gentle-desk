@@ -41,6 +41,9 @@ struct Capture {
     height: i32,
     bits: u16,
     compression: u32,
+    /// The header's own size: 40, or 108 and up for the V4 and V5 headers, which
+    /// carry their colour masks INSIDE themselves.
+    header: u32,
     masks: Vec<u32>,
     palette: Vec<[u8; 3]>,
     rows: Vec<Vec<u8>>,
@@ -54,6 +57,7 @@ impl Capture {
             height: rows,
             bits,
             compression: 0,
+            header: 40,
             masks: Vec::new(),
             palette: Vec::new(),
             rows: Vec::new(),
@@ -63,6 +67,13 @@ impl Capture {
     /// The same pixels with the FIRST row at the top, as `biHeight < 0` says.
     fn top_down(mut self) -> Self {
         self.height = -self.height;
+        self
+    }
+
+    /// The same capture under a `BITMAPV4HEADER` of 108 bytes: the masks sit
+    /// inside the header, so the pixels start where the header ends.
+    fn v4(mut self) -> Self {
+        self.header = 108;
         self
     }
 
@@ -90,7 +101,7 @@ impl Capture {
 
     fn bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
-        out.extend_from_slice(&40u32.to_le_bytes());
+        out.extend_from_slice(&self.header.to_le_bytes());
         out.extend_from_slice(&self.width.to_le_bytes());
         out.extend_from_slice(&self.height.to_le_bytes());
         out.extend_from_slice(&1u16.to_le_bytes());
@@ -103,6 +114,11 @@ impl Capture {
         out.extend_from_slice(&0u32.to_le_bytes());
         for mask in &self.masks {
             out.extend_from_slice(&mask.to_le_bytes());
+        }
+        // A V4 and V5 header keeps its masks inside itself: pad the rest of the
+        // header out before the palette and the pixels.
+        while out.len() < self.header as usize {
+            out.push(0);
         }
         for [red, green, blue] in &self.palette {
             out.extend_from_slice(&[*blue, *green, *red, 0]);
@@ -242,10 +258,57 @@ fn a_capture_that_declares_an_alpha_mask_reads_it() {
 }
 
 #[test]
+fn a_v4_header_carries_its_alpha_mask_inside_the_header() {
+    // A `BITMAPV4HEADER` is 108 bytes, and its masks sit INSIDE it: no mask
+    // block follows the header, so the pixels start where the header ends. Its
+    // fourth mask is the alpha one even for a plain `BI_BITFIELDS` capture.
+    let capture = Capture::new(1, 1, 32)
+        .v4()
+        .bitfields(&[0x0000_00FF, 0x0000_FF00, 0x00FF_0000, 0xFF00_0000])
+        .row(&[0x44, 0x33, 0x22, 0x11]);
+
+    let bitmap = dib_to_bitmap(&capture.bytes()).expect("the capture decodes");
+
+    // Read from the header, so the declared alpha travels; a header that is not
+    // asked for its mask would answer 255, an image the user cannot see through.
+    assert_eq!(bitmap.rgba, vec![0x44, 0x33, 0x22, 0x11]);
+}
+
+#[test]
+fn a_capture_that_declares_alpha_and_carries_none_stays_transparent() {
+    // The opaque rule is for a capture that never declared an alpha channel.
+    // One that declares `0xFF00_0000` means the zero bytes it carries: guessing
+    // them opaque would paint over the transparency the capture asked for.
+    let capture = Capture::new(1, 1, 32)
+        .alphabitfields(&[0x0000_00FF, 0x0000_FF00, 0x00FF_0000, 0xFF00_0000])
+        .row(&[0x44, 0x33, 0x22, 0x00]);
+
+    let bitmap = dib_to_bitmap(&capture.bytes()).expect("the capture decodes");
+
+    assert_eq!(bitmap.rgba, vec![0x44, 0x33, 0x22, 0x00]);
+}
+
+#[test]
 fn a_palette_index_paints_the_colour_the_table_names() {
     // An 8-bit capture is an index into a table of `biClrUsed` colours, each one
     // stored blue, green, red.
     let capture = Capture::new(2, 1, 8)
+        .palette(&[[0, 0, 0], [255, 0, 0], [0, 0, 255]])
+        .row(&[1, 2, 0xEE, 0xEE]);
+
+    let bitmap = dib_to_bitmap(&capture.bytes()).expect("the capture decodes");
+
+    assert_eq!(bitmap.rgba, vec![255, 0, 0, 255, 0, 0, 255, 255]);
+}
+
+#[test]
+fn a_bitfield_palette_capture_reads_its_table_after_the_masks() {
+    // 8 bits a pixel takes its colour from a palette, and a `BI_BITFIELDS`
+    // capture still carries its three masks first: the table sits UNDER them,
+    // and the pixels under the table. Reading the table where the header ends
+    // would paint the mask bytes as colours.
+    let capture = Capture::new(2, 1, 8)
+        .bitfields(&[0x0000_00FF, 0x0000_FF00, 0x00FF_0000])
         .palette(&[[0, 0, 0], [255, 0, 0], [0, 0, 255]])
         .row(&[1, 2, 0xEE, 0xEE]);
 
