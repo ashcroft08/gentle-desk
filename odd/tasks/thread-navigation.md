@@ -39,7 +39,7 @@ The ground, verified in the code (explorer map, 2026-12-13):
 ## Tasks
 
 - T0 design: one artboard, design/thread-navigation/, approved on the canvas before any code.
-- T1 (S2, S4) Rust: the user-message index on the chat's view (id + first line, all user messages of the
+- [x] T1 (S2, S4) Rust: the user-message index on the chat's view (id + first line, all user messages of the
   session, cheap to compute and to push), and a history window around a message id loaded on demand.
 - T2 (S1, S5, S6) Web: the jump-to-latest arrow on the existing follow rule, with the unread mark.
 - T3 (S2, S3, S4, S5) Web: the rail, its ticks, the visible-band emphasis, the tooltips and the jump (with the
@@ -61,3 +61,10 @@ The ground, verified in the code (explorer map, 2026-12-13):
   integers per index entry (`row`, `rows`) and the 18px lane on both sides. Implementation order: T1 (Rust index
   and history window) first, because T3's rail draws from it; T2 (arrow) is independent of T1 and may follow it
   in the same branch.
+- L4 (parent, 2026-12-13): T1 DELIVERED and verified (fmt, clippy -D warnings, gentle-core/backend/runtime/app/
+  desk-app green, eslint 0, svelte-check 0, vitest 211 files). Finding: the session's whole history is ALREADY in
+  memory for a chat that ran here (the reducer keeps every row) and for a reopened one (the child's get_messages
+  answer, folded by replace_messages), so no file read was needed and a jump is immediate; the artboard's
+  «Cargando…» is the web's own frame between the click and the push. Boundaries: no index during the provisional
+  file paint (a reopened chat's first seconds); a running turn's deltas are not drawn into a window; a compacted
+  session indexes what gentle-pi keeps.
