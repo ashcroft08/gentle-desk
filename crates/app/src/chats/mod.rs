@@ -15,6 +15,7 @@
 
 mod activity;
 mod apply;
+mod fallback;
 mod id;
 mod inputs;
 mod intents;
@@ -27,6 +28,7 @@ pub use activity::ChatActivity;
 pub use id::ChatId;
 pub use store::Chats;
 
+pub(crate) use fallback::chat_fallback_notice;
 pub(crate) use inputs::{closed, failed, helper_stopped, push_death_notice, rekeyed, stderr};
 pub(crate) use intents::apply as apply_intent;
 
@@ -96,6 +98,17 @@ pub(crate) fn apply_event(
     let (commands, chat_commands) = state.chats.apply(language, &chat, event, now_ms);
     if let Some((level, text)) = notice_from(event) {
         push_notice(&mut state, level, text);
+    }
+    // A switch this chat's child answered after a failed turn is the fallback's
+    // own news (model-fallback S3): the reply is the proof the chat moved, and
+    // the sentence names from -> to and the cause. It travels whether or not the
+    // chat is on screen, because it happened to that chat's model.
+    if let RpcEvent::Response(response) = event {
+        if let ("set_model", Ok(data)) = (response.command.as_str(), &response.outcome) {
+            if let Some(text) = state.chats.take_fallback_notice(&chat, data, language) {
+                push_notice(&mut state, NoticeLevel::Warning, text);
+            }
+        }
     }
     // The chip belongs to the foreground chat's child, so only its replies
     // fill the chip (0.1.11): the same parsing the one-child shell does.

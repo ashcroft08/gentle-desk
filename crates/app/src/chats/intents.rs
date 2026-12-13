@@ -52,14 +52,21 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
             state.models_status = ModelsStatus::Loading;
             send_to_foreground(state, RpcCommand::GetAvailableModels).map(for_chat)
         }
-        Intent::SelectModel { provider, model_id } => send_to_foreground(
-            state,
-            RpcCommand::SetModel {
-                provider: provider.clone(),
-                model_id: model_id.clone(),
-            },
-        )
-        .map(for_chat),
+        Intent::SelectModel { provider, model_id } => {
+            // The user's own switch: the model is theirs, so no fallback notice
+            // follows the reply (model-fallback S4).
+            if let Some(chat) = state.chats.foreground().cloned() {
+                state.chats.note_manual_model(&chat);
+            }
+            send_to_foreground(
+                state,
+                RpcCommand::SetModel {
+                    provider: provider.clone(),
+                    model_id: model_id.clone(),
+                },
+            )
+            .map(for_chat)
+        }
         Intent::SelectThinkingLevel { level } => {
             state.thinking_level = Some(level.clone());
             send_to_foreground(
