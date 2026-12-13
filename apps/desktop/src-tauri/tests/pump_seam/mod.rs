@@ -197,6 +197,24 @@ pub fn state_reply(chat: &ChatId, path: &str) -> Converted {
     )
 }
 
+/// One stderr line of that chat's child, the way the translating thread reports
+/// it: a per-chat value with no event of its own.
+pub fn stderr(chat: &ChatId, line: &str) -> Converted {
+    Converted::Stderr {
+        chat: chat.clone(),
+        line: line.to_owned(),
+    }
+}
+
+/// That chat's child going away, expected (the host stopped it) or not (it
+/// died).
+pub fn closed(chat: &ChatId, expected: bool) -> Converted {
+    Converted::Closed {
+        chat: chat.clone(),
+        expected,
+    }
+}
+
 /// One assistant turn as the child reports it: the message opens and its text
 /// arrives as a delta.
 pub fn assistant_message(chat: &ChatId, text: &str) -> Vec<Converted> {

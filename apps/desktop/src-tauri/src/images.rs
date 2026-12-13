@@ -262,6 +262,35 @@ impl Images {
         self.inner().pending.remove(chat).unwrap_or_default()
     }
 
+    /// Moves everything `chat` holds to the id it takes when a NEW chat's child
+    /// reports its session file (`Input::ChatRekeyed`, composer-dock L12): the
+    /// images attached but not yet sent, and the thumbnails of the messages it
+    /// already sent.
+    ///
+    /// A chat is the same chat under its stored id, and the child answers
+    /// `get_state` a few seconds after the first send - exactly the window in
+    /// which the composer holds an attachment and the thread draws a thumbnail.
+    /// Moving them is what keeps that image unsent but attached, instead of
+    /// vanishing from a chat the user is still looking at. The id the chat left
+    /// keeps nothing: a moved slice leaves no orphan key behind. A `to` that
+    /// already holds images (the same session opened twice) keeps its own first -
+    /// the move is refused long before here - so nothing of another chat's is
+    /// overwritten.
+    pub fn rekey(&self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        let mut inner = self.inner();
+        if let Some(held) = inner.pending.remove(from) {
+            inner.pending.entry(to.to_owned()).or_default().extend(held);
+        }
+        if let Some(sent) = inner.sent.remove(from) {
+            let mut kept = inner.sent.remove(to).unwrap_or_default();
+            kept.extend(sent);
+            inner.sent.insert(to.to_owned(), kept);
+        }
+    }
+
     /// What `chat` holds, as the composer draws it.
     pub fn pending(&self, chat: &str) -> Vec<ImageRef> {
         self.inner()

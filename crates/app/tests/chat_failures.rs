@@ -87,3 +87,62 @@ fn a_new_chat_that_reports_its_session_file_becomes_the_stored_chat() {
     assert_eq!(state.chats.state(&open), None, "the old identity is gone");
     assert_eq!(state.chats.len(), 1, "one chat, not two");
 }
+
+#[test]
+fn a_rekey_onto_an_id_that_already_has_a_chat_moves_nothing() {
+    // The user opened the session from the sidebar while that same session's new
+    // chat was still running: the stored id already names a chat with a thread of
+    // its own, so taking it over would lose that thread. Both chats stay where
+    // they are.
+    let (state, fresh) = with_a_new_chat();
+    let stored = chat("C:/s/p.jsonl");
+    let (state, _) = update_chats(state, Input::Intent(Intent::OpenChat(stored.clone())));
+    let (state, _) = update_chats(
+        state,
+        Input::ChatOpened {
+            chat: stored.clone(),
+        },
+    );
+    let (state, _) = update_chats(state, Input::Intent(Intent::SendPrompt("read this".into())));
+    assert_eq!(
+        state
+            .chats
+            .state(&stored)
+            .expect("the stored chat")
+            .messages()
+            .len(),
+        1,
+        "the stored chat has a thread of its own"
+    );
+
+    let before = state.chats.foreground().cloned();
+    let (state, effects) = update_chats(
+        state,
+        Input::ChatRekeyed {
+            from: fresh.clone(),
+            to: stored.clone(),
+        },
+    );
+
+    assert_eq!(effects, Effects::default());
+    assert_eq!(state.chats.len(), 2, "both chats are still here");
+    assert_eq!(
+        state
+            .chats
+            .state(&stored)
+            .expect("the stored chat")
+            .messages()
+            .len(),
+        1,
+        "the stored chat keeps the thread it had"
+    );
+    assert!(
+        state.chats.state(&fresh).is_some(),
+        "the chat that could not move keeps its id"
+    );
+    assert_eq!(
+        state.chats.foreground().cloned(),
+        before,
+        "a move that did not happen leaves the foreground where it was"
+    );
+}

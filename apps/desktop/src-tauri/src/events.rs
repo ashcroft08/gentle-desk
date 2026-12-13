@@ -340,23 +340,39 @@ fn chat_event_of(input: &Input) -> Option<(&ChatId, &RpcEvent)> {
 }
 
 /// The same input folded under the chat it now names: the id a chat took when it
-/// became stored, for an event converted under the name it had before.
-fn retarget(input: Input, from: &ChatId, to: &ChatId) -> Input {
+/// became stored, for anything translated under the name it had before.
+///
+/// EVERY per-chat input is rewritten, not only the decoded events. A stderr line
+/// or a child's close translated a moment before the move would otherwise land on
+/// an id the app no longer holds - and both CREATE an entry for the id they name
+/// (`Chats::record_stderr`, `Chats::ended_now`): a ghost chat in the open count
+/// and a death notice naming an id nobody sees, while the chat the close is
+/// really about is never stopped, so it keeps its working mark, the slot it holds
+/// and the prompt waiting for that slot.
+fn retarget(mut input: Input, from: &ChatId, to: &ChatId) -> Input {
+    match chat_of_mut(&mut input) {
+        Some(chat) if *chat == *from => *chat = to.clone(),
+        _ => {}
+    }
+    input
+}
+
+/// The chat one reducer input names, when it names one.
+///
+/// No `Intent` is here: the pump folds none, and every input a child produces -
+/// its decoded events, its stderr lines, its close - names its chat in a field of
+/// its own. `ChatRekeyed` is the pump's OWN input, built after this decision, so
+/// the ids it carries are never rewritten.
+fn chat_of_mut(input: &mut Input) -> Option<&mut ChatId> {
     match input {
-        Input::ChatEvent { chat, event } if &chat == from => Input::ChatEvent {
-            chat: to.clone(),
-            event,
-        },
-        Input::ChatEventAt {
-            chat,
-            event,
-            now_ms,
-        } if &chat == from => Input::ChatEventAt {
-            chat: to.clone(),
-            event,
-            now_ms,
-        },
-        other => other,
+        Input::ChatEvent { chat, .. }
+        | Input::ChatEventAt { chat, .. }
+        | Input::ChatFailed { chat, .. }
+        | Input::ChatClosed { chat, .. }
+        | Input::ChatStderr { chat, .. }
+        | Input::ChatOpened { chat }
+        | Input::HelperStopped { chat, .. } => Some(chat),
+        _ => None,
     }
 }
 

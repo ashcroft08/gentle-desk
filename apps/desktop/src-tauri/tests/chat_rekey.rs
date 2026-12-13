@@ -14,7 +14,7 @@ mod pump_seam;
 
 use std::sync::Arc;
 
-use pump_seam::{assistant_message, event_at, state_reply, stub_runtime, Pump};
+use pump_seam::{assistant_message, closed, event_at, state_reply, stderr, stub_runtime, Pump};
 
 use gentle_app::{ChatCommand, ChatId};
 use gentle_core::rpc::{RpcEvent, RpcResponse};
@@ -104,6 +104,96 @@ fn a_new_chat_that_reports_its_session_file_takes_the_id_its_row_carries() {
             .map(|folder| folder.name.as_str()),
         Some("wsp"),
         "the chip keeps naming the workspace's folder"
+    );
+}
+
+#[test]
+fn a_stderr_line_and_a_close_translated_before_the_move_land_on_the_stored_chat() {
+    // The child says two things under the name it had a moment ago, and the pump
+    // folds them after the move (the translator converts on its own thread). They
+    // belong to the STORED chat: folded under the old id they would CREATE an
+    // entry for it - a ghost chat in the open count, a death notice naming an id
+    // nobody sees - and the close would never reach the chat it is about, which
+    // would keep its working mark, its slot and its queued prompt for good.
+    let (holder, fresh, runtime) = new_chat();
+    let pump = Pump::start_over(&holder, Some(Arc::clone(&runtime)));
+
+    pump.send(event_at(&fresh, RpcEvent::AgentStart, 10));
+    pump.send(state_reply(&fresh, STORED));
+    pump.send(stderr(&fresh, "the provider said no"));
+    pump.send(closed(&fresh, false));
+    let pushed = pump.finish();
+
+    let after_stderr = &pushed[pushed.len() - 2];
+    assert_eq!(
+        after_stderr.open_chats, 1,
+        "a stderr line of the stored chat opens no second chat"
+    );
+
+    let stored = ChatId::of_session(STORED);
+    let view = last(&pushed);
+    assert_eq!(
+        view.open_chats, 1,
+        "the close lands on the chat it is about"
+    );
+    assert_eq!(
+        view.activity,
+        vec![ChatActivityView {
+            chat_id: stored.as_str().to_owned(),
+            activity: ChatActivityMark::Ended,
+        }],
+        "the stored chat is ended, not still working under a ghost"
+    );
+    assert!(
+        view.notices
+            .iter()
+            .all(|notice| !notice.text.contains("new-")),
+        "no notice names the id the chat left: {:?}",
+        view.notices
+    );
+    assert!(
+        view.notices
+            .iter()
+            .any(|notice| notice.text.contains("one.jsonl")),
+        "the death notice names the chat's own session: {:?}",
+        view.notices
+    );
+}
+
+#[test]
+fn a_rekey_the_host_refuses_leaves_the_chat_where_it_was() {
+    // The stored key is taken: another child already runs under that session
+    // file. Moving this chat would make two children one name in the app while
+    // the host keeps them apart, so nothing moves - the pump folds no
+    // `ChatRekeyed` at all and the chat keeps the id its child answers on.
+    let (holder, fresh, runtime) = new_chat();
+    let stored = ChatId::of_session(STORED);
+    let opened = runtime.execute(ChatCommand::OpenProcess {
+        chat: stored.clone(),
+    });
+    assert!(
+        matches!(opened, gentle_runtime::chat_runtime::Outcome::Opened { .. }),
+        "the stub host starts the other child: {opened:?}"
+    );
+
+    let pump = Pump::start_over(&holder, Some(Arc::clone(&runtime)));
+    pump.send(event_at(&fresh, RpcEvent::AgentStart, 10));
+    pump.send(state_reply(&fresh, STORED));
+    let pushed = pump.finish();
+
+    let view = last(&pushed);
+    assert_eq!(
+        view.foreground_chat.as_deref(),
+        Some(fresh.as_str()),
+        "a move the host refused is no move at all"
+    );
+    assert_eq!(view.open_chats, 1);
+    assert_eq!(view.activity, working(fresh.as_str()));
+    assert!(
+        pushed
+            .iter()
+            .all(|slice| slice.foreground_chat.as_deref() != Some(STORED)),
+        "the app never takes an id the host did not move the child to"
     );
 }
 
