@@ -130,13 +130,35 @@ fn to_item(value: &Value) -> Option<HelperThreadItem> {
         "thinking" => HelperThreadItem::Thinking(owned(item, "text")?),
         "note" => HelperThreadItem::Note(owned(item, "text")?),
         "tool" => HelperThreadItem::Tool {
-            call_id: owned(item, "callId")?,
+            // The published projection drops `callId` from its whitelist, so a
+            // call mostly names no id of its own; an EMPTY value is that absence.
+            call_id: owned(item, "callId").unwrap_or_default(),
             name: owned(item, "name")?,
-            args: item.get("args").cloned().unwrap_or(Value::Null),
-            output: item.get("output").cloned().unwrap_or(Value::Null),
+            args: args_of(item.get("args")),
+            // A published call always carries its output - empty while it runs -
+            // and one that carries none at all is not a call this side can draw.
+            output: item.get("output")?.clone(),
             running: item.get("running").and_then(Value::as_bool),
             is_error: item.get("isError").and_then(Value::as_bool),
         },
         _ => return None,
     })
 }
+
+/// A tool call's arguments: the published projection sends them as
+/// `JSON.stringify`ed text (bounded, so a long one is cut mid-value), never as the
+/// store's object. A string that still parses is that JSON again - the card reads a
+/// command and a path out of it - and anything else is kept as the text it arrived
+/// as, so nothing is invented about a payload that did not survive whole.
+fn args_of(value: Option<&Value>) -> Value {
+    match value {
+        Some(Value::String(text)) => {
+            serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.clone()))
+        }
+        Some(value) => value.clone(),
+        None => Value::Null,
+    }
+}
+
+#[cfg(test)]
+mod tests;

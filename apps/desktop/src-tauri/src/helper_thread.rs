@@ -85,10 +85,12 @@ fn dropped(dropped_by_state: u64, unsent: usize) -> u32 {
 /// own view structs (S2), so the web draws them with the chat's components; the
 /// two texts the helper publishes are shown as they arrived.
 ///
-/// `index` is the item's place in the thread, and it is what a thought's id is
-/// built from: `gentle-agents` publishes no id for one, and the place is the one
-/// name that stays put while the thread grows at its end. A tool call carries the
-/// `callId` the child gave it.
+/// `index` is the item's place in the thread, and it is what a keyed row with no
+/// id of its own is built from: `gentle-agents` publishes no id for a thought,
+/// and its RPC whitelist drops the `callId` of a tool call, so for most calls the
+/// place is the only name there is. It stays put while the thread grows at its
+/// end, which is the one thing a keyed list needs of it. A call that DOES name its
+/// id carries it.
 fn item(item: &HelperThreadItem, index: usize) -> HelperThreadItemView {
     match item {
         HelperThreadItem::Text(text) => HelperThreadItemView::Said { text: text.clone() },
@@ -110,6 +112,7 @@ fn item(item: &HelperThreadItem, index: usize) -> HelperThreadItemView {
             is_error,
         } => HelperThreadItemView::Tool(tool(
             call_id,
+            index,
             name,
             args,
             output,
@@ -125,6 +128,7 @@ fn item(item: &HelperThreadItem, index: usize) -> HelperThreadItemView {
 /// because one call keeps one output.
 fn tool(
     call_id: &str,
+    index: usize,
     name: &str,
     args: &serde_json::Value,
     output: &serde_json::Value,
@@ -134,7 +138,13 @@ fn tool(
     let args = ToolPayload::new(args);
     let output = ToolPayload::new(output);
     ToolCallItemView {
-        id: call_id.to_owned(),
+        // The child's own id when the wire carried one, and otherwise the item's
+        // place - `tool-<n>`, the same rule a thought's `think-<n>` follows.
+        id: if call_id.is_empty() {
+            format!("tool-{index}")
+        } else {
+            call_id.to_owned()
+        },
         tool_name: name.to_owned(),
         args: carried(&args),
         partial_result: if running { carried(&output) } else { None },

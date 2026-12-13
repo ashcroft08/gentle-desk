@@ -104,6 +104,20 @@ fn tool(
     item
 }
 
+/// One tool item exactly as `gentle-pi` PUBLISHES it (`projectThreadItem`): the
+/// RPC whitelist carries no `callId` at all, and stringifies `args`, so a long
+/// one is cut mid-value with a trailing ellipsis. `output` is text too.
+fn published_tool(name: &str, args: &str, output: &str, running: bool, is_error: bool) -> Value {
+    json!({
+        "kind": "tool",
+        "name": name,
+        "args": args,
+        "running": running,
+        "isError": is_error,
+        "output": output,
+    })
+}
+
 /// The `setWidget` request carrying one activity frame.
 fn widget(tasks: Value) -> RpcEvent {
     let lines = json!({
@@ -124,8 +138,14 @@ fn widget(tasks: Value) -> RpcEvent {
 
 /// A chat whose one helper is `id`, with `thread` as its activity.
 fn with_task(id: &str, body: Value) -> (AppStateHolder, ChatId) {
+    with_status(id, "running", body)
+}
+
+/// The same, with the task in the status the test is about: a finished task's
+/// thread is what a reader opens most, and its items are the same items.
+fn with_status(id: &str, status: &str, body: Value) -> (AppStateHolder, ChatId) {
     let (holder, chat) = open_stored();
-    fold(&holder, &chat, widget(json!([task(id, "running", body)])));
+    fold(&holder, &chat, widget(json!([task(id, status, body)])));
     (holder, chat)
 }
 
@@ -278,6 +298,149 @@ fn a_tool_call_carries_the_chats_own_tool_shape() {
         ],
         "the running call keeps its output as partial_result, the ended one as result"
     );
+}
+
+#[test]
+fn a_published_thread_draws_every_item_it_carries() {
+    // The frame the desktop really receives, as `gentle-pi` publishes it: the
+    // whitelist has no `callId` and stringifies `args`. Every one of these five
+    // items is a row the reader asked to see.
+    let (holder, _chat) = with_status(
+        "v",
+        "failed",
+        thread(
+            0,
+            vec![
+                thought("Let me start by reading the spec."),
+                published_tool(
+                    "read",
+                    r#"{"path":"odd/tasks/a.md","limit":200}"#,
+                    "the file",
+                    false,
+                    false,
+                ),
+                said("Scratch ready."),
+                published_tool(
+                    "bash",
+                    r#"{"command":"cargo test"}"#,
+                    "running",
+                    true,
+                    false,
+                ),
+                published_tool(
+                    "bash",
+                    r#"{"command":"git status"}"#,
+                    "no repository",
+                    false,
+                    true,
+                ),
+            ],
+        ),
+    );
+
+    let open = select(&holder, "v").helper_thread.expect("a thread");
+
+    assert_eq!(open.items.len(), 5, "every item of the frame is drawn");
+    assert_eq!(
+        open.items[0],
+        thinking("think-0", "Let me start by reading the spec.")
+    );
+    assert_eq!(
+        open.items[1],
+        HelperThreadItemView::Tool(ToolCallItemView {
+            // The wire names no call id, so the card is keyed by the item's own
+            // place - the rule a thought's id already follows.
+            id: "tool-1".to_owned(),
+            tool_name: "read".to_owned(),
+            args: Some(json!({"path": "odd/tasks/a.md", "limit": 200})),
+            partial_result: None,
+            result: Some(json!("the file")),
+            is_error: false,
+            running: false,
+            duration_ms: None,
+            truncated: false,
+            dropped: false,
+        }),
+        "the arguments are the JSON the wire stringified, so the card can read the path"
+    );
+    assert_eq!(
+        open.items[2],
+        HelperThreadItemView::Said {
+            text: "Scratch ready.".to_owned()
+        }
+    );
+    assert_eq!(
+        open.items[3],
+        HelperThreadItemView::Tool(ToolCallItemView {
+            id: "tool-3".to_owned(),
+            tool_name: "bash".to_owned(),
+            args: Some(json!({"command": "cargo test"})),
+            partial_result: Some(json!("running")),
+            result: None,
+            is_error: false,
+            running: true,
+            duration_ms: None,
+            truncated: false,
+            dropped: false,
+        }),
+        "the running call keeps its output as partial_result"
+    );
+    assert_eq!(
+        open.items[4],
+        HelperThreadItemView::Tool(ToolCallItemView {
+            id: "tool-4".to_owned(),
+            tool_name: "bash".to_owned(),
+            args: Some(json!({"command": "git status"})),
+            partial_result: None,
+            result: Some(json!("no repository")),
+            is_error: true,
+            running: false,
+            duration_ms: None,
+            truncated: false,
+            dropped: false,
+        }),
+        "the failed call states the failure and keeps its output"
+    );
+}
+
+#[test]
+fn a_published_call_keeps_its_place_across_pushes() {
+    // The id of a call the wire does not name is its place in the thread, and the
+    // place stays put while the thread grows at its end - so a keyed list never
+    // remounts a card that is only being updated.
+    let (holder, chat) = with_task(
+        "v",
+        thread(0, vec![published_tool("read", "{}", "a", false, false)]),
+    );
+
+    let before = select(&holder, "v").helper_thread.expect("a thread");
+    let HelperThreadItemView::Tool(first) = &before.items[0] else {
+        panic!("the call is drawn");
+    };
+
+    let after = fold(
+        &holder,
+        &chat,
+        widget(json!([task(
+            "v",
+            "running",
+            thread(
+                0,
+                vec![
+                    published_tool("read", "{}", "a", false, false),
+                    said("more"),
+                    published_tool("bash", "{}", "b", false, false),
+                ]
+            )
+        )])),
+    )
+    .helper_thread
+    .expect("the selection survives the push");
+
+    let HelperThreadItemView::Tool(kept) = &after.items[0] else {
+        panic!("the call is still drawn");
+    };
+    assert_eq!(kept.id, first.id, "the same call keeps the id it had");
 }
 
 #[test]

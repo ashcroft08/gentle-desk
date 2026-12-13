@@ -223,9 +223,12 @@
     text-overflow: ellipsis;
   }
 
+  /* The prompt reads in the SAME column as the items (S5): the chat's own width,
+     centred, never a line across the whole panel. The bar above stays full width. */
   .prompt {
-    margin: 0;
+    margin: 0 auto;
     padding: 8px 16px 0;
+    max-width: var(--chat-max);
     color: var(--muted);
     font-size: 12px;
   }

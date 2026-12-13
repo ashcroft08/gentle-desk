@@ -30,6 +30,10 @@ pub enum HelperThreadItem {
     Thinking(String),
     Note(String),
     Tool {
+        /// The call id the child gave the call, or EMPTY when the published
+        /// projection carried none: `gentle-pi`'s RPC whitelist
+        /// (`lib/agents-rpc-publisher.ts`, `projectThreadItem`) leaves `callId` out
+        /// of the widget's items, so the drawn id falls back to the item's place.
         call_id: String,
         name: String,
         args: Value,

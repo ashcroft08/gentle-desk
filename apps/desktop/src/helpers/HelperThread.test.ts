@@ -218,6 +218,13 @@ describe('HelperThread', () => {
     expect(rule('.bar')).not.toContain('margin: 0 auto')
   })
 
+  it('reads the prompt in that same column, never across the whole panel', () => {
+    const prompt = rule('.prompt')
+
+    expect(prompt).toContain('max-width: var(--chat-max)')
+    expect(prompt).toContain('margin: 0 auto')
+  })
+
   it('says how many earlier items were left out, with iced own words', () => {
     const { region } = draw(helperThread({ dropped: 3, items: [saidItem('the tail')] }))
 
