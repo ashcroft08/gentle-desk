@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>Ajustes · Atajos</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455;
+    --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; height: 100vh; display: grid; place-items: center; overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.5); }
+  .dlg { position: relative; width: min(680px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); display: flex; flex-direction: column; height: 660px; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .head h1 { font-size: 15px; }
+  .x { color: var(--faint); width: 26px; height: 26px; border-radius: 6px; }
+  .x:hover { background: var(--surface2); color: var(--text); }
+  .find { height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); padding: 0 9px; display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 12.5px; margin-bottom: 12px; }
+  .body { display: grid; grid-template-columns: 184px 1fr; gap: 18px; flex: 1; min-height: 0; }
+  .rail { border-right: 1px solid var(--border); padding-right: 14px; display: flex; flex-direction: column; gap: 2px; align-self: start; }
+  .rtab { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; }
+  .rtab:hover { background: var(--surface2); color: var(--text); }
+  .rtab[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  .pane { overflow-y: auto; min-height: 0; padding: 2px 0 0 2px; }
+  .hint { color: var(--muted); font-size: 12px; margin-bottom: 14px; line-height: 1.5; }
+
+  .srow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--border); }
+  .srow:last-of-type { border-bottom: none; }
+  .srow .nm { flex: 1; }
+  .srow .nm b { font-weight: 600; }
+  .srow .nm .fx { color: var(--faint); font-size: 11.5px; margin-left: 6px; }
+  .combo { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; background: var(--surface2); white-space: nowrap; }
+  .edit { color: var(--muted); font-size: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; }
+  .edit:hover { color: var(--text); background: var(--surface2); }
+  .rest { color: var(--faint); font-size: 12px; }
+  .rest:hover { color: var(--accent); }
+
+  .capture { border: 1px solid var(--accent); border-radius: 10px; background: var(--tint); padding: 12px 14px; margin: 10px 0; }
+  .capture .t { font-weight: 600; }
+  .capture .d { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .capture .combo { border-color: var(--accent); color: var(--accent); margin-top: 8px; display: inline-block; animation: pulse 1.2s ease infinite; }
+  @keyframes pulse { 50% { opacity: 0.55; } }
+  @media (prefers-reduced-motion: reduce) { .capture .combo { animation: none; } }
+
+  .conflict { border: 1px solid var(--warning); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .conflict .t { font-weight: 600; color: var(--warning); }
+  .conflict .d { color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.5; }
+  .conflict .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .abtn { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); }
+  .abtn:hover { background: var(--surface2); color: var(--text); }
+  .abtn.warn { border-color: var(--warning); color: var(--warning); }
+  .refuse { color: var(--danger); font-size: 12px; margin-top: 4px; }
+
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+  .foot .n { color: var(--faint); font-size: 11.5px; }
+  .reset-all { color: var(--muted); font-size: 12.5px; border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; }
+  .reset-all:hover { background: var(--surface2); color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="scrim" aria-hidden="true"></div>
+  <section class="dlg" role="dialog" aria-label="Ajustes">
+    <div class="head">
+      <h1>Ajustes</h1>
+      <button class="x" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="find">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+      Buscar ajustes…
+    </div>
+    <div class="body">
+      <nav class="rail" aria-label="Secciones">
+        <button class="rtab">General</button>
+        <button class="rtab">Apariencia</button>
+        <button class="rtab">Notificaciones</button>
+        <button class="rtab" aria-selected="true">Atajos</button>
+        <button class="rtab">Actualizaciones</button>
+        <button class="rtab">Proveedores</button>
+      </nav>
+      <div class="pane" role="tabpanel" aria-label="Atajos">
+        <p class="hint">Cada acción de la app con su combinación. Pulsá <b>Editar</b> y la próxima combinación con tecla modificadora queda asignada; las flechas y Escape de menús y listas son de navegación y no se cambian.</p>
+
+        <div class="srow">
+          <span class="nm"><b>Enviar el mensaje</b></span>
+          <span class="combo">Enter</span>
+          <button class="edit">Editar</button><button class="rest">Restaurar</button>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>Línea nueva en el cuadro</b></span>
+          <span class="combo">Shift+Enter</span>
+          <button class="edit">Editar</button><button class="rest">Restaurar</button>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>Detener la corrida</b></span>
+          <span class="combo">Escape</span>
+          <button class="edit">Editar</button><button class="rest">Restaurar</button>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>Saltar al último mensaje</b></span>
+          <span class="combo">Ctrl+Fin</span>
+          <button class="edit">Editar</button><button class="rest">Restaurar</button>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>Panel de estado</b><span class="fx">con el panel de agentes</span></span>
+          <span class="combo">Ctrl+Shift+P</span>
+          <button class="edit">Editar</button><button class="rest">Restaurar</button>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>Guardar en el editor</b><span class="fx">navegación fija</span></span>
+          <span class="combo">Ctrl+Enter</span>
+        </div>
+
+        <div class="capture" role="status">
+          <div class="t">Capturando: Detener la corrida</div>
+          <div class="d">Pulsá la nueva combinación (con Ctrl, Alt o Shift). Escape cancela sin cambiar nada.</div>
+          <span class="combo">esperando…</span>
+        </div>
+
+        <div class="conflict" role="alert">
+          <div class="t">Combinación en uso</div>
+          <div class="d">«Ctrl+Fin» ya es de <b>Saltar al último mensaje</b>. Si confirmás, esa acción vuelve a su valor por defecto y «Detener la corrida» toma Ctrl+Fin.</div>
+          <div class="acts">
+            <button class="abtn warn">Usar Ctrl+Fin igual</button>
+            <button class="abtn">Cancelar</button>
+          </div>
+        </div>
+
+        <div class="srow" style="border:none">
+          <span class="nm"><b>Cerrar un menú o diálogo</b><span class="fx">navegación fija</span></span>
+          <span class="combo">Escape</span>
+        </div>
+        <div class="refuse">Escape lo maneja el sistema de diálogos: no se puede asignar a «Cerrar un menú o diálogo».</div>
+
+        <div class="foot">
+          <span class="n">2 cambios sin guardar se aplican al cerrar Ajustes</span>
+          <button class="reset-all">Restaurar todo</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

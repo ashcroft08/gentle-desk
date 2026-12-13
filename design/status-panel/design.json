@@ -1,0 +1,14 @@
+{
+  "title": "Panel de estado a la derecha",
+  "brief": "Un panel derecho para el chat, al estilo del board del shell: pestañas Cambios, Tareas, Agentes, Trabajos y Revisión con sus conteos; los agentes son tarjetas clicables que abren su hilo donde hoy se ve el chat. Datos: el hijo ya publica get_snapshot (todo/changes/agents/jobs/review), list_jobs y eventos; la app consume una parte.",
+  "artboards": [
+    {
+      "file": "01-panel.html",
+      "title": "El panel de estado",
+      "tradeoff": "Una sola propuesta: pestañas con conteos arriba y el contenido de Agentes activo (la interacción nueva: clic → hilo en el chat); los demás estados se ven al implementar",
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "feature": "odd/tasks/status-panel.md"
+}
