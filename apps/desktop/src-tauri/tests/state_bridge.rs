@@ -9,9 +9,9 @@
 use gentle_app::{ChatId, Input, Intent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
-    AuthView, ContextUsageView, InstallView, ListStatusView, ModelChipView, ModelListStatusView,
-    NoticeLevel, NotificationsMode, ShellView, ThemeView, UiIntent, UpdatesView, UsageView,
-    ViewState, WelcomeView,
+    AuthView, ContextUsageView, FontSizeView, FontView, InstallView, ListStatusView, ModelChipView,
+    ModelListStatusView, NoticeLevel, NotificationsMode, ShellView, ThemeView, UiIntent,
+    UpdatesView, UsageView, ViewState, WelcomeView,
 };
 
 #[test]
@@ -78,6 +78,10 @@ fn the_view_state_slice_has_no_invented_fields() {
         ViewState {
             // A run that chose no theme follows the reader's own setting.
             theme: ThemeView::System,
+            // Nor a font: the whole window is drawn in the system family
+            // (typography S4) at the size it always had.
+            font: FontView::System,
+            font_size: FontSizeView::S100,
             // No language was chosen yet, so the web side starts from the
             // system's own locale.
             language: None,

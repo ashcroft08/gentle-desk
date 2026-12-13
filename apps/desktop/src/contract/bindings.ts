@@ -1399,6 +1399,33 @@ export type FolderView = {
 };
 
 /**
+ *  The four steps of the base text size (typography S2, S4), named exactly as the
+ *  approved artboard and the config file name them: `"90"`, `"100"`, `"110"` and
+ *  `"125"` over the 14px base the window draws today.
+ * 
+ *  A CLOSED set and a UNIT value: no free number reaches a page, and 150% is out
+ *  by the artboard.
+ */
+export type FontSizeView = "90" | 
+/**  The base size, and the size of a run that chose none. */
+"100" | "110" | "125";
+
+/**
+ *  The four families the whole window can be drawn in (typography S1, S4), named
+ *  exactly as the approved artboard (`design/appearance-typography/
+ *  01-typography.html`) and the config file name them: one spelling for the
+ *  stored value, the contract and the picker, so no side translates a family.
+ * 
+ *  A CLOSED set of the four families the system ships, so no choice waits for a
+ *  font someone would have to install: Inter is left out on purpose. Which CSS
+ *  family list each one paints is the config's own
+ *  (`gentle_runtime::app_config::Font::css_stack`), never this enum's.
+ */
+export type FontView = 
+/**  The reader's own interface font, and the family of a run that chose none. */
+"system" | "arial" | "verdana" | "georgia";
+
+/**
  *  The General page's slice (0.9.0 general S2-S6): the environment check's rows,
  *  state only.
  * 
@@ -2417,6 +2444,19 @@ export type SettingsSnapshot_Deserialize = {
 	 */
 	theme: ThemeView,
 	/**
+	 *  The family the whole window is drawn in (typography S4), live like the
+	 *  theme and carried for the same reason.
+	 * 
+	 *  Additive on the wire: a snapshot written before the field reads as
+	 *  [`FontView::System`], which is the family the window always drew.
+	 */
+	font?: FontView,
+	/**
+	 *  The base text size the whole window is drawn at, the same way: an older
+	 *  payload reads as [`FontSizeView::S100`], the size of today's window.
+	 */
+	font_size?: FontSizeView,
+	/**
 	 *  The language the app's own words are written in, `None` while no
 	 *  preference is stored. Live, like the theme, and carried for the same
 	 *  reason.
@@ -2490,6 +2530,19 @@ export type SettingsSnapshot_Serialize = {
 	 *  field says what the load saw.
 	 */
 	theme: ThemeView,
+	/**
+	 *  The family the whole window is drawn in (typography S4), live like the
+	 *  theme and carried for the same reason.
+	 * 
+	 *  Additive on the wire: a snapshot written before the field reads as
+	 *  [`FontView::System`], which is the family the window always drew.
+	 */
+	font: FontView,
+	/**
+	 *  The base text size the whole window is drawn at, the same way: an older
+	 *  payload reads as [`FontSizeView::S100`], the size of today's window.
+	 */
+	font_size: FontSizeView,
 	/**
 	 *  The language the app's own words are written in, `None` while no
 	 *  preference is stored. Live, like the theme, and carried for the same
@@ -3046,6 +3099,23 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	theme: ThemeView,
 } } | 
 /**
+ *  Choose the family and the base text size of the whole window (the
+ *  Appearance section's Typography block, S1, S2).
+ * 
+ *  ONE intent carries both, because they are two choices of one block and
+ *  they travel through the same single config edit: the pair is remembered in
+ *  the app config, so it survives the run, and the page paints both from the
+ *  re-emitted slice ([`FontView`], [`FontSizeView`]) before its first paint.
+ *  The same pair again changes nothing, saves nothing and moves no revision.
+ * 
+ *  Nothing here touches a chat, and the window's own chrome is asked for
+ *  nothing: the typography is the web's presentation alone (S5).
+ */
+{ type: "SetFont"; data: {
+	font: FontView,
+	font_size: FontSizeView,
+} } | 
+/**
  *  Choose the language the app's own words are written in (0.2.0, S2): the
  *  one tag the picker sent, stored in the app config so it survives the run,
  *  and re-emitted as the very slice this call answers with - the words change
@@ -3600,6 +3670,23 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  */
 { type: "SetTheme"; data: {
 	theme: ThemeView,
+} } | 
+/**
+ *  Choose the family and the base text size of the whole window (the
+ *  Appearance section's Typography block, S1, S2).
+ * 
+ *  ONE intent carries both, because they are two choices of one block and
+ *  they travel through the same single config edit: the pair is remembered in
+ *  the app config, so it survives the run, and the page paints both from the
+ *  re-emitted slice ([`FontView`], [`FontSizeView`]) before its first paint.
+ *  The same pair again changes nothing, saves nothing and moves no revision.
+ * 
+ *  Nothing here touches a chat, and the window's own chrome is asked for
+ *  nothing: the typography is the web's presentation alone (S5).
+ */
+{ type: "SetFont"; data: {
+	font: FontView,
+	font_size: FontSizeView,
 } } | 
 /**
  *  Choose the language the app's own words are written in (0.2.0, S2): the
@@ -4518,6 +4605,21 @@ export type ViewState_Deserialize = {
 	 */
 	theme: ThemeView,
 	/**
+	 *  The family the whole window is drawn in, as the app config remembers it
+	 *  ([`FontView`]): the page paints the body's `font-family` from it before
+	 *  its first frame, so a window opened with a stored family does not reflow.
+	 *  `System` until the user chooses, and for a payload written before the
+	 *  field existed.
+	 */
+	font?: FontView,
+	/**
+	 *  The base text size, as the app config remembers it ([`FontSizeView`]): the
+	 *  page scales the text that inherits from the body by it, and the explicit
+	 *  pixel sizes of the stylesheet stay. `S100` until the user chooses, and for
+	 *  a payload written before the field existed.
+	 */
+	font_size?: FontSizeView,
+	/**
 	 *  The language the app's own words are written in, as the app config
 	 *  remembers it ([`LanguageView`]): `null` while no preference is stored,
 	 *  which is when the web side starts from the system's own locale, and the
@@ -4812,6 +4914,21 @@ export type ViewState_Serialize = {
 	 *  window's own chrome follows it. `System` until the user chooses.
 	 */
 	theme: ThemeView,
+	/**
+	 *  The family the whole window is drawn in, as the app config remembers it
+	 *  ([`FontView`]): the page paints the body's `font-family` from it before
+	 *  its first frame, so a window opened with a stored family does not reflow.
+	 *  `System` until the user chooses, and for a payload written before the
+	 *  field existed.
+	 */
+	font: FontView,
+	/**
+	 *  The base text size, as the app config remembers it ([`FontSizeView`]): the
+	 *  page scales the text that inherits from the body by it, and the explicit
+	 *  pixel sizes of the stylesheet stay. `S100` until the user chooses, and for
+	 *  a payload written before the field existed.
+	 */
+	font_size: FontSizeView,
 	/**
 	 *  The language the app's own words are written in, as the app config
 	 *  remembers it ([`LanguageView`]): `null` while no preference is stored,

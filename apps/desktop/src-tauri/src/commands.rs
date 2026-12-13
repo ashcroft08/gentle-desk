@@ -957,6 +957,8 @@ impl Bridge {
         };
         let config = SettingsConfig {
             theme: view.theme,
+            font: view.font,
+            font_size: view.font_size,
             language: view.language,
             notifications: view.notifications,
             skipped_update: view.updates.skipped,
@@ -1945,6 +1947,8 @@ mod tests {
         };
         let config = SettingsConfig {
             theme: crate::contract::ThemeView::System,
+            font: crate::contract::FontView::System,
+            font_size: crate::contract::FontSizeView::S100,
             language: None,
             notifications: crate::contract::NotificationsMode::WhenUnfocused,
             skipped_update: None,
