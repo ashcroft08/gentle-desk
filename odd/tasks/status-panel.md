@@ -47,6 +47,13 @@ drawing it.
   its total run time ("terminó · 3m 02s"). Every job row shows the same: live-ticking elapsed time while running,
   total duration once ended. The source must be the child's own timestamps where it publishes them; an
   approximation (when the app first saw the agent) only if the child publishes none, and then stated as such.
+- S11 (L9 verbatim: «como ya tenemos el panel con lo de agentes la pestaña de agentes se va y lo de perfil creo que
+  debemos cambiar a un boton con icono para que haya coherente ya que en el header del chat se maneja botones con
+  iconos»; artboard design/status-panel/02-header-icons.html): the Chat | Agentes | Perfil tablist is removed. The
+  header holds icon buttons only: sidebar toggle, title, Perfil (aria-pressed while the Profile view replaces the
+  chat; another click or Escape returns to the chat), a separator, the panel toggle. The running-agents count moves
+  to a badge on the panel icon (visible with the panel closed; its accessible name says how many). An agent's
+  thread, opened from a panel card, replaces the chat with a back arrow reading "Volver al chat" / "Back to chat".
 - S9: nothing else changes - no persistence of panel visibility this cycle, no
   shortcut, no new settings section.
 
@@ -70,6 +77,8 @@ drawing it.
   agent start/end time (list_subagents / agents_update / the gentle-agents activity frame), carry it through the
   contract to the agent card, and make running agents and jobs tick live (one shared clock, reduced-motion
   irrelevant: text only).
+- T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
+  agent thread's back to the chat; artboard 02 is the spec.
 
 ## Allowed edit surfaces
 
@@ -106,3 +115,5 @@ drawing it.
   the gentle-agents activity frame (not on the desktop-rpc agents wire); one shared clock ticks while anything runs.
   Open: the Agents tab's own HelperCard has no time (its row producer helpers.rs was out of surface). Awaiting the
   maintainer's look in the real window.
+- L9 (2026-12-13, maintainer, verbatim): see S11. Artboard 02-header-icons.html drawn as ONE proposal and approved;
+  implement handoff received. T4 added. The earlier optional "time on the top Agentes tab cards" is moot: the tab goes.

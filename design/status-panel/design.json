@@ -8,6 +8,13 @@
       "tradeoff": "Una sola propuesta: pestañas con conteos arriba y el contenido de Agentes activo (la interacción nueva: clic → hilo en el chat); los demás estados se ven al implementar",
       "width": 1440,
       "height": 900
+    },
+    {
+      "file": "02-header-icons.html",
+      "title": "El header con botones de ícono (sin pestañas)",
+      "tradeoff": "Una propuesta: la pestaña Agentes desaparece (vive en el panel) y Perfil pasa a ser un botón de ícono; el número de agentes trabajando va al ícono del panel y el hilo de un agente vuelve al chat",
+      "width": 1180,
+      "height": 760
     }
   ],
   "feature": "odd/tasks/status-panel.md"
