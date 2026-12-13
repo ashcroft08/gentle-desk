@@ -56,3 +56,11 @@ The ground (explorer map, 2026-12-13):
 - L4 (parent, 2026-12-13): T1 and T2 DELIVERED with S5 (reading width) and S6 (Agents/Agentes), verified by the
   parent (fmt, clippy -D warnings, gentle-core/runtime/desk-app green, eslint 0, svelte-check 0, vitest 218 files).
   helper_text::format removed (no user left). Awaiting the maintainer's look in the real window.
+- L5 (2026-12-13, the maintainer's real window: a finished agent with 24 tool calls showed ONE "Pensamiento"
+  row). ROOT CAUSE, two of them. (1) Ours, fixed: gentle-pi's published frame (lib/agents-rpc-publisher.ts
+  projectThreadItem) sends a tool item with NO callId and its args as a JSON string; parse.rs required callId, so
+  every tool item was dropped by filter_map - an OLD bug (the pre-redesign thread showed only text for the same
+  reason). callId is now optional, stringified args are decoded, a card without one is keyed tool-<n>.
+  (2) gentle-pi's, not fixable here: the whole activity payload is bounded at 256 KiB, and when it overflows
+  every task's thread is halved down to ONE item (the most recent) - a chat with many finished agents (47 in the
+  maintainer's) shows one row per agent. A chat with few agents shows the full thread.
