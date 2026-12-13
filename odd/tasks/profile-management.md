@@ -297,3 +297,8 @@ feature stands on):
   gentle-pi's snapshot rule (L20): other open chats on the same profile keep their copy until applied there.
   Implementation note: the save-then-apply is two channel calls; if the apply fails after the save succeeded,
   the line must say the profile was saved but this chat was not updated.
+- L25 (2026-12-12, the maintainer, canvas comment ysut13ec, asking whether the "Aproximado: el archivo de sesión…"
+  line is part of the design or a note): it is shown in the app today (profiles-editor L9 labelled the session-
+  file read as an approximation). Ruling: the line leaves the view; the approximation stays as a tooltip on the
+  profile name in the "Este chat" band, reachable by keyboard (accessible description), and the "para
+  cambiarlo…" hint goes (the menu and the card foot already offer it).
