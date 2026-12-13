@@ -64,3 +64,7 @@ dependencies into the desktop build. Tests plus one independent verifier.
   (arboard, image feature off); no paste handler exists.
 - L3 (2026-12-13): maintainer approved doing both improvements, then release
   0.9.3.
+- L4 (2026-12-13): the maintainer approved the feature; the parent routed the implementation to the no-new-package
+  design (option 3 of the worker's surface question): reading CF_DIB via clipboard-win + PNG via png, both already
+  in Cargo.lock, keeps the -j 2 build and CI lean against ~60 new image-decoding packages. Cargo.lock gains only
+  the direct-dependency lines, authorized as a write surface for this task.
