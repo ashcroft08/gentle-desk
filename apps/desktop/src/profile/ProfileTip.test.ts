@@ -96,6 +96,25 @@ describe('the bubble is as wide as its text', () => {
   })
 })
 
+// The wrapper's display is the CONSUMER's (`T6`'s redesign, the `...` menu): it is
+// an `inline-flex` box by default, but a consumer that needs it to be a block - the
+// menu's items, which stack - cannot win against the scoped `.ptipwrap` rule from
+// its own sheet (scoped specificity (0,2,0) beats a consumer's `:global` (0,1,0)).
+// So the display travels through a custom property of this component's own name:
+// nothing sets it here, and every existing consumer keeps `inline-flex`.
+describe('the wrapper`s display', () => {
+  it('declares it through its own property, defaulting to inline-flex', () => {
+    expect(rule('.ptipwrap')).toContain('display: var(--ptip-display, inline-flex)')
+  })
+
+  it('keeps the wrapper a positioning box, which is the rest of the rule', () => {
+    const wrap = rule('.ptipwrap')
+
+    expect(wrap).toContain('position: relative')
+    expect(wrap).toContain('align-items: center')
+  })
+})
+
 describe('the window`s right edge', () => {
   it('anchors to the control`s right edge when the bubble would leave the window', async () => {
     draw()

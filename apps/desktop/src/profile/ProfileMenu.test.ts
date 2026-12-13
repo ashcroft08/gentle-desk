@@ -11,11 +11,30 @@ import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { profileCopy } from './copy'
 import ProfileMenu from './ProfileMenu.svelte'
+import RAW from './ProfileMenu.svelte?raw'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
 const copy = profileCopy('en')
+
+/**
+ * The component's own sheet, without the prose that explains it. The menu is
+ * portaled to the window, so jsdom lays it out nowhere; the rule that makes its
+ * items a vertical list is read here as TEXT, the way `ProfileTip.test.ts` reads
+ * its own - what the test checks in the DOM is the class the rule targets.
+ */
+const SHEET = RAW.slice(RAW.indexOf('<style>'), RAW.indexOf('</style>')).replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+/** The bodies of every rule whose selector is exactly `selector`. */
+function bodies(selector: string): string[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const found = SHEET.matchAll(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g'))
+  return [...found].map((each) => each[1])
+}
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -197,5 +216,27 @@ describe('the per-profile actions menu', () => {
 
     expect((trigger() as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+// The maintainer's own window: the `...` menu drew its items as ONE HORIZONTAL ROW.
+// The tooltip wrapper is an `inline-flex` box by default, and the menu's `:global`
+// `display: block` could not beat the wrapper's scoped rule - so the wrapper is told
+// through the property it reads instead, and both rules stay.
+describe('the items are a vertical list', () => {
+  it('hands every tooltip wrapper a block display through its own property', () => {
+    const items = bodies(':global(.pvmitem)').join('\n')
+
+    expect(items).toContain('--ptip-display: block')
+    expect(items).toContain('display: block')
+  })
+
+  it('wraps every item it draws in the class that rule targets', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+    const entries = within(menu).getAllByRole('menuitem')
+
+    expect(menu.querySelectorAll('.pvmitem')).toHaveLength(entries.length)
+    for (const item of entries) expect(item.closest('.pvmitem')).not.toBeNull()
   })
 })
