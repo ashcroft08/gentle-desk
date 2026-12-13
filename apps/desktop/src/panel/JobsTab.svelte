@@ -1,14 +1,21 @@
 <script lang="ts">
-  // The panel's Trabajos section (status-panel S6): one row per background job the
-  // child listed - its label, its own status word, when it started, how long it
-  // ran and the code it left. Display only: a job is stopped from the child, never
-  // from here.
+  // The panel's Trabajos section (status-panel S6, S10): one row per background job
+  // the child listed - its label, its own status word, when it started, how long
+  // it has run (ticking while it runs, its total once it ended) and the code it
+  // left. Display only: a job is stopped from the child, never from here.
   import type { PanelView_Serialize as PanelView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
-  import { clockOf, elapsed } from './format'
+  import { clockOf, elapsed, span } from './format'
 
-  let { panel = null }: { panel?: PanelView | null } = $props()
+  let {
+    panel = null,
+    now = 0,
+  }: {
+    panel?: PanelView | null
+    /** The panel's one clock (S10): the moment every running label is drawn at. */
+    now?: number
+  } = $props()
 
   const copy = $derived(panelCopy(language.current))
   const jobs = $derived(panel?.jobs?.jobs ?? null)
@@ -18,9 +25,14 @@
     return ms === null ? null : clockOf(ms, language.current)
   }
 
-  /** How long a finished job took; absent while it runs. */
+  /**
+   * How long the job has run (S10): from the child's own start to its own end when
+   * it ended, and to the shared clock while it still runs, so the row ticks. A job
+   * that never started has no time at all.
+   */
   function took(start: number | null, end: number | null): string | null {
-    return start === null || end === null ? null : elapsed(end - start)
+    const at = span(start, end, now)
+    return at === null ? null : elapsed(at.ms)
   }
 </script>
 

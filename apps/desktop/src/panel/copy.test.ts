@@ -161,6 +161,14 @@ describe('the status panel copy', () => {
     )
   })
 
+  it('spells the clock of an agent while it runs and once it ended (S10)', () => {
+    // The maintainer's own words (L7): «corre · 1m 28s», «terminó · 3m 02s».
+    expect(panelCopy('es').agentRunning('1m 28s')).toBe(`corre ${DOT} 1m 28s`)
+    expect(panelCopy('es').agentEnded('3m 02s')).toBe(`terminó ${DOT} 3m 02s`)
+    expect(panelCopy('en').agentRunning('1m 28s')).toBe(`running ${DOT} 1m 28s`)
+    expect(panelCopy('en').agentEnded('3m 02s')).toBe(`ended ${DOT} 3m 02s`)
+  })
+
   it('says when the child cut its list or is still counting it', () => {
     expect(panelCopy('en').listNote(true, false)).toBe('The child cut the list')
     expect(panelCopy('en').listNote(false, true)).toBe('The counts are still being read')

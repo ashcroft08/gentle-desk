@@ -14,18 +14,26 @@
     HelperRowView_Serialize as HelperRow,
     HelperStatusView,
     HelpersView_Serialize as Helpers,
+    PanelAgentClockView_Serialize as AgentClock,
   } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import type { IconName } from '../icons/shapes'
   import { language } from '../i18n/language.svelte'
-  import { panelCopy } from './copy'
+  import { DOT, panelCopy } from './copy'
+  import { elapsed, span } from './format'
 
   let {
     helpers = null,
+    clocks = null,
+    now = 0,
     onOpenThread = () => {},
   }: {
     /** The foreground chat's helpers, as the Agents tab draws them. */
     helpers?: Helpers | null
+    /** The child's own start and end time per agent, keyed by the card's id (S10). */
+    clocks?: AgentClock[] | null
+    /** The panel's one clock (S10): the moment every running card is drawn at. */
+    now?: number
     /** The shell's switch to the view where the thread is shown (S2). */
     onOpenThread?: () => void
   } = $props()
@@ -38,6 +46,27 @@
     if (status === 'Done') return 'check'
     if (status === 'Failed' || status === 'Cancelled') return 'x'
     return 'clock'
+  }
+
+  /**
+   * The card's own clock (S10), in the words the panel uses: while the agent runs,
+   * how long it has run - drawn at the panel's shared clock, so it ticks; once it
+   * ended, its total. `null` for a card the child gave no clock (a queued agent),
+   * so no time is invented for it.
+   */
+  function timeOf(row: HelperRow): string | null {
+    const clock = clocks?.find((entry) => entry.id === row.id)
+    if (clock === undefined) return null
+    const at = span(clock.started_at ?? null, clock.ended_at ?? null, now)
+    if (at === null) return null
+    return at.running ? copy.agentRunning(elapsed(at.ms)) : copy.agentEnded(elapsed(at.ms))
+  }
+
+  /** The card's meta line: the counts the child sent, then its clock when it has one (S10). */
+  function metaOf(row: HelperRow): string {
+    const counts = copy.agentMeta(row.status_label, row.turns, row.tool_calls)
+    const time = timeOf(row)
+    return time === null ? counts : `${counts} ${DOT} ${time}`
   }
 
   /** Opens that agent's thread: the existing selection, then the chat's view. */
@@ -61,7 +90,7 @@
         {/if}
         <span class="sp-agent-name">{row.agent}</span>
       </span>
-      <span class="sp-agent-meta">{copy.agentMeta(row.status_label, row.turns, row.tool_calls)}</span>
+      <span class="sp-agent-meta">{metaOf(row)}</span>
       <span class="sp-agent-snip">{row.error ?? row.last_step ?? row.title}</span>
     </button>
   {/each}

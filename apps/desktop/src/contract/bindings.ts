@@ -2317,6 +2317,76 @@ export type PackagesView_Serialize = {
 	checked?: number | null,
 };
 
+/**
+ *  The clock of ONE agent the status panel's Agentes tab draws (status-panel
+ *  S10): the moment the child started it and the moment it ended, both the
+ *  child's own.
+ * 
+ *  The values are the ones the child publishes in its activity frame
+ *  (`gentle-agents.activity/v1`, gentle-pi `lib/agents-rpc-publisher.ts:40-44`:
+ *  `startedAt` / `endedAt`, epoch milliseconds), which the helpers fold already
+ *  keeps ([`gentle_core::helpers::HelperTask`]). They are `f64` because the
+ *  generated bindings refuse a 64-bit integer, and an epoch millisecond is exact
+ *  in a double - the same rule the transcript's durations follow.
+ * 
+ *  `started_at` is absent for an agent that is still queued (it has not started)
+ *  and `ended_at` while it runs, so the card never draws a time it has no
+ *  evidence for: the reading is a duration, which is what the tab shows.
+ */
+export type PanelAgentClockView = PanelAgentClockView_Serialize | PanelAgentClockView_Deserialize;
+
+/**
+ *  The clock of ONE agent the status panel's Agentes tab draws (status-panel
+ *  S10): the moment the child started it and the moment it ended, both the
+ *  child's own.
+ * 
+ *  The values are the ones the child publishes in its activity frame
+ *  (`gentle-agents.activity/v1`, gentle-pi `lib/agents-rpc-publisher.ts:40-44`:
+ *  `startedAt` / `endedAt`, epoch milliseconds), which the helpers fold already
+ *  keeps ([`gentle_core::helpers::HelperTask`]). They are `f64` because the
+ *  generated bindings refuse a 64-bit integer, and an epoch millisecond is exact
+ *  in a double - the same rule the transcript's durations follow.
+ * 
+ *  `started_at` is absent for an agent that is still queued (it has not started)
+ *  and `ended_at` while it runs, so the card never draws a time it has no
+ *  evidence for: the reading is a duration, which is what the tab shows.
+ */
+export type PanelAgentClockView_Deserialize = {
+	/**
+	 *  The id of the card this clock belongs to: the [`HelperRowView::id`] the
+	 *  Agents tab already draws, so the tab and its clock are the same agent.
+	 */
+	id: string,
+	started_at?: number | null,
+	ended_at?: number | null,
+};
+
+/**
+ *  The clock of ONE agent the status panel's Agentes tab draws (status-panel
+ *  S10): the moment the child started it and the moment it ended, both the
+ *  child's own.
+ * 
+ *  The values are the ones the child publishes in its activity frame
+ *  (`gentle-agents.activity/v1`, gentle-pi `lib/agents-rpc-publisher.ts:40-44`:
+ *  `startedAt` / `endedAt`, epoch milliseconds), which the helpers fold already
+ *  keeps ([`gentle_core::helpers::HelperTask`]). They are `f64` because the
+ *  generated bindings refuse a 64-bit integer, and an epoch millisecond is exact
+ *  in a double - the same rule the transcript's durations follow.
+ * 
+ *  `started_at` is absent for an agent that is still queued (it has not started)
+ *  and `ended_at` while it runs, so the card never draws a time it has no
+ *  evidence for: the reading is a duration, which is what the tab shows.
+ */
+export type PanelAgentClockView_Serialize = {
+	/**
+	 *  The id of the card this clock belongs to: the [`HelperRowView::id`] the
+	 *  Agents tab already draws, so the tab and its clock are the same agent.
+	 */
+	id: string,
+	started_at: number | null,
+	ended_at: number | null,
+};
+
 /**  The letter one changed file's row draws (S5), the shell's own status letters. */
 export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
 /**  A status this build does not know: drawn as `?`, never dropped. */
@@ -2561,6 +2631,19 @@ export type PanelView_Deserialize = {
 	changes?: PanelChangesView | null,
 	jobs?: PanelJobsView_Deserialize | null,
 	review?: PanelReviewView | null,
+	/**
+	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
+	 *  id of the helpers row that draws the card. The cards themselves stay the
+	 *  chat's helpers (`ViewState::helpers`), so an agent's words, status and
+	 *  counts are spelled once; this carries only the child's own times, which
+	 *  the helpers row has no field for.
+	 * 
+	 *  `None` with no foreground chat, and `Some` (possibly empty) for a chat
+	 *  whose child has reported no agents - the same rule
+	 *  [`helpers`](ViewState::helpers) follows. A payload written before this
+	 *  slice existed reads as `None`, so an older push is still a whole panel.
+	 */
+	agents?: PanelAgentClockView_Deserialize[] | null,
 };
 
 /**
@@ -2578,6 +2661,19 @@ export type PanelView_Serialize = {
 	changes: PanelChangesView | null,
 	jobs: PanelJobsView_Serialize | null,
 	review: PanelReviewView | null,
+	/**
+	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
+	 *  id of the helpers row that draws the card. The cards themselves stay the
+	 *  chat's helpers (`ViewState::helpers`), so an agent's words, status and
+	 *  counts are spelled once; this carries only the child's own times, which
+	 *  the helpers row has no field for.
+	 * 
+	 *  `None` with no foreground chat, and `Some` (possibly empty) for a chat
+	 *  whose child has reported no agents - the same rule
+	 *  [`helpers`](ViewState::helpers) follows. A payload written before this
+	 *  slice existed reads as `None`, so an older push is still a whole panel.
+	 */
+	agents?: PanelAgentClockView_Serialize[] | null,
 };
 
 /**  How one provider's `auth check` stands: the four states the shell reports. */

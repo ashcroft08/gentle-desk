@@ -11,6 +11,7 @@ import {
   clockOf,
   elapsed,
   shares,
+  span,
   tabCount,
 } from './format'
 import { helpersPanel, helperRow } from '../test-support/helpers'
@@ -53,6 +54,41 @@ describe('the tab counts', () => {
 
   it('draws a dash for the review mode, which is no count (S7)', () => {
     expect(tabCount('review', panelView({ review: reviewView() }), null)).toBe(DASH)
+  })
+})
+
+describe('the clock of a thing that runs (S10)', () => {
+  it('measures a running thing from its own start to now', () => {
+    expect(span(1000, null, 29_000)).toEqual({ running: true, ms: 28_000 })
+  })
+
+  it('measures a finished thing from its start to its own end, never to now', () => {
+    // The end is the child's own: a later `now` does not grow a finished total.
+    expect(span(1000, 121_000, 999_999)).toEqual({ running: false, ms: 120_000 })
+  })
+
+  it('has no clock for something that has not started', () => {
+    // A queued agent has no start time, so nothing is invented for it.
+    expect(span(null, null, 29_000)).toBeNull()
+    expect(span(null, 121_000, 29_000)).toBeNull()
+  })
+
+  it('never answers a negative span when the clocks disagree', () => {
+    expect(span(5000, null, 1000)).toEqual({ running: true, ms: 0 })
+    expect(span(5000, 1000, 9000)).toEqual({ running: false, ms: 0 })
+  })
+
+  it('writes the boundaries the labels draw: seconds, minutes, hours', () => {
+    // The seconds rule the panel already uses; the boundaries are pinned here so a
+    // ticking label can never widen or narrow them by accident.
+    expect(elapsed(0)).toBe('0s')
+    expect(elapsed(59_400)).toBe('59s')
+    expect(elapsed(60_000)).toBe('1m 00s')
+    expect(elapsed(88_000)).toBe('1m 28s')
+    expect(elapsed(182_000)).toBe('3m 02s')
+    expect(elapsed(3_599_000)).toBe('59m 59s')
+    expect(elapsed(3_600_000)).toBe('1h 00m')
+    expect(elapsed(3_930_000)).toBe('1h 05m')
   })
 })
 

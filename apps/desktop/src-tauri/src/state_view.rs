@@ -23,11 +23,11 @@ use crate::contract::{
     AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatItemView, ChatProfileView,
     ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, MessageView,
     ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
-    NotificationsMode, PanelChangeMark, PanelChangesView, PanelFileView, PanelJobView,
-    PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView, PanelRootView,
-    PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, SessionModeView, ShellView,
-    ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView, ViewState, WelcomeView,
-    WhatsNewView,
+    NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
+    PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
+    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, SessionModeView,
+    ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView, ViewState,
+    WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -380,14 +380,14 @@ fn branch_of(folder: Option<&FolderView>, branch: Option<BranchView>) -> Option<
 /// and no other's: a chat switch draws the chat the user moved to, and a chat
 /// nothing answered for carries four absent tabs - never another chat's rows.
 fn panel_view(state: &AppState) -> PanelView {
-    let Some(panel) = state
+    let Some(chat) = state
         .chats
         .foreground()
         .and_then(|chat| state.chats.state(chat))
-        .map(|state| &state.panel)
     else {
         return PanelView::default();
     };
+    let panel = &chat.panel;
     PanelView {
         todo: panel.todo.as_ref().map(|todo| PanelTodoView {
             items: todo
@@ -454,6 +454,19 @@ fn panel_view(state: &AppState) -> PanelView {
             effective: view_review_effective(review.effective),
             source: view_review_source(review.source),
         }),
+        // One clock per card the Agentes tab draws, from the child's OWN frame
+        // (status-panel S10): no time of this app's is ever drawn as an agent's.
+        agents: Some(
+            chat.helpers
+                .tasks
+                .iter()
+                .map(|task| PanelAgentClockView {
+                    id: task.id.clone(),
+                    started_at: task.started_at_ms.map(|ms| ms as f64),
+                    ended_at: task.ended_at_ms.map(|ms| ms as f64),
+                })
+                .collect(),
+        ),
     }
 }
 
@@ -811,8 +824,14 @@ mod tests {
             chat: second.clone(),
         });
 
-        // The chat on screen now: four absent tabs, and none of the first's rows.
-        assert_eq!(holder.view().panel, PanelView::default());
+        // The chat on screen now: four absent tabs and no card of the first's.
+        assert_eq!(
+            holder.view().panel,
+            PanelView {
+                agents: Some(Vec::new()),
+                ..PanelView::default()
+            }
+        );
 
         // Back to the first: its own panel is still there.
         holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
@@ -903,10 +922,122 @@ mod tests {
         );
     }
 
+    /// The `setWidget` frame of the agents extension: the activity the helpers
+    /// already fold, with the child's OWN start and end times on each task
+    /// (gentle-pi `lib/agents-rpc-publisher.ts:40-44`).
+    fn agents_activity() -> RpcEvent {
+        let frame = serde_json::json!({
+            "type": "extension_ui_request",
+            "id": "ui-2",
+            "method": "setWidget",
+            "widgetKey": "gentle-agents",
+            "widgetLines": [serde_json::json!({
+                "schema": "gentle-agents.activity/v1",
+                "summary": {"running": 1, "queued": 1, "waiting": 0, "finished": 1},
+                "tasks": [
+                    {
+                        "summary": {
+                            "id": "h1", "agent": "worker", "label": "one", "prompt": "p",
+                            "status": "running", "createdAt": 1764999999000i64,
+                            "startedAt": 1765000000000i64, "endedAt": null,
+                            "lastStep": "running", "lastActivityAt": 1765000030000i64,
+                            "turns": 2, "toolCalls": 5
+                        }
+                    },
+                    {
+                        "summary": {
+                            "id": "h2", "agent": "verify", "label": "two", "prompt": "p",
+                            "status": "done", "createdAt": 1764999900000i64,
+                            "startedAt": 1764999940000i64, "endedAt": 1765000062000i64,
+                            "lastStep": "completed", "lastActivityAt": 1765000062000i64,
+                            "turns": 3, "toolCalls": 9
+                        }
+                    },
+                    {
+                        "summary": {
+                            "id": "h3", "agent": "explore", "label": "three", "prompt": "p",
+                            "status": "queued", "createdAt": 1765000100000i64,
+                            "startedAt": null, "endedAt": null,
+                            "lastStep": "queued", "lastActivityAt": 1765000100000i64,
+                            "turns": 0, "toolCalls": 0
+                        }
+                    }
+                ]
+            }).to_string()],
+        });
+        match decode_line(&frame.to_string()) {
+            Decoded::Event(event) => event,
+            Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+        }
+    }
+
+    #[test]
+    fn the_agent_cards_carry_the_childrens_own_start_and_end_times() {
+        // S10: the child publishes an agent's start and end time in its own
+        // activity frame, so no clock of this app is ever drawn for one.
+        let (holder, chat) = opened(FIRST, Vec::new());
+        holder.fold_input(Input::ChatEvent {
+            chat,
+            event: agents_activity(),
+        });
+
+        let clocks = holder
+            .view()
+            .panel
+            .agents
+            .expect("the tab's clocks, for the chat on screen");
+        // One per card, in the order the cards are drawn (the helpers merge rule's:
+        // running first, then waiting, queued and the finished ones).
+        let by_id = |id: &str| {
+            clocks
+                .iter()
+                .find(|clock| clock.id == id)
+                .unwrap_or_else(|| panic!("no clock for {id}"))
+        };
+        assert_eq!(clocks.len(), 3);
+        assert_eq!(by_id("h1").started_at, Some(1_765_000_000_000.0));
+        assert_eq!(
+            by_id("h1").ended_at,
+            None,
+            "a running agent has not ended, so nothing is invented"
+        );
+        assert_eq!(by_id("h2").started_at, Some(1_764_999_940_000.0));
+        assert_eq!(by_id("h2").ended_at, Some(1_765_000_062_000.0));
+        assert_eq!(
+            by_id("h3").started_at,
+            None,
+            "a queued agent has not started: no time is made up for it"
+        );
+    }
+
+    #[test]
+    fn the_agent_clocks_are_the_foreground_chats_own() {
+        let (holder, _) = opened(FIRST, Vec::new());
+        let second = ChatId::of_session(SECOND);
+        holder.fold_input(Input::Intent(Intent::OpenChat(second.clone())));
+        holder.fold_input(Input::ChatOpened {
+            chat: second.clone(),
+        });
+
+        assert_eq!(
+            holder.view().panel.agents,
+            Some(Vec::new()),
+            "a chat with no agents answered has an empty card list, never the other chat's"
+        );
+    }
+
     #[test]
     fn a_chat_whose_child_never_answered_carries_four_absent_tabs() {
         let (holder, _) = opened(FIRST, Vec::new());
 
-        assert_eq!(holder.view().panel, PanelView::default());
+        // A chat with no answer carries no tab - and an empty card list, which is
+        // the rule `helpers` follows for a chat with no helpers.
+        assert_eq!(
+            holder.view().panel,
+            PanelView {
+                agents: Some(Vec::new()),
+                ..PanelView::default()
+            }
+        );
     }
 }

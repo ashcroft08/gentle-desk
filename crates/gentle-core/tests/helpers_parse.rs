@@ -28,6 +28,28 @@ fn minimal(id: &str) -> serde_json::Value {
 
 const CREATED_MS: u64 = 1_790_071_200_000; // 2026-09-22T10:00:00.000Z (checked with node Date.parse)
 
+/// S10's source: the child's OWN start and end times, epoch milliseconds
+/// (gentle-pi `lib/agents-rpc-publisher.ts:40-44`). The card's duration is read
+/// from these and from no clock of this app.
+#[test]
+fn a_finished_task_keeps_the_children_own_start_and_end_times() {
+    let frame = payload(json!([task(json!({
+        "id": "task-1", "status": "done",
+        "createdAt": "2026-09-22T10:00:00.000Z",
+        "startedAt": "2026-09-22T10:00:01.000Z",
+        "endedAt": "2026-09-22T10:00:30.000Z",
+    }))]));
+
+    let activity = parse_helpers_activity(&frame).unwrap();
+    let task = &activity.tasks[0];
+    assert_eq!(task.status, HelperStatus::Done);
+    assert_eq!(
+        (task.started_at_ms, task.ended_at_ms),
+        (Some(CREATED_MS + 1000), Some(CREATED_MS + 30_000)),
+        "the 29 s the card draws is the child's own span, never one of ours"
+    );
+}
+
 #[test]
 fn a_valid_payload_decodes_into_typed_state() {
     let frame = json!({

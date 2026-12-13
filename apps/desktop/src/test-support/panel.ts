@@ -2,6 +2,7 @@
 // the way gentle-core projects the child's answer, so the panel's tests carry the
 // shapes the wire really has instead of a hand-written minimum.
 import type {
+  PanelAgentClockView_Serialize as PanelAgentClock,
   PanelChangesView,
   PanelFileView,
   PanelJobView_Serialize as PanelJob,
@@ -14,7 +15,12 @@ import type {
 
 /** The panel of a chat whose child has answered nothing yet: every tab absent. */
 export function panelView(over: Partial<PanelView> = {}): PanelView {
-  return { todo: null, changes: null, jobs: null, review: null, ...over }
+  return { todo: null, changes: null, jobs: null, review: null, agents: null, ...over }
+}
+
+/** One agent's clock, as `ViewState.panel.agents` carries it (S10). */
+export function agentClock(id: string, over: Partial<PanelAgentClock> = {}): PanelAgentClock {
+  return { id, started_at: null, ended_at: null, ...over }
 }
 
 /** The Tareas tab, with the child's own counts. */

@@ -36,6 +36,10 @@ export interface PanelCopy {
   agentsSummary: (total: number, running: number) => string
   /** One card's counts line: the status the child sent and what it did (S2). */
   agentMeta: (status: string, turns: number, toolCalls: number) => string
+  /** A running agent's clock (S10): the maintainer's «corre · 1m 28s». */
+  agentRunning: (duration: string) => string
+  /** A finished agent's total (S10): the maintainer's «terminó · 3m 02s». */
+  agentEnded: (duration: string) => string
   /** "N of M", the Tareas line (S4). */
   taskCount: (done: number, total: number) => string
   /** The word before the title of the task in progress (S4). */
@@ -73,6 +77,8 @@ const ENGLISH: PanelCopy = {
     `${total} ${total === 1 ? 'agent' : 'agents'} ${DOT} ${running} running`,
   agentMeta: (status, turns, toolCalls) =>
     `${status} ${DOT} ${turns} turns ${DOT} ${toolCalls} tool calls`,
+  agentRunning: (duration) => `running ${DOT} ${duration}`,
+  agentEnded: (duration) => `ended ${DOT} ${duration}`,
   taskCount: (done, total) => `${done} of ${total}`,
   currentLabel: 'Now',
   todoMarks: {
@@ -122,6 +128,8 @@ const SPANISH: typeof ENGLISH = {
     `${total} ${total === 1 ? 'agente' : 'agentes'} ${DOT} ${running} en marcha`,
   agentMeta: (status, turns, toolCalls) =>
     `${status} ${DOT} ${turns} turnos ${DOT} ${toolCalls} llamadas`,
+  agentRunning: (duration) => `corre ${DOT} ${duration}`,
+  agentEnded: (duration) => `terminó ${DOT} ${duration}`,
   taskCount: (done, total) => `${done} de ${total}`,
   currentLabel: 'Ahora',
   todoMarks: {

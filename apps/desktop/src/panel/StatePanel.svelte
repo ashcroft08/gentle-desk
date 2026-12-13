@@ -14,6 +14,7 @@
   import PanelTabs from './PanelTabs.svelte'
   import ReviewTab from './ReviewTab.svelte'
   import TasksTab from './TasksTab.svelte'
+  import { startTicking } from './clock'
   import { panelCopy } from './copy'
   import { PANEL_BODY_IDS, PANEL_TABS, PANEL_TAB_IDS, type PanelTab } from './tabs'
 
@@ -35,6 +36,27 @@
 
   // The approved artboard opens on the agents; a click moves it from there.
   let tab = $state<PanelTab>('agents')
+
+  // ONE clock for every label that moves (S10): a running agent's time and a
+  // running job's time read this same `now`. The interval exists only while
+  // something is actually running, so an idle panel wakes nobody.
+  let now = $state(Date.now())
+
+  /** Whether any label on this panel can move: a thing that started and has not ended. */
+  const ticking = $derived(
+    (panel?.agents ?? []).some(
+      (clock) => clock.started_at !== null && clock.ended_at === null,
+    ) ||
+      (panel?.jobs?.jobs ?? []).some((job) => job.started_at !== null && job.ended_at === null),
+  )
+
+  $effect(() => {
+    if (!ticking) return
+    now = Date.now()
+    return startTicking((at) => {
+      now = at
+    })
+  })
 </script>
 
 <aside class="sp-panel" aria-label={copy.label}>
@@ -55,9 +77,9 @@
       {:else if item === 'tasks'}
         <TasksTab {panel} />
       {:else if item === 'agents'}
-        <AgentsTab {helpers} {onOpenThread} />
+        <AgentsTab {helpers} clocks={panel?.agents ?? null} {now} {onOpenThread} />
       {:else if item === 'jobs'}
-        <JobsTab {panel} />
+        <JobsTab {panel} {now} />
       {:else}
         <ReviewTab {panel} />
       {/if}

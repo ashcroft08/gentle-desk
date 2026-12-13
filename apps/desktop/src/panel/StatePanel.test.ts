@@ -8,9 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import StatePanel from './StatePanel.svelte'
 import AgentsSource from './AgentsTab.svelte?raw'
+import type { PanelView_Serialize } from '../contract/bindings'
 import { DOT, panelCopy } from './copy'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import {
+  agentClock,
   at,
   changesView,
   fileView,
@@ -346,6 +348,135 @@ describe('the Trabajos tab (S6)', () => {
     await open(/^Jobs/)
 
     expect(within(body()).getByText(copy.empty.jobs)).toBeTruthy()
+  })
+})
+
+describe('the clocks the cards and the rows draw (S10)', () => {
+  // The maintainer's own numbers (L7): a running agent 1m 28s in, a finished one
+  // that took 3m 02s - both read from the child's epoch milliseconds.
+  const NOW = 1_765_000_028_000
+  const RUNNING = { started_at: NOW - 88_000, ended_at: null }
+  const ENDED = { started_at: NOW - 270_000, ended_at: NOW - 88_000 }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** The panel of one running agent - the card the maintainer asked about. */
+  function runningAgent(over: Partial<PanelView_Serialize> = {}) {
+    return panelView({ agents: [agentClock('h1', RUNNING)], ...over })
+  }
+
+  it('draws a running agent time from its own start, ticking live', async () => {
+    render(StatePanel, {
+      props: { panel: runningAgent(), helpers: threeAgents() },
+    })
+
+    const card = () => within(body()).getAllByRole('button')[0]
+    expect(card().textContent).toContain(copy.agentRunning('1m 28s'))
+
+    // One second later the same card says one second more: one shared clock,
+    // read by the label, never a counter of its own.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(card().textContent).toContain(copy.agentRunning('1m 29s'))
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(card().textContent).toContain(copy.agentRunning('1m 31s'))
+  })
+
+  it('draws a finished agent total from its own two moments, and never grows', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ agents: [agentClock('h2', ENDED)] }),
+        helpers: threeAgents(),
+      },
+    })
+
+    const card = () => within(body()).getAllByRole('button')[1]
+    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+  })
+
+  it('draws no time for an agent that has not started', () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ agents: [agentClock('h3')] }),
+        helpers: threeAgents(),
+      },
+    })
+
+    // The card's line is exactly the counts: a queued agent has no start, so no
+    // duration is invented for it (S10).
+    const meta = within(body())
+      .getAllByRole('button')[2]
+      .querySelector('.sp-agent-meta')
+    expect(meta?.textContent?.trim()).toBe(copy.agentMeta('failed', 2, 1))
+  })
+
+  it('lets a running job row tick its elapsed time, and a finished one its total', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({
+          jobs: jobsView([
+            jobView('j1', { status: 'running', started_at: NOW - 88_000 }),
+            jobView('j2', {
+              status: 'exited',
+              started_at: NOW - 300_000,
+              ended_at: NOW - 240_000,
+              exit_code: 0,
+            }),
+          ]),
+        }),
+        helpers: threeAgents(),
+      },
+    })
+
+    await open(/^Jobs/)
+
+    const rows = () => within(body()).getAllByRole('listitem')
+    expect(rows()[0].textContent).toContain(`took 1m 28s`)
+    expect(rows()[1].textContent).toContain('took 1m 00s')
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(rows()[0].textContent).toContain(`took 1m 29s`)
+    // The finished job's total is its own two moments, so it never moves.
+    expect(rows()[1].textContent).toContain('took 1m 00s')
+  })
+
+  it('keeps one interval for every label, and none while nothing runs', async () => {
+    const before = vi.getTimerCount()
+    const meta = () =>
+      within(body()).getAllByRole('button')[0].querySelector('.sp-agent-meta')?.textContent
+    // `filled` lists a finished job and gives no agent clock: nothing can move, so
+    // no interval is started and the labels stand still.
+    const idle = render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    expect(vi.getTimerCount()).toBe(before)
+    const still = meta()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(meta()).toBe(still)
+    idle.unmount()
+
+    // Anything running is ONE interval for the whole panel, not one per card: a
+    // running agent and a running job together share it.
+    render(StatePanel, {
+      props: {
+        panel: runningAgent({
+          jobs: jobsView([
+            jobView('j1', { status: 'running', started_at: NOW - 5_000 }),
+            jobView('j2', { status: 'running', started_at: NOW - 6_000 }),
+          ]),
+        }),
+        helpers: threeAgents(),
+      },
+    })
+    expect(vi.getTimerCount()).toBe(before + 1)
   })
 })
 

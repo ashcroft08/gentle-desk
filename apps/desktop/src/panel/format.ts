@@ -77,6 +77,29 @@ export function elapsed(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
 }
 
+/** How long a thing has run, and whether it still does (S10). */
+export interface Span {
+  /** True while the thing runs: its label ticks until it ends. */
+  running: boolean
+  ms: number
+}
+
+/**
+ * The span between the child's own start and end of one thing, or from its start
+ * to `now` while it still runs (S10).
+ *
+ * Both ends are the child's epoch milliseconds: a finished total is measured to
+ * its OWN end and never grows, and a thing that never started (a queued agent has
+ * no start) has no span at all, so no time is invented for it. A run whose clocks
+ * disagree answers zero rather than a negative label.
+ */
+export function span(start: number | null, end: number | null, now: number): Span | null {
+  if (start === null) return null
+  return end === null
+    ? { running: true, ms: Math.max(0, now - start) }
+    : { running: false, ms: Math.max(0, end - start) }
+}
+
 /**
  * An epoch millisecond as the clock of the reader (S6): the child sends the
  * moment, this app writes it in the reader's own locale, and never a clock of

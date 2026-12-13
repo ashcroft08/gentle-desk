@@ -42,12 +42,17 @@ drawing it.
   passes through the events it knows and answers the new reads; a chat switch
   refetches the snapshot; the profile/editor channel behaviour stays
   byte-identical (its tests pin it).
+- S10 (L7 verbatim: «si quiero que lo implementes, de igual forma los jobs deben mostrar el tiempo»): every agent
+  card shows its time - while running, the time it has been running, ticking live ("corre · 1m 28s"); once ended,
+  its total run time ("terminó · 3m 02s"). Every job row shows the same: live-ticking elapsed time while running,
+  total duration once ended. The source must be the child's own timestamps where it publishes them; an
+  approximation (when the app first saw the agent) only if the child publishes none, and then stated as such.
 - S9: nothing else changes - no persistence of panel visibility this cycle, no
   shortcut, no new settings section.
 
 ## Tasks
 
-- T1 (S4-S8) Route: gentle-ai-worker, one commit on `feat/status-panel`
+- [x] T1 (S4-S8) Route: gentle-ai-worker, one commit on `feat/status-panel`
   (branch from `main`): the Rust side. Extend the desktop channel to carry the
   new reads/events (`crates/gentle-core/src/rpc/*` typed calls over the
   existing DesktopClient; `crates/backend/src/chat_host/desktop.rs` observe +
@@ -55,11 +60,16 @@ drawing it.
   contract (`apps/desktop/src-tauri/src/contract.rs`, `state_view.rs`), regen
   bindings, fixtures. Test-first, RED/GREEN/PRESERVE; the profile channel's
   existing tests must stay byte-identical in outcome.
-- T2 (S1-S3) Route: gentle-ai-worker, after T1 lands on the branch: the web
+- [x] T2 (S1-S3) Route: gentle-ai-worker, after T1 lands on the branch: the web
   panel. `apps/desktop/src/chat` + a new `StatePanel.svelte` with the tablist,
   counts, cards, header toggle icon, click-to-open-thread, i18n copy (chat
   copy.ts pattern), under 200 code lines per non-test file, own class names,
   tests per the artboard's states. Regenerated bindings are T1's.
+
+- [x] T3 (S10) Route: gentle-ai-worker, after the B1 fix lands: find with evidence whether the child publishes an
+  agent start/end time (list_subagents / agents_update / the gentle-agents activity frame), carry it through the
+  contract to the agent card, and make running agents and jobs tick live (one shared clock, reduced-motion
+  irrelevant: text only).
 
 ## Allowed edit surfaces
 
@@ -86,3 +96,13 @@ drawing it.
 - L5 (2026-12-13): design approved on canvas; handoff to implement received.
 - L6 (2026-12-13): design/status-panel/ linked to this document; 01-panel.html is the CHOSEN artboard (handoff in
   progress), no alternatives exist (one-proposal ruling).
+- L7 (2026-12-13, maintainer, verbatim): «la cosa es que si quiero que lo implementes, de igual forma los jobs deben
+  mostrar el tiempo» - after learning the agent cards lacked the duration the artboard drew (the helpers row carries
+  no start/end time). S10 and T3 added.
+- L8 (2026-12-13): T1-T3 delivered on feat/status-panel. Independent verifier on T1 found B1 (the snapshot's
+  review member is the feed's {state,label,scope}, not the mode) - fixed b486c7d; the parent then found the refetch
+  asked only get_snapshot, so Cambios/Revision could never fill - fixed aebc780 (switch asks snapshot+changes+review;
+  a settled FOREGROUND turn refetches snapshot+changes). T3: agent times are the child's OWN startedAt/endedAt from
+  the gentle-agents activity frame (not on the desktop-rpc agents wire); one shared clock ticks while anything runs.
+  Open: the Agents tab's own HelperCard has no time (its row producer helpers.rs was out of surface). Awaiting the
+  maintainer's look in the real window.
