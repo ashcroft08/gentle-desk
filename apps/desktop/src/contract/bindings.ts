@@ -2317,6 +2317,269 @@ export type PackagesView_Serialize = {
 	checked?: number | null,
 };
 
+/**  The letter one changed file's row draws (S5), the shell's own status letters. */
+export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
+/**  A status this build does not know: drawn as `?`, never dropped. */
+"other";
+
+/**
+ *  The Cambios tab (S5): the worktree line, the file count and the two column
+ *  totals, then one row per file.
+ */
+export type PanelChangesView = {
+	roots: PanelRootView[],
+	files: PanelFileView[],
+	count: number,
+	added: number,
+	deleted: number,
+	/**  The child capped its file list. */
+	truncated: boolean,
+	/**  Some line counts are still being read, so a zero may be a "not yet". */
+	counts_pending: boolean,
+};
+
+/**
+ *  One changed file of the Cambios tab (S5): its path relative to the root that
+ *  holds it, the letter its status draws, and its two line counts.
+ */
+export type PanelFileView = {
+	path: string,
+	mark: PanelChangeMark,
+	added: number,
+	deleted: number,
+};
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView = PanelJobView_Serialize | PanelJobView_Deserialize;
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView_Deserialize = {
+	id: string,
+	label: string,
+	/**  The child's own status word: `running`, `exited`, `stopped` or `failed`. */
+	status: string,
+	/**
+	 *  Epoch milliseconds the job started at, which the page formats in the
+	 *  reader's own locale. An `f64` for the reason
+	 *  [`ThinkingItemView::duration_ms`] gives: the bindings refuse a 64-bit
+	 *  integer on the wire, and an epoch millisecond is exact in a double.
+	 */
+	started_at: number | null,
+	/**  Epoch milliseconds it ended at, `None` while it runs. */
+	ended_at?: number | null,
+	/**
+	 *  The code it exited with, `None` when the child recorded none - which is
+	 *  not a zero.
+	 */
+	exit_code?: number | null,
+};
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView_Serialize = {
+	id: string,
+	label: string,
+	/**  The child's own status word: `running`, `exited`, `stopped` or `failed`. */
+	status: string,
+	/**
+	 *  Epoch milliseconds the job started at, which the page formats in the
+	 *  reader's own locale. An `f64` for the reason
+	 *  [`ThinkingItemView::duration_ms`] gives: the bindings refuse a 64-bit
+	 *  integer on the wire, and an epoch millisecond is exact in a double.
+	 */
+	started_at: number | null,
+	/**  Epoch milliseconds it ended at, `None` while it runs. */
+	ended_at: number | null,
+	/**
+	 *  The code it exited with, `None` when the child recorded none - which is
+	 *  not a zero.
+	 */
+	exit_code: number | null,
+};
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView = PanelJobsView_Serialize | PanelJobsView_Deserialize;
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView_Deserialize = {
+	jobs: PanelJobView_Deserialize[],
+};
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView_Serialize = {
+	jobs: PanelJobView_Serialize[],
+};
+
+/**  The receipt-driven-development mode in effect (S7). */
+export type PanelReviewEffective = "enabled" | "disabled" | 
+/**  The child could not read it: the tab draws a dash, never a guess. */
+"unknown";
+
+/**  The layer that decided the review mode (S7). */
+export type PanelReviewSource = "default" | "global" | "clone" | "unknown";
+
+/**  The Revisión tab (S7): the mode in effect and the layer it came from. */
+export type PanelReviewView = {
+	effective: PanelReviewEffective,
+	source: PanelReviewSource,
+};
+
+/**
+ *  One worktree root the Cambios tab names (S5): the child's own display label,
+ *  never a path.
+ */
+export type PanelRootView = {
+	label: string,
+};
+
+/**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView = PanelTodoItemView_Serialize | PanelTodoItemView_Deserialize;
+
+/**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView_Deserialize = {
+	/**
+	 *  The child's own task number. An `f64` rather than the core's `i64` because
+	 *  the generated bindings refuse a 64-bit integer on the wire; a task number
+	 *  is exact in a double.
+	 */
+	id: number | null,
+	title: string,
+	mark: PanelTodoMark,
+	note?: string | null,
+};
+
+/**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView_Serialize = {
+	/**
+	 *  The child's own task number. An `f64` rather than the core's `i64` because
+	 *  the generated bindings refuse a 64-bit integer on the wire; a task number
+	 *  is exact in a double.
+	 */
+	id: number | null,
+	title: string,
+	mark: PanelTodoMark,
+	note: string | null,
+};
+
+/**
+ *  The mark one task of the panel's Tareas tab draws (status-panel S4).
+ * 
+ *  The child's own list spells five states; the six names here keep them and add
+ *  `other`, which is a state this build does not know yet: the row still draws,
+ *  with a neutral mark, instead of vanishing from a list the child sent.
+ */
+export type PanelTodoMark = "pending" | "in-progress" | "blocked" | "done" | "dropped" | "other";
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView = PanelTodoView_Serialize | PanelTodoView_Deserialize;
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView_Deserialize = {
+	items: PanelTodoItemView_Deserialize[],
+	/**  The title of the task in progress, drawn above the list when there is one. */
+	current?: string | null,
+	/**  The child's own counts: the "N of M" and the bar. */
+	done: number,
+	total: number,
+	open: number,
+	/**
+	 *  The child cut its own list, so the panel says so instead of drawing the
+	 *  rows it holds as all of them.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView_Serialize = {
+	items: PanelTodoItemView_Serialize[],
+	/**  The title of the task in progress, drawn above the list when there is one. */
+	current: string | null,
+	/**  The child's own counts: the "N of M" and the bar. */
+	done: number,
+	total: number,
+	open: number,
+	/**
+	 *  The child cut its own list, so the panel says so instead of drawing the
+	 *  rows it holds as all of them.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ */
+export type PanelView = PanelView_Serialize | PanelView_Deserialize;
+
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ */
+export type PanelView_Deserialize = {
+	todo?: PanelTodoView_Deserialize | null,
+	changes?: PanelChangesView | null,
+	jobs?: PanelJobsView_Deserialize | null,
+	review?: PanelReviewView | null,
+};
+
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ */
+export type PanelView_Serialize = {
+	todo: PanelTodoView_Serialize | null,
+	changes: PanelChangesView | null,
+	jobs: PanelJobsView_Serialize | null,
+	review: PanelReviewView | null,
+};
+
 /**  How one provider's `auth check` stands: the four states the shell reports. */
 export type ProviderStatusView = "Ready" | "NotReady" | 
 /**
@@ -5131,6 +5394,16 @@ export type ViewState_Deserialize = {
 	 */
 	session_mode?: SessionModeView_Deserialize | null,
 	/**
+	 *  The status panel beside the chat (status-panel S4-S8): the FOREGROUND
+	 *  chat's task list, changed files, background jobs and review mode.
+	 * 
+	 *  It lives in that chat's own state ([`gentle_core::chat::ChatState::panel`]),
+	 *  folded from the `gentle-desktop-rpc` widget's answers and events, so it is
+	 *  the chat on screen's panel and nobody else's, and a chat whose child does
+	 *  not serve the panel carries every tab absent.
+	 */
+	panel?: PanelView_Deserialize,
+	/**
 	 *  Where the shell's authentication stands (0.1.12, T3): provider names and
 	 *  their own check, never a key.
 	 */
@@ -5464,6 +5737,16 @@ export type ViewState_Serialize = {
 	 *  the foreground one.
 	 */
 	session_mode: SessionModeView_Serialize | null,
+	/**
+	 *  The status panel beside the chat (status-panel S4-S8): the FOREGROUND
+	 *  chat's task list, changed files, background jobs and review mode.
+	 * 
+	 *  It lives in that chat's own state ([`gentle_core::chat::ChatState::panel`]),
+	 *  folded from the `gentle-desktop-rpc` widget's answers and events, so it is
+	 *  the chat on screen's panel and nobody else's, and a chat whose child does
+	 *  not serve the panel carries every tab absent.
+	 */
+	panel: PanelView_Serialize,
 	/**
 	 *  Where the shell's authentication stands (0.1.12, T3): provider names and
 	 *  their own check, never a key.

@@ -1009,6 +1009,16 @@ impl AppStateHolder {
         // BEFORE the fold, and the `is_open` test below is what says which of them
         // the fold really closed - the working ones it skips are still open, so
         // they keep exactly what they drew.
+        // The status panel's one read (status-panel S8): `ChatOpened` is folded
+        // for every chat whose child is up and on screen - a fresh child once it
+        // speaks, and an already-live one as it comes back to the foreground - so
+        // it is the chat SWITCH the snapshot is refetched on. pi pushes only the
+        // sections that CHANGE, so without this read a chat that already had
+        // tasks and changed files would draw an empty panel.
+        let refetched = match &input {
+            gentle_app::Input::ChatOpened { chat } => panel_refetch(chat),
+            _ => None,
+        };
         let closing = match &input {
             gentle_app::Input::Intent(gentle_app::Intent::CloseChat(chat)) => vec![chat.clone()],
             gentle_app::Input::Intent(gentle_app::Intent::CloseAllChats) => {
@@ -1059,6 +1069,10 @@ impl AppStateHolder {
         if moved {
             self.forget_thread_window();
         }
+        // The panel's refetch rides the same per-chat command path every other
+        // read of one chat's child rides: the caller runs it off this thread.
+        let mut chat_commands = chat_commands;
+        chat_commands.extend(refetched);
         self.run_shared(commands);
         for chat in &closing {
             if !self.is_open(chat) {
@@ -1252,8 +1266,121 @@ fn opens_a_chat(intent: &gentle_app::Intent) -> bool {
     )
 }
 
+/// The one command that asks a chat's child for its status panel (status-panel
+/// S8), and the only thing [`UiIntent::RefetchPanel`] does.
+///
+/// The desk names its own request id so the fold that receives the answer knows
+/// which section it answers (`gentle_core::rpc::panel::PanelMethod`), and the
+/// request travels as the channel's ordinary prompt - the very frame every other
+/// read of the channel is.
+fn panel_refetch(chat: &gentle_app::ChatId) -> Option<gentle_app::ChatCommand> {
+    let request = gentle_core::rpc::panel::PanelMethod::Snapshot
+        .panel_request()
+        .ok()?;
+    Some(gentle_app::ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: request.command(),
+    })
+}
+
 /// A lock that survives a poisoned mutex: nothing here may panic because a
 /// thread died holding one.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The status panel's refetch (status-panel S8): the chat that comes to the
+    //! foreground is asked for its snapshot, and nothing else moves.
+    //!
+    //! Nothing here starts a child: the fold answers the per-chat commands it
+    //! would hand a caller, and those are what is asserted.
+
+    use gentle_app::{ChatCommand, ChatId, Input, Intent};
+
+    use super::*;
+
+    const FIRST: &str = "/sessions/first.jsonl";
+    const SECOND: &str = "/sessions/second.jsonl";
+
+    /// The panel request a command carries, when it carries one.
+    fn panel_request(command: &ChatCommand) -> Option<serde_json::Value> {
+        let ChatCommand::Send { rpc, .. } = command else {
+            return None;
+        };
+        let message = rpc.prompt_text()?;
+        let body = message.strip_prefix("/gentle:desktop ")?;
+        serde_json::from_str(body).ok()
+    }
+
+    /// The panel requests of one fold's chat commands.
+    fn panel_requests(commands: &[ChatCommand]) -> Vec<serde_json::Value> {
+        commands.iter().filter_map(panel_request).collect()
+    }
+
+    #[test]
+    fn a_chat_that_comes_to_the_foreground_asks_its_own_child_for_the_snapshot() {
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+        holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
+
+        let (_, commands) = holder.fold_event(Input::ChatOpened { chat: chat.clone() });
+
+        let asked = panel_requests(&commands);
+        assert_eq!(asked.len(), 1, "one read per switch: {commands:?}");
+        assert_eq!(asked[0]["method"], "get_snapshot");
+        assert_eq!(
+            asked[0]["params"],
+            serde_json::json!({ "sections": ["todo", "changes", "jobs", "review"] }),
+            "the desk asks for the four tabs it draws and nothing else"
+        );
+        assert_eq!(
+            asked[0]["requestId"], "desk-panel-get_snapshot-1",
+            "the id names the method, because an answer carries no method"
+        );
+        assert!(
+            matches!(&commands[0], ChatCommand::Send { chat: asked, .. } if *asked == chat),
+            "the read goes to the chat on screen, and no other"
+        );
+    }
+
+    #[test]
+    fn a_switch_back_to_an_open_chat_asks_that_chats_own_panel() {
+        let holder = AppStateHolder::default();
+        let first = ChatId::of_session(FIRST);
+        let second = ChatId::of_session(SECOND);
+        for chat in [&first, &second] {
+            holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
+            holder.fold_event(Input::ChatOpened { chat: chat.clone() });
+        }
+
+        let (_, commands) = holder.fold_event(Input::ChatOpened {
+            chat: first.clone(),
+        });
+
+        assert_eq!(panel_requests(&commands).len(), 1);
+        assert!(
+            matches!(&commands[0], ChatCommand::Send { chat, .. } if *chat == first),
+            "the read follows the chat on screen: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn opening_a_chat_still_asks_for_its_process_and_nothing_more() {
+        // The open path keeps every command it had: the panel read is the one
+        // `ChatOpened` adds, which is the moment the child is up (S9: nothing
+        // else changes).
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+
+        let (_, commands) = holder.fold_event(Input::Intent(Intent::OpenChat(chat)));
+
+        assert!(
+            commands
+                .iter()
+                .all(|command| panel_request(command).is_none()),
+            "no panel read rides a chat open: {commands:?}"
+        );
+    }
 }

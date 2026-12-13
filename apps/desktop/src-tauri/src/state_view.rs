@@ -23,8 +23,11 @@ use crate::contract::{
     AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatItemView, ChatProfileView,
     ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, MessageView,
     ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
-    NotificationsMode, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView,
-    UsageView, UserIndexView, ViewState, WelcomeView, WhatsNewView,
+    NotificationsMode, PanelChangeMark, PanelChangesView, PanelFileView, PanelJobView,
+    PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView, PanelRootView,
+    PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, SessionModeView, ShellView,
+    ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView, ViewState, WelcomeView,
+    WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -268,6 +271,7 @@ pub(crate) fn view_state(
         context_usage: context_usage_view(state),
         chat_profile,
         session_mode,
+        panel: panel_view(state),
         auth,
         updates,
         usage,
@@ -367,6 +371,135 @@ pub(crate) fn foreground_folder(state: &AppState) -> Option<FolderView> {
 fn branch_of(folder: Option<&FolderView>, branch: Option<BranchView>) -> Option<BranchView> {
     let folder = folder?;
     branch.filter(|branch| branch.path == folder.path)
+}
+
+/// The status panel of the FOREGROUND chat (status-panel S4-S8), one to one from
+/// that chat's own state.
+///
+/// The panel lives in a chat's [`ChatState`], so this is the chat on screen's own
+/// and no other's: a chat switch draws the chat the user moved to, and a chat
+/// nothing answered for carries four absent tabs - never another chat's rows.
+fn panel_view(state: &AppState) -> PanelView {
+    let Some(panel) = state
+        .chats
+        .foreground()
+        .and_then(|chat| state.chats.state(chat))
+        .map(|state| &state.panel)
+    else {
+        return PanelView::default();
+    };
+    PanelView {
+        todo: panel.todo.as_ref().map(|todo| PanelTodoView {
+            items: todo
+                .items
+                .iter()
+                .map(|item| PanelTodoItemView {
+                    // The wire refuses a 64-bit integer, and a task number is
+                    // exact in a double (status-panel S4).
+                    id: item.id as f64,
+                    title: item.title.clone(),
+                    mark: view_todo_mark(item.state),
+                    note: item.note.clone(),
+                })
+                .collect(),
+            current: todo.current.clone(),
+            done: todo.progress.done,
+            total: todo.progress.total,
+            open: todo.progress.open,
+            truncated: todo.truncated,
+        }),
+        changes: panel.changes.as_ref().map(|changes| PanelChangesView {
+            roots: changes
+                .roots
+                .iter()
+                .map(|root| PanelRootView {
+                    label: root.label.clone(),
+                })
+                .collect(),
+            files: changes
+                .files
+                .iter()
+                .map(|file| PanelFileView {
+                    path: file.path.clone(),
+                    mark: view_change_mark(file.mark),
+                    added: file.added,
+                    deleted: file.deleted,
+                })
+                .collect(),
+            // The header's two totals are the rows' own, and a number the
+            // contract narrows to `u32` saturates rather than wrapping.
+            count: changes.files_count(),
+            added: u32::try_from(changes.added()).unwrap_or(u32::MAX),
+            deleted: u32::try_from(changes.deleted()).unwrap_or(u32::MAX),
+            truncated: changes.truncated,
+            counts_pending: changes.counts_pending,
+        }),
+        jobs: panel.jobs.as_ref().map(|jobs| PanelJobsView {
+            jobs: jobs
+                .jobs
+                .iter()
+                .map(|job| PanelJobView {
+                    id: job.id.clone(),
+                    label: job.label.clone(),
+                    status: job.status.clone(),
+                    // The wire refuses a 64-bit integer; an epoch millisecond and
+                    // an exit code are exact in a double.
+                    started_at: job.started_at as f64,
+                    ended_at: job.ended_at.map(|ended| ended as f64),
+                    exit_code: job.exit_code.map(|code| code as f64),
+                })
+                .collect(),
+        }),
+        review: panel.review.as_ref().map(|review| PanelReviewView {
+            effective: view_review_effective(review.effective),
+            source: view_review_source(review.source),
+        }),
+    }
+}
+
+/// The task mark as the contract names it.
+fn view_todo_mark(mark: gentle_core::rpc::panel::TodoMark) -> PanelTodoMark {
+    match mark {
+        gentle_core::rpc::panel::TodoMark::Pending => PanelTodoMark::Pending,
+        gentle_core::rpc::panel::TodoMark::InProgress => PanelTodoMark::InProgress,
+        gentle_core::rpc::panel::TodoMark::Blocked => PanelTodoMark::Blocked,
+        gentle_core::rpc::panel::TodoMark::Done => PanelTodoMark::Done,
+        gentle_core::rpc::panel::TodoMark::Dropped => PanelTodoMark::Dropped,
+        gentle_core::rpc::panel::TodoMark::Other => PanelTodoMark::Other,
+    }
+}
+
+/// The file mark as the contract names it.
+fn view_change_mark(mark: gentle_core::rpc::panel::ChangeMark) -> PanelChangeMark {
+    match mark {
+        gentle_core::rpc::panel::ChangeMark::Modified => PanelChangeMark::Modified,
+        gentle_core::rpc::panel::ChangeMark::Added => PanelChangeMark::Added,
+        gentle_core::rpc::panel::ChangeMark::Deleted => PanelChangeMark::Deleted,
+        gentle_core::rpc::panel::ChangeMark::Renamed => PanelChangeMark::Renamed,
+        gentle_core::rpc::panel::ChangeMark::Untracked => PanelChangeMark::Untracked,
+        gentle_core::rpc::panel::ChangeMark::Other => PanelChangeMark::Other,
+    }
+}
+
+/// The review mode as the contract names it.
+fn view_review_effective(
+    effective: gentle_core::rpc::panel::ReviewEffective,
+) -> PanelReviewEffective {
+    match effective {
+        gentle_core::rpc::panel::ReviewEffective::Enabled => PanelReviewEffective::Enabled,
+        gentle_core::rpc::panel::ReviewEffective::Disabled => PanelReviewEffective::Disabled,
+        gentle_core::rpc::panel::ReviewEffective::Unknown => PanelReviewEffective::Unknown,
+    }
+}
+
+/// The review mode's deciding layer as the contract names it.
+fn view_review_source(source: gentle_core::rpc::panel::ReviewSource) -> PanelReviewSource {
+    match source {
+        gentle_core::rpc::panel::ReviewSource::Default => PanelReviewSource::Default,
+        gentle_core::rpc::panel::ReviewSource::Global => PanelReviewSource::Global,
+        gentle_core::rpc::panel::ReviewSource::Clone => PanelReviewSource::Clone,
+        gentle_core::rpc::panel::ReviewSource::Unknown => PanelReviewSource::Unknown,
+    }
 }
 
 /// The composer's model chip from the app state, one to one. A no-foreground
@@ -562,5 +695,184 @@ fn view_notice_level(level: gentle_app::NoticeLevel) -> NoticeLevel {
         gentle_app::NoticeLevel::Info => NoticeLevel::Info,
         gentle_app::NoticeLevel::Warning => NoticeLevel::Warning,
         gentle_app::NoticeLevel::Error => NoticeLevel::Error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The status panel's slice (status-panel S4-S8): the four tabs are the
+    //! FOREGROUND chat's own.
+    //!
+    //! Everything here folds through the holder's own inputs, so what is asserted
+    //! is the slice the web side really receives: no child, no window and no
+    //! channel runs.
+
+    use gentle_app::{ChatId, Input, Intent};
+    use gentle_core::rpc::{decode_line, Decoded, RpcEvent};
+    use serde_json::Value;
+
+    use super::*;
+    use crate::bridge::AppStateHolder;
+
+    const FIRST: &str = "/sessions/first.jsonl";
+    const SECOND: &str = "/sessions/second.jsonl";
+
+    /// The `setWidget` frame pi pushes for one desk widget payload.
+    fn widget(payload: Value) -> RpcEvent {
+        let request = serde_json::json!({
+            "type": "extension_ui_request",
+            "id": "ui-1",
+            "method": "setWidget",
+            "widgetKey": "gentle-desktop-rpc",
+            "widgetLines": [payload.to_string()],
+        });
+        match decode_line(&request.to_string()) {
+            Decoded::Event(event) => event,
+            Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+        }
+    }
+
+    /// One answer of the desk's own snapshot read, with the four sections.
+    fn snapshot() -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+            "requestId": "desk-panel-get_snapshot-1", "ok": true,
+            "data": {
+                "todo": {
+                    "items": [
+                        {"id": 1, "title": "Read it", "state": "done", "note": null},
+                        {"id": 2, "title": "Wire it", "state": "in_progress", "note": "the channel"}
+                    ],
+                    "progress": {"done": 1, "total": 2, "open": 1},
+                    "current": "Wire it",
+                    "truncated": false
+                },
+                "jobs": {
+                    "running": [{"id": "job-1", "label": "cargo test", "startedAt": 1765000000000i64, "elapsedMs": 10}],
+                    "recent": []
+                },
+                "review": {"effective": "enabled", "source": "clone", "scopes": {"global": "unset", "clone": "enabled"}}
+            }
+        })
+    }
+
+    /// One answer of the desk's own `get_changes` read.
+    fn changes() -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+            "requestId": "desk-panel-get_changes-1", "ok": true,
+            "data": {
+                "roots": [{"id": "root-8a1f", "label": "gentle-desk-status"}],
+                "files": [
+                    {"root": "root-8a1f", "path": "crates/a.rs", "status": "modified", "added": 12, "deleted": 3},
+                    {"root": "root-8a1f", "path": "docs/b.md", "status": "deleted", "added": 0, "deleted": 41}
+                ],
+                "truncated": false,
+                "countsPending": true
+            }
+        })
+    }
+
+    /// A holder with one chat open, whose child answered `answers` in order.
+    fn opened(session: &str, answers: Vec<Value>) -> (AppStateHolder, ChatId) {
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(session);
+        holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
+        holder.fold_input(Input::ChatOpened { chat: chat.clone() });
+        for answer in answers {
+            holder.fold_input(Input::ChatEvent {
+                chat: chat.clone(),
+                event: widget(answer),
+            });
+        }
+        (holder, chat)
+    }
+
+    #[test]
+    fn the_panel_is_the_foreground_chats_own_and_nobody_elses() {
+        // The first chat's child answered the panel; the second's answered
+        // nothing. Switching between them draws each one's own, never a mix.
+        let (holder, first) = opened(FIRST, vec![snapshot(), changes()]);
+        let second = ChatId::of_session(SECOND);
+        holder.fold_input(Input::Intent(Intent::OpenChat(second.clone())));
+        holder.fold_input(Input::ChatOpened {
+            chat: second.clone(),
+        });
+
+        // The chat on screen now: four absent tabs, and none of the first's rows.
+        assert_eq!(holder.view().panel, PanelView::default());
+
+        // Back to the first: its own panel is still there.
+        holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+        assert!(
+            holder.view().panel.todo.is_some(),
+            "a chat keeps its own panel across a switch"
+        );
+    }
+
+    #[test]
+    fn the_tareas_tab_carries_the_counts_the_marks_and_the_running_item() {
+        let (holder, _) = opened(FIRST, vec![snapshot()]);
+
+        let todo = holder
+            .view()
+            .panel
+            .todo
+            .expect("the tab the answer carried");
+        assert_eq!(todo.done, 1);
+        assert_eq!(todo.total, 2);
+        assert_eq!(todo.open, 1);
+        assert_eq!(todo.current.as_deref(), Some("Wire it"));
+        assert_eq!(todo.items[0].mark, PanelTodoMark::Done);
+        assert_eq!(todo.items[1].mark, PanelTodoMark::InProgress);
+        assert_eq!(todo.items[1].note.as_deref(), Some("the channel"));
+        assert!(!todo.truncated);
+    }
+
+    #[test]
+    fn the_cambios_tab_carries_the_roots_the_totals_and_one_row_per_file() {
+        let (holder, _) = opened(FIRST, vec![changes()]);
+
+        let view = holder.view();
+        let changes = view.panel.changes.expect("the tab the answer carried");
+        assert_eq!(changes.roots.len(), 1);
+        assert_eq!(changes.roots[0].label, "gentle-desk-status");
+        assert_eq!(changes.count, 2);
+        assert_eq!(changes.added, 12);
+        assert_eq!(changes.deleted, 44);
+        assert_eq!(changes.files[0].mark, PanelChangeMark::Modified);
+        assert_eq!(changes.files[1].mark, PanelChangeMark::Deleted);
+        assert!(
+            changes.counts_pending,
+            "a count the child has not read yet travels with the row"
+        );
+    }
+
+    #[test]
+    fn the_trabajos_and_revision_tabs_carry_the_children_own_values() {
+        let (holder, _) = opened(FIRST, vec![snapshot()]);
+
+        let view = holder.view();
+        let jobs = view.panel.jobs.expect("the tab the answer carried");
+        assert_eq!(jobs.jobs.len(), 1);
+        assert_eq!(jobs.jobs[0].label, "cargo test");
+        assert_eq!(jobs.jobs[0].status, "running");
+        assert_eq!(jobs.jobs[0].started_at, 1_765_000_000_000.0);
+        assert_eq!(jobs.jobs[0].ended_at, None);
+        assert_eq!(
+            jobs.jobs[0].exit_code, None,
+            "a code nobody recorded is absent, never a zero"
+        );
+
+        let review = view.panel.review.expect("the tab the answer carried");
+        assert_eq!(review.effective, PanelReviewEffective::Enabled);
+        assert_eq!(review.source, PanelReviewSource::Clone);
+    }
+
+    #[test]
+    fn a_chat_whose_child_never_answered_carries_four_absent_tabs() {
+        let (holder, _) = opened(FIRST, Vec::new());
+
+        assert_eq!(holder.view().panel, PanelView::default());
     }
 }

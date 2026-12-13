@@ -77,6 +77,9 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     // No chat answered for its session mode yet: with no mode there is no
     // control to draw (composer-dock T3b, L7).
     session_mode: null,
+    // Nothing answered for the status panel yet: every tab is absent, which is
+    // what a chat whose child does not serve it draws (status-panel S4-S8).
+    panel: { todo: null, changes: null, jobs: null, review: null },
     // The Settings panes before their first read (0.1.12): nothing known yet.
     auth: { status: { type: 'Unknown' }, providers: [] },
     updates: {
