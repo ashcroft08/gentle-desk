@@ -683,6 +683,18 @@ impl Bridge {
         Ok(view)
     }
 
+    /// Pastes the image the clipboard holds (T2, S1, S3): the bitmap is the
+    /// system's own, so nothing is named by the page, and a clipboard with no
+    /// image answers `None` and pushes nothing - that paste is the webview's.
+    pub fn paste_image(&self) -> Result<Option<ViewState>, String> {
+        self.accepting_work()?;
+        let Some(view) = self.holder.paste_image(self.clipboard.as_ref()) else {
+            return Ok(None);
+        };
+        emit_view(&self.emitter(), &view)?;
+        Ok(Some(view))
+    }
+
     /// Takes one attached image away before its send. Nothing is sent: the send
     /// that follows carries the images the chat still holds.
     pub fn remove_image(&self, id: &str) -> Result<ViewState, String> {
@@ -1645,6 +1657,16 @@ pub fn attach_images(
     _app: AppHandle<tauri::Wry>,
 ) -> Result<ViewState, String> {
     bridge.inner().attach_images(&paths)
+}
+
+/// Pastes the image the clipboard holds into the foreground chat
+/// (paste-screenshot T2, S1, S3): the bitmap is in the SYSTEM clipboard, so the
+/// page names nothing and only the shell can read it. A clipboard holding text
+/// answers `null` and nothing is pushed, because that paste is the webview's own.
+#[tauri::command]
+#[specta::specta]
+pub fn paste_image(bridge: tauri::State<'_, Bridge>) -> Result<Option<ViewState>, String> {
+    bridge.inner().paste_image()
 }
 
 /// Takes one attached image away before its send, named by the id

@@ -15,7 +15,7 @@
   //   and every other file becomes a chip whose path the send appends below the
   //   text (`./attach`, `./drop`). Attaching never sends, and a file outside the
   //   chat's folder attaches anyway and says so (R5).
-  import { dispatchIntent, removeImage } from '../bridge'
+  import { dispatchIntent, pasteImage, removeImage } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import { promptWithPaths } from './attach'
   import { emptyDraft, attachPaths, withoutPath, type AttachmentDraft } from './attachment-draft'
@@ -157,6 +157,17 @@
     draft = next
   }
 
+  /**
+   * The image the clipboard holds, pasted into this message (paste-screenshot T2,
+   * S1, S3): Rust reads the bitmap and answers the slice, exactly as a drop does.
+   * The default is never prevented, so a clipboard holding TEXT is the box's own
+   * paste and typing it reads as it always did - only a bitmap attaches anything.
+   */
+  function pasted(): void {
+    if (chat === null) return
+    void pasteImage()
+  }
+
   /** Takes one chip away before the send. Nothing is sent and nothing is read;
    * a file outside the chat's folder is attached like any other (R5). */
   function remove(path: string): void {
@@ -218,6 +229,7 @@
       value={text}
       oninput={typed}
       onkeydown={keyed}
+      onpaste={pasted}
     ></textarea>
     <!-- The row, regrouped in THREE groups the eye can tell apart (maintainer's
          test note, 2026-11-19): the clip is its own act, the model and its
