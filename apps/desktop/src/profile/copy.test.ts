@@ -17,10 +17,6 @@ import { FAST, TEAM } from '../test-support/chat-profile'
 const ENGLISH = {
   kicker: 'This chat',
   tagDefault: 'default',
-  tagSession: 'this chat only',
-  lineDefault: 'This chat uses the default profile, team.',
-  lineDefaultNone: 'This chat uses the default profile, and none is named yet.',
-  lineSession: 'This chat uses fast, in this chat only.',
   approximation: "Approximate: this chat's session file says which profile it uses.",
   agentCount: '4 agents',
   agentCountOne: '1 agent',
@@ -68,7 +64,8 @@ const ENGLISH = {
   storeFallbacks: 'fallbacks',
   storePins: 'pins',
   storeMissing: 'The pins store could not be read.',
-  modeNote: 'Saved in the profile "team", the setting every chat with that profile uses.',
+  modeNote:
+    'It is workflow.team: every chat with that profile uses it. A chat already running keeps its routing.',
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
   chainNote: 'Saved in the profile "team", the chains every chat with that profile uses.',
   footer:
@@ -76,16 +73,46 @@ const ENGLISH = {
   editInTerminal: 'Edit in terminal',
   editNote:
     'Opens the shell: type /gentle:profiles there to edit and switch profiles - this tab creates a profile, edits the used profile’s mode and chains, and applies it.',
+  profilesLabel: 'Profiles',
+  subagentsLabel: 'Subagents',
+  tagHere: 'in this chat',
+  withFallback: 'with fallback',
+  withoutFallback: 'no fallback',
+  noModelYet: 'No model yet',
+  noOrchestrator: 'This profile has no orchestrator row.',
+  addFallback: 'Add fallback',
+  fallbackAdd: 'Add another fallback',
+  fallbackStepOne: 'Fallback',
+  fallbackStepTwo: 'Fallback 2',
+  fallbackModelOne: 'Model of the Fallback',
+  fallbackThinkingOne: 'Thinking of the Fallback',
+  actionsTip: 'Only the actions that apply to this profile are offered here.',
+  useAsDefault: 'Use as default...',
+  tipUseInChat:
+    'This chat moves to this profile from now on. It applies what is saved: its card’s unsaved changes are not included.',
+  tipMakeDefault:
+    'New chats, the terminal and the rest of gentle-pi use it; open chats keep what they started with. gentle-pi asks first.',
+  tipRename: 'Moves the profile, its fallback and the pin that names it. Applies nothing.',
+  tipDuplicate:
+    'Copies the agents with their model and thinking; it copies neither the fallback nor the mode.',
+  tipDelete:
+    'Asks first and names what goes; if it is the default, it asks which profile takes its place. Open chats are not touched.',
+  tipOrchestrator:
+    'Saved in the profile "team", the one every chat with that profile uses. Choosing here applies nothing.',
+  tipFallback:
+    'If the orchestrator does not answer, the Fallback is tried, then the next one, in order. gentle-pi reads it live: a saved fallback arrives without an apply.',
+  tipSubagents:
+    'Each subagent may hold its own model or inherit the orchestrator’s; the orchestrator is not in this table.',
+  tipAddFallback:
+    'Adds a fallback at the end of the order: at most 8 steps and no model twice. Edited here, saved with its own Save.',
+  tipPin:
+    'Pins need a Git workspace: without a resolvable worktree there is no pin to read or write. A pin belongs to the workspace, not to a profile.',
 }
 
 /** The same words in the app's neutral Spanish. */
 const SPANISH = {
   kicker: 'Este chat',
   tagDefault: 'predeterminado',
-  tagSession: 'solo este chat',
-  lineDefault: 'Este chat usa el perfil predeterminado, team.',
-  lineDefaultNone: 'Este chat usa el perfil predeterminado y todavía no hay ninguno elegido.',
-  lineSession: 'Este chat usa fast, solo en este chat.',
   approximation: 'Aproximado: el archivo de sesión de este chat dice qué perfil usa.',
   agentCount: '4 agentes',
   agentCountOne: '1 agente',
@@ -133,7 +160,8 @@ const SPANISH = {
   storeFallbacks: 'cadenas',
   storePins: 'fijados',
   storeMissing: 'No se pudo leer el almacén de fijados.',
-  modeNote: 'Se guarda en el perfil "team", el ajuste que usan todos los chats con ese perfil.',
+  modeNote:
+    'Es workflow.team: lo usan todos los chats con ese perfil. El chat que ya está en marcha no cambia.',
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
   chainNote: 'Se guarda en el perfil "team", las cadenas que usan todos los chats con ese perfil.',
   footer:
@@ -141,10 +169,48 @@ const SPANISH = {
   editInTerminal: 'Editar en la terminal',
   editNote:
     'Abre la shell: escribe /gentle:profiles allí para editar y cambiar de perfil - esta pestaña crea un perfil, edita el modo y las cadenas del perfil en uso, y lo aplica.',
+  profilesLabel: 'Perfiles',
+  subagentsLabel: 'Subagentes',
+  tagHere: 'en este chat',
+  withFallback: 'con fallback',
+  withoutFallback: 'sin fallback',
+  noModelYet: 'Todavía sin modelo',
+  noOrchestrator: 'Este perfil no tiene una fila de orquestador.',
+  addFallback: 'Añadir fallback',
+  fallbackAdd: 'Añadir otro fallback',
+  fallbackStepOne: 'Fallback',
+  fallbackStepTwo: 'Fallback 2',
+  fallbackModelOne: 'Modelo del Fallback',
+  fallbackThinkingOne: 'Razonamiento del Fallback',
+  actionsTip: 'Solo se ofrecen las acciones que aplican a este perfil.',
+  useAsDefault: 'Usar como predeterminado...',
+  tipUseInChat:
+    'Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.',
+  tipMakeDefault:
+    'Lo usan los chats nuevos, la terminal y el resto de gentle-pi; los chats abiertos siguen con lo que empezaron. gentle-pi pregunta antes.',
+  tipRename: 'Mueve el perfil, su fallback y el pin que lo nombra. No aplica nada.',
+  tipDuplicate:
+    'Copia los agentes con su modelo y razonamiento; no copia el fallback ni el modo.',
+  tipDelete:
+    'Pide confirmación y nombra lo que se va; si era el predeterminado, pide cuál queda en su lugar. No toca los chats abiertos.',
+  tipOrchestrator:
+    'Se guarda en el perfil "team", el que usan todos los chats con ese perfil. Elegir aquí no aplica nada.',
+  tipFallback:
+    'Si el orquestador no responde se prueba el Fallback, luego el siguiente, en orden. gentle-pi lo lee en vivo: un fallback guardado llega sin aplicar.',
+  tipSubagents:
+    'Cada subagente puede tener su modelo o heredar del orquestador; el orquestador no está en esta tabla.',
+  tipAddFallback:
+    'Añade un fallback al final del orden: como máximo 8 pasos y ningún modelo dos veces. Se edita aquí y se guarda con su propio Guardar.',
+  tipPin:
+    'Los perfiles fijados necesitan un espacio de trabajo Git: sin un worktree resoluble no hay pin que leer ni que escribir. Un pin pertenece al espacio de trabajo, no a un perfil.',
 }
 
 /** The one word both languages spell the same on purpose (`Local` is Spanish too). */
-const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['pinLocal'])
+const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>([
+  'pinLocal',
+  'fallbackStepOne',
+  'fallbackStepTwo',
+])
 
 /** The words of one language, read the way the tab reads them. */
 function words(language: 'en' | 'es'): typeof ENGLISH {
@@ -152,10 +218,6 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
   return {
     kicker: copy.kicker,
     tagDefault: copy.tagDefault,
-    tagSession: copy.tagSession,
-    lineDefault: copy.lineDefault('team'),
-    lineDefaultNone: copy.lineDefaultNone,
-    lineSession: copy.lineSession('fast'),
     approximation: copy.approximation,
     agentCount: copy.agentCount(4),
     agentCountOne: copy.agentCount(1),
@@ -207,6 +269,31 @@ function words(language: 'en' | 'es'): typeof ENGLISH {
     footer: copy.footer,
     editInTerminal: copy.editInTerminal,
     editNote: copy.editNote,
+    profilesLabel: copy.profilesLabel,
+    subagentsLabel: copy.subagentsLabel,
+    tagHere: copy.tagHere,
+    withFallback: copy.withFallback,
+    withoutFallback: copy.withoutFallback,
+    noModelYet: copy.noModelYet,
+    noOrchestrator: copy.noOrchestrator,
+    addFallback: copy.addFallback,
+    fallbackAdd: copy.fallbackAdd,
+    fallbackStepOne: copy.fallbackStep(1),
+    fallbackStepTwo: copy.fallbackStep(2),
+    fallbackModelOne: copy.fallbackModel(1),
+    fallbackThinkingOne: copy.fallbackThinking(1),
+    actionsTip: copy.actionsTip,
+    useAsDefault: copy.useAsDefault,
+    tipUseInChat: copy.tipUseInChat,
+    tipMakeDefault: copy.tipMakeDefault,
+    tipRename: copy.tipRename,
+    tipDuplicate: copy.tipDuplicate,
+    tipDelete: copy.tipDelete,
+    tipOrchestrator: copy.tipOrchestrator('team'),
+    tipFallback: copy.tipFallback,
+    tipSubagents: copy.tipSubagents,
+    tipAddFallback: copy.tipAddFallback,
+    tipPin: copy.tipPin,
   }
 }
 
@@ -257,9 +344,9 @@ describe('the labels the view adds to the store data', () => {
     expect(pinMarkWord('invalid', copy)).toBe('invalid')
   })
 
-  it('sums up one profile as its agents and its chains', () => {
-    expect(profileSummary(TEAM, profileCopy('en'))).toBe('3 agents \u00b7 1 chain')
-    expect(profileSummary(FAST, profileCopy('en'))).toBe('1 agent \u00b7 1 chain')
-    expect(profileSummary(FAST, profileCopy('es'))).toBe('1 agente \u00b7 1 cadena')
+  it('sums up one profile as its agents and whether it names a fallback', () => {
+    expect(profileSummary(TEAM, profileCopy('en'))).toBe('3 agents \u00b7 with fallback')
+    expect(profileSummary(FAST, profileCopy('en'))).toBe('1 agent \u00b7 no fallback')
+    expect(profileSummary(FAST, profileCopy('es'))).toBe('1 agente \u00b7 sin fallback')
   })
 })
