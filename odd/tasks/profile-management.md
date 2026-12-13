@@ -123,7 +123,12 @@ feature stands on):
         "Usar como predeterminado…" acting on THAT card's profile (L17, the default being the full apply with the
         owner's confirmation, L22); every explanation an accessible tooltip (L26). Test: applying a profile other
         than the used one sends that profile.
-  - [ ] T6b one draft per card (L20, L24): the card opens with Orquestador and Fallback (pickers), then the
+  - [x] T6b one draft per card (L20, L24): DELIVERED and verified by the parent (fmt, clippy -D warnings,
+        gentle-desk-app green, eslint 0, svelte-check 0, vitest 206 files). The sparse draft (card-draft.ts), the
+        foot (count, Cancelar, Guardar cambios; Usar en este chat on other cards), save-then-apply on the used
+        card with its failure line, the bundles in writesOf (profiles first, fallback last) and the owed
+        "predeterminado" tag on the default card. Known: the apply of save-then-apply is sent even when a bundle
+        write failed (dispatch_intent answers nothing to gate it); every failed write keeps its own line. the card opens with Orquestador and Fallback (pickers), then the
         subagents without the orchestrator row, then the mode; one foot with "N cambios sin guardar", Cancelar,
         Guardar cambios and, on other profiles, "Usar en este chat" / "Guardar y usar en este chat". Saving writes
         the profiles document once (orchestrator, subagents, mode) and the orchestrator's fallback chain; on the
