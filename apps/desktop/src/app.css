@@ -350,6 +350,12 @@ p {
      old 560, which cut the folder and the branch, and the thread's 880, so the
      box is still the protagonist and not a copy of the conversation. */
   --fresh-max: 720px;
+  /* The ONE height of the two bars at the top of the window: the chat's header
+     and the status panel's tablist. Both are border-box rows whose last pixel is
+     their own 1px border, so one shared height puts their bottom lines on the
+     same y - the maintainer: «podemos cuadrar la linea del header del chat con la
+     linea del panel». A bar reads this token; none states a height of its own. */
+  --chrome-row-h: 52px;
 }
 
 /* The thread and its messages: the artboard's rules for `.thread`, `.thread-in`
@@ -837,7 +843,9 @@ p {
   align-items: center;
   flex-wrap: nowrap;
   gap: 8px;
-  height: 52px;
+  /* The shared bar height (above): the status panel's tablist reads the same
+     token, so the two bottom borders are the same line. */
+  height: var(--chrome-row-h);
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
 }
@@ -872,10 +880,14 @@ p {
 }
 
 /* A narrow window (01a): the row tightens and the title drops a step instead of
-   pushing the right-hand icons out. The tablist's own step went with it (S11). */
+   pushing the right-hand icons out. The token moves, so the status panel's
+   tablist tightens with it and the two lines stay one. */
 @media (max-width: 900px) {
+  :root {
+    --chrome-row-h: 48px;
+  }
+
   .mh {
-    height: 48px;
     padding: 0 12px;
   }
 

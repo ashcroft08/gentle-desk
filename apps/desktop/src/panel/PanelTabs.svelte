@@ -65,10 +65,15 @@
 
 <style>
   /* 01-panel.html's `.ptabs` and `.ptab`: the row of five, the open one carrying
-     the accent on its word, its count and the underline under them. */
+     the accent on its word, its count and the underline under them. Since the
+     maintainer asked for the two top bars to line up (S11 follow-up), the row
+     takes the SAME height token the chat header takes: one height, stated once,
+     so both bottom borders are the same line - and the tabs' own content centres
+     in it instead of deciding it. */
   .sp-tabs {
     display: flex;
     flex: none;
+    height: var(--chrome-row-h);
     padding: 0 4px;
     border-bottom: 1px solid var(--border);
   }
@@ -78,8 +83,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 3px;
-    padding: 9px 2px 8px;
+    /* No vertical padding: the row's shared height places the icon, the word and
+       the count, and the 2px underline is the tab's own last 2px - on the line. */
+    padding: 0 2px;
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
