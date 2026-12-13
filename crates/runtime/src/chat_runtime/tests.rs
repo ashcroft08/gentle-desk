@@ -14,7 +14,6 @@ mod agent;
 mod apply;
 mod calls;
 mod chain;
-mod default;
 mod fake;
 mod folder;
 mod manage;
@@ -29,7 +28,6 @@ mod profile;
 mod rekey;
 mod session_mode;
 mod stop;
-mod unbind;
 use fake::FakeSpawner;
 
 fn runtime_with(limits: Limits) -> (ChatRuntime, Arc<FakeSpawner>) {
