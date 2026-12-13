@@ -267,3 +267,11 @@ feature stands on):
   Guardar cambios (stores everything, applies nothing) / Aplicar en este chat (`apply_profile` session on THAT
   profile). On the card in use, after a save the chat has not applied, the apply is emphasised with one line.
   The head's "Usar en este chat" and its strip go; the per-section Guardar/Cancelar go.
+- L21 (2026-12-12, the maintainer, canvas comment 496hl4gt on the "Este chat" band, verbatim): "Eliminemos lo de
+  quitar chat ya que abajo en los perfiles elijo cual quiero cambiar y hacer predeterminado asi que quitar y luego
+  bajar a elegir uno no esta bien mejor de una vez bajar y elegir uno para cambiar y de ahi se cambia". Ruling:
+  "Quitar de este chat" (T5's unbind) leaves the tab. Changing this chat's profile is ONE step: "Aplicar en este
+  chat" at the foot of the chosen card, which replaces the binding. The "Este chat" band keeps the name (and
+  "predeterminado" when unbound) and one approximation line pointing to the cards. The redesign's implementation
+  removes the unbind UI; whether to keep or remove its command and runtime path is decided then (it costs nothing
+  unused, but dead code is not kept by default).
