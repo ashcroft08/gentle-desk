@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="es" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=1440">
+<title>Apariencia · tipografía — la letra y el tamaño de la ventana</title>
+<style>
+/* ── TOKENS. Copia literal de apps/desktop/src/theme.css (los seis bloques), la
+   única fuente de color de esta hoja: ninguna regla de más abajo escribe un hex
+   suelto. ─────────────────────────────────────────────────────────────────── */
+:root,[data-theme='dark']{--bg:#0e1116;--surface:#151a21;--surface2:#1c222b;--border:#2b333d;--text:#e4e8ee;--muted:#9aa4b2;--faint:#7d8593;--accent:#7aa2f7;--tint:rgba(122,162,247,.14);--success:#7edc9a;--warning:#e7b455;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.45);--row-h:34px}
+[data-theme='light']{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.1);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18);--row-h:34px}
+[data-theme='Gentle']{--bg:#06080f;--surface:#06080f;--surface2:#0d0f14;--border:#313342;--text:#f3f6f9;--muted:#8394a3;--faint:#96a2b0;--accent:#7fb4ca;--tint:#161d2e;--success:#b7cc85;--warning:#deba87;--danger:#cb7c94;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px}
+[data-theme='Gentleman-Cute']{--bg:#060407;--surface:#100a0f;--surface2:#100a0f;--border:#563040;--text:#f6eff3;--muted:#a78e9b;--faint:#d7a0b8;--accent:#f095c8;--tint:#2a1523;--success:#b4e7c7;--warning:#f2b86d;--danger:#ff718f;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px}
+[data-theme='Gentleman-Sexy']{--bg:#060407;--surface:#100a0f;--surface2:#100a0f;--border:#563040;--text:#f6eff3;--muted:#a78e9b;--faint:#d7a0b8;--accent:#f43888;--tint:#2e0f1f;--success:#d2cbd0;--warning:#f2b86d;--danger:#ff718f;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px}
+@media (prefers-color-scheme:light){[data-theme='system']{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.1);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18);--row-h:34px}}
+[data-theme='dark'],[data-theme='Gentle'],[data-theme='Gentleman-Cute'],[data-theme='Gentleman-Sexy']{color-scheme:dark}
+[data-theme='light']{color-scheme:light}
+
+/* ── la hoja ──────────────────────────────────────────────────────────────── */
+*{box-sizing:border-box}
+h1,h2,h3,h4,p,ul,li,dl,dd,dt,figure,table{margin:0}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+button{font:inherit;color:inherit}
+/* como en la app: una regla de autor con `display` gana al `[hidden]` del agente
+   de usuario, y los bloques que el tablero intercambia son `display:flex`. */
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page{width:1440px;padding:30px 0 64px}
+.head{width:1280px;margin:0 auto 24px}
+.kicker{margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+h1{margin:0 0 12px;font-size:23px;font-weight:600;line-height:1.25}
+.lede{margin:0 0 12px;max-width:900px;color:var(--muted);font-size:13.5px;line-height:1.65}
+.lede b{color:var(--text);font-weight:600}
+.tradeoff{margin:0 0 18px;max-width:940px;padding-left:14px;border-left:2px solid var(--accent);color:var(--text);font-size:13px;line-height:1.6}
+.tradeoff b{color:var(--accent);font-weight:600}
+h1 code,p code,li code,dd code,td code,th code{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12px;background:var(--surface2);border-radius:4px;padding:1px 5px}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.states button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
+.states button:hover{background:var(--surface2);color:var(--text)}
+.states button[aria-pressed='true']{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+.legend{margin:0;min-height:42px;max-width:1000px;color:var(--muted);font-size:12.5px;line-height:1.6}
+.legend b{color:var(--text);font-weight:600}
+.wrap{display:flex;justify-content:center}
+.sheet{margin:0 0 32px}
+.sheet>.cap{width:1280px;margin:0 auto 12px;color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.sheet>.cap b{color:var(--muted)}
+.figcap{width:1280px;margin:12px auto 0;color:var(--muted);font-size:12.5px;line-height:1.6}
+.figcap b{color:var(--text);font-weight:600}
+
+/* ── la ventana, a tamaño real (1280×900) ─────────────────────────────────── */
+.frame{position:relative;width:1280px;height:900px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+.frame.small{width:800px;height:560px}
+/* LA PROPUESTA, en una línea: la letra y el tamaño del marco son dos variables
+   que se declaran sobre el elemento raíz. En la app ese elemento es `<html>`
+   (lo pinta `startTheme()` antes de montar); aquí es `.frame`, para que la hoja
+   del artboard no cambie de letra mientras se comparan estados. El mecanismo es
+   el mismo y el nombre de los atributos también. */
+.frame{--ui-font:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;--ui-size:14px;font-family:var(--ui-font);font-size:var(--ui-size);line-height:1.5}
+.frame[data-letra='sistema']{--ui-font:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+.frame[data-letra='arial']{--ui-font:Arial,'Helvetica Neue',Helvetica,sans-serif}
+.frame[data-letra='verdana']{--ui-font:Verdana,Geneva,Tahoma,sans-serif}
+.frame[data-letra='georgia']{--ui-font:Georgia,'Times New Roman',serif}
+.frame[data-tam='c90']{--ui-size:12.6px}
+.frame[data-tam='c100']{--ui-size:14px}
+.frame[data-tam='c110']{--ui-size:15.4px}
+.frame[data-tam='c125']{--ui-size:17.5px}
+
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
+.side{display:flex;flex-direction:column;gap:10px;padding:12px 10px 8px;background:var(--surface);border-right:1px solid var(--border)}
+.wm{padding:2px 6px 12px;font-size:12px;font-weight:600;letter-spacing:.22em;color:var(--accent)}
+.neww{display:flex;align-items:center;justify-content:center;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);font-size:13px;font-weight:600}
+.gh{padding:10px 10px 2px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.02em}
+.row{display:flex;align-items:center;gap:8px;height:var(--row-h);padding:0 10px;border-radius:8px;font-size:13px}
+.row.chat{padding-left:42px;color:var(--muted)}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--border);color:var(--faint);font-size:12px}
+.main{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+/* la cabecera de 52px: el control de altura fija que el 125 % NO toca, porque su
+   px está escrito en la hoja (es parte de lo que esta propuesta no mueve) */
+.mh{display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border-bottom:1px solid var(--border)}
+.mh h2{margin:0;font-size:15px;font-weight:600}
+
+/* ── el diálogo de Ajustes, con la tarjeta y el riel reales (860 · 184 · 18) ── */
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:16px;width:860px;padding:20px 24px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}
+.dlg.sm{width:752px}
+.dt{margin:0 0 6px;font-size:15px;font-weight:600}
+.body{display:flex;gap:18px;height:680px}
+.dlg.sm .body{height:380px}
+.side2{flex:none;width:184px;display:flex;flex-direction:column;gap:12px;padding:2px 14px 0 0;border-right:1px solid var(--border)}
+.find{display:flex;align-items:center;gap:8px;height:28px;padding:0 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--faint)}
+.find svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.find input{flex:1;min-width:0;padding:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12.5px;outline:none}
+.find input::placeholder{color:var(--faint)}
+.rail{display:flex;flex-direction:column;gap:2px}
+.rail [role='tab']{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}
+.rail [role='tab'] svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rail [role='tab']:hover{background:var(--surface2);color:var(--text)}
+.rail [role='tab'][aria-selected='true']{background:var(--tint);color:var(--accent)}
+/* el panel con las reglas reales de la casa: 4/12/24/4 de aire, gutter estable y
+   el velo de 24 abajo, que cae sobre el aire y nunca sobre el último bloque */
+.pane{flex:1;min-width:0;min-height:0;overflow-y:auto;padding:4px 12px 24px 4px;scrollbar-gutter:stable;mask-image:linear-gradient(to bottom,var(--text) calc(100% - 24px),transparent 100%);-webkit-mask-image:linear-gradient(to bottom,var(--text) calc(100% - 24px),transparent 100%)}
+.pbody{display:flex;flex-direction:column;align-items:flex-start;gap:16px;width:100%}
+.pane h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.hint{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.pane-label{margin:0;color:var(--muted);font-size:12px;font-weight:600}
+.why{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.note{margin:0;color:var(--faint);font-size:12px;line-height:1.5;font-style:italic}
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:6px 14px;font-size:13px;white-space:nowrap;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px;border:2px solid transparent;background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--faint);background-clip:content-box}
+
+/* ── las tarjetas de tema (lo que ya está: se dibujan igual, arriba) ──────── */
+.tc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%}
+.tc{display:flex;flex-direction:column;gap:8px;min-width:0;padding:8px;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--muted);font:inherit;text-align:left;cursor:pointer;transition:border-color 120ms ease,background-color 120ms ease}
+.tc:hover{background:var(--surface2)}
+.tc[aria-pressed='true']{border-color:var(--accent);background:var(--tint);color:var(--text)}
+.tc-shot{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--border);border-radius:7px;background:var(--bg);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:9px;line-height:1.4;color:var(--text)}
+.tc-line{display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
+.tc-prompt{color:var(--accent)}
+.tc-ok{color:var(--success)}
+.tc-path{color:var(--muted)}
+.tc-dots{display:flex;gap:3px}
+.tc-dot{width:6px;height:6px;border-radius:999px;background:var(--dot)}
+.tc-meta{display:flex;align-items:center;gap:6px;min-width:0}
+.tc-name{flex:1;min-width:0;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-check{flex:none;width:13px;height:13px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── LO NUEVO 1 · Tipografía: el selector de familia, con la pinta del pill del
+   compositor (`.pill` sin borde, `.popover` de 12 de radio) ─────────────────── */
+.field{display:flex;flex-direction:column;gap:6px;width:100%}
+.typo-row{display:flex;align-items:center;gap:10px;min-height:26px}
+.pill-select{position:relative}
+.pill{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;border:0;background:transparent;border-radius:10px;padding:3px 6px;color:var(--faint);font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}
+.pill:hover{background:var(--surface2)}
+.pill .val{color:var(--text);font-weight:600}
+.pill .chev{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform 120ms ease}
+.pill[aria-expanded='true'] .chev{transform:rotate(180deg)}
+/* el tooltip de la casa: 12px, --text sobre --bg, 6 de radio, 6 abajo del control */
+[data-tip]{position:relative}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:60;width:max-content;max-width:420px;padding:5px 8px;border-radius:6px;background:var(--text);color:var(--bg);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:11px;font-weight:400;line-height:1.35;white-space:normal;pointer-events:none}
+.typo-res{color:var(--faint);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:11px}
+/* el popover: abre ABAJO del pill, dentro del panel que hace scroll */
+.popover{position:absolute;left:0;top:calc(100% + 4px);z-index:30;width:300px;padding:4px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.opt{display:grid;grid-template-columns:26px minmax(0,1fr) 14px;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.opt:hover{background:var(--surface2)}
+.opt .aa{color:var(--muted);font-size:15px;line-height:1}
+.opt .t{display:block;font-size:12.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .n{display:block;color:var(--muted);font-size:11px;line-height:1.3}
+.opt .tick{width:14px;height:14px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+.opt[aria-selected='true'] .tick{visibility:visible}
+.opt[aria-selected='true'] .t{font-weight:600}
+
+/* ── LO NUEVO 2 · Tamaño: el `.seg` de la casa, con las celdas un poco más
+   altas para que cada paso lleve su propio «Aa» ───────────────────────────── */
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg [role='radio']{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;width:74px;height:52px;padding:6px 4px 7px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}
+.seg [role='radio']:hover{background:var(--surface2);color:var(--text)}
+.seg [role='radio'] .aa{line-height:1.1}
+.seg [role='radio'][aria-checked='true']{background:var(--accent);color:var(--bg);font-weight:600}
+.seg [role='radio']:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+.seg [role='radio']+[role='radio']{border-left:1px solid var(--border)}
+
+/* ── LO NUEVO 3 · la vista previa ─────────────────────────────────────────── */
+.pv{width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface2)}
+.pv-p{margin:0;color:var(--text);line-height:1.5}
+.pv-sep{height:1px;margin:10px 0;background:var(--border)}
+.pv-mono{margin:0 0 4px;color:var(--muted);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12.5px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-mono .p{color:var(--accent)}
+/* --muted y no --faint: sobre --surface2 el gris terciario baja de 4.5:1 (4.31)
+   y esta nota se lee a 11.5 px, donde el mínimo de AA son 4.5. */
+.pv-note{margin:0;color:var(--muted);font-size:11.5px;line-height:1.45}
+
+/* ── el estado 5: el primer arranque, en tres pasos ───────────────────────── */
+.boot{display:grid;grid-template-columns:1fr 14px 1fr 14px 1fr;align-items:stretch;gap:6px;width:100%}
+.boot-step{padding:9px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface2)}
+.boot-step .bt{display:block;margin-bottom:4px;color:var(--accent);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:11px}
+.boot-step .bn{display:block;color:var(--muted);font-size:11.5px;line-height:1.45}
+.boot-step .bn b{color:var(--text);font-weight:600}
+.arw{display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:13px}
+
+/* ── las piezas sueltas de la hoja 2 ─────────────────────────────────────── */
+.panes{display:flex;justify-content:center;gap:28px;align-items:flex-start}
+.pane-card{width:593px;padding:16px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.pane-card{--ui-font:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;--ui-size:14px;font-family:var(--ui-font);font-size:var(--ui-size);line-height:1.5}
+.pane-card.georgia{--ui-font:Georgia,'Times New Roman',serif;--ui-size:17.5px}
+.pane-card .tagline{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 12px}
+.pane-card .tagline span{color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.pane-card .tagline code{font-size:11px}
+
+/* ── tablas de especificación y de palabras ──────────────────────────────── */
+table.spec{width:1280px;margin:0 auto;border-collapse:collapse;font-size:12.5px}
+table.spec th{color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;text-align:left;padding:6px 10px;border-bottom:1px solid var(--border)}
+table.spec td{padding:7px 10px;border-bottom:1px solid var(--border);color:var(--muted);vertical-align:top;line-height:1.5}
+table.spec td:first-child{color:var(--text)}
+table.spec td.mono,table.spec td.mono code{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:11.5px}
+pre.code{width:1280px;margin:0 auto;padding:14px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre}
+pre.code .c{color:var(--faint)}
+pre.code .k{color:var(--accent)}
+pre.code .s{color:var(--success)}
+.notes{width:1280px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+.note-card{padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.note-card h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.note-card p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.6}
+.note-card p+p{margin-top:8px}
+.note-card b{color:var(--text);font-weight:600}
+.note-card code{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:11.5px;background:var(--surface2);border-radius:4px;padding:1px 4px}
+.note-card.risk{border-color:color-mix(in srgb,var(--warning) 45%,var(--border))}
+.note-card.risk h4{color:var(--warning)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body><div class="page">
+
+<div class="head">
+<p class="kicker">Ajustes · Apariencia · tipografía (una propuesta)</p>
+<h1>Apariencia aprende dos ajustes: la letra y el tamaño del texto</h1>
+<p class="lede">La sección <b>Apariencia</b> hoy elige el tema y nada más. Debajo de las seis tarjetas de tema entran tres bloques nuevos: <b>Tipografía</b> —un selector con cuatro familias que Windows ya trae, cada opción dibujada en su propia letra—, <b>Tamaño</b> —cuatro pasos, el de hoy en 100 %— y una <b>vista previa</b> que dibuja una frase con lo elegido y, al lado, una ruta y un comando que se quedan monoespaciados. Nada de esto toca el código, las rutas ni las versiones: <b>el monoespaciado conserva su pila y su tamaño</b>.</p>
+<p class="tradeoff"><b>Una sola propuesta.</b> La palanca es la declaración que ya existe: <code>body { font: 14px/1.5 … }</code> en <code>app.css</code>, la única de la que hereda toda la ventana. Esa regla pasa a leer dos variables (<code>--ui-font</code>, <code>--ui-size</code>) que el elemento raíz declara, igual que hoy declara <code>data-theme</code>. Costo honesto: solo escala <b>el texto que hereda</b> —los mensajes del chat, lo que escribes en el compositor, los botones—, y las etiquetas y metadatos de 11–12.5 px se quedan en su px; llevarlas a una escala es otra limpieza y esta propuesta no la promete.</p>
+<div class="states" role="group" aria-label="Estados del artboard">
+<button type="button" data-go="rest" aria-pressed="true">1 · en reposo</button>
+<button type="button" data-go="open" aria-pressed="false">2 · el selector de familia abierto</button>
+<button type="button" data-go="georgia" aria-pressed="false">3 · Georgia elegida</button>
+<button type="button" data-go="grande" aria-pressed="false">4 · Georgia al 125 %</button>
+<button type="button" data-go="boot" aria-pressed="false">5 · el primer arranque</button>
+</div>
+<p class="legend" id="legend" aria-live="polite"></p>
+</div>
+
+<div class="sheet">
+<p class="cap">T1 · <b>La sección Apariencia con los dos ajustes nuevos</b> — 1280×900, ventana real, Oscuro</p>
+<div class="wrap"><div class="frame" id="frame" data-letra="sistema" data-tam="c100"><div class="app">
+<div class="side">
+<div class="wm">Gentle Shell</div>
+<div class="neww">+ Nueva sesión</div>
+<div class="gh">Espacio de trabajo</div>
+<div class="row"><span>gentle-desk</span></div>
+<div class="row chat"><span>hola, que modelo eres</span></div>
+<div class="row chat"><span>arregla el borde del compositor</span></div>
+<div class="row"><span>Curriculum</span></div>
+<div class="row"><span>Kallari_Pagina_web</span></div>
+<div class="foot">Vista previa ⚙</div>
+</div>
+<div class="main">
+<div class="mh"><h2>gentle-desk</h2></div>
+<div class="dlg">
+<div class="dt">Ajustes</div>
+<div class="body">
+<div class="side2">
+<div class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="Buscar un ajuste…" readonly aria-label="Buscar un ajuste"></div>
+<div class="rail" role="tablist" aria-label="Secciones de ajustes">
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>General</button>
+<button type="button" role="tab" aria-selected="true" aria-controls="settings-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18"/></svg>Apariencia</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>Home del shell</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Actualizaciones</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg>Cuenta</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>Uso</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 4 3-4 3"/></svg>Idioma</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Notificaciones</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>Acerca de</button>
+</div>
+</div>
+<div class="pane" id="settings-pane"><div class="pbody">
+<div>
+<h3>Apariencia</h3>
+<p class="hint">El aspecto de esta ventana.</p>
+</div>
+
+<div class="field">
+<p class="pane-label">Tema</p>
+<div class="tc-grid" role="group" aria-label="Tema">
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="system" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Sistema</span></span></button>
+<button type="button" class="tc" aria-pressed="true"><span class="tc-shot" data-theme="dark" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Oscuro</span><svg class="tc-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentle" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentle</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentleman-Cute" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentleman-Cute</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentleman-Sexy" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentleman-Sexy</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="light" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Claro</span></span></button>
+</div>
+</div>
+
+<div class="field">
+<p class="pane-label" id="lbl-letra">Tipografía</p>
+<div class="typo-row">
+<div class="pill-select">
+<button type="button" class="pill" id="fam-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="fam-list" aria-labelledby="lbl-letra fam-val" data-tip="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<span class="val" id="fam-val">Predeterminada del sistema</span>
+<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</button>
+<div class="popover" id="fam-list" role="listbox" aria-labelledby="lbl-letra" data-slot="opts" hidden>
+<button type="button" role="option" class="opt" data-letra="sistema" aria-selected="true" style="font-family:-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" data-tip="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<span class="aa" aria-hidden="true">Aa</span>
+<span><span class="t">Predeterminada del sistema</span><span class="n">Segoe UI · la de hoy</span></span>
+<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+</button>
+<button type="button" role="option" class="opt" data-letra="arial" aria-selected="false" style="font-family:Arial,'Helvetica Neue',Helvetica,sans-serif" data-tip="Arial, 'Helvetica Neue', Helvetica, sans-serif">
+<span class="aa" aria-hidden="true">Aa</span>
+<span><span class="t">Arial</span><span class="n">Neutra y apretada · la de siempre</span></span>
+<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+</button>
+<button type="button" role="option" class="opt" data-letra="verdana" aria-selected="false" style="font-family:Verdana,Geneva,Tahoma,sans-serif" data-tip="Verdana, Geneva, Tahoma, sans-serif">
+<span class="aa" aria-hidden="true">Aa</span>
+<span><span class="t">Verdana</span><span class="n">Ancha y alta · se lee de lejos</span></span>
+<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+</button>
+<button type="button" role="option" class="opt" data-letra="georgia" aria-selected="false" style="font-family:Georgia,'Times New Roman',serif" data-tip="Georgia, 'Times New Roman', serif">
+<span class="aa" aria-hidden="true">Aa</span>
+<span><span class="t">Georgia</span><span class="n">Con serifas · para leer mucho</span></span>
+<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+</button>
+</div>
+</div>
+<span class="typo-res" id="res-letra">Segoe UI</span>
+</div>
+<p class="why">La letra de toda la ventana. El código, las rutas y las versiones no cambian.</p>
+</div>
+
+<div class="field">
+<p class="pane-label" id="lbl-tam">Tamaño</p>
+<div class="seg" role="radiogroup" aria-labelledby="lbl-tam">
+<button type="button" role="radio" data-tam="c90" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:12.6px">Aa</span><span>90 %</span></button>
+<button type="button" role="radio" data-tam="c100" aria-checked="true"><span class="aa" aria-hidden="true" style="font-size:14px">Aa</span><span>100 %</span></button>
+<button type="button" role="radio" data-tam="c110" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:15.4px">Aa</span><span>110 %</span></button>
+<button type="button" role="radio" data-tam="c125" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:17.5px">Aa</span><span>125 %</span></button>
+</div>
+<p class="why">100 % es la medida con la que está pensada la ventana. 125 % agranda los mensajes del chat; las etiquetas de 11–12.5 px se quedan.</p>
+</div>
+
+<div class="field" data-slot="pv">
+<p class="pane-label">Vista previa</p>
+<div class="pv">
+<p class="pv-p">Cambié el tamaño porque leo de noche, y ahora los mensajes del chat entran de un vistazo.</p>
+<div class="pv-sep"></div>
+<p class="pv-mono"><span class="p">❯</span> cd ~/dev/gentle-desk/crates/runtime/src/app_config</p>
+<p class="pv-note">Monoespaciado a 12.5 px: ni la letra ni el tamaño lo tocan.</p>
+</div>
+<p class="note">Escala el texto que hereda: los mensajes, lo que escribes, los botones. No escala: etiquetas, metadatos y código.</p>
+</div>
+
+<div class="field" data-slot="boot" hidden>
+<p class="pane-label">Primer arranque: cómo entra sin reflujo</p>
+<div class="boot">
+<div class="boot-step"><span class="bt">index.html</span><span class="bn">El primer cuadro, antes de cualquier hoja: fondo oscuro y los valores de fábrica <b>data-letra="sistema"</b>, <b>data-tam="c100"</b>.</span></div>
+<div class="arw" aria-hidden="true">→</div>
+<div class="boot-step"><span class="bt">startTheme()</span><span class="bn">La primera lectura del estado, <b>antes de montar</b>: pega el tema, la letra y el tamaño guardados en <code>&lt;html&gt;</code>.</span></div>
+<div class="arw" aria-hidden="true">→</div>
+<div class="boot-step"><span class="bt">montar</span><span class="bn">La ventana aparece <b>ya</b> en su letra y su tamaño. Si la lectura falla, se queda lo de fábrica: nada se rompe.</span></div>
+</div>
+</div>
+
+</div></div>
+</div>
+<div style="display:flex;justify-content:flex-end"><button class="btn" type="button">Cerrar</button></div>
+</div>
+</div></div></div></div>
+<figcaption class="figcap"><b>Lo que se agrega y lo que no:</b> las seis tarjetas de tema no se mueven; debajo entran tres bloques con el mismo ritmo de <code>.pane-label</code> sobre el control y su <code>.why</code> de 12 px. El selector de familia es el <code>.pill</code> del compositor (sin borde, 12 px, el valor en 600) con su <code>.popover</code> de 12 de radio; a su derecha, en mono 11 px, <b>a qué familia se resuelve</b> —lo que Windows va a dibujar de verdad—. El paso elegido del tamaño se pinta con el <code>.seg</code> de la casa: relleno de acento y texto <code>--bg</code> en 600.</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">T2 · <b>Las dos lecturas, a tamaño real</b> — la misma vista previa con lo de fábrica y con Georgia al 125 %</p>
+<div class="panes">
+<div class="pane-card">
+<div class="tagline"><span>De fábrica</span><code>sistema · 100 %</code></div>
+<div class="field">
+<p class="pane-label">Tipografía</p>
+<div class="typo-row">
+<div class="pill-select"><button type="button" class="pill" aria-haspopup="listbox" aria-expanded="false"><span class="val">Predeterminada del sistema</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+<span class="typo-res">Segoe UI</span>
+</div>
+</div>
+<div class="field" style="margin-top:14px">
+<p class="pane-label">Tamaño</p>
+<div class="seg" role="radiogroup" aria-label="Tamaño">
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:12.6px">Aa</span><span>90 %</span></button>
+<button type="button" role="radio" aria-checked="true"><span class="aa" aria-hidden="true" style="font-size:14px">Aa</span><span>100 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:15.4px">Aa</span><span>110 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:17.5px">Aa</span><span>125 %</span></button>
+</div>
+</div>
+<div class="field" style="margin-top:14px">
+<p class="pane-label">Vista previa</p>
+<div class="pv">
+<p class="pv-p">Cambié el tamaño porque leo de noche, y ahora los mensajes del chat entran de un vistazo.</p>
+<div class="pv-sep"></div>
+<p class="pv-mono"><span class="p">❯</span> cd ~/dev/gentle-desk/crates/runtime/src/app_config</p>
+<p class="pv-note">Monoespaciado a 12.5 px: ni la letra ni el tamaño lo tocan.</p>
+</div>
+</div>
+</div>
+<div class="pane-card georgia">
+<div class="tagline"><span>Georgia · 125 %</span><code>georgia · c125</code></div>
+<div class="field">
+<p class="pane-label">Tipografía</p>
+<div class="typo-row">
+<div class="pill-select"><button type="button" class="pill" aria-haspopup="listbox" aria-expanded="false"><span class="val" style="font-family:Georgia,'Times New Roman',serif">Georgia</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+<span class="typo-res">Georgia</span>
+</div>
+</div>
+<div class="field" style="margin-top:14px">
+<p class="pane-label">Tamaño</p>
+<div class="seg" role="radiogroup" aria-label="Tamaño">
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:12.6px">Aa</span><span>90 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:14px">Aa</span><span>100 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:15.4px">Aa</span><span>110 %</span></button>
+<button type="button" role="radio" aria-checked="true"><span class="aa" aria-hidden="true" style="font-size:17.5px">Aa</span><span>125 %</span></button>
+</div>
+</div>
+<div class="field" style="margin-top:14px">
+<p class="pane-label">Vista previa</p>
+<div class="pv">
+<p class="pv-p">Cambié el tamaño porque leo de noche, y ahora los mensajes del chat entran de un vistazo.</p>
+<div class="pv-sep"></div>
+<p class="pv-mono"><span class="p">❯</span> cd ~/dev/gentle-desk/crates/runtime/src/app_config</p>
+<p class="pv-note">Monoespaciado a 12.5 px: ni la letra ni el tamaño lo tocan.</p>
+</div>
+</div>
+</div>
+</div>
+<figcaption class="figcap"><b>La promesa, a la vista:</b> la frase crece y cambia de letra; la ruta y el comando de abajo quedan idénticos, en su monoespaciado de 12.5 px. Las etiquetas (<code>Tipografía</code>, <code>Tamaño</code>, <code>%</code>) tampoco se mueven, y eso es lo que hay que aprobar: <b>la letra alcanza a toda la ventana, el tamaño solo al texto que hereda</b>.</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">T3 · <b>La ventana mínima con el paso más grande</b> — 800×560, Georgia al 125 %: ninguno de los controles de alto fijo crece</p>
+<div class="wrap"><div class="frame small" data-letra="georgia" data-tam="c125"><div class="app">
+<div class="side">
+<div class="wm">Gentle Shell</div>
+<div class="neww">+ Nueva sesión</div>
+<div class="gh">Espacio de trabajo</div>
+<div class="row"><span>gentle-desk</span></div>
+<div class="row chat"><span>hola, que modelo eres</span></div>
+<div class="row"><span>Curriculum</span></div>
+<div class="foot">Vista previa ⚙</div>
+</div>
+<div class="main">
+<div class="mh"><h2>gentle-desk</h2></div>
+<div class="dlg sm">
+<div class="dt">Ajustes</div>
+<div class="body">
+<div class="side2">
+<div class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="Buscar un ajuste…" readonly aria-label="Buscar un ajuste"></div>
+<div class="rail" role="tablist" aria-label="Secciones de ajustes">
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>General</button>
+<button type="button" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18"/></svg>Apariencia</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>Home del shell</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Actualizaciones</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg>Cuenta</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>Uso</button>
+<button type="button" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 4 3-4 3"/></svg>Idioma</button>
+</div>
+</div>
+<div class="pane"><div class="pbody">
+<div><h3>Apariencia</h3><p class="hint">El aspecto de esta ventana.</p></div>
+<div class="field">
+<p class="pane-label">Tema</p>
+<div class="tc-grid" role="group" aria-label="Tema">
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="system" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Sistema</span></span></button>
+<button type="button" class="tc" aria-pressed="true"><span class="tc-shot" data-theme="dark" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Oscuro</span><svg class="tc-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentle" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentle</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentleman-Cute" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentleman-Cute</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="Gentleman-Sexy" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Gentleman-Sexy</span></span></button>
+<button type="button" class="tc" aria-pressed="false"><span class="tc-shot" data-theme="light" aria-hidden="true"><span class="tc-line"><span class="tc-prompt">❯</span><span class="tc-text">Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span><span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span></span><span class="tc-meta"><span class="tc-name">Claro</span></span></button>
+</div>
+</div>
+<div class="field">
+<p class="pane-label">Tipografía</p>
+<div class="typo-row">
+<div class="pill-select"><button type="button" class="pill" aria-haspopup="listbox" aria-expanded="false"><span class="val" style="font-family:Georgia,'Times New Roman',serif">Georgia</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+<span class="typo-res">Georgia</span>
+</div>
+<p class="why">La letra de toda la ventana. El código, las rutas y las versiones no cambian.</p>
+</div>
+<div class="field">
+<p class="pane-label">Tamaño</p>
+<div class="seg" role="radiogroup" aria-label="Tamaño">
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:12.6px">Aa</span><span>90 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:14px">Aa</span><span>100 %</span></button>
+<button type="button" role="radio" aria-checked="false"><span class="aa" aria-hidden="true" style="font-size:15.4px">Aa</span><span>110 %</span></button>
+<button type="button" role="radio" aria-checked="true"><span class="aa" aria-hidden="true" style="font-size:17.5px">Aa</span><span>125 %</span></button>
+</div>
+</div>
+<div class="field">
+<p class="pane-label">Vista previa</p>
+<div class="pv">
+<p class="pv-p">Cambié el tamaño porque leo de noche.</p>
+<div class="pv-sep"></div>
+<p class="pv-mono"><span class="p">❯</span> cd ~/dev/gentle-desk</p>
+<p class="pv-note">Monoespaciado a 12.5 px: ni la letra ni el tamaño lo tocan.</p>
+</div>
+</div>
+</div></div>
+</div>
+<div style="display:flex;justify-content:flex-end"><button class="btn" type="button">Cerrar</button></div>
+</div>
+</div></div></div></div>
+<figcaption class="figcap"><b>En la ventana mínima el panel hace scroll, y eso es lo esperado:</b> con 752 de tarjeta y 380 de cuerpo entran las seis tarjetas de tema y el control de Tipografía; <b>Tamaño</b> asoma cortado bajo el velo de 24 y la vista previa queda debajo del pliegue. Lo que importa y sí se ve: <b>nada desborda a lo ancho</b> —los cuatro pasos miden 296 de 487, el pill y su nota entran en una línea— y ningún control de alto fijo crece (la cabecera de 52 px, las filas de 34 px, el buscador de 28 px y las tarjetas de tema conservan su px).</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">T4 · <b>Las familias y los pasos, exactos</b> — lo que la implementación copia literal</p>
+<table class="spec">
+<tr><th>Opción (ES)</th><th>Opción (EN)</th><th>Pila real</th><th>En Windows dibuja</th></tr>
+<tr><td>Predeterminada del sistema</td><td>System default</td><td class="mono">-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif</td><td>Segoe UI</td></tr>
+<tr><td>Arial</td><td>Arial</td><td class="mono">Arial, 'Helvetica Neue', Helvetica, sans-serif</td><td>Arial</td></tr>
+<tr><td>Verdana</td><td>Verdana</td><td class="mono">Verdana, Geneva, Tahoma, sans-serif</td><td>Verdana</td></tr>
+<tr><td>Georgia</td><td>Georgia</td><td class="mono">Georgia, 'Times New Roman', serif</td><td>Georgia</td></tr>
+</table>
+<table class="spec" style="margin-top:18px">
+<tr><th>Paso</th><th>Etiqueta (ES / EN)</th><th>Valor</th><th>Prosa del chat en <code>--chat-max: 880px</code></th></tr>
+<tr><td><code>c90</code></td><td>90 % / 90 %</td><td class="mono">--ui-size: 12.6px</td><td>~84 caracteres por línea</td></tr>
+<tr><td><code>c100</code></td><td>100 % / 100 %</td><td class="mono">--ui-size: 14px</td><td>~75 caracteres por línea — <b>la medida de hoy</b></td></tr>
+<tr><td><code>c110</code></td><td>110 % / 110 %</td><td class="mono">--ui-size: 15.4px</td><td>~68 caracteres por línea</td></tr>
+<tr><td><code>c125</code></td><td>125 % / 125 %</td><td class="mono">--ui-size: 17.5px</td><td>~60 caracteres por línea</td></tr>
+</table>
+<figcaption class="figcap"><b>Cuatro familias, cuatro pasos, y por qué no hay más:</b> la lista se queda con familias que <b>Windows trae siempre</b>. Inter no entra: solo se dibujaría en una máquina que la tenga instalada, y un selector que promete una letra y dibuja otra es peor que no ofrecerla. <b>150 % queda fuera</b> a propósito: a 21 px la prosa del chat baja a ~50 caracteres por línea dentro de los 880 px pensados para 75, el área de composición (24–120 px de alto) se queda en tres líneas y el efecto deja de ser «un poco más grande» para volverse otro diseño. Si el mantenedor lo quiere, entra como paso aparte y con su propio artboard, no en este.</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">T5 · <b>Las palabras, en los dos idiomas</b> (la implementación las copia verbatim, en <code>settings/copy.ts</code>)</p>
+<table class="spec">
+<tr><th>Clave nueva</th><th>ES</th><th>EN</th></tr>
+<tr><td><code>typographyGroup</code></td><td>Tipografía</td><td>Typography</td></tr>
+<tr><td><code>fontSystem</code></td><td>Predeterminada del sistema</td><td>System default</td></tr>
+<tr><td><code>fontSystemNote</code></td><td>Segoe UI · la de hoy</td><td>Segoe UI · the one you have</td></tr>
+<tr><td><code>fontArialNote</code></td><td>Neutra y apretada · la de siempre</td><td>Neutral and tight · the usual one</td></tr>
+<tr><td><code>fontVerdanaNote</code></td><td>Ancha y alta · se lee de lejos</td><td>Wide and tall · reads from afar</td></tr>
+<tr><td><code>fontGeorgiaNote</code></td><td>Con serifas · para leer mucho</td><td>Serifed · for reading a lot</td></tr>
+<tr><td><code>fontHint</code></td><td>La letra de toda la ventana. El código, las rutas y las versiones no cambian.</td><td>The letter of the whole window. Code, paths and versions do not change.</td></tr>
+<tr><td><code>sizeGroup</code></td><td>Tamaño</td><td>Text size</td></tr>
+<tr><td><code>sizeHint</code></td><td>100 % es la medida con la que está pensada la ventana. 125 % agranda los mensajes del chat; las etiquetas de 11–12.5 px se quedan.</td><td>100 % is the measure the window was designed at. 125 % grows the chat messages; labels at 11–12.5 px stay.</td></tr>
+<tr><td><code>sizeSmall</code> / <code>sizeNormal</code> / <code>sizeLarge</code> / <code>sizeLarger</code></td><td>90 % / 100 % / 110 % / 125 %</td><td>90 % / 100 % / 110 % / 125 %</td></tr>
+<tr><td><code>previewGroup</code></td><td>Vista previa</td><td>Preview</td></tr>
+<tr><td><code>previewLine</code></td><td>Cambié el tamaño porque leo de noche, y ahora los mensajes del chat entran de un vistazo.</td><td>I changed the size because I read at night, and now the chat messages take one glance.</td></tr>
+<tr><td><code>previewMono</code></td><td>Monoespaciado a 12.5 px: ni la letra ni el tamaño lo tocan.</td><td>Monospace at 12.5 px: neither the family nor the size touches it.</td></tr>
+<tr><td><code>previewNote</code></td><td>Escala el texto que hereda: los mensajes, lo que escribes, los botones. No escala: etiquetas, metadatos y código.</td><td>It scales the text that inherits: messages, what you type, buttons. It does not scale: labels, metadata, code.</td></tr>
+</table>
+<figcaption class="figcap"><b>Los nombres de familia no se traducen</b> (Arial, Verdana y Georgia son nombres propios); lo que se traduce es la opción del sistema y las cuatro notas que dicen para qué sirve cada una. El <code>themeGroup</code> que ya existe (<code>Tema</code> / <code>Theme</code>) no se toca: la sección suma claves, no reescribe las que <code>copy.test.ts</code> fija en las dos columnas.</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">T6 · <b>El cambio en <code>app.css</code></b> — una declaración reemplazada, ninguna más</p>
+<pre class="code"><span class="c">/* HOY — apps/desktop/src/app.css:79-85, la única regla de la que hereda toda la ventana */</span>
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  overflow: hidden;
+}
+
+<span class="c">/* DESPUÉS — la MISMA regla, con las dos variables y su valor de fábrica */</span>
+body {
+  background: var(--bg);
+  color: var(--text);
+  <span class="k">font-family: var(--ui-font, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);</span>
+  <span class="k">font-size: var(--ui-size, 14px);</span>
+  <span class="k">line-height: 1.5;</span>
+  overflow: hidden;
+}
+
+<span class="c">/* quién declara las variables: el elemento raíz, como ya declara data-theme */</span>
+html[data-letra='sistema'] { --ui-font: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+html[data-letra='arial']   { --ui-font: <span class="s">Arial, 'Helvetica Neue', Helvetica, sans-serif</span>; }
+html[data-letra='verdana'] { --ui-font: <span class="s">Verdana, Geneva, Tahoma, sans-serif</span>; }
+html[data-letra='georgia'] { --ui-font: <span class="s">Georgia, 'Times New Roman', serif</span>; }
+html[data-tam='c90']  { --ui-size: <span class="s">12.6px</span>; }
+html[data-tam='c100'] { --ui-size: <span class="s">14px</span>; }
+html[data-tam='c110'] { --ui-size: <span class="s">15.4px</span>; }
+html[data-tam='c125'] { --ui-size: <span class="s">17.5px</span>; }</pre>
+<figcaption class="figcap"><b>Los tests leen <code>app.css</code> como texto y fijan declaraciones:</b> la regla de <code>body</code> es la única que cambia, y con los valores de fábrica escritos como respaldo de la variable (<code>var(--ui-size, 14px)</code>) el 14 sigue estando en el archivo para quien lo busque. <b>No se crea ninguna escala tokenizada</b> de las 140 declaraciones de <code>font-size</code> de la hoja: eso rompería los pines de <code>app.css</code> y es otra limpieza. <b>El <code>font</code> de una línea pasa a tres declaraciones</b> (familia, tamaño, alto de línea): mismo resultado calculado, y así el tamaño no arrastra la familia.</figcaption>
+</div>
+
+<div class="sheet">
+<p class="cap">Notas para el mantenedor</p>
+<div class="notes">
+<div class="note-card">
+<h4>Cómo se guarda</h4>
+<p>El modelo es el tema, que ya vive en el config: <code>crates/runtime/src/app_config/config.rs</code>, <code>AppConfig</code>, que <b>deriva <code>Eq</code></b>. Por eso el tamaño es un <b>enum de unidad</b> (<code>Smaller | Normal | Larger | Largest</code>) y la familia otro (<code>System | Arial | Verdana | Georgia</code>): nunca un número con coma, que rompería <code>Eq</code> y con él las comparaciones del estado.</p>
+<p>Los dos campos son aditivos y se leen con la misma tolerancia que <code>theme</code> y <code>language</code>: ausente, desconocido o de otro tipo cae al de fábrica (<code>System</code>, <code>Normal</code>) y <b>nunca daña el archivo</b> ni se lleva por delante los espacios de trabajo.</p>
+</div>
+<div class="note-card">
+<h4>El primer cuadro, sin reflujo</h4>
+<p><code>apps/desktop/index.html</code> escribe hoy el fondo oscuro y <code>data-theme="system"</code>. Suma <b><code>data-letra="sistema" data-tam="c100"</code></b> en el mismo bloque; <code>startTheme()</code> (<code>apps/desktop/src/theme/paint.ts</code>), que corre <b>antes de montar</b>, pega los tres atributos con lo leído del estado. Un push que llega mientras la primera lectura vuela sigue ganando, como hoy.</p>
+<p>Si la lectura falla, queda lo de fábrica: la ventana abre en 14 px y Segoe UI, que es lo que abre una ventana sin config. <b>Nunca hay un salto de letra ni de tamaño después del montaje.</b></p>
+</div>
+<div class="note-card">
+<h4>El monoespaciado no se toca</h4>
+<p>Las pilas literales (<code>ui-monospace, 'Cascadia Code', Consolas, monospace</code> y sus variantes: <b>23 apariciones en <code>app.css</code></b> más las de los componentes) siguen declarando su familia y su px. El código, las rutas, las versiones, los nombres de modelo y la salida de las herramientas <b>no cambian ni con la familia ni con el tamaño</b>: es la promesa que la vista previa demuestra en cada estado.</p>
+<p>Esas pilas dispersas son la limpieza que ya estaba acordada como aparte; esta propuesta no la toca.</p>
+</div>
+<div class="note-card risk">
+<h4>El riesgo del paso más grande</h4>
+<p>Los controles de <b>alto fijo</b> no crecen —cabecera de 52 px (<code>.mh</code>), filas de 34 px (<code>--row-h</code>), buscador de Ajustes de 28 px, tarjetas de tema— porque su px está escrito. El riesgo no es que desborden: es que <b>convivan con una prosa más grande</b>.</p>
+<p>Y la medida: <code>--chat-max: 880px</code> está afinada para <b>~75 caracteres a 14 px</b>. A 125 % la misma caja da <b>~60</b>: sigue siendo legible, pero deja de ser la medida pensada. A 150 % serían ~50 y por eso queda fuera.</p>
+</div>
+<div class="note-card">
+<h4>Qué NO cambia</h4>
+<p>Ningún otro px de la app: los 11–12.5 px de etiquetas, pistas, metadatos y tablas; los 52/34/28 de los controles de alto fijo; los 880 de la columna del chat; los colores de los seis temas; los 22–23 stacks monoespaciados; y el resto del diálogo: el riel, el buscador, los botones y las palabras de las otras secciones.</p>
+<p>Y no cambia el alcance: <b>es por app, no por chat</b>. Un ajuste por chat pediría un campo por sesión en el almacén y otra fuente de verdad; no está aquí.</p>
+</div>
+<div class="note-card">
+<h4>Lo que hay que decidir</h4>
+<p>1 · ¿Cuatro pasos (90/100/110/125) o tres? 125 % es el que más se pide y el que más cambia la medida del chat. 2 · ¿Las cuatro familias, o solo sistema + Georgia? Cada familia extra es una fila de traducción y una prueba de que Windows la dibuja. 3 · ¿«Predeterminada del sistema» se queda como nombre, o pasa a «Segoe UI» a secas, que es lo que dibuja en Windows?</p>
+</div>
+</div>
+<figcaption class="figcap" style="margin-top:14px"><b>Clases nuevas en <code>app.css</code> (8):</b> <code>.field</code>, <code>.typo-row</code>, <code>.typo-res</code>, <code>.pv</code>, <code>.pv-p</code>, <code>.pv-sep</code>, <code>.pv-mono</code>, <code>.pv-note</code>; y dos añadidos al <code>.seg</code> que ya existe —celdas más altas y su <code>.seg .aa</code>— para que cada paso lleve su tamaño. Todo lo demás es la casa: <code>.pane-label</code>, <code>.why</code>, <code>.note</code>, <code>.pill</code>, <code>.popover</code>, <code>.tc-grid</code>, <code>.btn</code>. Las keywords del buscador (<code>sections.ts</code>) suman: <code>letra</code>, <code>tipografía</code>, <code>tipografia</code>, <code>fuente</code>, <code>font</code>, <code>familia</code>, <code>family</code>, <code>tamaño</code>, <code>tamano</code>, <code>size</code>, <code>texto</code>, <code>zoom</code>, <code>accesibilidad</code>, <code>accessibility</code>, <code>leer</code>.</figcaption>
+</div>
+
+</div>
+<script>
+(function(){
+  // Las cuatro familias, con su pila y lo que Windows dibuja de verdad.
+  var FAM = {
+    sistema:{name:'Predeterminada del sistema',css:"-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",res:'Segoe UI'},
+    arial:{name:'Arial',css:"Arial,'Helvetica Neue',Helvetica,sans-serif",res:'Arial'},
+    verdana:{name:'Verdana',css:"Verdana,Geneva,Tahoma,sans-serif",res:'Verdana'},
+    georgia:{name:'Georgia',css:"Georgia,'Times New Roman',serif",res:'Georgia'}
+  };
+  var LEGEND = {
+    rest:"Estado 1 · en reposo. Debajo de las seis tarjetas de tema, <b>Tipografía</b> ofrece la familia con el pill del compositor y dice a su derecha en qué se resuelve (Segoe UI). <b>Tamaño</b> marca 100 %, y la <b>vista previa</b> dibuja una frase en lo elegido con una ruta monoespaciada debajo: la promesa del código, a la vista.",
+    open:"Estado 2 · el selector abierto. Cuatro opciones, <b>cada una dibujada en su propia familia</b> para que la diferencia se vea antes de elegir, con la nota de para qué sirve cada una y el check del elegido. Abre hacia abajo, dentro del panel que hace scroll, y el tooltip lleva la pila completa.",
+    georgia:"Estado 3 · Georgia elegida. El pill pasa a decir «Georgia» <b>en Georgia</b>, la vista previa cambia de letra en el acto y la ruta de abajo sigue monoespaciada igual. La letra alcanza a toda la ventana; por eso la elección también se ve en el riel y en los títulos de las tarjetas.",
+    grande:"Estado 4 · Georgia al 125 %. El paso marcado se rellena de acento y la prosa de la vista previa crece a 17.5 px. Las etiquetas de 12 px, el pie de la muestra y la ruta <b>no se mueven</b>: es el alcance real de este ajuste, contado sin adornos.",
+    boot:"Estado 5 · el primer arranque. La vista previa deja su sitio al diagrama de tres pasos: lo de fábrica en <code>index.html</code>, la primera lectura de <code>startTheme()</code> antes de montar, y la ventana que aparece ya en su letra y su tamaño. Sin captura falsa y sin reflujo."
+  };
+  var STATES = {
+    rest:{letra:'sistema',tam:'c100',opts:false,boot:false},
+    open:{letra:'sistema',tam:'c100',opts:true,boot:false},
+    georgia:{letra:'georgia',tam:'c100',opts:false,boot:false},
+    grande:{letra:'georgia',tam:'c125',opts:false,boot:false},
+    boot:{letra:'sistema',tam:'c100',opts:false,boot:true}
+  };
+  var frame = document.getElementById('frame');
+  var famBtn = document.getElementById('fam-btn');
+  var famVal = document.getElementById('fam-val');
+  var res = document.getElementById('res-letra');
+  var legend = document.getElementById('legend');
+  var buttons = [].slice.call(document.querySelectorAll('.states [data-go]'));
+  var opts = [].slice.call(document.querySelectorAll('#fam-list [role="option"]'));
+  var steps = [].slice.call(document.querySelectorAll('.seg [role="radio"]'));
+  var TAM = {c90:'90 %', c100:'100 %', c110:'110 %', c125:'125 %'};
+  var cur = {letra:'sistema', tam:'c100'};
+
+  function paint(){
+    var fam = FAM[cur.letra];
+    frame.setAttribute('data-letra', cur.letra);
+    frame.setAttribute('data-tam', cur.tam);
+    famVal.textContent = fam.name;
+    famVal.style.fontFamily = fam.css;
+    res.textContent = fam.res;
+    famBtn.setAttribute('data-tip', fam.css);
+    opts.forEach(function(o){ o.setAttribute('aria-selected', o.dataset.letra === cur.letra ? 'true' : 'false'); });
+    steps.forEach(function(b){ b.setAttribute('aria-checked', b.dataset.tam === cur.tam ? 'true' : 'false'); });
+  }
+
+  // Un solo dibujante: el estado del tablero y una elección suelta del control
+  // (que el switcher no tiene por qué tener como estado) pasan por aquí.
+  function view(id, openOpts, boot, text){
+    paint();
+    famBtn.setAttribute('aria-expanded', openOpts ? 'true' : 'false');
+    document.querySelectorAll('[data-slot]').forEach(function(el){
+      var slot = el.dataset.slot;
+      var shown = (slot === 'opts' && openOpts) || (slot === 'boot' && boot) || (slot === 'pv' && !boot);
+      el.hidden = !shown;
+    });
+    buttons.forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.go === id ? 'true' : 'false'); });
+    legend.innerHTML = text || LEGEND[id] || LEGEND.rest;
+  }
+
+  function show(id){
+    var s = STATES[id]; if(!s) return;
+    cur = {letra:s.letra, tam:s.tam};
+    view(id, s.opts, s.boot);
+  }
+
+  function familyLegend(){
+    return 'Elegida <b>' + FAM[cur.letra].name + '</b> (' + FAM[cur.letra].res + '): la letra de toda la ventana cambia en el acto, la vista previa la sigue y la ruta de abajo se queda monoespaciada igual. El tamaño elegido no se toca.';
+  }
+
+  function sizeLegend(){
+    return 'Tamaño al <b>' + TAM[cur.tam] + '</b>: la prosa de la vista previa crece o se encoge en el acto. Las etiquetas de 12 px, el pie de la muestra y la ruta no se mueven — ese es el alcance real del ajuste.';
+  }
+
+  buttons.forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.go); }); });
+  famBtn.addEventListener('click', function(){
+    var open = famBtn.getAttribute('aria-expanded') === 'true';
+    if (open) { view('rest', false, false); }
+    else { view('open', true, false); }
+  });
+  opts.forEach(function(o){
+    o.addEventListener('click', function(){
+      cur = {letra:o.dataset.letra, tam:cur.tam};
+      view(null, false, false, familyLegend());
+    });
+  });
+  steps.forEach(function(b){
+    b.addEventListener('click', function(){
+      cur = {letra:cur.letra, tam:b.dataset.tam};
+      view(null, false, false, sizeLegend());
+    });
+  });
+  var initial = (location.hash || '').replace('#','');
+  show(STATES[initial] ? initial : 'rest');
+})();
+</script>
+</body></html>

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-typography.html",
+  "handoffs": {
+    "01-typography.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-13T04:18:58.990Z",
+      "startedAt": "2026-12-13T04:19:34.332Z",
+      "implementedAt": null,
+      "note": "Implementación en tres tandas: (1) la config en Rust con el tema como modelo; (2) el seam (intent, bridge/font, snapshot, bindings); (3) la web: pintado antes del montaje y el bloque en el panel."
+    }
+  }
+}
