@@ -389,3 +389,98 @@ fn stopping_the_skip_answers_whether_anything_was_skipped() {
         "a second stop changes nothing, so nothing is saved"
     );
 }
+
+#[test]
+fn a_default_config_uses_the_system_font_at_the_full_size() {
+    let config = AppConfig::default();
+    assert_eq!(config.font, Font::System);
+    assert_eq!(config.font_size, FontSize::S100);
+}
+
+#[test]
+fn setting_the_font_reports_whether_it_changed() {
+    let mut config = AppConfig::default();
+    assert!(config.set_font(Font::Georgia));
+    assert_eq!(config.font, Font::Georgia);
+    assert!(
+        !config.set_font(Font::Georgia),
+        "the same font changes nothing, so nothing is saved"
+    );
+    assert!(config.set_font(Font::System));
+    assert_eq!(config.font, Font::System);
+}
+
+#[test]
+fn setting_the_font_size_reports_whether_it_changed() {
+    let mut config = AppConfig::default();
+    assert!(config.set_font_size(FontSize::S125));
+    assert_eq!(config.font_size, FontSize::S125);
+    assert!(
+        !config.set_font_size(FontSize::S125),
+        "the same size changes nothing, so nothing is saved"
+    );
+    assert!(config.set_font_size(FontSize::S100));
+    assert_eq!(config.font_size, FontSize::S100);
+}
+
+#[test]
+fn the_four_fonts_are_named_the_way_the_artboard_names_them() {
+    // The picker order, and the values the config file stores, are these four.
+    let names: Vec<&str> = Font::ALL.iter().map(|font| font.as_str()).collect();
+    assert_eq!(names, ["system", "arial", "verdana", "georgia"]);
+    for font in Font::ALL {
+        assert_eq!(Font::from_name(font.as_str()), Some(font));
+    }
+    assert_eq!(
+        Font::from_name("Inter"),
+        None,
+        "Inter is not shipped by hand"
+    );
+    assert_eq!(Font::from_name("System"), None, "the names are exact");
+}
+
+#[test]
+fn the_four_sizes_are_the_four_steps_of_the_scale() {
+    let names: Vec<&str> = FontSize::ALL.iter().map(|size| size.as_str()).collect();
+    assert_eq!(names, ["90", "100", "110", "125"]);
+    for size in FontSize::ALL {
+        assert_eq!(FontSize::from_name(size.as_str()), Some(size));
+    }
+    assert_eq!(
+        FontSize::from_name("150"),
+        None,
+        "150% is out by the approved artboard"
+    );
+    assert_eq!(FontSize::from_name("100%"), None, "the names are exact");
+
+    let percents: Vec<u32> = FontSize::ALL.iter().map(|size| size.percent()).collect();
+    assert_eq!(percents, [90, 100, 110, 125]);
+    assert_eq!(
+        FontSize::default().percent(),
+        100,
+        "the base text size is today's"
+    );
+}
+
+#[test]
+fn the_fonts_are_drawn_in_the_stacks_the_stylesheet_spells() {
+    // The first stack is exactly the `body` list of `apps/desktop/src/app.css:79`;
+    // the other three are the ones the approved artboard draws, ratified as the
+    // canonical spelling of each family.
+    assert_eq!(
+        Font::System.css_stack(),
+        "-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    );
+    assert_eq!(
+        Font::Arial.css_stack(),
+        "Arial, 'Helvetica Neue', Helvetica, sans-serif"
+    );
+    assert_eq!(
+        Font::Verdana.css_stack(),
+        "Verdana, Geneva, Tahoma, sans-serif"
+    );
+    assert_eq!(
+        Font::Georgia.css_stack(),
+        "Georgia, 'Times New Roman', serif"
+    );
+}

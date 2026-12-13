@@ -43,8 +43,8 @@ use gentle_core::i18n::Language;
 use gentle_runtime::chat_runtime::PackagesRead;
 
 use crate::contract::{
-    AuthView, GeneralView, HomeChoiceView, LanguageView, NotificationsMode, ShellView, ThemeView,
-    UpdatesView, UsageView,
+    AuthView, FontSizeView, FontView, GeneralView, HomeChoiceView, LanguageView, NotificationsMode,
+    ShellView, ThemeView, UpdatesView, UsageView,
 };
 use crate::settings::{self, FileRead, NodeProbe, ProviderProbe, ToolProbe, VersionProbe, WebGet};
 
@@ -54,6 +54,12 @@ use crate::settings::{self, FileRead, NodeProbe, ProviderProbe, ToolProbe, Versi
 pub struct SettingsConfig {
     /// The appearance of the whole window, as the app config remembers it.
     pub theme: ThemeView,
+    /// The family the whole window is drawn in, as the app config remembers it
+    /// (typography S4). Live like the theme: the pane changes it from inside its
+    /// own card, so the load carries the value this run holds.
+    pub font: FontView,
+    /// The base text size the whole window is drawn at, the same way.
+    pub font_size: FontSizeView,
     /// The language the app's own words are written in, `None` while no
     /// preference is stored.
     pub language: Option<LanguageView>,
@@ -133,6 +139,17 @@ pub struct SettingsSnapshot {
     /// this one, because it is what the user CHANGES from inside the card; the
     /// field says what the load saw.
     pub theme: ThemeView,
+    /// The family the whole window is drawn in (typography S4), live like the
+    /// theme and carried for the same reason.
+    ///
+    /// Additive on the wire: a snapshot written before the field reads as
+    /// [`FontView::System`], which is the family the window always drew.
+    #[serde(default)]
+    pub font: FontView,
+    /// The base text size the whole window is drawn at, the same way: an older
+    /// payload reads as [`FontSizeView::S100`], the size of today's window.
+    #[serde(default)]
+    pub font_size: FontSizeView,
     /// The language the app's own words are written in, `None` while no
     /// preference is stored. Live, like the theme, and carried for the same
     /// reason.
@@ -232,6 +249,8 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
     );
     SettingsSnapshot {
         theme: config.theme,
+        font: config.font,
+        font_size: config.font_size,
         language: config.language,
         notifications: config.notifications,
         shell: config.shell,

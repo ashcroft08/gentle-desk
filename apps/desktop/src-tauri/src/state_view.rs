@@ -21,9 +21,10 @@ use gentle_runtime::badge::{Badge, BadgeMark};
 
 use crate::contract::{
     AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatProfileView, ContextUsageView,
-    FolderView, ImageView, LanguageView, ModelChipView, ModelChoiceView, ModelListStatusView,
-    NoticeActionView, NoticeLevel, NoticeView, NotificationsMode, SessionModeView, ShellView,
-    ThemeView, UpdatesView, UsageView, ViewState, WelcomeView, WhatsNewView,
+    FolderView, FontSizeView, FontView, ImageView, LanguageView, ModelChipView, ModelChoiceView,
+    ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView, NotificationsMode,
+    SessionModeView, ShellView, ThemeView, UpdatesView, UsageView, ViewState, WelcomeView,
+    WhatsNewView,
 };
 use crate::images::Images;
 use crate::{dialogs, helper_thread, helpers, sessions, view};
@@ -52,6 +53,11 @@ pub struct ShellParts<'a> {
     pub fatal: Option<String>,
     /// The theme this run holds, as the app config remembers it.
     pub theme: Theme,
+    /// The family this run draws in, as the app config remembers it, already in
+    /// the contract's own spelling: what `bridge::font` mapped it to.
+    pub font: FontView,
+    /// The base text size this run draws in, the same way.
+    pub font_size: FontSizeView,
     /// The language this run holds, as the app config remembers it: `None` while
     /// no preference is stored, which is when the web side starts from the
     /// system's own locale.
@@ -113,6 +119,8 @@ pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_
         app_version,
         fatal,
         theme,
+        font,
+        font_size,
         language,
         notifications,
         shell,
@@ -181,6 +189,8 @@ pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_
     let welcome = foreground.is_none().then_some(welcome);
     ViewState {
         theme: view_theme(theme),
+        font,
+        font_size,
         language: view_language(language),
         notifications: view_notifications(notifications),
         shell,

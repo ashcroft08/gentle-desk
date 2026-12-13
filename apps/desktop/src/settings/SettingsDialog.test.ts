@@ -191,8 +191,10 @@ describe('the Settings dialog', () => {
     // The grid is the choice: six cards, the pushed theme pressed (ThemeCards
     // owns the rest - the miniature, the check and the intent).
     expect(chosen.getAttribute('aria-pressed')).toBe('true')
-    expect(within(pane(dialog)).getByRole('group', { name: 'Theme' })).toBeTruthy()
-    expect(within(pane(dialog)).getAllByRole('button')).toHaveLength(6)
+    const grid = within(pane(dialog)).getByRole('group', { name: 'Theme' })
+    // The grid holds the six choices; the typography block under it is read by
+    // FontCards' own tests.
+    expect(within(grid).getAllByRole('button')).toHaveLength(6)
   })
 
   it('switches the pane to Shell home when its rail entry is picked', async () => {

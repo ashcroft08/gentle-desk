@@ -10,6 +10,7 @@ use gentle_backend::home::HomeChoice;
 use gentle_core::i18n::Language;
 
 use super::super::config::{AppConfig, WorkspaceEntry, CONFIG_VERSION};
+use super::super::font::{Font, FontSize};
 use super::super::notifications::Notifications;
 use super::super::theme::Theme;
 use super::super::window::WindowState;
@@ -21,6 +22,16 @@ use super::ConfigProblem;
 struct DocumentRef<'a> {
     version: u32,
     theme: Theme,
+    /// The family the window is drawn in, written only once it is NOT the
+    /// default, for the same reason the notification mode is: a file of a user
+    /// who never touched the setting stays byte-for-byte what older builds wrote,
+    /// and an absent key reads as the system family.
+    #[serde(skip_serializing_if = "is_default_font")]
+    font: Font,
+    /// The base text size, written only once it is not the default, for the same
+    /// reason.
+    #[serde(skip_serializing_if = "is_default_size")]
+    font_size: FontSize,
     /// Written only once the user chose a language, so a file of a user who
     /// never chose one stays byte-for-byte what older builds wrote: while it is
     /// absent the web side starts from the system's own language.
@@ -63,11 +74,23 @@ fn is_default_mode(mode: &Notifications) -> bool {
     *mode == Notifications::default()
 }
 
+/// The same answer for the font family: an absent key is the system family.
+fn is_default_font(font: &Font) -> bool {
+    *font == Font::default()
+}
+
+/// The same answer for the base text size: an absent key is 100%.
+fn is_default_size(font_size: &FontSize) -> bool {
+    *font_size == FontSize::default()
+}
+
 /// The bytes of `config` as this app writes them.
 pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
     let document = DocumentRef {
         version: CONFIG_VERSION,
         theme: config.theme,
+        font: config.font,
+        font_size: config.font_size,
         language: config.language,
         notifications: config.notifications,
         shell_home: config.shell_home,

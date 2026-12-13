@@ -9,7 +9,7 @@
 //! Five separate responsibilities, so none of them mixes I/O with a rule:
 //!
 //! - [`config_path`]: where the file lives, from the environment value.
-//! - [`AppConfig`]: the document and its pure edits (`set_theme`,
+//! - [`AppConfig`]: the document and its pure edits (`set_theme`, `set_font`,
 //!   `add_workspace`, `set_collapsed`), and the folder identity two spellings
 //!   share ([`folder_key`]).
 //! - [`load`] and [`save`]: the file itself, with an atomic write. A file this
@@ -22,6 +22,7 @@
 //!   of where it opens ([`placement`]), from the screens that exist right now.
 
 mod config;
+mod font;
 mod last_run;
 mod notifications;
 mod paths;
@@ -33,6 +34,7 @@ mod window;
 
 pub(crate) use config::canonical_path;
 pub use config::{folder_key, AppConfig, WorkspaceEntry, CONFIG_VERSION};
+pub use font::{Font, FontSize};
 pub use notifications::Notifications;
 pub use paths::config_path;
 pub use status::{workspace_status, WorkspaceStatus};

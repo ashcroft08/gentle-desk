@@ -63,6 +63,8 @@ export async function openSettings(
 export function snapshotOf(view: ViewState): SettingsSnapshot {
   return {
     theme: view.theme,
+    font: view.font,
+    font_size: view.font_size,
     language: view.language,
     notifications: view.notifications,
     shell: view.shell,

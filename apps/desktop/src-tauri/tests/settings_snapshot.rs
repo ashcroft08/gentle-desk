@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_core::i18n::Language;
 use gentle_desk_lib::contract::{
-    AuthStatusView, GeneralView, HomeChoiceView, InstallView, LanguageView, NotificationsMode,
-    PackagesView, ProviderStatusView, ShellView, ThemeView, ToolKind, ToolState, UpdatesStatusView,
-    UsageProviderStatusView, UsageStatusView,
+    AuthStatusView, FontSizeView, FontView, GeneralView, HomeChoiceView, InstallView, LanguageView,
+    NotificationsMode, PackagesView, ProviderStatusView, ShellView, ThemeView, ToolKind, ToolState,
+    UpdatesStatusView, UsageProviderStatusView, UsageStatusView,
 };
 use gentle_desk_lib::settings::{
     FileRead, NodeProbe, ProviderAnswer, ProviderProbe, ToolAnswer, ToolProbe, VersionProbe,
@@ -62,6 +62,8 @@ fn auth_store() -> PathBuf {
 fn config() -> SettingsConfig {
     SettingsConfig {
         theme: ThemeView::Gentle,
+        font: FontView::System,
+        font_size: FontSizeView::S100,
         language: Some(LanguageView::Es),
         notifications: NotificationsMode::Off,
         skipped_update: None,
@@ -825,4 +827,48 @@ fn under_mi_pi_the_shell_row_is_the_installed_package() {
     // And the separate home keeps the launcher's, whatever the package says.
     let separate = gather(config(), &seams.reads);
     assert_eq!(separate.general.tools[0].version.as_deref(), Some("4.7.0"));
+}
+
+/// The same Settings, drawn in a chosen family and size (typography S4).
+fn typography(font: FontView, font_size: FontSizeView) -> SettingsConfig {
+    SettingsConfig {
+        font,
+        font_size,
+        ..config()
+    }
+}
+
+#[test]
+fn one_load_carries_the_typography_the_config_holds() {
+    let read = gather(
+        typography(FontView::Georgia, FontSizeView::S125),
+        &Seams::healthy().reads,
+    );
+
+    assert_eq!(read.font, FontView::Georgia);
+    assert_eq!(read.font_size, FontSizeView::S125);
+    assert_eq!(
+        read.theme,
+        ThemeView::Gentle,
+        "and the rest of the dialog is untouched"
+    );
+}
+
+#[test]
+fn a_payload_written_before_the_typography_reads_the_defaults() {
+    // Additive on the wire: a snapshot written by a build that predates the
+    // fields carries neither key, and the dialog still has a family and a size
+    // to draw instead of a missing one.
+    let read = snapshot(&Seams::healthy());
+    let mut older = serde_json::to_value(&read).expect("the snapshot serializes");
+    let fields = older.as_object_mut().expect("the snapshot is an object");
+    fields.remove("font");
+    fields.remove("font_size");
+
+    let back: SettingsSnapshot = serde_json::from_value(older).expect("an older payload loads");
+
+    assert_eq!(back.font, FontView::System);
+    assert_eq!(back.font_size, FontSizeView::S100);
+    assert_eq!(back.theme, read.theme, "the rest of the payload is kept");
+    assert_eq!(back.open_chats, read.open_chats);
 }

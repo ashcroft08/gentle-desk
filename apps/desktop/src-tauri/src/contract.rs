@@ -62,6 +62,49 @@ pub enum ThemeView {
     Light,
 }
 
+/// The four families the whole window can be drawn in (typography S1, S4), named
+/// exactly as the approved artboard (`design/appearance-typography/
+/// 01-typography.html`) and the config file name them: one spelling for the
+/// stored value, the contract and the picker, so no side translates a family.
+///
+/// A CLOSED set of the four families the system ships, so no choice waits for a
+/// font someone would have to install: Inter is left out on purpose. Which CSS
+/// family list each one paints is the config's own
+/// (`gentle_runtime::app_config::Font::css_stack`), never this enum's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum FontView {
+    /// The reader's own interface font, and the family of a run that chose none.
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "arial")]
+    Arial,
+    #[serde(rename = "verdana")]
+    Verdana,
+    #[serde(rename = "georgia")]
+    Georgia,
+}
+
+/// The four steps of the base text size (typography S2, S4), named exactly as the
+/// approved artboard and the config file name them: `"90"`, `"100"`, `"110"` and
+/// `"125"` over the 14px base the window draws today.
+///
+/// A CLOSED set and a UNIT value: no free number reaches a page, and 150% is out
+/// by the artboard.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum FontSizeView {
+    #[serde(rename = "90")]
+    S90,
+    /// The base size, and the size of a run that chose none.
+    #[default]
+    #[serde(rename = "100")]
+    S100,
+    #[serde(rename = "110")]
+    S110,
+    #[serde(rename = "125")]
+    S125,
+}
+
 /// The two languages the app's own words can be written in (0.2.0, S4), named
 /// exactly as the config file stores them and as the web's dictionaries are
 /// keyed: one spelling for the stored value, the contract and the copy module,
@@ -198,6 +241,21 @@ pub enum UiIntent {
     /// own chrome follows it ([`gentle_runtime::app_config::Theme`]).
     SetTheme {
         theme: ThemeView,
+    },
+    /// Choose the family and the base text size of the whole window (the
+    /// Appearance section's Typography block, S1, S2).
+    ///
+    /// ONE intent carries both, because they are two choices of one block and
+    /// they travel through the same single config edit: the pair is remembered in
+    /// the app config, so it survives the run, and the page paints both from the
+    /// re-emitted slice ([`FontView`], [`FontSizeView`]) before its first paint.
+    /// The same pair again changes nothing, saves nothing and moves no revision.
+    ///
+    /// Nothing here touches a chat, and the window's own chrome is asked for
+    /// nothing: the typography is the web's presentation alone (S5).
+    SetFont {
+        font: FontView,
+        font_size: FontSizeView,
     },
     /// Choose the language the app's own words are written in (0.2.0, S2): the
     /// one tag the picker sent, stored in the app config so it survives the run,
@@ -2297,6 +2355,19 @@ pub struct ViewState {
     /// it ([`ThemeView`]): the page paints its `data-theme` from it, and the
     /// window's own chrome follows it. `System` until the user chooses.
     pub theme: ThemeView,
+    /// The family the whole window is drawn in, as the app config remembers it
+    /// ([`FontView`]): the page paints the body's `font-family` from it before
+    /// its first frame, so a window opened with a stored family does not reflow.
+    /// `System` until the user chooses, and for a payload written before the
+    /// field existed.
+    #[serde(default)]
+    pub font: FontView,
+    /// The base text size, as the app config remembers it ([`FontSizeView`]): the
+    /// page scales the text that inherits from the body by it, and the explicit
+    /// pixel sizes of the stylesheet stay. `S100` until the user chooses, and for
+    /// a payload written before the field existed.
+    #[serde(default)]
+    pub font_size: FontSizeView,
     /// The language the app's own words are written in, as the app config
     /// remembers it ([`LanguageView`]): `null` while no preference is stored,
     /// which is when the web side starts from the system's own locale, and the

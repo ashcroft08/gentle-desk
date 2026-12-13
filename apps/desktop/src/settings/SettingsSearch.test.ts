@@ -179,6 +179,27 @@ describe('the Settings search field', () => {
     setLanguage('en')
   })
 
+  it('finds the Appearance pane by the words of its letters and its size', async () => {
+    const dialog = await openSettings()
+
+    // The typography block is a word the pane never draws: it is a keyword, so a
+    // user looking for the letters or the text size lands on Apariencia.
+    await search(dialog, 'tipografía')
+    expect(names(dialog)).toEqual(['Appearance'])
+
+    setLanguage('es')
+    await tick()
+
+    // Spanish drawn, English query: the list carries both columns at once.
+    await search(dialog, 'typography')
+    expect(names(dialog)).toEqual(['Apariencia'])
+
+    await search(dialog, 'size')
+    expect(names(dialog)).toEqual(['Apariencia'])
+
+    setLanguage('en')
+  })
+
   it('says so in one quiet line when nothing is left, sending nothing', async () => {
     const dialog = await openSettings()
 

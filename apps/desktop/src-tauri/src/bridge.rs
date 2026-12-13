@@ -56,6 +56,7 @@ pub use chat_profile::ChatWork;
 pub use transcript::{SessionRead, SessionRows, TranscriptPush};
 mod config;
 mod fatal;
+mod font;
 mod images;
 mod language;
 mod notice;
@@ -1039,6 +1040,8 @@ impl AppStateHolder {
             app_version: self.app_version(),
             fatal: self.fatal(),
             theme: self.theme_value(),
+            font: self.font_value(),
+            font_size: self.font_size_value(),
             language: self.language_value(),
             notifications: self.notifications_value(),
             shell: self.shell_view(),
@@ -1090,8 +1093,9 @@ impl AppStateHolder {
 
     /// The intents the reducer has no answer for, answered here: folding a
     /// workspace's chats away is the config's (D8), choosing the theme is the
-    /// config's (the v1 Appearance setting), choosing the language is the
-    /// config's (0.2.0, S4), choosing the notifications mode is the config's
+    /// config's (the v1 Appearance setting), choosing the font family and the base
+    /// text size are the config's too (typography S4), choosing the language is
+    /// the config's (0.2.0, S4), choosing the notifications mode is the config's
     /// (notifications S4), the version the user skipped is the config's (0.8.0
     /// settings-polish S1), and a workspace that names no folder starts nothing.
     /// Answers the slice to push, `None` for the reducer's intents.
@@ -1101,6 +1105,7 @@ impl AppStateHolder {
                 Some(workspace::collapse(self, path, *collapsed))
             }
             UiIntent::SetTheme { theme } => Some(self.set_theme(*theme)),
+            UiIntent::SetFont { font, font_size } => Some(self.set_font(*font, *font_size)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
             UiIntent::SetShellHome { choice } => Some(self.set_shell_home(*choice)),
@@ -1115,6 +1120,18 @@ impl AppStateHolder {
     /// lock is taken, as the config notice is.
     fn theme_value(&self) -> app_config::Theme {
         self.config_snapshot().config.theme
+    }
+
+    /// The font family this run draws in, taken off the config lock before any
+    /// state lock is taken, as the theme is: the mapping to the contract's own
+    /// spelling is `bridge::font`'s.
+    fn font_value(&self) -> crate::contract::FontView {
+        font::view_font(self.config_snapshot().config.font)
+    }
+
+    /// The base text size this run draws in, the same way.
+    fn font_size_value(&self) -> crate::contract::FontSizeView {
+        font::view_font_size(self.config_snapshot().config.font_size)
     }
 
     /// The language this run holds, taken off the config lock before any state
