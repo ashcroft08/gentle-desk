@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::fallback::failure_of;
+use super::panel::fold_panel;
 use super::state::{ChatItem, ChatMessage, ChatRole, ChatState, Dialog, ToolPayload};
 use crate::helpers::fold_widget;
 use crate::i18n::{messages, Language};
@@ -582,14 +583,16 @@ fn apply_extension_ui_request(
         },
         // notify, setStatus, setTitle, set_editor_text: fire-and-forget, no
         // dialog is waiting for an answer.
-        // Widgets, status bars, titles: no dialog is waiting. Only gentle-agents'
-        // `setWidget` carries state (the helpers), the rest is chrome.
+        // Widgets, status bars, titles: no dialog is waiting. Two widgets carry
+        // state - gentle-agents' (the helpers) and the desk's own channel (the
+        // status panel, status-panel S8) - and the rest is chrome.
         UiRequest::FireAndForget { method, raw, .. } => {
             if method != "setWidget" {
                 return state;
             }
             return ChatState {
                 helpers: fold_widget(state.helpers, raw, now_ms),
+                panel: fold_panel(state.panel, raw),
                 ..state
             };
         }

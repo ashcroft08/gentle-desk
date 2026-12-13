@@ -767,6 +767,41 @@ mod capabilities_first {
             .collect();
         assert_eq!(ids, ["desktop-1", "desktop-2", "desktop-3"]);
     }
+
+    #[test]
+    fn a_request_id_the_caller_names_leaves_the_clients_own_numbering_alone() {
+        // status-panel S8: a caller whose answer comes back through a stream
+        // somebody else folds (the status panel's reads) names its own ids. That
+        // must not disturb the counter every other ask of the same client uses,
+        // which is the id sequence the profile and editor channel is pinned by.
+        let replies = vec![
+            ChannelReply::Widget(capabilities_answer().to_string()),
+            ChannelReply::Widget(ok_answer("desk-panel-get_snapshot-1", json!({})).to_string()),
+            ChannelReply::Widget(ok_answer("desktop-2", json!({})).to_string()),
+        ];
+        let channel = FakeChannel::answering(replies);
+        let mut client = DesktopClient::new(Arc::clone(&channel));
+        client.connect();
+        assert_eq!(
+            client.ask_as("desk-panel-get_snapshot-1", "get_snapshot", json!({})),
+            DesktopOutcome::Data {
+                request_id: "desk-panel-get_snapshot-1".to_owned(),
+                data: json!({}),
+            }
+        );
+        client.ask("get_snapshot", json!({}));
+
+        let ids: Vec<String> = channel
+            .sent()
+            .iter()
+            .map(|r| r.request_id().to_owned())
+            .collect();
+        assert_eq!(
+            ids,
+            ["desktop-1", "desk-panel-get_snapshot-1", "desktop-2"],
+            "the named ask sits between two counter ids and moves neither"
+        );
+    }
 }
 
 mod degradation {
