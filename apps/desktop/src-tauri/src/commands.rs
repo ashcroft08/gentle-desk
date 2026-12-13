@@ -1438,17 +1438,6 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileDelete { chat, .. } => {
             holder.note_chat_delete_unstarted(chat)
         }
-        // A default choice that never ran owes the page the same answer a write that
-        // got no answer gives: nothing was written, the action is usable again, and
-        // one short line says so (profile-management T4).
-        gentle_app::ChatCommand::SetChatProfileDefault { chat, .. } => {
-            holder.note_chat_default_unstarted(chat)
-        }
-        // An unbind that never ran cleared no binding: the action is usable again
-        // and one short line says so (profile-management T5).
-        gentle_app::ChatCommand::ClearChatProfileBinding { chat } => {
-            holder.note_chat_unbind_unstarted(chat)
-        }
         // A pin write that never ran owes the page the same answer: nothing was
         // written, the picker is usable again, and one short line says so
         // (profiles-editor T6).
@@ -1555,22 +1544,6 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     }
     for (chat, result, read) in ran.chat_delete {
         if let Some(view) = holder.note_chat_delete(&chat, &result, &read) {
-            push(emit, view);
-        }
-    }
-    // One profile was chosen as the default, or it was not (profile-management T4):
-    // the same answer as the other menu actions', in the one line that names the
-    // action, with the configuration the attempt re-read.
-    for (chat, result, read) in ran.chat_default {
-        if let Some(view) = holder.note_chat_default(&chat, &result, &read) {
-            push(emit, view);
-        }
-    }
-    // This chat's session binding was cleared, or the owner's answer says it was not
-    // (profile-management T5): one honest line when it did not happen, and the
-    // re-read truth - including the binding the tab now shows - when it ran.
-    for (chat, attempt) in ran.chat_unbind {
-        if let Some(view) = holder.note_chat_unbind(&chat, &attempt) {
             push(emit, view);
         }
     }
