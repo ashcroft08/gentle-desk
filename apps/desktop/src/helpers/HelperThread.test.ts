@@ -22,7 +22,12 @@ import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-supp
 import { threadCopy } from '../thread/copy'
 import HelperThread from './HelperThread.svelte'
 import SOURCE from './HelperThread.svelte?raw'
+import HelperPromptSource from './HelperPrompt.svelte?raw'
 import { helpersCopy } from './copy'
+
+/** The child's own start for a running agent, and the moment it is read (S10). */
+const NOW = 1_765_000_028_000
+const STARTED = NOW - 88_000
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -46,15 +51,17 @@ function rule(selector: string): string {
   return match?.[1] ?? ''
 }
 
-/** Draws one thread and answers its region plus the Back and Stop spies. */
-function draw(thread: HelperThreadModel = helperThread()) {
-  const onBack = vi.fn()
+/** Draws one thread and answers its region plus the Stop spy. */
+function draw(
+  thread: HelperThreadModel = helperThread(),
+  over: Record<string, unknown> = {},
+) {
   const onStop = vi.fn()
-  const view = render(HelperThread, { props: { thread, onBack, onStop } })
+  const view = render(HelperThread, { props: { thread, onStop, ...over } })
   const region = screen.getByRole('region', { name: copy.threadLabel })
   /** The scroll box the items live in, which jsdom cannot lay out. */
   const body = region.querySelector('.body') as HTMLElement
-  return { onBack, onStop, region, body, rerender: view.rerender }
+  return { onStop, region, body, rerender: view.rerender }
 }
 
 afterEach(cleanup)
@@ -83,6 +90,74 @@ describe('HelperThread', () => {
     // The status word, not the colour, is the mark's accessible name.
     expect(within(region).getByRole('img', { name: 'waiting' })).toBeTruthy()
     expect(within(region).getByText('Run the contract tests.')).toBeTruthy()
+  })
+
+  it('reads the prompt as markdown in its own labelled box (S12)', () => {
+    const { region } = draw(
+      helperThread({ prompt: '**Read-only** diagnosis:\n\n- one\n- two' }),
+    )
+
+    const box = region.querySelector('.ht-ask') as HTMLElement
+    expect(box).toBeTruthy()
+    expect(within(box).getByText(copy.promptLabel)).toBeTruthy()
+    // The chat's own renderer, so the prompt reads like the thread does.
+    expect(box.querySelector('strong')?.textContent).toBe('Read-only')
+    expect(box.querySelectorAll('li')).toHaveLength(2)
+    // No echo of the same text above the box any more.
+    expect(region.querySelector('.prompt')).toBeNull()
+  })
+
+  it('clamps the prompt to three lines, with no toggle when it fits (S12)', () => {
+    const { region } = draw()
+
+    expect(HelperPromptSource).toContain('-webkit-line-clamp: 3')
+    // jsdom lays nothing out, so the box draws what it can hold: it fits, and
+    // no "Show more" is offered.
+    expect(region.querySelector('.ht-ask-md')).toBeTruthy()
+    expect(within(region).queryByRole('button', { name: copy.showMore })).toBeNull()
+  })
+
+  it('offers Show more once the clamped prompt is taller, and folds it again', async () => {
+    const { region, rerender } = draw(helperThread({ prompt: 'one' }))
+    const md = region.querySelector('.ht-ask-md') as HTMLElement
+    // A prompt taller than its three-line box, as a real layout reports it.
+    Object.defineProperty(md, 'scrollHeight', { value: 90, configurable: true })
+    Object.defineProperty(md, 'clientHeight', { value: 45, configurable: true })
+
+    await rerender({
+      thread: helperThread({ prompt: 'one\n\ntwo\n\nthree\n\nfour' }),
+      onStop: vi.fn(),
+    })
+
+    const more = within(region).getByRole('button', { name: copy.showMore })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+
+    await fireEvent.click(more)
+
+    const less = within(region).getByRole('button', { name: copy.showLess })
+    expect(less.getAttribute('aria-expanded')).toBe('true')
+
+    await fireEvent.click(less)
+
+    expect(within(region).getByRole('button', { name: copy.showMore })).toBeTruthy()
+  })
+
+  it('says a cut prompt is not the whole request, in its own quiet line (S12)', () => {
+    const { region } = draw(
+      helperThread({ prompt: `${'y'.repeat(199)}\u2026`, prompt_cut: true }),
+    )
+
+    const box = region.querySelector('.ht-ask') as HTMLElement
+    // The child cut it at its own bound: the reader is told instead of mistaking
+    // the ellipsis for the end of the person's request.
+    expect(within(box).getByText(copy.promptCut)).toBeTruthy()
+  })
+
+  it('says nothing about a cut when the prompt arrived whole', () => {
+    const { region } = draw()
+
+    const box = region.querySelector('.ht-ask') as HTMLElement
+    expect(within(box).queryByText(copy.promptCut)).toBeNull()
   })
 
   it('draws what the helper said as markdown: bold, inline code and links', () => {
@@ -181,26 +256,39 @@ describe('HelperThread', () => {
     expect(cards[2].querySelector('.tc-line-error')?.textContent).toBe('boom')
   })
 
-  it('draws the chat working line while the helper runs, with no session mode control', async () => {
+  it('draws the chat working line with the agent own total, the card number (S12)', async () => {
     vi.useFakeTimers()
+    vi.setSystemTime(NOW)
     try {
-      const { region } = draw(helperThread({ status: 'Running' }))
+      // The child's own startedAt, the very moment the panel card counts from.
+      const { region } = draw(helperThread({ status: 'Running' }), { startedAt: STARTED })
 
       const line = region.querySelector('.ht-work') as HTMLElement
       expect(line).toBeTruthy()
       expect(line.textContent).toContain(threadWords.working)
-      expect(line.textContent).toContain('0s')
+      // ONE number: what the card draws for this agent (S10), not a timer that
+      // started when the thread was opened.
+      expect(line.textContent).toContain('1m 28s')
       // The spinner and the number are the picture; the word is the state.
       expect(line.querySelector('.ht-spin')?.getAttribute('aria-hidden')).toBe('true')
       expect(line.querySelector('.ht-n')?.getAttribute('aria-hidden')).toBe('true')
       expect(region.querySelector('.mode')).toBeNull()
 
-      await vi.advanceTimersByTimeAsync(3000)
+      await vi.advanceTimersByTimeAsync(2000)
 
-      expect(line.textContent).toContain('3s')
+      expect(line.textContent).toContain('1m 30s')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('states the word alone for an agent the child gave no start', () => {
+    const { region } = draw(helperThread({ status: 'Running' }))
+
+    const line = region.querySelector('.ht-work') as HTMLElement
+    // No start means no duration: none is invented for it (S10).
+    expect(line.textContent?.trim()).toBe(threadWords.working)
+    expect(line.querySelector('.ht-n')).toBeNull()
   })
 
   it('draws no working line for a helper that is not running', () => {
@@ -219,11 +307,11 @@ describe('HelperThread', () => {
     expect(rule('.bar')).not.toContain('margin: 0 auto')
   })
 
-  it('reads the prompt in that same column, never across the whole panel', () => {
-    const prompt = rule('.prompt')
-
-    expect(prompt).toContain('max-width: var(--chat-max)')
-    expect(prompt).toContain('margin: 0 auto')
+  it('lets the reading column cap the prompt, never a width of its own', () => {
+    // The prompt box is a child of `.ht-col` since S12, so the column caps it:
+    // the box states no width of its own, and the bar stays full width.
+    expect(HelperPromptSource).not.toContain('max-width: var(--chat-max)')
+    expect(rule('.bar')).not.toContain('max-width')
   })
 
   it('says how many earlier items were left out, with iced own words', () => {
@@ -248,35 +336,24 @@ describe('HelperThread', () => {
       draw()
 
       expect(document.activeElement).toBe(outside)
-      expect(document.activeElement).not.toBe(screen.getByRole('button', { name: copy.back }))
     } finally {
       outside.remove()
     }
   })
 
-  it('sends nothing on Escape: iced leaves a thread from its Back control only', async () => {
-    const { region, onBack } = draw()
+  it('draws no way back of its own: its card in the panel is what closes it (S12)', () => {
+    const { region } = draw()
 
-    await fireEvent.keyDown(region, { key: 'Escape' })
-
-    expect(onBack).not.toHaveBeenCalled()
-    expect(handlerArgs('dispatch_intent')).toEqual([])
-    expect(screen.getByRole('region', { name: copy.threadLabel })).toBeTruthy()
-  })
-
-  it('goes back once when its Back control is pressed', async () => {
-    const { onBack } = draw()
-
-    await fireEvent.click(screen.getByRole('button', { name: copy.back }))
-
-    expect(onBack).toHaveBeenCalledTimes(1)
+    // No arrow in the bar: the panel's card is the switch, and the shell owns it.
+    const bar = region.querySelector('.bar') as HTMLElement
+    expect(bar.querySelector('.back')).toBeNull()
+    expect(within(region).queryByRole('button', { name: /back to chat/i })).toBeNull()
   })
 
   it('follows the pushed end while the reader is at the end, and leaves them be when not', async () => {
-    const onBack = vi.fn()
     const onStop = vi.fn()
     const view = render(HelperThread, {
-      props: { thread: helperThread({ items: [saidItem('first')] }), onBack, onStop },
+      props: { thread: helperThread({ items: [saidItem('first')] }), onStop },
     })
     const region = screen.getByRole('region', { name: copy.threadLabel })
     const body = region.querySelector('.body') as HTMLElement
@@ -290,7 +367,6 @@ describe('HelperThread', () => {
     await fireEvent.scroll(body)
     await view.rerender({
       thread: helperThread({ items: [saidItem('first'), saidItem('second')] }),
-      onBack,
       onStop,
     })
     await waitFor(() => expect(body.scrollTop).toBe(100))
@@ -303,7 +379,6 @@ describe('HelperThread', () => {
       thread: helperThread({
         items: [saidItem('first'), saidItem('second'), saidItem('third')],
       }),
-      onBack,
       onStop,
     })
     await waitFor(() => expect(body.scrollTop).toBe(1100))

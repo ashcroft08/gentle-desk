@@ -21,14 +21,17 @@
   let {
     panel = null,
     helpers = null,
-    onOpenThread = () => {},
+    selected = null,
+    onShowChat = () => {},
   }: {
     /** The four sections the foreground chat's child answered (S4-S7). */
     panel?: PanelView | null
     /** That chat's helpers, which the Agents section draws (S2). */
     helpers?: Helpers | null
-    /** The thread is about to be drawn in the chat: switch the shell to it (S2). */
-    onOpenThread?: () => void
+    /** The agent whose thread is open, so its card stays pressed (S12). */
+    selected?: string | null
+    /** The shell's switch to the chat, where a thread is drawn (S2, S12). */
+    onShowChat?: () => void
   } = $props()
 
   /** The panel's own words in the language the app holds (0.2.0, S3, D4). */
@@ -77,7 +80,13 @@
       {:else if item === 'tasks'}
         <TasksTab {panel} />
       {:else if item === 'agents'}
-        <AgentsTab {helpers} clocks={panel?.agents ?? null} {now} {onOpenThread} />
+        <AgentsTab
+          {helpers}
+          clocks={panel?.agents ?? null}
+          {now}
+          {selected}
+          {onShowChat}
+        />
       {:else if item === 'jobs'}
         <JobsTab {panel} {now} />
       {:else}

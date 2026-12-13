@@ -34,8 +34,12 @@ export interface PanelCopy {
   dash: string
   /** The line above the agent cards: how many there are, how many run (S2). */
   agentsSummary: (total: number, running: number) => string
-  /** One card's counts line: the status the child sent and what it did (S2). */
-  agentMeta: (status: string, turns: number, toolCalls: number) => string
+  /**
+   * One card's counts line: what the agent did (S2). The status word is NOT in it
+   * since S12 - the spinning ring, the check or the cross already says it, and the
+   * card would only repeat what its mark draws.
+   */
+  agentMeta: (turns: number, toolCalls: number) => string
   /** A running agent's clock (S10): the maintainer's «corre · 1m 28s». */
   agentRunning: (duration: string) => string
   /** A finished agent's total (S10): the maintainer's «terminó · 3m 02s». */
@@ -75,8 +79,11 @@ const ENGLISH: PanelCopy = {
   dash: '\u2014',
   agentsSummary: (total, running) =>
     `${total} ${total === 1 ? 'agent' : 'agents'} ${DOT} ${running} running`,
-  agentMeta: (status, turns, toolCalls) =>
-    `${status} ${DOT} ${turns} turns ${DOT} ${toolCalls} tool calls`,
+  agentMeta: (turns, toolCalls) =>
+    [
+      `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
+      `${toolCalls} ${toolCalls === 1 ? 'tool call' : 'tool calls'}`,
+    ].join(` ${DOT} `),
   agentRunning: (duration) => `running ${DOT} ${duration}`,
   agentEnded: (duration) => `ended ${DOT} ${duration}`,
   taskCount: (done, total) => `${done} of ${total}`,
@@ -126,8 +133,11 @@ const SPANISH: typeof ENGLISH = {
   dash: '\u2014',
   agentsSummary: (total, running) =>
     `${total} ${total === 1 ? 'agente' : 'agentes'} ${DOT} ${running} en marcha`,
-  agentMeta: (status, turns, toolCalls) =>
-    `${status} ${DOT} ${turns} turnos ${DOT} ${toolCalls} llamadas`,
+  agentMeta: (turns, toolCalls) =>
+    [
+      `${turns} ${turns === 1 ? 'turno' : 'turnos'}`,
+      `${toolCalls} ${toolCalls === 1 ? 'llamada' : 'llamadas'}`,
+    ].join(` ${DOT} `),
   agentRunning: (duration) => `corre ${DOT} ${duration}`,
   agentEnded: (duration) => `terminó ${DOT} ${duration}`,
   taskCount: (done, total) => `${done} de ${total}`,

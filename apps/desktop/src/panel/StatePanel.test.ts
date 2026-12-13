@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import StatePanel from './StatePanel.svelte'
 import AgentsSource from './AgentsTab.svelte?raw'
 import type { PanelView_Serialize } from '../contract/bindings'
-import { DOT, panelCopy } from './copy'
+import { panelCopy } from './copy'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import {
   agentClock,
@@ -220,10 +220,10 @@ describe('the Agentes tab (S2)', () => {
     const cards = within(body()).getAllByRole('button')
     expect(cards).toHaveLength(3)
     expect(cards[0].textContent).toContain('gentle-ai-verify')
-    expect(cards[0].textContent).toContain(copy.agentMeta('running', 4, 12))
+    expect(cards[0].textContent).toContain(copy.agentMeta(4, 12))
     expect(cards[0].textContent).toContain('verifying the T6a suite')
     // A done agent still says what it did, and a failed one says why it failed.
-    expect(cards[1].textContent).toContain(copy.agentMeta('done', 9, 24))
+    expect(cards[1].textContent).toContain(copy.agentMeta(9, 24))
     expect(cards[1].textContent).toContain('implement the paste of captures')
     expect(cards[2].textContent).toContain('the provider ran out of quota')
     // The whole card is the button: the artboard's "Abrir hilo" label is gone.
@@ -237,15 +237,15 @@ describe('the Agentes tab (S2)', () => {
   })
 
   it('opens that agent thread where the chat is when a card is clicked', async () => {
-    const onOpenThread = vi.fn()
-    render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onOpenThread } })
+    const onShowChat = vi.fn()
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onShowChat } })
 
     await fireEvent.click(within(body()).getAllByRole('button')[2])
 
     // The existing Agents-tab selection path, then the shell's switch to the view
     // that draws the thread (no new intent is invented).
     expect(intents()).toEqual([{ type: 'SelectHelper', data: { helper_id: 'h3' } }])
-    expect(onOpenThread).toHaveBeenCalledTimes(1)
+    expect(onShowChat).toHaveBeenCalledTimes(1)
   })
 
   it('says a chat has no agents with one line', () => {
@@ -417,7 +417,7 @@ describe('the clocks the cards and the rows draw (S10)', () => {
     const meta = within(body())
       .getAllByRole('button')[2]
       .querySelector('.sp-agent-meta')
-    expect(meta?.textContent?.trim()).toBe(copy.agentMeta('failed', 2, 1))
+    expect(meta?.textContent?.trim()).toBe(copy.agentMeta(2, 1))
   })
 
   it('lets a running job row tick its elapsed time, and a finished one its total', async () => {
@@ -523,8 +523,40 @@ describe('the running ring (S2)', () => {
   })
 })
 
-describe('the card words', () => {
-  it('writes a card meta the way the dictionary spells it', () => {
-    expect(copy.agentMeta('running', 4, 12)).toBe(`running ${DOT} 4 turns ${DOT} 12 tool calls`)
+describe('the card that toggles its thread (S12)', () => {
+  it('presses the card whose thread is open, and only that one', () => {
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: 'h1' },
+    })
+
+    const cards = within(body()).getAllByRole('button')
+    expect(cards[0].getAttribute('aria-pressed')).toBe('true')
+    expect(cards[1].getAttribute('aria-pressed')).toBe('false')
+    expect(cards[2].getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('returns to the chat with a second click on the open card', async () => {
+    const onShowChat = vi.fn()
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: 'h1', onShowChat },
+    })
+
+    await fireEvent.click(within(body()).getAllByRole('button')[0])
+
+    // The existing way back - iced's CloseHelper - and no new intent is invented.
+    expect(intents()).toEqual([{ type: 'CloseHelper' }])
+    expect(onShowChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the status word off the meta line and on the mark own name', () => {
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: null },
+    })
+
+    const card = within(body()).getAllByRole('button')[0]
+    // The spinner already says it, so the card does not repeat the word (S12) -
+    // and the state is still text, as the mark's own accessible name.
+    expect(card.querySelector('.sp-agent-meta')?.textContent?.trim()).toBe(copy.agentMeta(4, 12))
+    expect(within(card).getByRole('img', { name: 'running' })).toBeTruthy()
   })
 })

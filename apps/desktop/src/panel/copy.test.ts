@@ -161,6 +161,13 @@ describe('the status panel copy', () => {
     )
   })
 
+  it('writes the card meta without the status word the mark already says (S12)', () => {
+    // The artboard's two cards: «4 turnos · 12 llamadas», and one with no time.
+    expect(panelCopy('en').agentMeta(4, 12)).toBe(`4 turns ${DOT} 12 tool calls`)
+    expect(panelCopy('es').agentMeta(4, 12)).toBe(`4 turnos ${DOT} 12 llamadas`)
+    expect(panelCopy('es').agentMeta(0, 0)).toBe(`0 turnos ${DOT} 0 llamadas`)
+  })
+
   it('spells the clock of an agent while it runs and once it ended (S10)', () => {
     // The maintainer's own words (L7): «corre · 1m 28s», «terminó · 3m 02s».
     expect(panelCopy('es').agentRunning('1m 28s')).toBe(`corre ${DOT} 1m 28s`)

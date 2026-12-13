@@ -10,9 +10,9 @@
 // (S2). The English column is what the thread drew before 0.2.0, unchanged; the
 // Spanish one is neutral - no voseo, no regionalisms - and keeps its accents.
 //
-// status-panel S11: the agents LIST went (the panel is where the agents are now),
-// and the thread's Back control returns to the CHAT rather than to a list that no
-// longer exists, so its one word says that.
+// status-panel S11: the agents LIST went (the panel is where the agents are now).
+// status-panel S12: the thread's Back control went with it - the card that opened
+// the thread is what closes it - and the words the prompt box needs arrived.
 //
 // What does NOT move: `markOfStatus` (a mapping, no words), `DOT` (a drawn
 // separator, not a word) and `threadHeading`, which only joins the agent and the
@@ -33,10 +33,19 @@ export interface HelpersCopy {
   /** The thread's accessible name, so the region says what it is. */
   threadLabel: string
   /**
-   * The Back control of an agent's thread: it returns to the CHAT, which is what
-   * the thread replaced (status-panel S11).
+   * The label of the box the agent's prompt is read in (status-panel S12). The
+   * prompt itself is the child's own words and is drawn as markdown.
    */
-  back: string
+  promptLabel: string
+  /** The toggle a clamped prompt offers, and the one that folds it again (S12). */
+  showMore: string
+  showLess: string
+  /**
+   * The quiet line under a prompt that is NOT the whole request (S12): the child
+   * cut it at its own bound, or this push did, so the reader never takes a cut
+   * prompt for the person's whole one.
+   */
+  promptCut: string
   /** The thread bar's stop square, tip and first word (helper-stop S4). */
   stop: string
   /** The same square once the helper is no longer running: its tip. */
@@ -63,7 +72,10 @@ export interface HelpersCopy {
 /** English: the words the thread already drew. */
 const ENGLISH: HelpersCopy = {
   threadLabel: 'Agent thread',
-  back: 'Back to chat',
+  promptLabel: 'What it was asked',
+  showMore: 'Show more',
+  showLess: 'Show less',
+  promptCut: '(cut by the agent)',
   stop: 'Stop',
   stopped: 'Stopped',
   stopNamed: (helper) => `Stop ${helper}`,
@@ -79,7 +91,10 @@ const ENGLISH: HelpersCopy = {
  */
 const SPANISH: typeof ENGLISH = {
   threadLabel: 'Hilo del agente',
-  back: 'Volver al chat',
+  promptLabel: 'Lo que se le pidió',
+  showMore: 'Ver más',
+  showLess: 'Ver menos',
+  promptCut: '(cortado por el agente)',
   stop: 'Detener',
   stopped: 'Detenido',
   stopNamed: (helper) => `Detener ${helper}`,
