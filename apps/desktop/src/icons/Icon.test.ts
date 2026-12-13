@@ -24,6 +24,18 @@ const NAMES: IconName[] = [
   // The General rail entry (0.9.0 general S1): Lucide's `activity`, the path the
   // approved artboard `08-general.html` draws first in the rail.
   'activity',
+  // The status panel's five sections and the two states of its toggle
+  // (status-panel S1-S3).
+  'file',
+  'list-checks',
+  'cog',
+  'shield',
+  'check',
+  'panel-right',
+  'panel-right-filled',
+  // The chat header's Perfil button (status-panel S11): Lucide's `user`, the head
+  // and the shoulders the approved artboard `02-header-icons.html` draws.
+  'user',
 ]
 
 describe('Icon', () => {
@@ -78,6 +90,21 @@ describe('Icon', () => {
     expect(painted).toHaveLength(1)
     expect(painted[0].getAttribute('width')).toBe('6')
     expect(painted[0].getAttribute('x')).toBe('3')
+  })
+
+  it('draws the Perfil button as Lucide\'s user: one head and its shoulders', () => {
+    // status-panel S11: the profile view is reached by an icon button, so the
+    // header needs a person glyph - outline only, like every other button's.
+    const { container } = render(Icon, { props: { name: 'user' } })
+    const head = container.querySelector('circle')
+
+    expect(head?.getAttribute('cx')).toBe('12')
+    expect(head?.getAttribute('cy')).toBe('7')
+    expect(head?.getAttribute('r')).toBe('4')
+    expect(
+      [...container.querySelectorAll('path')].map((path) => path.getAttribute('d')),
+    ).toEqual(['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'])
+    expect(container.querySelector('rect')).toBeNull()
   })
 
   it('draws the plus of the design artboard exactly', () => {    const { container } = render(Icon, { props: { name: 'plus' } })

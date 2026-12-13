@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>Header con botones de ícono</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0a0c10; color: var(--text); font-size: 13px; padding: 28px; display: flex; flex-direction: column; gap: 28px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h2 { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .frame { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; width: 1120px; }
+  .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .t { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ib { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: var(--muted); }
+  .ib:hover { background: var(--surface2); color: var(--text); }
+  .ib[aria-pressed='true'] { background: var(--tint); color: var(--accent); }
+  .ib svg { width: 17px; height: 17px; }
+  .badge { position: absolute; top: -3px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+  .sep { width: 1px; height: 18px; background: var(--border); }
+  .body { padding: 18px 24px; color: var(--muted); min-height: 110px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); margin-bottom: 10px; }
+  .back:hover { color: var(--text); }
+  .note { color: var(--faint); font-size: 12px; margin-top: 6px; }
+  .was { color: var(--faint); font-size: 12px; margin-top: 4px; }
+  .was s { color: var(--muted); }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="side" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="2.5" width="5" height="11" rx="1" fill="currentColor"/></symbol>
+    <symbol id="panel-on" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="2.5" width="5" height="11" rx="1" fill="currentColor"/></symbol>
+    <symbol id="panel-off" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 2.5v11" stroke="currentColor" stroke-width="1.4"/></symbol>
+    <symbol id="profile" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.8 14c.6-2.9 2.7-4.4 5.2-4.4s4.6 1.5 5.2 4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="arrow" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <section>
+    <h2>A · El chat, con dos agentes trabajando y el panel cerrado</h2>
+    <div class="frame">
+      <header class="head">
+        <button class="ib" aria-label="Barra lateral" aria-pressed="true"><svg><use href="#side"/></svg></button>
+        <span class="t">Seguimos con gentle-desk (Tauri + Svelte 5 + Rust), repo C:\…</span>
+        <button class="ib" aria-label="Perfil" aria-pressed="false" title="Perfil"><svg><use href="#profile"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="ib" aria-label="Panel de estado, 2 agentes trabajando" aria-pressed="false" title="Panel de estado · 2 agentes trabajando"><svg><use href="#panel-off"/></svg><span class="badge">2</span></button>
+      </header>
+      <div class="body">El hilo del chat.
+        <p class="was">Antes: <s>Chat | Agentes ② | Perfil</s> — la barra de pestañas desaparece; el número de agentes trabajando pasa al ícono del panel.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>B · Perfil abierto: el botón queda presionado y la vista ocupa el lugar del chat</h2>
+    <div class="frame">
+      <header class="head">
+        <button class="ib" aria-label="Barra lateral" aria-pressed="true"><svg><use href="#side"/></svg></button>
+        <span class="t">Seguimos con gentle-desk (Tauri + Svelte 5 + Rust), repo C:\…</span>
+        <button class="ib" aria-label="Perfil" aria-pressed="true" title="Volver al chat"><svg><use href="#profile"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="ib" aria-label="Panel de estado" aria-pressed="true"><svg><use href="#panel-on"/></svg></button>
+      </header>
+      <div class="body">La pestaña Perfil de hoy, igual que está.
+        <p class="note">Otro clic en el ícono (o Escape) vuelve al chat. El panel de la derecha no cambia.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>C · El hilo de un agente, abierto desde su tarjeta del panel</h2>
+    <div class="frame">
+      <header class="head">
+        <button class="ib" aria-label="Barra lateral" aria-pressed="true"><svg><use href="#side"/></svg></button>
+        <span class="t">Seguimos con gentle-desk (Tauri + Svelte 5 + Rust), repo C:\…</span>
+        <button class="ib" aria-label="Perfil" aria-pressed="false"><svg><use href="#profile"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="ib" aria-label="Panel de estado, 1 agente trabajando" aria-pressed="true"><svg><use href="#panel-on"/></svg><span class="badge">1</span></button>
+      </header>
+      <div class="body">
+        <button class="back"><svg width="15" height="15"><use href="#arrow"/></svg>Volver al chat</button>
+        <div>gentle-ai-verify · el hilo con pensamiento, herramientas y la línea de trabajando.</div>
+        <p class="note">La flecha vuelve al chat (antes volvía a la lista de agentes, que ahora vive en el panel).</p>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

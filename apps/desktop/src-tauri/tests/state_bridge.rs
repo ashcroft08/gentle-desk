@@ -10,7 +10,7 @@ use gentle_app::{ChatId, Input, Intent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
     AuthView, ContextUsageView, FontSizeView, FontView, InstallView, ListStatusView, ModelChipView,
-    ModelListStatusView, NoticeLevel, NotificationsMode, ShellView, ThemeView, UiIntent,
+    ModelListStatusView, NoticeLevel, NotificationsMode, PanelView, ShellView, ThemeView, UiIntent,
     UpdatesView, UsageView, ViewState, WelcomeView,
 };
 
@@ -154,6 +154,9 @@ fn the_view_state_slice_has_no_invented_fields() {
             // Nor has any chat answered for its session mode, so there is no
             // mode label to draw (design/composer-dock T3b).
             session_mode: None,
+            // No child answered for the status panel yet, so its four tabs are
+            // all absent (status-panel S4-S8).
+            panel: PanelView::default(),
             auth: AuthView::default(),
             updates: UpdatesView::default(),
             // Nothing asked the shell's usage sources anything yet, so the

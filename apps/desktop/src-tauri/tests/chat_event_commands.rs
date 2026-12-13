@@ -10,7 +10,35 @@ mod pump_seam;
 use pump_seam::{open_stored, settled, settled_input, Pump};
 
 use gentle_app::ChatCommand;
+use gentle_core::rpc::panel::PanelMethod;
 use gentle_core::rpc::RpcCommand;
+
+/// The panel read a settled turn also asks for (status-panel S5, S8), as the
+/// per-chat command that carries it. The exact envelope and request id are pinned
+/// in `bridge::tests`; here the question is only that it is delivered and run.
+fn panel(chat: &gentle_app::ChatId, method: PanelMethod) -> ChatCommand {
+    ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: method
+            .panel_request()
+            .expect("the desk's own request")
+            .command(),
+    }
+}
+
+/// The commands one settled turn of `chat` asks for, in order: the context
+/// reading it always asked (0.1.12, S5) and the two panel reads the working tree
+/// makes worth refetching (status-panel S5, S8).
+fn settled_commands(chat: &gentle_app::ChatId) -> Vec<ChatCommand> {
+    vec![
+        ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::GetSessionStats,
+        },
+        panel(chat, PanelMethod::Snapshot),
+        panel(chat, PanelMethod::Changes),
+    ]
+}
 
 /// The user's report: the context chip only moved after closing and reopening
 /// the chat. Folding the settled turn through the pump must hand that chat's own
@@ -32,11 +60,9 @@ fn a_settled_child_event_asks_its_own_child_for_the_context_reading() {
     // is then empty and the chip keeps the stale number until a reopen.
     assert_eq!(
         delivered,
-        vec![ChatCommand::Send {
-            chat: chat.clone(),
-            rpc: RpcCommand::GetSessionStats,
-        }],
-        "the settled turn's reading is run, with no close and reopen"
+        settled_commands(&chat),
+        "the settled turn's reading - the context one, then the panel's own - is \
+         run, with no close and reopen"
     );
 }
 
@@ -57,11 +83,8 @@ fn folding_the_same_event_through_the_seed_entry_point_delivers_nothing() {
     let (_, commands) = holder.fold_event(settled_input(&chat));
     assert_eq!(
         commands,
-        vec![ChatCommand::Send {
-            chat: chat.clone(),
-            rpc: RpcCommand::GetSessionStats,
-        }],
-        "the settled turn's fold asks for the reading"
+        settled_commands(&chat),
+        "the settled turn's fold asks for the readings"
     );
 
     let (pushed, delivered) = pump.finish_recording();

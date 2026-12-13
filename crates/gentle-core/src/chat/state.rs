@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::fallback::Failure;
 use crate::helpers::HelpersActivity;
+use crate::rpc::panel::PanelSnapshot;
 
 /// Who wrote a chat message.
 ///
@@ -338,6 +339,12 @@ pub struct ChatState {
     pub provider_failure: Option<Failure>,
     /// Delegated helpers of this chat, from the `gentle-agents` widget.
     pub helpers: HelpersActivity,
+    /// The status panel beside the chat (status-panel S4-S8): the task list, the
+    /// changed files, the background jobs and the review mode, as the
+    /// `gentle-desktop-rpc` widget carried them. Every section is absent until an
+    /// answer or an event brings it, which is how a child that does not serve the
+    /// panel degrades to a panel that draws nothing.
+    pub panel: PanelSnapshot,
 }
 
 impl ChatState {

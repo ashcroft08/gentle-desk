@@ -8,6 +8,7 @@
 mod fallback;
 mod history;
 pub mod limits;
+mod panel;
 mod reducer;
 mod state;
 
@@ -18,6 +19,7 @@ pub use fallback::{
 pub use history::{
     messages_from_history, messages_from_session_file, PROVISIONAL_PREFIX, SESSION_FILE_MAX_BYTES,
 };
+pub use panel::fold_panel;
 pub use reducer::{reduce_chat, reduce_chat_at};
 pub use state::{
     ChatItem, ChatMessage, ChatRole, ChatState, Dialog, ToolPayload, TOOL_PAYLOAD_MAX_BYTES,

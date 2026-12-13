@@ -1039,6 +1039,9 @@ impl AppStateHolder {
         // BEFORE the fold, and the `is_open` test below is what says which of them
         // the fold really closed - the working ones it skips are still open, so
         // they keep exactly what they drew.
+        // Which panel refresh this fold asks for (status-panel S8), classified
+        // before the fold takes the input.
+        let requested = panel_refresh(&input);
         let closing = match &input {
             gentle_app::Input::Intent(gentle_app::Intent::CloseChat(chat)) => vec![chat.clone()],
             gentle_app::Input::Intent(gentle_app::Intent::CloseAllChats) => {
@@ -1083,7 +1086,7 @@ impl AppStateHolder {
         // lock at once. The shared commands run after the lock is released,
         // because a refresh pass folds back into this same holder.
         let shell = self.shell_parts();
-        let (view, chat_commands, commands, moved) = {
+        let (view, chat_commands, commands, moved, refetched) = {
             let mut app = lock(&self.app);
             speak(&mut app, shell.language);
             let previous = app.clone();
@@ -1097,15 +1100,37 @@ impl AppStateHolder {
             // fold's own two truths - before and after - and acted on once the state
             // lock is released.
             let moved = previous.chats.foreground() != state.chats.foreground();
+            // A settled turn is only news for the chat ON SCREEN: a background
+            // chat's panel is not drawn, so asking its child would be a write
+            // nobody reads.
+            let refetched = match &requested {
+                Some((chat, PanelRefresh::Switched)) => {
+                    panel_commands(chat, PanelRefresh::Switched)
+                }
+                Some((chat, PanelRefresh::Settled)) if state.chats.foreground() == Some(chat) => {
+                    panel_commands(chat, PanelRefresh::Settled)
+                }
+                _ => Vec::new(),
+            };
             *app = state;
             let mut held = lock(&self.thread);
             let parts = thread::parts(&mut held, &app);
             let view = view_state(&app, self.sessions_revision(), shell, parts);
-            (view, effects.chat_commands, effects.commands, moved)
+            (
+                view,
+                effects.chat_commands,
+                effects.commands,
+                moved,
+                refetched,
+            )
         };
         if moved {
             self.forget_thread_window();
         }
+        // The panel's refresh rides the same per-chat command path every other
+        // read of one chat's child rides: the caller runs it off this thread.
+        let mut chat_commands = chat_commands;
+        chat_commands.extend(refetched);
         self.run_shared(commands);
         for chat in &closing {
             if !self.is_open(chat) {
@@ -1299,8 +1324,294 @@ fn opens_a_chat(intent: &gentle_app::Intent) -> bool {
     )
 }
 
+/// Which panel refresh one fold asks for (status-panel S5, S7, S8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PanelRefresh {
+    /// The chat came to the foreground: every section, each from its own source.
+    Switched,
+    /// The chat's turn settled: the sections a turn can move.
+    Settled,
+}
+
+impl PanelRefresh {
+    /// The reads this refresh asks, in the order the tabs read them.
+    ///
+    /// A snapshot answers the todo list and the feed's jobs section; the changed
+    /// files and the review mode have their own methods, because a snapshot's
+    /// `changes` and `review` members are other shapes and are deliberately
+    /// ignored (`gentle_core::rpc::panel::PanelSnapshot::answer`). `list_jobs` is
+    /// never asked here: the snapshot's own jobs section and the child's
+    /// `jobs_update` events are the Trabajos tab's sources.
+    fn methods(self) -> &'static [gentle_core::rpc::panel::PanelMethod] {
+        use gentle_core::rpc::panel::PanelMethod::{Changes, Review, Snapshot};
+        match self {
+            Self::Switched => &[Snapshot, Changes, Review],
+            Self::Settled => &[Snapshot, Changes],
+        }
+    }
+}
+
+/// Which panel refresh this fold asks for, and for which chat, decided BEFORE the
+/// fold takes the input.
+fn panel_refresh(input: &gentle_app::Input) -> Option<(gentle_app::ChatId, PanelRefresh)> {
+    match input {
+        // Every chat that comes to the foreground is asked, which is the switch
+        // and also the first moment its child can answer: pi pushes only the
+        // sections that CHANGE, so a chat that already had tasks and changed
+        // files would otherwise draw empty tabs.
+        gentle_app::Input::ChatOpened { chat } => Some((chat.clone(), PanelRefresh::Switched)),
+        // A settled turn moves the working tree and nothing pushes it, so the
+        // chat on screen refetches. The moment is the app's own: this is the same
+        // event it answers with `get_session_stats`
+        // (crates/app/src/chats/apply.rs:72). `agent_end` is a turn ENDING, not a
+        // child settling, and asks nothing; whether the chat is on screen is
+        // decided after the fold, against the state it produced.
+        gentle_app::Input::ChatEvent { chat, event }
+        | gentle_app::Input::ChatEventAt { chat, event, .. }
+            if matches!(event, gentle_core::rpc::RpcEvent::AgentSettled) =>
+        {
+            Some((chat.clone(), PanelRefresh::Settled))
+        }
+        _ => None,
+    }
+}
+
+/// The one command per source of a refresh of `chat`.
+///
+/// Each read names its own request id, which is what tells the answers apart in
+/// the chat's fold: an answer envelope carries no method. It travels as the
+/// channel's ordinary prompt - the very frame every other read of that channel
+/// is.
+fn panel_commands(
+    chat: &gentle_app::ChatId,
+    refresh: PanelRefresh,
+) -> Vec<gentle_app::ChatCommand> {
+    refresh
+        .methods()
+        .iter()
+        .filter_map(|method| method.panel_request().ok())
+        .map(|request| gentle_app::ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: request.command(),
+        })
+        .collect()
+}
+
 /// A lock that survives a poisoned mutex: nothing here may panic because a
 /// thread died holding one.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The status panel's reads (status-panel S5, S7, S8): WHICH sections the
+    //! desk asks for, and WHEN.
+    //!
+    //! Nothing here starts a child: the fold answers the per-chat commands it
+    //! would hand a caller, and those are what is asserted.
+
+    use gentle_app::{ChatCommand, ChatId, Input, Intent};
+    use gentle_core::rpc::RpcEvent;
+
+    use super::*;
+
+    const FIRST: &str = "/sessions/first.jsonl";
+    const SECOND: &str = "/sessions/second.jsonl";
+
+    /// The panel request a command carries, when it carries one.
+    fn panel_request(command: &ChatCommand) -> Option<serde_json::Value> {
+        let ChatCommand::Send { rpc, .. } = command else {
+            return None;
+        };
+        let message = rpc.prompt_text()?;
+        let body = message.strip_prefix("/gentle:desktop ")?;
+        serde_json::from_str(body).ok()
+    }
+
+    /// The panel requests of one fold's chat commands, by method.
+    fn panel_methods(commands: &[ChatCommand]) -> Vec<String> {
+        commands
+            .iter()
+            .filter_map(panel_request)
+            .map(|request| request["method"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    /// The panel requests of one fold's chat commands.
+    fn panel_requests(commands: &[ChatCommand]) -> Vec<serde_json::Value> {
+        commands.iter().filter_map(panel_request).collect()
+    }
+
+    /// A holder with `FIRST` open and confirmed, ready for a turn's events.
+    fn opened() -> (AppStateHolder, ChatId) {
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+        holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
+        holder.fold_event(Input::ChatOpened { chat: chat.clone() });
+        (holder, chat)
+    }
+
+    #[test]
+    fn a_chat_that_comes_to_the_foreground_asks_each_section_its_own_source() {
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+        holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
+
+        let (_, commands) = holder.fold_event(Input::ChatOpened { chat: chat.clone() });
+
+        // A snapshot carries the todo list and the feed's jobs; the changed files
+        // and the review mode have their own methods, because a snapshot's
+        // `changes`/`review` members are other shapes (S5, S7).
+        assert_eq!(
+            panel_methods(&commands),
+            ["get_snapshot", "get_changes", "get_review_mode"],
+            "each tab asks the one source that answers it: {commands:?}"
+        );
+        let asked = panel_requests(&commands);
+        assert_eq!(
+            asked[0]["params"],
+            serde_json::json!({ "sections": ["todo", "changes", "jobs", "review"] }),
+            "the snapshot ask is the section list the panel projects"
+        );
+        assert_eq!(
+            asked[1]["params"],
+            serde_json::json!({}),
+            "get_changes takes {{}}"
+        );
+        assert_eq!(
+            asked[2]["params"],
+            serde_json::json!({}),
+            "get_review_mode takes {{}}"
+        );
+        // Each read names its OWN request id, which is what tells the answers
+        // apart in the fold: an answer carries no method.
+        assert_eq!(asked[0]["requestId"], "desk-panel-get_snapshot-1");
+        assert_eq!(asked[1]["requestId"], "desk-panel-get_changes-1");
+        assert_eq!(asked[2]["requestId"], "desk-panel-get_review_mode-1");
+        assert!(
+            commands.iter().all(|command| matches!(
+                command,
+                ChatCommand::Send { chat: asked, .. } if *asked == chat
+            )),
+            "every read goes to the chat on screen, and no other"
+        );
+    }
+
+    #[test]
+    fn a_switch_back_to_an_open_chat_asks_that_chats_own_panel() {
+        let holder = AppStateHolder::default();
+        let first = ChatId::of_session(FIRST);
+        let second = ChatId::of_session(SECOND);
+        for chat in [&first, &second] {
+            holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
+            holder.fold_event(Input::ChatOpened { chat: chat.clone() });
+        }
+
+        let (_, commands) = holder.fold_event(Input::ChatOpened {
+            chat: first.clone(),
+        });
+
+        assert_eq!(panel_methods(&commands).len(), 3);
+        assert!(
+            commands
+                .iter()
+                .all(|command| matches!(command, ChatCommand::Send { chat, .. } if *chat == first)),
+            "the reads follow the chat on screen: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn opening_a_chat_still_asks_for_its_process_and_nothing_more() {
+        // The open path keeps every command it had: the panel reads are the ones
+        // `ChatOpened` adds, which is the moment the child is up (S9: nothing
+        // else changes).
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+
+        let (_, commands) = holder.fold_event(Input::Intent(Intent::OpenChat(chat)));
+
+        assert!(
+            commands
+                .iter()
+                .all(|command| panel_request(command).is_none()),
+            "no panel read rides a chat open: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn a_settled_foreground_turn_asks_for_the_files_it_may_have_moved() {
+        // Cambios changes while the agent works and nothing pushes it, so the
+        // settled turn - the same event the app answers with `get_session_stats`
+        // (crates/app/src/chats/apply.rs:72) - refetches the foreground chat's
+        // changed files and its snapshot.
+        let (holder, chat) = opened();
+
+        let (_, commands) = holder.fold_event(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::AgentSettled,
+        });
+
+        assert_eq!(
+            panel_methods(&commands),
+            ["get_snapshot", "get_changes"],
+            "a settled turn refetches the sections the work can move: {commands:?}"
+        );
+        assert!(
+            commands.iter().all(
+                |command| matches!(command, ChatCommand::Send { chat: asked, .. } if *asked == chat)
+            ),
+            "and only the chat whose turn settled"
+        );
+    }
+
+    #[test]
+    fn a_settled_turn_with_a_clock_asks_the_same_reads() {
+        // The pump folds a timed event as `ChatEventAt`, so both shapes ask.
+        let (holder, chat) = opened();
+
+        let (_, commands) = holder.fold_event(Input::ChatEventAt {
+            chat: chat.clone(),
+            event: RpcEvent::AgentSettled,
+            now_ms: 1_765_000_000_000,
+        });
+
+        assert_eq!(panel_methods(&commands), ["get_snapshot", "get_changes"]);
+    }
+
+    #[test]
+    fn a_background_chats_settled_turn_asks_nothing() {
+        // A chat whose turn ends while the user is elsewhere draws no panel, so
+        // its settle asks no child for anything.
+        let (holder, first) = opened();
+        let second = ChatId::of_session(SECOND);
+        holder.fold_event(Input::Intent(Intent::OpenChat(second.clone())));
+
+        let (_, commands) = holder.fold_event(Input::ChatEvent {
+            chat: first.clone(),
+            event: RpcEvent::AgentSettled,
+        });
+
+        assert!(
+            panel_requests(&commands).is_empty(),
+            "a background chat's settle asks nothing: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn a_turn_that_only_ends_asks_no_panel_read() {
+        // `agent_end` is the turn ending, not the child settling: the app's own
+        // context read waits for `agent_settled` too, and so does this.
+        let (holder, chat) = opened();
+
+        let (_, commands) = holder.fold_event(Input::ChatEvent {
+            chat,
+            event: RpcEvent::AgentEnd { will_retry: None },
+        });
+
+        assert!(
+            panel_requests(&commands).is_empty(),
+            "only a settled turn refetches: {commands:?}"
+        );
+    }
 }

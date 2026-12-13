@@ -1,14 +1,18 @@
-// The helpers panel's drawn words and the two rules the card needs: which chat
-// mark stands for a helper status, and the one line that sums up what a helper
-// is doing. The status label, the task title and the counters line all come
-// from Rust (`gentle_runtime::helper_text`), so nothing here re-spells them.
+// The agent thread's drawn words and the two rules the thread needs: which chat
+// mark stands for a helper status, and the one line that names a helper. The status
+// label, the task title and the counters line all come from Rust
+// (`gentle_runtime::helper_text`), so nothing here re-spells them.
 //
 // 0.2.0 (S3, D4): the words this view owns are written in BOTH languages here -
 // one dictionary per language and a builder that answers the whole object, so a
 // parametrized entry stays a function and no string-keyed lookup is introduced -
-// and a drawn panel redraws them in the same tick it is told the new language
-// (S2). The English column is what the panel drew before 0.2.0, unchanged; the
+// and a drawn thread redraws them in the same tick it is told the new language
+// (S2). The English column is what the thread drew before 0.2.0, unchanged; the
 // Spanish one is neutral - no voseo, no regionalisms - and keeps its accents.
+//
+// status-panel S11: the agents LIST went (the panel is where the agents are now),
+// and the thread's Back control returns to the CHAT rather than to a list that no
+// longer exists, so its one word says that.
 //
 // What does NOT move: `markOfStatus` (a mapping, no words), `DOT` (a drawn
 // separator, not a word) and `threadHeading`, which only joins the agent and the
@@ -19,25 +23,18 @@ import type { HelperStatusView, LanguageView } from '../contract/bindings'
 import type { MarkKind } from '../icons/shapes'
 
 /**
- * The separator between the parts of a card's line: the one iced's card uses
- * (U+00B7). Written as an escape so the source stays ASCII, and drawn, never an
- * icon.
+ * The separator between the parts of a line: the one iced's card uses (U+00B7).
+ * Written as an escape so the source stays ASCII, and drawn, never an icon.
  */
 export const DOT = '\u00b7'
 
-/** The helpers view's own words for one language. */
+/** The agent thread's own words for one language. */
 export interface HelpersCopy {
-  /** The listbox's accessible name, as 01b writes it. */
-  listLabel: string
   /** The thread's accessible name, so the region says what it is. */
   threadLabel: string
-  /** What an open chat with no delegated helper says (T7b-1 decision). */
-  noHelpers: string
   /**
-   * The Back control of a helper's thread. 01b draws the arrow with the words
-   * "Back to chat", but the control returns to the helpers list (iced's
-   * CloseHelper), so the name follows what it does, not what 01b's prototype
-   * did with it.
+   * The Back control of an agent's thread: it returns to the CHAT, which is what
+   * the thread replaced (status-panel S11).
    */
   back: string
   /** The thread bar's stop square, tip and first word (helper-stop S4). */
@@ -56,8 +53,6 @@ export interface HelpersCopy {
   alreadyStopped: (helper: string) => string
   /** What a helper whose thread holds no item says: iced's own line. */
   noActivity: string
-  /** "2 turns <dot> 1 tool calls", the counts iced's card spells out. */
-  cardMeta: (turns: number, toolCalls: number) => string
   /**
    * The line above a thread whose first items were left out: iced's own wording
    * (`crates/ui/src/view/helper_thread.rs`), never a count re-derived here.
@@ -65,40 +60,31 @@ export interface HelpersCopy {
   droppedLine: (dropped: number) => string
 }
 
-/** English: the words the panel already drew. */
+/** English: the words the thread already drew. */
 const ENGLISH: HelpersCopy = {
-  listLabel: 'Agents',
   threadLabel: 'Agent thread',
-  noHelpers: 'No agents for this chat',
-  back: 'Back to agents',
+  back: 'Back to chat',
   stop: 'Stop',
   stopped: 'Stopped',
   stopNamed: (helper) => `Stop ${helper}`,
   alreadyStopped: (helper) => `${helper} already stopped`,
   noActivity: 'No activity yet',
-  cardMeta: (turns, toolCalls) => `${turns} turns ${DOT} ${toolCalls} tool calls`,
   droppedLine: (dropped) => `${dropped} earlier items were dropped`,
 }
 
 /**
  * Neutral Spanish: no voseo, no regionalisms, nothing left in English. Spanish
- * marks the singular in the two counted lines; the English column keeps iced's
- * own uninflected wording, which is what it has always drawn.
+ * marks the singular in the dropped line; the English column keeps iced's own
+ * uninflected wording, which is what it has always drawn.
  */
 const SPANISH: typeof ENGLISH = {
-  listLabel: 'Agentes',
   threadLabel: 'Hilo del agente',
-  noHelpers: 'Este chat no tiene agentes',
-  back: 'Volver a los agentes',
+  back: 'Volver al chat',
   stop: 'Detener',
   stopped: 'Detenido',
   stopNamed: (helper) => `Detener ${helper}`,
   alreadyStopped: (helper) => `${helper} ya está detenido`,
   noActivity: 'Todavía no hay actividad',
-  cardMeta: (turns, toolCalls) =>
-    `${turns} turnos ${DOT} ${toolCalls} ${
-      toolCalls === 1 ? 'llamada a herramienta' : 'llamadas a herramienta'
-    }`,
   droppedLine: (dropped) =>
     dropped === 1
       ? `Se descartó ${dropped} elemento anterior`

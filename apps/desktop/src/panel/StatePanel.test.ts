@@ -1,0 +1,530 @@
+// The status panel beside the chat (status-panel S1, S2, S4-S7), one test per
+// state the approved artboard draws: the five tabs with their icons and counts,
+// the Agents cards and the thread a card's click opens, and the four tabs the
+// child fills from `get_snapshot`/`get_changes`/`list_jobs`/`get_review_mode`,
+// each with the line it draws when its answer is absent.
+import '../test-support/dom-env'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import StatePanel from './StatePanel.svelte'
+import AgentsSource from './AgentsTab.svelte?raw'
+import type { PanelView_Serialize } from '../contract/bindings'
+import { DOT, panelCopy } from './copy'
+import { helperRow, helpersPanel } from '../test-support/helpers'
+import {
+  agentClock,
+  at,
+  changesView,
+  fileView,
+  jobView,
+  jobsView,
+  panelView,
+  reviewView,
+  todoItem,
+  todoView,
+} from '../test-support/panel'
+import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
+
+vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
+vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
+
+const copy = panelCopy('en')
+
+/** Three agents, one running, one done, one failed: the artboard's three cards. */
+function threeAgents() {
+  return helpersPanel(
+    [
+      helperRow('h1', {
+        agent: 'gentle-ai-verify',
+        status: 'Running',
+        status_label: 'running',
+        turns: 4,
+        tool_calls: 12,
+        last_step: 'verifying the T6a suite: fmt, clippy, tests',
+      }),
+      helperRow('h2', {
+        agent: 'gentle-ai-worker',
+        status: 'Done',
+        status_label: 'done',
+        turns: 9,
+        tool_calls: 24,
+        title: 'implement the paste of captures',
+      }),
+      helperRow('h3', {
+        agent: 'gentle-ai-explore',
+        status: 'Failed',
+        status_label: 'failed',
+        error: 'the provider ran out of quota; the chat fell back on its own.',
+      }),
+    ],
+    { running: 1, finished: 2 },
+  )
+}
+
+/** Every tab the child answered: the four sections of `ViewState.panel`. */
+function filled() {
+  return panelView({
+    todo: todoView({
+      done: 3,
+      total: 6,
+      open: 2,
+      current: 'Draw the panel',
+      items: [
+        todoItem(1, { title: 'Read the contract', mark: 'done' }),
+        todoItem(2, { title: 'Draw the tablist', mark: 'in-progress', note: 'the tablist' }),
+        todoItem(3, { title: 'Write the tests', mark: 'pending' }),
+      ],
+    }),
+    changes: changesView({
+      count: 2,
+      added: 31,
+      deleted: 4,
+      roots: [{ label: 'gentle-desk' }],
+      files: [
+        fileView('apps/desktop/src/App.svelte', { mark: 'modified', added: 20, deleted: 3 }),
+        fileView('apps/desktop/src/panel/copy.ts', { mark: 'added', added: 11, deleted: 1 }),
+      ],
+    }),
+    jobs: jobsView([
+      jobView('j1', {
+        label: 'cargo test -p gentle-core',
+        status: 'exited',
+        started_at: at(9, 30),
+        ended_at: at(9, 31),
+        exit_code: 0,
+      }),
+    ]),
+    review: reviewView({ effective: 'enabled', source: 'global' }),
+  })
+}
+
+/** The aside the panel draws. */
+function panel(): HTMLElement {
+  return screen.getByRole('complementary', { name: copy.label })
+}
+
+/** The tablist inside it. */
+function tabs(): HTMLElement {
+  return within(panel()).getByRole('tablist', { name: copy.tabsLabel })
+}
+
+/** The one body the open section draws: the other four stay mounted, `hidden`. */
+function body(): HTMLElement {
+  return within(panel()).getByRole('tabpanel')
+}
+
+/** The words of every tab, with its count, in the order they are drawn. */
+function tabWords(): string[] {
+  return within(tabs())
+    .getAllByRole('tab')
+    .map((tab) => (tab.textContent ?? '').replace(/\s+/g, ' ').trim())
+}
+
+/** Opens a section of the panel by its tab. */
+async function open(name: RegExp): Promise<HTMLElement> {
+  const tab = within(tabs()).getByRole('tab', { name })
+  await fireEvent.click(tab)
+  return tab
+}
+
+/** The intents the panel sent, oldest first. */
+function intents(): unknown[] {
+  return handlerArgs('dispatch_intent').map((args) => args.intent)
+}
+
+beforeEach(() => {
+  resetTauriMock()
+  setHandler('dispatch_intent', () => viewState())
+})
+
+afterEach(cleanup)
+
+describe('the panel tablist (S1)', () => {
+  it('draws the five sections with their icon and their count', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    expect(within(tabs()).getAllByRole('tab')).toHaveLength(5)
+    expect(tabWords()).toEqual(['Changes 2', 'Tasks 3/6', 'Agents 3', 'Jobs 1', 'Review \u2014'])
+    // Each tab is an icon AND its count: the icon is drawn, the count is text.
+    for (const tab of within(tabs()).getAllByRole('tab')) {
+      expect(tab.querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  it('draws a dash per tab while the child has answered for none', () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: null } })
+
+    expect(tabWords()).toEqual([
+      'Changes \u2014',
+      'Tasks \u2014',
+      'Agents \u2014',
+      'Jobs \u2014',
+      'Review \u2014',
+    ])
+  })
+
+  it('underlines the open section and keeps one tab stop', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    // The artboard opens on the agents (the approved 01-panel.html).
+    const drawn = within(tabs()).getByRole('tab', { name: /^Agents/ })
+    expect(drawn.getAttribute('aria-selected')).toBe('true')
+    expect(drawn.getAttribute('tabindex')).toBe('0')
+    expect(within(tabs()).getByRole('tab', { name: /^Tasks/ }).getAttribute('tabindex')).toBe('-1')
+
+    const tasks = await open(/^Tasks/)
+    expect(tasks.getAttribute('aria-selected')).toBe('true')
+    expect(drawn.getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('walks the sections with the arrow keys and takes the focus along', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    const changes = within(tabs()).getByRole('tab', { name: /^Changes/ })
+
+    await fireEvent.keyDown(changes, { key: 'ArrowRight' })
+    expect(
+      within(tabs()).getByRole('tab', { name: /^Tasks/ }).getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Tasks/ }))
+
+    await fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
+    expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Review/ }))
+
+    await fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
+    expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Changes/ }))
+  })
+
+  it('points every tab at the body its section is drawn in', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    for (const tab of within(tabs()).getAllByRole('tab')) {
+      const id = tab.getAttribute('aria-controls') ?? ''
+      expect(document.getElementById(id)).not.toBeNull()
+      expect(document.getElementById(id)?.getAttribute('role')).toBe('tabpanel')
+    }
+    // The body that is drawn names the section it belongs to.
+    expect(body().getAttribute('aria-labelledby')).toBe(
+      within(tabs()).getByRole('tab', { name: /^Agents/ }).id,
+    )
+    await open(/^Jobs/)
+    expect(body().getAttribute('aria-labelledby')).toBe(
+      within(tabs()).getByRole('tab', { name: /^Jobs/ }).id,
+    )
+  })
+})
+
+describe('the Agentes tab (S2)', () => {
+  it('draws one card per agent, with its status, its counts and a two line summary', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    const cards = within(body()).getAllByRole('button')
+    expect(cards).toHaveLength(3)
+    expect(cards[0].textContent).toContain('gentle-ai-verify')
+    expect(cards[0].textContent).toContain(copy.agentMeta('running', 4, 12))
+    expect(cards[0].textContent).toContain('verifying the T6a suite')
+    // A done agent still says what it did, and a failed one says why it failed.
+    expect(cards[1].textContent).toContain(copy.agentMeta('done', 9, 24))
+    expect(cards[1].textContent).toContain('implement the paste of captures')
+    expect(cards[2].textContent).toContain('the provider ran out of quota')
+    // The whole card is the button: the artboard's "Abrir hilo" label is gone.
+    expect(within(body()).queryByText(/open thread/i)).toBeNull()
+  })
+
+  it('draws the line above the cards from the helpers the chat carries', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    expect(within(body()).getByText(copy.agentsSummary(3, 1))).toBeTruthy()
+  })
+
+  it('opens that agent thread where the chat is when a card is clicked', async () => {
+    const onOpenThread = vi.fn()
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onOpenThread } })
+
+    await fireEvent.click(within(body()).getAllByRole('button')[2])
+
+    // The existing Agents-tab selection path, then the shell's switch to the view
+    // that draws the thread (no new intent is invented).
+    expect(intents()).toEqual([{ type: 'SelectHelper', data: { helper_id: 'h3' } }])
+    expect(onOpenThread).toHaveBeenCalledTimes(1)
+  })
+
+  it('says a chat has no agents with one line', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: helpersPanel([]) } })
+
+    expect(within(body()).getByText(copy.empty.agents)).toBeTruthy()
+    expect(within(body()).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('the Tareas tab (S4)', () => {
+  it('draws "N of M", the bar, the task in progress and one row per task', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    await open(/^Tasks/)
+
+    expect(within(body()).getByText(copy.taskCount(3, 6))).toBeTruthy()
+    const bar = within(body()).getByRole('progressbar', { name: copy.taskCount(3, 6) })
+    expect(bar.getAttribute('aria-valuenow')).toBe('3')
+    expect(bar.getAttribute('aria-valuemax')).toBe('6')
+    expect(within(body()).getByText(copy.currentLabel)).toBeTruthy()
+    expect(within(body()).getByText('Draw the panel')).toBeTruthy()
+
+    const rows = within(body()).getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toContain('Read the contract')
+    expect(rows[0].textContent).toContain(copy.todoMarks.done)
+    expect(rows[1].textContent).toContain(copy.todoMarks['in-progress'])
+    // The running task's own note is drawn under its title.
+    expect(rows[1].textContent).toContain('the tablist')
+    expect(rows[2].textContent).toContain(copy.todoMarks.pending)
+  })
+
+  it('says a chat with no tasks sent none', async () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: null } })
+
+    await open(/^Tasks/)
+
+    expect(within(body()).getByText(copy.empty.tasks)).toBeTruthy()
+  })
+})
+
+describe('the Cambios tab (S5)', () => {
+  it('draws the file count, the totals, the worktree and one row per file', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    await open(/^Changes/)
+
+    expect(within(body()).getByText(copy.fileCount(2))).toBeTruthy()
+    expect(within(body()).getByText('+31')).toBeTruthy()
+    expect(within(body()).getByText('-4')).toBeTruthy()
+    expect(within(body()).getByText(copy.worktrees(['gentle-desk']))).toBeTruthy()
+
+    const rows = within(body()).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].textContent).toContain('M')
+    expect(rows[0].textContent).toContain('apps/desktop/src/App.svelte')
+    expect(rows[0].textContent).toContain('+20')
+    expect(rows[0].textContent).toContain('-3')
+    expect(rows[1].textContent).toContain('A')
+  })
+
+  it('says when the child cut the list it sent', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ changes: changesView({ count: 0, truncated: true }) }),
+        helpers: null,
+      },
+    })
+
+    await open(/^Changes/)
+
+    expect(within(body()).getByText(copy.listNote(true, false))).toBeTruthy()
+  })
+
+  it('says a worktree with no changes has none', async () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: null } })
+
+    await open(/^Changes/)
+
+    expect(within(body()).getByText(copy.empty.changes)).toBeTruthy()
+  })
+})
+
+describe('the Trabajos tab (S6)', () => {
+  it('draws one row per job with its label, its status, when it ran and its code', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    await open(/^Jobs/)
+
+    const rows = within(body()).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('cargo test -p gentle-core')
+    expect(rows[0].textContent).toContain(copy.jobLine('exited', '09:30', '1m 00s', 0))
+  })
+
+  it('says the child has no jobs with one line', async () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: null } })
+
+    await open(/^Jobs/)
+
+    expect(within(body()).getByText(copy.empty.jobs)).toBeTruthy()
+  })
+})
+
+describe('the clocks the cards and the rows draw (S10)', () => {
+  // The maintainer's own numbers (L7): a running agent 1m 28s in, a finished one
+  // that took 3m 02s - both read from the child's epoch milliseconds.
+  const NOW = 1_765_000_028_000
+  const RUNNING = { started_at: NOW - 88_000, ended_at: null }
+  const ENDED = { started_at: NOW - 270_000, ended_at: NOW - 88_000 }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** The panel of one running agent - the card the maintainer asked about. */
+  function runningAgent(over: Partial<PanelView_Serialize> = {}) {
+    return panelView({ agents: [agentClock('h1', RUNNING)], ...over })
+  }
+
+  it('draws a running agent time from its own start, ticking live', async () => {
+    render(StatePanel, {
+      props: { panel: runningAgent(), helpers: threeAgents() },
+    })
+
+    const card = () => within(body()).getAllByRole('button')[0]
+    expect(card().textContent).toContain(copy.agentRunning('1m 28s'))
+
+    // One second later the same card says one second more: one shared clock,
+    // read by the label, never a counter of its own.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(card().textContent).toContain(copy.agentRunning('1m 29s'))
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(card().textContent).toContain(copy.agentRunning('1m 31s'))
+  })
+
+  it('draws a finished agent total from its own two moments, and never grows', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ agents: [agentClock('h2', ENDED)] }),
+        helpers: threeAgents(),
+      },
+    })
+
+    const card = () => within(body()).getAllByRole('button')[1]
+    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+  })
+
+  it('draws no time for an agent that has not started', () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ agents: [agentClock('h3')] }),
+        helpers: threeAgents(),
+      },
+    })
+
+    // The card's line is exactly the counts: a queued agent has no start, so no
+    // duration is invented for it (S10).
+    const meta = within(body())
+      .getAllByRole('button')[2]
+      .querySelector('.sp-agent-meta')
+    expect(meta?.textContent?.trim()).toBe(copy.agentMeta('failed', 2, 1))
+  })
+
+  it('lets a running job row tick its elapsed time, and a finished one its total', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({
+          jobs: jobsView([
+            jobView('j1', { status: 'running', started_at: NOW - 88_000 }),
+            jobView('j2', {
+              status: 'exited',
+              started_at: NOW - 300_000,
+              ended_at: NOW - 240_000,
+              exit_code: 0,
+            }),
+          ]),
+        }),
+        helpers: threeAgents(),
+      },
+    })
+
+    await open(/^Jobs/)
+
+    const rows = () => within(body()).getAllByRole('listitem')
+    expect(rows()[0].textContent).toContain(`took 1m 28s`)
+    expect(rows()[1].textContent).toContain('took 1m 00s')
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(rows()[0].textContent).toContain(`took 1m 29s`)
+    // The finished job's total is its own two moments, so it never moves.
+    expect(rows()[1].textContent).toContain('took 1m 00s')
+  })
+
+  it('keeps one interval for every label, and none while nothing runs', async () => {
+    const before = vi.getTimerCount()
+    const meta = () =>
+      within(body()).getAllByRole('button')[0].querySelector('.sp-agent-meta')?.textContent
+    // `filled` lists a finished job and gives no agent clock: nothing can move, so
+    // no interval is started and the labels stand still.
+    const idle = render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    expect(vi.getTimerCount()).toBe(before)
+    const still = meta()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(meta()).toBe(still)
+    idle.unmount()
+
+    // Anything running is ONE interval for the whole panel, not one per card: a
+    // running agent and a running job together share it.
+    render(StatePanel, {
+      props: {
+        panel: runningAgent({
+          jobs: jobsView([
+            jobView('j1', { status: 'running', started_at: NOW - 5_000 }),
+            jobView('j2', { status: 'running', started_at: NOW - 6_000 }),
+          ]),
+        }),
+        helpers: threeAgents(),
+      },
+    })
+    expect(vi.getTimerCount()).toBe(before + 1)
+  })
+})
+
+describe('the Revisión tab (S7)', () => {
+  it('draws the mode in effect and the layer that decided it', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    await open(/^Review/)
+
+    expect(within(body()).getByText(copy.reviewModes.enabled)).toBeTruthy()
+    expect(within(body()).getByText(copy.reviewSources.global)).toBeTruthy()
+  })
+
+  it('draws neither a mode nor a guess while the child did not answer', async () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: null } })
+
+    await open(/^Review/)
+
+    expect(within(body()).getByText(copy.dash)).toBeTruthy()
+    expect(within(body()).queryByText(copy.reviewModes.enabled)).toBeNull()
+  })
+
+  it('draws an answer this build does not know as unknown, never as enabled', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({ review: reviewView({ effective: 'unknown', source: 'unknown' }) }),
+        helpers: null,
+      },
+    })
+
+    await open(/^Review/)
+
+    expect(within(body()).getByText(copy.reviewModes.unknown)).toBeTruthy()
+    expect(within(body()).getByText(copy.reviewSources.unknown)).toBeTruthy()
+  })
+})
+
+describe('the running ring (S2)', () => {
+  it('spins for a running agent, and stops for a reader who asked for less motion', () => {
+    expect(AgentsSource).toContain('animation: sp-spin')
+
+    const reduced = AgentsSource.slice(AgentsSource.indexOf('@media (prefers-reduced-motion: reduce)'))
+    expect(reduced).toMatch(/\.sp-ring\s*\{[^}]*animation:\s*none/)
+  })
+})
+
+describe('the card words', () => {
+  it('writes a card meta the way the dictionary spells it', () => {
+    expect(copy.agentMeta('running', 4, 12)).toBe(`running ${DOT} 4 turns ${DOT} 12 tool calls`)
+  })
+})

@@ -87,6 +87,25 @@ impl DesktopHub {
     /// Offers one decoded event of `key`'s child. A `setWidget` frame for the
     /// desktop widget whose payload carries a request id someone is waiting for
     /// answers that waiter; every other event changes nothing here.
+    ///
+    /// The desk's channel now has THREE payload shapes on its wire, and they are
+    /// told apart here so the channel can say which one it saw (status-panel
+    /// S8):
+    ///
+    /// - an ANSWER to a request somebody waits for (a `kind: "response"`
+    ///   envelope with a request id a waiter registered) - it answers that waiter
+    ///   and nothing else;
+    /// - an EVENT the child pushed on its own (`session_snapshot`,
+    ///   `jobs_update`, `review_mode_changed`, ...). Events carry a `seq` and
+    ///   never a request id, so they can never answer a waiter: they are carried
+    ///   through to the app unchanged, where the chat's own fold
+    ///   (`gentle_core::chat::fold_panel`) reads the ones it knows and takes the
+    ///   rest as chrome;
+    /// - a payload this contract does not model, which is nothing here.
+    ///
+    /// Nothing is swallowed either way: the frame goes on to the app's stream
+    /// unchanged, because this hub is one observer of a stream that has exactly
+    /// one consumer, and observing must never be taking.
     pub(super) fn observe(&self, key: &ChatKey, event: &RpcEvent) {
         let RpcEvent::UiRequest(UiRequest::FireAndForget { method, raw, .. }) = event else {
             return;
@@ -97,16 +116,23 @@ impl DesktopHub {
         let Some(payload) = widget_payload(raw) else {
             return; // a clearing frame carries no answer
         };
-        let Some(WidgetPayload::Response(response)) = parse_widget_payload(payload) else {
-            return; // an event, or a payload this contract does not model
+        let Some(parsed) = parse_widget_payload(payload) else {
+            return; // a payload this contract does not model
         };
-        let Some(request_id) = response.request_id else {
-            return; // `requestId: null` correlates with nothing
-        };
-        if let Some(pending) = self.take(key, &request_id) {
-            let _ = pending
-                .answers
-                .send(ChannelReply::Widget(payload.to_owned()));
+        match parsed {
+            WidgetPayload::Response(response) => {
+                let Some(request_id) = response.request_id else {
+                    return; // `requestId: null` correlates with nothing
+                };
+                if let Some(pending) = self.take(key, &request_id) {
+                    let _ = pending
+                        .answers
+                        .send(ChannelReply::Widget(payload.to_owned()));
+                }
+            }
+            // A pushed event belongs to the channel, not to a question: it is
+            // carried to the app's fold and answers nobody here.
+            WidgetPayload::Event(_) => {}
         }
     }
 

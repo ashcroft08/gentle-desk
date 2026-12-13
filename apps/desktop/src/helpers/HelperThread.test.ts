@@ -3,8 +3,9 @@
 // draws its own (the reasoning row, the tool card, markdown), the working line
 // while the helper runs, markdown through the thread's own renderer with its
 // sanitizer and link handling, the dropped and empty lines, the focus the thread
-// leaves where it is (the list beside it keeps the keyboard), the keys it
-// ignores, the end it follows, and the reading width its column is capped to.
+// leaves where it is, the keys it ignores, the end it follows, and the reading
+// width its column is capped to. Since status-panel S11 it takes the chat's place
+// and its Back control says where it goes.
 
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -239,7 +240,7 @@ describe('HelperThread', () => {
     expect(within(region).getByText(copy.noActivity).textContent).toBe('No activity yet')
   })
 
-  it('leaves the focus where it is: the list beside it keeps the keyboard', () => {
+  it('leaves the focus where it is: opening a thread never steals the keyboard', () => {
     const outside = document.createElement('button')
     document.body.append(outside)
     outside.focus()

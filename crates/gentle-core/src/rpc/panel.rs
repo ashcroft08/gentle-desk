@@ -1,0 +1,797 @@
+//! The status panel over the `/gentle:desktop` channel (status-panel T1, S4-S8).
+//!
+//! The panel beside the chat draws four of the child's own projections, and this
+//! module is their wire contract: Tareas (S4) from `get_snapshot`'s `todo`
+//! section, Cambios (S5) from `get_changes`, Trabajos (S6) from `list_jobs`, and
+//! Revisión (S7) from `get_review_mode`. The child also pushes the same state as
+//! events (`session_snapshot` carrying only the sections that changed,
+//! `jobs_update`, `review_mode_changed`), so a section has two sources and one
+//! shape here: [`PanelSnapshot`].
+//!
+//! Two identities matter and neither is the client's usual one:
+//!
+//! - a snapshot read names the sections it wants (`sections: [...]`), and a
+//!   read that names none is the child's legacy snapshot, which this panel never
+//!   asks for;
+//! - the desk names its OWN requests ([`PanelMethod::request_id`]), so the frame
+//!   that answers one is recognisable when it comes back through the chat's
+//!   event fold - a `kind: "response"` envelope carries no method, only the
+//!   request id the client chose.
+//!
+//! Nothing here runs a child, keeps a cache or reads a clock: [`read_snapshot`]
+//! and its three siblings are one round trip each over the existing
+//! [`DesktopClient`], and every failure is a typed [`PanelOutcome`] so the panel
+//! degrades to what it already drew.
+
+use serde_json::{json, Map, Value};
+
+use super::answer::{
+    as_object, optional_array, optional_object, optional_str, required_bool, required_member,
+    required_str, AnswerError,
+};
+use super::desktop::{
+    DesktopChannel, DesktopClient, DesktopError, DesktopOutcome, NoAnswer, RequestError,
+};
+
+/// The method that answers the requested feed sections.
+pub const GET_SNAPSHOT: &str = "get_snapshot";
+/// The method that answers the changed files of the session's worktrees.
+pub const GET_CHANGES: &str = "get_changes";
+/// The method that answers the session's background jobs.
+pub const LIST_JOBS: &str = "list_jobs";
+/// The method that answers the receipt-driven-development mode in effect.
+pub const GET_REVIEW_MODE: &str = "get_review_mode";
+
+/// The event that carries the feed sections that changed.
+pub const SESSION_SNAPSHOT_EVENT: &str = "session_snapshot";
+/// The event that carries the session's job list after a registry change.
+pub const JOBS_UPDATE_EVENT: &str = "jobs_update";
+/// The event that carries the review mode after a change.
+pub const REVIEW_MODE_CHANGED_EVENT: &str = "review_mode_changed";
+
+/// The sections the panel projects, in the order it asks for them: the four
+/// tabs of S4-S7. The child's contract allows sixteen; a panel read names these
+/// four and nothing else, so an answer carries no identity, no cost and no
+/// activity.
+pub const PANEL_SECTIONS: [&str; 4] = ["todo", "changes", "jobs", "review"];
+
+/// The prefix of every request id the desk writes for a panel read.
+const REQUEST_PREFIX: &str = "desk-panel";
+
+/// The sequence number a desk read uses. It is fixed on purpose: one chat has
+/// one serialized client, so two reads of the same method never overlap, and the
+/// fold reads the METHOD out of the id rather than a counter it cannot see.
+const REQUEST_SEQ: u64 = 1;
+
+/// Which panel read a request id names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelMethod {
+    /// `get_snapshot { sections: [...] }`.
+    Snapshot,
+    /// `get_changes {}`.
+    Changes,
+    /// `list_jobs {}`.
+    Jobs,
+    /// `get_review_mode {}`.
+    Review,
+}
+
+impl PanelMethod {
+    /// The channel's own method name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Snapshot => GET_SNAPSHOT,
+            Self::Changes => GET_CHANGES,
+            Self::Jobs => LIST_JOBS,
+            Self::Review => GET_REVIEW_MODE,
+        }
+    }
+
+    /// The params the channel accepts: the four sections for a snapshot read, an
+    /// empty object for the other three (any other key is `invalid_request`).
+    pub fn params(self) -> Value {
+        match self {
+            Self::Snapshot => json!({ "sections": PANEL_SECTIONS }),
+            Self::Changes | Self::Jobs | Self::Review => json!({}),
+        }
+    }
+
+    /// The request id the desk writes for its `seq`-th read of this method.
+    ///
+    /// It names the method, because a response envelope carries no method: the
+    /// fold that receives the answer has nothing else to read it by.
+    pub fn request_id(self, seq: u64) -> String {
+        format!("{REQUEST_PREFIX}-{}-{seq}", self.as_str())
+    }
+
+    /// The method a desk request id names, or `None` for an id the desk did not
+    /// write (the channel's own `desktop-<n>`, or a malformed one).
+    pub fn of_request_id(id: &str) -> Option<Self> {
+        let rest = id.strip_prefix(REQUEST_PREFIX)?.strip_prefix('-')?;
+        let (method, seq) = rest.rsplit_once('-')?;
+        if seq.is_empty() || !seq.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        match method {
+            GET_SNAPSHOT => Some(Self::Snapshot),
+            GET_CHANGES => Some(Self::Changes),
+            LIST_JOBS => Some(Self::Jobs),
+            GET_REVIEW_MODE => Some(Self::Review),
+            _ => None,
+        }
+    }
+
+    /// The request the desk writes for this read.
+    pub fn request(self, seq: u64) -> Result<super::desktop::DesktopRequest, RequestError> {
+        super::desktop::DesktopRequest::new(self.request_id(seq), self.as_str(), self.params())
+    }
+
+    /// The request the desk writes for its one panel read of this method.
+    pub fn panel_request(self) -> Result<super::desktop::DesktopRequest, RequestError> {
+        self.request(REQUEST_SEQ)
+    }
+}
+
+/// A task's state mark, as the child's own list spells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TodoMark {
+    Pending,
+    InProgress,
+    Blocked,
+    Done,
+    Dropped,
+    /// A state this build does not know: shown as a neutral mark, never dropped.
+    Other,
+}
+
+impl TodoMark {
+    /// The mark named by the child's wire string.
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "pending" => Self::Pending,
+            "in_progress" => Self::InProgress,
+            "blocked" => Self::Blocked,
+            "done" => Self::Done,
+            "dropped" => Self::Dropped,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// One task of the child's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodoItem {
+    /// The child's own task number, drawn as `#<id>`.
+    pub id: i64,
+    pub title: String,
+    pub state: TodoMark,
+    /// The note a task carries - the reason a blocked one waits, the active form
+    /// of a running one.
+    pub note: Option<String>,
+}
+
+/// "N of M" and the bar under it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TodoProgress {
+    pub done: u32,
+    pub total: u32,
+    pub open: u32,
+}
+
+/// The child's task list (S4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodoPanel {
+    pub items: Vec<TodoItem>,
+    /// The title of the task in progress, when one is.
+    pub current: Option<String>,
+    pub progress: TodoProgress,
+    /// The child cut its own list: the panel says so instead of pretending the
+    /// items it holds are all of them.
+    pub truncated: bool,
+}
+
+impl TodoPanel {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "todo")?;
+        let items = required_member(object, "items")?
+            .as_array()
+            .ok_or(AnswerError::WrongType { field: "items" })?
+            .iter()
+            .map(TodoItem::of)
+            .collect::<Result<Vec<_>, _>>()?;
+        let progress = match optional_object(object, "progress")? {
+            Some(progress) => TodoProgress {
+                done: count(progress, "done")?,
+                total: count(progress, "total")?,
+                open: count(progress, "open")?,
+            },
+            // No progress member: the items' own states are the counts, which is
+            // what a list the child did not total still tells the truth about.
+            None => TodoProgress {
+                done: items
+                    .iter()
+                    .filter(|item| item.state == TodoMark::Done)
+                    .count() as u32,
+                total: items.len() as u32,
+                open: items
+                    .iter()
+                    .filter(|item| {
+                        matches!(
+                            item.state,
+                            TodoMark::Pending | TodoMark::InProgress | TodoMark::Blocked
+                        )
+                    })
+                    .count() as u32,
+            },
+        };
+        Ok(Self {
+            items,
+            current: optional_str(object, "current")?,
+            progress,
+            truncated: required_bool(object, "truncated")?,
+        })
+    }
+}
+
+impl TodoItem {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "items")?;
+        let id = required_member(object, "id")?
+            .as_i64()
+            .ok_or(AnswerError::WrongType { field: "id" })?;
+        Ok(Self {
+            id,
+            title: required_str(object, "title")?,
+            state: TodoMark::parse(&required_str(object, "state")?),
+            note: optional_str(object, "note")?,
+        })
+    }
+}
+
+/// One file's change, as the child's tracker spells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeMark {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Untracked,
+    /// A status this build does not know: shown as a neutral mark.
+    Other,
+}
+
+impl ChangeMark {
+    /// The mark named by the child's wire string.
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "modified" => Self::Modified,
+            "added" => Self::Added,
+            "deleted" => Self::Deleted,
+            "renamed" => Self::Renamed,
+            "untracked" => Self::Untracked,
+            _ => Self::Other,
+        }
+    }
+
+    /// The letter the row draws, or `?` for a status this build does not know.
+    pub fn letter(self) -> &'static str {
+        match self {
+            Self::Modified => "M",
+            Self::Added => "A",
+            Self::Deleted => "D",
+            Self::Renamed => "R",
+            Self::Untracked => "U",
+            Self::Other => "?",
+        }
+    }
+}
+
+/// One worktree root, as the child labels it: an opaque id and a display name,
+/// never a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeRoot {
+    pub id: String,
+    pub label: String,
+}
+
+/// One changed file (S5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    /// The id of the root that holds it.
+    pub root: String,
+    /// The path relative to that root.
+    pub path: String,
+    pub mark: ChangeMark,
+    pub added: u32,
+    pub deleted: u32,
+}
+
+/// The session's changed files (S5): the worktree line, then one row per file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangesPanel {
+    pub roots: Vec<ChangeRoot>,
+    pub files: Vec<ChangedFile>,
+    /// The child capped its file list.
+    pub truncated: bool,
+    /// Some line counts are still being read, so a zero may be a "not yet".
+    pub counts_pending: bool,
+}
+
+impl ChangesPanel {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "changes")?;
+        let roots = required_member(object, "roots")?
+            .as_array()
+            .ok_or(AnswerError::WrongType { field: "roots" })?
+            .iter()
+            .map(ChangeRoot::of)
+            .collect::<Result<Vec<_>, _>>()?;
+        let files = required_member(object, "files")?
+            .as_array()
+            .ok_or(AnswerError::WrongType { field: "files" })?
+            .iter()
+            .map(ChangedFile::of)
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            roots,
+            files,
+            truncated: required_bool(object, "truncated")?,
+            counts_pending: optional_bool_true(object, "countsPending")?,
+        })
+    }
+
+    /// How many files the answer carries.
+    pub fn files_count(&self) -> u32 {
+        self.files.len() as u32
+    }
+
+    /// The additions of every file it carries.
+    pub fn added(&self) -> u64 {
+        self.files.iter().map(|file| u64::from(file.added)).sum()
+    }
+
+    /// The deletions of every file it carries.
+    pub fn deleted(&self) -> u64 {
+        self.files.iter().map(|file| u64::from(file.deleted)).sum()
+    }
+}
+
+impl ChangeRoot {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "roots")?;
+        Ok(Self {
+            id: required_str(object, "id")?,
+            label: required_str(object, "label")?,
+        })
+    }
+}
+
+impl ChangedFile {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "files")?;
+        Ok(Self {
+            root: required_str(object, "root")?,
+            path: required_str(object, "path")?,
+            mark: ChangeMark::parse(&required_str(object, "status")?),
+            added: count(object, "added")?,
+            deleted: count(object, "deleted")?,
+        })
+    }
+}
+
+/// One background job (S6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobRow {
+    pub id: String,
+    pub label: String,
+    /// The child's own status word: `running`, `exited`, `stopped` or `failed`.
+    pub status: String,
+    /// Epoch milliseconds the job started at.
+    pub started_at: u64,
+    /// Epoch milliseconds it ended at, absent while it runs.
+    pub ended_at: Option<u64>,
+    /// The code it exited with, absent when the child recorded none.
+    pub exit_code: Option<i64>,
+}
+
+/// The session's background jobs (S6), display only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobsPanel {
+    pub jobs: Vec<JobRow>,
+}
+
+impl JobsPanel {
+    /// The `list_jobs` answer and the `jobs_update` event: `{ jobs: [...] }`.
+    fn of_list(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "jobs")?;
+        let entries = required_member(object, "jobs")?
+            .as_array()
+            .ok_or(AnswerError::WrongType { field: "jobs" })?;
+        Ok(Self {
+            jobs: entries
+                .iter()
+                .map(|entry| JobRow::of(entry, false))
+                .collect::<Result<Vec<_>, _>>()?,
+        })
+    }
+
+    /// The feed's own `jobs` section: `{ running: [...], recent: [...] }`. A
+    /// running entry carries no status word of its own, so the section it sits
+    /// in is the word.
+    fn of_section(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "jobs")?;
+        let mut jobs = Vec::new();
+        for entry in optional_array(object, "running")? {
+            jobs.push(JobRow::of(entry, true)?);
+        }
+        for entry in optional_array(object, "recent")? {
+            jobs.push(JobRow::of(entry, false)?);
+        }
+        Ok(Self { jobs })
+    }
+}
+
+impl JobRow {
+    fn of(value: &Value, running: bool) -> Result<Self, AnswerError> {
+        let object = as_object(value, "jobs")?;
+        let status = match optional_str(object, "status")? {
+            Some(status) if is_job_status(&status) => status,
+            Some(status) => {
+                return Err(AnswerError::UnknownValue {
+                    field: "status",
+                    value: status,
+                })
+            }
+            // A running entry of the feed's section carries no status word.
+            None if running => "running".to_owned(),
+            None => return Err(AnswerError::MissingField { field: "status" }),
+        };
+        Ok(Self {
+            id: required_str(object, "id")?,
+            label: required_str(object, "label")?,
+            status,
+            started_at: u64_count(object, "startedAt")?,
+            ended_at: optional_u64(object, "endedAt")?,
+            exit_code: optional_member(object, "exitCode")?
+                .filter(|value| !value.is_null())
+                .map(|value| {
+                    value
+                        .as_i64()
+                        .ok_or(AnswerError::WrongType { field: "exitCode" })
+                })
+                .transpose()?,
+        })
+    }
+}
+
+/// The four status words the child's registry uses.
+fn is_job_status(status: &str) -> bool {
+    matches!(status, "running" | "exited" | "stopped" | "failed")
+}
+
+/// The review mode in effect (S7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewEffective {
+    Enabled,
+    Disabled,
+    /// The child could not read the mode: the panel draws a dash, never a guess.
+    Unknown,
+}
+
+/// The layer that decided it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewSource {
+    Default,
+    Global,
+    Clone,
+    Unknown,
+}
+
+/// The receipt-driven-development mode of this session (S7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewPanel {
+    pub effective: ReviewEffective,
+    pub source: ReviewSource,
+}
+
+impl ReviewPanel {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "review")?;
+        Ok(Self {
+            effective: match required_str(object, "effective")?.as_str() {
+                "enabled" => ReviewEffective::Enabled,
+                "disabled" => ReviewEffective::Disabled,
+                "unknown" => ReviewEffective::Unknown,
+                other => {
+                    return Err(AnswerError::UnknownValue {
+                        field: "effective",
+                        value: other.to_owned(),
+                    })
+                }
+            },
+            source: match required_str(object, "source")?.as_str() {
+                "default" => ReviewSource::Default,
+                "global" => ReviewSource::Global,
+                "clone" => ReviewSource::Clone,
+                "unknown" => ReviewSource::Unknown,
+                other => {
+                    return Err(AnswerError::UnknownValue {
+                        field: "source",
+                        value: other.to_owned(),
+                    })
+                }
+            },
+        })
+    }
+}
+
+/// What the panel holds: the four sections it draws, each one absent until an
+/// answer or an event carried it.
+///
+/// An absent section is not an empty one: the panel draws nothing for a section
+/// the child never answered, which is exactly how a desk talking to an older
+/// child degrades.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PanelSnapshot {
+    pub todo: Option<TodoPanel>,
+    pub changes: Option<ChangesPanel>,
+    pub jobs: Option<JobsPanel>,
+    pub review: Option<ReviewPanel>,
+}
+
+impl PanelSnapshot {
+    /// Folds one read's `data` into the section it answers, and answers the
+    /// section that was replaced.
+    ///
+    /// A section the answer does not carry is left as it was: `get_snapshot`
+    /// answers only what it was asked for, and a snapshot event carries only
+    /// what changed.
+    pub fn answer(&mut self, method: PanelMethod, data: &Value) -> Result<(), AnswerError> {
+        match method {
+            // Parsed before anything is replaced, so a half-broken answer is no
+            // answer at all instead of a partial panel.
+            PanelMethod::Snapshot => {
+                let todo = match data.get("todo") {
+                    Some(value) if !value.is_null() => Some(TodoPanel::of(value)?),
+                    _ => None,
+                };
+                let jobs = match data.get("jobs") {
+                    Some(value) if !value.is_null() => Some(JobsPanel::of_section(value)?),
+                    _ => None,
+                };
+                // `changes` and `review` are deliberately NOT read from a
+                // snapshot: the child projects both in another shape there, and
+                // a panel section comes from ONE source so the tab can never
+                // draw two truths.
+                //
+                //  - `changes` is the feed's `{files:[{path,...}], summary,
+                //    worktrees}`, while Cambios reads `get_changes`'s opaque
+                //    roots and its own caps (S5);
+                //  - `review` is the feed's SIDEBAR state
+                //    `{state, label, scope}` (gentle-pi
+                //    `lib/desktop-feed.ts:675`), which is the review's progress
+                //    label, NOT `get_review_mode`'s `{effective, source,
+                //    scopes}` mode (S7). Reading it here failed the whole answer
+                //    - todo and jobs included - on a real child, and a parse that
+                //    refuses a member it merely does not want is a bug, not a
+                //    read.
+                if let Some(todo) = todo {
+                    self.todo = Some(todo);
+                }
+                if let Some(jobs) = jobs {
+                    self.jobs = Some(jobs);
+                }
+                Ok(())
+            }
+            PanelMethod::Changes => {
+                self.changes = Some(ChangesPanel::of(data)?);
+                Ok(())
+            }
+            PanelMethod::Jobs => {
+                self.jobs = Some(JobsPanel::of_list(data)?);
+                Ok(())
+            }
+            PanelMethod::Review => {
+                self.review = Some(ReviewPanel::of(data)?);
+                Ok(())
+            }
+        }
+    }
+
+    /// Folds one pushed event. `false` for a name this build does not know, or a
+    /// payload this contract does not read: the event changes nothing then.
+    pub fn apply_event(&mut self, event: &str, data: &Value) -> bool {
+        match event {
+            JOBS_UPDATE_EVENT => match JobsPanel::of_list(data) {
+                Ok(jobs) => {
+                    self.jobs = Some(jobs);
+                    true
+                }
+                Err(_) => false,
+            },
+            REVIEW_MODE_CHANGED_EVENT => match data.get("mode").map(ReviewPanel::of) {
+                Some(Ok(review)) => {
+                    self.review = Some(review);
+                    true
+                }
+                _ => false,
+            },
+            SESSION_SNAPSHOT_EVENT => match data.get("sections") {
+                Some(sections) => self.answer(PanelMethod::Snapshot, sections).is_ok(),
+                None => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+/// Where one panel read came to. Every failure is typed, and none of them is an
+/// error the user sees: the panel simply keeps what it drew.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PanelOutcome<T> {
+    /// A correlated `ok` answer, read into the section it answers.
+    Answered(T),
+    /// The child refused (`changes_unavailable`, `jobs_unavailable`,
+    /// `review_unavailable`, `invalid_request`, ...).
+    Rejected(DesktopError),
+    /// The child's `capabilities` does not list the method: nothing was written.
+    Unsupported,
+    /// No usable answer: an inactive host, a timeout, a closed child.
+    NoAnswer(NoAnswer),
+    /// The request broke a contract limit and never left.
+    InvalidRequest(RequestError),
+    /// The child answered `ok`, but not this contract's answer.
+    UnexpectedAnswer(AnswerError),
+}
+
+/// Reads the four sections the panel draws through a client that keeps this
+/// chat's own request ids.
+///
+/// Asks `capabilities` first when the client has none, so a failed connection is
+/// retried on the next read instead of poisoning the chat; support is never
+/// inferred.
+pub fn read_snapshot<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+) -> PanelOutcome<PanelSnapshot> {
+    read_section(client, PanelMethod::Snapshot)
+}
+
+/// One panel read, whatever the section: the panel that answers it, carrying
+/// exactly the section the method names.
+///
+/// [`read_snapshot`] is this with [`PanelMethod::Snapshot`]; a caller that reads
+/// one of the other three through ONE seam - the chat host's own panel read -
+/// uses it directly.
+pub fn read_section<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+    method: PanelMethod,
+) -> PanelOutcome<PanelSnapshot> {
+    let mut answer = PanelSnapshot::default();
+    ask(client, method, &mut answer)
+}
+
+/// Reads the session's changed files (S5).
+pub fn read_changes<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+) -> PanelOutcome<ChangesPanel> {
+    let mut answer = PanelSnapshot::default();
+    let outcome = ask(client, PanelMethod::Changes, &mut answer);
+    rebind(outcome, answer.changes)
+}
+
+/// Reads the session's background jobs (S6).
+pub fn read_jobs<C: DesktopChannel>(client: &mut DesktopClient<C>) -> PanelOutcome<JobsPanel> {
+    let mut answer = PanelSnapshot::default();
+    let outcome = ask(client, PanelMethod::Jobs, &mut answer);
+    rebind(outcome, answer.jobs)
+}
+
+/// Reads the review mode in effect (S7).
+pub fn read_review_mode<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+) -> PanelOutcome<ReviewPanel> {
+    let mut answer = PanelSnapshot::default();
+    let outcome = ask(client, PanelMethod::Review, &mut answer);
+    rebind(outcome, answer.review)
+}
+
+/// Turns the snapshot-shaped outcome of one read into the section it answered.
+fn rebind<T>(outcome: PanelOutcome<PanelSnapshot>, section: Option<T>) -> PanelOutcome<T> {
+    match outcome {
+        PanelOutcome::Answered(_) => match section {
+            // `ask` only answers `Answered` after the section was folded, so this
+            // arm is unreachable; a `None` here would mean the parser lied.
+            Some(section) => PanelOutcome::Answered(section),
+            None => PanelOutcome::UnexpectedAnswer(AnswerError::MissingField { field: "data" }),
+        },
+        PanelOutcome::Rejected(error) => PanelOutcome::Rejected(error),
+        PanelOutcome::Unsupported => PanelOutcome::Unsupported,
+        PanelOutcome::NoAnswer(reason) => PanelOutcome::NoAnswer(reason),
+        PanelOutcome::InvalidRequest(error) => PanelOutcome::InvalidRequest(error),
+        PanelOutcome::UnexpectedAnswer(error) => PanelOutcome::UnexpectedAnswer(error),
+    }
+}
+
+/// One read: connect when this client has no contract yet, ask under the desk's
+/// own request id, and fold the answer into `answer`.
+fn ask<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+    method: PanelMethod,
+    answer: &mut PanelSnapshot,
+) -> PanelOutcome<PanelSnapshot> {
+    if client.capabilities().is_none() {
+        client.connect();
+    }
+    let outcome = client.ask_as(
+        &method.request_id(REQUEST_SEQ),
+        method.as_str(),
+        method.params(),
+    );
+    match outcome {
+        DesktopOutcome::Data { data, .. } => {
+            let mut folded = answer.clone();
+            match folded.answer(method, &data) {
+                Ok(()) => {
+                    *answer = folded.clone();
+                    PanelOutcome::Answered(folded)
+                }
+                Err(error) => PanelOutcome::UnexpectedAnswer(error),
+            }
+        }
+        DesktopOutcome::Rejected { error, .. } => PanelOutcome::Rejected(error),
+        DesktopOutcome::Unsupported { .. } => PanelOutcome::Unsupported,
+        DesktopOutcome::NoAnswer(reason) => PanelOutcome::NoAnswer(reason),
+        DesktopOutcome::Invalid(error) => PanelOutcome::InvalidRequest(error),
+    }
+}
+
+/// The `field` member read as a non-negative count.
+fn count(object: &Map<String, Value>, field: &'static str) -> Result<u32, AnswerError> {
+    let value = required_member(object, field)?
+        .as_u64()
+        .ok_or(AnswerError::WrongType { field })?;
+    Ok(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
+/// The `field` member read as a large count: epoch milliseconds do not fit the
+/// `u32` a file count fits.
+fn u64_count(object: &Map<String, Value>, field: &'static str) -> Result<u64, AnswerError> {
+    required_member(object, field)?
+        .as_u64()
+        .ok_or(AnswerError::WrongType { field })
+}
+
+/// The `field` member read as a large count when it is there.
+fn optional_u64(
+    object: &Map<String, Value>,
+    field: &'static str,
+) -> Result<Option<u64>, AnswerError> {
+    match optional_member(object, field)? {
+        None => Ok(None),
+        Some(value) if value.is_null() => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .ok_or(AnswerError::WrongType { field })
+            .map(Some),
+    }
+}
+
+/// A `true`-or-absent flag: any other value is not this contract's.
+fn optional_bool_true(
+    object: &Map<String, Value>,
+    field: &'static str,
+) -> Result<bool, AnswerError> {
+    match optional_member(object, field)? {
+        None => Ok(false),
+        Some(Value::Bool(true)) => Ok(true),
+        Some(_) => Err(AnswerError::WrongType { field }),
+    }
+}
+
+/// A member of `object`, present or not.
+fn optional_member<'a>(
+    object: &'a Map<String, Value>,
+    field: &'static str,
+) -> Result<Option<&'a Value>, AnswerError> {
+    Ok(object.get(field))
+}

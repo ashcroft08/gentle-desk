@@ -485,12 +485,54 @@ impl<C: DesktopChannel> DesktopClient<C> {
         self.send(method, params, Some(deadline))
     }
 
+    /// Asks one method with `params` under a request id THE CALLER names, and the
+    /// channel's own default deadline.
+    ///
+    /// The counter ids ([`DesktopClient::ask`]'s `desktop-<n>`) are right for a
+    /// question whose answer is consumed where it is asked. A caller whose answer
+    /// comes back through a stream somebody else folds - the status panel's reads
+    /// arrive as the chat's widget frames - needs an id it can recognise in that
+    /// fold, because a `kind: "response"` envelope carries no method. This ask
+    /// names its own id and does not touch the counter, so a client that mixes
+    /// both keeps one growing `desktop-<n>` sequence for its ordinary asks.
+    ///
+    /// Everything else is [`DesktopClient::ask`]'s: the contract limits, the
+    /// cached capabilities (nothing is written for a method the child does not
+    /// advertise), and one round trip.
+    pub fn ask_as(&mut self, request_id: &str, method: &str, params: Value) -> DesktopOutcome {
+        self.send_as(
+            request_id.to_owned(),
+            method,
+            params,
+            None,
+            Counter::Uncounted,
+        )
+    }
+
     fn send(&mut self, method: &str, params: Value, deadline: Option<Duration>) -> DesktopOutcome {
-        let request =
-            match DesktopRequest::new(format!("desktop-{}", self.asked + 1), method, params) {
-                Ok(request) => request,
-                Err(error) => return DesktopOutcome::Invalid(error),
-            };
+        self.send_as(
+            format!("desktop-{}", self.asked + 1),
+            method,
+            params,
+            deadline,
+            Counter::Counted,
+        )
+    }
+
+    /// The one exchange every ask makes, with the request id the caller chose and
+    /// whether it comes from the client's own counter.
+    fn send_as(
+        &mut self,
+        request_id: String,
+        method: &str,
+        params: Value,
+        deadline: Option<Duration>,
+        counter: Counter,
+    ) -> DesktopOutcome {
+        let request = match DesktopRequest::new(request_id, method, params) {
+            Ok(request) => request,
+            Err(error) => return DesktopOutcome::Invalid(error),
+        };
         if method != CAPABILITIES {
             match &self.capabilities {
                 None => return DesktopOutcome::NoAnswer(NoAnswer::NotConnected),
@@ -502,13 +544,24 @@ impl<C: DesktopChannel> DesktopClient<C> {
                 Some(_) => {}
             }
         }
-        self.asked += 1;
+        if counter == Counter::Counted {
+            self.asked += 1;
+        }
         let reply = match deadline {
             Some(deadline) => self.channel.exchange_within(&request, deadline),
             None => self.channel.exchange(&request),
         };
         interpret(&request, reply)
     }
+}
+
+/// Whether a request id comes from the client's own counter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counter {
+    /// `desktop-<n>`: the client numbers it, and the counter moves.
+    Counted,
+    /// An id the caller named, which leaves the counter where it was.
+    Uncounted,
 }
 
 /// Reads one reply into a typed outcome, correlating by the payload's own

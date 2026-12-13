@@ -90,6 +90,24 @@ export type IconName =
   | 'clock'
   | 'model'
   | 'effort'
+  // The status panel's own five (status-panel S1, S2): the artboard's sheet for
+  // Cambios, its checked lines for Tareas, its spoked hub for Trabajos, a shield
+  // for Revisión, and the check a finished agent wears (the ring beside it is
+  // CSS, not a path).
+  | 'file'
+  | 'list-checks'
+  | 'cog'
+  | 'shield'
+  | 'check'
+  // The status panel's toggle (status-panel S3): `panel-left`'s mirror, so the
+  // chat header says the same thing about the right column that the sidebar
+  // toggle says about the left one.
+  | 'panel-right'
+  | 'panel-right-filled'
+  // The chat header's Perfil button (status-panel S11): Lucide's `user`, the one
+  // person glyph the approved `02-header-icons.html` draws. It replaces the
+  // tablist's third tab, so "profile" reads as a person, not as a word.
+  | 'user'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -180,6 +198,24 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   model: [path('M12 3l2.1 6.9L21 12l-6.9 2.1L12 21l-2.1-6.9L3 12l6.9-2.1z')],
   // The effort select's mark: the artboard's three ascending bars.
   effort: [path('M4 19h3v-5H4zM10.5 19h3V9h-3zM17 19h3V5h-3z')],
+  // The status panel's Cambios tab: Lucide's `file`, the sheet and its fold.
+  file: [path('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'), path('M14 2v4a2 2 0 0 0 2 2h4')],
+  // Its Tareas tab: Lucide's `list-checks`, two ticked lines and three plain ones.
+  'list-checks': [path('m3 17 2 2 4-4'), path('m3 7 2 2 4-4'), path('M13 6h8'), path('M13 12h8'), path('M13 18h8')],
+  // Its Trabajos tab: the artboard's spoked hub, scaled from its 16 grid to the
+  // house's 24 grid (every coordinate times 1.5).
+  cog: [path('M4.5 9.75 7.5 6.75'), path('M16.5 17.25 19.5 14.25'), path('M1.5 12h3'), path('M19.5 12h3'), path('M12 1.5v3'), path('M12 19.5v3'), circle(12, 12, 3.75)],
+  // Its Revisión tab: Lucide's `shield`, the one outline the artboard draws.
+  shield: [path('M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z')],
+  // The check a finished agent's card wears: Lucide's `check`.
+  check: [path('M20 6 9 17l-5-5')],
+  // The status panel's toggle (S3): `panel-left` mirrored, the window and its
+  // RIGHT column, outlined while the panel is closed and painted while it is open.
+  'panel-right': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18')],
+  'panel-right-filled': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18'), rect(15, 3, 6, 18, 2)],
+  // The header's Perfil button (status-panel S11): Lucide's `user` verbatim - the
+  // head's circle and the shoulders' arc, outline only.
+  user: [circle(12, 7, 4), path('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2')],
 }
 
 /** The six chat states a session row can mark, as the contract names them. */

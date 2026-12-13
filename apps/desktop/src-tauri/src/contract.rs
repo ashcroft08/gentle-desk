@@ -2163,6 +2163,202 @@ pub struct HelpersView {
     pub tasks: Vec<HelperRowView>,
 }
 
+/// The mark one task of the panel's Tareas tab draws (status-panel S4).
+///
+/// The child's own list spells five states; the six names here keep them and add
+/// `other`, which is a state this build does not know yet: the row still draws,
+/// with a neutral mark, instead of vanishing from a list the child sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelTodoMark {
+    Pending,
+    InProgress,
+    Blocked,
+    Done,
+    Dropped,
+    Other,
+}
+
+/// One task of the panel's Tareas tab (S4): its number, its title, its mark and
+/// the note it carries (the reason a blocked task waits, the active form of a
+/// running one).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelTodoItemView {
+    /// The child's own task number. An `f64` rather than the core's `i64` because
+    /// the generated bindings refuse a 64-bit integer on the wire; a task number
+    /// is exact in a double.
+    pub id: f64,
+    pub title: String,
+    pub mark: PanelTodoMark,
+    pub note: Option<String>,
+}
+
+/// The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+/// row per task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelTodoView {
+    pub items: Vec<PanelTodoItemView>,
+    /// The title of the task in progress, drawn above the list when there is one.
+    pub current: Option<String>,
+    /// The child's own counts: the "N of M" and the bar.
+    pub done: u32,
+    pub total: u32,
+    pub open: u32,
+    /// The child cut its own list, so the panel says so instead of drawing the
+    /// rows it holds as all of them.
+    pub truncated: bool,
+}
+
+/// One worktree root the Cambios tab names (S5): the child's own display label,
+/// never a path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelRootView {
+    pub label: String,
+}
+
+/// The letter one changed file's row draws (S5), the shell's own status letters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelChangeMark {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Untracked,
+    /// A status this build does not know: drawn as `?`, never dropped.
+    Other,
+}
+
+/// One changed file of the Cambios tab (S5): its path relative to the root that
+/// holds it, the letter its status draws, and its two line counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelFileView {
+    pub path: String,
+    pub mark: PanelChangeMark,
+    pub added: u32,
+    pub deleted: u32,
+}
+
+/// The Cambios tab (S5): the worktree line, the file count and the two column
+/// totals, then one row per file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelChangesView {
+    pub roots: Vec<PanelRootView>,
+    pub files: Vec<PanelFileView>,
+    pub count: u32,
+    pub added: u32,
+    pub deleted: u32,
+    /// The child capped its file list.
+    pub truncated: bool,
+    /// Some line counts are still being read, so a zero may be a "not yet".
+    pub counts_pending: bool,
+}
+
+/// One background job of the Trabajos tab (S6), display only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelJobView {
+    pub id: String,
+    pub label: String,
+    /// The child's own status word: `running`, `exited`, `stopped` or `failed`.
+    pub status: String,
+    /// Epoch milliseconds the job started at, which the page formats in the
+    /// reader's own locale. An `f64` for the reason
+    /// [`ThinkingItemView::duration_ms`] gives: the bindings refuse a 64-bit
+    /// integer on the wire, and an epoch millisecond is exact in a double.
+    pub started_at: f64,
+    /// Epoch milliseconds it ended at, `None` while it runs.
+    pub ended_at: Option<f64>,
+    /// The code it exited with, `None` when the child recorded none - which is
+    /// not a zero.
+    pub exit_code: Option<f64>,
+}
+
+/// The Trabajos tab (S6): one row per job, running ones first, exactly as the
+/// child listed them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelJobsView {
+    pub jobs: Vec<PanelJobView>,
+}
+
+/// The receipt-driven-development mode in effect (S7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewEffective {
+    Enabled,
+    Disabled,
+    /// The child could not read it: the tab draws a dash, never a guess.
+    Unknown,
+}
+
+/// The layer that decided the review mode (S7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewSource {
+    Default,
+    Global,
+    Clone,
+    Unknown,
+}
+
+/// The Revisión tab (S7): the mode in effect and the layer it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelReviewView {
+    pub effective: PanelReviewEffective,
+    pub source: PanelReviewSource,
+}
+
+/// The clock of ONE agent the status panel's Agentes tab draws (status-panel
+/// S10): the moment the child started it and the moment it ended, both the
+/// child's own.
+///
+/// The values are the ones the child publishes in its activity frame
+/// (`gentle-agents.activity/v1`, gentle-pi `lib/agents-rpc-publisher.ts:40-44`:
+/// `startedAt` / `endedAt`, epoch milliseconds), which the helpers fold already
+/// keeps ([`gentle_core::helpers::HelperTask`]). They are `f64` because the
+/// generated bindings refuse a 64-bit integer, and an epoch millisecond is exact
+/// in a double - the same rule the transcript's durations follow.
+///
+/// `started_at` is absent for an agent that is still queued (it has not started)
+/// and `ended_at` while it runs, so the card never draws a time it has no
+/// evidence for: the reading is a duration, which is what the tab shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelAgentClockView {
+    /// The id of the card this clock belongs to: the [`HelperRowView::id`] the
+    /// Agents tab already draws, so the tab and its clock are the same agent.
+    pub id: String,
+    pub started_at: Option<f64>,
+    pub ended_at: Option<f64>,
+}
+
+/// The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+/// each one absent until the child's own answer or event carried it.
+///
+/// This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+/// chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+/// the chat on screen and never a row of the one the user left. An absent tab is
+/// a tab that draws nothing (or its dash), which is exactly how a child that does
+/// not serve the panel degrades.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelView {
+    pub todo: Option<PanelTodoView>,
+    pub changes: Option<PanelChangesView>,
+    pub jobs: Option<PanelJobsView>,
+    pub review: Option<PanelReviewView>,
+    /// One clock per agent the Agentes tab draws (status-panel S10), keyed by the
+    /// id of the helpers row that draws the card. The cards themselves stay the
+    /// chat's helpers (`ViewState::helpers`), so an agent's words, status and
+    /// counts are spelled once; this carries only the child's own times, which
+    /// the helpers row has no field for.
+    ///
+    /// `None` with no foreground chat, and `Some` (possibly empty) for a chat
+    /// whose child has reported no agents - the same rule
+    /// [`helpers`](ViewState::helpers) follows. A payload written before this
+    /// slice existed reads as `None`, so an older push is still a whole panel.
+    #[serde(default)]
+    #[specta(optional)]
+    pub agents: Option<Vec<PanelAgentClockView>>,
+}
+
 /// One item of a helper's thread, drawn the way the chat draws its own kind:
 /// what the helper said, what it thought, a note it left, or one tool call it
 /// ran.
@@ -2643,6 +2839,15 @@ pub struct ViewState {
     /// at all. `None` until an exchange answers, and for every chat that is not
     /// the foreground one.
     pub session_mode: Option<SessionModeView>,
+    /// The status panel beside the chat (status-panel S4-S8): the FOREGROUND
+    /// chat's task list, changed files, background jobs and review mode.
+    ///
+    /// It lives in that chat's own state ([`gentle_core::chat::ChatState::panel`]),
+    /// folded from the `gentle-desktop-rpc` widget's answers and events, so it is
+    /// the chat on screen's panel and nobody else's, and a chat whose child does
+    /// not serve the panel carries every tab absent.
+    #[serde(default)]
+    pub panel: PanelView,
     /// Where the shell's authentication stands (0.1.12, T3): provider names and
     /// their own check, never a key.
     pub auth: AuthView,

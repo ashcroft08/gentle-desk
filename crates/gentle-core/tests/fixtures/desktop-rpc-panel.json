@@ -1,0 +1,176 @@
+{
+  "_doc": "Every value below is quoted from the installed gentle-pi's own desktop-rpc slices of the status panel (desktop-rpc-session.ts, desktop-rpc-changes.ts, desktop-rpc-jobs.ts, desktop-rpc-review.ts and the services that answer them), so a test reads the shapes the child really writes. The `review` member of a `get_snapshot` answer and of a `session_snapshot` event is the FEED's sidebar projection (desktop-feed.ts:675 - `{state, label, scope}`, the label from review-sidebar-state.ts's REVIEW_SIDEBAR_LABELS, the scope the clipped candidate scope), which is NOT `get_review_mode`'s `{effective, source, scopes}`: the panel ignores it and reads the mode from that method alone. Only whitespace was normalised.",
+  "capabilities": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desktop-1",
+    "ok": true,
+    "data": {
+      "schema": "gentle-shell.desktop-rpc/v1",
+      "command": "gentle:desktop",
+      "widget": "gentle-desktop-rpc",
+      "methods": ["capabilities", "get_snapshot", "get_changes", "list_jobs", "cancel_job", "get_review_mode", "set_review_mode"],
+      "events": ["session_snapshot", "jobs_update", "review_mode_changed"]
+    }
+  },
+  "get_snapshot_panel": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_snapshot-1",
+    "ok": true,
+    "data": {
+      "todo": {
+        "items": [
+          { "id": 1, "title": "Read the panel document", "state": "done", "note": null },
+          { "id": 2, "title": "Wire the desktop channel", "state": "in_progress", "note": "waiting on the fake child" },
+          { "id": 3, "title": "Draw the tabs", "state": "pending", "note": null },
+          { "id": 4, "title": "Ship after review", "state": "blocked", "note": "the reviewer is busy" }
+        ],
+        "progress": { "done": 1, "total": 4, "open": 2 },
+        "current": "Wire the desktop channel",
+        "truncated": false
+      },
+      "changes": {
+        "files": [{ "path": "crates/backend/src/chat_host/desktop.rs", "status": "modified", "added": 12, "deleted": 3 }],
+        "summary": { "files": 1, "added": 12, "deleted": 3 },
+        "worktrees": [{ "root": "root-8a1f0c2d3e44", "branch": "feat/status-panel", "files": 1 }],
+        "truncated": false
+      },
+      "jobs": {
+        "running": [{ "id": "job-1", "label": "cargo test", "startedAt": 1765000000000, "elapsedMs": 1200 }],
+        "recent": []
+      },
+      "review": {
+        "state": "ready",
+        "label": "Not reviewed yet",
+        "scope": "Candidate scope unavailable"
+      }
+    }
+  },
+  "get_snapshot_todo_only": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_snapshot-1",
+    "ok": true,
+    "data": {
+      "todo": {
+        "items": [{ "id": 1, "title": "One task", "state": "in_progress", "note": "the only one" }],
+        "current": "One task",
+        "truncated": true
+      }
+    }
+  },
+  "get_snapshot_malformed": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_snapshot-1",
+    "ok": true,
+    "data": {
+      "todo": { "items": [{ "id": "not a number", "title": "Broken", "state": "pending", "note": null }], "current": null, "truncated": false }
+    }
+  },
+  "get_changes_answer": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_changes-1",
+    "ok": true,
+    "data": {
+      "roots": [{ "id": "root-8a1f0c2d3e44", "label": "gentle-desk-status" }],
+      "files": [
+        { "root": "root-8a1f0c2d3e44", "path": "crates/backend/src/chat_host/desktop.rs", "status": "modified", "added": 12, "deleted": 3 },
+        { "root": "root-8a1f0c2d3e44", "path": "crates/gentle-core/src/rpc/panel.rs", "status": "added", "added": 0, "deleted": 0, "countsPending": true },
+        { "root": "root-8a1f0c2d3e44", "path": "docs/old.md", "status": "deleted", "added": 0, "deleted": 41 }
+      ],
+      "truncated": false,
+      "countsPending": true
+    }
+  },
+  "list_jobs_answer": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-list_jobs-1",
+    "ok": true,
+    "data": {
+      "jobs": [
+        { "id": "job-1", "label": "cargo test", "status": "running", "startedAt": 1765000000000 },
+        { "id": "job-2", "label": "Background job", "status": "exited", "startedAt": 1764999000000, "endedAt": 1764999100000, "exitCode": 0 },
+        { "id": "job-3", "label": "Background monitor", "status": "failed", "startedAt": 1764998000000, "endedAt": 1764998100000, "exitCode": null }
+      ]
+    }
+  },
+  "get_review_mode_answer": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_review_mode-1",
+    "ok": true,
+    "data": {
+      "effective": "enabled",
+      "source": "clone",
+      "scopes": { "global": "unset", "clone": "enabled" }
+    }
+  },
+  "review_mode_unreadable": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_review_mode-1",
+    "ok": true,
+    "data": {
+      "effective": "unknown",
+      "source": "unknown",
+      "scopes": { "global": "unknown", "clone": "unknown" }
+    }
+  },
+  "refused_changes": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-panel-get_changes-1",
+    "ok": false,
+    "error": { "code": "changes_unavailable", "message": "Changes are unavailable for this session" }
+  },
+  "session_snapshot_event": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 12,
+    "event": "session_snapshot",
+    "data": {
+      "sections": {
+        "todo": {
+          "items": [
+            { "id": 2, "title": "Wire the desktop channel", "state": "done", "note": null },
+            { "id": 3, "title": "Draw the tabs", "state": "in_progress", "note": "the artboard first" }
+          ],
+          "progress": { "done": 1, "total": 2, "open": 1 },
+          "current": "Draw the tabs",
+          "truncated": false
+        },
+        "review": { "state": "in_review", "label": "Review in progress", "scope": "status-panel.md" }
+      }
+    }
+  },
+  "jobs_update_event": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 13,
+    "event": "jobs_update",
+    "data": {
+      "jobs": [{ "id": "job-4", "label": "cargo clippy", "status": "running", "startedAt": 1765000500000 }]
+    }
+  },
+  "review_mode_changed_event": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 14,
+    "event": "review_mode_changed",
+    "data": {
+      "mode": { "effective": "enabled", "source": "clone", "scopes": { "global": "unset", "clone": "enabled" } },
+      "previousMode": { "effective": "disabled", "source": "default", "scopes": { "global": "unset", "clone": "unset" } }
+    }
+  },
+  "an_event_this_build_does_not_know": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 15,
+    "event": "config_changed",
+    "data": { "store": "profiles" }
+  }
+}
