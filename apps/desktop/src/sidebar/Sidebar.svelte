@@ -53,6 +53,8 @@
   // `model`, not `state`: a binding named `state` would shadow the `$state` rune.
   const model = $derived($sessions)
   const foreground = $derived(model.view?.foreground_chat ?? null)
+  // The open chat, or the row clicked while Rust catches up: the tree strips
+  // Rust's id scheme to draw the row this names (rows.ts, `sessionPathOf`).
   const selectedId = $derived(foreground ?? clickedChat)
   // P5: the workspace of the foreground chat when this page carries it, else the
   // workspace row the user clicked last.

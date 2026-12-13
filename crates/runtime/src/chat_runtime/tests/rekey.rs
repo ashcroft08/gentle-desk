@@ -77,6 +77,34 @@ fn a_new_chat_that_reports_its_session_file_becomes_the_stored_chat() {
 }
 
 #[test]
+fn a_move_the_host_refuses_changes_nothing_and_can_be_made_later() {
+    let (runtime, spawner) = runtime();
+    // Another child already runs under the session this chat would take: the
+    // host keeps the two apart, so the move is refused instead of making two
+    // children answer to one name.
+    let taken = ChatId::of_session("taken.jsonl");
+    runtime.execute(open(&taken));
+    let chat = ChatId::fresh();
+    runtime.execute(open(&chat));
+    let started = spawner.started();
+
+    assert_eq!(runtime.rekey(&chat, "taken.jsonl"), None);
+    assert_eq!(
+        spawner.started(),
+        started,
+        "a refused move starts no child and moves none"
+    );
+
+    // The registry still calls it the new chat it is, so the file it really
+    // created moves it.
+    let moved = runtime
+        .rekey(&chat, "mine.jsonl")
+        .expect("a chat whose move was refused can still move");
+    assert_eq!(moved.id, ChatId::of_session("mine.jsonl"));
+    assert_eq!(spawner.started(), started, "the same child, renamed");
+}
+
+#[test]
 fn only_a_registered_new_chat_rekeys() {
     let (runtime, _spawner) = runtime();
 

@@ -120,6 +120,48 @@ describe('Sidebar tree', () => {
     expect(fixture.intents()).toEqual([{ type: 'OpenChat', data: { chat_id: 'a' } }])
   })
 
+  it('marks the row of the open chat even though Rust names it by its session scheme', async () => {
+    // The foreground chat is named `session:<path>` and its row is the path: the
+    // open chat's row has to read as selected all the same (the maintainer,
+    // 2026-12-13: no row was ever highlighted in the real window).
+    const BRAVO = 'C:\\sessions\\bravo.jsonl'
+    fixture = serveSidebar({
+      view: viewState({ foreground_chat: `session:${BRAVO}`, total_sessions: 2 }),
+      rows: [workspaceRow('one'), chatRow(BRAVO, { title: 'Bravo' })],
+      total: 2,
+    })
+    render(Sidebar)
+
+    const row = await vi.waitFor(() => rowOf('Bravo'))
+    expect(row.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('draws the mark of a chat working in the background, under the id scheme Rust names it by', async () => {
+    // The maintainer's window (2026-12-13): chat A works while the user reads
+    // chat B, and A's row carried no mark at all. A's activity names it by the
+    // id Rust holds (`session:<path>`), while its row is the path alone.
+    const ALPHA = 'C:\\sessions\\alpha.jsonl'
+    const BRAVO = 'C:\\sessions\\bravo.jsonl'
+    fixture = serveSidebar({
+      view: viewState({
+        foreground_chat: `session:${BRAVO}`,
+        total_sessions: 3,
+        activity: [activity(`session:${ALPHA}`, 'Working')],
+      }),
+      rows: [
+        workspaceRow('one'),
+        chatRow(ALPHA, { title: 'Alpha' }),
+        chatRow(BRAVO, { title: 'Bravo' }),
+      ],
+      total: 3,
+    })
+    render(Sidebar)
+
+    const working = await vi.waitFor(() => rowOf('Alpha'))
+    expect(within(working).getByRole('img', { name: 'Working' })).toBeTruthy()
+    expect(within(rowOf('Bravo')).queryByRole('img')).toBeNull()
+  })
+
   it('keeps one roving tab stop and moves it with the arrow keys, Home and End', async () => {
     fixture = serveSidebar({
       view: viewState({ total_sessions: 3 }),

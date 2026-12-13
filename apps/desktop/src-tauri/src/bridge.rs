@@ -412,6 +412,36 @@ impl AppStateHolder {
         lock(&self.folder_hints).remove(chat.as_str());
     }
 
+    /// Moves what the shell keeps per chat to the id a new chat takes when its
+    /// child reports its session file (`Input::ChatRekeyed`, composer-dock L12).
+    /// The chat is the SAME chat under its stored id, so what the user is looking
+    /// at travels with it instead of disappearing mid-turn:
+    ///
+    /// - the folder the workspace handed it, so the composer's chip keeps naming
+    ///   that folder while the session list catches up with the file;
+    /// - the images it holds (`Images::rekey`): the attachment the composer is
+    ///   showing, and the thumbnails of the messages it already sent.
+    ///
+    /// Each move takes the old key with it, so no orphan of a moved slice stays
+    /// behind under the id the chat left. The slices that are NOT moved keep the
+    /// id their child answered under and are read again when they are needed: the
+    /// chat profile view, the session permission mode and the profile work in
+    /// flight belong to the child that answered, and a rekey does not make them
+    /// another chat's.
+    fn rekeyed_slices(&self, from: &str, to: &str) {
+        self.rekeyed_folder_hint(from, to);
+        self.images.rekey(from, to);
+    }
+
+    /// The folder hint of [`AppStateHolder::rekeyed_slices`], moved on its own so
+    /// the two stores are never held at once.
+    fn rekeyed_folder_hint(&self, from: &str, to: &str) {
+        let mut hints = lock(&self.folder_hints);
+        if let Some(hint) = hints.remove(from) {
+            hints.insert(to.to_owned(), hint);
+        }
+    }
+
     /// Asks the branch question again for the foreground chat's folder, and
     /// answers whether the cache really held an answer to drop (composer-dock
     /// L12). The next slice starts the fresh read, which pushes on its own.
@@ -1029,6 +1059,23 @@ impl AppStateHolder {
             // Nor does the folder the workspace handed it before its session
             // existed (composer-dock L12).
             self.forget_folder_hint(chat);
+        }
+        // A fresh chat that just became the stored chat of its session file is
+        // the SAME chat under a new id (composer-dock L12): what the shell keeps
+        // for it travels with it. Only when the move will really happen - the
+        // reducer refuses a stored id that already names a chat, and a slice
+        // moved onto another chat's id would be that chat's from then on.
+        if let gentle_app::Input::ChatRekeyed { from, to } = &input {
+            // The reducer's own two conditions, read before it moves anything: a
+            // chat it does not hold cannot move, and a stored id that already
+            // names a chat is refused.
+            let moves = {
+                let app = lock(&self.app);
+                app.chats.state(from).is_some() && app.chats.state(to).is_none()
+            };
+            if moves {
+                self.rekeyed_slices(from.as_str(), to.as_str());
+            }
         }
         // One lock for the fold and the slice it answers: a revision read here
         // describes exactly the state it is pushed with. Everything the shell

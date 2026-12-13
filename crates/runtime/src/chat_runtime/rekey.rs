@@ -28,15 +28,24 @@ pub fn session_file_of(response: &RpcResponse) -> Option<&str> {
 impl ChatRuntime {
     /// Moves a new chat to the stored chat its child reported: the registry
     /// pairs the chat with the session path instead of its `New` key, and the
-    /// host keeps the child under that path. `None` (and nothing changes) for a
-    /// chat the registry does not know as new.
+    /// host keeps the child under that path.
+    ///
+    /// `None`, and NOTHING changes - not here, and not in the app that folds the
+    /// answer - for a chat the registry does not know as new, and for a move the
+    /// host refuses: a child that is still starting, one that is gone, or one
+    /// that already answers to another chat's key under that path. Renaming only
+    /// the app in that case would leave its chat talking to a child still named
+    /// the old way, so the pairing is put back and the chat keeps its id; a later
+    /// report of the same session file can still move it.
     pub fn rekey(&self, chat: &ChatId, session_path: &str) -> Option<Rekeyed> {
         let moved = self.keys().rekey(chat, session_path)?;
         if !self.host.rekey(&moved.from, moved.to.clone()) {
-            // The child is not in a state worth moving (it is starting, gone, or
-            // another chat already holds the path). The chat itself is still the
-            // stored one, so the next open starts a child for the session file.
-            eprintln!("{}: the child could not move to its session file", moved.id);
+            self.keys().restore(chat, moved.from);
+            eprintln!(
+                "{}: the child could not move to its session file, and the chat keeps its id",
+                chat.label()
+            );
+            return None;
         }
         Some(moved)
     }

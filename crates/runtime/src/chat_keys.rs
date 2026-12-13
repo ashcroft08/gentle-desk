@@ -85,6 +85,17 @@ impl ChatKeys {
             id: ChatId::of_session(session_path),
         })
     }
+
+    /// Gives a new chat back the pairing it had before a move that did not
+    /// happen, so the registry keeps calling it by its `New` key and a later
+    /// report of the same session file can still move it. Nothing changes for a
+    /// chat the registry already holds as new.
+    pub fn restore(&mut self, id: &ChatId, key: ChatKey) {
+        if self.new_chats.iter().any(|(known, _)| known == id) {
+            return;
+        }
+        self.new_chats.push((id.clone(), key));
+    }
 }
 
 #[cfg(test)]

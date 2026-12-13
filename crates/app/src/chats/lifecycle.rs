@@ -97,13 +97,24 @@ impl Chats {
     /// Moves a chat from the id it had to the one it just learned, for a new chat
     /// that now has a session path. The foreground follows it, and a finished
     /// turn nobody has read is still waiting afterwards.
+    ///
+    /// NOTHING moves when the stored id already names a chat of its own - the user
+    /// can have opened that session from the sidebar while the new chat was still
+    /// running. That entry is another chat's thread, and this chat's state would
+    /// replace it, so the move is refused with a log line and both chats stay
+    /// where they are: no thread is ever lost to a rename.
     pub fn rekey(&mut self, from: &ChatId, to: ChatId) {
+        if self.entries.contains_key(&to) {
+            eprintln!(
+                "{}: the chat keeps its id, since {} already names a chat",
+                from.label(),
+                to.label()
+            );
+            return;
+        }
         let Some(mut entry) = self.entries.remove(from) else {
             return;
         };
-        if let Some(existing) = self.entries.get(&to) {
-            entry.unread |= existing.unread;
-        }
         if self.foreground.as_ref() == Some(from) {
             self.foreground = Some(to.clone());
         }

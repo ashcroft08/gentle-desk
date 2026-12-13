@@ -4,16 +4,21 @@
 //! every slice it pushes: no child, no window, no launcher ever runs here.
 #![allow(dead_code)] // each test binary uses one part of it
 
-use std::sync::mpsc::{channel, Sender};
+use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gentle_app::{ChatCommand, ChatId, Input, Intent};
-use gentle_core::rpc::{AssistantMessageEvent, RpcEvent, RpcMessage};
+use gentle_backend::chat_host::{
+    ChatHost, ChatKey, Child, Clock, Limits, ManualClock, Spawner, Writer,
+};
+use gentle_backend::process::{ProcessEvent, Shutdown};
+use gentle_core::rpc::{AssistantMessageEvent, RpcEvent, RpcMessage, RpcResponse};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::ViewState;
 use gentle_desk_lib::events::{spawn_pump, Push};
-use gentle_runtime::chat_runtime::Converted;
+use gentle_runtime::chat_runtime::{ChatRuntime, Converted};
 
 /// How long a pump thread is given to end after its source closes.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
@@ -36,6 +41,16 @@ impl Pump {
     /// only thing a test can observe is what was handed over, so nothing is
     /// spawned, no child exists and no pipe is written.
     pub fn start(holder: &Arc<AppStateHolder>) -> Self {
+        Self::start_over(holder, None)
+    }
+
+    /// [`Self::start`] with the runtime the translating thread holds.
+    ///
+    /// A fresh chat's session file is the RUNTIME's to learn: the move happens in
+    /// its registry and in the host, so a test of the rekey needs the real one
+    /// (a pump with none never rekeys, which is the wire the desktop shell was
+    /// missing).
+    pub fn start_over(holder: &Arc<AppStateHolder>, runtime: Option<Arc<ChatRuntime>>) -> Self {
         let (source, receiver) = channel();
         let pushed = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&pushed);
@@ -50,8 +65,8 @@ impl Pump {
                 .expect("delivered mutex")
                 .extend(commands);
         }));
-        let thread =
-            spawn_pump(receiver, Arc::clone(holder), push).expect("the pump thread starts");
+        let thread = spawn_pump(receiver, Arc::clone(holder), runtime, push)
+            .expect("the pump thread starts");
         Self {
             source,
             pushed,
@@ -112,6 +127,92 @@ pub fn open_stored() -> (Arc<AppStateHolder>, ChatId) {
     holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
     holder.fold_input(Input::ChatOpened { chat: chat.clone() });
     (holder, chat)
+}
+
+/// A child that runs no process: one live event stream and no writer. The
+/// stream's writing half is kept inside, so the host reads the child as alive
+/// for as long as the slot holds it (a closed stream marks it gone, and a chat
+/// whose child is gone cannot be rekeyed).
+struct StubChild {
+    events: Option<Receiver<ProcessEvent>>,
+    _keep: Sender<ProcessEvent>,
+}
+
+impl Child for StubChild {
+    fn writer(&self) -> Option<Arc<dyn Writer>> {
+        None
+    }
+
+    fn take_events(&mut self) -> Receiver<ProcessEvent> {
+        self.events.take().expect("the stream is handed over once")
+    }
+
+    fn shutdown(self: Box<Self>, _grace: Duration) -> std::io::Result<Shutdown> {
+        Ok(Shutdown::Killed)
+    }
+}
+
+/// A spawner whose every start answers such a child.
+#[derive(Default)]
+pub struct StubSpawner;
+
+impl Spawner for StubSpawner {
+    fn spawn(&self, _key: &ChatKey, _folder: Option<&Path>) -> std::io::Result<Box<dyn Child>> {
+        let (writing, events) = channel();
+        Ok(Box::new(StubChild {
+            events: Some(events),
+            _keep: writing,
+        }))
+    }
+
+    fn interactive(&self) -> bool {
+        false
+    }
+}
+
+/// A runtime over a host that starts no process: a chat can be opened, kept live
+/// and rekeyed with nothing running behind it, which is the only part of the
+/// rekey the app state does not hold.
+pub fn stub_runtime() -> Arc<ChatRuntime> {
+    let host = ChatHost::with_parts(
+        Limits::default(),
+        Arc::new(StubSpawner) as Arc<dyn Spawner>,
+        Arc::new(ManualClock::new()) as Arc<dyn Clock>,
+    );
+    let (runtime, _events) = ChatRuntime::new(host);
+    Arc::new(runtime)
+}
+
+/// The `get_state` reply a child sends once it has opened its session file: the
+/// one event that names the session a new chat became.
+pub fn state_reply(chat: &ChatId, path: &str) -> Converted {
+    event_at(
+        chat,
+        RpcEvent::Response(RpcResponse {
+            id: None,
+            command: "get_state".to_owned(),
+            outcome: Ok(serde_json::json!({ "sessionFile": path, "sessionId": "s" })),
+        }),
+        11,
+    )
+}
+
+/// One stderr line of that chat's child, the way the translating thread reports
+/// it: a per-chat value with no event of its own.
+pub fn stderr(chat: &ChatId, line: &str) -> Converted {
+    Converted::Stderr {
+        chat: chat.clone(),
+        line: line.to_owned(),
+    }
+}
+
+/// That chat's child going away, expected (the host stopped it) or not (it
+/// died).
+pub fn closed(chat: &ChatId, expected: bool) -> Converted {
+    Converted::Closed {
+        chat: chat.clone(),
+        expected,
+    }
 }
 
 /// One assistant turn as the child reports it: the message opens and its text

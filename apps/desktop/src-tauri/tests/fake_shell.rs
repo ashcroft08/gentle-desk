@@ -336,6 +336,22 @@ fn open_new_chat_in(bridge: &Bridge, folder: &str) -> String {
     chat
 }
 
+/// The stored id a new chat takes once its child reports the session file it
+/// created (composer-dock L12): from then on every slice names the chat by that
+/// id - the row its session path is listed in, and the row the sidebar draws a
+/// mark on. The path is the stand-in's own, so it is read from the pushed state,
+/// never written by the test.
+fn stored_id(bridge: &Bridge, fresh: &str) -> String {
+    wait_for("the new chat to take its session file's id", || {
+        bridge
+            .holder
+            .view()
+            .foreground_chat
+            .filter(|chat| chat.starts_with("session:"))
+            .filter(|chat| chat != fresh)
+    })
+}
+
 /// Whether that child logged its own exit.
 fn exited(log: &Path, pid: u64) -> bool {
     log_lines(log)
@@ -359,6 +375,10 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     wait_for("the chat's child to answer its first request", || {
         (bridge.holder.view().activity.is_empty()).then_some(())
     });
+
+    // The child's first request was `get_state`, which names the session file it
+    // created: the chat is that stored chat from then on (composer-dock L12).
+    let stored = stored_id(&bridge, &chat);
 
     bridge.dispatch(UiIntent::SendPrompt {
         text: "hello".to_owned(),
@@ -386,7 +406,7 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
         error: None,
         images: Vec::new(),
     };
-    assert_eq!(view.foreground_chat.as_deref(), Some(chat.as_str()));
+    assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
     assert_eq!(
         view.messages,
         vec![user, echo],
@@ -398,7 +418,7 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     // The pushed state followed the child event by event: the working mark the
     // child's `agent_start` sets reached a slice of its own.
     let working = ChatActivityView {
-        chat_id: chat.as_str().to_owned(),
+        chat_id: stored.clone(),
         activity: ChatActivityMark::Working,
     };
     assert!(
@@ -432,6 +452,7 @@ fn an_error_turn_ends_in_the_state_the_reducer_defines() {
     wait_for("the chat's child to answer its first request", || {
         (bridge.holder.view().activity.is_empty()).then_some(())
     });
+    let stored = stored_id(&bridge, &chat);
 
     bridge.dispatch(UiIntent::SendPrompt {
         text: "error".to_owned(),
@@ -466,7 +487,7 @@ fn an_error_turn_ends_in_the_state_the_reducer_defines() {
         })
     });
 
-    assert_eq!(view.foreground_chat.as_deref(), Some(chat.as_str()));
+    assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
     assert_eq!(view.messages, expected);
     assert_eq!(
         view.notices.len(),

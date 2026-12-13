@@ -3,7 +3,8 @@
 // display rules only; the rows themselves come from Rust one window at a time
 // (S3), already flattened: a workspace header, then its chats.
 
-import type { SessionTreeRow_Serialize } from '../contract/bindings'
+import type { ChatActivityView, SessionTreeRow_Serialize } from '../contract/bindings'
+import { isFreshChat } from '../chat/new-session'
 import type { MarkKind } from '../icons/shapes'
 
 /** The fixed height of one row (design/system.md, `--row-h`). */
@@ -87,6 +88,43 @@ export const MARK_KINDS: readonly MarkKind[] = [
  */
 export function markKindOf(activity: string): MarkKind | null {
   return (MARK_KINDS as readonly string[]).includes(activity) ? (activity as MarkKind) : null
+}
+
+/**
+ * The scheme `ChatId::of_session` puts in front of a stored chat's path
+ * (`crates/app/src/chats/id.rs`): the spelling `ViewState` names a chat by and
+ * `OpenChat` takes back.
+ */
+const SESSION_PREFIX = 'session:'
+
+/**
+ * The session file a chat id names, which is exactly the `id` a tree row
+ * carries: Rust names a stored chat `session:<path>` (`ChatId`) and serves the
+ * row as the `<path>` alone (`SessionRowView::id`), and the sidebar looks its
+ * marks up by the row. `null` for a chat that has no session file yet
+ * (`ChatId::fresh`'s `new-N`), which no row can name.
+ */
+export function sessionPathOf(chatId: string): string | null {
+  if (isFreshChat(chatId)) return null
+  return chatId.startsWith(SESSION_PREFIX) ? chatId.slice(SESSION_PREFIX.length) : chatId
+}
+
+/**
+ * The mark of every chat with something to show, keyed by the id of the ROW
+ * that chat is drawn in - never by the id Rust names it by, which carries a
+ * scheme no row has (the maintainer, 2026-12-13: a chat working in the
+ * background drew no mark at all, so its row could not say whether the turn was
+ * still running). A mark the contract does not carry, and a chat no row names,
+ * are absent: drawing nothing beats drawing the wrong state.
+ */
+export function marksByRow(activity: readonly ChatActivityView[]): Map<string, MarkKind> {
+  const marks = new Map<string, MarkKind>()
+  for (const entry of activity) {
+    const kind = markKindOf(entry.activity)
+    const row = sessionPathOf(entry.chat_id)
+    if (kind !== null && row !== null) marks.set(row, kind)
+  }
+  return marks
 }
 
 /**

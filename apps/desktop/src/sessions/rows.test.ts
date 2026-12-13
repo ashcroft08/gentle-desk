@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { chatRow, workspaceRow } from '../test-support/tauri-mock'
-import { isWorkspaceRow, markKindOf, ROW_HEIGHT, virtualWindow } from './rows'
+import type { ChatActivityView } from '../contract/bindings'
+import { activity, chatRow, workspaceRow } from '../test-support/tauri-mock'
+import {
+  isWorkspaceRow,
+  markKindOf,
+  marksByRow,
+  ROW_HEIGHT,
+  sessionPathOf,
+  virtualWindow,
+} from './rows'
 
 describe('ROW_HEIGHT', () => {
   it('is the fixed row height of the design system', () => {
@@ -85,5 +93,47 @@ describe('markKindOf', () => {
 
   it('draws no mark for a name the contract does not carry', () => {
     expect(markKindOf('Idle')).toBeNull()
+  })
+})
+
+// `ViewState.activity` names a chat the way Rust names it (`session:<path>`,
+// `crates/app/src/chats/id.rs`) and a tree row names the same chat by its path
+// (`sessions/view.rs`, `row.id`). The two are one chat under two spellings, so
+// the mark is keyed by the row's own id (the maintainer, 2026-12-13: a chat
+// working in the background drew no mark at all).
+describe('sessionPathOf', () => {
+  it('strips the scheme a stored chat id carries, so it names its row', () => {
+    expect(sessionPathOf('session:C:\\sessions\\alpha.jsonl')).toBe('C:\\sessions\\alpha.jsonl')
+  })
+
+  it('leaves an id that is already a path as it is', () => {
+    expect(sessionPathOf('C:\\sessions\\alpha.jsonl')).toBe('C:\\sessions\\alpha.jsonl')
+  })
+
+  it('names no row for a chat with no session file yet', () => {
+    expect(sessionPathOf('new-1')).toBeNull()
+  })
+})
+
+describe('marksByRow', () => {
+  const ALPHA = 'C:\\sessions\\alpha.jsonl'
+  const BRAVO = 'C:\\sessions\\bravo.jsonl'
+
+  it('keys each mark by the row id of the chat it belongs to', () => {
+    expect([
+      ...marksByRow([activity(`session:${ALPHA}`, 'Working'), activity(`session:${BRAVO}`, 'NewReply')]),
+    ]).toEqual([
+      [ALPHA, 'Working'],
+      [BRAVO, 'NewReply'],
+    ])
+  })
+
+  it('draws nothing for a mark the contract does not carry', () => {
+    const drifted = { chat_id: `session:${ALPHA}`, activity: 'Idle' } as unknown as ChatActivityView
+    expect(marksByRow([drifted]).size).toBe(0)
+  })
+
+  it('draws nothing for a chat no row can name', () => {
+    expect(marksByRow([activity('new-1', 'Working')]).size).toBe(0)
   })
 })

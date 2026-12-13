@@ -16,9 +16,17 @@
 //! fold the intent path takes is answered to that path instead, so nothing runs
 //! twice.
 //!
+//! One event is more than a fold: the `get_state` reply a NEW chat's child sends
+//! names the session file it opened, and the chat becomes the stored chat of
+//! that file before the reply itself is folded (composer-dock L12, exactly what
+//! the iced shell's `on_chat` did). Without it a chat started from New session
+//! keeps the `new-N` name no sidebar row carries, so the row of a chat working
+//! in the background had no mark to draw (the maintainer, 2026-12-13).
+//!
 //! The seam is [`spawn_pump`]: it takes a plain channel of ALREADY TRANSLATED
-//! values and the emit step as a closure, so a test feeds events without a child
-//! and records the slices without a window.
+//! values, the runtime whose registry the moves go through, and the emit step as
+//! a closure, so a test feeds events without a child and records the slices
+//! without a window.
 //!
 //! [`EventPump`] is where the two threads start, exactly once and lazily: the
 //! first of `arm` (the window's emit step, installed at startup) and `feed` (the
@@ -33,9 +41,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use gentle_app::Input;
+use gentle_app::{ChatId, Input};
 use gentle_backend::chat_host::TaggedEvent;
-use gentle_runtime::chat_runtime::{ChatRuntime, Converted};
+use gentle_core::rpc::RpcEvent;
+use gentle_runtime::chat_runtime::{session_file_of, ChatRuntime, Converted};
 use gentle_runtime::clock;
 
 use crate::bridge::AppStateHolder;
@@ -135,8 +144,12 @@ impl EventPump {
         };
         *started = true;
         let (into, from) = channel();
-        let translator = spawn_translator(runtime, events, into, Arc::clone(&self.stop));
-        let pump = spawn_pump(from, Arc::clone(&self.holder), push);
+        let translator =
+            spawn_translator(Arc::clone(&runtime), events, into, Arc::clone(&self.stop));
+        // The pump folds what the translator sends, and the registry the move
+        // goes through is the translator's own runtime: one instance, two
+        // threads, so an event converted a moment before the move lands.
+        let pump = spawn_pump(from, Arc::clone(&self.holder), Some(runtime), push);
         let mut threads = lock(&self.threads);
         threads.extend(translator);
         match pump {
@@ -239,11 +252,12 @@ fn spawn_translator(
 pub fn spawn_pump(
     source: Receiver<Converted>,
     holder: Arc<AppStateHolder>,
+    runtime: Option<Arc<ChatRuntime>>,
     push: Push,
 ) -> std::io::Result<JoinHandle<()>> {
     std::thread::Builder::new()
         .name("chat-events".to_owned())
-        .spawn(move || pump(source, &holder, push))
+        .spawn(move || pump(source, &holder, runtime, push))
 }
 
 /// The pump itself: one translated event in, one pushed slice out, until the
@@ -253,12 +267,36 @@ pub fn spawn_pump(
 /// shows before it runs, and each command then goes to its own `chat-command`
 /// worker thread - which is why this thread, the one that keeps delivering every
 /// other chat's events, never waits on a child's pipe (S3).
-pub fn pump(source: Receiver<Converted>, holder: &AppStateHolder, push: Push) {
+pub fn pump(
+    source: Receiver<Converted>,
+    holder: &AppStateHolder,
+    runtime: Option<Arc<ChatRuntime>>,
+    push: Push,
+) {
+    // The chats this pump already moved, in the order it moved them: an event
+    // converted while the move was still in flight belongs to the stored chat,
+    // never to the name it was sent under (which would put a second, empty chat
+    // of the same session - and a second row's mark - beside the first).
+    let mut moved: Vec<(ChatId, ChatId)> = Vec::new();
     for converted in source {
         // Read before the fold takes it: a chat's own decoded event is the app's
         // proof that some child is alive and answerable (packages-status T4, S7).
         let alive = child_alive(&converted);
-        let (view, chat_commands) = holder.fold_event(input_of(converted));
+        let mut input = input_of(converted);
+        // A chat started from New session becomes the stored chat of the file
+        // its child reports, and it happens BEFORE the reply is folded: from
+        // then on the event belongs to the stored chat (composer-dock L12).
+        if let Some((from, to)) = rekey_of(&input, runtime.as_deref()) {
+            push(holder.fold_input(Input::ChatRekeyed {
+                from: from.clone(),
+                to: to.clone(),
+            }));
+            moved.push((from, to));
+        }
+        for (from, to) in &moved {
+            input = retarget(input, from, to);
+        }
+        let (view, chat_commands) = holder.fold_event(input);
         push(view);
         // The slice is shown first, then the run's automatic extensions check
         // starts on a thread of its own (until one check answers, T7): this thread
@@ -267,6 +305,74 @@ pub fn pump(source: Receiver<Converted>, holder: &AppStateHolder, push: Push) {
             holder.note_child_ready();
         }
         holder.deliver_chat_commands(chat_commands);
+    }
+}
+
+/// The rekey one translated value asks for: the reply a fresh chat's child sends
+/// to `get_state` names the session file it opened, and from then on the chat IS
+/// that session's chat ([`ChatId::of_session`]).
+///
+/// Only a chat with no session file is a candidate: a stored chat's `get_state`
+/// reply names the file it already has, so re-asking changes nothing. The rest is
+/// the registry's (`ChatKeys::rekey` answers `None` for a chat it does not know as
+/// new), which is what keeps it exact: one move per chat, ever.
+fn rekey_of(input: &Input, runtime: Option<&ChatRuntime>) -> Option<(ChatId, ChatId)> {
+    let (chat, event) = chat_event_of(input)?;
+    if chat.session_path().is_some() {
+        return None;
+    }
+    let RpcEvent::Response(response) = event else {
+        return None;
+    };
+    let path = session_file_of(response)?;
+    let moved = runtime?.rekey(chat, path)?;
+    Some((chat.clone(), moved.id))
+}
+
+/// The chat and the event one reducer input carries, when it is a child's event.
+fn chat_event_of(input: &Input) -> Option<(&ChatId, &RpcEvent)> {
+    match input {
+        Input::ChatEvent { chat, event } | Input::ChatEventAt { chat, event, .. } => {
+            Some((chat, event))
+        }
+        _ => None,
+    }
+}
+
+/// The same input folded under the chat it now names: the id a chat took when it
+/// became stored, for anything translated under the name it had before.
+///
+/// EVERY per-chat input is rewritten, not only the decoded events. A stderr line
+/// or a child's close translated a moment before the move would otherwise land on
+/// an id the app no longer holds - and both CREATE an entry for the id they name
+/// (`Chats::record_stderr`, `Chats::ended_now`): a ghost chat in the open count
+/// and a death notice naming an id nobody sees, while the chat the close is
+/// really about is never stopped, so it keeps its working mark, the slot it holds
+/// and the prompt waiting for that slot.
+fn retarget(mut input: Input, from: &ChatId, to: &ChatId) -> Input {
+    match chat_of_mut(&mut input) {
+        Some(chat) if *chat == *from => *chat = to.clone(),
+        _ => {}
+    }
+    input
+}
+
+/// The chat one reducer input names, when it names one.
+///
+/// No `Intent` is here: the pump folds none, and every input a child produces -
+/// its decoded events, its stderr lines, its close - names its chat in a field of
+/// its own. `ChatRekeyed` is the pump's OWN input, built after this decision, so
+/// the ids it carries are never rewritten.
+fn chat_of_mut(input: &mut Input) -> Option<&mut ChatId> {
+    match input {
+        Input::ChatEvent { chat, .. }
+        | Input::ChatEventAt { chat, .. }
+        | Input::ChatFailed { chat, .. }
+        | Input::ChatClosed { chat, .. }
+        | Input::ChatStderr { chat, .. }
+        | Input::ChatOpened { chat }
+        | Input::HelperStopped { chat, .. } => Some(chat),
+        _ => None,
     }
 }
 
