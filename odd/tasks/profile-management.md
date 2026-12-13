@@ -288,3 +288,12 @@ feature stands on):
   profile's menu gains "Usar en este chat" as its FIRST item (`apply_profile` session on that profile, applies
   the SAVED profile, not drawn on the profile in use), and the foot's button takes the same name ("Guardar y usar
   en este chat" while the card's draft is dirty).
+- L24 (2026-12-12, the maintainer, verbatim): "a ver cuando edite el perfil que estoy usando debo darle a guardar
+  y luego a aplicar cambios? creo que si el usuario guarda de una vez debe aplicarse o no?". Ruling: on the card
+  of the profile THIS chat uses, "Guardar cambios" saves AND re-applies it to this chat in one step
+  (`set_config` writes, then `apply_profile` session on that profile), with one line saying so; no separate apply
+  button there, and L20's "saved but not applied" state goes. Other profiles' cards keep "Guardar cambios"
+  (stores only) and "Usar en este chat" ("Guardar y usar en este chat" while dirty). Stated limit, from
+  gentle-pi's snapshot rule (L20): other open chats on the same profile keep their copy until applied there.
+  Implementation note: the save-then-apply is two channel calls; if the apply fails after the save succeeded,
+  the line must say the profile was saved but this chat was not updated.
