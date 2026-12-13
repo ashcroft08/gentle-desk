@@ -78,3 +78,9 @@ independent verifier.
   (model-fallback-policy.ts, model-fallback-notice.ts).
 - L3 (2026-12-13): maintainer approved doing both improvements, then release
   0.9.3.
+- L4 (2026-12-13): T1 DELIVERED, S1-S4, all green (core 432, app 261, backend 269, desk-app 838, vitest 219 files,
+  fmt/clippy/eslint/svelte-check clean). The uncertainty resolved: gentle-pi's walker is armed for desk chats but
+  walks only the chain of the profile the CHILD resolves (session-profile-freeze), which the desk can neither see
+  nor set - so the desk now owns the walk (chat_host/fallback.rs FallbackWatch on agent_settled). The
+  desktop-rpc rate_limit event is subscription-usage snapshots, NOT a model failure; not consumed by design.
+  Delivery shape: 2326 authored lines in 4 commits - chained/squash decision at publish.
