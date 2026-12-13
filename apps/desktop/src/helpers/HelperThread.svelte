@@ -14,9 +14,11 @@
   // the chat keeps running - so it is enabled only while the helper is running
   // and stays a real, disabled button afterwards, with the tip saying so.
   //
-  // Since T3 the thread is drawn BESIDE the helper list, never in its place, so
-  // it takes no focus when it appears: the list it sits next to keeps the
-  // keyboard, which is what walking it with a thread open needs.
+  // Since status-panel S11 the thread takes the CHAT's place when it is opened
+  // from an agent card in the status panel, so its Back control returns to the
+  // chat (`helpers/copy.ts` `back`): the agents list it used to return to lives in
+  // the panel now. It still takes no focus when it appears - the reader chose the
+  // card, and the dialog-like jump would only move the caret.
   import type {
     HelperThreadItemView_Serialize as Item,
     HelperThreadView as HelperThread,
@@ -37,9 +39,9 @@
   }: {
     /** The selected helper's thread, as Rust pushed it. */
     thread: HelperThread
-    /** Back to the helpers list: the panel sends CloseHelper. */
+    /** Back to the chat the thread replaced: the shell sends CloseHelper. */
     onBack: () => void
-    /** Stop this helper: the panel sends StopHelper with the thread's own id. */
+    /** Stop this helper: the shell sends StopHelper with the thread's own id. */
     onStop: (id: string) => void
   } = $props()
 

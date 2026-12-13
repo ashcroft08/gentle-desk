@@ -1,7 +1,12 @@
-// The chat header's words (0.2.0, S3, D5): the tablist's accessible name, the
-// three tab words and the working badge the Helpers tab carries. 01b draws them,
-// and `./tabs` keeps the ORDER, the ids and the walk - this module keeps the words,
-// so the area that draws them owns them and no string-keyed lookup is introduced.
+// The chat header's words (0.2.0, S3, D5; status-panel S11): the pencil's two
+// words, the Perfil button's word and the way back it names once that view
+// replaces the chat, and the status panel's toggle. 01b drew the header and this
+// module keeps the words, so the area that draws them owns them and no
+// string-keyed lookup is introduced.
+//
+// The Chat | Agentes | Perfil tablist went with S11, so its name and its three tab
+// words went too; the running agents' count stayed, as the panel toggle's badge
+// and as part of its accessible name (`panelToggleName`).
 //
 // It also keeps the words of the NEW SESSION view (welcome-screen T3): the hero's
 // title, the rose's accessible name and the one muted line that says which folder
@@ -10,21 +15,16 @@
 //
 // The shape is one dictionary per language and a builder that answers the whole
 // object (D4), so the parametrized badge (one helper singular, every other count
-// plural) stays a function and the tablist redraws in the same tick the language
+// plural) stays a function and the header redraws in the same tick the language
 // changes (S2). The English column is what 01b draws, unchanged; the Spanish one is
 // neutral - no voseo, no regionalisms - and keeps its accents.
 //
 // What does NOT move: the chat's TITLE, which is the session's own name and is
 // drawn exactly as it is stored (D7), and the count itself, which is a number.
 import type { LanguageView } from '../contract/bindings'
-import type { ViewTab } from './tabs'
 
 /** The chat header's own words for one language. */
 export interface ChatCopy {
-  /** The tablist's accessible name. */
-  tabsLabel: string
-  /** Each tab's own word, in the order the tablist draws them. */
-  tabs: Record<ViewTab, string>
   /**
    * The pencil's one word: what the button does, drawn as its tooltip and read
    * as its accessible name (chat-chrome-helpers S2).
@@ -42,8 +42,8 @@ export interface ChatCopy {
   renameReason: string
   /**
    * The working badge's accessible name: one helper is singular, every other
-   * count plural. The badge is drawn only while something runs, so this is never
-   * asked for zero.
+   * count plural. It is composed onto the panel toggle (`panelToggleName`) and
+   * drawn only while something runs, so this is never asked for zero.
    */
   workingBadge: (running: number) => string
   /** The new session view's title: the hero's own h2 (welcome-screen T3). */
@@ -52,16 +52,22 @@ export interface ChatCopy {
   roseLabel: string
   /**
    * The status panel's toggle (status-panel S3): what the icon does, drawn as its
-   * tooltip and read as its accessible name. The artboard's "(Ctrl+Shift+P)" is
-   * gone with the footer hint - this cycle ships no shortcut (S9).
+   * tooltip and read as its accessible name while nothing runs. The artboard's
+   * "(Ctrl+Shift+P)" is gone with the footer hint - this cycle ships no shortcut
+   * (S9).
    */
   panelToggle: string
+  /**
+   * The Perfil icon button (status-panel S11): the view it opens, drawn as its
+   * tooltip and read as its accessible name while the chat is the view.
+   */
+  profileToggle: string
+  /** The same button once pressed: the tooltip says the click goes back (S11). */
+  profileBack: string
 }
 
 /** English: the words 01b already drew. */
 const ENGLISH: ChatCopy = {
-  tabsLabel: 'View',
-  tabs: { chat: 'Chat', helpers: 'Agents', profile: 'Profile' },
   renameChat: 'Rename chat',
   chatName: 'Chat name',
   renameReason: 'No chat is open to rename.',
@@ -71,13 +77,12 @@ const ENGLISH: ChatCopy = {
   newSessionTitle: 'New session',
   roseLabel: 'The gentle-shell rose',
   panelToggle: 'Status panel',
+  profileToggle: 'Profile',
+  profileBack: 'Back to chat',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 const SPANISH: typeof ENGLISH = {
-  tabsLabel: 'Vista',
-  // "Chat" is the same word in Spanish, so it is shared on purpose.
-  tabs: { chat: 'Chat', helpers: 'Agentes', profile: 'Perfil' },
   renameChat: 'Renombrar el chat',
   chatName: 'Nombre del chat',
   renameReason: 'Ningún chat abierto para renombrar.',
@@ -86,6 +91,8 @@ const SPANISH: typeof ENGLISH = {
   newSessionTitle: 'Nueva sesión',
   roseLabel: 'La rosa de gentle shell',
   panelToggle: 'Panel de estado',
+  profileToggle: 'Perfil',
+  profileBack: 'Volver al chat',
 }
 
 /**
@@ -97,4 +104,14 @@ export const RENAME_WHY_ID = 'chat-rename-why'
 /** The chat header's own words in `language`, the whole dictionary at once (D4). */
 export function chatCopy(language: LanguageView): typeof ENGLISH {
   return language === 'es' ? SPANISH : ENGLISH
+}
+
+/**
+ * The panel toggle's accessible name and tooltip (status-panel S11): the panel's
+ * own word, then how many agents run - the count the Agentes tab used to carry on
+ * its badge - so the number is in the name, never read off a picture alone. The
+ * join is the one the approved 02-header-icons.html draws.
+ */
+export function panelToggleName(copy: ChatCopy, running: number): string {
+  return running === 0 ? copy.panelToggle : `${copy.panelToggle}, ${copy.workingBadge(running)}`
 }

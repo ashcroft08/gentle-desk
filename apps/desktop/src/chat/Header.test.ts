@@ -1,15 +1,16 @@
 // The chat header, one test per rule: it names the open chat, the whole title is
 // there for whoever asks (a hover, a screen reader) even when CSS cuts it short,
-// it carries the Chat | Agents tablist with the tab's working badge, since
-// chat-chrome-helpers S2 the pencil that renames the chat in place - Enter
-// commits, Escape cancels, losing the focus commits - beside the switch pinned to
-// the right edge, and since status-panel S3 the status panel's toggle, whose two
-// glyphs say whether the panel beside the chat is drawn.
+// it carries the pencil that renames the chat in place (chat-chrome-helpers S2),
+// and - since status-panel S11 - it holds ICON BUTTONS only: the sidebar toggle,
+// the Perfil button (pressed while that view replaces the chat), a hairline, and
+// the panel toggle, whose badge and whose own name carry how many agents run.
+// The Chat | Agents | Perfil tablist is gone, so no tab exists to walk.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import Header from './Header.svelte'
-import { RENAME_WHY_ID, chatCopy } from './copy'
+import SOURCE from './Header.svelte?raw'
+import { RENAME_WHY_ID, chatCopy, panelToggleName } from './copy'
 
 afterEach(cleanup)
 
@@ -22,6 +23,19 @@ function pencil(): HTMLElement {
 function field(): HTMLElement {
   return screen.getByRole('textbox', { name: 'Chat name' })
 }
+
+/** The Perfil button of the header (S11): a person glyph, never a tab. */
+function profile(): HTMLElement {
+  return screen.getByRole('button', { name: chatCopy('en').profileToggle })
+}
+
+/** The status panel's toggle. */
+function panelToggle(): HTMLElement {
+  return screen.getByRole('button', { name: chatCopy('en').panelToggle })
+}
+
+/** The header's own sheet, without the prose that explains it. */
+const SHEET = SOURCE.slice(SOURCE.indexOf('<style>'), SOURCE.indexOf('</style>'))
 
 describe('Header', () => {
   it('names the open chat by its title', () => {
@@ -41,41 +55,92 @@ describe('Header', () => {
     expect(heading.getAttribute('title')).toBe(title)
   })
 
-  it('draws the view tabs beside the title, and no menu', () => {
+  it('draws icon buttons only: no tablist and no tab (S11)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
-    expect(screen.getByRole('tablist', { name: 'View' })).toBeTruthy()
-    // Chat, Agents and Profile (profiles-editor T2c): the third view is a chat's
-    // own profile, so it is drawn by the same switch and never as a fourth button.
-    expect(screen.getAllByRole('tab')).toHaveLength(3)
-    expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
-    // The artboard's "..." menu (Delete and the rest) is not built; the buttons
-    // are the sidebar toggle, the pencil and the status panel's toggle (S2, S3).
-    expect(screen.getAllByRole('button')).toHaveLength(3)
-    expect(pencil()).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
+    // The row's four controls: sidebar toggle, pencil, Perfil, panel toggle.
+    expect(screen.getAllByRole('button')).toHaveLength(4)
+    expect(profile()).toBeTruthy()
+    expect(panelToggle()).toBeTruthy()
   })
 
-  it('pins the view switch and the panel toggle to the right edge (S2)', () => {
+  it('keeps the artboard order: sidebar, title, Perfil, a hairline, the panel (S11)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
-    const row = screen.getByRole('banner')
-    const children = [...row.children]
-    // The two right-hand controls close the row - the status panel's icon last,
-    // as 01-panel.html draws it - and the one flexible spacer sits right before
-    // them, so the switch takes the edge and the title takes what is left.
-    expect(children.at(-1)?.getAttribute('aria-label')).toBe('Status panel')
-    expect(children.at(-2)?.getAttribute('role')).toBe('tablist')
-    expect(children.at(-3)?.classList.contains('sp')).toBe(true)
+    const children = [...screen.getByRole('banner').children]
+    expect(children[0].getAttribute('aria-label')).toBe('Toggle sidebar')
+    expect(children[1].tagName).toBe('H1')
+    // The right edge: the Perfil icon, the separator, the panel's icon last.
+    expect(children.at(-1)?.getAttribute('aria-label')).toBe(chatCopy('en').panelToggle)
+    expect(children.at(-2)?.getAttribute('aria-hidden')).toBe('true')
+    expect(children.at(-3)?.getAttribute('aria-label')).toBe(chatCopy('en').profileToggle)
+    // The one flexible spacer sits right before them, so the title gives way.
+    expect(children.at(-4)?.classList.contains('sp')).toBe(true)
   })
 
-  it('reports the tab the user picks and draws the working badge when told to', async () => {
-    const onSelect = vi.fn()
-    render(Header, { props: { title: 'Busy one', running: 2, onSelect } })
+  it('draws the Perfil button unpressed while the chat is the view (S11)', () => {
+    render(Header, { props: { title: 'Idle one' } })
 
-    expect(screen.getByRole('img', { name: '2 agents working' })).toBeTruthy()
-    await fireEvent.click(screen.getByRole('tab', { name: /Agents/ }))
+    const button = profile()
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.getAttribute('data-tip')).toBe('Profile')
+  })
 
-    expect(onSelect).toHaveBeenCalledWith('helpers')
+  it('reports the Perfil button the user pressed and never its own state (S11)', async () => {
+    const onToggleProfile = vi.fn()
+    render(Header, { props: { title: 'Idle one', onToggleProfile } })
+
+    await fireEvent.click(profile())
+
+    expect(onToggleProfile).toHaveBeenCalledTimes(1)
+    // The shell owns which view replaces the chat, so nothing moved here.
+    expect(profile().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('presses the Perfil button while that view replaces the chat, tipped with the way back (S11)', () => {
+    render(Header, { props: { title: 'Idle one', profileOpen: true } })
+
+    const button = profile()
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.getAttribute('data-tip')).toBe(chatCopy('en').profileBack)
+  })
+
+  it('returns to the chat on Escape while the profile view is open, focus and all (S11)', async () => {
+    const onToggleProfile = vi.fn()
+    render(Header, { props: { title: 'Idle one', profileOpen: true, onToggleProfile } })
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(onToggleProfile).toHaveBeenCalledTimes(1)
+    // The control the key stood for holds the focus once the view is gone.
+    expect(document.activeElement).toBe(profile())
+  })
+
+  it('leaves Escape alone while the chat is the view', async () => {
+    const onToggleProfile = vi.fn()
+    render(Header, { props: { title: 'Idle one', onToggleProfile } })
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(onToggleProfile).not.toHaveBeenCalled()
+  })
+
+  it('leaves Escape to a dialog that is open (S11)', async () => {
+    const onToggleProfile = vi.fn()
+    render(Header, { props: { title: 'Idle one', profileOpen: true, onToggleProfile } })
+    // A dialog brings its own Escape: the key closes it, never the view under it.
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    try {
+      await fireEvent.keyDown(document.body, { key: 'Escape' })
+    } finally {
+      dialog.remove()
+    }
+
+    expect(onToggleProfile).not.toHaveBeenCalled()
   })
 
   it('carries the sidebar toggle, expanded by default (responsive-sidebar S1)', () => {
@@ -97,6 +162,13 @@ describe('Header', () => {
     render(Header, { props: { title: 'Idle one' } })
 
     expect(pencil().getAttribute('data-tip')).toBe('Rename chat')
+  })
+
+  it('hides the pencil alone at rest, so the header icons are always drawn (S11)', () => {
+    // The artboard's row shows every icon button; only the pencil waits for the
+    // pointer or the keyboard, so the title line reads clean.
+    expect(SHEET).not.toMatch(/button\.ic\s*\{[^}]*opacity:\s*0/)
+    expect(SHEET).toMatch(/button\.ic\.rn-pencil\s*\{[^}]*opacity:\s*0/)
   })
 
   it('opens the inline rename holding the title, ready to type (S2)', async () => {
@@ -127,7 +199,8 @@ describe('Header', () => {
 
   it('cancels on Escape and renames nothing', async () => {
     const onRename = vi.fn()
-    render(Header, { props: { title: 'Idle one', onRename } })
+    const onToggleProfile = vi.fn()
+    render(Header, { props: { title: 'Idle one', onRename, profileOpen: true, onToggleProfile } })
     await fireEvent.click(pencil())
 
     const input = field()
@@ -137,6 +210,8 @@ describe('Header', () => {
     expect(onRename).not.toHaveBeenCalled()
     expect(screen.queryByRole('textbox', { name: 'Chat name' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Idle one' })).toBeTruthy()
+    // The field's own Escape stops there: the view is not left as well.
+    expect(onToggleProfile).not.toHaveBeenCalled()
   })
 
   it('commits when the field loses the focus (S2)', async () => {
@@ -188,11 +263,6 @@ describe('Header', () => {
     expect(pencil().getAttribute('aria-describedby')).toBeNull()
   })
 
-  /** The status panel's toggle: its accessible name is the word it draws. */
-  function panelToggle(): HTMLElement {
-    return screen.getByRole('button', { name: chatCopy('en').panelToggle })
-  }
-
   it('carries the status panel toggle, unpressed and outlined while it is folded (S3)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
@@ -223,5 +293,31 @@ describe('Header', () => {
     expect(onTogglePanel).toHaveBeenCalledTimes(1)
     // The shell owns whether the panel is open, so nothing moved here.
     expect(panelToggle().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('draws no badge and names the panel alone while no agent runs (S11)', () => {
+    render(Header, { props: { title: 'Idle one', running: 0 } })
+
+    expect(panelToggle().querySelector('.sp-count')).toBeNull()
+    expect(panelToggle().textContent?.trim()).toBe('')
+  })
+
+  it('moves the running count onto the panel icon, in its badge and its name (S11)', () => {
+    render(Header, { props: { title: 'Busy one', running: 2 } })
+
+    const toggle = screen.getByRole('button', { name: 'Status panel, 2 agents working' })
+    const badge = toggle.querySelector('.sp-count')
+    expect(badge?.textContent).toBe('2')
+    // The count is already in the button's name, so the badge is the picture.
+    expect(badge?.getAttribute('aria-hidden')).toBe('true')
+    expect(panelToggleName(chatCopy('en'), 2)).toBe('Status panel, 2 agents working')
+  })
+
+  it('keeps the badge whether the panel is folded or drawn (S11)', () => {
+    render(Header, { props: { title: 'Busy one', running: 1, panelOpen: true } })
+
+    const toggle = screen.getByRole('button', { name: 'Status panel, 1 agent working' })
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.querySelector('.sp-count')?.textContent).toBe('1')
   })
 })

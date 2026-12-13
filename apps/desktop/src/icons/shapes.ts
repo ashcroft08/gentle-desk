@@ -104,6 +104,10 @@ export type IconName =
   // toggle says about the left one.
   | 'panel-right'
   | 'panel-right-filled'
+  // The chat header's Perfil button (status-panel S11): Lucide's `user`, the one
+  // person glyph the approved `02-header-icons.html` draws. It replaces the
+  // tablist's third tab, so "profile" reads as a person, not as a word.
+  | 'user'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -209,6 +213,9 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // RIGHT column, outlined while the panel is closed and painted while it is open.
   'panel-right': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18')],
   'panel-right-filled': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18'), rect(15, 3, 6, 18, 2)],
+  // The header's Perfil button (status-panel S11): Lucide's `user` verbatim - the
+  // head's circle and the shoulders' arc, outline only.
+  user: [circle(12, 7, 4), path('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2')],
 }
 
 /** The six chat states a session row can mark, as the contract names them. */

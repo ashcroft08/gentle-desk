@@ -1,20 +1,23 @@
 <script lang="ts">
   // The app shell: the workspace sidebar on the left and the main area on the
-  // right. With a foreground chat the main area is that chat's chrome (T6: the
-  // header with its Chat | Helpers | Profile tabs, its notices), then the view the
-  // tab names: the thread and its composer (T5b), the helpers panel (T7b-1), or
-  // this chat's own profile (profiles-editor T2c). With none it stays the
-  // placeholder that names what to do next. Over all of it sit the two T7a layers:
-  // the fatal launcher bar at the top, which belongs to no chat, and the blocking
-  // extension dialog as a modal. The Helpers view draws the list or, once a card is
-  // selected, that helper's own thread (T7b-2).
+  // right. With a foreground chat the main area is that chat's chrome (the header
+  // with its icon buttons, its notices), then the view the header names: the
+  // thread and its composer (T5b), this chat's own profile (profiles-editor T2c)
+  // or an agent's thread (status-panel S11). With none it stays the placeholder
+  // that names what to do next. Over all of it sit the two T7a layers: the fatal
+  // launcher bar at the top, which belongs to no chat, and the blocking extension
+  // dialog as a modal.
+  //
+  // status-panel S11 removed the Chat | Agentes | Perfil tablist: the shell keeps
+  // which of the two VIEWS it shows ('chat' or 'profile', the header's person icon
+  // switches) and the agent thread needs no state of its own - a panel card's
+  // SelectHelper answer is what draws it, and its Back sends iced's CloseHelper.
   import ChatHeader from './chat/Header.svelte'
   import ChatPane from './chat/ChatPane.svelte'
   import FatalBanner from './chat/FatalBanner.svelte'
-  import type { ViewTab } from './chat/tabs'
   import { createChatView } from './chat/view'
   import Dialogs from './dialogs/Dialogs.svelte'
-  import HelpersPanel from './helpers/HelpersPanel.svelte'
+  import HelperThread from './helpers/HelperThread.svelte'
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
   import ProfilePanel from './profile/ProfilePanel.svelte'
@@ -34,7 +37,7 @@
   import Welcome from './welcome/Welcome.svelte'
   import WhatsNewDialog from './whats-new/WhatsNewDialog.svelte'
   import { appCopy } from './app-copy'
-  import { renameSession } from './bridge'
+  import { dispatchIntent, renameSession } from './bridge'
   import { language } from './i18n/language.svelte'
   import { startNotifications } from './notifications/notify'
 
@@ -57,9 +60,36 @@
   // because the sentence it completes is the line's (`update/copy.ts`).
   const updateWords = $derived(updateCopy(language.current))
 
-  // The active view is the shell's own choice, never Rust's state: it survives a
-  // push and a chat switch, and the next start begins on Chat.
-  let tab = $state<ViewTab>('chat')
+  // Which view replaces the chat (status-panel S11): the shell's own choice, never
+  // Rust's state, so it survives a push and a chat switch, and the next start
+  // begins on the chat.
+  let view = $state<'chat' | 'profile'>('chat')
+
+  /**
+   * The agent thread the chat makes room for (status-panel S11): an agents card in
+   * the panel opens it through the EXISTING SelectHelper intent, so the selection
+   * is Rust's. Only the selected card's own thread is drawn - a missing one, or one
+   * that names another helper, leaves the chat where it is - and the thread
+   * outranks the profile view.
+   */
+  const openThread = $derived(
+    chat.helperThread !== null && chat.helperThread.id === chat.selectedHelper
+      ? chat.helperThread
+      : null,
+  )
+
+  /** Whether the profile view is the one on screen: the thread outranks it (S11). */
+  const profileShown = $derived(view === 'profile' && openThread === null)
+
+  /** Whether the chat itself is on screen: the thread takes its place (S11). */
+  const chatShown = $derived(view === 'chat' && openThread === null)
+
+  /** Back from an agent's thread (S11): iced's CloseHelper, whose answer is the chat. */
+  const backToChat = (): void => void dispatchIntent({ type: 'CloseHelper' })
+
+  /** The thread bar's stop square: that helper alone, never its neighbour. */
+  const stopHelper = (id: string): void =>
+    void dispatchIntent({ type: 'StopHelper', data: { helper_id: id } })
 
   // The status panel beside the chat (status-panel S3): the header's icon opens
   // and folds it, and nothing remembers the choice - no config, no storage (S9),
@@ -187,13 +217,13 @@
     {:else}
       <ChatHeader
         title={chat.title ?? ''}
-        {tab}
         running={chat.helpers?.running ?? 0}
         collapsed={sidebarCollapsed}
         panelOpen={panelOpen}
+        profileOpen={profileShown}
         onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)}
         onTogglePanel={() => (panelOpen = !panelOpen)}
-        onSelect={(next) => (tab = next)}
+        onToggleProfile={() => (view = profileShown ? 'chat' : 'profile')}
         onRename={renameChat}
         canRename={chat.chat !== null}
       />
@@ -202,42 +232,34 @@
           <Notices notices={shownNotices} />
         </div>
       {/if}
-      <!-- Both views stay mounted, one `hidden`, as 01b draws them: the composer
-           keeps its draft and the thread keeps its place across a switch. -->
+      <!-- The chat stays mounted under whichever view replaces it: the composer
+           keeps its draft and the thread keeps its place (S11). -->
       <div class="views">
-        <div class="view chat" id="p-chat" role="tabpanel" aria-labelledby="t-chat" hidden={tab !== 'chat'}>
-          <!-- One tree for both faces of a chat: the thread and the composer,
-               or the new-session hero above the centred composer
-               (welcome-screen T3). Never a second composer. -->
-          <ChatPane chat={chat} thread={model} visible={tab === 'chat'} bind:scrollTop={threadScroll} />
+        <div class="view chat" hidden={!chatShown}>
+          <!-- One tree for both faces of a chat: never a second composer. -->
+          <ChatPane chat={chat} thread={model} visible={chatShown} bind:scrollTop={threadScroll} />
         </div>
-        <div class="view" id="p-helpers" role="tabpanel" aria-labelledby="t-help" hidden={tab !== 'helpers'}>
-          {#if chat.helpers !== null}
-            <HelpersPanel
-              helpers={chat.helpers}
-              selected={chat.selectedHelper}
-              thread={chat.helperThread}
-            />
-          {/if}
-        </div>
-        <!-- The chat's own profile (profiles-editor T2c): a view OF this chat, so
-             it is mounted with the others and reads only while it is the open one. -->
-        <div class="view" id="p-profile" role="tabpanel" aria-labelledby="t-profile" hidden={tab !== 'profile'}>
+        <!-- The chat's own profile (profiles-editor T2c), read while open only. -->
+        <div class="view" hidden={!profileShown}>
           <ProfilePanel
             chatId={chat.chat}
             view={chat.chatProfile}
             models={chat.modelChip?.models ?? []}
-            active={tab === 'profile'}
+            active={profileShown}
           />
         </div>
+        {#if openThread !== null}
+          <!-- An agent's thread, opened from its card in the panel (S2, S11). -->
+          <div class="view">
+            <HelperThread thread={openThread} onBack={backToChat} onStop={stopHelper} />
+          </div>
+        {/if}
       </div>
     {/if}
   </main>
   {#if panelOpen && model.chat !== null}
-    <!-- The status panel (status-panel S1): the third column, drawn only beside an
-         open chat, because every section is that chat's own. A card's click asks
-         here for the thread, and the shell answers by drawing its Agents view. -->
-    <StatePanel panel={chat.panel} helpers={chat.helpers} onOpenThread={() => (tab = 'helpers')} />
+    <!-- The status panel (S1): the third column, only beside an open chat. -->
+    <StatePanel panel={chat.panel} helpers={chat.helpers} onOpenThread={() => (view = 'chat')} />
   {/if}
 </div>
 <Dialogs dialog={chat.dialog} />

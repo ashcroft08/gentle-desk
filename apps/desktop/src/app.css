@@ -217,10 +217,10 @@ p {
    fixed row count: the number of children changes with the notices, and a
    missing row shifted the composer up under the last message. */
 
-/* The two views of one chat (T7b-1): the Chat panel (the thread and its
-   composer) and the Helpers panel share the space under the header and the
-   notices. The inactive one is `hidden`, as 01b draws it, but both stay
-   mounted: the composer keeps its draft and the thread keeps its place. */
+/* The views of one chat: the chat itself (the thread and its composer), the
+   chat's own profile and an agent's thread. One is drawn at a time and the others
+   are `hidden`, as 01b draws them, but the chat stays mounted: the composer keeps
+   its draft and the thread keeps its place (status-panel S11). */
 .views {
   display: flex;
   flex-direction: column;
@@ -852,15 +852,10 @@ p {
 }
 
 /* The row's one flexible child (S2): everything left of it keeps its size and
-   the Chat | Helpers switch takes the right edge, whatever the title's length. */
+   the right-hand icons take the edge, whatever the title's length. */
 .mh .sp {
   flex: 1;
   min-width: 8px;
-}
-
-/* The switch itself never grows, shrinks or wraps: the title is what gives way. */
-.mh .seg {
-  flex: none;
 }
 
 /* The header's inline rename (S2): the row's own field, in the title's slot. */
@@ -877,7 +872,7 @@ p {
 }
 
 /* A narrow window (01a): the row tightens and the title drops a step instead of
-   pushing the switch out; the tabs' two words keep their place. */
+   pushing the right-hand icons out. The tablist's own step went with it (S11). */
 @media (max-width: 900px) {
   .mh {
     height: 48px;
@@ -886,10 +881,6 @@ p {
 
   .mh h1 {
     font-size: 14px;
-  }
-
-  .mh .seg [role='tab'] {
-    padding: 4px 10px;
   }
 }
 

@@ -1,10 +1,11 @@
 <script lang="ts">
   // The chat header: the foreground chat's title, the pencil that renames it in
-  // place and the Chat | Helpers tablist, pinned to the right edge (01a,
-  // chat-chrome-helpers S2). The title is drawn whole and cut by CSS for the
-  // width it has, so whoever asks for it - a hover, a screen reader - still reads
-  // the session's full name. The artboard's "..." menu (Delete and the rest) is
-  // NOT drawn: those actions live on the row, which keeps its own menu.
+  // place and - since status-panel S11 - ICON BUTTONS ONLY, pinned to the right
+  // edge (01a, chat-chrome-helpers S2, 02-header-icons.html). The title is drawn
+  // whole and cut by CSS for the width it has, so whoever asks for it - a hover, a
+  // screen reader - still reads the session's full name. The artboard's "..." menu
+  // (Delete and the rest) is NOT drawn: those actions live on the row, which keeps
+  // its own menu.
   //
   // The pencil opens the SAME inline rename the row's menu opens - the title
   // becomes a field holding it, Enter commits, Escape cancels, losing the focus
@@ -12,38 +13,37 @@
   // sends as the row's own rename intent. The house has no pencil glyph in
   // `icons/shapes.ts`, so the artboard's Lucide outline is inlined here.
   //
-  // Since status-panel S3 the row ends with the status panel's toggle: the
-  // sidebar toggle's own pattern on the other edge - the column painted while the
-  // panel is drawn, outlined while it is folded - with `aria-pressed` saying
-  // which, and no shortcut or footer hint anywhere (S9).
+  // S11 drew the rest of the row: the sidebar toggle, the title, the Perfil button
+  // (the person glyph that replaces the tablist's third tab), a hairline, and the
+  // status panel's toggle. The Perfil button is `aria-pressed` while that view
+  // replaces the chat and a second press - or Escape - comes back; the panel's
+  // icon paints its column while the panel is drawn and carries the running
+  // agents' count as its badge, in its name too, so the number is never read off a
+  // picture. No shortcut and no footer hint anywhere (S9).
   //
   // The pencil needs a chat to rename: drawn before the foreground chat reached
   // the shell, there is none. It is then `aria-disabled` and described by the line
   // that says why, so it stays reachable by the keyboard and NOTHING is silently
   // dropped - the field never opens, so no typed name is committed into a void.
   import SidebarToggle from './SidebarToggle.svelte'
-  import ViewTabs from './ViewTabs.svelte'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
-  import { RENAME_WHY_ID, chatCopy } from './copy'
-  import type { ViewTab } from './tabs'
+  import { RENAME_WHY_ID, chatCopy, panelToggleName } from './copy'
 
   let {
     title,
-    tab = 'chat',
     running = 0,
     collapsed = false,
     canRename = true,
     panelOpen = false,
+    profileOpen = false,
     onToggleSidebar = () => {},
-    onSelect = () => {},
     onRename = () => {},
     onTogglePanel = () => {},
+    onToggleProfile = () => {},
   }: {
     title: string
-    /** The active view, as the shell keeps it. */
-    tab?: ViewTab
-    /** How many helpers run right now, for the tab's badge. */
+    /** How many helpers run right now, for the panel toggle's badge (S11). */
     running?: number
     /** Whether the sidebar is collapsed, for the toggle's `aria-expanded`. */
     collapsed?: boolean
@@ -53,17 +53,40 @@
     /** Whether the status panel is drawn beside the chat, for the toggle's
      * `aria-pressed` and its two glyphs (status-panel S3). */
     panelOpen?: boolean
+    /** Whether the profile view replaces the chat, for the Perfil button's
+     * `aria-pressed` and the way-back tip it draws (status-panel S11). */
+    profileOpen?: boolean
     onToggleSidebar?: () => void
-    /** The view the user asked for. */
-    onSelect?: (tab: ViewTab) => void
     /** The name the user typed for this chat, once the field commits. */
     onRename?: (name: string) => void
     /** The user asked for the status panel to open or close (S3). */
     onTogglePanel?: () => void
+    /** The user asked for the profile view, or for the chat back (S11). */
+    onToggleProfile?: () => void
   } = $props()
 
   /** The header's own words in the language the app holds (S5). */
   const copy = $derived(chatCopy(language.current))
+
+  /** The panel toggle's name and tip: the panel's word, then the count (S11). */
+  const panelName = $derived(panelToggleName(copy, running))
+
+  /** The Perfil button itself, so Escape can leave the focus on it (S11). */
+  let profile = $state<HTMLButtonElement | null>(null)
+
+  /**
+   * Escape returns to the chat while the profile view is open (status-panel S11).
+   * Two keys keep their own meaning first: an open dialog owns Escape (the
+   * profile's dialogs and the extension request close, the view stays), and the
+   * rename field stops the key before it ever arrives here.
+   */
+  function escapeKey(event: KeyboardEvent): void {
+    if (!profileOpen || event.key !== 'Escape') return
+    if (document.querySelector('[role="dialog"]') !== null) return
+    event.preventDefault()
+    onToggleProfile()
+    profile?.focus()
+  }
 
   /** Whether the title is a field right now. */
   let renaming = $state(false)
@@ -117,6 +140,8 @@
   }
 </script>
 
+<svelte:window onkeydown={escapeKey} />
+
 <header class="mh" class:renaming>
   <SidebarToggle {collapsed} onToggle={onToggleSidebar} />
   {#if renaming}
@@ -133,7 +158,7 @@
     <h1 title={title}>{title}</h1>
     <button
       type="button"
-      class="ic"
+      class="ic rn-pencil"
       aria-label={copy.renameChat}
       aria-disabled={canRename ? undefined : 'true'}
       aria-describedby={canRename ? undefined : RENAME_WHY_ID}
@@ -155,21 +180,31 @@
     {/if}
   {/if}
   <span class="sp"></span>
-  <ViewTabs {tab} {running} {onSelect} />
-  <!-- The status panel's toggle (status-panel S3): the sidebar toggle's own
-       pattern on the other edge - the column PAINTED while the panel is drawn,
-       outlined while it is folded - with `aria-pressed` saying which, so the
-       state is never a colour alone. No shortcut and no footer hint: the icon
-       is the whole affordance (S9). -->
+  <!-- The Perfil button (S11): the chat's profile in the chat's place. -->
+  <button
+    type="button"
+    class="ic"
+    aria-label={copy.profileToggle}
+    aria-pressed={profileOpen}
+    data-tip={profileOpen ? copy.profileBack : copy.profileToggle}
+    bind:this={profile}
+    onclick={onToggleProfile}
+  >
+    <Icon name="user" size={18} />
+  </button>
+  <span class="mh-sep" aria-hidden="true"></span>
   <button
     type="button"
     class="ic tip-r"
-    aria-label={copy.panelToggle}
+    aria-label={panelName}
     aria-pressed={panelOpen}
-    data-tip={copy.panelToggle}
+    data-tip={panelName}
     onclick={onTogglePanel}
   >
     <Icon name={panelOpen ? 'panel-right-filled' : 'panel-right'} size={18} />
+    {#if running > 0}
+      <span class="sp-count" aria-hidden="true">{running}</span>
+    {/if}
   </button>
 </header>
 
@@ -177,16 +212,43 @@
   /* The pencil hides like the copy does: opacity 0 until the mouse crosses the
      header or the keyboard reaches it, so the title line reads clean and the
      affordance appears where the cursor is. While the rename field is open the
-     pencil stays visible, and it never hides from focus. */
-  button.ic {
+     pencil stays visible, and it never hides from focus. The selector names the
+     pencil alone: the Perfil and panel icons are the header's controls and are
+     drawn at rest, as 02-header-icons.html draws them (S11). */
+  button.ic.rn-pencil {
     opacity: 0;
     transition: opacity 100ms ease;
   }
 
-  .mh:hover button.ic,
-  button.ic:focus-visible,
-  .mh.renaming button.ic {
+  .mh:hover button.ic.rn-pencil,
+  button.ic.rn-pencil:focus-visible,
+  .mh.renaming button.ic.rn-pencil {
     opacity: 1;
+  }
+
+  /* The artboard's hairline between the Perfil button and the panel's (S11). */
+  .mh-sep {
+    flex: none;
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+  }
+
+  /* The running agents' badge (S11): the accent pill over the panel icon. */
+  .sp-count {
+    position: absolute;
+    top: -4px;
+    right: -5px;
+    display: grid;
+    place-items: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
   }
 
   .pencil {
@@ -200,8 +262,7 @@
     stroke-linejoin: round;
   }
 
-  /* The reason the pencil cannot rename: the row is one line, so it takes what
-     is left of the title's room and is cut by CSS like the title itself. */
+  /* The reason the pencil cannot rename: one line, cut by CSS like the title. */
   .rn-why {
     flex: 0 1 auto;
     min-width: 0;
