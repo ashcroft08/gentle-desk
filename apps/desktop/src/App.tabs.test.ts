@@ -48,7 +48,7 @@ beforeEach(() => {
   resetTauriMock()
 })
 
-describe('the Chat | Helpers views', () => {
+describe('the Chat | Agents views', () => {
   it('draws no tabs while no chat is open', async () => {
     serveSidebar({ view: viewState() })
 
@@ -59,7 +59,7 @@ describe('the Chat | Helpers views', () => {
     expect(screen.queryByRole('tab')).toBeNull()
   })
 
-  it('switches the Chat and Helpers panels from the header tablist', async () => {
+  it('switches the Chat and Agents panels from the header tablist', async () => {
     serveSidebar({ view: open() })
 
     render(App)
@@ -68,23 +68,23 @@ describe('the Chat | Helpers views', () => {
     // The Chat view is the one drawn first: its thread and its composer.
     expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy()
-    expect(screen.queryByRole('listbox', { name: 'Helpers' })).toBeNull()
+    expect(screen.queryByRole('listbox', { name: 'Agents' })).toBeNull()
 
-    await tab(/Helpers/)
+    await tab(/Agents/)
 
-    expect(screen.getByRole('listbox', { name: 'Helpers' })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Agents' })).toBeTruthy()
     expect(screen.getByRole('option')).toBeTruthy()
     // The Helpers view has no composer, as 01b draws it.
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('keeps the composer draft across a trip to Helpers and back', async () => {
+  it('keeps the composer draft across a trip to Agents and back', async () => {
     serveSidebar({ view: open() })
     render(App)
     const box = await screen.findByRole('textbox', { name: 'Message' })
     await fireEvent.input(box, { target: { value: 'half a prompt' } })
 
-    await tab(/Helpers/)
+    await tab(/Agents/)
     await tab(/^Chat$/)
 
     expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe(
@@ -92,7 +92,7 @@ describe('the Chat | Helpers views', () => {
     )
   })
 
-  it('keeps the thread where the reader left it across a trip to Helpers', async () => {
+  it('keeps the thread where the reader left it across a trip to Agents', async () => {
     serveSidebar({
       view: open({
         messages: [
@@ -117,13 +117,13 @@ describe('the Chat | Helpers views', () => {
     await fireEvent.scroll(region)
     expect(region.scrollTop).toBe(120)
 
-    await tab(/Helpers/)
+    await tab(/Agents/)
     await tab(/^Chat$/)
 
     expect(screen.getByRole('region', { name: 'Chat thread' }).scrollTop).toBe(120)
   })
 
-  it('draws the open helper thread in the Helpers tabpanel when the state carries it', async () => {
+  it('draws the open helper thread in the Agents tabpanel when the state carries it', async () => {
     serveSidebar({
       view: open({
         selected_helper: 'h1',
@@ -133,19 +133,19 @@ describe('the Chat | Helpers views', () => {
     render(App)
     await screen.findByRole('tablist', { name: 'View' })
 
-    await tab(/Helpers/)
+    await tab(/Agents/)
 
-    expect(screen.getByRole('region', { name: 'Helper thread' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Agent thread' })).toBeTruthy()
     expect(screen.getByText('Reading the crate.')).toBeTruthy()
     // T3 (S3): the list is drawn BESIDE the thread, never replaced by it.
-    expect(screen.getByRole('listbox', { name: 'Helpers' })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Agents' })).toBeTruthy()
   })
 
-  it('draws the helpers the pushed state carries when it changes', async () => {
+  it('draws the agents the pushed state carries when it changes', async () => {
     const fixture = serveSidebar({ view: open() })
     render(App)
     await screen.findByRole('tablist', { name: 'View' })
-    await tab(/Helpers/)
+    await tab(/Agents/)
     expect(screen.queryByRole('option', { name: /Bridge event types/ })).toBeNull()
 
     fixture.view = open({
@@ -171,10 +171,10 @@ describe('the Chat | Helpers views', () => {
     await fireEvent.keyDown(chatTab, { key: 'ArrowRight' })
 
     await waitFor(() =>
-      expect(screen.getByRole('tab', { name: /Helpers/ }).getAttribute('aria-selected')).toBe('true'),
+      expect(screen.getByRole('tab', { name: /Agents/ }).getAttribute('aria-selected')).toBe('true'),
     )
 
-    await fireEvent.keyDown(screen.getByRole('tab', { name: /Helpers/ }), { key: 'ArrowRight' })
+    await fireEvent.keyDown(screen.getByRole('tab', { name: /Agents/ }), { key: 'ArrowRight' })
 
     await waitFor(() =>
       // The Helpers tab carries the working badge, so its name is a regexp here.

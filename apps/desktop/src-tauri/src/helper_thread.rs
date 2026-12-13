@@ -2,18 +2,21 @@
 //! state.
 //!
 //! `crates/ui/src/view/helper_thread.rs` draws the selected task's thread: what
-//! it said, what it thought, its notes, and the tool calls it ran with their
-//! status, arguments and output preview. This module maps that thread onto plain
-//! display data, so no `serde_json::Value` ever reaches the web side.
+//! it said, what it thought, its notes, and the tool calls it ran. This module
+//! maps that thread onto the chat's own drawn shapes (S2): a thought becomes the
+//! chat's reasoning row and a tool call the chat's card, its arguments and output
+//! carried as the child's raw JSON bounded by
+//! [`gentle_core::chat::ToolPayload`] - the bound the chat's own cards live
+//! under - never as a line this side chose to flatten them into.
 
 use gentle_app::AppState;
+use gentle_core::chat::ToolPayload;
 use gentle_core::helpers::{HelperTask, HelperThreadItem};
 use gentle_core::i18n::Language;
-use gentle_runtime::helper_text::format::{args_line, output_preview, tool_status, ToolStatus};
 use gentle_runtime::helper_text::{status_label, task_title};
 use gentle_runtime::text::truncate;
 
-use crate::contract::{HelperThreadItemView, HelperThreadView, ToolStatusView};
+use crate::contract::{HelperThreadItemView, HelperThreadView, ThinkingItemView, ToolCallItemView};
 use crate::helpers::{narrow, view_status};
 
 /// How many items of one helper's thread the push carries.
@@ -63,7 +66,11 @@ fn view(task: &HelperTask, language: Language) -> HelperThreadView {
         status_label: status_label(language, task.status).to_owned(),
         prompt: truncate(&task.prompt, PROMPT_CHARS),
         dropped: dropped(task.thread.dropped, start),
-        items: task.thread.items[start..].iter().map(item).collect(),
+        items: task.thread.items[start..]
+            .iter()
+            .enumerate()
+            .map(|(offset, entry)| item(entry, start + offset))
+            .collect(),
     }
 }
 
@@ -74,36 +81,88 @@ fn dropped(dropped_by_state: u64, unsent: usize) -> u32 {
     narrow(dropped_by_state).saturating_add(narrow(unsent as u64))
 }
 
-/// One item as its own drawn shape. The words of a tool's status stay the
-/// view's; the three states are the rule's (`tool_status`).
-fn item(item: &HelperThreadItem) -> HelperThreadItemView {
+/// One item as its own drawn shape. A thought and a tool call keep the chat's
+/// own view structs (S2), so the web draws them with the chat's components; the
+/// two texts the helper publishes are shown as they arrived.
+///
+/// `index` is the item's place in the thread, and it is what a keyed row with no
+/// id of its own is built from: `gentle-agents` publishes no id for a thought,
+/// and its RPC whitelist drops the `callId` of a tool call, so for most calls the
+/// place is the only name there is. It stays put while the thread grows at its
+/// end, which is the one thing a keyed list needs of it. A call that DOES name its
+/// id carries it.
+fn item(item: &HelperThreadItem, index: usize) -> HelperThreadItemView {
     match item {
         HelperThreadItem::Text(text) => HelperThreadItemView::Said { text: text.clone() },
-        HelperThreadItem::Thinking(text) => HelperThreadItemView::Thought { text: text.clone() },
+        HelperThreadItem::Thinking(text) => HelperThreadItemView::Thinking(ThinkingItemView {
+            id: format!("think-{index}"),
+            text: text.clone(),
+            // The helper publishes neither a stream nor a clock: a block is
+            // reported once it is complete, so nothing here is invented.
+            streaming: false,
+            duration_ms: None,
+        }),
         HelperThreadItem::Note(text) => HelperThreadItemView::Note { text: text.clone() },
         HelperThreadItem::Tool {
+            call_id,
             name,
             args,
             output,
             running,
             is_error,
-            ..
-        } => HelperThreadItemView::Ran {
-            name: name.clone(),
-            status: view_tool_status(tool_status(*running, *is_error)),
-            args_line: args_line(args),
-            output_preview: output_preview(output),
-        },
+        } => HelperThreadItemView::Tool(tool(
+            call_id,
+            index,
+            name,
+            args,
+            output,
+            *running == Some(true),
+            *is_error == Some(true),
+        )),
     }
 }
 
-/// The contract's tool status matches the rule's one to one.
-fn view_tool_status(status: ToolStatus) -> ToolStatusView {
-    match status {
-        ToolStatus::Running => ToolStatusView::Running,
-        ToolStatus::Failed => ToolStatusView::Failed,
-        ToolStatus::Ok => ToolStatusView::Ok,
+/// One tool call as the chat's card takes it: the payloads bounded by the chat's
+/// own [`ToolPayload`], and the output carried the way the chat carries it - as
+/// the `partial_result` while the call runs, as the `result` once it ended,
+/// because one call keeps one output.
+fn tool(
+    call_id: &str,
+    index: usize,
+    name: &str,
+    args: &serde_json::Value,
+    output: &serde_json::Value,
+    running: bool,
+    is_error: bool,
+) -> ToolCallItemView {
+    let args = ToolPayload::new(args);
+    let output = ToolPayload::new(output);
+    ToolCallItemView {
+        // The child's own id when the wire carried one, and otherwise the item's
+        // place - `tool-<n>`, the same rule a thought's `think-<n>` follows.
+        id: if call_id.is_empty() {
+            format!("tool-{index}")
+        } else {
+            call_id.to_owned()
+        },
+        tool_name: name.to_owned(),
+        args: carried(&args),
+        partial_result: if running { carried(&output) } else { None },
+        result: if running { None } else { carried(&output) },
+        is_error,
+        running,
+        // No clock is published for a helper's tool, so no duration is stated.
+        duration_ms: None,
+        truncated: args.truncated || output.truncated,
+        dropped: args.dropped || output.dropped,
     }
+}
+
+/// A payload's JSON as the contract carries it, or `None` when it carried none:
+/// the widget writes `null` for an absent payload, and the chat's own rows state
+/// that absence as `None`.
+fn carried(payload: &ToolPayload) -> Option<serde_json::Value> {
+    (!payload.value.is_null()).then(|| payload.value.clone())
 }
 
 #[cfg(test)]

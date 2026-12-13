@@ -15,7 +15,7 @@
 // task title Rust sent with iced's ` - `: child content and a neutral separator
 // are shown as they arrive (D7).
 
-import type { HelperStatusView, LanguageView, ToolStatusView } from '../contract/bindings'
+import type { HelperStatusView, LanguageView } from '../contract/bindings'
 import type { MarkKind } from '../icons/shapes'
 
 /**
@@ -63,16 +63,14 @@ export interface HelpersCopy {
    * (`crates/ui/src/view/helper_thread.rs`), never a count re-derived here.
    */
   droppedLine: (dropped: number) => string
-  /** The word one tool call's status is drawn with: iced's own three words. */
-  toolStatus: (status: ToolStatusView) => string
 }
 
 /** English: the words the panel already drew. */
 const ENGLISH: HelpersCopy = {
-  listLabel: 'Helpers',
-  threadLabel: 'Helper thread',
-  noHelpers: 'No helpers for this chat',
-  back: 'Back to helpers',
+  listLabel: 'Agents',
+  threadLabel: 'Agent thread',
+  noHelpers: 'No agents for this chat',
+  back: 'Back to agents',
   stop: 'Stop',
   stopped: 'Stopped',
   stopNamed: (helper) => `Stop ${helper}`,
@@ -80,16 +78,6 @@ const ENGLISH: HelpersCopy = {
   noActivity: 'No activity yet',
   cardMeta: (turns, toolCalls) => `${turns} turns ${DOT} ${toolCalls} tool calls`,
   droppedLine: (dropped) => `${dropped} earlier items were dropped`,
-  toolStatus: (status) => {
-    switch (status) {
-      case 'Running':
-        return 'running'
-      case 'Failed':
-        return 'failed'
-      case 'Ok':
-        return 'ok'
-    }
-  },
 }
 
 /**
@@ -98,10 +86,10 @@ const ENGLISH: HelpersCopy = {
  * own uninflected wording, which is what it has always drawn.
  */
 const SPANISH: typeof ENGLISH = {
-  listLabel: 'Ayudantes',
-  threadLabel: 'Hilo del ayudante',
-  noHelpers: 'Este chat no tiene ayudantes',
-  back: 'Volver a los ayudantes',
+  listLabel: 'Agentes',
+  threadLabel: 'Hilo del agente',
+  noHelpers: 'Este chat no tiene agentes',
+  back: 'Volver a los agentes',
   stop: 'Detener',
   stopped: 'Detenido',
   stopNamed: (helper) => `Detener ${helper}`,
@@ -115,16 +103,6 @@ const SPANISH: typeof ENGLISH = {
     dropped === 1
       ? `Se descartó ${dropped} elemento anterior`
       : `Se descartaron ${dropped} elementos anteriores`,
-  toolStatus: (status) => {
-    switch (status) {
-      case 'Running':
-        return 'en ejecución'
-      case 'Failed':
-        return 'falló'
-      case 'Ok':
-        return 'correcto'
-    }
-  },
 }
 
 /** The view's own words in `language`, the whole dictionary at once (D4). */

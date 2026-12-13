@@ -22,14 +22,14 @@ describe('a drawn tablist', () => {
 
     expect(screen.getByRole('tablist', { name: 'View' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Chat' })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: 'Helpers' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Agents' })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
     const list = screen.getByRole('tablist', { name: 'Vista' })
     expect(within(list).getByRole('tab', { name: 'Chat' })).toBeTruthy()
-    expect(within(list).getByRole('tab', { name: 'Ayudantes' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Agentes' })).toBeTruthy()
 
     setLanguage('en')
   })
@@ -38,12 +38,12 @@ describe('a drawn tablist', () => {
     setLanguage('en')
     render(ViewTabs, { props: { tab: 'helpers', running: 2, onSelect: () => {} } })
 
-    expect(screen.getByRole('img', { name: '2 helpers working' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '2 agents working' })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByRole('img', { name: '2 ayudantes trabajando' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '2 agentes trabajando' })).toBeTruthy()
 
     setLanguage('en')
   })
