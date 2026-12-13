@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gentle_core::rpc::helper_stop::{stop_helper, StopOutcome};
+use gentle_core::rpc::panel::{PanelMethod, PanelOutcome, ReviewSource};
 use gentle_core::rpc::{
     decode_line, ChannelReply, DesktopChannel, DesktopClient, DesktopOutcome, DesktopRequest,
     NoAnswer,
@@ -480,5 +481,147 @@ fn a_stop_for_a_chat_with_no_child_degrades_silently() {
     assert_eq!(
         stop_helper(&mut client, "h1"),
         StopOutcome::NoAnswer(NoAnswer::NotConnected)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The status panel (status-panel T1, S4-S8): the reads the panel needs, over
+// the same channel, and the events the child pushes on its own. The child is
+// still the fake one: nothing here starts a process.
+// ---------------------------------------------------------------------------
+
+/// The contract a child of the panel's generation reports.
+const PANEL_CAPABILITIES: &str = concat!(
+    r#"{"schema":"gentle-shell.desktop-rpc/v1","kind":"response","requestId":"desktop-1","#,
+    r#""ok":true,"data":{"schema":"gentle-shell.desktop-rpc/v1","command":"gentle:desktop","#,
+    r#""widget":"gentle-desktop-rpc", "#,
+    r#""methods":["capabilities","get_snapshot","get_changes","list_jobs","get_review_mode"],"#,
+    r#""events":["session_snapshot","jobs_update","review_mode_changed"]}}"#,
+);
+
+/// The answer to the desk's own snapshot read: its request id is the desk's.
+const SNAPSHOT_ANSWER: &str = concat!(
+    r#"{"schema":"gentle-shell.desktop-rpc/v1","kind":"response","#,
+    r#""requestId":"desk-panel-get_snapshot-1","ok":true,"data":{"todo":{"items":["#,
+    r#"{"id":7,"title":"Wire the panel","state":"in_progress","note":null}],"#,
+    r#""progress":{"done":0,"total":1,"open":1},"current":"Wire the panel","#,
+    r#""truncated":false},"review":{"effective":"enabled","source":"global","#,
+    r#""scopes":{"global":"enabled","clone":"unset"}}}}"#,
+);
+
+/// One event the panel knows, pushed by the child on its own.
+const JOBS_EVENT: &str = concat!(
+    r#"{"schema":"gentle-shell.desktop-rpc/v1","kind":"event","seq":4,"#,
+    r#""event":"jobs_update","data":{"jobs":[{"id":"job-1","label":"cargo test","#,
+    r#""status":"running","startedAt":1765000000000}]}}"#,
+);
+
+/// The envelope one prompt carries, as the channel writes it.
+fn envelope(command: &gentle_core::rpc::RpcCommand) -> serde_json::Value {
+    let message = command.prompt_text().expect("a prompt");
+    let body = message
+        .strip_prefix("/gentle:desktop ")
+        .expect("the desktop command prefix");
+    serde_json::from_str(body).expect("one JSON envelope")
+}
+
+#[test]
+fn the_desks_panel_read_writes_the_documented_snapshot_request() {
+    // S4-S8: the read the panel primes itself with is the channel's own
+    // `get_snapshot`, naming exactly the four sections the panel projects, under
+    // the request id the desk's fold reads the method back out of.
+    let (spawner, host) = live(true);
+    let child = spawner.child(&chat());
+    let reader = {
+        let host = Arc::clone(&host);
+        thread::spawn(move || host.read_panel(&chat(), PanelMethod::Snapshot))
+    };
+
+    wait_for_commands(&child, 1);
+    child.push(frame(PANEL_CAPABILITIES));
+    wait_for_commands(&child, 2);
+
+    let asked = child.commands();
+    let request = envelope(&asked[1]);
+    assert_eq!(request["method"], "get_snapshot");
+    assert_eq!(
+        request["params"],
+        json!({ "sections": ["todo", "changes", "jobs", "review"] }),
+        "a panel read asks for the four tabs and nothing else"
+    );
+    assert_eq!(
+        request["requestId"], "desk-panel-get_snapshot-1",
+        "the desk names its own request, because an answer carries no method"
+    );
+
+    child.push(frame(SNAPSHOT_ANSWER));
+
+    let PanelOutcome::Answered(panel) = reader.join().expect("the reader ends") else {
+        panic!("the documented answer is an answer");
+    };
+    let todo = panel.todo.expect("the section the answer carried");
+    assert_eq!(todo.items[0].title, "Wire the panel");
+    assert_eq!(todo.current.as_deref(), Some("Wire the panel"));
+    assert_eq!(panel.review.expect("the mode").source, ReviewSource::Global);
+}
+
+#[test]
+fn an_event_the_panel_knows_answers_nothing_and_still_reaches_the_app() {
+    // S8: the desk's channel carries the events it now knows. An event never
+    // answers a waiting read (it carries a seq, not a request id), and observing
+    // it does not take it from the app's one stream.
+    let (spawner, host) = live(true);
+    let child = spawner.child(&chat());
+    let reader = {
+        let host = Arc::clone(&host);
+        thread::spawn(move || host.read_panel(&chat(), PanelMethod::Snapshot))
+    };
+
+    wait_for_commands(&child, 1);
+    child.push(frame(PANEL_CAPABILITIES));
+    wait_for_commands(&child, 2);
+
+    // The event arrives between the request and its answer.
+    child.push(frame(JOBS_EVENT));
+    child.push(frame(SNAPSHOT_ANSWER));
+
+    let PanelOutcome::Answered(panel) = reader.join().expect("the reader ends") else {
+        panic!("the event must not steal the answer");
+    };
+    assert_eq!(panel.todo.expect("the section").items.len(), 1);
+
+    // Both frames still reached the app, in the order the child wrote them,
+    // after the capabilities frame that started the exchange.
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let tagged = host.recv_timeout(WAIT).expect("a frame of the exchange");
+        assert_eq!(tagged.key, chat());
+        seen.push(tagged.event);
+    }
+    assert_eq!(
+        seen,
+        vec![
+            frame(PANEL_CAPABILITIES),
+            frame(JOBS_EVENT),
+            frame(SNAPSHOT_ANSWER),
+        ],
+        "the app's one stream carries every frame, in the child's own order"
+    );
+}
+
+#[test]
+fn a_panel_read_of_a_chat_with_no_child_is_a_typed_no_answer() {
+    // Not opened: no request is written, and the caller gets the channel's own
+    // silent degradation instead of a panic or a wait.
+    let spawner = Arc::new(FakeSpawner::new().with_interactive());
+    let host = host_with(&spawner);
+
+    assert_eq!(
+        host.read_panel(&chat(), PanelMethod::Review),
+        PanelOutcome::NoAnswer(NoAnswer::NotConnected)
+    );
+    assert!(
+        spawner.spawned_keys().is_empty(),
+        "nothing was started to answer a read of a chat that is not open"
     );
 }

@@ -28,8 +28,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gentle_core::rpc::{
-    parse_widget_payload, widget_payload, ChannelReply, DesktopChannel, DesktopRequest, RpcEvent,
-    UiRequest, WidgetPayload,
+    parse_widget_payload, read_section, widget_payload, ChannelReply, DesktopChannel,
+    DesktopClient, DesktopRequest, PanelMethod, PanelOutcome, PanelSnapshot, RpcEvent, UiRequest,
+    WidgetPayload,
 };
 
 use super::{ChatHost, ChatKey};
@@ -87,6 +88,25 @@ impl DesktopHub {
     /// Offers one decoded event of `key`'s child. A `setWidget` frame for the
     /// desktop widget whose payload carries a request id someone is waiting for
     /// answers that waiter; every other event changes nothing here.
+    ///
+    /// The desk's channel now has THREE payload shapes on its wire, and they are
+    /// told apart here so the channel can say which one it saw (status-panel
+    /// S8):
+    ///
+    /// - an ANSWER to a request somebody waits for (a `kind: "response"`
+    ///   envelope with a request id a waiter registered) - it answers that waiter
+    ///   and nothing else;
+    /// - an EVENT the child pushed on its own (`session_snapshot`,
+    ///   `jobs_update`, `review_mode_changed`, ...). Events carry a `seq` and
+    ///   never a request id, so they can never answer a waiter: they are carried
+    ///   through to the app unchanged, where the chat's own fold
+    ///   (`gentle_core::chat::fold_panel`) reads the ones it knows and takes the
+    ///   rest as chrome;
+    /// - a payload this contract does not model, which is nothing here.
+    ///
+    /// Nothing is swallowed either way: the frame goes on to the app's stream
+    /// unchanged, because this hub is one observer of a stream that has exactly
+    /// one consumer, and observing must never be taking.
     pub(super) fn observe(&self, key: &ChatKey, event: &RpcEvent) {
         let RpcEvent::UiRequest(UiRequest::FireAndForget { method, raw, .. }) = event else {
             return;
@@ -97,16 +117,23 @@ impl DesktopHub {
         let Some(payload) = widget_payload(raw) else {
             return; // a clearing frame carries no answer
         };
-        let Some(WidgetPayload::Response(response)) = parse_widget_payload(payload) else {
-            return; // an event, or a payload this contract does not model
+        let Some(parsed) = parse_widget_payload(payload) else {
+            return; // a payload this contract does not model
         };
-        let Some(request_id) = response.request_id else {
-            return; // `requestId: null` correlates with nothing
-        };
-        if let Some(pending) = self.take(key, &request_id) {
-            let _ = pending
-                .answers
-                .send(ChannelReply::Widget(payload.to_owned()));
+        match parsed {
+            WidgetPayload::Response(response) => {
+                let Some(request_id) = response.request_id else {
+                    return; // `requestId: null` correlates with nothing
+                };
+                if let Some(pending) = self.take(key, &request_id) {
+                    let _ = pending
+                        .answers
+                        .send(ChannelReply::Widget(payload.to_owned()));
+                }
+            }
+            // A pushed event belongs to the channel, not to a question: it is
+            // carried to the app's fold and answers nobody here.
+            WidgetPayload::Event(_) => {}
         }
     }
 
@@ -310,6 +337,28 @@ impl ChatHost {
     /// The channel into `key`'s child, with the default deadline.
     pub fn desktop_channel(self: &Arc<Self>, key: ChatKey) -> HostDesktopChannel {
         HostDesktopChannel::new(Arc::clone(self), key)
+    }
+
+    /// One status-panel read over `key`'s own child (status-panel S8): the
+    /// panel carrying exactly the section `method` names, or a typed reason there
+    /// is none.
+    ///
+    /// It is the shape a caller that only WANTS one read uses: a client of its
+    /// own (so the capabilities of the child that is up now are asked once, by
+    /// this call), the channel's own deadline, and no state kept anywhere. The
+    /// answer is read here, unlike the panel's own refetch, which is written as a
+    /// plain prompt so the answer comes back through the chat's fold.
+    ///
+    /// Blocking for the channel's deadline: the caller runs it off the thread
+    /// that draws. A chat the host has no child for answers the channel's own
+    /// reason (`Closed`), never a panic.
+    pub fn read_panel(
+        self: &Arc<Self>,
+        key: &ChatKey,
+        method: PanelMethod,
+    ) -> PanelOutcome<PanelSnapshot> {
+        let mut client = DesktopClient::new(self.desktop_channel(key.clone()));
+        read_section(&mut client, method)
     }
 }
 
