@@ -1,0 +1,13 @@
+What's new in 0.9.3
+- **Typography you can set.** Appearance gains Font System (the system font, Arial, Verdana, Georgia) and Font Size (90%, 100%, 110%, 125%), applied everywhere including the composer, painted before the first frame so nothing reflows while you type.
+- **Jump around the thread.** The chat gains a rail and a jump arrow: the rail marks the turns of the conversation, clicking a tick lands you there (hover says where each tick points), and the arrow brings you back to the latest.
+- **The Agents tab reads like the chat.** Each agent's thread shows thinking as collapsible rows, every tool call as a card with its command and output, and a working line while the agent runs, all in the chat's reading width. The tab is Agents now (it said Helpers): Agents / Agentes everywhere, same internals.
+- **The chat falls back on its own.** When the model stops with a provider error (quota, rate limit, auth, outage) and that model has a fallback chain, the chat switches to the next model in place, tells you from -> to and why, and resumes the task. Without a chain, today's error banner stays.
+- **Paste a screenshot straight into the chat.** Ctrl+V attaches the clipboard image to the draft - no file saving first - as the same chip the clip uses, and it renders in the sent message like any attachment.
+
+Novedades en 0.9.3
+- **Tipografía configurable.** Apariencia suma Sistema de fuentes (la del sistema, Arial, Verdana, Georgia) y Tamaño de fuente (90%, 100%, 110%, 125%), aplicado en todo incluido el compositor, pintado antes del primer cuadro para que nada se corre mientras escribís.
+- **Saltar por el hilo.** El chat suma un riel y una flecha de salto: el riel marca los turnos de la conversación, al hacer clic en una marca llegás ahí (al pasar el mouse te dice adónde apunta), y la flecha te devuelve al último.
+- **La pestaña Agentes se lee como el chat.** El hilo de cada agente muestra el pensamiento plegable, cada llamada a herramientas como una tarjeta con su comando y su salida, y la línea de trabajando mientras corre, todo en el ancho de lectura del chat. La pestaña ahora es Agentes (decía Ayudantes): Agents / Agentes en todos los textos, igual por dentro.
+- **El chat solo se pasa al fallback.** Cuando el modelo muere por un error del proveedor (cuota, límite, auth, caída) y ese modelo tiene cadena de fallback, el chat cambia al siguiente modelo en el lugar, te dice de cuál a cuál y por qué, y retoma la tarea. Sin cadena, el cartel de error de siempre.
+- **Pegar una captura directo en el chat.** Ctrl+V adjunta la imagen del portapapeles al borrador - sin guardar archivo primero - como el mismo chip del clip, y se ve en el mensaje enviado como cualquier adjunto.
