@@ -1,0 +1,8 @@
+{
+  "title": "Ajustes · Atajos remapeables",
+  "brief": "La sección Atajos de Ajustes: una fila por acción con su combinación, el estado de captura, el conflicto con confirmación explícita, las filas de navegación fija y restaurar todo. El remapeo persiste en config.json (S4 de odd/tasks/shortcut-remap.md).",
+  "feature": "odd/tasks/shortcut-remap.md",
+  "artboards": [
+    { "file": "01-shortcuts.html", "title": "La sección Atajos", "tradeoff": "Una sola propuesta: lista con editar/restaurar, captura activa, conflicto con cambio explícito y la fila de navegación fija que se niega con su razón", "width": 1280, "height": 860 }
+  ]
+}

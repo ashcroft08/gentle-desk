@@ -1,6 +1,6 @@
 # gentle-desk design system
 
-Synced 2026-11-21 from `apps/desktop/src/theme.css` (every color, shadow and row
+Synced 2026-12-13 from `apps/desktop/src/theme.css` (every color, shadow and row
 token, all six theme blocks) and `apps/desktop/src/app.css` (layout tokens,
 typography, geometry, motion, component rules). The previous sync (2026-11-16)
 predated `composer-dock`, `tool-card`, `welcome-screen`'s two views, the
@@ -152,6 +152,7 @@ Source: `apps/desktop/src/theme.css`. Dark values above; under
 
 | Token | Value | Usage | Source |
 | --- | --- | --- | --- |
+| `--fresh-max` | `720px` | max width of the new-session view's column (the hero and its box), between the old 560 and the thread's 880 | `app.css` (`:root`) |
 | `--chat-max` | `880px` | max width of `.thread-in` and `.composer-dock`, so the box lines up with the thread; ~75 characters at the base font | `app.css` (`:root`) |
 | `--settings-chrome` | `200px` | what the Settings card's own title and Close row take out of the window, so `.settings-body` can be bounded at `calc(100vh - 200px)` | `app.css` (`.dlg.settings`) |
 | `--row-h` | `34px` | one sidebar tree row | `theme.css` |
