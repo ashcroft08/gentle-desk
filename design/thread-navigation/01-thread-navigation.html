@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="es" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=1440">
+<title>Hilo · la flecha al último mensaje y el riel de los que enviaste</title>
+<style>
+/* ── TOKENS. Copia literal de apps/desktop/src/theme.css (los seis bloques) más
+   los dos tokens de medida que este tablero usa (--chat-max y --row-h, de
+   apps/desktop/src/app.css). Ninguna regla de más abajo escribe un hex suelto:
+   todo color es un token, así que los seis temas dibujan igual. ───────────── */
+:root,[data-theme='dark']{--bg:#0e1116;--surface:#151a21;--surface2:#1c222b;--border:#2b333d;--text:#e4e8ee;--muted:#9aa4b2;--faint:#7d8593;--accent:#7aa2f7;--tint:rgba(122,162,247,.14);--success:#7edc9a;--warning:#e7b455;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.45);--row-h:34px;--chat-max:880px}
+[data-theme='light']{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.1);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18);--row-h:34px;--chat-max:880px}
+[data-theme='Gentle']{--bg:#06080f;--surface:#06080f;--surface2:#0d0f14;--border:#313342;--text:#f3f6f9;--muted:#8394a3;--faint:#96a2b0;--accent:#7fb4ca;--tint:#161d2e;--success:#b7cc85;--warning:#deba87;--danger:#cb7c94;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px;--chat-max:880px}
+[data-theme='Gentleman-Cute']{--bg:#060407;--surface:#100a0f;--surface2:#100a0f;--border:#563040;--text:#f6eff3;--muted:#a78e9b;--faint:#d7a0b8;--accent:#f095c8;--tint:#2a1523;--success:#b4e7c7;--warning:#f2b86d;--danger:#ff718f;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px;--chat-max:880px}
+[data-theme='Gentleman-Sexy']{--bg:#060407;--surface:#100a0f;--surface2:#100a0f;--border:#563040;--text:#f6eff3;--muted:#a78e9b;--faint:#d7a0b8;--accent:#f43888;--tint:#2e0f1f;--success:#d2cbd0;--warning:#f2b86d;--danger:#ff718f;--shadow:0 8px 24px rgba(0,0,0,.6);--row-h:34px;--chat-max:880px}
+@media (prefers-color-scheme:light){[data-theme='system']{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.1);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18);--row-h:34px;--chat-max:880px}}
+[data-theme='dark'],[data-theme='Gentle'],[data-theme='Gentleman-Cute'],[data-theme='Gentleman-Sexy']{color-scheme:dark}
+[data-theme='light']{color-scheme:light}
+
+/* ── la hoja ─────────────────────────────────────────────────────────────── */
+*{box-sizing:border-box}
+h1,h2,h3,h4,p,ul,li,dl,dd,dt,figure,table{margin:0}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+button,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.page{width:1440px;padding:30px 0 64px}
+.head{width:1280px;margin:0 auto 22px}
+.kicker{margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+h1{margin:0 0 12px;font-size:23px;font-weight:600;line-height:1.25}
+.lede{margin:0 0 12px;max-width:920px;color:var(--muted);font-size:13.5px;line-height:1.65}
+.lede b{color:var(--text);font-weight:600}
+.tradeoff{margin:0 0 18px;max-width:960px;padding-left:14px;border-left:2px solid var(--accent);color:var(--text);font-size:13px;line-height:1.6}
+.tradeoff b{color:var(--accent);font-weight:600}
+h1 code,p code,li code,dd code,td code,th code,figcaption code{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12px;background:var(--surface2);border-radius:4px;padding:1px 5px}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;max-width:1120px}
+.states button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
+.states button:hover{background:var(--surface2);color:var(--text)}
+.states button[aria-pressed='true']{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+.legend{margin:0;min-height:44px;max-width:1060px;color:var(--muted);font-size:12.5px;line-height:1.6}
+.legend b{color:var(--text);font-weight:600}
+.wrap{display:flex;justify-content:center}
+.figcap{width:1280px;margin:12px auto 0;color:var(--muted);font-size:12.5px;line-height:1.6}
+.figcap b{color:var(--text);font-weight:600}
+
+/* ── la ventana, a tamaño real (1280×900, y 800×560 en el estado 8) ───────── */
+.frame{position:relative;width:1280px;height:900px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.frame.narrow{width:800px;height:560px}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
+
+/* el sidebar del árbol: el de 01a, recortado a lo que hace falta para ubicar el
+   chat. No es el tema de este tablero y no cambia. */
+.side{display:flex;flex-direction:column;gap:6px;min-height:0;padding:12px 10px 8px;background:var(--surface);border-right:1px solid var(--border)}
+.wm{padding:2px 6px 10px;font-size:11px;font-weight:600;letter-spacing:.22em;color:var(--accent)}
+.neww{height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.wh{display:flex;align-items:center;gap:6px;padding:12px 10px 4px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.02em}
+.wh h2{font-size:12px;font-weight:600}
+.wh .sp{flex:1}
+.srow{display:flex;align-items:center;height:var(--row-h);padding:0 10px 0 40px;border-radius:8px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.srow[aria-current='true']{background:var(--tint);color:var(--text)}
+.sfoot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px;border-top:1px solid var(--border)}
+.ic{width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;padding:0;flex:none}
+.ic:hover{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:26px;height:26px}
+.ic.sm svg{width:15px;height:15px}
+
+.main{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+.mh{display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border-bottom:1px solid var(--border)}
+.mh h1{font-size:15px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mh .sp{flex:1;min-width:8px}
+.seg{display:inline-flex;flex:none;gap:2px;padding:2px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.seg button{border:0;background:transparent;color:var(--muted);padding:4px 14px;border-radius:8px;font-size:13px;cursor:pointer}
+.seg button[aria-selected='true']{background:var(--tint);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+.views{display:flex;flex-direction:column;flex:1;min-height:0}
+.view{display:flex;flex-direction:column;flex:1;min-height:0}
+.chat-pane{display:flex;flex-direction:column;flex:1;min-height:0}
+/* el cuerpo del hilo: el contexto de posición de la flecha y del carril */
+.chat-pane-body{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
+
+/* ── el hilo, como hoy ──────────────────────────────────────────────────── */
+.thread{flex:1 1 0;min-height:0;overflow:auto;padding:28px 24px 12px}
+/* LA PROPUESTA cambia UNA medida del hilo: 18px más de aire a cada lado. Con el
+   borde derecho se reserva el carril del riel (10px de barra + 3 de aire + 18 de
+   carril = 31px, y el texto empieza a 42) y con el izquierdo el mismo número, para
+   que el .thread-in de 880px conserve su centro exacto. Ver «Dónde vive el riel». */
+.thread.has-rail{padding-left:42px;padding-right:42px}
+.thread-in{max-width:var(--chat-max);margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.msg{max-width:100%}
+.msg.u{align-self:flex-end;background:var(--tint);border-radius:14px 14px 4px 14px;padding:8px 14px;max-width:78%}
+.ut{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.a{padding:0 4px}
+.msg.a p{margin:0 0 12px}
+.msg.a p:last-child{margin:0}
+/* el anillo del aterrizaje: el aviso de «estás en este», de un píxel, sin mover
+   nada de sitio. Se va solo a los 1.4s en la app viva; en el tablero se queda. */
+.msg.landed{box-shadow:inset 0 0 0 1px var(--accent)}
+.work{display:flex;align-items:center;gap:8px;padding:0 4px;font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.work .sp{flex:1}
+.mode{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font-size:11px;padding:2px 8px;cursor:pointer}
+.mode svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spin{width:9px;height:9px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* la tarjeta de herramienta: la del artboard design/tool-card, con los tokens */
+.tool-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.tc-head{display:flex;align-items:center;gap:6px;padding:8px 10px;min-height:34px}
+.tc-tool{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;letter-spacing:.02em}
+.tc-tool svg{width:14px;height:14px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tc-chip{font-size:11px;line-height:1;border:1px solid var(--border);border-radius:5px;padding:3px 6px;background:var(--surface2);color:var(--muted);font-variant-numeric:tabular-nums}
+.tc-grow{flex:1}
+.tc-chev{background:none;border:0;color:var(--faint);border-radius:4px;padding:2px;display:inline-grid;place-items:center;cursor:pointer}
+.tc-chev svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tc-cmd{margin:0;font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12.5px;background:var(--surface2);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:6px 10px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.tc-cmd::before{content:"$ ";color:var(--faint)}
+.tc-out{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:12.2px;color:var(--muted);padding:6px 10px;white-space:pre-wrap;word-break:break-word}
+.tc-line{display:block}
+.tc-line-error{color:var(--danger)}
+.tc-foot{display:flex;align-items:center;gap:6px;padding:5px 10px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tc-foot .mark{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tc-foot.ok .mark{color:var(--success)}
+.tc-foot.bad .mark{color:var(--danger)}
+
+/* ── LA PROPUESTA 1 · la flecha al último mensaje (S1) ──────────────────── */
+.jump-latest{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:6;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--border);border-radius:999px;background:var(--surface2);color:var(--muted);cursor:pointer;transition:border-color 120ms ease,color 120ms ease}
+.jump-latest:hover,.jump-latest:focus-visible{border-color:var(--accent);color:var(--text)}
+.jump-latest svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* el tooltip de la casa: --text sobre --bg, 12px, radius 6. Aquí va ARRIBA,
+   porque el compositor está justo debajo. */
+.jump-latest[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;line-height:1;padding:6px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;z-index:20}
+.jump-latest[data-tip]:hover::after,.jump-latest[data-tip]:focus-visible::after{opacity:1}
+/* la cuenta de lo que llegó abajo: número, no solo color (S1). */
+.unread-count{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--bg);font-size:11px;font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
+
+/* ── LA PROPUESTA 2 · el riel de los mensajes que enviaste (S2, S3) ─────── */
+/* El carril: 18px a la derecha del hilo, 13px desde el borde de la ventana (los
+   10px de la barra de scroll más 3 de aire). No es un contenedor con fondo: son
+   solo las marcas, para no dibujar un segundo scrollbar al lado del real. */
+.thread-rail{position:absolute;top:14px;bottom:14px;right:13px;width:18px;z-index:5;pointer-events:none}
+.frame.narrow .thread-rail{top:8px;bottom:8px}
+/* la cabecera se aprieta como en el app a ≤900px (el @media no mira el marco) */
+.frame.narrow .mh{height:48px;padding:0 12px}
+.frame.narrow .mh h1{font-size:14px}
+.frame.narrow .seg button{padding:4px 10px}
+/* una marca: 10px de alto para el puntero, la barra dentro de 2px. La barra se
+   alinea a la derecha del carril y crece hacia la izquierda, donde hay 11px de
+   aire hasta el texto. */
+.rail-tick{position:absolute;right:0;width:18px;height:10px;display:flex;align-items:center;justify-content:flex-end;padding:0;border:0;background:transparent;cursor:pointer;border-radius:3px;pointer-events:auto}
+.rail-tick i{display:block;width:10px;height:2px;border-radius:999px;background:var(--faint);transition:width 120ms ease,background-color 120ms ease}
+.rail-tick.in i{width:14px;background:var(--text)}
+.rail-tick.last i{width:16px;height:3px;background:var(--accent)}
+.rail-tick:hover i{width:18px;background:var(--text)}
+.rail-tick.last:hover i{background:var(--accent)}
+/* el foco: como en los rieles de la casa, un anillo de acento pegado a la marca
+   más la banda --tint; 2px porque el blanco mide 10px de alto. */
+.rail-tick:focus-visible,.rail-tick.force-focus{outline:2px solid var(--accent);outline-offset:0;background:var(--tint)}
+.rail-tick:focus-visible i,.rail-tick.force-focus i{width:18px;background:var(--text)}
+.rail-tick.last:focus-visible i,.rail-tick.last.force-focus i{background:var(--accent)}
+/* la marca pulsada, mientras se carga su historia */
+.rail-tick.pending i{width:18px;background:var(--warning)}
+/* el tooltip: a la IZQUIERDA, en el lenguaje del tooltip de la casa
+   (--text sobre --bg). Una línea, recortada por CSS; el texto entero va en
+   aria-describedby, así que el recorte es solo visual. */
+.rail-tip{position:absolute;right:calc(100% + 10px);transform:translateY(-50%);max-width:280px;background:var(--text);color:var(--bg);font-size:12px;line-height:1.35;padding:6px 8px;border-radius:6px;opacity:0;pointer-events:none;z-index:20}
+.rail-tip.on{opacity:1}
+.rail-tip span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* la carga de la historia alrededor de un mensaje: UNA línea, sin spinner */
+.thread-loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:var(--bg);color:var(--muted);font-size:12.5px;padding:6px 10px;border-radius:6px}
+
+/* ── el compositor, como hoy ────────────────────────────────────────────── */
+.composer-dock{width:min(var(--chat-max),calc(100% - 48px));margin:0 auto 20px;flex:none}
+.ctx-rail{margin:0 10px 10px}
+.ctx-lab{display:flex;justify-content:space-between;align-items:center;padding-bottom:4px;font-size:10.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ctx-lab .l{display:inline-flex;align-items:center;gap:4px}
+.ctx-track{height:2px;border-radius:1px;background:var(--border);overflow:hidden}
+.ctx-track i{display:block;height:100%;min-width:4px;border-radius:1px;background:var(--accent);width:38%}
+.composer{display:flex;flex-direction:column;gap:6px;border:1px solid var(--border);border-radius:18px;background:var(--surface);padding:10px 12px 8px 16px}
+.composer textarea{flex:none;width:100%;min-width:0;border:0;background:transparent;resize:none;outline:none;min-height:24px;max-height:120px;line-height:1.5;padding:4px 0;color:var(--text)}
+.composer textarea::placeholder{color:var(--faint)}
+.crow{display:flex;align-items:center;gap:12px;min-width:0}
+.crow .sp{flex:1;min-width:6px}
+.grp{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.vsep{width:1px;height:14px;flex:none;background:var(--border)}
+.pill{display:inline-flex;align-items:center;gap:4px;min-width:0;border:0;border-radius:10px;background:transparent;color:var(--faint);font-size:12px;padding:3px 6px;cursor:pointer;white-space:nowrap}
+.pill .g-model{color:var(--accent)}
+.pill svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pill.sel svg{width:11px;height:11px}
+.folder{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+.branch{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap}
+.folder svg,.branch svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.send{width:36px;height:36px;flex:none;border:0;border-radius:999px;background:var(--accent);color:var(--bg);display:grid;place-items:center;cursor:pointer}
+.send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.keys{margin:6px 0 0;padding-left:16px;font-size:12px;color:var(--faint)}
+
+/* como en la app: barra fina, pista invisible, pulgar en --border */
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px;border:2px solid transparent;background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--faint);background-clip:content-box}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+*::-webkit-scrollbar-corner{background:transparent}
+
+/* ── las notas para el mantenedor ───────────────────────────────────────── */
+.notes{width:1280px;margin:28px auto 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+.note-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.note-card.wide{grid-column:1/-1}
+.note-card h2{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.note-card p,.note-card li{font-size:12.5px;line-height:1.6;color:var(--muted)}
+.note-card p{margin:0 0 8px}
+.note-card p:last-child,.note-card ul:last-child{margin-bottom:0}
+.note-card b{color:var(--text);font-weight:600}
+.note-card ul{margin:0 0 8px;padding-left:16px}
+.note-card li{margin:0 0 4px}
+.copy-table{width:100%;border-collapse:collapse}
+.copy-table th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);padding:0 10px 4px 0;border-bottom:1px solid var(--border)}
+.copy-table td{padding:5px 10px 5px 0;border-bottom:1px solid var(--border);color:var(--muted);font-size:12.5px;vertical-align:top}
+.copy-table td:first-child{color:var(--text)}
+.copy-table tr:last-child td{border-bottom:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m5 12 7 7 7-7"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+<symbol id="i-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+<symbol id="i-model" viewBox="0 0 24 24"><path d="M12 3v2"/><path d="M12 19v2"/><path d="M5 12H3"/><path d="M21 12h-2"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</defs></svg>
+
+<div class="page">
+<header class="head">
+  <p class="kicker">gentle-desk · hilo del chat · una sola propuesta</p>
+  <h1>La flecha al último mensaje y el riel de los mensajes que enviaste</h1>
+  <p class="lede">El chat de hoy, sin tocar su letra: <b>una flecha redonda</b> en el centro del borde inferior del hilo que aparece solo cuando dejaste de seguir el final, con su estado llano, su cuenta de lo que llegó abajo y su ausencia cuando seguís; y <b>un riel de marcas</b> en el borde derecho, una por cada mensaje que enviaste, <b>todos</b> —también los que no están cargados—, con la banda de los que están en pantalla, la marca del último, su tooltip y su salto. Sirve a S1–S6 de <code>odd/tasks/thread-navigation.md</code>.</p>
+  <p class="tradeoff"><b>El intercambio:</b> el riel es un mapa de la <b>sesión</b>, no de la barra de scroll: por eso dibuja también lo que no está cargado, y por eso, mientras solo hay 50 filas, la banda puede quedar lejos del pulgar del scroll — esa distancia es la información honesta de que falta historial, y es justo el caso que la flecha y el salto resuelven. Lo paga el hilo con 18px de aire a cada lado; el texto de 880px no se mueve ni un píxel en ventanas anchas.</p>
+  <div class="states" role="group" aria-label="Estados del tablero">
+    <button type="button" data-go="seguimiento" aria-pressed="true">1 · siguiendo el final</button>
+    <button type="button" data-go="arriba" aria-pressed="false">2 · subiste a leer</button>
+    <button type="button" data-go="nuevo" aria-pressed="false">3 · llegó salida nueva</button>
+    <button type="button" data-go="tooltip" aria-pressed="false">4 · el tooltip de una marca</button>
+    <button type="button" data-go="cargando" aria-pressed="false">5 · saltar a un mensaje sin cargar</button>
+    <button type="button" data-go="llegada" aria-pressed="false">6 · ya en el mensaje</button>
+    <button type="button" data-go="teclado" aria-pressed="false">7 · teclado en el riel</button>
+    <button type="button" data-go="angosto" aria-pressed="false">8 · ventana de 800 px</button>
+  </div>
+  <p class="legend" id="legend" role="status"></p>
+</header>
+
+<div class="wrap">
+<div class="frame" id="frame">
+  <div class="app">
+    <aside class="side" aria-label="Espacios de trabajo">
+      <div class="wm">GENTLE·DESK</div>
+      <button class="neww" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><use href="#i-plus"/></svg>Nueva sesión</button>
+      <div class="wh"><h2>gentle-desk</h2><span class="sp"></span><button class="ic sm" type="button" aria-label="Nuevo chat en gentle-desk"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+      <div class="srow" aria-current="true">Build de release 0.9.0</div>
+      <div class="srow">Riel de mensajes: el índice</div>
+      <div class="srow">Firma del updater en CI</div>
+      <div class="wh"><h2>notes-site</h2></div>
+      <div class="srow">Formato de fechas del RSS</div>
+      <div class="sfoot">
+        <button class="ic" type="button" aria-label="Tema"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-theme"/></svg></button>
+        <button class="ic" type="button" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="mh">
+        <button class="ic sm" type="button" aria-label="Ocultar el árbol"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+        <h1>Build de release: firma y updater</h1>
+        <button class="ic sm" type="button" aria-label="Renombrar el chat"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg></button>
+        <span class="sp"></span>
+        <div class="seg" role="tablist" aria-label="Vista">
+          <button type="button" role="tab" aria-selected="true">Chat</button>
+          <button type="button" role="tab" aria-selected="false" tabindex="-1">Ayudas</button>
+        </div>
+      </header>
+
+      <div class="views">
+        <section class="view" aria-label="Chat">
+          <div class="chat-pane">
+            <div class="chat-pane-body" id="body">
+              <section class="thread has-rail" id="thread" aria-label="Hilo del chat">
+                <div class="thread-in" id="threadIn"></div>
+              </section>
+
+              <!-- LA PROPUESTA 2: el riel. Un solo tab stop, flechas para moverse,
+                   Enter para saltar, tooltip accesible por aria-describedby. -->
+              <nav class="thread-rail" id="rail" aria-label="Mensajes que enviaste">
+                <div class="rail-tip" id="rail-tip" role="tooltip"><span id="rail-tip-text"></span></div>
+              </nav>
+
+              <!-- LA PROPUESTA 1: la flecha. Solo existe cuando NO seguís el final. -->
+              <button class="jump-latest" id="jump" type="button" data-tip="Ir al último mensaje" aria-label="Ir al último mensaje" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-down"/></svg>
+                <span class="unread-count" id="badge" hidden></span>
+              </button>
+
+              <p class="thread-loading" id="loading" role="status" hidden>Cargando…</p>
+            </div>
+
+            <div class="composer-dock">
+              <div class="ctx-rail" aria-hidden="true">
+                <div class="ctx-lab">
+                  <span class="l"><svg width="11" height="11" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><use href="#i-clock"/></svg>62 %</span>
+                  <span>200 000</span>
+                </div>
+                <div class="ctx-track"><i></i></div>
+              </div>
+              <form class="composer" onsubmit="return false">
+                <textarea id="msg" rows="1" aria-label="Mensaje" placeholder="Cuéntale a Gentle lo que necesitas..."></textarea>
+                <div class="crow">
+                  <span class="grp"><button class="ic sm" type="button" aria-label="Adjuntar archivos"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clip"/></svg></button></span>
+                  <span class="grp">
+                    <button class="pill" type="button" aria-label="Modelo"><svg class="g-model" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-model"/></svg>deepseek-v4.1-flash<svg class="sel" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-caret"/></svg></button>
+                    <button class="pill" type="button" aria-label="Nivel de pensamiento"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>high<svg class="sel" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-caret"/></svg></button>
+                  </span>
+                  <span class="vsep"></span>
+                  <span class="grp">
+                    <span class="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>gentle-desk</span>
+                    <span class="branch"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-branch"/></svg>feat/thread-navigation</span>
+                  </span>
+                  <span class="sp"></span>
+                  <button class="send" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-send"/></svg></button>
+                </div>
+              </form>
+              <p class="keys">Enter para enviar · Shift+Enter para una línea nueva · Esc para detener</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</div>
+
+<p class="figcap"><b>Se puede usar:</b> bajá y subí el hilo con la rueda —la flecha aparece y desaparece con la misma regla de hoy (<code>NEAR_BOTTOM = 48</code>) y la banda del riel sigue a los mensajes en pantalla—; pasá el puntero por una marca para leer su primera línea; con el teclado, un solo <b>Tab</b> entra al riel y las flechas caminan las marcas; pulsá una marca de un mensaje que no esté cargado y verás el «Cargando…» y el aterrizaje de verdad, con la ventana de historia.<br><b>Clases nuevas (7):</b> <code>.thread.has-rail</code>, <code>.thread-rail</code>, <code>.rail-tick</code>, <code>.rail-tip</code>, <code>.jump-latest</code>, <code>.unread-count</code>, <code>.thread-loading</code> (más <code>.msg.landed</code>, un modificador). Todo lo demás es la casa: <code>.thread</code>, <code>.thread-in</code>, <code>.msg</code>, <code>.tool-card</code>, <code>.composer</code>, <code>.ctx-rail</code>, <code>.mh</code>, <code>.seg</code>, <code>.ic</code>.</p>
+
+<section class="notes" aria-label="Notas para el mantenedor">
+  <div class="note-card wide">
+    <h2>1 · Dónde vive el riel (la decisión)</h2>
+    <p><b>En un carril propio, fuera del scroller.</b> El hilo reserva <b>18px a la derecha</b> (padding 42 en vez de 24) y los <b>mismos 18px a la izquierda</b>, para que el <code>.thread-in</code> de 880px conserve su centro exacto: en una ventana de 1280 el texto no se mueve ni un píxel. El carril mide 18px y se coloca a <b>13px del borde</b> del hilo: 10px de la barra de scroll + 3px de aire. Así (a) ninguna marca toca el borde de una burbuja, (b) la barra conserva sus 10px y su arrastre completo, (c) la marca tiene 18×10px de blanco para el puntero sin pisar a la vecina.</p>
+    <p><b>Por qué no dentro del padding de 24px:</b> la burbuja del usuario está alineada al borde derecho del contenido, así que una marca dibujada ahí caería a 4–10px de su esquina redondeada y el ensanche de hover la tocaría; además, dentro del scroller el carril se desplaza con el contenido, pelea con el overscroll y el tooltip tendría que reposicionarse en cada cuadro. <b>Por qué no sobre la barra:</b> esos 10px son el único control de arrastre del hilo y no se comparten.</p>
+    <p><b>Precio:</b> en la ventana mínima (800px) el texto pierde 36px (472→436, unos 52 caracteres por línea) y el riel sigue entrando —el estado 8 lo dibuja—; en 1280 y en 1440 no cambia nada. En macOS, donde la barra es overlay, el carril queda igual a 13px del borde: no hay regla por plataforma, el aire sobra.</p>
+    <p><b>La rueda sigue siendo del hilo:</b> el carril es <code>pointer-events: none</code> y solo las marcas lo recuperan, así que pasar el puntero por el borde derecho no deja de scrollear; la rueda sobre una marca se reenvía al hilo. Sin eso, en una ventana que no scrollea (el caso normal) el riel se comería la rueda en 18px de ancho.</p>
+  </div>
+
+  <div class="note-card">
+    <h2>2 · Los datos que el riel necesita</h2>
+    <p>El shell empuja un <b>índice de los mensajes del usuario</b>: por cada uno, <code>id</code>, <code>first</code> (la primera línea, ya recortada al enviar) y <code>row</code> (su posición entre las filas del transcript de la sesión); más <code>rows</code>, el total de filas del transcript. Nunca el texto completo, nunca el markdown, nunca píxeles. Dos enteros por mensaje y uno por sesión: 400 turnos son unos pocos KB y viaja con el push de estado que ya existe.</p>
+    <p><b>Por qué <code>row</code> y no píxeles:</b> la web nunca tiene la conversación entera, así que no puede medir dónde está un mensaje que no dibujó. Con <code>row/rows</code> cada marca cae en la parte de la sesión que le toca <b>aunque no esté cargada</b>, y la banda visible se calcula en la misma coordenada (las filas que el scroll deja a la vista), así que banda y marcas coinciden siempre. Sin ese entero las marcas solo pueden repartirse en línea recta y la banda no puede alinearse con ellas. <b>Es el único añadido</b> a la forma que el documento ya nombra (<code>id</code> + primera línea): dos enteros, que Rust tiene sin medir texto. Si T1 no los diera, el riel puede repartir por orden (<code>i/(n-1)</code>) y marcar la banda por el ordinal de la primera fila visible; se ve peor, pero no miente.</p>
+    <p><b>Lo que el riel no hace:</b> no mide el DOM, así que no cambia de forma mientras el modelo escribe; solo lo alarga un mensaje nuevo del usuario. Y su escala es la sesión, no el tramo cargado: mientras solo está la cola, la banda puede quedar lejos del pulgar de la barra. Esa distancia es la señal de que falta historial.</p>
+  </div>
+  <div class="note-card">
+    <h2>3 · Qué cuesta saltar a un mensaje viejo</h2>
+    <p>Un salto fuera de las últimas 50 filas <b>no puede ser un scroll</b>: esa fila no existe en la web. Cuesta <b>una lectura a Rust</b> (la ventana de historia alrededor del id, T1) y el hilo dice <b>«Cargando…»</b> en una sola línea, sin spinner —el spinner de la casa es el estado de una herramienta, no el de una lectura—. Al llegar, la ventana <b>reemplaza</b> la cola dibujada: el mensaje queda arriba con su anillo de acento, su marca entra en la banda y el seguimiento termina (S4: el lector está leyendo historia).</p>
+    <p>Consecuencias que hay que asumir, y que el tablero dibuja: (a) volver al final pide la cola otra vez —para eso está la flecha—; (b) si un turno estaba transmitiendo, sus deltas no entran en la ventana dibujada: el flujo sigue en la sesión, la cuenta de la flecha dice cuánto llegó y se ve al volver; (c) un salto <b>dentro</b> del tramo cargado no cuesta nada: es un scroll (con <code>prefers-reduced-motion</code> sin animación). Nunca se pide la sesión completa.</p>
+    <p>La marca pulsada se tiñe de <code>--warning</code> mientras espera: es el único lugar del diseño donde el ámbar aparece, y dice «esto está en curso» sin mover nada.</p>
+  </div>
+
+  <div class="note-card">
+    <h2>4 · Lo que queda exactamente como hoy (S6)</h2>
+    <ul>
+      <li>La regla de seguimiento: <code>NEAR_BOTTOM = 48</code>, <code>nearBottom</code> y <code>nextScrollTop</code> no se tocan. La flecha solo <b>lee</b> el booleano que hoy decide si el hilo baja solo; aparece con <code>!stick</code> y se va al volver al final o al pulsarla.</li>
+      <li>Las 50 filas de la cola (<code>MESSAGES_PUSHED</code>) siguen decidiendo el hilo normal.</li>
+      <li>Seguir mientras el modelo transmite: sin cambios. Abajo, el hilo baja como hoy; arriba, no se mueve y lo nuevo se cuenta en la flecha.</li>
+      <li>Un cambio de chat empieza abajo: <code>stick = true</code> en el efecto que ya existe, y la flecha no aparece en el primer cuadro.</li>
+      <li>Los hilos de las ayudas (<code>HelperThread</code>) no llevan ni flecha ni riel.</li>
+      <li>El compositor, el dock, la barra de 10px, el contexto y la fila de estado: intactos. La fila de estado sigue siendo la última del hilo, en su sitio y con su modo de sesión.</li>
+      <li>Ninguna región viva nueva: la flecha es un <code>button</code> con nombre, el riel un <code>nav</code> con botones; no hay anuncios que interrumpan la lectura.</li>
+    </ul>
+  </div>
+
+  <div class="note-card">
+    <h2>5 · El copy, en las dos columnas</h2>
+    <table class="copy-table">
+      <thead><tr><th>Qué</th><th>ES</th><th>EN</th></tr></thead>
+      <tbody>
+        <tr><td>riel (nombre)</td><td>Mensajes que enviaste</td><td>Messages you sent</td></tr>
+        <tr><td>marca</td><td>Ir al mensaje 3 de 30</td><td>Go to message 3 of 30</td></tr>
+        <tr><td>descripción de la marca</td><td>la primera línea del mensaje</td><td>the message's first line</td></tr>
+        <tr><td>flecha</td><td>Ir al último mensaje</td><td>Jump to latest</td></tr>
+        <tr><td>flecha con nuevos</td><td>Ir al último mensaje (3 nuevos)</td><td>Jump to latest (3 new)</td></tr>
+        <tr><td>espera</td><td>Cargando…</td><td>Loading…</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:8px">El texto del chat es del usuario y viaja tal cual (D7). Las cadenas de interfaz entran en <code>thread/copy.ts</code>, cuya columna española es <b>neutra</b> (sin voseo): el «Revisá…» de este tablero es el ejemplo pedido para el tooltip y el contenido de un mensaje, no copy de la app.</p>
+  </div>
+
+  <div class="note-card wide">
+    <h2>6 · Autoverificación del sistema (design/system.md)</h2>
+    <p><b>Colores:</b> solo tokens de <code>theme.css</code> —<code>--bg</code>, <code>--surface</code>, <code>--surface2</code>, <code>--border</code>, <code>--text</code>, <code>--muted</code>, <code>--faint</code>, <code>--accent</code>, <code>--tint</code>, <code>--success</code>, <code>--warning</code>, <code>--danger</code>— y ni un hex fuera del bloque de tokens. Ningún color nuevo: las marcas usan <code>--faint</code> / <code>--text</code> / <code>--accent</code> y nunca llevan significado solas (el último lleva además 16px y 3px de alto; la cuenta es un número). <b>Tipografía:</b> la pila base de <code>app.css</code> y la monoespaciada de la casa; las marcas no llevan texto, los tamaños son los de la escala (12.5, 12, 11.5, 11, 10.5). <b>Medidas:</b> <code>--chat-max</code> 880 y <code>--row-h</code> 34 tal como están; el carril son 18px y el aire 3px, dentro de la rítmica de 1–36px. <b>Radios:</b> 999 en la flecha y en las barras, 6 en el tooltip y en el «Cargando…», 3 en el blanco de foco. <b>Foco:</b> el global de 2px en la flecha; en las marcas, anillo de 2px pegado + banda <code>--tint</code>, la forma que la casa usa en los rieles. <b>Contraste (tema oscuro):</b> marca en reposo <code>--faint</code> sobre <code>--bg</code> = 5.1:1; en banda <code>--text</code> = 15:1; última <code>--accent</code> = 7.8:1; glifo de la flecha <code>--muted</code> sobre <code>--surface2</code> = 6.4:1; cuenta acento sobre <code>--bg</code> = 7.8:1; tooltip <code>--bg</code> sobre <code>--text</code> = 15:1. Todo ≥ 4.5:1 (texto) y ≥ 3:1 (marcas, que son controles). <b>Movimiento:</b> solo las transiciones de 120ms que la casa ya usa (ensanche y color de la marca, borde de la flecha); el anillo del aterrizaje no anima, se retira a los 1.4s; el scroll suave se pide solo si no hay <code>prefers-reduced-motion</code>, y con él el salto y la vuelta son instantáneos. El «Cargando…» no gira: no hay spinner. <b>Sin recursos externos:</b> un solo archivo, CSS/JS/SVG en línea, pilas del sistema.</p>
+  </div>
+</section>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  // ── El transcript de mentira, con el contenido real de una sesión de release.
+  //    k: 'u' mensaje del usuario · 'a' respuesta (párrafos separados por \n\n)
+  //    't' tarjeta de herramienta.  Cada fila es una fila del transcript.
+  var ROWS = [
+    {k:'u', text:'Arranquemos con el build de release: quiero publicar la 0.9.0 esta semana.'},
+    {k:'a', text:'Vamos en tres pasos: la firma del instalador, el manifiesto del updater y las notas. Primero miro por qué el último build no firmó.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'signtool sign /fd SHA256 /f cert.pfx target/release/bundle/nsis/gentle-desk_0.9.0_x64-setup.exe', out:['SignTool Error: No certificates were found that met all the given criteria.','exit code 1'], state:'bad', time:'1.2s'},
+    {k:'a', text:'El certificado que usa la pipeline venció el 3 de diciembre. El workflow sigue apuntando al .pfx viejo.'},
+    {k:'u', text:'Renové el certificado en el portal. Probalo otra vez.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'signtool verify /pa /v target/release/bundle/nsis/*.exe', out:['Successfully verified: gentle-desk_0.9.0_x64-setup.exe','Number of files successfully Verified: 1'], state:'ok', time:'0.8s'},
+    {k:'a', text:'Firma correcta y con sello de tiempo. El instalador ya se puede publicar sin advertencias.'},
+    {k:'u', text:'Revisá por qué el build de release falla en la máquina de CI pero no acá.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'cargo build --release --target x86_64-pc-windows-msvc', out:['error: linker `link.exe` not found','note: the msvc target needs the Visual Studio Build Tools'], state:'bad', time:'24.6s'},
+    {k:'a', text:'A la imagen de CI le falta el SDK de WebView2 y el linker de MSVC. En tu máquina están porque instalaste Tauri una vez.'},
+    {k:'u', text:'Instalá el SDK de WebView2 en la imagen de CI.'},
+    {k:'a', text:'Agregué el paso de instalación al Dockerfile y fijé la versión del bootstrapper. El workflow ya no depende de lo que traiga la imagen.'},
+    {k:'u', text:'El tiempo de build pasó de nueve a veinticuatro minutos.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'cargo build --release --timings', out:['Finished release [optimized] target(s) in 24m 12s','Compiling gentle-core, gentle-runtime, gentle-desk ...'], state:'ok', time:'24m 12s'},
+    {k:'a', text:'Casi todo es compilación sin caché: cada corrida recompila las 180 cajas del workspace. Con la caché de Rust debería bajar a la mitad.'},
+    {k:'u', text:'Activá la caché de Rust en el workflow.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'gh cache list --repo gentle-programming/gentle-desk', out:['Restored 412 MB in 8s','cache-hit: true'], state:'ok', time:'8.1s'},
+    {k:'a', text:'Segunda corrida en once minutos. La caché guarda target/ y las dependencias del registro.'},
+    {k:'u', text:'¿Qué falta para el instalador en español?'},
+    {k:'a', text:'NSIS trae los textos en inglés por defecto. Hay que declarar el idioma con su archivo .nlf y el instalador toma el de Windows.'},
+    {k:'u', text:'El instalador abre en inglés aunque Windows esté en español.'},
+    {k:'t', tool:'Grep', chip:'regex', cmd:'rg -n "MUI_LANGUAGE" src-tauri/nsis/', out:['installer.nsi:14:; MUI_LANGUAGE "English"','installer.nsi:15:; sin Language file'], state:'ok', time:'0.1s'},
+    {k:'a', text:'El idioma estaba comentado en el .nsi. Lo activé con el archivo en español y el instalador ya sigue al sistema.'},
+    {k:'u', text:'Quiero la versión en el nombre del archivo, no en el título.'},
+    {k:'a', text:'productName y version ya arman el nombre: gentle-desk_0.9.0_x64-setup.exe. El título del instalador queda sin número.'},
+    {k:'u', text:'El icono del instalador sigue siendo el de Tauri.'},
+    {k:'a', text:'Regeneré los .ico desde el SVG de la rosa y volví a correr tauri icon. El instalador, la barra de tareas y el desinstalador ya comparten icono.'},
+    {k:'u', text:'Firmá también el ejecutable del updater, no solo el instalador.'},
+    {k:'a', text:'Son dos firmas: el setup y el .exe que descarga el updater. La segunda es la que Windows mira al actualizar.'},
+    {k:'u', text:'El CI dice «secret not found» en el paso de firma.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'gh secret list --repo gentle-programming/gentle-desk', out:['TAURI_SIGNING_PRIVATE_KEY   Updated 2026-11-02','SIGNING_PFX                 not found'], state:'bad', time:'1.9s'},
+    {k:'a', text:'El secreto se llama TAURI_SIGNING_PRIVATE_KEY y el workflow busca SIGN_PFX. Renombro el del workflow, no el secreto.'},
+    {k:'u', text:'Cambiá el nombre en el workflow y volvé a correrlo.'},
+    {k:'a', text:'Verde. La firma corre en los dos artefactos y el sello de tiempo lo pone el servidor.'},
+    {k:'u', text:'¿Cómo probamos el updater sin publicar la 0.9.0?'},
+    {k:'a', text:'Con un canal beta aparte: la misma app, otro endpoint y una versión -rc. Si el updater la ve, la release estable es el mismo camino.'},
+    {k:'u', text:'Armá el canal beta con la 0.9.0-rc1.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'pnpm release:manifest --channel beta --version 0.9.0-rc1', out:['manifest written: latest-beta.json','signature: minisign ok'], state:'ok', time:'2.4s'},
+    {k:'a', text:'La beta quedó publicada como pre-release. El canal estable no la ve todavía.'},
+    {k:'u', text:'La RC1 no arranca en la máquina de Marina.'},
+    {k:'a', text:'Le falta el runtime de WebView2: su Windows es anterior al que lo trae. El instalador tiene que llevar el bootstrapper.'},
+    {k:'u', text:'Agregá el bootstrapper de WebView2 al instalador.'},
+    {k:'a', text:'Pesa 1.8 MB más y solo se descarga el runtime si falta. Es la diferencia entre abrir y no abrir en Windows 10 viejo.'},
+    {k:'u', text:'El desinstalador deja la carpeta de datos y las sesiones.'},
+    {k:'a', text:'Es a propósito: las sesiones y el config se quedan para que reinstalar no borre el trabajo. El desinstalador lo dice en su última pantalla.'},
+    {k:'u', text:'El instalador pesa 92 MB, ¿por qué?'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'du -h target/release/bundle/nsis/*.exe', out:['92M  gentle-desk_0.9.0_x64-setup.exe'], state:'ok', time:'0.6s'},
+    {k:'a', text:'El sidecar de 40 MB y el runtime de WebView2. Si sacamos el sidecar del bundle de release, baja a 52.'},
+    {k:'u', text:'Sacá el sidecar del bundle, en release no lo usamos.'},
+    {k:'a', text:'52 MB. El sidecar sigue en desarrollo; el build de release lo excluye por target.'},
+    {k:'u', text:'El updater dice que no hay actualización.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'gh release view v0.8.1 --json tagName,publishedAt', out:['{"tagName":"v0.8.1","publishedAt":"2026-11-20"}'], state:'ok', time:'1.1s'},
+    {k:'a', text:'El endpoint publicado sigue en 0.8.1: el manifiesto nuevo se subió a staging. Cambio la URL del canal.'},
+    {k:'u', text:'Cambiá el endpoint a producción y volvé a firmar el manifiesto.'},
+    {k:'a', text:'Manifiesto en producción, firma nueva y las dos URLs del mismo dominio. El updater ya ve la 0.9.0-rc1.'},
+    {k:'u', text:'En Windows el auto-update pide reiniciar dos veces.'},
+    {k:'a', text:'Es el instalador de NSIS: cierra la app, instala y la vuelve a abrir. La segunda vez que pide reiniciar es el runtime de WebView2.'},
+    {k:'u', text:'¿Qué probamos a mano antes de publicar?'},
+    {k:'a', text:'Instalar sobre la 0.8.1, actualizar con el updater, desinstalar y reinstalar. Y abrir un chat viejo para confirmar que las sesiones siguen.'},
+    {k:'u', text:'Escribime las notas para el modal de la release.'},
+    {k:'a', text:'Tres cosas: la firma del updater, el instalador en español y el canal beta. Nada de lo que quedó a medias.'},
+    {k:'u', text:'La nota menciona algo que no entró en la 0.9.0.'},
+    {k:'a', text:'Saqué el punto del buscador de ajustes: entra en la 0.9.1. Ahora la nota dice solo lo que se puede probar.'},
+    {k:'u', text:'Falta el checksum de los artefactos en la página de release.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'sha256sum target/release/bundle/nsis/*.exe', out:['3f9a1c04…c21  gentle-desk_0.9.0_x64-setup.exe'], state:'ok', time:'0.3s'},
+    {k:'a', text:'Los checksums van pegados en el cuerpo de la release, junto a los tamaños.'},
+    {k:'u', text:'El tag se creó antes del build; hay que moverlo.'},
+    {k:'a', text:'Lo moví al commit del build y no toqué main. El force fue solo sobre el tag, con el hash viejo anotado en la release.'},
+    {k:'u', text:'Publicá la 0.9.0 y decime cuando el updater la vea.'},
+    {k:'a', text:'Publicada a las 18:40. A los tres minutos el canal estable la devolvía como update.'},
+    {k:'u', text:'Listo, cerremos. Anotá lo que quedó para la 0.9.1.'},
+    {k:'a', text:'Quedan tres cosas: el buscador de ajustes, la traducción del modal y el sidecar en el bundle de desarrollo.'}
+  ];
+
+  // Lo que «llega abajo» en el estado 3: tres filas nuevas, contadas en la flecha.
+  var EXTRA = [
+    {k:'a', text:'Mientras leías, llegó esto: la caché de Rust ya está en el workflow.'},
+    {k:'t', tool:'Bash', chip:'bash', cmd:'gh run watch 4417', out:['✓ release.yml  build (windows-latest)  11m 4s','✓ release.yml  firmar instalador y updater'], state:'ok', time:'11m 4s'},
+    {k:'a', text:'La corrida quedó verde con la caché activa. Sigue sin publicarse nada.'}
+  ];
+
+  var NEAR_BOTTOM = 48;   // apps/desktop/src/thread/scroll.ts
+  var TAIL = 50;          // apps/desktop/src/view.rs · MESSAGES_PUSHED
+
+  var frame = document.getElementById('frame');
+  var thread = document.getElementById('thread');
+  var threadIn = document.getElementById('threadIn');
+  var rail = document.getElementById('rail');
+  var tip = document.getElementById('rail-tip');
+  var tipText = document.getElementById('rail-tip-text');
+  var jump = document.getElementById('jump');
+  var badge = document.getElementById('badge');
+  var loading = document.getElementById('loading');
+  var legend = document.getElementById('legend');
+  var stateButtons = [].slice.call(document.querySelectorAll('.states [data-go]'));
+
+  // El índice del shell: id + primera línea + su fila. Nada más.
+  var INDEX = [];
+  ROWS.forEach(function(r, i){
+    if (r.k === 'u') INDEX.push({n: INDEX.length + 1, row: i, first: r.text.split('\n')[0]});
+  });
+  var TOTAL = ROWS.length;
+
+  var rowEls = {};        // fila → elemento dibujado
+  var ticks = [];         // {n, row, first, btn}
+  var unread = 0;
+  var hoverTick = null;
+  var pendingTimer = null;
+  var state = 'seguimiento';
+
+  function h(tag, cls, text){
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function toolCard(r){
+    var card = h('div', 'tool-card');
+    var head = h('div', 'tc-head');
+    var tool = h('span', 'tc-tool');
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = r.tool === 'Grep'
+      ? '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
+      : '<path d="M4 17l6-5-6-5"/><path d="M12 19h8"/>';
+    tool.appendChild(svg);
+    tool.appendChild(document.createTextNode(r.tool));
+    head.appendChild(tool);
+    if (r.chip) head.appendChild(h('span', 'tc-chip', r.chip));
+    head.appendChild(h('span', 'tc-grow'));
+    var chev = h('button', 'tc-chev');
+    chev.type = 'button';
+    chev.setAttribute('aria-expanded', 'true');
+    chev.setAttribute('aria-label', 'Contraer');
+    chev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    head.appendChild(chev);
+    card.appendChild(head);
+
+    var detail = h('div', 'tc-detail');
+    var cmd = h('p', 'tc-cmd');
+    cmd.textContent = r.cmd;
+    detail.appendChild(cmd);
+    if (r.out && r.out.length){
+      var out = h('div', 'tc-out');
+      if (r.state === 'bad'){
+        var err = h('span', 'tc-line tc-line-error', r.out[0]);
+        out.appendChild(err);
+        for (var i = 1; i < r.out.length; i++) out.appendChild(h('span', 'tc-line', r.out[i]));
+      } else {
+        r.out.forEach(function(line){ out.appendChild(h('span', 'tc-line', line)); });
+      }
+      detail.appendChild(out);
+    }
+    card.appendChild(detail);
+
+    var foot = h('div', 'tc-foot ' + (r.state === 'bad' ? 'bad' : 'ok'));
+    var mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    mark.setAttribute('class', 'mark');
+    mark.setAttribute('viewBox', '0 0 24 24');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = r.state === 'bad'
+      ? '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>'
+      : '<path d="M4 12l6 6L20 6"/>';
+    foot.appendChild(mark);
+    foot.appendChild(h('span', 'tc-state', (r.state === 'bad' ? 'Falló' : 'Hecho') + ' ' + r.time));
+    card.appendChild(foot);
+
+    chev.addEventListener('click', function(){
+      var open = chev.getAttribute('aria-expanded') === 'true';
+      chev.setAttribute('aria-expanded', String(!open));
+      chev.setAttribute('aria-label', open ? 'Expandir' : 'Contraer');
+      detail.hidden = open;
+      chev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (open ? 'M9 6l6 6-6 6' : 'M6 9l6 6 6-6') + '"/></svg>';
+    });
+    return card;
+  }
+
+  function rowNode(r){
+    var node;
+    if (r.k === 'u'){
+      node = h('article', 'msg u');
+      node.setAttribute('aria-label', 'Tú dijiste');
+      node.appendChild(h('p', 'ut', r.text));
+    } else if (r.k === 'a'){
+      node = h('article', 'msg a');
+      node.setAttribute('aria-label', 'El asistente dijo');
+      r.text.split('\n\n').forEach(function(p){ node.appendChild(h('p', null, p)); });
+    } else {
+      node = toolCard(r);
+    }
+    return node;
+  }
+
+  function statusRow(busy){
+    var row = h('div', 'work');
+    if (busy){
+      row.appendChild(h('span', 'spin'));
+      row.appendChild(h('span', null, 'Trabajando · 6s'));
+    }
+    row.appendChild(h('span', 'sp'));
+    var mode = h('button', 'mode');
+    mode.type = 'button';
+    mode.setAttribute('aria-label', 'Modo de la sesión: auto');
+    mode.innerHTML = '<span>auto</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-caret"/></svg>';
+    row.appendChild(mode);
+    return row;
+  }
+
+  function build(from, to, extras, landedRow){
+    threadIn.textContent = '';
+    rowEls = {};
+    var base = ROWS.slice(from, to);
+    for (var i = 0; i < base.length; i++){
+      var node = rowNode(base[i]);
+      node.dataset.row = String(from + i);
+      rowEls[from + i] = node;
+      threadIn.appendChild(node);
+    }
+    if (extras){
+      EXTRA.forEach(function(r, j){
+        var node = rowNode(r);
+        node.dataset.row = String(TOTAL + j);
+        rowEls[TOTAL + j] = node;
+        threadIn.appendChild(node);
+      });
+    }
+    if (to >= TOTAL) threadIn.appendChild(statusRow(!!extras));
+    if (landedRow != null && rowEls[landedRow]) rowEls[landedRow].classList.add('landed');
+  }
+
+  function buildRail(extras){
+    ticks = [];
+    [].slice.call(rail.querySelectorAll('.rail-tick')).forEach(function(n){ n.remove(); });
+    var total = TOTAL + (extras ? EXTRA.length : 0);
+    INDEX.forEach(function(it){
+      var btn = h('button', 'rail-tick');
+      btn.type = 'button';
+      btn.tabIndex = -1;
+      btn.dataset.n = String(it.n);
+      btn.dataset.row = String(it.row);
+      btn.setAttribute('aria-label', 'Ir al mensaje ' + it.n + ' de ' + INDEX.length);
+      btn.setAttribute('aria-describedby', 'rail-tip');
+      btn.appendChild(document.createElement('i'));
+      btn.addEventListener('click', function(){ jumpTo(it.n); });
+      btn.addEventListener('mouseenter', function(){ hoverTick = it.n; showTip(it); });
+      btn.addEventListener('mouseleave', function(){ hoverTick = null; if (document.activeElement !== btn) hideTip(); });
+      btn.addEventListener('focus', function(){ showTip(it); });
+      btn.addEventListener('blur', function(){ if (hoverTick === null) hideTip(); });
+      rail.appendChild(btn);
+      ticks.push({n: it.n, row: it.row, first: it.first, btn: btn});
+    });
+    if (ticks.length) ticks[ticks.length - 1].btn.tabIndex = 0;
+    rail.setAttribute('aria-label', 'Mensajes que enviaste (' + INDEX.length + ')');
+    placeTicks(total);
+  }
+
+  function placeTicks(total){
+    var H = rail.clientHeight;
+    var hgt = 10;
+    var n = ticks.length;
+    if (!n || H < hgt) return;
+    var span = H - hgt;
+    var gap = Math.min(12, span / Math.max(1, n - 1));
+    var ys = ticks.map(function(t){
+      return Math.round((t.row / Math.max(1, total - 1)) * span);
+    });
+    for (var i = 1; i < n; i++) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
+    if (ys[n - 1] > span){
+      ys[n - 1] = span;
+      for (var j = n - 2; j >= 0; j--) ys[j] = Math.min(ys[j], ys[j + 1] - gap);
+    }
+    for (var k = 0; k < n; k++){
+      ticks[k].btn.style.top = Math.max(0, Math.round(ys[k])) + 'px';
+    }
+  }
+
+  function nearBottom(){
+    return thread.scrollHeight - thread.scrollTop - thread.clientHeight <= NEAR_BOTTOM;
+  }
+
+  function sync(){
+    var top = thread.scrollTop;
+    var lo = Infinity;
+    var hi = -Infinity;
+    Object.keys(rowEls).forEach(function(key){
+      var el = rowEls[key];
+      var y = el.offsetTop - top;
+      if (y < thread.clientHeight && y + el.offsetHeight > 0){
+        var row = Number(key);
+        if (row < lo) lo = row;
+        if (row > hi) hi = row;
+      }
+    });
+    ticks.forEach(function(t){
+      var on = t.row >= lo && t.row <= hi;
+      t.btn.classList.toggle('in', on);
+      t.btn.classList.toggle('last', t.n === INDEX.length);
+    });
+    var bottom = nearBottom();
+    jump.hidden = bottom;
+    if (bottom) unread = 0;
+    paintBadge();
+  }
+
+  function paintBadge(){
+    if (unread > 0){
+      badge.hidden = false;
+      badge.textContent = String(unread);
+      jump.setAttribute('aria-label', 'Ir al último mensaje (' + unread + (unread === 1 ? ' nuevo)' : ' nuevos)'));
+    } else {
+      badge.hidden = true;
+      badge.textContent = '';
+      jump.setAttribute('aria-label', 'Ir al último mensaje');
+    }
+  }
+
+  function showTip(it){
+    var btn = it.btn;
+    var y = btn.offsetTop + Math.round(btn.offsetHeight / 2);
+    tip.style.top = Math.max(30, Math.min(rail.clientHeight - 30, y)) + 'px';
+    tipText.textContent = it.first;
+    tip.classList.add('on');
+  }
+  function hideTip(){ tip.classList.remove('on'); }
+
+  function reduceMotion(){
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function scrollToRow(row, offset){
+    var el = rowEls[row];
+    if (!el) return;
+    var target = Math.max(0, el.offsetTop - (offset == null ? 42 : offset));
+    if (reduceMotion()) thread.scrollTop = target;
+    else thread.scrollTo({top: target, behavior: 'smooth'});
+  }
+
+  function markPending(n, on){
+    ticks.forEach(function(t){ t.btn.classList.toggle('pending', on && t.n === n); });
+  }
+
+  function buildAround(row){
+    var from = Math.max(0, row - 8);
+    var to = Math.min(TOTAL, row + 40);
+    build(from, to, false, null);
+    buildRail(false);
+  }
+
+  function jumpTo(n){
+    var it = INDEX[n - 1];
+    if (!it) return;
+    if (pendingTimer){ clearTimeout(pendingTimer); pendingTimer = null; }
+    if (rowEls[it.row]){
+      scrollToRow(it.row, 42);
+      return;
+    }
+    // Fuera de las últimas 50 filas: una lectura a Rust, una línea, y el mensaje.
+    loading.hidden = false;
+    thread.setAttribute('aria-busy', 'true');
+    markPending(n, true);
+    pendingTimer = setTimeout(function(){
+      pendingTimer = null;
+      loading.hidden = true;
+      thread.removeAttribute('aria-busy');
+      markPending(n, false);
+      buildAround(it.row);
+      scrollToRow(it.row, 42);
+      var landed = rowEls[it.row];
+      if (landed){
+        landed.classList.add('landed');
+        setTimeout(function(){ landed.classList.remove('landed'); }, 1400);
+      }
+    }, 900);
+  }
+
+  // ── el tablero de estados ────────────────────────────────────────────────
+  var STATES = {
+    seguimiento: {scroll:'bottom'},
+    arriba: {anchor:17, offset:120},
+    nuevo: {anchor:17, offset:120, extras:true},
+    tooltip: {scroll:'tailTop', hover:3},
+    cargando: {scroll:'tailTop', pressed:3},
+    llegada: {windowFrom:0, windowTo:null, anchor:3, offset:14, landed:3},
+    teclado: {anchor:18, offset:110, focus:18},
+    angosto: {narrow:true, anchor:17, offset:96}
+  };
+
+  var LEGEND = {
+    seguimiento:'<b>Estado 1 · siguiendo el final.</b> La flecha no existe: estás abajo, el hilo sigue cada delta como hoy y el último mensaje que enviaste lleva su marca en acento. La banda visible del riel son sus últimas marcas, las de los mensajes en pantalla.',
+    arriba:'<b>Estado 2 · subiste a leer.</b> La flecha aparece en el centro del borde inferior del hilo, encima del compositor: redonda, 36px, estado llano porque no llegó nada nuevo. En el riel, las marcas de los mensajes que están en pantalla se alargan y pasan a <code>--text</code>; el resto queda en <code>--faint</code> y la última conserva el acento.',
+    nuevo:'<b>Estado 3 · llegó salida nueva.</b> Mientras leías entraron tres filas: la flecha lleva una cuenta <b>3</b> en acento —número, no solo color— y el hilo no se movió ni un píxel. La fila de estado dice «Trabajando» porque el turno sigue vivo. Pulsar la flecha vuelve al final y borra la cuenta.',
+    tooltip:'<b>Estado 4 · el tooltip de una marca.</b> El mensaje 3 («Revisá por qué el build de release falla en…») no está en el tramo cargado —solo hay 50 filas— y el riel lo conoce igual: el índice trae su primera línea. El globo va a la izquierda, en el lenguaje del tooltip de la casa (<code>--text</code> sobre <code>--bg</code>), recortado por CSS y entero en <code>aria-describedby</code>. La banda de abajo prueba que la marca está fuera de lo dibujado.',
+    cargando:'<b>Estado 5 · saltar a un mensaje que no está cargado.</b> Pulsaste la marca 3: no se puede hacer scroll a una fila que no existe. El hilo dice «Cargando…» en una sola línea, sin spinner, y la marca espera en <code>--warning</code>. La flecha sigue disponible: el seguimiento ya terminó.',
+    llegada:'<b>Estado 6 · ya en el mensaje.</b> La ventana de historia reemplazó la cola: el mensaje 3 quedó arriba con un anillo de acento de un píxel, su marca entra en la banda visible y el seguimiento terminó —por eso la flecha sigue ahí—. Las marcas de la cola ya no están en pantalla y el riel las dibuja igual, porque dibuja la sesión entera.',
+    teclado:'<b>Estado 7 · teclado en el riel.</b> El riel es <b>un solo tab stop</b>: las flechas mueven entre marcas, Inicio y Fin van a los extremos y Enter salta. La marca enfocada lleva el anillo de 2px y la banda <code>--tint</code>, y su tooltip aparece también al enfocar (S4).',
+    angosto:'<b>Estado 8 · ventana de 800×560</b>, el mínimo del app. A 800px el árbol <b>no</b> se colapsa (<code>collapse.ts</code> compara <code>&lt; 800</code>), así que el riel se prueba con el sidebar todavía al lado: 520px de panel y 436px de texto. Los 30 ticks entran con 11px de paso y la flecha queda centrada sobre el compositor.'
+  };
+
+  function paint(id){
+    var st = STATES[id] || STATES.seguimiento;
+    state = id in STATES ? id : 'seguimiento';
+    if (pendingTimer){ clearTimeout(pendingTimer); pendingTimer = null; }
+    loading.hidden = true;
+    thread.removeAttribute('aria-busy');
+    hoverTick = null;
+    hideTip();
+    unread = 0;
+
+    frame.classList.toggle('narrow', !!st.narrow);
+    // En la ventana mínima el sidebar sigue (no colapsa a 800): el panel mide 520.
+    var from = st.windowFrom != null ? st.windowFrom : Math.max(0, TOTAL - TAIL);
+    var to = st.windowTo != null ? st.windowTo : TOTAL;
+    var target = st.anchor != null ? INDEX[st.anchor - 1] : null;
+    if (st.windowTo == null && st.windowFrom != null && target){
+      to = Math.min(TOTAL, target.row + 40);
+    }
+
+    build(from, to, !!st.extras, st.landed != null && INDEX[st.landed - 1] ? INDEX[st.landed - 1].row : null);
+    buildRail(!!st.extras);
+
+    if (st.scroll === 'bottom'){
+      thread.scrollTop = thread.scrollHeight;
+    } else if (st.scroll === 'tailTop'){
+      thread.scrollTop = 0;
+    } else if (target && rowEls[target.row]){
+      thread.scrollTop = Math.max(0, rowEls[target.row].offsetTop - (st.offset || 100));
+    } else {
+      thread.scrollTop = 0;
+    }
+
+    if (st.extras) unread = EXTRA.length;
+    sync();
+
+    if (st.hover != null && ticks[st.hover - 1]) showTip(ticks[st.hover - 1]);
+    if (st.pressed != null){
+      markPending(st.pressed, true);
+      loading.hidden = false;
+      thread.setAttribute('aria-busy', 'true');
+    }
+    if (st.focus != null && ticks[st.focus - 1]){
+      ticks.forEach(function(t){ t.btn.tabIndex = -1; });
+      var tk = ticks[st.focus - 1];
+      tk.btn.tabIndex = 0;
+      tk.btn.classList.add('force-focus');
+      try { tk.btn.focus({preventScroll: true}); } catch (e) { tk.btn.focus(); }
+      showTip(tk);
+    }
+    legend.innerHTML = LEGEND[state];
+    stateButtons.forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.go === state ? 'true' : 'false'); });
+  }
+
+  // ── la vida del tablero: scroll, teclado, flecha ─────────────────────────
+  thread.addEventListener('scroll', sync);
+
+  // La rueda sobre una marca es del hilo (el carril vacío ya la deja pasar por
+  // pointer-events: none): sin esto, 18px del borde derecho no scrollearían.
+  rail.addEventListener('wheel', function(e){
+    if (e.deltaMode !== 0) return;
+    thread.scrollTop += e.deltaY;
+    e.preventDefault();
+  }, {passive: false});
+
+  jump.addEventListener('click', function(){
+    unread = 0;
+    if (reduceMotion()) thread.scrollTop = thread.scrollHeight;
+    else thread.scrollTo({top: thread.scrollHeight, behavior: 'smooth'});
+    sync();
+  });
+
+  rail.addEventListener('keydown', function(e){
+    var btn = e.target.closest ? e.target.closest('.rail-tick') : null;
+    if (!btn) return;
+    var i = -1;
+    for (var k = 0; k < ticks.length; k++) if (ticks[k].btn === btn) i = k;
+    if (i < 0) return;
+    var next = null;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = Math.min(i + 1, ticks.length - 1);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = Math.max(i - 1, 0);
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = ticks.length - 1;
+    else if (e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      jumpTo(ticks[i].n);
+      return;
+    }
+    if (next !== null){
+      e.preventDefault();
+      ticks.forEach(function(t){ t.btn.tabIndex = -1; t.btn.classList.remove('force-focus'); });
+      ticks[next].btn.tabIndex = 0;
+      ticks[next].btn.focus();
+    }
+  });
+
+  stateButtons.forEach(function(b){
+    b.addEventListener('click', function(){ paint(b.dataset.go); });
+  });
+
+  var initial = (location.hash || '').replace('#', '');
+  paint(STATES[initial] ? initial : 'seguimiento');
+})();
+</script>
+</body></html>
