@@ -28,9 +28,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gentle_core::rpc::{
-    parse_widget_payload, read_section, widget_payload, ChannelReply, DesktopChannel,
-    DesktopClient, DesktopRequest, PanelMethod, PanelOutcome, PanelSnapshot, RpcEvent, UiRequest,
-    WidgetPayload,
+    parse_widget_payload, widget_payload, ChannelReply, DesktopChannel, DesktopRequest, RpcEvent,
+    UiRequest, WidgetPayload,
 };
 
 use super::{ChatHost, ChatKey};
@@ -337,28 +336,6 @@ impl ChatHost {
     /// The channel into `key`'s child, with the default deadline.
     pub fn desktop_channel(self: &Arc<Self>, key: ChatKey) -> HostDesktopChannel {
         HostDesktopChannel::new(Arc::clone(self), key)
-    }
-
-    /// One status-panel read over `key`'s own child (status-panel S8): the
-    /// panel carrying exactly the section `method` names, or a typed reason there
-    /// is none.
-    ///
-    /// It is the shape a caller that only WANTS one read uses: a client of its
-    /// own (so the capabilities of the child that is up now are asked once, by
-    /// this call), the channel's own deadline, and no state kept anywhere. The
-    /// answer is read here, unlike the panel's own refetch, which is written as a
-    /// plain prompt so the answer comes back through the chat's fold.
-    ///
-    /// Blocking for the channel's deadline: the caller runs it off the thread
-    /// that draws. A chat the host has no child for answers the channel's own
-    /// reason (`Closed`), never a panic.
-    pub fn read_panel(
-        self: &Arc<Self>,
-        key: &ChatKey,
-        method: PanelMethod,
-    ) -> PanelOutcome<PanelSnapshot> {
-        let mut client = DesktopClient::new(self.desktop_channel(key.clone()));
-        read_section(&mut client, method)
     }
 }
 

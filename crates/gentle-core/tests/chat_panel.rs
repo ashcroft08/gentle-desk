@@ -56,13 +56,11 @@ fn the_answer_to_the_desks_own_snapshot_read_lands_in_the_panel() {
     assert_eq!(todo.current.as_deref(), Some("Wire the desktop channel"));
     assert_eq!(todo.progress.done, 1);
     assert_eq!(todo.progress.total, 4);
-    assert_eq!(
-        state
-            .panel
-            .review
-            .expect("the mode the answer carried")
-            .source,
-        ReviewSource::Global
+    // The answer's `review` member is the feed's sidebar state, not the mode, so
+    // the Revisión tab is untouched by a snapshot (S7 reads `get_review_mode`).
+    assert!(
+        state.panel.review.is_none(),
+        "a snapshot never sets the review mode"
     );
     // The same frame is still control traffic: the conversation keeps nothing.
     assert!(state.items.is_empty());
@@ -133,8 +131,9 @@ fn the_childrens_events_update_the_panel_live() {
     assert_eq!(todo.current.as_deref(), Some("Draw the tabs"));
     assert_eq!(
         state.panel.review.expect("the mode").effective,
-        ReviewEffective::Disabled,
-        "the review the snapshot carried is the newer one"
+        ReviewEffective::Enabled,
+        "the mode the changed event carried is the one the tab keeps: a snapshot's \
+         feed-shaped review member never replaces it"
     );
     assert_eq!(
         state.panel.jobs.clone().expect("the rows are kept").jobs[0].label,

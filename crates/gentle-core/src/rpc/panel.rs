@@ -559,18 +559,27 @@ impl PanelSnapshot {
                     Some(value) if !value.is_null() => Some(JobsPanel::of_section(value)?),
                     _ => None,
                 };
-                let review = match data.get("review") {
-                    Some(value) if !value.is_null() => Some(ReviewPanel::of(value)?),
-                    _ => None,
-                };
+                // `changes` and `review` are deliberately NOT read from a
+                // snapshot: the child projects both in another shape there, and
+                // a panel section comes from ONE source so the tab can never
+                // draw two truths.
+                //
+                //  - `changes` is the feed's `{files:[{path,...}], summary,
+                //    worktrees}`, while Cambios reads `get_changes`'s opaque
+                //    roots and its own caps (S5);
+                //  - `review` is the feed's SIDEBAR state
+                //    `{state, label, scope}` (gentle-pi
+                //    `lib/desktop-feed.ts:675`), which is the review's progress
+                //    label, NOT `get_review_mode`'s `{effective, source,
+                //    scopes}` mode (S7). Reading it here failed the whole answer
+                //    - todo and jobs included - on a real child, and a parse that
+                //    refuses a member it merely does not want is a bug, not a
+                //    read.
                 if let Some(todo) = todo {
                     self.todo = Some(todo);
                 }
                 if let Some(jobs) = jobs {
                     self.jobs = Some(jobs);
-                }
-                if let Some(review) = review {
-                    self.review = Some(review);
                 }
                 Ok(())
             }

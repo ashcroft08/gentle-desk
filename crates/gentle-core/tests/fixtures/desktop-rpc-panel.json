@@ -1,5 +1,5 @@
 {
-  "_doc": "Every value below is quoted from the installed gentle-pi's own desktop-rpc slices of the status panel (desktop-rpc-session.ts, desktop-rpc-changes.ts, desktop-rpc-jobs.ts, desktop-rpc-review.ts and the services that answer them), so a test reads the shapes the child really writes. Only whitespace was normalised.",
+  "_doc": "Every value below is quoted from the installed gentle-pi's own desktop-rpc slices of the status panel (desktop-rpc-session.ts, desktop-rpc-changes.ts, desktop-rpc-jobs.ts, desktop-rpc-review.ts and the services that answer them), so a test reads the shapes the child really writes. The `review` member of a `get_snapshot` answer and of a `session_snapshot` event is the FEED's sidebar projection (desktop-feed.ts:675 - `{state, label, scope}`, the label from review-sidebar-state.ts's REVIEW_SIDEBAR_LABELS, the scope the clipped candidate scope), which is NOT `get_review_mode`'s `{effective, source, scopes}`: the panel ignores it and reads the mode from that method alone. Only whitespace was normalised.",
   "capabilities": {
     "schema": "gentle-shell.desktop-rpc/v1",
     "kind": "response",
@@ -41,9 +41,9 @@
         "recent": []
       },
       "review": {
-        "effective": "enabled",
-        "source": "global",
-        "scopes": { "global": "enabled", "clone": "unset" }
+        "state": "ready",
+        "label": "Not reviewed yet",
+        "scope": "Candidate scope unavailable"
       }
     }
   },
@@ -143,7 +143,7 @@
           "current": "Draw the tabs",
           "truncated": false
         },
-        "review": { "effective": "disabled", "source": "default", "scopes": { "global": "unset", "clone": "unset" } }
+        "review": { "state": "in_review", "label": "Review in progress", "scope": "status-panel.md" }
       }
     }
   },

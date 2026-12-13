@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gentle_core::rpc::helper_stop::{stop_helper, StopOutcome};
-use gentle_core::rpc::panel::{PanelMethod, PanelOutcome, ReviewSource};
+use gentle_core::rpc::panel::{read_section, PanelMethod, PanelOutcome};
 use gentle_core::rpc::{
     decode_line, ChannelReply, DesktopChannel, DesktopClient, DesktopOutcome, DesktopRequest,
     NoAnswer,
@@ -499,14 +499,16 @@ const PANEL_CAPABILITIES: &str = concat!(
     r#""events":["session_snapshot","jobs_update","review_mode_changed"]}}"#,
 );
 
-/// The answer to the desk's own snapshot read: its request id is the desk's.
+/// The answer to the desk's own snapshot read: its request id is the desk's, and
+/// its `review` member is the FEED's sidebar state (`{state, label, scope}`), the
+/// shape a real child projects there - never `get_review_mode`'s mode.
 const SNAPSHOT_ANSWER: &str = concat!(
     r#"{"schema":"gentle-shell.desktop-rpc/v1","kind":"response","#,
     r#""requestId":"desk-panel-get_snapshot-1","ok":true,"data":{"todo":{"items":["#,
     r#"{"id":7,"title":"Wire the panel","state":"in_progress","note":null}],"#,
     r#""progress":{"done":0,"total":1,"open":1},"current":"Wire the panel","#,
-    r#""truncated":false},"review":{"effective":"enabled","source":"global","#,
-    r#""scopes":{"global":"enabled","clone":"unset"}}}}"#,
+    r#""truncated":false},"review":{"state":"ready","label":"Not reviewed yet","#,
+    r#""scope":"Candidate scope unavailable"}}}"#,
 );
 
 /// One event the panel knows, pushed by the child on its own.
@@ -529,12 +531,16 @@ fn envelope(command: &gentle_core::rpc::RpcCommand) -> serde_json::Value {
 fn the_desks_panel_read_writes_the_documented_snapshot_request() {
     // S4-S8: the read the panel primes itself with is the channel's own
     // `get_snapshot`, naming exactly the four sections the panel projects, under
-    // the request id the desk's fold reads the method back out of.
+    // the request id the desk's fold reads the method back out of. It runs over
+    // the host's own channel, through the same typed read the shell uses.
     let (spawner, host) = live(true);
     let child = spawner.child(&chat());
     let reader = {
         let host = Arc::clone(&host);
-        thread::spawn(move || host.read_panel(&chat(), PanelMethod::Snapshot))
+        thread::spawn(move || {
+            let mut client = DesktopClient::new(host.desktop_channel(chat()));
+            read_section(&mut client, PanelMethod::Snapshot)
+        })
     };
 
     wait_for_commands(&child, 1);
@@ -562,7 +568,10 @@ fn the_desks_panel_read_writes_the_documented_snapshot_request() {
     let todo = panel.todo.expect("the section the answer carried");
     assert_eq!(todo.items[0].title, "Wire the panel");
     assert_eq!(todo.current.as_deref(), Some("Wire the panel"));
-    assert_eq!(panel.review.expect("the mode").source, ReviewSource::Global);
+    assert!(
+        panel.review.is_none(),
+        "a snapshot's `review` member is the feed's sidebar state, not the mode"
+    );
 }
 
 #[test]
@@ -574,7 +583,10 @@ fn an_event_the_panel_knows_answers_nothing_and_still_reaches_the_app() {
     let child = spawner.child(&chat());
     let reader = {
         let host = Arc::clone(&host);
-        thread::spawn(move || host.read_panel(&chat(), PanelMethod::Snapshot))
+        thread::spawn(move || {
+            let mut client = DesktopClient::new(host.desktop_channel(chat()));
+            read_section(&mut client, PanelMethod::Snapshot)
+        })
     };
 
     wait_for_commands(&child, 1);
@@ -616,8 +628,9 @@ fn a_panel_read_of_a_chat_with_no_child_is_a_typed_no_answer() {
     let spawner = Arc::new(FakeSpawner::new().with_interactive());
     let host = host_with(&spawner);
 
+    let mut client = DesktopClient::new(host.desktop_channel(chat()));
     assert_eq!(
-        host.read_panel(&chat(), PanelMethod::Review),
+        read_section(&mut client, PanelMethod::Review),
         PanelOutcome::NoAnswer(NoAnswer::NotConnected)
     );
     assert!(

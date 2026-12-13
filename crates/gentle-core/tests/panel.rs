@@ -442,10 +442,11 @@ fn a_session_snapshot_event_changes_only_the_sections_it_carries() {
     let todo = panel.todo.as_ref().expect("the todo the event carried");
     assert_eq!(todo.current.as_deref(), Some("Draw the tabs"));
     assert_eq!(todo.items.len(), 2);
-    // The review the event carried is the new mode.
-    assert_eq!(
-        panel.review.as_ref().expect("the mode").effective,
-        ReviewEffective::Disabled
+    // The review member it carried is the feed's sidebar state, not the mode, so
+    // the Revisión tab keeps what `get_review_mode` answered (nothing, here).
+    assert!(
+        panel.review.is_none(),
+        "a snapshot event never sets the review mode"
     );
     // The jobs section it did NOT carry is exactly as it was.
     assert_eq!(
@@ -489,7 +490,9 @@ fn a_snapshot_answer_merges_the_sections_it_carries_over_the_panel() {
         .expect("the documented snapshot");
 
     assert!(panel.todo.is_some());
-    assert!(panel.review.is_some());
+    // `review` is the feed's `{state, label, scope}` sidebar state in a snapshot,
+    // never `get_review_mode`'s mode, so the tab is left exactly as it was.
+    assert!(panel.review.is_none());
     // The feed's own jobs section (running then recent) is the panel's rows too,
     // so the Trabajos tab is live from either source.
     let jobs = panel.jobs.expect("rows");

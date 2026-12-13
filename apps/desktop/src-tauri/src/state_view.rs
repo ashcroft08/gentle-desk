@@ -751,8 +751,20 @@ mod tests {
                     "running": [{"id": "job-1", "label": "cargo test", "startedAt": 1765000000000i64, "elapsedMs": 10}],
                     "recent": []
                 },
-                "review": {"effective": "enabled", "source": "clone", "scopes": {"global": "unset", "clone": "enabled"}}
+                // The feed's sidebar state, the shape a real child projects into a
+                // snapshot: NOT `get_review_mode`'s mode (status-panel S7).
+                "review": {"state": "ready", "label": "Not reviewed yet", "scope": "Candidate scope unavailable"}
             }
+        })
+    }
+
+    /// One answer of the desk's own `get_review_mode` read, which is where the
+    /// Revisión tab's mode comes from.
+    fn review_mode() -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+            "requestId": "desk-panel-get_review_mode-1", "ok": true,
+            "data": {"effective": "enabled", "source": "clone", "scopes": {"global": "unset", "clone": "enabled"}}
         })
     }
 
@@ -850,7 +862,9 @@ mod tests {
 
     #[test]
     fn the_trabajos_and_revision_tabs_carry_the_children_own_values() {
-        let (holder, _) = opened(FIRST, vec![snapshot()]);
+        // The snapshot carries the todo and the jobs; the mode comes from its own
+        // read, because the snapshot's `review` member is the feed's sidebar state.
+        let (holder, _) = opened(FIRST, vec![snapshot(), review_mode()]);
 
         let view = holder.view();
         let jobs = view.panel.jobs.expect("the tab the answer carried");
@@ -864,9 +878,29 @@ mod tests {
             "a code nobody recorded is absent, never a zero"
         );
 
-        let review = view.panel.review.expect("the tab the answer carried");
+        let review = view
+            .panel
+            .review
+            .expect("the mode the get_review_mode answer carried");
         assert_eq!(review.effective, PanelReviewEffective::Enabled);
         assert_eq!(review.source, PanelReviewSource::Clone);
+    }
+
+    #[test]
+    fn a_snapshot_never_sets_the_revision_tab_from_its_feed_shaped_member() {
+        // B1: a snapshot's `review` member is the feed's `{state, label, scope}`,
+        // so it neither fails the answer nor becomes a mode (status-panel S7).
+        let (holder, _) = opened(FIRST, vec![snapshot()]);
+
+        let view = holder.view();
+        assert!(
+            view.panel.todo.is_some(),
+            "the snapshot's todo still reaches the tab"
+        );
+        assert!(
+            view.panel.review.is_none(),
+            "and its feed-shaped review member is ignored"
+        );
     }
 
     #[test]
