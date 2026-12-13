@@ -64,3 +64,6 @@ The ground (explorer map, 2026-12-13):
   (2) gentle-pi's, not fixable here: the whole activity payload is bounded at 256 KiB, and when it overflows
   every task's thread is halved down to ONE item (the most recent) - a chat with many finished agents (47 in the
   maintainer's) shows one row per agent. A chat with few agents shows the full thread.
+- L6 (2026-12-13): APPROVED by the maintainer in the real window ("se ve bien") with the fix for the dropped tool calls; a
+  running gentle-ai-verify task drew bash cards with command + output + done state, the Pensamiento row, said text and the
+  working line. PR #236 merged (squash 23da392). Feature closed.
