@@ -110,6 +110,11 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // shell's own (`AppStateHolder::dispatch_commands`).
         | UiIntent::ReadSessionMode { .. }
         | UiIntent::SetSessionMode { .. } => return None,
+        // The history window (thread-navigation T1, S4) is the shell's too: the
+        // session's rows the window cuts are the reducer's transcript, but WHICH of
+        // them the thread draws is a view question the reducer never holds, so the
+        // holder answers it with the slice as it stands (`bridge::thread`).
+        UiIntent::ShowThreadAt { .. } | UiIntent::ShowThreadLatest { .. } => return None,
     })
 }
 

@@ -20,13 +20,14 @@ use gentle_runtime::app_config::{Notifications, Theme};
 use gentle_runtime::badge::{Badge, BadgeMark};
 
 use crate::contract::{
-    AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatProfileView, ContextUsageView,
-    FolderView, FontSizeView, FontView, ImageView, LanguageView, ModelChipView, ModelChoiceView,
-    ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView, NotificationsMode,
-    SessionModeView, ShellView, ThemeView, UpdatesView, UsageView, ViewState, WelcomeView,
-    WhatsNewView,
+    AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatItemView, ChatProfileView,
+    ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, MessageView,
+    ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
+    NotificationsMode, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView,
+    UsageView, UserIndexView, ViewState, WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
+use crate::view::window::ThreadWindow;
 use crate::{dialogs, helper_thread, helpers, sessions, view};
 
 /// Everything the slice carries that the app state does not: the shell's own
@@ -107,10 +108,41 @@ pub struct ShellParts<'a> {
     pub welcome: WelcomeView,
 }
 
+/// What the shell keeps BESIDE the state for the thread's own slice: the
+/// user-message index of the chat on screen and the history window it may be
+/// drawing (thread-navigation T1, S2, S4).
+///
+/// Both are shell-owned and both outlive one push - the index is cached across
+/// them, the window is open until it is closed - so they cannot be derived here:
+/// this type is what the holder's cache hands over, and [`view_state`] keeps the
+/// one rule they share with every other per-chat slice: it carries the FOREGROUND
+/// chat's value and nobody else's.
+pub(crate) struct ThreadParts<'a> {
+    /// The user-message index, with the chat it was built for.
+    pub user_index: Option<(&'a str, &'a UserIndexView)>,
+    /// The open history window, with the chat it was opened for.
+    pub window: Option<&'a ThreadWindow>,
+}
+
+/// What a thread slice draws: the two lists, whether they are the provisional
+/// ones, and the window that owns them when one is open.
+struct Drawn {
+    messages: Vec<MessageView>,
+    items: Vec<ChatItemView>,
+    provisional: bool,
+    window: Option<ThreadWindowView>,
+}
+
 /// The slice of `state` as it stands now, carrying the revision the holder
 /// keeps for the session list (the web side compares it to know when the page of
-/// rows it holds is stale) and everything the shell owns ([`ShellParts`]).
-pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_>) -> ViewState {
+/// rows it holds is stale) and everything the shell owns ([`ShellParts`]), and
+/// what the shell derives from that very state for the thread ([`ThreadParts`]).
+pub(crate) fn view_state(
+    state: &AppState,
+    sessions_revision: u32,
+    shell: ShellParts<'_>,
+    thread: ThreadParts<'_>,
+) -> ViewState {
     let ShellParts {
         config_notice,
         workspace_notice,
@@ -172,16 +204,20 @@ pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_
     // chat's child has answered nothing and the reducer holds no row of its own:
     // the child's answer always wins (S4, chat-open-latency T1).
     let provisional = provisional_rows(state, transcript);
-    let (messages, items, transcript_provisional) = match provisional {
-        Some(rows) => {
-            let (messages, items) = view::provisional(&rows);
-            (messages, items, true)
-        }
-        None => (
-            view::messages(state, images),
-            view::items(state, images),
-            false,
-        ),
+    let drawn = drawn(
+        state,
+        images,
+        provisional,
+        thread.window,
+        foreground.as_deref(),
+    );
+    // The rail's index is the foreground chat's and nobody else's (the same rule
+    // the chat profile and the session mode follow), and it is ABSENT while the
+    // drawn rows are the file's provisional tail: the session's own row sequence is
+    // not in memory yet, so neither `row` nor `rows` could be true.
+    let user_index = match (thread.user_index, foreground.as_deref()) {
+        (Some((chat, index)), Some(fg)) if chat == fg && !drawn.provisional => Some(index.clone()),
+        _ => None,
     };
     // View A is the screen of NO foreground chat and of no other state
     // (welcome-screen R1): with a chat on screen the web side draws none of it,
@@ -207,9 +243,11 @@ pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_
         // Every chat whose child this run started, idle ones included: the
         // Updates pane's chats-closed gate reads exactly this (0.1.12, S4).
         open_chats: u32::try_from(state.chats.len()).unwrap_or(u32::MAX),
-        messages,
-        items,
-        transcript_provisional,
+        messages: drawn.messages,
+        items: drawn.items,
+        transcript_provisional: drawn.provisional,
+        user_index,
+        thread_window: drawn.window,
         notices: state.notices.iter().map(NoticeView::of).collect(),
         dialog: dialogs::dialog(state),
         helpers: helpers_view,
@@ -240,6 +278,58 @@ pub fn view_state(state: &AppState, sessions_revision: u32, shell: ShellParts<'_
         app_version,
         fatal,
         welcome,
+    }
+}
+
+/// The rows the thread draws, oldest first, and what says where they came from.
+///
+/// Three whole answers, and one of them owns the other two:
+///
+/// - an open history window of THIS chat draws its frozen rows in both lists
+///   (thread-navigation T1, S4), and no provisional row can be on screen while it
+///   does: a window is opened only on a session whose rows are in the state, and the
+///   provisional rows are drawn only while the state holds none;
+/// - the rows read from the chat's session FILE are drawn while its child has
+///   answered nothing (`chat-open-latency` T1);
+/// - otherwise the tail, exactly as it has always been pushed.
+fn drawn(
+    state: &AppState,
+    images: &Images,
+    provisional: Option<Vec<ChatMessage>>,
+    window: Option<&ThreadWindow>,
+    foreground: Option<&str>,
+) -> Drawn {
+    // A window belongs to the chat it was opened for: one that lands after the user
+    // moved on is never drawn on the chat they are looking at.
+    let window = match (window, foreground) {
+        (Some(window), Some(chat)) if window.chat == chat => Some(window),
+        _ => None,
+    };
+    if let Some(window) = window {
+        let (messages, items) = view::window_rows(&window.chat, window.rows(), images);
+        return Drawn {
+            messages,
+            items,
+            provisional: false,
+            window: Some(window.view()),
+        };
+    }
+    let (messages, items, provisional) = match provisional {
+        Some(rows) => {
+            let (messages, items) = view::provisional(&rows);
+            (messages, items, true)
+        }
+        None => (
+            view::messages(state, images),
+            view::items(state, images),
+            false,
+        ),
+    };
+    Drawn {
+        messages,
+        items,
+        provisional,
+        window: None,
     }
 }
 

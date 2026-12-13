@@ -66,6 +66,7 @@ mod session_notice;
 mod settings;
 mod shell;
 mod theme;
+mod thread;
 mod transcript;
 mod welcome;
 mod whats_new;
@@ -268,6 +269,11 @@ pub struct AppStateHolder {
     /// the push a late answer travels on.
     branches: Arc<crate::git::Branches>,
     branch_push: Mutex<Option<BranchPush>>,
+    /// The thread's shell-owned slice (thread-navigation T1): the user-message
+    /// index of the chat on screen, cached across pushes, and the one open history
+    /// window. Read under the same fold the slice is built from, never from a file
+    /// (`bridge::thread`).
+    thread: Mutex<thread::ThreadState>,
 }
 
 impl AppStateHolder {
@@ -442,6 +448,22 @@ impl AppStateHolder {
             return (view, Vec::new());
         }
         let state = self.state();
+        // The history window (thread-navigation T1, S4) is the shell's and it is
+        // FREE: the rows it names are a slice of the session the reducer already
+        // holds, so nothing is folded, no read starts and the answer is the slice as
+        // it stands. An id the session does not hold selects nothing.
+        if let UiIntent::ShowThreadAt {
+            chat_id,
+            message_id,
+        } = &intent
+        {
+            self.show_thread_at(&state, chat_id, message_id);
+            return (self.view(), Vec::new());
+        }
+        if let UiIntent::ShowThreadLatest { chat_id } = &intent {
+            self.show_thread_latest(&state, chat_id);
+            return (self.view(), Vec::new());
+        }
         // The Profile tab's read (profiles-editor T2b-2, L11) is the shell's, and
         // it is a per-chat command: ONE chat's own child is where that chat's
         // profiles and its worktree's pin live. The answer is the slice as it
@@ -859,8 +881,15 @@ impl AppStateHolder {
     /// The two shell-owned notice lines are read before the state lock, as the
     /// config notice is, so no path holds the state and a notice at once.
     pub fn view(&self) -> ViewState {
+        let state = self.state();
         let shell = self.shell_parts();
-        view_state(&self.state(), self.sessions_revision(), shell)
+        // The thread's own parts are derived from the state this push carries, so
+        // they are read after it and never instead of it: the cache's lock is taken
+        // with no state lock held here, and under it only where the slice is built
+        // from the state (`AppStateHolder::apply`).
+        let mut held = lock(&self.thread);
+        let parts = thread::parts(&mut held, &state);
+        view_state(&state, self.sessions_revision(), shell, parts)
     }
 
     /// The activity the reducer holds for the chat stored at `session` (S4): the
@@ -1007,7 +1036,7 @@ impl AppStateHolder {
         // lock at once. The shared commands run after the lock is released,
         // because a refresh pass folds back into this same holder.
         let shell = self.shell_parts();
-        let (view, chat_commands, commands) = {
+        let (view, chat_commands, commands, moved) = {
             let mut app = lock(&self.app);
             speak(&mut app, shell.language);
             let previous = app.clone();
@@ -1016,10 +1045,20 @@ impl AppStateHolder {
             if revision::list_moved(&previous, &state, full) {
                 self.sessions_revision.fetch_add(1, Ordering::Relaxed);
             }
+            // A foreground chat that changed ends the history window the reader had
+            // open (S6: a chat change starts at the bottom). It is read from the
+            // fold's own two truths - before and after - and acted on once the state
+            // lock is released.
+            let moved = previous.chats.foreground() != state.chats.foreground();
             *app = state;
-            let view = view_state(&app, self.sessions_revision(), shell);
-            (view, effects.chat_commands, effects.commands)
+            let mut held = lock(&self.thread);
+            let parts = thread::parts(&mut held, &app);
+            let view = view_state(&app, self.sessions_revision(), shell, parts);
+            (view, effects.chat_commands, effects.commands, moved)
         };
+        if moved {
+            self.forget_thread_window();
+        }
         self.run_shared(commands);
         for chat in &closing {
             if !self.is_open(chat) {

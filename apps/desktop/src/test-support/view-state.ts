@@ -50,6 +50,10 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     items: [],
     // And no row was read from a session file: nothing is provisional.
     transcript_provisional: false,
+    // No chat open, so no session to index and no history window on a thread
+    // nobody is drawing (thread-navigation T1).
+    user_index: null,
+    thread_window: null,
     notices: [],
     dialog: null,
     helpers: null,
