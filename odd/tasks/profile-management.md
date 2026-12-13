@@ -275,3 +275,10 @@ feature stands on):
   "predeterminado" when unbound) and one approximation line pointing to the cards. The redesign's implementation
   removes the unbind UI; whether to keep or remove its command and runtime path is decided then (it costs nothing
   unused, but dead code is not kept by default).
+- L22 (2026-12-12, the maintainer): asked what "Aplicar en todo gentle-pi" is; after the explanation (it is the
+  old "Hacer predeterminado", `apply_profile` mode `default`: writes `active`, rewrites models.json /
+  subagents.json / agent frontmatter, sets the default orchestrator in settings.json, asks the owner's
+  confirmation, re-pins in a pinned repo, and does not change open chats; for NEW app chats it is nearly the same
+  as writing `active` alone, which is what made the two menu items confusing) ruled: ONE option, "Usar como
+  predeterminado" doing the FULL apply. The definition-only default choice (T4's `with_active_profile`) leaves
+  the tab; the redesign's implementation decides whether its command stays as unused code (default: remove).
