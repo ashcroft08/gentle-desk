@@ -133,8 +133,11 @@ feature stands on):
         Guardar cambios and, on other profiles, "Usar en este chat" / "Guardar y usar en este chat". Saving writes
         the profiles document once (orchestrator, subagents, mode) and the orchestrator's fallback chain; on the
         card in use it then applies to this chat, with its own line when the apply fails after the save.
-  - [ ] T6c remove what the redesign leaves unused: the unbind command (T5) and the definition-only default
-        (T4's `with_active_profile`), with their seam, bindings and tests.
+  - [x] T6c remove what the redesign leaves unused: DELIVERED. The unbind command (T5) and the
+        definition-only default (T4's `with_active_profile`) are gone with their whole path - core, runtime,
+        `ChatCommand`, the seam, the web intents, the regenerated bindings and their tests - together with the
+        six copy keys T6b left dead and the two manage-menu keys nothing draws. The FULL default apply
+        (`apply_profile` mode `default`, "Usar como predeterminado...") and every other write stay (L29).
 
 ## Log
 
@@ -341,3 +344,39 @@ feature stands on):
 - L28 (parent, 2026-12-12): the maintainer handed off design/profile-tab-redesign/01-profile-tab.html for
   implementation (gentle_design implement). T6 opened in three slices (T6a, T6b, T6c). The artboard and the
   rulings went to main as their own PR (#228); the code lands per slice.
+- L29 (2026-12-12, parent): T6c delivered, and dead code is not kept (L21, L22). REMOVED, each proven unused
+  before it was deleted:
+  (a) T5's unbind command: `crates/gentle-core/src/rpc/profile_binding.rs` (+ its `mod`/`pub use`),
+      `ChatRuntime::clear_chat_profile_binding` and `ChatBindingClear`, `ChatCommand::ClearChatProfileBinding`,
+      `UiIntent::UnbindChatProfile`, `Outcome::ChatProfileUnbind`, `Ran::chat_unbind`, `note_chat_unbind` /
+      `note_chat_unbind_unstarted`, both no-host arms, the spawn-failure fold,
+      `ChatProfileView::binding_failed`, `apps/desktop/src-tauri/tests/chat_profile_unbind.rs`,
+      `crates/runtime/src/chat_runtime/tests/unbind.rs`, the `chat_seam` fake's `ChatUnbind`, the web's
+      `unbindWrite` and `binding_failed`, and the regenerated bindings. The tab had drawn none of it since
+      T6a (L21 removed the UI): `grep -rn "clear_profile_binding|ClearChatProfileBinding|UnbindChatProfile|
+      ChatProfileUnbind|chat_unbind|binding_failed|ChatBindingClear" crates apps` matched only the definition
+      sites, the seam and the tests above, and nothing else.
+  (b) T4's definition-only default: `with_active_profile` (manage.rs + the `config_store.rs` re-export),
+      `save_chat_profile_default` and `write_profile_default`, `ChatCommand::SetChatProfileDefault`,
+      `UiIntent::DefaultChatProfile`, `ChatProfileManageActionView::Default`, `Ran::chat_default`,
+      `note_chat_default` / `_unstarted`, its no-host arm and fold, `tests/chat_profile_default.rs`,
+      `crates/runtime/src/chat_runtime/tests/default.rs`, the web's `defaultWrite`, and the `default` branch of
+      the manage notice copy. L22 kept ONE default action and it is the full apply: `apply_profile` mode
+      `default` (menu "Usar como predeterminado...", `ProfileConfirm`, `Ran::chat_apply`) is untouched, as are
+      applying to this chat, create, rename, duplicate, delete, save agent/chain/mode/new-chain, pin, the
+      manage notices and the save-then-apply. Evidence: `grep -rn "with_active_profile|
+      save_chat_profile_default|ChatProfileDefault|SetChatProfileDefault|chat_default|DefaultChatProfile|
+      ChatProfileManageActionView::Default" crates apps` matched only the sites above.
+  (c) The six copy keys T6b left drawn by nothing - `agentSave`, `agentCancel`, `agentNote` (agent-draft.ts),
+      `chainSave`, `chainCancel`, `chainNote` (chain-copy.ts) - and `markDefault` / `markDefaultNote`
+      (manage-copy.ts), whose item the redesign replaced with the full apply. Evidence:
+      `grep -oE "copy\.[a-zA-Z]+" apps/desktop/src/profile/*.svelte | sort -u` never lists them, and
+      `grep -rn "agentSave|agentCancel|agentNote|chainSave|chainCancel|chainNote|markDefault"
+      apps/desktop/src` matched only their own definitions and pins.
+  Every removal was RED first: after the core contract went, `cargo build -p gentle-runtime` failed with
+  `E0432: unresolved import gentle_core::rpc::config_store::with_active_profile` and
+  `E0432: unresolved import gentle_core::rpc::profile_binding`, and the committed bindings test failed until
+  they were regenerated (`GENTLE_DESK_REGEN_BINDINGS=1 cargo test -p gentle-desk-app --test
+  contract_bindings`). Verified after: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, gentle-core 415, gentle-runtime 460, gentle-app 256, gentle-desk-app 806, eslint 0, svelte-check
+  0, vitest 206 files / 1670 tests.
