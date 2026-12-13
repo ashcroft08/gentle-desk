@@ -17,13 +17,17 @@
   // Since T3 the thread is drawn BESIDE the helper list, never in its place, so
   // it takes no focus when it appears: the list it sits next to keeps the
   // keyboard, which is what walking it with a thread open needs.
-  import type { HelperThreadView as HelperThread } from '../contract/bindings'
+  import type {
+    HelperThreadItemView_Serialize as Item,
+    HelperThreadView as HelperThread,
+  } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import Mark from '../icons/Mark.svelte'
   import { createMarkdownCache } from '../thread/markdown'
   import { nearBottom, nextScrollTop } from '../thread/scroll'
   import { language } from '../i18n/language.svelte'
   import HelperThreadItem from './HelperThreadItem.svelte'
+  import HelperWorkingLine from './HelperWorkingLine.svelte'
   import { helpersCopy, markOfStatus, threadHeading } from './copy'
 
   let {
@@ -54,9 +58,14 @@
    */
   const running = $derived(thread.status === 'Running')
 
-  /** Every item with the html only a `Said` one draws. */
+  /**
+   * Every item with the html only a `Said` one draws. The items are read off the
+   * slice's serialized side: this is Rust's own push, only ever DRAWN here and
+   * never sent back, so every field of it is present on the wire.
+   */
+  const items = $derived(thread.items as Item[])
   const rows = $derived.by(() =>
-    thread.items.map((item, index) => ({
+    items.map((item, index) => ({
       item,
       html: item.kind === 'Said' ? cache.htmlFor(`${thread.id}:${index}`, item.text) : '',
     })),
@@ -116,15 +125,22 @@
   </div>
   <p class="prompt">{thread.prompt}</p>
   <div class="body" bind:this={box} onscroll={onScroll}>
-    {#if thread.dropped > 0}
-      <p class="dropped">{copy.droppedLine(thread.dropped)}</p>
-    {/if}
-    {#if rows.length === 0}
-      <p class="empty">{copy.noActivity}</p>
-    {/if}
-    {#each rows as row, index (index)}
-      <HelperThreadItem item={row.item} html={row.html} />
-    {/each}
+    <div class="ht-col">
+      {#if thread.dropped > 0}
+        <p class="dropped">{copy.droppedLine(thread.dropped)}</p>
+      {/if}
+      {#if rows.length === 0}
+        <p class="empty">{copy.noActivity}</p>
+      {/if}
+      {#each rows as row, index (index)}
+        <HelperThreadItem item={row.item} html={row.html} />
+      {/each}
+      <!-- The chat's working look, driven by the helper's own status (S3): the
+           spinner and the running clock, with no session-mode control. -->
+      {#if running}
+        <HelperWorkingLine />
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -218,10 +234,20 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+    padding: 16px 24px 20px;
+  }
+
+  /* The reading column (S5): the chat's own width, centred in the panel, so a
+     helper's lines hold the same ~75 characters the chat's do. The bar above
+     stays full width - only this scrolling column is capped - and the padding
+     around it is the same the body always had. */
+  .ht-col {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 16px 24px 20px;
+    width: 100%;
+    max-width: var(--chat-max);
+    margin: 0 auto;
   }
 
   .dropped,

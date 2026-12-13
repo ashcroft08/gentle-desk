@@ -55,11 +55,11 @@ export interface ChatCopy {
 /** English: the words 01b already drew. */
 const ENGLISH: ChatCopy = {
   tabsLabel: 'View',
-  tabs: { chat: 'Chat', helpers: 'Helpers', profile: 'Profile' },
+  tabs: { chat: 'Chat', helpers: 'Agents', profile: 'Profile' },
   renameChat: 'Rename chat',
   chatName: 'Chat name',
   renameReason: 'No chat is open to rename.',
-  workingBadge: (running) => (running === 1 ? '1 helper working' : `${running} helpers working`),
+  workingBadge: (running) => (running === 1 ? '1 agent working' : `${running} agents working`),
   // Sheet B of design/welcome-screen/02-hero-composer.html: the title alone; the
   // composer's own row already names the folder (the maintainer: redundant).
   newSessionTitle: 'New session',
@@ -70,12 +70,12 @@ const ENGLISH: ChatCopy = {
 const SPANISH: typeof ENGLISH = {
   tabsLabel: 'Vista',
   // "Chat" is the same word in Spanish, so it is shared on purpose.
-  tabs: { chat: 'Chat', helpers: 'Ayudantes', profile: 'Perfil' },
+  tabs: { chat: 'Chat', helpers: 'Agentes', profile: 'Perfil' },
   renameChat: 'Renombrar el chat',
   chatName: 'Nombre del chat',
   renameReason: 'Ningún chat abierto para renombrar.',
   workingBadge: (running) =>
-    running === 1 ? '1 ayudante trabajando' : `${running} ayudantes trabajando`,
+    running === 1 ? '1 agente trabajando' : `${running} agentes trabajando`,
   newSessionTitle: 'Nueva sesión',
   roseLabel: 'La rosa de gentle shell',
 }

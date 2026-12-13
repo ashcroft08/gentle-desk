@@ -13,7 +13,7 @@ import { chatCopy } from './copy'
 /** The English words, exactly as the header drew them before 0.2.0. */
 const ENGLISH = {
   tabsLabel: 'View',
-  tabs: { chat: 'Chat', helpers: 'Helpers', profile: 'Profile' },
+  tabs: { chat: 'Chat', helpers: 'Agents', profile: 'Profile' },
   // The pencil that renames the chat in place (chat-chrome-helpers S2), and the
   // name its field carries (the row's own field word, reused).
   renameChat: 'Rename chat',
@@ -39,7 +39,7 @@ const SPANISH_HERO = {
 const SPANISH = {
   tabsLabel: 'Vista',
   // "Chat" is the same word in Spanish, so it is shared on purpose.
-  tabs: { chat: 'Chat', helpers: 'Ayudantes', profile: 'Perfil' },
+  tabs: { chat: 'Chat', helpers: 'Agentes', profile: 'Perfil' },
   renameChat: 'Renombrar el chat',
   chatName: 'Nombre del chat',
   renameReason: 'Ningún chat abierto para renombrar.',
@@ -98,11 +98,11 @@ describe('the chat copy', () => {
   })
 
   it('names the working badge in the language of the moment', () => {
-    expect(chatCopy('en').workingBadge(1)).toBe('1 helper working')
-    expect(chatCopy('en').workingBadge(3)).toBe('3 helpers working')
-    // One helper is singular, every other count plural, in both languages.
-    expect(chatCopy('es').workingBadge(1)).toBe('1 ayudante trabajando')
-    expect(chatCopy('es').workingBadge(3)).toBe('3 ayudantes trabajando')
+    expect(chatCopy('en').workingBadge(1)).toBe('1 agent working')
+    expect(chatCopy('en').workingBadge(3)).toBe('3 agents working')
+    // One agent is singular, every other count plural, in both languages.
+    expect(chatCopy('es').workingBadge(1)).toBe('1 agente trabajando')
+    expect(chatCopy('es').workingBadge(3)).toBe('3 agentes trabajando')
   })
 
   // View B's own words (welcome-screen T3): the centred composer's title and the

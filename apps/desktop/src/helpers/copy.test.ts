@@ -32,10 +32,10 @@ const MARKS: [HelperStatusView, MarkKind][] = [
 
 /** The English dictionary, exactly as the panel drew it before 0.2.0. */
 const ENGLISH = {
-  listLabel: 'Helpers',
-  threadLabel: 'Helper thread',
-  noHelpers: 'No helpers for this chat',
-  back: 'Back to helpers',
+  listLabel: 'Agents',
+  threadLabel: 'Agent thread',
+  noHelpers: 'No agents for this chat',
+  back: 'Back to agents',
   noActivity: 'No activity yet',
   stop: 'Stop',
   stopped: 'Stopped',
@@ -43,10 +43,10 @@ const ENGLISH = {
 
 /** The Spanish dictionary: neutral Spanish, no voseo and no regionalisms. */
 const SPANISH = {
-  listLabel: 'Ayudantes',
-  threadLabel: 'Hilo del ayudante',
-  noHelpers: 'Este chat no tiene ayudantes',
-  back: 'Volver a los ayudantes',
+  listLabel: 'Agentes',
+  threadLabel: 'Hilo del agente',
+  noHelpers: 'Este chat no tiene agentes',
+  back: 'Volver a los agentes',
   noActivity: 'Todavía no hay actividad',
   stop: 'Detener',
   stopped: 'Detenido',
@@ -117,18 +117,6 @@ describe('the thread words', () => {
     expect(threadHeading('  ', 'Only a task')).toBe('Only a task')
   })
 
-  it('draws each tool status with iced own word', () => {
-    expect(english.toolStatus('Running')).toBe('running')
-    expect(english.toolStatus('Failed')).toBe('failed')
-    expect(english.toolStatus('Ok')).toBe('ok')
-  })
-
-  it('draws each tool status in Spanish, never the English word', () => {
-    expect(spanish.toolStatus('Running')).toBe('en ejecución')
-    expect(spanish.toolStatus('Failed')).toBe('falló')
-    expect(spanish.toolStatus('Ok')).toBe('correcto')
-  })
-
   it('names the stop control for the helper it would stop', () => {
     expect(english.stopNamed('explore - Inventory of sidebar modules')).toBe(
       'Stop explore - Inventory of sidebar modules',
@@ -169,9 +157,6 @@ describe('the helpers copy', () => {
     // The parametrized entries answer a different sentence in each language.
     expect(spanish.cardMeta(2, 1)).not.toBe(english.cardMeta(2, 1))
     expect(spanish.droppedLine(3)).not.toBe(english.droppedLine(3))
-    for (const status of ['Running', 'Failed', 'Ok'] as const) {
-      expect(spanish.toolStatus(status), status).not.toBe(english.toolStatus(status))
-    }
     expect(spanish.stopNamed('h')).not.toBe(english.stopNamed('h'))
     expect(spanish.alreadyStopped('h')).not.toBe(english.alreadyStopped('h'))
   })
@@ -187,26 +172,26 @@ describe('a drawn panel', () => {
 
   it('flips its own words in the same tick, with no push and no restart', async () => {
     draw('en')
-    expect(screen.getByText('No helpers for this chat')).toBeTruthy()
+    expect(screen.getByText('No agents for this chat')).toBeTruthy()
 
     // No push and no restart: the panel reads the same reactive language the
     // Settings rail sets.
     setLanguage('es')
     await tick()
 
-    expect(screen.getByText('Este chat no tiene ayudantes')).toBeTruthy()
+    expect(screen.getByText('Este chat no tiene agentes')).toBeTruthy()
     setLanguage('en')
   })
 
   it('names the list in the language of the panel', async () => {
     setLanguage('en')
     render(HelpersPanel, { props: { helpers: helpersPanel([helperRow('h1')]) } })
-    expect(screen.getByRole('listbox', { name: 'Helpers' })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Agents' })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByRole('listbox', { name: 'Ayudantes' })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Agentes' })).toBeTruthy()
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1)
     setLanguage('en')
   })

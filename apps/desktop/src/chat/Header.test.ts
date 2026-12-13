@@ -1,6 +1,6 @@
 // The chat header, one test per rule: it names the open chat, the whole title is
 // there for whoever asks (a hover, a screen reader) even when CSS cuts it short,
-// it carries the Chat | Helpers tablist with the tab's working badge, and since
+// it carries the Chat | Agents tablist with the tab's working badge, and since
 // chat-chrome-helpers S2 it carries the pencil that renames the chat in place -
 // Enter commits, Escape cancels, losing the focus commits - beside the switch
 // pinned to the right edge.
@@ -44,7 +44,7 @@ describe('Header', () => {
     render(Header, { props: { title: 'Idle one' } })
 
     expect(screen.getByRole('tablist', { name: 'View' })).toBeTruthy()
-    // Chat, Helpers and Profile (profiles-editor T2c): the third view is a chat's
+    // Chat, Agents and Profile (profiles-editor T2c): the third view is a chat's
     // own profile, so it is drawn by the same switch and never as a fourth button.
     expect(screen.getAllByRole('tab')).toHaveLength(3)
     expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
@@ -54,7 +54,7 @@ describe('Header', () => {
     expect(pencil()).toBeTruthy()
   })
 
-  it('pins the Chat | Helpers switch to the right edge (S2)', () => {
+  it('pins the Chat | Agents switch to the right edge (S2)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
     const row = screen.getByRole('banner')
@@ -70,8 +70,8 @@ describe('Header', () => {
     const onSelect = vi.fn()
     render(Header, { props: { title: 'Busy one', running: 2, onSelect } })
 
-    expect(screen.getByRole('img', { name: '2 helpers working' })).toBeTruthy()
-    await fireEvent.click(screen.getByRole('tab', { name: /Helpers/ }))
+    expect(screen.getByRole('img', { name: '2 agents working' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('tab', { name: /Agents/ }))
 
     expect(onSelect).toHaveBeenCalledWith('helpers')
   })

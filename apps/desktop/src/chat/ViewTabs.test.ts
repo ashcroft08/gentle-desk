@@ -1,4 +1,4 @@
-// The header's Chat | Helpers | Profile tablist, one test per rule: the ARIA wiring
+// The header's Chat | Agents | Profile tablist, one test per rule: the ARIA wiring
 // 01b draws (tablist, tab, aria-controls, roving tabindex), the arrow/Home/End walk
 // that takes the focus with it, and the working badge that only appears while a
 // helper runs.
@@ -23,7 +23,7 @@ describe('ViewTabs', () => {
 
     const list = screen.getByRole('tablist', { name: 'View' })
     const chat = within(list).getByRole('tab', { name: 'Chat' })
-    const helpers = within(list).getByRole('tab', { name: 'Helpers' })
+    const helpers = within(list).getByRole('tab', { name: 'Agents' })
     const profile = within(list).getByRole('tab', { name: 'Profile' })
 
     expect(chat.getAttribute('aria-selected')).toBe('true')
@@ -43,7 +43,7 @@ describe('ViewTabs', () => {
     draw({ tab: 'helpers' })
 
     expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('tabindex')).toBe('-1')
-    expect(screen.getByRole('tab', { name: 'Helpers' }).getAttribute('tabindex')).toBe('0')
+    expect(screen.getByRole('tab', { name: 'Agents' }).getAttribute('tabindex')).toBe('0')
     expect(screen.getByRole('tab', { name: 'Profile' }).getAttribute('tabindex')).toBe('-1')
 
     cleanup()
@@ -60,12 +60,12 @@ describe('ViewTabs', () => {
     await fireEvent.keyDown(chat, { key: 'ArrowRight' })
 
     expect(onSelect).toHaveBeenLastCalledWith('helpers')
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Helpers' }))
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Agents' }))
   })
 
   it('wraps at the ends and jumps with Home and End', async () => {
     const onSelect = draw({ tab: 'helpers' })
-    const helpers = screen.getByRole('tab', { name: 'Helpers' })
+    const helpers = screen.getByRole('tab', { name: 'Agents' })
 
     await fireEvent.keyDown(helpers, { key: 'ArrowRight' })
     expect(onSelect).toHaveBeenLastCalledWith('profile')
@@ -83,18 +83,18 @@ describe('ViewTabs', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it('draws the working badge on the Helpers tab only while a helper runs', () => {
+  it('draws the working badge on the Agents tab only while an agent runs', () => {
     draw({ running: 0 })
     expect(screen.queryByRole('img')).toBeNull()
 
     cleanup()
     draw({ running: 1 })
-    const helpersTab = screen.getByRole('tab', { name: /Helpers/ })
-    expect(within(helpersTab).getByRole('img', { name: '1 helper working' })).toBeTruthy()
+    const helpersTab = screen.getByRole('tab', { name: /Agents/ })
+    expect(within(helpersTab).getByRole('img', { name: '1 agent working' })).toBeTruthy()
 
     cleanup()
     draw({ running: 3 })
-    expect(screen.getByRole('tab', { name: /Helpers/ })).toBeTruthy()
-    expect(screen.getByRole('img', { name: '3 helpers working' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Agents/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '3 agents working' })).toBeTruthy()
   })
 })
