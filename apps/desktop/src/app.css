@@ -3894,6 +3894,19 @@ p {
   }
 }
 
+/* The Working mark also TURNS while the chat works (the maintainer, 2026-12-13):
+   a chat working in the background has to read as motion from the sidebar alone,
+   so its arc is the spinner the thread's own working line draws - the same
+   `tc-spin` turn, at the same 0.9s - around the viewBox centre the arc circles.
+   The turn rides the arc, so the breath above it stays the state's own and the
+   five still marks never borrow it. Reduced motion stops it (the house rule at
+   the end of this file). */
+.mark.m-working path {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: tc-spin 0.9s linear infinite;
+}
+
 .empty {
   padding: 18px 10px;
   text-align: left;
@@ -4448,7 +4461,8 @@ p {
     animation: none !important;
   }
 
-  /* The Working mark keeps its glyph and its colour, still (S1). */
+  /* The Working mark keeps its glyph and its colour, still (S1): the breath and
+     the turn of its arc both stop. */
   .mark.m-working {
     animation: none;
   }

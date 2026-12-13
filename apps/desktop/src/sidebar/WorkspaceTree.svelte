@@ -12,9 +12,10 @@
   import { language } from '../i18n/language.svelte'
   import {
     isWorkspaceRow,
-    markKindOf,
+    marksByRow,
     rowWorkspaceKeys,
     ROW_HEIGHT,
+    sessionPathOf,
     type ChatRow as ChatRowData,
     type TreeRow,
     type WorkspaceRow,
@@ -70,9 +71,13 @@
   let hoveredKey = $state<string | null>(null)
 
   const keys = $derived(rowWorkspaceKeys(rows))
-  const marks = $derived(
-    new Map(activity.map((entry) => [entry.chat_id, markKindOf(entry.activity)])),
-  )
+  // Keyed by the ROW's own id: `activity` names a chat by Rust's id
+  // (`session:<path>`), which no row carries as it is.
+  const marks = $derived(marksByRow(activity))
+  // The row the open chat is drawn in, with that same scheme stripped: without
+  // it no row was ever highlighted in the real window (the maintainer,
+  // 2026-12-13). A chat with no session file yet names no row.
+  const selectedRow = $derived(selectedId === null ? null : sessionPathOf(selectedId))
   const active = $derived(rows.length === 0 ? 0 : Math.min(activeIndex, rows.length - 1))
   const padTop = $derived(Math.max(0, first) * ROW_HEIGHT)
   const padBottom = $derived(Math.max(0, total - first - rows.length) * ROW_HEIGHT)
@@ -177,7 +182,7 @@
           index={index}
           workspaceKey={keys[index] ?? null}
           active={index === active}
-          selected={row.id === selectedId}
+          selected={row.id === selectedRow}
           mark={marks.get(row.id) ?? null}
           onOpen={onOpen}
           onHover={(key) => (hoveredKey = key)}

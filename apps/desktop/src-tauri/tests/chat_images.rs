@@ -224,6 +224,51 @@ fn removing_an_image_takes_it_away_and_its_send_no_longer_carries_it() {
     assert!(!images.remove(&first), "a removed id is gone");
 }
 
+// The move a New session chat makes (composer-dock L12).
+
+#[test]
+fn a_rekey_moves_the_images_the_chat_holds_and_the_thumbnails_it_sent() {
+    // The child answers `get_state` a few seconds after the first send, so the
+    // images of that window are still this chat's: the attachment the composer
+    // holds and the thumbnails the thread already draws travel with it, and the
+    // id the chat left keeps nothing.
+    let scratch = Scratch::new();
+    let sent_path = scratch.file("one.png", PNG);
+    let held_path = scratch.file("two.png", PNG);
+    let images = Images::default();
+    let new_chat = "new-1";
+
+    images.attach(Language::En, new_chat, &[sent_path]);
+    let sent = images.take(new_chat);
+    images.bind(new_chat, "msg-1", &sent);
+    // Attached between the send and the child's reply.
+    images.attach(Language::En, new_chat, &[held_path]);
+
+    images.rekey(new_chat, CHAT);
+
+    let held = images.pending(CHAT);
+    assert_eq!(
+        held.len(),
+        1,
+        "the attachment made mid-move is still its own"
+    );
+    assert_eq!(held[0].name, "two.png");
+    assert!(
+        images.pending(new_chat).is_empty(),
+        "the id the chat left keeps nothing"
+    );
+    let thumbnails = images.sent(CHAT);
+    assert_eq!(
+        thumbnails.get("msg-1").map(Vec::len),
+        Some(1),
+        "the sent message keeps its thumbnails"
+    );
+    assert!(
+        images.sent(new_chat).is_empty(),
+        "the id the chat left keeps no thumbnail"
+    );
+}
+
 // What the send carries (S3, S5).
 
 #[test]
