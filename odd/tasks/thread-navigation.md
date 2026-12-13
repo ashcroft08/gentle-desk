@@ -72,3 +72,8 @@ The ground, verified in the code (explorer map, 2026-12-13):
   0, vitest 217 files). Not drawn from the artboard: the 1.4 s accent ring on the landed message and aria-busy on
   the thread while a window is in flight (the landing reads through the band emphasis). Known edge: a jump to an
   id the session no longer holds keeps «Cargando…» until the arrow or a chat change (needs a stale index).
+- L6 (2026-12-13, the maintainer, real window, verbatim "creo que ahora si, revisa"): APPROVED after one fix found
+  in the window. The first build drew the ticks as an even ladder: tickTops used the AVERAGE spacing as the minimum
+  gap, so any stretch of close messages pushed every later tick down. Fixed in d430917: each tick sits at
+  row/rows and is moved only by a fixed 3px minimum separation, the lane resolves the pointer to the nearest tick,
+  and the tooltip uses the app's dark bubble. The rail now shows clusters and gaps as the conversation has them.
