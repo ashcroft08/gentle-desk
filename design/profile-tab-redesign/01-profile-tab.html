@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Rediseño de la pestaña Perfil — orquestador y fallback dentro de cada perfil</title>
+<style>
+/* Tokens: design/system.md (apps/desktop/src/theme.css + app.css). Dark is the
+   drawn theme; the light block rides along so the pair can be checked. Ningún
+   valor nuevo: todo sale de theme.css/app.css. */
+:root,[data-theme="dark"]{--bg:#0e1116;--surface:#151a21;--surface2:#1c222b;--border:#2b333d;--text:#e4e8ee;--muted:#9aa4b2;--faint:#7d8593;--accent:#7aa2f7;--tint:rgba(122,162,247,.14);--success:#7edc9a;--warning:#e7b455;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.45);--chat-max:880px;--row-h:34px}
+[data-theme="light"]{--bg:#f2f4f7;--surface:#ffffff;--surface2:#e9edf2;--border:#cfd5dd;--text:#17202a;--muted:#576272;--faint:#6b7686;--accent:#2e5bd7;--tint:rgba(46,91,215,.10);--success:#166e38;--warning:#8a5800;--danger:#c22f37;--shadow:0 8px 24px rgba(23,32,42,.18)}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,h4,p,ol,ul,dl,dd,dt,figure{margin:0}
+.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i.s{width:12px;height:12px}
+
+/* ---------- artboard chrome ---------- */
+.board{padding:16px 24px 12px;border-bottom:1px solid var(--border);background:var(--surface)}
+.kicker{margin:0 0 3px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.board h1{margin:0 0 5px;font-size:18px;font-weight:600}
+.lead{margin:0 0 10px;max-width:1040px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.lead strong{color:var(--text);font-weight:600}
+.states{display:flex;flex-wrap:wrap;gap:6px}
+.states button{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}
+.states button:hover{background:var(--surface2);color:var(--text)}
+.states button[aria-pressed="true"]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+.legend{margin:8px 0 0;font-size:11.5px;color:var(--faint);max-width:1060px;line-height:1.5}
+
+/* ---------- the app shell (misma reja que 06-profile-tab.html) ---------- */
+.stage{padding:14px 24px 6px}
+.app{position:relative;display:grid;grid-template-columns:280px minmax(0,1fr);min-height:740px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;padding:12px 10px 8px}
+.new{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);cursor:pointer;font-weight:600;font-size:14px}
+.new:hover{border-color:var(--accent)}
+.wh{display:flex;align-items:center;margin:14px 0 6px;padding-left:10px}
+.wh h2{flex:1;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.tree{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.row{display:flex;align-items:center;gap:8px;min-height:var(--row-h);padding:0 10px;border-radius:8px;font-size:13px;cursor:pointer;user-select:none}
+.row:hover{background:var(--surface2);box-shadow:inset 0 0 0 1px var(--border)}
+.row[aria-selected="true"]{background:var(--tint)}
+.row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.folder{font-weight:600}
+.row.chat{padding-left:42px}
+.row svg.fi{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.foot{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.ic{position:relative;width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;padding:0;flex:none}
+.ic:hover{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.ic>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic[data-tip]::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;line-height:1;padding:6px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;z-index:20}
+.ic[data-tip]:hover::after,.ic[data-tip]:focus-visible::after{opacity:1}
+.ic.tip-r::after{left:auto;right:0;transform:none}
+main.shell{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.mh{display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border-bottom:1px solid var(--border)}
+.mh h1{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mh .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;padding:2px;gap:2px;background:var(--surface)}
+.seg [role="tab"]{border:0;background:transparent;color:var(--muted);padding:4px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+.seg [role="tab"]:hover{color:var(--text)}
+.seg [role="tab"][aria-selected="true"]{background:var(--tint);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+.view{position:relative;min-height:0;display:flex;flex-direction:column}
+
+/* ---------- the Profile tab ---------- */
+.pv{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.pv-in{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:22px 24px 26px}
+.col{max-width:var(--chat-max);margin:0 auto}
+
+/* a band: one scope of the same profile, said once */
+.band{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.blabel{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.btitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:3px 0 4px;font-size:18px;font-weight:600}
+.pname{overflow-wrap:anywhere}
+.tag{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:2px 8px;color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
+.tag.here{color:var(--accent)}
+/* la regla del artboard: la explicación vive en un tooltip del control que la
+   explica. Una sola capa para todas, dibujada por el script. */
+.tip{position:absolute;z-index:36;max-width:320px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-size:12px;line-height:1.45;box-shadow:var(--shadow);pointer-events:none;opacity:0;transition:opacity 90ms ease}
+
+/* el conmutador del modo: la forma del .seg del app, con su propio nombre */
+.segctl{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.segctl [role="radio"]{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer}
+.segctl [role="radio"]:hover{background:var(--surface2);color:var(--text)}
+.segctl [role="radio"][aria-checked="true"]{background:var(--accent);color:var(--bg);font-weight:600}
+.segctl [role="radio"]:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+
+/* the buttons of the house (app.css .btn) */
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:5px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.quiet{background:transparent;color:var(--muted)}
+.btn.quiet:hover{background:var(--surface2);color:var(--text);border-color:var(--border)}
+.btn.mini{padding:3px 9px;font-size:11.5px}
+.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn[aria-disabled="true"]:hover{border-color:var(--border)}
+
+/* ---------- the profiles: one card per profile, the used one open ---------- */
+.shead{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.shead h3{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.shead .count{font-size:11.5px;color:var(--faint)}
+.shead .btn{margin-left:auto}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.pcard{border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.prow{display:flex;align-items:center;gap:2px;margin:0;padding-right:6px;font-size:inherit;font-weight:inherit}
+.pbtn{display:flex;flex:1 1 auto;min-width:0;align-items:center;gap:8px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.pbtn:hover{background:var(--surface2)}
+.pbtn[aria-expanded="true"]{border-radius:11px 11px 0 0}
+.pname2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psum{margin-left:auto;overflow:hidden;color:var(--faint);font-size:11.5px;font-weight:400;text-overflow:ellipsis;white-space:nowrap}
+.chev{display:inline-flex;flex:none;color:var(--muted);transition:transform 120ms ease}
+.pbtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.dots{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.dots:hover{background:var(--surface2);color:var(--text)}
+.dots:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+.cbody{padding:4px 12px 12px;border-top:1px solid var(--border)}
+/* el pie de la tarjeta: UN borrador por perfil, con sus tres acciones */
+.cfoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:16px;padding-top:10px;border-top:1px solid var(--border)}
+.cdcount{margin:0;color:var(--muted);font-size:11.5px}
+.cfail{flex:1 1 100%;margin:0;color:var(--danger);font-size:12px;line-height:1.5}
+.cfa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
+.sec{margin-top:14px}
+.sech{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:6px}
+.sech h4{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.sech .n{font-size:11px;font-weight:600;color:var(--faint)}
+.sechint{margin-left:auto;font-size:11.5px;color:var(--faint)}
+
+/* the orchestrator and the fallback: label + picker pairs */
+.pairs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.pair{display:flex;align-items:center;gap:8px;min-width:0}
+.pair.model{flex:1 1 340px}
+.pair.think{flex:0 1 210px}
+.plab{width:88px;flex:none;color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.pair.think .plab{width:auto;min-width:88px}
+.dcell{position:relative;flex:1 1 auto;min-width:0}
+.field{display:flex;align-items:center;gap:6px;width:100%;padding:4px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12.5px;text-align:left;cursor:pointer}
+.field:hover{border-color:var(--accent)}
+.field[aria-expanded="true"]{border-color:var(--accent)}
+.field .v{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field .v.none{color:var(--faint)}
+.field .chev{color:var(--faint)}
+.field[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.route-pop{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:320px;padding:4px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.route-pop.right{left:auto;right:0;width:200px}
+.route-search{width:100%;margin:2px 0;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.route-search::placeholder{color:var(--muted)}
+.route-search:focus{border-color:var(--accent)}
+.opts{list-style:none;margin:0;padding:0;max-height:230px;overflow:auto}
+.opt{display:flex;align-items:baseline;gap:8px;width:100%;padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:12.5px;text-align:left;cursor:pointer}
+.opt:hover{background:var(--tint)}
+.opt[aria-selected="true"]{background:var(--tint);color:var(--accent)}
+.opt.active{background:var(--surface2)}
+.opt .hint{margin-left:auto;color:var(--faint);font-size:11px}
+.opt .raw{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:12px}
+.popfoot{width:100%;margin-top:2px;padding:5px 7px;border:0;border-top:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;text-align:left;cursor:pointer}
+.popfoot:hover{color:var(--text)}
+
+/* the fallback: the same pickers, one row per step */
+.stepslist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.step{display:flex;align-items:center;gap:5px}
+.step .n{width:64px;flex:none;color:var(--faint);font:600 11px/1.6 ui-monospace,"Cascadia Code",Consolas,monospace}
+.step .n.first{color:var(--muted);text-transform:none}
+.step .dcell.model{flex:1 1 60%}
+.step .dcell.think{flex:0 1 26%}
+.iconbtn{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid var(--border);border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+.iconbtn:hover{background:var(--surface2);color:var(--text)}
+.iconbtn[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.sacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.sacts.inline{margin:0}
+
+/* the subagents: the house's .agents table */
+table.agents{width:100%;border-collapse:collapse;font-size:13px}
+table.agents th{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);text-align:left;padding:6px 8px 8px;border-bottom:1px solid var(--border)}
+table.agents th.effc{text-align:right;width:150px}
+table.agents th.actc{width:132px}
+table.agents td{padding:4px 8px;vertical-align:middle}
+table.agents tbody th{width:168px;padding:4px 8px;border:0;color:var(--text);font-size:13px;font-weight:400;letter-spacing:0;text-align:left;text-transform:none}
+table.agents td.eff{text-align:right}
+table.agents tbody tr:hover td,table.agents tbody tr:hover th{background:var(--surface2)}
+table.agents td.act{text-align:right}
+
+/* the pin group, last */
+.pingroup{border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.example{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
+.exlabel{margin-bottom:6px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.pinrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.pinrow .plab{width:96px}
+.pinrow .dcell{flex:1 1 auto}
+
+/* ---------- the menu and the child's confirmation ---------- */
+.menu{position:absolute;z-index:31;min-width:286px;padding:6px 0;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.menu [role="menuitem"]{display:block;width:100%;padding:7px 12px;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.4;text-align:left;white-space:nowrap;cursor:pointer}
+.menu [role="menuitem"]:hover{background:var(--tint)}
+.menu [role="menuitem"].d{color:var(--danger)}
+.ovl{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.5)}
+.dlg{position:absolute;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.dlg h2{margin-bottom:6px;font-size:15px;font-weight:600}
+.dlg p{margin-bottom:10px;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.cacts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* ---------- notes for whoever maintains ---------- */
+.notes{max-width:1080px;padding:10px 24px 28px}
+.notes h2{margin-bottom:8px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.notes h3{margin:18px 0 6px;font-size:13px;font-weight:600;color:var(--text)}
+.notes p{max-width:960px;margin-bottom:8px;color:var(--muted);font-size:12px;line-height:1.6}
+.notes ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-width:960px}
+.notes li{position:relative;padding-left:14px;color:var(--muted);font-size:12px;line-height:1.6}
+.notes li::before{content:'';position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.notes b{color:var(--text);font-weight:600}
+.notes code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--text);background:var(--surface2);border-radius:4px;padding:1px 5px}
+.model{max-width:1080px;margin-top:10px;border-collapse:collapse;font-size:12px;width:100%}
+.model th{padding:6px 8px;border-bottom:1px solid var(--border);color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;text-align:left}
+.model td{padding:6px 8px;border-bottom:1px solid var(--border);color:var(--muted);line-height:1.5;vertical-align:top}
+.model tbody th{width:230px;color:var(--text);font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+.model td.where{width:180px;white-space:nowrap}
+.model td.tipcell{width:300px;color:var(--faint)}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 0 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 0 1-2-2 2 2 0 0 1 2-2 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1A1.7 1.7 0 0 0 15 4.6l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 2z"/></symbol>
+</defs></svg>
+
+<header class="board">
+  <p class="kicker">Una sola propuesta · pestaña Perfil</p>
+  <h1>El perfil se lee de arriba abajo: este chat, sus perfiles, su espacio de trabajo</h1>
+  <p class="lead">La pestaña se ordena por lo que se está haciendo. <strong>Este chat</strong> dice qué perfil corre y solo ofrece desvincularlo. Cada <strong>tarjeta de perfil</strong> es UN borrador: su <strong>orquestador</strong>, su <strong>fallback</strong> —con los mismos selectores de modelo que el chat, nunca escribiendo un id—, sus <strong>subagentes</strong> y su modo se editan juntos y se guardan juntos <strong>al pie</strong>, con <strong>«Cancelar»</strong> y <strong>«Guardar cambios»</strong>. En la tarjeta del perfil <strong>en uso</strong>, guardar escribe el perfil y lo vuelve a aplicar a este chat; en las demás solo lo escribe, y traer el perfil a este chat es <strong>«Usar en este chat»</strong>, también en el menú ⋯ de su cabecera. Ahí quedan además <strong>«Usar como predeterminado…»</strong>, renombrar, duplicar y eliminar. Al final, el <strong>perfil fijado</strong> del espacio de trabajo.</p>
+  <div class="states" role="group" aria-label="Estados del artboard">
+    <button type="button" data-go="rest" aria-pressed="true">1 · en reposo</button>
+    <button type="button" data-go="card" aria-pressed="false">2 · tarjeta abierta, sin cambios</button>
+    <button type="button" data-go="dirty" aria-pressed="false">3 · borrador sin guardar</button>
+    <button type="button" data-go="fallback" aria-pressed="false">4 · fallback en el borrador</button>
+    <button type="button" data-go="nonused" aria-pressed="false">5 · tarjeta de otro perfil</button>
+    <button type="button" data-go="picker" aria-pressed="false">6 · selector de modelo</button>
+    <button type="button" data-go="thinking" aria-pressed="false">7 · selector de razonamiento</button>
+    <button type="button" data-go="tip" aria-pressed="false">8 · tooltip abierto</button>
+    <button type="button" data-go="other" aria-pressed="false">9 · otro perfil en este chat</button>
+    <button type="button" data-go="unbound" aria-pressed="false">10 · chat sin vínculo</button>
+    <button type="button" data-go="menu" aria-pressed="false">11 · menú de otro perfil</button>
+    <button type="button" data-go="menuDefault" aria-pressed="false">12 · menú del predeterminado</button>
+    <button type="button" data-go="del" aria-pressed="false">13 · borrar el predeterminado</button>
+    <button type="button" data-go="failure" aria-pressed="false">14 · fallo en un guardado</button>
+    <button type="button" data-go="pin" aria-pressed="false">15 · perfil fijado</button>
+    <button type="button" data-go="confirm" aria-pressed="false">16 · confirmación de gentle-pi</button>
+  </div>
+  <p class="legend" id="legend" aria-live="polite"></p>
+</header>
+
+<main class="stage">
+  <div class="app" id="app">
+    <aside class="side" aria-label="Espacios de trabajo">
+      <button class="new" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nueva sesión</button>
+      <div class="wh"><h2>Espacio de trabajo</h2></div>
+      <nav class="tree" aria-label="Espacios de trabajo">
+        <div role="tree" aria-label="Espacios de trabajo">
+          <div role="treeitem" aria-level="1" aria-expanded="true" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder-open"/></svg><span class="t">gentle-desk</span></div>
+          <div role="group">
+            <div role="treeitem" aria-level="2" aria-selected="true" tabindex="-1" class="row chat"><span class="t">Rediseño de la pestaña Perfil</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">El badge muestra en cola como trabajando</span></div>
+            <div role="treeitem" aria-level="2" aria-selected="false" tabindex="-1" class="row chat"><span class="t">Cerrar congela la ventana</span></div>
+          </div>
+          <div role="treeitem" aria-level="1" aria-expanded="false" tabindex="-1" class="row folder"><svg class="fi" aria-hidden="true"><use href="#i-folder"/></svg><span class="t">notes-site</span></div>
+        </div>
+      </nav>
+      <div class="foot">
+        <button class="ic" type="button" data-tip="Tema" aria-label="Tema"><svg aria-hidden="true"><use href="#i-theme"/></svg></button>
+        <button class="ic tip-r" type="button" data-tip="Ajustes" aria-label="Ajustes"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="shell">
+      <header class="mh">
+        <h1>Rediseño de la pestaña Perfil</h1>
+        <button class="ic" type="button" data-tip="Renombrar chat" aria-label="Renombrar chat"><svg aria-hidden="true"><use href="#i-pencil"/></svg></button>
+        <span class="sp"></span>
+        <div class="seg" role="tablist" aria-label="Vista del chat">
+          <button type="button" role="tab" aria-selected="false">Chat</button>
+          <button type="button" role="tab" aria-selected="false">Ayudas</button>
+          <button type="button" role="tab" aria-selected="true">Perfil</button>
+        </div>
+      </header>
+
+      <div class="view">
+        <section class="pv" role="tabpanel" aria-label="Perfil">
+          <div class="pv-in">
+            <div class="col">
+
+              <!-- ============ 1. lo que este chat usa ============ -->
+              <section class="band" aria-labelledby="lab-thischat">
+                <p class="blabel" id="lab-thischat">Este chat</p>
+                <h2 class="btitle"><span class="pname" id="bname" tabindex="0" data-tip="Según el archivo de sesión de este chat: es una aproximación.">Claude-CommandCode</span><span class="tag" id="btag" hidden>predeterminado</span></h2>
+              </section>
+
+              <!-- ============ 2. los perfiles ============ -->
+              <section aria-labelledby="lab-profiles">
+                <div class="shead">
+                  <h3 id="lab-profiles">Perfiles</h3>
+                  <span class="count">2</span>
+                  <button class="btn mini quiet" type="button">Nuevo perfil</button>
+                </div>
+
+                <ol class="plist">
+                  <!-- ---- el perfil en uso ---- -->
+                  <li class="pcard">
+                    <h3 class="prow">
+                      <button class="pbtn" type="button" id="pbtn-0" aria-expanded="false" aria-controls="cbody-0">
+                        <span class="pname2">Claude-CommandCode</span>
+                        <span class="tag">predeterminado</span>
+                        <span class="tag here" id="here-0">en este chat</span>
+                        <span class="psum">13 agentes · con fallback</span>
+                        <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                      </button>
+                      <button class="dots" type="button" id="dots-0" aria-label="Acciones del perfil Claude-CommandCode" aria-haspopup="menu" aria-expanded="false" data-tip="Cinco acciones del perfil; aquí solo las que aplican, porque ya es el predeterminado y ya está en este chat."><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+                    </h3>
+
+                    <div class="cbody" id="cbody-0" hidden>
+                      <!-- el orquestador: primero, y con selectores -->
+                      <section class="sec" aria-labelledby="h-orch">
+                        <div class="sech"><h4 id="h-orch" tabindex="0" data-tip="Se guarda en el perfil «Claude-CommandCode» y lo usan todos los chats con ese perfil. Elegir aquí no aplica nada.">Orquestador</h4></div>
+                        <div class="pairs">
+                          <div class="pair model">
+                            <span class="plab" id="lab-orch-model">Modelo</span>
+                            <div class="dcell">
+                              <button class="field" type="button" id="orch-model" aria-labelledby="lab-orch-model" aria-expanded="false" aria-controls="pop-orch" title="claude-bridge/claude-sonnet-5-5">
+                                <span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                              <div class="route-pop" id="pop-orch" role="group" aria-label="Modelo del orquestador" hidden>
+                                <input class="route-search" type="text" placeholder="Buscar modelos…" aria-label="Buscar modelos" value="">
+                                <ul class="opts" role="listbox" aria-label="Modelo del orquestador">
+                                  <li><button class="opt" type="button" role="option" aria-selected="true">Claude Sonnet 5.5<span class="hint">claude-bridge</span></button></li>
+                                  <li><button class="opt active" type="button" role="option" aria-selected="false">Claude Haiku 4.5<span class="hint">claude-bridge</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">GLM 5.3 Flash<span class="hint">commandcode</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">DeepSeek V4.1 Flash<span class="hint">commandcode</span></button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">GPT-5.4 Codex<span class="hint">openai</span></button></li>
+                                </ul>
+                                <button class="popfoot" type="button">Quitar el modelo</button>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="pair think">
+                            <span class="plab" id="lab-orch-think">Razonamiento</span>
+                            <div class="dcell">
+                              <button class="field" type="button" id="orch-think" aria-labelledby="lab-orch-think" aria-expanded="false" aria-controls="pop-think" title="medium">
+                                <span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                              <div class="route-pop right" id="pop-think" role="group" aria-label="Razonamiento del orquestador" hidden>
+                                <ul class="opts" role="listbox" aria-label="Razonamiento del orquestador">
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">off</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">minimal</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">low</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="true">medium</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">high</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">xhigh</button></li>
+                                  <li><button class="opt" type="button" role="option" aria-selected="false">max</button></li>
+                                </ul>
+                                <button class="popfoot" type="button">Quitar el razonamiento</button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+
+                      <!-- el fallback: los mismos selectores, uno por fila -->
+                      <section class="sec" aria-labelledby="h-fb">
+                        <div class="sech"><h4 id="h-fb" tabindex="0" data-tip="Si el orquestador no responde se prueba el Fallback, luego el siguiente, en orden. Se lee en vivo: un fallback guardado llega sin aplicar.">Fallback</h4></div>
+                        <ol class="stepslist">
+                          <li class="step">
+                            <span class="n first">Fallback</span>
+                            <div class="dcell model">
+                              <button class="field" type="button" aria-label="Modelo del Fallback" title="commandcode/z-ai/glm-5.3-flash">
+                                <span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <div class="dcell think">
+                              <button class="field" type="button" aria-label="Razonamiento del Fallback" title="high">
+                                <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <button class="iconbtn" type="button" aria-label="Subir el Fallback" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el Fallback"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el Fallback"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                          </li>
+                          <li class="step">
+                            <span class="n">Fallback 2</span>
+                            <div class="dcell model">
+                              <button class="field" type="button" aria-label="Modelo del Fallback 2" title="commandcode/deepseek/deepseek-v4.1-flash">
+                                <span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <div class="dcell think">
+                              <button class="field" type="button" aria-label="Razonamiento del Fallback 2" title="high">
+                                <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                            <button class="iconbtn" type="button" aria-label="Subir el Fallback 2"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el Fallback 2" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el Fallback 2"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                          </li>
+                        </ol>
+                        <div class="sacts">
+                          <button class="btn mini" type="button" data-tip="Añade un fallback al final del orden: hasta 8 y ningún modelo dos veces. Queda en el borrador.">Añadir otro fallback</button>
+                        </div>
+                      </section>
+
+                      <!-- los subagentes: sin la fila del orquestador -->
+                      <section class="sec" aria-labelledby="h-subs">
+                        <div class="sech"><h4 id="h-subs" tabindex="0" data-tip="Cada subagente puede tener su modelo o heredar del orquestador; el orquestador no está en esta tabla.">Subagentes</h4><span class="n">12</span></div>
+                        <table class="agents">
+                          <caption class="vh">Modelo y razonamiento de cada subagente del perfil</caption>
+                          <thead>
+                            <tr><th scope="col">Agente</th><th scope="col">Modelo</th><th scope="col" class="effc">Razonamiento</th><th scope="col" class="actc"><span class="vh">Acciones</span></th></tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <th scope="row">gentle-ai-explore</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-explore" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-explore" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">gentle-ai-verify</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-verify" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-verify" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">gentle-ai-worker</th>
+                              <td><button class="field" type="button" aria-label="Modelo de gentle-ai-worker" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de gentle-ai-worker" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-fix-agent</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-fix-agent" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-fix-agent" title="medium"><span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-judge-a</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-judge-a" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-judge-a" title="max"><span class="v">max</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">jd-judge-b</th>
+                              <td><button class="field" type="button" aria-label="Modelo de jd-judge-b" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de jd-judge-b" title="max"><span class="v">max</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-readability</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-readability" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-readability" title="minimal"><span class="v">minimal</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-refuter</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-refuter" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-refuter" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-reliability</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-reliability" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-reliability" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-resilience</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-resilience" title="commandcode/z-ai/glm-5.3-flash"><span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-resilience" title="low"><span class="v">low</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-risk</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-risk" title="claude-bridge/claude-sonnet-5-5"><span class="v">Claude Sonnet 5.5</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-risk" title="high"><span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                            <tr>
+                              <th scope="row">review-validator</th>
+                              <td><button class="field" type="button" aria-label="Modelo de review-validator" title="commandcode/deepseek/deepseek-v4.1-flash"><span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="eff"><button class="field" type="button" aria-label="Razonamiento de review-validator" title="medium"><span class="v">medium</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span></button></td>
+                              <td class="act"></td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </section>
+
+                      <!-- el modo: es del perfil, no de la app -->
+                      <section class="sec" aria-labelledby="h-mode">
+                        <div class="sech"><h4 id="h-mode" tabindex="0" data-tip="Es workflow.Claude-CommandCode: lo usan todos los chats con ese perfil. No cambia el chat que ya está en marcha.">Modo de orquestación</h4></div>
+                        <div class="pairs">
+                          <div class="segctl" role="radiogroup" aria-labelledby="h-mode">
+                            <button type="button" role="radio" aria-checked="false">Orgánico</button>
+                            <button type="button" role="radio" aria-checked="true">Delegación total</button>
+                          </div>
+                        </div>
+                      </section>
+
+                      <!-- el pie de la tarjeta del perfil EN USO: guardar también aplica -->
+                      <div class="cfoot">
+                        <p class="cfail" id="fail-0" data-slot="fail-0" role="status" hidden>No se pudo guardar: no se escribió nada y este chat sigue con lo suyo.</p>
+                        <p class="cdcount" id="dcount-0" hidden>3 cambios sin guardar</p>
+                        <div class="cfa">
+                          <button class="btn quiet" type="button" id="cancel-0" aria-disabled="true" data-tip="Descarta el borrador de esta tarjeta. Solo se enciende cuando hay cambios.">Cancelar</button>
+                          <button class="btn" type="button" id="save-0" aria-disabled="true" data-tip="Guarda el perfil y lo aplica a este chat: sus subagentes nuevos y su orquestador. Los otros chats con este perfil conservan la copia con la que empezaron.">Guardar cambios</button>
+                        </div>
+                      </div>
+
+                    </div>
+                  </li>
+
+                  <!-- ---- el otro perfil ---- -->
+                  <li class="pcard">
+                    <h3 class="prow">
+                      <button class="pbtn" type="button" id="pbtn-1" aria-expanded="false" aria-controls="cbody-1">
+                        <span class="pname2">Perfil-Prueba2</span>
+                        <span class="tag here" id="here-1" hidden>en este chat</span>
+                        <span class="psum">13 agentes · sin fallback</span>
+                        <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                      </button>
+                      <button class="dots" type="button" id="dots-1" aria-label="Acciones del perfil Perfil-Prueba2" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
+                    </h3>
+                    <div class="cbody" id="cbody-1" hidden>
+                      <section class="sec" aria-labelledby="h-orch2">
+                        <div class="sech"><h4 id="h-orch2" tabindex="0" data-tip="Un perfil nuevo nace con los mismos agentes y sin modelo: se elige aquí y no se aplica nada.">Orquestador</h4><span class="sechint">Todavía sin modelo</span></div>
+                        <div class="pairs">
+                          <div class="pair model">
+                            <span class="plab" id="lab-orch2-model">Modelo</span>
+                            <div class="dcell">
+                              <button class="field" type="button" aria-labelledby="lab-orch2-model" aria-expanded="false">
+                                <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                          </div>
+                          <div class="pair think">
+                            <span class="plab" id="lab-orch2-think">Razonamiento</span>
+                            <div class="dcell">
+                              <button class="field" type="button" aria-labelledby="lab-orch2-think" aria-expanded="false">
+                                <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+                      <section class="sec">
+                        <div class="sech"><h4 id="h-fb2" tabindex="0" data-tip="Este perfil no tiene fallback: «Añadir fallback» le da uno al orquestador.">Fallback</h4><span class="sechint">Sin fallback</span></div>
+                        <div class="sacts"><button class="btn mini" type="button">Añadir fallback</button></div>
+                      </section>
+                      <section class="sec">
+                        <div class="sech"><h4 id="h-subs2" tabindex="0" data-tip="Los 12 subagentes están sin modelo: heredan del orquestador en cuanto se elija.">Subagentes</h4><span class="n">12</span></div>
+                      </section>
+
+                      <!-- el pie de una tarjeta de un perfil que este chat NO usa -->
+                      <div class="cfoot">
+                        <p class="cdcount" id="dcount-1" hidden>1 cambio sin guardar</p>
+                        <div class="cfa">
+                          <button class="btn quiet" type="button" id="cancel-1" aria-disabled="true" data-tip="Descarta el borrador de esta tarjeta. Solo se enciende cuando hay cambios.">Cancelar</button>
+                          <button class="btn" type="button" id="save-1" aria-disabled="true" data-tip="Escribe el perfil y no toca ningún chat: este sigue con el que usa.">Guardar cambios</button>
+                          <button class="btn" type="button" id="apply-1" data-tip="Este chat pasa a este perfil desde ahora: sus subagentes nuevos y su orquestador. Con una edición delante, guarda primero.">Usar en este chat</button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+
+              <!-- ============ 3. el espacio de trabajo ============ -->
+              <section class="sec" aria-labelledby="lab-pin">
+                <p class="blabel" id="lab-pin" style="margin-bottom:8px">Espacio de trabajo</p>
+                <div class="pingroup">
+                  <h3 class="prow">
+                    <button class="pbtn" type="button" id="pbtn-pin" aria-expanded="false" aria-controls="cbody-pin" data-tip="Los perfiles fijados necesitan un espacio de trabajo Git: sin un worktree resoluble no hay pin que leer ni que escribir.">
+                      <span class="pname2">Perfil fijado</span>
+                      <span class="psum" id="pinsum">Sin espacio de trabajo Git</span>
+                      <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                    </button>
+                  </h3>
+                  <div class="cbody" id="cbody-pin" hidden>
+                    <div class="example">
+                      <p class="exlabel">Con un espacio de trabajo Git, la misma sección:</p>
+                      <div class="pinrow">
+                        <span class="plab">Repositorio</span>
+                        <div class="dcell">
+                          <button class="field" type="button" aria-label="Perfil fijado del repositorio">
+                            <span class="v">Claude-CommandCode</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                          </button>
+                        </div>
+                        <span class="tag here">manda aquí</span>
+                        <button class="btn mini" type="button" data-tip="Un pin pertenece al espacio de trabajo, no a un perfil: manda sobre el predeterminado aquí y no cambia ningún chat ya abierto.">Guardar</button>
+                      </div>
+                      <div class="pinrow">
+                        <span class="plab">Local</span>
+                        <div class="dcell">
+                          <button class="field" type="button" aria-label="Perfil fijado local">
+                            <span class="v none">ninguno</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+                          </button>
+                        </div>
+                        <button class="btn mini" type="button" aria-disabled="true">Guardar</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+            </div>
+          </div>
+        </section>
+
+        <!-- los menús de cada tarjeta (estados 11 y 12) -->
+        <div class="menu" id="menu-0" role="menu" aria-label="Acciones del perfil Claude-CommandCode" hidden>
+          <button role="menuitem" type="button" data-tip="Mueve el perfil, su fallback y el pin que lo nombra. No aplica nada.">Renombrar…</button>
+          <button role="menuitem" type="button" data-tip="Copia los agentes con su modelo y razonamiento; no copia el fallback ni el modo.">Duplicar como «Claude-CommandCode-copia»</button>
+          <button role="menuitem" class="d" type="button" data-tip="Pide confirmación y nombra lo que se va. Es el predeterminado, así que pide cuál queda en su lugar; no toca los chats abiertos.">Eliminar…</button>
+        </div>
+        <div class="menu" id="menu-1" role="menu" aria-label="Acciones del perfil Perfil-Prueba2" hidden>
+          <button role="menuitem" type="button" data-tip="Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.">Usar en este chat</button>
+          <button role="menuitem" type="button" data-tip="Lo usan los chats nuevos, la terminal y el resto de gentle-pi; los chats abiertos siguen con lo que empezaron. Pide confirmación.">Usar como predeterminado…</button>
+          <button role="menuitem" type="button" data-tip="Mueve el perfil, su fallback y el pin que lo nombra. No aplica nada.">Renombrar…</button>
+          <button role="menuitem" type="button" data-tip="Copia los agentes con su modelo y razonamiento; no copia el fallback ni el modo.">Duplicar como «Perfil-Prueba2-copia»</button>
+          <button role="menuitem" class="d" type="button" data-tip="Pide confirmación y nombra lo que se va; si era el predeterminado, pide cuál queda. No toca los chats abiertos.">Eliminar…</button>
+        </div>
+
+        <!-- el borrado de un perfil que es el predeterminado (estado 13) -->
+        <div class="ovl" id="ovl-del" data-slot="pop-del" hidden></div>
+        <div class="dlg" id="del" role="alertdialog" aria-modal="true" aria-labelledby="del-t" aria-describedby="del-d" data-slot="pop-del" hidden>
+          <h2 id="del-t">Eliminar «Claude-CommandCode»</h2>
+          <p id="del-d">Es el perfil predeterminado. Elige cuál queda en su lugar, y el fallback y el pin que lo nombran se van con él.</p>
+          <div class="pinrow">
+            <span class="plab" id="lab-del">Nuevo predeterminado</span>
+            <div class="dcell">
+              <button class="field" type="button" aria-labelledby="lab-del" aria-expanded="false">
+                <span class="v">Perfil-Prueba2</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
+              </button>
+            </div>
+          </div>
+          <div class="cacts">
+            <button class="btn" type="button">Cancelar</button>
+            <button class="btn primary" type="button" data-tip="Los chats abiertos no se tocan: este sigue con la ruta que tiene hasta que se aplique otro perfil. El fallback y el pin que lo nombran se van con él.">Eliminar</button>
+          </div>
+        </div>
+
+        <!-- la confirmación del propio gentle-pi para «Usar como predeterminado…» (estado 16) -->
+        <div class="ovl" id="ovl" hidden></div>
+        <div class="dlg" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" aria-describedby="cf-d" hidden>
+          <h2 id="cf-t">Apply profile "Claude-CommandCode"?</h2>
+          <p id="cf-d">Profile "Claude-CommandCode" has agent routing entries. Applying it will replace global routing in ~/.config/gentle-pi/models.json with this profile's routes: gentle-ai-worker: commandcode/z-ai/glm-5.3-flash (high); jd-judge-a: claude-bridge/claude-sonnet-5-5 (max); review-risk cleared → inherit, and set the configured orchestrator entry in settings.json, and attempt to switch this session to that orchestrator model. Continue?</p>
+          <div class="cacts">
+            <button class="btn" type="button">Cancelar</button>
+            <button class="btn primary" type="button" data-tip="gentle-pi pregunta esto por su cuenta, con sus palabras: esta pestaña solo ofrece la acción.">Aplicar</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</main>
+
+<!-- ============================ notas ============================ -->
+<section class="notes" aria-labelledby="n-title">
+  <h2 id="n-title">Notas para quien mantiene</h2>
+
+  <h3>Qué cambió y por qué</h3>
+  <ul>
+    <li><b>Fuera «Editar en la terminal» y su línea.</b> La pestaña ya hace todo lo que mandaba a la shell; el pie que lo pedía desapareció con el botón, y no queda ninguna frase que mande a la terminal.</li>
+    <li><b>UN borrador por tarjeta, y la acción de perfil donde se ve el cambio.</b> El chat puede usar OTRO perfil —lo que no se podía— y ahora se pide desde dos sitios que hacen lo mismo: <b>«Usar en este chat»</b> al pie de la tarjeta del perfil que quieras (decisión del mantenedor: «no debería ser un botón llamado "Usar en este chat" y no debería ir afuera, debería ir abajo al último del perfil») y el <b>mismo ítem, el primero, en el menú ⋯</b> de esa tarjeta, para no tener que abrirla (última petición del mantenedor: «también mételos lo de escoger este perfil para este chat»). A su lado están «Cancelar» y «Guardar cambios», y el orquestador, el fallback, los subagentes y el modo de una tarjeta <b>ya no guardan cada uno por su cuenta</b>: son un único borrador de esa tarjeta, con su contador «N cambios sin guardar» a la izquierda. La tarjeta del perfil <b>en uso</b> no lleva «Usar en este chat»: ya lo usa.</li>
+    <li><b>Guardar en la tarjeta del perfil en uso aplica también a este chat</b> (decisión del mantenedor: «si el usuario guarda de una vez debe aplicarse o no?»; se aplica). Su pie solo lleva «Cancelar» y «Guardar cambios», y el tooltip del botón lo dice: guarda el perfil y lo aplica a este chat. Así nadie tiene que guardar y después buscar otro botón, y el estado «guardado pero sin aplicar» del artboard anterior <b>desaparece</b>: desde esta pestaña ya no puede ocurrir. Lo único que no toca son los <b>otros chats abiertos con el mismo perfil</b>, que conservan la copia que tomaron al empezar; también lo dice ese tooltip.</li>
+    <li><b>En la tarjeta de otro perfil, el botón del pie dice lo que va a hacer, y el menú aplica solo lo guardado.</b> Con el borrador sucio se llama <b>«Guardar y usar en este chat»</b>: guarda y después lo usa, en un clic. Limpio se llama «Usar en este chat», igual que el ítem del menú ⋯, que <b>nunca</b> guarda: aplica el perfil guardado y su tooltip avisa de que los cambios sin guardar de esa tarjeta no van incluidos. Ahí «Guardar cambios» a secas no toca ningún chat.</li>
+    <li><b>Lo verificado en gentle-pi 5.3.0, para que la copia no prometa de más.</b> Una edición guardada <b>no llega sola a un chat en marcha</b>: un chat vinculado lanza sus subagentes desde la instantánea que guardó su vínculo (<code>session-profile-freeze.ts:272</code>) y su orquestador en marcha es el de esa instantánea; un chat sobre el predeterminado congela el perfil al empezar; nada se re-aplica con un <code>config_changed</code>. Por eso la tarjeta del perfil en uso <b>guarda y aplica en el mismo clic</b>: sin eso, guardar sería un cambio invisible para este chat.</li>
+    <li><b>La única excepción es el fallback del orquestador</b>, que gentle-pi lee de <code>profile-fallbacks.json</code> al usarlo (<code>model-fallback-notice.ts:52</code>, <code>orchestrator-fallback.ts:47</code>): un fallback guardado llega al siguiente fallback sin usar ni aplicar nada. Se dice una vez, en el tooltip del título de la sección Fallback, y no como aviso.</li>
+    <li><b>La banda «Este chat» ya no lleva la etiqueta «solo este chat».</b> El rótulo de la banda lo dice y la etiqueta lo repetía (comentario del mantenedor). Solo queda «predeterminado», y solo cuando el chat <b>no</b> está vinculado: ahí la etiqueta informa de algo distinto —este chat sigue el perfil compartido, no lo eligió—. La etiqueta «en este chat» de la lista de perfiles se queda: ahí sí distingue una tarjeta de las demás.</li>
+    <li><b>«Quitar de este chat» sale de la pestaña</b> (decisión del mantenedor: «eliminemos lo de quitar chat… mejor de una vez bajar y elegir uno para cambiar y de ahí se cambia»). Desvincular y después bajar a elegir eran dos pasos para lo mismo, y usar otro perfil reemplaza el vínculo de una vez. La banda se queda con su rótulo y el nombre del perfil, y la aproximación del archivo de sesión pasa a ser el tooltip de ese nombre (decisión del mantenedor sobre la línea «Aproximado: el archivo de sesión…»: la línea no se imprime, el hecho sí). <b>La implementación retira ese control de esta pestaña</b> (y con él su llamada a <code>clear_profile_binding</code>); el RPC del dueño sigue existiendo, pero la pestaña ya no lo ofrece.</li>
+    <li><b>Fuera el bloque ORQUESTADOR / FALLBACK de arriba.</b> Era un resumen de solo lectura del perfil en uso. Ahora el orquestador y su fallback <b>se eligen</b>, y se eligen dentro de cada tarjeta, que es donde vive el dato (<code>profiles.&lt;nombre&gt;.orchestrator</code> y la cadena con clave <code>orchestrator</code>).</li>
+    <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes se llaman «Fallback 2», «Fallback 3»… (se prueban en ese orden) y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
+    <li><b>La tabla de agentes ya no lleva al orquestador.</b> Se llama «Subagentes», cuenta 12 y deja en cada fila solo el modelo y el razonamiento del subagente. El orquestador ya no se repite en dos sitios.</li>
+    <li><b>Nada de «Cadena de respaldo» ni de la clave suelta <code>orchestrator</code>.</b> La sección se llama «Fallback» y la clave no se imprime: la sección de arriba ya dice de quién es.</li>
+    <li><b>Se fue «Nueva cadena».</b> Todos los perfiles se configuran igual: el orquestador, su fallback y los subagentes (comentario del mantenedor). El único fallback que la pestaña edita es el del orquestador, en su sección; «Añadir fallback» lo crea cuando el perfil no tiene ninguno. Las cadenas de subagentes o la de todos los agentes (<code>*</code>) que un archivo ya tenga <b>no se borran ni se tocan</b>: se conservan tal cual en cada escritura, pero la pestaña no las muestra ni las crea.</li>
+    <li><b>El modo de orquestación bajó a la tarjeta.</b> Es <code>workflow.&lt;perfil&gt;</code>, de cada perfil: se dibuja en su propia sección, con su alcance en el tooltip del título.</li>
+    <li><b>La explicación no se imprime: vive en un tooltip del control que la explica</b> (regla del mantenedor, comentario sobre la nota del menú: «todo texto así que sea tooltip»). Se fueron los «Detalle» y sus paneles, las notas bajo cada ítem del menú, las líneas de consecuencia bajo los botones, las pistas de sección y las notas de alcance «Se guarda en el perfil…»: todo eso es ahora el tooltip de su control, una o dos frases cortas. Cada control lleva su tooltip también como <b>descripción accesible</b> (<code>aria-describedby</code> a un nodo <code>role="tooltip"</code>) y se abre con el teclado (<code>focus</code>), no solo con el ratón; el estado 8 lo dibuja abierto. <b>Lo que sí se imprime es estado y evidencia</b>: «N cambios sin guardar», los mensajes de fallo, la validación dentro de los diálogos, la lista de lo que se borra, la pregunta del dueño y todas las etiquetas y valores.</li>
+    <li><b>El menú ⋯ de un perfil solo ofrece lo que aplica</b> (defecto del artboard, comentario del mantenedor sobre la primera tarjeta: «no aparece alguna opción válida en los tres puntos […] si hay opciones válidas que deberían aparecer, no todas pero sí ciertas»). Cada tarjeta abre <b>su</b> menú: el de un perfil que ya está <b>en este chat</b> no dibuja «Usar en este chat»; el de uno que ya es el <b>predeterminado</b> no dibuja «Usar como predeterminado…»; y el de Claude-CommandCode, que es las dos cosas, se queda con renombrar, duplicar y eliminar (estado 12). Su «Eliminar…» abre el borrado que pide el nuevo predeterminado y no toca los chats abiertos (estado 13).</li>
+    <li><b>«Nuevo perfil» pasó de la cabecera a la sección Perfiles</b>, junto al recuento: crea perfiles, no cambia el chat.</li>
+    <li><b>El resumen del perfil fijado se acorta</b> a «Sin espacio de trabajo Git»; la frase completa («Los perfiles fijados necesitan un espacio de trabajo Git») y su razón pasan al tooltip de su cabecera.</li>
+  </ul>
+
+  <h3>Una sola acción de predeterminado</h3>
+  <p><b>«Usar como predeterminado…» es la acción completa</b> (<code>apply_profile</code> modo <code>default</code>), y la versión que solo escribía <code>active</code> <b>queda retirada por decisión del mantenedor</b>. Antes había dos botones parecidos —«Hacer predeterminado» y «Marcar como predeterminado»— y el rediseño anterior los separó en «definir» y «aplicar»; el mantenedor prefirió una sola acción, la de verdad, así que «Aplicar en todo gentle-pi…» desaparece y no queda ninguna acepción de «predeterminado» que solo defina.</p>
+  <ul>
+    <li>Escribe <code>active</code>, reescribe la ruta global de los agentes (<code>models.json</code>, <code>subagents.json</code> y el frontmatter de los agentes) con la de ESE perfil, deja el orquestador por defecto de ese perfil en <code>settings.json</code> y ofrece cambiar este chat a ese orquestador.</li>
+    <li><b>gentle-pi pide su propia confirmación antes</b> (estado 16: el diálogo de <code>ProfileConfirm.svelte</code>, con «Cancelar» y «Aplicar»), porque escribe archivos del dueño fuera de este almacén. Por eso el ítem lleva puntos suspensivos.</li>
+    <li>Con un perfil fijado ganando en este repositorio no escribe nada global: re-fija este clon con ese perfil.</li>
+    <li>Los chats que ya están abiertos siguen con lo que empezaron. En el perfil que <b>ya</b> es el predeterminado el ítem no se dibuja, y su tarjeta conserva la etiqueta «predeterminado».</li>
+  </ul>
+
+  <h3>La regla: la explicación vive en tooltips</h3>
+  <p><b>El mantenedor: «todo texto así que sea tooltip».</b> Ninguna explicación se imprime: cada control la lleva en su burbuja y en su descripción accesible. Lo que queda a la vista es <b>estado y evidencia</b>: el contador «N cambios sin guardar», las líneas de fallo, la validación dentro de los diálogos, la lista de lo que se va a borrar, la pregunta del dueño y todo lo que es etiqueta o valor.</p>
+  <ul>
+    <li><b>Una sola capa.</b> El control declara <code>data-tip</code> y el script crea la burbuja (<code>role="tooltip"</code>) y le pone el <code>aria-describedby</code> al control: un solo sitio con el texto, nada duplicado en el marcado y nada que viva solo en un <code>title</code>.</li>
+    <li><b>No es solo hover.</b> Se abre con el ratón y con el foco del teclado. Los títulos de sección que explican algo son enfocables (<code>tabindex="0"</code>) solo por eso; el nombre del perfil de la banda, también.</li>
+    <li><b>Estilo de la casa.</b> Superficie, borde, sombra, 12 px y radio 8 con los tokens de <code>theme.css</code>/<code>app.css</code>, clase propia <code>.tip</code>, y el movimiento apagado con <code>prefers-reduced-motion</code> como el resto del artboard.</li>
+    <li><b>Una frase o dos</b> por control, sin repetir lo que el texto visible ya dice. El estado 8 dibuja abierta la de «Guardar cambios» de la tarjeta en uso, que es la más delicada: guarda y aplica.</li>
+    <li><b>Los campos de modelo y razonamiento conservan su <code>title</code></b> con el id crudo del catálogo: eso no es una explicación, es el valor exacto que se guarda, y ahí sí conviene el tooltip nativo.</li>
+  </ul>
+
+  <h3>Cada control, y qué hace después del rediseño</h3>
+  <p><b>Cada acción actúa sobre el perfil de la tarjeta en la que está.</b> «Usar en este chat» y «Usar como predeterminado…» mandan el perfil de su propia tarjeta, no el que el chat ya usa, y eso es justo lo que faltaba para poder elegir un perfil distinto para este chat. La tarjeta del perfil en uso lleva la etiqueta «en este chat» en lugar de «Usar en este chat», y sin ese ítem en su menú: ya lo usa.</p>
+  <p><b>Guardar no llega solo a un chat; usar cambia el chat.</b> Verificado en gentle-pi 5.3.0: un perfil guardado no alcanza un chat en marcha —el chat vinculado usa la instantánea de su vínculo y el que va sobre el predeterminado congela el perfil al empezar—, salvo el fallback del orquestador, que se lee de <code>profile-fallbacks.json</code> al usarlo. Por eso la tarjeta del perfil <b>en uso</b> guarda y aplica a este chat en el mismo clic, y las tarjetas de otros perfiles separan guardar de usar. Un pin del espacio de trabajo puede seguir mandando por encima.</p>
+  <table class="model">
+    <caption class="vh">Control, dónde vive, qué hace y el tooltip con que se explica</caption>
+    <thead><tr><th scope="col">Control</th><th scope="col">Dónde</th><th scope="col">Qué hace</th><th scope="col">Su tooltip</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Usar en este chat</th><td class="where">Pie de la tarjeta de un perfil que este chat no usa, y primer ítem de su menú ⋯ (no se dibuja en la del que sí usa)</td><td><code>apply_profile</code> modo <code>session</code> con <b>el perfil de esa tarjeta</b>: reemplaza el vínculo, así que no hay que desvincular antes. En el pie, con el borrador sucio, se llama «Guardar y usar en este chat» y guarda primero; el del menú aplica solo lo guardado.</td><td class="tipcell">Menú: «Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.». Pie: el mismo con «Con una edición delante, guarda primero.».</td></tr>
+      <tr><th scope="row">Guardar cambios · tarjeta del perfil en uso</th><td class="where">Pie de esa tarjeta, a la derecha del contador</td><td><code>set_config</code> y después <code>apply_profile</code> modo <code>session</code> sobre ese perfil. Si el segundo paso falla, el mensaje dice que se guardó y que este chat no se actualizó.</td><td class="tipcell">«Guarda el perfil y lo aplica a este chat: sus subagentes nuevos y su orquestador. Los otros chats con este perfil conservan la copia con la que empezaron.»</td></tr>
+      <tr><th scope="row">Guardar cambios · tarjeta de otro perfil</th><td class="where">Pie de esa tarjeta</td><td>Solo <code>set_config</code>: escribe el perfil y no toca ningún chat.</td><td class="tipcell">«Escribe el perfil y no toca ningún chat: este sigue con el que usa.»</td></tr>
+      <tr><th scope="row">Cancelar</th><td class="where">Pie de cualquier tarjeta</td><td>Descarta el borrador de esa tarjeta; solo se enciende cuando hay cambios. Una tarjeta tiene UN borrador, no uno por sección.</td><td class="tipcell">«Descarta el borrador de esta tarjeta. Solo se enciende cuando hay cambios.»</td></tr>
+      <tr><th scope="row">N cambios sin guardar</th><td class="where">Izquierda del pie de la tarjeta</td><td>Cuenta las secciones tocadas de esa tarjeta y desaparece cuando no hay cambios. No es un botón.</td><td class="tipcell">Ninguno: es estado, y se imprime.</td></tr>
+      <tr><th scope="row">Orquestador (título)</th><td class="where">Primera sección de la tarjeta</td><td>Su modelo y su razonamiento salen del catálogo del chat (nombre visible, <b>proveedor como pista</b>, búsqueda, flechas y Enter) y van al borrador de la tarjeta.</td><td class="tipcell">«Se guarda en el perfil «Claude-CommandCode» y lo usan todos los chats con ese perfil. Elegir aquí no aplica nada.»</td></tr>
+      <tr><th scope="row">Fallback (título)</th><td class="where">Segunda sección de la tarjeta</td><td>La cadena del orquestador, un paso por fila, con los mismos selectores. Hasta 8 y ningún modelo dos veces. Es lo único que gentle-pi lee en vivo.</td><td class="tipcell">«Si el orquestador no responde se prueba el Fallback, luego el siguiente, en orden. Se lee en vivo: un fallback guardado llega sin aplicar.»</td></tr>
+      <tr><th scope="row">Añadir fallback / Añadir otro fallback</th><td class="where">Sección «Fallback»</td><td>Añade un paso al final del orden. Antes se llamaba «Añadir paso», que no se entendía (comentario del mantenedor).</td><td class="tipcell">«Añade un fallback al final del orden: hasta 8 y ningún modelo dos veces. Queda en el borrador.» / «Este perfil no tiene fallback: «Añadir fallback» le da uno al orquestador.»</td></tr>
+      <tr><th scope="row">Subagentes (título)</th><td class="where">Tercera sección de la tarjeta</td><td>Modelo y razonamiento de cada subagente, cada celda con el selector. No crea filas nuevas: los agentes ya están definidos.</td><td class="tipcell">«Cada subagente puede tener su modelo o heredar del orquestador; el orquestador no está en esta tabla.»</td></tr>
+      <tr><th scope="row">Modo de orquestación (título)</th><td class="where">Cuarta sección de la tarjeta</td><td>Orgánico / Delegación total: escribe <code>workflow.&lt;perfil&gt;</code>.</td><td class="tipcell">«Es workflow.Claude-CommandCode: lo usan todos los chats con ese perfil. No cambia el chat que ya está en marcha.»</td></tr>
+      <tr><th scope="row">Nuevo perfil</th><td class="where">Cabecera de «Perfiles»</td><td>Diálogo de un campo con la regla del almacén escrita al lado; el perfil nace con los mismos agentes y sin modelo.</td><td class="tipcell">Ninguno en la pestaña: la regla se lee dentro del diálogo, que no se redibuja aquí.</td></tr>
+      <tr><th scope="row">⋯ (fila del perfil)</th><td class="where">Derecha de la cabecera de cada tarjeta: cada una abre SU menú</td><td>Las cinco acciones, filtradas por lo que ya es el perfil: <b>en uso</b> → sin «Usar en este chat»; <b>predeterminado</b> → sin «Usar como predeterminado…»; <b>las dos cosas</b> (Claude-CommandCode, estado 12) → solo renombrar, duplicar y eliminar; <b>ninguna</b> (Perfil-Prueba2, estado 11) → las cinco. Un menú sin nada válido es el defecto que el mantenedor vio en la primera tarjeta.</td><td class="tipcell">El botón lo dice: «Cinco acciones del perfil; aquí solo las que aplican, porque ya es el predeterminado y ya está en este chat.». Cada ítem lleva el suyo.</td></tr>
+      <tr><th scope="row">Eliminar… · diálogo</th><td class="where">Estado 13, solo cuando el perfil borrado es el predeterminado</td><td>Pide cuál queda en su lugar antes de borrar (L11 b) y no toca ningún chat abierto. Si el perfil no es el predeterminado, el diálogo no pide nada más.</td><td class="tipcell">«Los chats abiertos no se tocan: este sigue con la ruta que tiene hasta que se aplique otro perfil. El fallback y el pin que lo nombran se van con él.»</td></tr>
+      <tr><th scope="row">Usar como predeterminado…</th><td class="where">Menú ⋯</td><td>La acción global completa (<code>apply_profile</code> modo <code>default</code>) con el perfil de ese menú: escribe <code>active</code>, reescribe la ruta global de los agentes y deja su orquestador por defecto en <code>settings.json</code>.</td><td class="tipcell">«Lo usan los chats nuevos, la terminal y el resto de gentle-pi; los chats abiertos siguen con lo que empezaron. Pide confirmación.»</td></tr>
+      <tr><th scope="row">Renombrar… / Duplicar… / Eliminar…</th><td class="where">Menú ⋯</td><td>Renombrar mueve el perfil, su fallback y el pin. Duplicar copia los agentes, sin fallback ni modo. Eliminar pide confirmación y, si era el predeterminado, pide cuál queda.</td><td class="tipcell">«Mueve el perfil, su fallback y el pin que lo nombra. No aplica nada.» / «Copia los agentes con su modelo y razonamiento; no copia el fallback ni el modo.» / «Pide confirmación y nombra lo que se va; si era el predeterminado, pide cuál queda. No toca los chats abiertos.»</td></tr>
+      <tr><th scope="row">Perfil fijado (cabecera)</th><td class="where">Última sección</td><td>El pin del worktree, una capa por editor (repositorio y local) y un «Guardar» por capa.</td><td class="tipcell">«Los perfiles fijados necesitan un espacio de trabajo Git: sin un worktree resoluble no hay pin que leer ni que escribir.»</td></tr>
+      <tr><th scope="row">Perfil fijado · Guardar</th><td class="where">Cada capa del pin</td><td>Escribe esa capa del pin del espacio de trabajo.</td><td class="tipcell">«Un pin pertenece al espacio de trabajo, no a un perfil: manda sobre el predeterminado aquí y no cambia ningún chat ya abierto.»</td></tr>
+      <tr><th scope="row">Nombre del perfil de la banda</th><td class="where">Banda «Este chat»</td><td>Es el nombre, sin control: la banda ya no lleva botones.</td><td class="tipcell">«Según el archivo de sesión de este chat: es una aproximación.» (L9 de <code>odd/tasks/profiles-editor.md</code>).</td></tr>
+      <tr><th scope="row">Aplicar (diálogo del dueño)</th><td class="where">Confirmación de «Usar como predeterminado…»</td><td>Envía la confirmación; el texto de arriba es del dueño.</td><td class="tipcell">«gentle-pi pregunta esto por su cuenta, con sus palabras: esta pestaña solo ofrece la acción.»</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Lo que este artboard no cambia, y lo que no pudo satisfacerse</h3>
+  <ul>
+    <li>Los diálogos de crear, renombrar y duplicar <b>no se redibujan aquí</b>: están implementados y su forma es la de <code>design/profile-management/01-profile-actions.html</code>; este artboard solo decide dónde viven sus disparadores. El de <b>borrado sí</b> se redibuja (estado 13), porque cambia: un perfil predeterminado obliga a elegir cuál queda en su lugar.</li>
+    <li><b>La desviación de la entrega anterior está resuelta.</b> Ya no hay banda «Todo gentle-pi» entre el chat y los perfiles: el orden es el pedido —este chat → los perfiles → el pin— y la acción global vive en el menú ⋯ del perfil al que aplica, con su alcance en un tooltip.</li>
+    <li>El estado «con un pin ganando» no tiene su propia captura: lo cuenta el tooltip de «Usar como predeterminado…» dentro del menú, y el estado 16 dibuja la confirmación, que es la que pide un diálogo.</li>
+    <li>Los estados 1–16 son del artboard, no de la app: las tarjetas, los dos menús, el borrado y los tooltips se abren y se cierran de verdad, los dos desplegables del orquestador se dibujan abiertos en sus estados, y elegir un modelo del catálogo marca el borrador de esa tarjeta, contado en su pie. Nada de eso guarda ni aplica: la app escribe por el camino de siempre.</li>
+  </ul>
+</section>
+
+<script>
+(function(){
+  "use strict";
+  var LEGEND = {
+    rest:"Estado 1: la pestaña en reposo. «Este chat» solo nombra el perfil que corre, y el nombre lleva el tooltip de la aproximación del archivo de sesión: no hay control para desvincular, porque cambiar de perfil se hace usando el que quieras. Las tarjetas están cerradas, con su menú ⋯ y la etiqueta «en este chat» en la del perfil en uso; nada se explica impreso: cada control lleva lo suyo en un tooltip.",
+    card:"Estado 2: la tarjeta del perfil en uso abierta y sin cambios. «Orquestador», «Fallback», «Subagentes» y «Modo de orquestación», cada uno con su explicación en el tooltip del título y sus selectores a la vista; al pie, sin contador porque no hay cambios, «Cancelar» y «Guardar cambios» apagados. En esta tarjeta guardar aplica a este chat, y lo dice el tooltip del botón.",
+    dirty:"Estado 3: la tarjeta del perfil en uso con un borrador sin guardar. El pie dice «3 cambios sin guardar» —estado, no explicación— y «Cancelar» y «Guardar cambios» se encienden, con el guardado en primario. Guardar escribe el perfil y lo vuelve a aplicar a este chat en el mismo clic; los otros chats con el mismo perfil conservan la copia que tomaron al empezar.",
+    fallback:"Estado 4: el fallback dentro del mismo borrador. La primera fila se llama «Fallback» y las demás «Fallback 2», «Fallback 3»…, cada una con los dos selectores, y su edición la cuenta el pie. El tooltip del título dice para qué sirve y la única excepción: gentle-pi lee esta cadena en vivo, así que un fallback guardado llega sin aplicar.",
+    nonused:"Estado 5: la tarjeta de un perfil que este chat no usa, abierta y con un cambio en su borrador: cuenta «1 cambio sin guardar», «Guardar cambios» se enciende y «Usar en este chat» pasa a llamarse «Guardar y usar en este chat». Los tooltips de los tres botones y del menú ⋯ dicen qué toca cada uno y qué no; nada de eso se imprime.",
+    picker:"Estado 6: el selector del modelo del orquestador abierto. El campo de búsqueda tiene el foco, la lista muestra el nombre del catálogo con el proveedor como pista, la fila activa es la que elegirían las flechas y Enter, y abajo está «Quitar el modelo». Elegir un modelo deja el borrador de esa tarjeta, que se cuenta en su pie.",
+    thinking:"Estado 7: el selector de razonamiento del orquestador, con los siete niveles del dueño. Es el mismo control en las tres secciones —orquestador, cada fallback y cada subagente— y lo elegido va al mismo borrador de la tarjeta.",
+    tip:"Estado 8: un tooltip abierto, el de «Guardar cambios» de la tarjeta del perfil en uso: burbuja de la casa —superficie, borde, sombra, 12 px, radio 8— sobre su control. Se abre al pasar el ratón y también al enfocar con el teclado, y el control la lleva como descripción accesible: nunca es solo hover. Todas las explicaciones del artboard viven así, una por control.",
+    other:"Estado 9: el mismo chat después de usar Perfil-Prueba2. El título de la banda pasa a Perfil-Prueba2, sin etiqueta (el rótulo ya dice que es este chat) y su tarjeta lleva la etiqueta «en este chat». Claude-CommandCode sigue siendo el predeterminado del resto de gentle-pi: usar otro perfil en este chat no lo cambia y los demás chats no se tocan.",
+    unbound:"Estado 10: un chat sin vínculo propio. Aparece la única etiqueta que le queda a la banda, «predeterminado» —este chat no eligió nada, sigue el perfil compartido—. Corre el perfil predeterminado, así que su tarjeta conserva la etiqueta «en este chat».",
+    menu:"Estado 11: el menú ⋯ de Perfil-Prueba2: cinco acciones sobre ESE perfil, cada una con su consecuencia en un tooltip al enfocarla —«Usar en este chat» primero, aplicando solo lo guardado; «Usar como predeterminado…», la acción global completa que gentle-pi confirma antes; renombrar; duplicar; eliminar—. En el perfil que ya es el predeterminado el segundo ítem no se dibuja, y en el que este chat ya usa no se dibuja el primero.",
+    menuDefault:"Estado 12: el menú ⋯ de Claude-CommandCode, que es el predeterminado Y el que este chat usa. Se queda con las tres acciones que aplican —renombrar, duplicar como «…-copia» y eliminar— y no dibuja «Usar en este chat» (ya lo usa) ni «Usar como predeterminado…» (ya lo es): un menú vacío habría sido el defecto. Cada ítem lleva su tooltip.",
+    del:"Estado 13: el borrado de «Claude-CommandCode». Como es el predeterminado, el diálogo pide cuál queda en su lugar antes de dejarlo ir; el tooltip de «Eliminar» dice lo que no se ve: los chats abiertos no se tocan, este sigue con su ruta hasta que se aplique otro perfil, y el fallback y el pin que lo nombraban se van con él.",
+    failure:"Estado 14: un guardado que falló. El mensaje sí se imprime, porque es evidencia: la línea roja sale en el pie de la tarjeta y el borrador sigue entero —contador y «Guardar cambios» activo—. Si lo que falla es el segundo paso, el perfil ya guardado y este chat sin actualizar, la línea dice eso en vez de esto.",
+    pin:"Estado 15: el perfil fijado abierto en un chat sin espacio de trabajo Git: el resumen «Sin espacio de trabajo Git» en la fila y el motivo en el tooltip de su cabecera. Debajo, la misma sección con worktree, con sus dos capas y «manda aquí», y el alcance del pin en el tooltip de cada «Guardar».",
+    confirm:"Estado 16: «Usar como predeterminado…» pide la confirmación del propio gentle-pi: su pregunta, en su idioma, con el perfil y los cambios concretos que va a escribir, y sus botones «Cancelar» y «Aplicar». El diálogo y sus palabras son del dueño; quién pregunta se explica en el tooltip de «Aplicar», no en una línea aparte."
+  };
+  var STATES = {
+    rest:{open:null, used:"0", tag:"session", slots:[], legend:"rest"},
+    card:{open:"0", used:"0", tag:"session", slots:[], legend:"card"},
+    dirty:{open:"0", used:"0", tag:"session", slots:[], dirty:{card:"0", n:3}, legend:"dirty"},
+    fallback:{open:"0", used:"0", tag:"session", slots:[], dirty:{card:"0", n:1}, legend:"fallback"},
+    nonused:{open:"1", used:"0", tag:"session", slots:[], dirty:{card:"1", n:1}, legend:"nonused"},
+    picker:{open:"0", used:"0", tag:"session", slots:["pop-orch"], legend:"picker"},
+    thinking:{open:"0", used:"0", tag:"session", slots:["pop-think"], legend:"thinking"},
+    tip:{open:"0", used:"0", tag:"session", slots:[], tip:"save-0", legend:"tip"},
+    other:{open:null, used:"1", tag:"session", slots:[], legend:"other"},
+    unbound:{open:null, used:"0", tag:"default", slots:[], legend:"unbound"},
+    menu:{open:null, used:"0", tag:"session", slots:["menu-1"], legend:"menu"},
+    menuDefault:{open:null, used:"0", tag:"session", slots:["menu-0"], legend:"menuDefault"},
+    del:{open:null, used:"0", tag:"session", slots:["pop-del"], legend:"del"},
+    failure:{open:"0", used:"0", tag:"session", slots:["fail-0"], dirty:{card:"0", n:1}, legend:"failure"},
+    pin:{open:"pin", used:"0", tag:"session", slots:[], legend:"pin"},
+    confirm:{open:null, used:"0", tag:"session", slots:["pop-confirm"], legend:"confirm"}
+  };
+  var buttons = [].slice.call(document.querySelectorAll("[data-go]"));
+  var legend = document.getElementById("legend");
+
+  // La regla del artboard: la explicación no se imprime, vive en un tooltip del
+  // control que la explica. Un solo mecanismo para todas: burbuja role="tooltip" atada
+  // al control con aria-describedby, que se abre con el ratón y también con el teclado
+  // (focus). El estado «tip» dibuja una abierta.
+  var view = document.querySelector(".view");
+  var tips = {};
+  [].slice.call(view.querySelectorAll("[data-tip]")).forEach(function(control, i){
+    var bubble = document.createElement("span");
+    bubble.className = "tip";
+    bubble.id = "tip-" + i;
+    bubble.setAttribute("role", "tooltip");
+    bubble.textContent = control.dataset.tip;
+    view.appendChild(bubble);
+    control.setAttribute("aria-describedby", bubble.id);
+    var entry = {control: control, bubble: bubble};
+    if(control.id) tips[control.id] = entry;
+    control.addEventListener("mouseenter", function(){ openTip(entry); });
+    control.addEventListener("mouseleave", function(){ closeTip(entry); });
+    control.addEventListener("focus", function(){ openTip(entry); });
+    control.addEventListener("blur", function(){ closeTip(entry); });
+  });
+
+  function openTip(entry){
+    var r = entry.control.getBoundingClientRect();
+    var v = view.getBoundingClientRect();
+    var bubble = entry.bubble;
+    bubble.classList.add("on");
+    var w = bubble.offsetWidth;
+    var h = bubble.offsetHeight;
+    var left = Math.min(Math.max(8, r.left - v.left), Math.max(8, v.width - w - 10));
+    var top = r.bottom - v.top + 6;
+    if(top + h > v.height - 8) top = Math.max(4, r.top - v.top - h - 6);
+    bubble.style.left = Math.round(left) + "px";
+    bubble.style.top = Math.round(top) + "px";
+  }
+
+  function closeTip(entry){
+    entry.bubble.classList.remove("on");
+  }
+
+  function setCard(id){
+    ['0','1','pin'].forEach(function(key){
+      var body = document.getElementById("cbody-" + key);
+      var head = document.getElementById("pbtn-" + key);
+      var open = id === key;
+      if(body) body.hidden = !open;
+      if(head) head.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+
+  // El pie de una tarjeta: UN borrador. Sucio = contador + Cancelar y Guardar
+  // encendidos, con el guardado en primario. En la tarjeta del perfil EN USO guardar
+  // también aplica a este chat, así que ahí no se dibuja botón aparte (decisión del
+  // mantenedor); en las demás, «Usar en este chat» y, sucio, «Guardar y usar en este chat».
+  function setFooter(key, dirtyCount, showApply){
+    var count = document.getElementById("dcount-" + key);
+    var cancel = document.getElementById("cancel-" + key);
+    var save = document.getElementById("save-" + key);
+    var apply = document.getElementById("apply-" + key);
+    var dirty = dirtyCount > 0;
+    if(count){
+      count.hidden = !dirty;
+      count.textContent = dirtyCount === 1 ? "1 cambio sin guardar" : dirtyCount + " cambios sin guardar";
+    }
+    if(cancel) cancel.setAttribute("aria-disabled", dirty ? "false" : "true");
+    if(save){
+      save.setAttribute("aria-disabled", dirty ? "false" : "true");
+      save.className = dirty ? "btn primary" : "btn";
+    }
+    if(apply){
+      apply.hidden = !showApply;
+      // While the draft is dirty the button does both, and says so; clean, it only
+      // applies. The menu entry never saves: same action, same name, saved profile.
+      apply.textContent = dirty ? "Guardar y usar en este chat" : "Usar en este chat";
+    }
+  }
+
+  function show(id){
+    var state = STATES[id];
+    if(!state) return;
+    var slots = state.slots || [];
+
+    // the one slot table: everything declared with data-slot follows the state
+    document.querySelectorAll("[data-slot]").forEach(function(el){
+      el.hidden = slots.indexOf(el.dataset.slot) < 0;
+    });
+    // the overlays, which are not slots of the tab
+    document.getElementById("ovl").hidden = slots.indexOf("pop-confirm") < 0;
+    document.getElementById("confirm").hidden = slots.indexOf("pop-confirm") < 0;
+    document.getElementById("pop-orch").hidden = slots.indexOf("pop-orch") < 0;
+    document.getElementById("orch-model").setAttribute("aria-expanded", slots.indexOf("pop-orch") >= 0 ? "true" : "false");
+    document.getElementById("pop-think").hidden = slots.indexOf("pop-think") < 0;
+    document.getElementById("orch-think").setAttribute("aria-expanded", slots.indexOf("pop-think") >= 0 ? "true" : "false");
+
+    // cada tarjeta tiene SU menú: el de un perfil que no es el predeterminado dibuja
+    // las cinco acciones; el de uno que ya lo es, solo las tres que aplican.
+    ["0","1"].forEach(function(key){
+      var open = slots.indexOf("menu-" + key) >= 0;
+      document.getElementById("menu-" + key).hidden = !open;
+      document.getElementById("dots-" + key).setAttribute("aria-expanded", open ? "true" : "false");
+      if(open) placeMenu("menu-" + key, "dots-" + key);
+    });
+
+    // the disclosures are gone: every explanation is a tooltip now, and a state may
+    // draw one open (by the id of its control)
+    Object.keys(tips).forEach(function(key){ closeTip(tips[key]); });
+    if(state.tip && tips[state.tip]) openTip(tips[state.tip]);
+
+    // The band only names the profile this chat uses. There is no unbind control:
+    // applying the wanted profile from its card replaces the binding in one step
+    // (maintainer's ruling), so unbinding first would be a detour. The one tag left
+    // is «predeterminado», and only when the chat is NOT bound: there it says this
+    // chat follows the shared default, it did not choose.
+    var tag = document.getElementById("btag");
+    tag.textContent = "predeterminado";
+    tag.className = "tag";
+    tag.hidden = state.tag === "session";
+
+    // whichever profile this chat uses: its card carries the quiet tag. Every card,
+    // used or not, applies ITSELF from its foot: that is the only way to change it.
+    var used = state.used || "0";
+    document.getElementById("bname").textContent = used === "1" ? "Perfil-Prueba2" : "Claude-CommandCode";
+    ["0","1"].forEach(function(key){
+      var here = document.getElementById("here-" + key);
+      if(here) here.hidden = key !== used;
+    });
+
+    // the foot of each card: one draft, with its count; only a card this chat does
+    // not use offers «Usar en este chat» (the used one saves and applies at once)
+    var dirty = state.dirty || null;
+    ["0","1"].forEach(function(key){
+      setFooter(key, dirty && dirty.card === key ? dirty.n : 0, key !== used);
+    });
+
+    setCard(state.open);
+    buttons.forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.go === id ? "true" : "false"); });
+    legend.textContent = LEGEND[state.legend] || "";
+  }
+
+  // Picking an option is a DRAFT in the artboard too: the picker closes and the
+  // foot of THAT card counts the change, because a card has one draft, not one per
+  // section.
+  document.querySelectorAll("#pop-orch .opt").forEach(function(option){
+    option.addEventListener("click", function(){
+      document.getElementById("pop-orch").hidden = true;
+      document.getElementById("orch-model").setAttribute("aria-expanded", "false");
+      document.querySelectorAll("#pop-orch .opt").forEach(function(other){
+        other.setAttribute("aria-selected", other === option ? "true" : "false");
+        other.classList.remove("active");
+      });
+      setFooter("0", 1, false);
+    });
+  });
+
+  // the artboard's own interaction: the card heads and the dots
+  ['0','1','pin'].forEach(function(key){
+    var head = document.getElementById("pbtn-" + key);
+    if(!head) return;
+    head.addEventListener("click", function(){
+      setCard(head.getAttribute("aria-expanded") === "true" ? null : key);
+    });
+  });
+  // el ⋯ de cada tarjeta abre SU menú; solo uno abierto a la vez
+  ["0","1"].forEach(function(key){
+    var dots = document.getElementById("dots-" + key);
+    var menu = document.getElementById("menu-" + key);
+    dots.addEventListener("click", function(){
+      var opening = menu.hidden;
+      ["0","1"].forEach(function(other){
+        document.getElementById("menu-" + other).hidden = true;
+        document.getElementById("dots-" + other).setAttribute("aria-expanded", "false");
+      });
+      if(!opening) return;
+      menu.hidden = false;
+      dots.setAttribute("aria-expanded", "true");
+      placeMenu("menu-" + key, "dots-" + key);
+    });
+  });
+  function placeMenu(menuId, dotsId){
+    var dots = document.getElementById(dotsId).getBoundingClientRect();
+    var viewRect = view.getBoundingClientRect();
+    var menu = document.getElementById(menuId);
+    var width = menu.offsetWidth || 286;
+    menu.style.top = Math.round(dots.bottom - viewRect.top + 4) + "px";
+    menu.style.left = Math.round(Math.min(Math.max(8, dots.right - viewRect.left - width), viewRect.width - width - 10)) + "px";
+  }
+  buttons.forEach(function(b){ b.addEventListener("click", function(){ show(b.dataset.go); }); });
+
+  show("rest");
+  window.addEventListener("resize", function(){
+    ["0","1"].forEach(function(key){
+      if(!document.getElementById("menu-" + key).hidden) placeMenu("menu-" + key, "dots-" + key);
+    });
+  });
+})();
+</script>
+</body>
+</html>

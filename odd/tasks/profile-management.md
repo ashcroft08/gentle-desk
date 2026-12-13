@@ -206,3 +206,110 @@ feature stands on):
   gentle-runtime 480, gentle-app 256, gentle-desk-app 839, eslint 0, svelte-check 0, vitest 206 files). Every
   task of this feature is now delivered; the real-child proof is observed for create and delete, and owed for
   rename, duplicate, the default choice and the unbind. Next: the redesign (L12 c), design-first.
+- L14 (2026-12-12, the maintainer, real window: two screenshots): "Perfil-Prueba2" was created with "13
+  agentes" (a new profile is born with the used profile's agents, observed), and each profile's menu shows
+  Marcar como predeterminado / Renombrar / Duplicar como "<name>-copia" / Eliminar. PR #227 merged (0893ca0):
+  every task of this feature is delivered. The same screenshots show what the redesign (L12 c) must fix: four
+  blocks pile up above the profiles (this chat, the unbind with a three-line explanation, the orchestrator/
+  fallback summary, the mode switch), the footer still sends the user to the terminal, and two actions overlap
+  in name and meaning: "Hacer predeterminado" (`apply_profile` mode `default`: gentle-pi applies the profile
+  globally and, in a pinned repo, may re-pin instead) and "Marcar como predeterminado" (a definition write of
+  `active` only). The redesign must make that distinction clear or reconcile it, not just move it.
+- L15 (2026-12-12, the maintainer, verbatim, on what the redesign must fix about the orchestrator and the
+  fallback): "ya si que si estan los dos pero el orquestador esta entre los agentes, este debe estar de primero
+  para escogerse, y el fallback esta en español dice cadena de respaldo y no es un selector ya que es un input,
+  y debajo de cadena de respaldo dice orwuestador, arriba antes de la tabla de subagentes en el perdil debe haber
+  la seccion para escoger el orquestador y el fallback". Rulings for the redesign: each profile card opens with
+  its own ORCHESTRATOR (model + thinking pickers) and FALLBACK (the `orchestrator` chain, chosen with the SAME
+  pickers, never a free-text input), labelled "Fallback"; the `orchestrator` row leaves the subagents table; the
+  loose "orchestrator" key under the chain heading goes. Passed to the artboard worker while it was drawing.
+- L16 (parent, 2026-12-12): the redesign artboard is design/profile-tab-redesign/01-profile-tab.html (one
+  proposal, 11 states), drawn from the implemented tab and covering L12 c, L14 and L15. Order by task: Este chat
+  -> Todo gentle-pi -> Perfiles -> Espacio de trabajo. Each profile card opens with Orquestador and Fallback
+  (pickers, the first chain step labelled "Fallback"), then the subagents without the orchestrator, then the
+  mode, then other chains. The default/apply overlap is resolved as "defining is not applying": "Usar como
+  predeterminado" (only `active`) in the profile's menu, and "Aplicar en todo gentle-pi..." (the old "Hacer
+  predeterminado", `apply_profile` mode `default`) in its own band. One deviation from L12 c, stated in the
+  artboard: that global band sits between the chat and the profiles, not at the end. Awaiting the maintainer's
+  approval on the canvas; nothing is implemented until then.
+- L17 (2026-12-12, the maintainer, verbatim): "una duda, en "..." de los perfiles solo se puede asignar
+  predeterminado pero como hago para elegir ese perfil para usarlo en el chat?". VERIFIED DEFECT in the shipped
+  code, not only in the artboard: "Usar en este chat" and "Hacer predeterminado" always apply the profile the
+  chat ALREADY uses (`ProfilePanel.svelte` sends `applyWrite(chat, used.name, mode)`), so no other profile can be
+  chosen for the chat - they date from when the tab drew a single profile. Ruling for the redesign: each card of a
+  profile not in use gets "Usar en este chat" in its head; each profile's menu gets "Aplicar en todo gentle-pi…";
+  both act on THAT card's profile; the separate global band goes, and the "Este chat" band keeps only the name,
+  its tag and the unbind. The implementation of the redesign must send the card's profile, with a test that a
+  profile other than the used one is the one applied.
+- L18 (2026-12-12, the maintainer, canvas comment 2sbuyeic on the "solo este chat" tag, verbatim): "Elimina, ya
+  arriba dice ESTE CHAT, se sobre entiende que este chat usa este perfil". The bound tag leaves the "Este chat"
+  band; "predeterminado" stays only when the chat is not bound and follows the shared default (different
+  information). In the profiles list, a quiet "en este chat" mark still tells which card is the one in use.
+- L19 (2026-12-12, the maintainer, canvas comment 42216ggp on "Otras cadenas · Nueva cadena…", verbatim): "a
+  veer esto de nueva cadena no debe existir, cada perfil se configura con los mismos subagentes, orquestador,
+  fallback para que es esto de nueva cadena". Ruling: the tab edits ONE fallback per profile, the orchestrator's
+  (the chain keyed `orchestrator`), in its own section; "Añadir fallback" creates it when missing (T2's write,
+  with the key fixed to `orchestrator`, no key picker). The "New chain" action and the subagents / `*` chains
+  area leave the tab. Chains a file already holds for other keys are never deleted or rewritten (every write
+  keeps the verbatim document); the tab just does not draw or create them. The card summary reads "con
+  fallback / sin fallback".
+- L20 (2026-12-12, the maintainer): asked "si modifico el perfil que estoy usando en un chat automaticamente se
+  aplica? no debo dar a un boton?", then ruled (verbatim) "entonces no deberia ser un boton llamado "Usar en este
+  chat" y no deberia ir afuera, deberia ir abajo al ultimo del perfil y deberia decir como aplicar cambios o
+  guardar cambios", and picked "Guardar cambios + Aplicar en este chat". VERIFIED in gentle-pi 5.3.0's code: a
+  profile edit does NOT reach a running chat. A bound chat launches subagents from the SNAPSHOT its bind entry
+  stored (`session-profile-freeze.ts:272`, `gentle-agents.ts:2702,2778`) and only shows a drift notice; its
+  live orchestrator is the snapshot's too; a chat on the default FREEZES the profile at start; nothing re-applies
+  on a `config_changed`. The one exception: the orchestrator's fallback chain is read from
+  profile-fallbacks.json at use time (`model-fallback-notice.ts:52`, `orchestrator-fallback.ts:47`), so an edit
+  of it reaches the next fallback without an apply. Ruling for the redesign: ONE draft per profile card (its
+  orchestrator, fallback, subagents and mode); at the card's foot "N cambios sin guardar" with Cancelar /
+  Guardar cambios (stores everything, applies nothing) / Aplicar en este chat (`apply_profile` session on THAT
+  profile). On the card in use, after a save the chat has not applied, the apply is emphasised with one line.
+  The head's "Usar en este chat" and its strip go; the per-section Guardar/Cancelar go.
+- L21 (2026-12-12, the maintainer, canvas comment 496hl4gt on the "Este chat" band, verbatim): "Eliminemos lo de
+  quitar chat ya que abajo en los perfiles elijo cual quiero cambiar y hacer predeterminado asi que quitar y luego
+  bajar a elegir uno no esta bien mejor de una vez bajar y elegir uno para cambiar y de ahi se cambia". Ruling:
+  "Quitar de este chat" (T5's unbind) leaves the tab. Changing this chat's profile is ONE step: "Aplicar en este
+  chat" at the foot of the chosen card, which replaces the binding. The "Este chat" band keeps the name (and
+  "predeterminado" when unbound) and one approximation line pointing to the cards. The redesign's implementation
+  removes the unbind UI; whether to keep or remove its command and runtime path is decided then (it costs nothing
+  unused, but dead code is not kept by default).
+- L22 (2026-12-12, the maintainer): asked what "Aplicar en todo gentle-pi" is; after the explanation (it is the
+  old "Hacer predeterminado", `apply_profile` mode `default`: writes `active`, rewrites models.json /
+  subagents.json / agent frontmatter, sets the default orchestrator in settings.json, asks the owner's
+  confirmation, re-pins in a pinned repo, and does not change open chats; for NEW app chats it is nearly the same
+  as writing `active` alone, which is what made the two menu items confusing) ruled: ONE option, "Usar como
+  predeterminado" doing the FULL apply. The definition-only default choice (T4's `with_active_profile`) leaves
+  the tab; the redesign's implementation decides whether its command stays as unused code (default: remove).
+- L23 (2026-12-12, the maintainer, verbatim): "que te parece si en "..." tambien metelos lo de escoger este perfil
+  para este chatt porque vi que eliminaste el boton para eso". The button had moved to the card's foot (L20), not
+  gone; the request still stands on its own merit: the foot is only reachable with the card open. Ruling: each
+  profile's menu gains "Usar en este chat" as its FIRST item (`apply_profile` session on that profile, applies
+  the SAVED profile, not drawn on the profile in use), and the foot's button takes the same name ("Guardar y usar
+  en este chat" while the card's draft is dirty).
+- L24 (2026-12-12, the maintainer, verbatim): "a ver cuando edite el perfil que estoy usando debo darle a guardar
+  y luego a aplicar cambios? creo que si el usuario guarda de una vez debe aplicarse o no?". Ruling: on the card
+  of the profile THIS chat uses, "Guardar cambios" saves AND re-applies it to this chat in one step
+  (`set_config` writes, then `apply_profile` session on that profile), with one line saying so; no separate apply
+  button there, and L20's "saved but not applied" state goes. Other profiles' cards keep "Guardar cambios"
+  (stores only) and "Usar en este chat" ("Guardar y usar en este chat" while dirty). Stated limit, from
+  gentle-pi's snapshot rule (L20): other open chats on the same profile keep their copy until applied there.
+  Implementation note: the save-then-apply is two channel calls; if the apply fails after the save succeeded,
+  the line must say the profile was saved but this chat was not updated.
+- L25 (2026-12-12, the maintainer, canvas comment ysut13ec, asking whether the "Aproximado: el archivo de sesión…"
+  line is part of the design or a note): it is shown in the app today (profiles-editor L9 labelled the session-
+  file read as an approximation). Ruling: the line leaves the view; the approximation stays as a tooltip on the
+  profile name in the "Este chat" band, reachable by keyboard (accessible description), and the "para
+  cambiarlo…" hint goes (the menu and the card foot already offer it).
+- L26 (2026-12-12, the maintainer, canvas comment n81tidlb on a menu item's explanatory note, verbatim): "todo
+  texto asi que sea tooltip". A RULE for the whole tab: every explanatory text (menu item notes, consequence
+  lines under buttons, section hints, "Se guarda en el perfil…" notes, the "Detalle" disclosures) becomes a
+  tooltip on the control it explains, with an accessible description so it is not hover-only. What stays
+  visible because it is state or evidence: "N cambios sin guardar", failure and partial-failure lines, dialog
+  validation errors, the delete dialog's list of what goes, the owner's confirmation text, labels and values.
+- L27 (2026-12-12, the maintainer, canvas comment r5d0bepe on the ⋯ of the profile that is the default and in
+  use): "en el perfil que tengo como predeterminado y en este chat, no aparece alguna opcion valida en los tres
+  puntos…". An artboard defect (only one card's menu was wired; the shipped app draws every card's menu). The
+  menu's items by card kind: in use -> no "Usar en este chat"; default -> no "Usar como predeterminado…";
+  Renombrar…, Duplicar… and Eliminar… always (Eliminar of the default asks for the replacement default, L11 b).
