@@ -71,6 +71,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             workspace_remove::workspace_removal_offer,
             workspace_remove::remove_workspace,
             commands::attach_images,
+            commands::paste_image,
             commands::remove_image,
             commands::pick_files,
             commands::describe_attachments,

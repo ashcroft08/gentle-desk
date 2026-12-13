@@ -1,28 +1,34 @@
-//! The images the user attached to a chat: read HERE, once, from the path
-//! Tauri's own drop event named, and held until that chat's send takes them.
+//! The images the user attached to a chat: read HERE, once - from the path
+//! Tauri's own drop event named, or from the clipboard's bitmap when the user
+//! pasted a screenshot - and held until that chat's send takes them.
 //!
-//! Three rules, and this module is all of them:
+//! Four rules, and this module is all of them:
 //!
 //! - The web side sends PATHS and nothing else. It never holds a file's bytes,
 //!   because a browser's `File` has no path to give Rust in the first place; the
 //!   shell reads the file, checks its extension and its size, and answers with a
 //!   name and a preview URL.
+//! - A pasted screenshot has no file and no path at all: the shell reads the
+//!   clipboard's bitmap, encodes it as a PNG here, and serves its thumbnail from
+//!   the bytes it already holds.
 //! - A chat's images belong to that chat and to its next send only, so a send
 //!   for another chat carries none of them (S5).
-//! - The send is where they become pi's own `images` field, with the path left
-//!   in the text so the shell's transcript reads the same ([`with_attachments`]).
+//! - The send is where they become pi's own `images` field, with the path - or,
+//!   for a pasted image, its own name - left in the text so the shell's
+//!   transcript reads the same ([`with_attachments`]).
 //!
 //! Nothing here touches the user's pi folder (S6): the only files read are the
 //! ones the drop named, plus - for a thumbnail - the same file again.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_app::ChatCommand;
 use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::{base64, ImageContent, RpcCommand};
 
+use crate::clipboard::Bitmap;
 use crate::contract::ImageView;
 
 /// The most images one message carries (pi's terminal client's own cap).
@@ -74,17 +80,30 @@ impl Mime {
     }
 }
 
-/// One image a chat holds, already read: the send needs its bytes, the preview
-/// needs its path, and the composer needs its name.
+/// One image a chat holds, already read: the send needs its bytes, the composer
+/// needs its name, and the prompt names where it came from.
 #[derive(Debug, Clone)]
 pub struct Attachment {
     pub id: String,
     pub name: String,
-    pub path: PathBuf,
+    /// The file the user dropped or picked, and `None` for an image the shell
+    /// read itself - a pasted screenshot - which has no file behind it.
+    pub path: Option<PathBuf>,
     pub mime: Mime,
     pub size: u64,
-    /// The whole file, base64 encoded: pi's `images` field carries it this way.
+    /// The whole image, base64 encoded: pi's `images` field carries it this way.
     pub data: String,
+}
+
+impl Attachment {
+    /// What the prompt names under the text: the path the image came from, or its
+    /// own name when it came from the clipboard and has no path to name.
+    fn origin(&self) -> String {
+        match &self.path {
+            Some(path) => path.display().to_string(),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// One image as the composer and the thread draw it: a name and where the
@@ -127,9 +146,18 @@ struct SentMessage {
     images: Vec<ImageRef>,
 }
 
+/// Where one image's preview comes from: the file a drop named, read again on
+/// every request so the thumbnail follows the disk, or the bytes the shell read
+/// itself - a paste - held here because there is no file to ask.
+#[derive(Debug, Clone)]
+enum Source {
+    File(PathBuf),
+    Held(Arc<Vec<u8>>),
+}
+
 #[derive(Debug)]
 struct Served {
-    path: PathBuf,
+    source: Source,
     mime: Mime,
 }
 
@@ -165,7 +193,9 @@ impl Images {
             }
         }
         for attachment in &accepted {
-            inner.serve(attachment);
+            if let Some(path) = &attachment.path {
+                inner.serve(&attachment.id, attachment.mime, Source::File(path.clone()));
+            }
         }
         if !accepted.is_empty() {
             inner
@@ -175,6 +205,56 @@ impl Images {
                 .extend(accepted);
         }
         inner.notice = (!refusals.is_empty()).then(|| refusals.join(" "));
+    }
+
+    /// Attaches one image whose bytes the shell read itself - the clipboard's
+    /// bitmap, already encoded as a PNG (S1) - to `chat`. It has no file and no
+    /// path, so its name says where it came from and its thumbnail is served from
+    /// the bytes held here.
+    ///
+    /// The cap is the message's, exactly as it is for a drop: a refusal says why,
+    /// in `language`, and attaches nothing.
+    pub fn attach_bytes(&self, language: Language, chat: &str, png: Vec<u8>) {
+        let mut inner = self.inner();
+        let (id, number) = inner.next_image();
+        let name = format!("pasted image {number}.png");
+        let held = inner.pending.get(chat).map_or(0, Vec::len);
+        let bytes: u64 = inner
+            .pending
+            .get(chat)
+            .map_or(0, |held| held.iter().map(|image| image.size).sum());
+        let weight = png.len() as u64;
+        let refusal = if held >= MAX_IMAGES {
+            Some(messages::image_count(language, &name, MAX_IMAGES))
+        } else if weight > MAX_TOTAL || bytes.saturating_add(weight) > MAX_TOTAL {
+            Some(messages::image_weight(
+                language,
+                &name,
+                MAX_TOTAL / (1024 * 1024),
+            ))
+        } else {
+            None
+        };
+        if let Some(refusal) = refusal {
+            inner.notice = Some(refusal);
+            return;
+        }
+        let data = Arc::new(png);
+        let attachment = Attachment {
+            id: id.clone(),
+            name,
+            path: None,
+            mime: Mime::Png,
+            size: weight,
+            data: base64::encode(&data),
+        };
+        inner.serve(&id, Mime::Png, Source::Held(Arc::clone(&data)));
+        inner
+            .pending
+            .entry(chat.to_owned())
+            .or_default()
+            .push(attachment);
+        inner.notice = None;
     }
 
     /// Takes every image `chat` holds, for the send that is running now.
@@ -240,16 +320,19 @@ impl Images {
         self.inner().notice.clone()
     }
 
-    /// The bytes of one attached image, for the preview scheme: its type and
-    /// what the file holds right now. `None` for an id this run never attached,
-    /// so no request can name a file.
+    /// The bytes of one attached image, for the preview scheme: its type and what
+    /// the file holds right now, or the bytes a paste already has. `None` for an
+    /// id this run never attached, so no request can name a file.
     pub fn read(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
-        let (path, mime) = {
+        let (source, mime) = {
             let inner = self.inner();
             let served = inner.served.get(id)?;
-            (served.path.clone(), served.mime)
+            (served.source.clone(), served.mime)
         };
-        let bytes = std::fs::read(path).ok()?;
+        let bytes = match source {
+            Source::File(path) => std::fs::read(path).ok()?,
+            Source::Held(bytes) => (*bytes).clone(),
+        };
         Some((mime.essence(), bytes))
     }
 
@@ -273,29 +356,28 @@ impl From<ImageRef> for ImageView {
 }
 
 impl Inner {
-    /// The id of the next image. Minted even for a file that is refused, so an
-    /// id never names two images.
-    fn next_id(&mut self) -> String {
+    /// The id and the number the next image takes, minted even for one that is
+    /// refused, so an id never names two images. A pasted image has no file name
+    /// of its own, so its number is what names it.
+    fn next_image(&mut self) -> (String, u64) {
         self.next += 1;
-        format!("img-{}", self.next)
+        (format!("img-{}", self.next), self.next)
     }
 
-    /// Records where `attachment`'s preview is served from, dropping the oldest
-    /// one when the table is full.
-    fn serve(&mut self, attachment: &Attachment) {
+    fn next_id(&mut self) -> String {
+        self.next_image().0
+    }
+
+    /// Records where `id`'s preview is served from, dropping the oldest one when
+    /// the table is full.
+    fn serve(&mut self, id: &str, mime: Mime, source: Source) {
         if self.served.len() >= MAX_SERVED {
             if let Some(oldest) = self.order.pop_front() {
                 self.served.remove(&oldest);
             }
         }
-        self.order.push_back(attachment.id.clone());
-        self.served.insert(
-            attachment.id.clone(),
-            Served {
-                path: attachment.path.clone(),
-                mime: attachment.mime,
-            },
-        );
+        self.order.push_back(id.to_owned());
+        self.served.insert(id.to_owned(), Served { source, mime });
     }
 }
 
@@ -341,12 +423,35 @@ pub fn with_attachments(command: ChatCommand, attachments: Vec<Attachment>) -> C
     }
 }
 
+/// The PNG pi's `images` field carries, encoded from one clipboard bitmap
+/// (T2, S1): raw pixels are not a format pi takes, and a pasted screenshot has to
+/// travel as the same kind of image the clip attaches. It runs on the thread that
+/// asked, from the bytes already read, with the `png` crate the lock holds.
+pub fn png_of(bitmap: &Bitmap) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, bitmap.width as u32, bitmap.height as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|error| format!("the pasted image could not be encoded: {error}"))?;
+        writer
+            .write_image_data(&bitmap.rgba)
+            .map_err(|error| format!("the pasted image could not be encoded: {error}"))?;
+        writer
+            .finish()
+            .map_err(|error| format!("the pasted image could not be encoded: {error}"))?;
+    }
+    Ok(bytes)
+}
+
 /// What the user typed, and under it one line per image naming its path: the
 /// conversation reads the same in the shell's transcript as it does here.
 fn prompt_text(message: &str, attachments: &[Attachment]) -> String {
     let lines: Vec<String> = attachments
         .iter()
-        .map(|attachment| format!("Attached image: {}", attachment.path.display()))
+        .map(|attachment| format!("Attached image: {}", attachment.origin()))
         .collect();
     format!("{message}\n\n{}", lines.join("\n"))
 }
@@ -404,7 +509,7 @@ fn read(
     Ok(Attachment {
         id,
         name,
-        path: path.to_path_buf(),
+        path: Some(path.to_path_buf()),
         mime,
         size: contents.len() as u64,
         data: base64::encode(&contents),

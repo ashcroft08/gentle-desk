@@ -1241,6 +1241,7 @@ version = "0.9.2"
 dependencies = [
  "arboard",
  "base64 0.21.7",
+ "clipboard-win",
  "gentle-app",
  "gentle-backend",
  "gentle-core",
@@ -1248,6 +1249,7 @@ dependencies = [
  "minisign-verify",
  "notify",
  "opener",
+ "png",
  "reqwest",
  "rfd",
  "rustls",

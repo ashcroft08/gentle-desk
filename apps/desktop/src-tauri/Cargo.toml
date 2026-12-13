@@ -30,10 +30,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # The message Copy action writes to the system clipboard (T5a). Text only, so
 # arboard's default features are off: they add the image path and with it the
-# GDI feature of windows-sys, which a text copy never touches. The Tauri
-# clipboard plugin is not used (`odd/tasks/tauri-migration-m19.md`, "T5a
-# decisions").
+# GDI feature of windows-sys, which a text copy never touches, and the whole
+# image-decoding tree under it. The Tauri clipboard plugin is not used
+# (`odd/tasks/tauri-migration-m19.md`, "T5a decisions").
 arboard = { version = "3", default-features = false }
+# The pasted screenshot (paste-screenshot T2, L4): one clipboard bitmap is
+# decoded into the PNG pi's `images` field carries, with the encoder the lock
+# already holds, so the paste adds no package and no second image stack.
+png = "0.18"
 # Opening a link in the system browser (T5a): no feature is on, and no Tauri
 # plugin, for the same reason.
 opener = "0.9"
@@ -76,3 +80,10 @@ serde_json = "1"
 specta = { version = "2.0.0-rc.26", features = ["derive"] }
 specta-typescript = "0.0.13"
 tauri-specta = { version = "2.0.0-rc.24", features = ["typescript"] }
+
+# The Windows clipboard's own bitmap (paste-screenshot T2, L4): `clipboard-win`
+# is the crate `arboard` already locks, pinned to that same line so it adds no
+# package, and it reads the `CF_DIB` a screenshot is copied as without pulling
+# arboard's image feature - or the image-decoding tree under it - into the build.
+[target."cfg(windows)".dependencies]
+clipboard-win = "5"

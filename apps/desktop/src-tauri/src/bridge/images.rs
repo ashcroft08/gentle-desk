@@ -14,8 +14,9 @@
 use gentle_app::ChatId;
 
 use super::{lock, AppStateHolder};
+use crate::clipboard::Clipboard;
 use crate::contract::ViewState;
-use crate::images::Attachment;
+use crate::images::{self, Attachment};
 
 impl AppStateHolder {
     /// Attaches the files the drop named to the FOREGROUND chat, and answers the
@@ -26,6 +27,36 @@ impl AppStateHolder {
             self.images.attach(self.language(), chat.as_str(), paths);
         }
         self.view()
+    }
+
+    /// Pastes the image the clipboard holds into the FOREGROUND chat (T2, S1,
+    /// S3): the bitmap is read here, encoded as the PNG pi's `images` field
+    /// carries, and attached exactly as a file the user dropped is attached.
+    ///
+    /// `None` answers a paste with nothing to attach - no chat in front, or a
+    /// clipboard holding text - so nothing is pushed and the webview's own text
+    /// paste is untouched. A read that failed is one line on stderr, for the same
+    /// reason a failed copy is: the images notice is for what the user can act on.
+    pub fn paste_image(&self, clipboard: &dyn Clipboard) -> Option<ViewState> {
+        let chat = self.foreground()?;
+        let bitmap = match clipboard.read_image() {
+            Ok(Some(bitmap)) => bitmap,
+            Ok(None) => return None,
+            Err(error) => {
+                eprintln!("a clipboard image could not be pasted: {error}");
+                return None;
+            }
+        };
+        let png = match images::png_of(&bitmap) {
+            Ok(png) => png,
+            Err(error) => {
+                eprintln!("a clipboard image could not be pasted: {error}");
+                return None;
+            }
+        };
+        self.images
+            .attach_bytes(self.language(), chat.as_str(), png);
+        Some(self.view())
     }
 
     /// Takes one attached image away before its send, and answers the slice to
