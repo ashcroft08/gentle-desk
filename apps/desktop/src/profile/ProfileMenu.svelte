@@ -239,7 +239,14 @@
     z-index: 15;
   }
 
+  /* Every item is wrapped by the tab's tooltip, whose wrapper is an `inline-flex`
+     box: that scoped rule outranks this sheet's `:global` one, so the items drew as
+     ONE HORIZONTAL ROW (the maintainer's window). The wrapper's display is told
+     through the property ProfileTip reads instead - a block that fills the card,
+     one item under the other - and the `display` rule stays for the layout. */
   :global(.pvmitem) { display: block; }
+
+  :global(.pvmitem) { --ptip-display: block; }
 
   :global(.pvmenu [role='menuitem']) { display: block; width: 100%; padding: 7px 12px; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: 13px; line-height: 1.4; text-align: left; white-space: nowrap; cursor: pointer; }
 

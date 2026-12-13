@@ -122,10 +122,14 @@
 </svelte:element>
 
 <style>
-  /* The wrapper is a positioning box only: the control keeps its own layout. */
+  /* The wrapper is a positioning box only: the control keeps its own layout.
+     Its display travels through a property of its own name: a consumer that needs
+     the wrapper to be something else (the `...` menu's items, which stack) sets
+     `--ptip-display` on the wrapper's class instead of fighting this rule's
+     scoped specificity. Nothing sets it here, so nothing changes. */
   .ptipwrap {
     position: relative;
-    display: inline-flex;
+    display: var(--ptip-display, inline-flex);
     align-items: center;
   }
 
