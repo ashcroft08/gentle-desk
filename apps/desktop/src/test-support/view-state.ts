@@ -15,6 +15,10 @@ import type {
 export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewState_Serialize {
   return {
     theme: 'system',
+    // The interface font and the base text size of a run that chose none: the
+    // config's own defaults (typography S4), the pair every pushed slice carries.
+    font: 'system',
+    font_size: '100',
     // No preference stored yet: the web starts from the system's own locale.
     language: null,
     // Nothing was turned off: a chat that needs the user says so while the

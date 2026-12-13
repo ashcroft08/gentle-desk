@@ -72,6 +72,9 @@ export const SECTIONS: SectionEntry[] = [
     keywords: [
       'theme', 'themes', 'color', 'colors', 'colours', 'palette', 'dark', 'light', 'look', 'style',
       'window', 'tema', 'temas', 'colores', 'oscuro', 'claro', 'aspecto', 'estilo',
+      // The typography block (typography S1, S6): the letters and the text size are
+      // words the pane does not draw, so a search for them lands on Apariencia.
+      'typography', 'font', 'size', 'tipografía', 'fuente', 'letra', 'tamaño',
       'ventana',
     ],
   },

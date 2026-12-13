@@ -48,15 +48,16 @@
     AuthView_Serialize as AuthView,
     NotificationsMode,
     ShellView_Serialize as ShellView,
-    ThemeView,
     UpdatesView_Serialize as UpdatesView,
     UsageView_Serialize as UsageView,
   } from '../contract/bindings'
+  import type { Appearance } from './appearance'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import HomeSetting from '../sidebar/HomeSetting.svelte'
   import AccountPane from './AccountPane.svelte'
   import AboutPane from './AboutPane.svelte'
+  import FontCards from './FontCards.svelte'
   import GeneralPane from './GeneralPane.svelte'
   import LanguagePane from './LanguagePane.svelte'
   import NotificationsPane from './NotificationsPane.svelte'
@@ -72,19 +73,22 @@
 
   let {
     open = $bindable(false),
-    theme,
+    appearance,
     shell,
     notifications,
-    version = null,
-    auth = null,
-    updates = null,
-    usage = null,
+    version = null, auth = null,
+    updates = null, usage = null,
     openChats = 0, workingChats = 0,
   }: {
     /** Whether the dialog is open. */
     open?: boolean
-    /** The theme the Appearance section draws and can change. */
-    theme: ThemeView
+    /**
+     * The section's whole live slice (typography S1-S3): the theme, the family
+     * and the base text size, from the push like the notifications below. The
+     * user changes all three from inside this card, so none of them is read from
+     * the dialog's one load.
+     */
+    appearance: Appearance
     /** The shell's home, or null while the first view is still on its way. */
     shell: ShellView | null
     /**
@@ -283,7 +287,8 @@
               <Dialog.Description class="hint">{copy.hints[selected]}</Dialog.Description>
 
               {#if selected === 'appearance'}
-                <ThemeCards {theme} />
+                <ThemeCards theme={appearance.theme} />
+                <FontCards font={appearance.font} font_size={appearance.font_size} />
               {:else if selected === 'home'}
                 <p class="why">{copy.homeExplain}</p>
                 {#if shell !== null}

@@ -49,9 +49,13 @@ async function appearance(theme: ThemeView = 'system'): Promise<HTMLElement> {
   return pane(dialog)
 }
 
-/** The cards, in the order they are drawn. */
+/**
+ * The cards, in the order they are drawn. Read inside the grid's own group: the
+ * Appearance pane now also holds the typography block under the cards (its pill
+ * is a button too), and this file is about the theme choice only.
+ */
 function cards(panel: HTMLElement): HTMLElement[] {
-  return within(panel).getAllByRole('button')
+  return within(within(panel).getByRole('group', { name: 'Theme' })).getAllByRole('button')
 }
 
 /** The `SetTheme` intents the bridge received, oldest first. */

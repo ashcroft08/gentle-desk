@@ -21,6 +21,7 @@
   import Icon from '../icons/Icon.svelte'
   import SettingsDialog from '../settings/SettingsDialog.svelte'
   import { settingsCopy } from '../settings/copy'
+  import { appearanceFor } from '../settings/appearance'
   import { updateWaiting } from '../update/dot'
   import { language } from '../i18n/language.svelte'
   import { EMPTY_WHY_ID, sidebarCopy } from './copy'
@@ -249,7 +250,7 @@
        Closing it sends nothing: each section keeps its own path. -->
   <SettingsDialog
     bind:open={settingsOpen}
-    theme={model.view?.theme ?? 'system'}
+    appearance={appearanceFor(model.view)}
     shell={model.view?.shell ?? null}
     notifications={model.view?.notifications ?? 'when-unfocused'}
     version={model.view?.app_version ?? null}

@@ -2845,6 +2845,205 @@ p {
   stroke-linejoin: round;
 }
 
+/* --- the Appearance section's typography (typography S1-S3) ------------- */
+
+/* The three blocks under the theme cards - the family picker, the size control
+   and the preview - each under its own word (`.pane-label`, the house's label
+   over a pane's control). */
+.fnt-field {
+  margin: 16px 0 0;
+}
+
+/* The family picker reads as the composer's pill select: a quiet button with the
+   chosen value in the text colour, and a popover of the same 12px radius. It
+   opens DOWNWARD, inside the pane that scrolls. */
+.fnt-pick {
+  position: relative;
+}
+
+.fnt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 3px 6px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fnt-pill:hover {
+  background: var(--surface2);
+}
+
+.fnt-pill .fnt-val {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fnt-list {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  width: 300px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* One family: its own "Aa", its name in that family (set inline by the
+   component, from the config's stack), and the check of the chosen one. */
+.fnt-opt {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fnt-opt:hover,
+.fnt-opt.active {
+  background: var(--surface2);
+}
+
+.fnt-opt[aria-selected='true'] .fnt-opt-name {
+  font-weight: 600;
+}
+
+.fnt-opt-aa {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.fnt-opt-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fnt-tick {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.fnt-opt[aria-selected='true'] .fnt-tick {
+  visibility: visible;
+}
+
+/* The size control: the house's `.seg`, its cells one step taller so each one
+   carries its own "Aa" at that step's pixels over the step's label (S2, S5). */
+.fnt-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.fnt-seg [role='radio'] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 74px;
+  height: 52px;
+  padding: 6px 4px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.fnt-seg [role='radio']:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.fnt-seg [role='radio'] + [role='radio'] {
+  border-left: 1px solid var(--border);
+}
+
+.fnt-seg [role='radio'][aria-checked='true'] {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.fnt-seg [role='radio']:focus-visible {
+  outline: 1px solid var(--text);
+  outline-offset: -2px;
+}
+
+.fnt-step-aa {
+  line-height: 1.1;
+}
+
+/* The preview (S3): the sentence in the CURRENT family and size, a hairline, and
+   the path and command that stay monospace at their own size - the promise
+   drawn, not stated. */
+.fnt-pv {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+}
+
+.fnt-pv-p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.fnt-pv-sep {
+  height: 1px;
+  margin: 10px 0;
+  background: var(--border);
+}
+
+.fnt-pv-mono {
+  margin: 0;
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fnt-pv-prompt {
+  color: var(--accent);
+}
+
 /* --- the 0.1.12 panes (S1-S4) ------------------------------------------- */
 
 /* One quiet line for a pane's own state (reading, nothing found, why it could
