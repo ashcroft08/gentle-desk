@@ -302,3 +302,9 @@ feature stands on):
   file read as an approximation). Ruling: the line leaves the view; the approximation stays as a tooltip on the
   profile name in the "Este chat" band, reachable by keyboard (accessible description), and the "para
   cambiarlo…" hint goes (the menu and the card foot already offer it).
+- L26 (2026-12-12, the maintainer, canvas comment n81tidlb on a menu item's explanatory note, verbatim): "todo
+  texto asi que sea tooltip". A RULE for the whole tab: every explanatory text (menu item notes, consequence
+  lines under buttons, section hints, "Se guarda en el perfil…" notes, the "Detalle" disclosures) becomes a
+  tooltip on the control it explains, with an accessible description so it is not hover-only. What stays
+  visible because it is state or evidence: "N cambios sin guardar", failure and partial-failure lines, dialog
+  validation errors, the delete dialog's list of what goes, the owner's confirmation text, labels and values.
