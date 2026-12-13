@@ -24,6 +24,18 @@
       "sentAt": "2026-12-12T23:57:59.579Z",
       "resolvedAt": "2026-12-12T23:58:19.810Z",
       "resolution": "Saqué la línea «Este chat usa…» en los dos estados: el título con su etiqueta («solo este chat» / «predeterminado») ya lo dice."
+    },
+    {
+      "id": "2sbuyeic",
+      "file": "01-profile-tab.html",
+      "selector": "#btag",
+      "excerpt": "solo este chat",
+      "comment": "Elimina, ya arriba dice ESTE CHAT, se sobre entiende que este chat usa este perfil",
+      "createdAt": "2026-12-13T00:03:45.853Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:03:45.876Z",
+      "resolvedAt": "2026-12-13T00:06:29.033Z",
+      "resolution": "Saqué «solo este chat» de la franja: el rótulo ESTE CHAT ya lo dice. «predeterminado» solo aparece cuando el chat no está atado y sigue el predeterminado compartido."
     }
   ]
 }

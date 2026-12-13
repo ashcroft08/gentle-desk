@@ -121,11 +121,16 @@ main.shell{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
 .pbtn[aria-expanded="true"]{border-radius:11px 11px 0 0}
 .pname2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .psum{margin-left:auto;overflow:hidden;color:var(--faint);font-size:11.5px;font-weight:400;text-overflow:ellipsis;white-space:nowrap}
+.puse{flex:none;margin-left:8px}
 .chev{display:inline-flex;flex:none;color:var(--muted);transition:transform 120ms ease}
 .pbtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .dots{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
 .dots:hover{background:var(--surface2);color:var(--text)}
 .dots:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+/* la consecuencia de «Usar en este chat», bajo la cabecera de su tarjeta */
+.puses{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:0 12px 10px}
+.puses .conseq{font-size:12px}
+.puses .detail{flex:1 1 100%;max-width:620px;margin-top:4px}
 .cbody{padding:4px 12px 12px;border-top:1px solid var(--border)}
 .sec{margin-top:14px}
 .sech{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:6px}
@@ -256,7 +261,7 @@ table.agents td.act{text-align:right}
 <header class="board">
   <p class="kicker">Una sola propuesta · pestaña Perfil</p>
   <h1>El perfil se lee de arriba abajo: este chat, sus perfiles, su espacio de trabajo</h1>
-  <p class="lead">La pestaña se ordena por lo que se está haciendo. <strong>Este chat</strong> dice qué perfil corre y ofrece <strong>las dos acciones que solo lo tocan a él</strong>. <strong>Todo gentle-pi</strong> contiene la única acción global, con su alcance escrito. Cada <strong>tarjeta de perfil</strong> elige primero su <strong>orquestador</strong> y su <strong>fallback</strong> —con los mismos selectores de modelo que el chat, nunca escribiendo un id— y debajo configura a sus <strong>subagentes</strong> y su modo. Al final, el <strong>perfil fijado</strong> del espacio de trabajo. Fuera la terminal, fuera el resumen de solo lectura de arriba, y el modo de orquestación dentro de la tarjeta que lo guarda.</p>
+  <p class="lead">La pestaña se ordena por lo que se está haciendo. <strong>Este chat</strong> dice qué perfil corre y solo ofrece desvincularlo. Cada <strong>tarjeta de perfil</strong> trae sus propias acciones sobre SÍ MISMA: <strong>«Usar en este chat»</strong> si el chat usa otro perfil (la del que corre lleva la etiqueta «en este chat» y ningún botón) y, en su menú ⋯, <strong>«Aplicar en todo gentle-pi…»</strong>. Dentro, cada tarjeta elige primero su <strong>orquestador</strong> y su <strong>fallback</strong> —con los mismos selectores de modelo que el chat, nunca escribiendo un id— y debajo configura a sus <strong>subagentes</strong> y su modo. Al final, el <strong>perfil fijado</strong> del espacio de trabajo. Fuera la terminal, fuera el resumen de solo lectura de arriba y fuera la banda global: aplicar dejó de ser una acción suelta de la app y pasó a ser una acción de un perfil.</p>
   <div class="states" role="group" aria-label="Estados del artboard">
     <button type="button" data-go="rest" aria-pressed="true">1 · en reposo</button>
     <button type="button" data-go="card" aria-pressed="false">2 · tarjeta abierta</button>
@@ -264,11 +269,12 @@ table.agents td.act{text-align:right}
     <button type="button" data-go="picker" aria-pressed="false">4 · selector de modelo</button>
     <button type="button" data-go="thinking" aria-pressed="false">5 · selector de razonamiento</button>
     <button type="button" data-go="detail" aria-pressed="false">6 · detalle de las acciones</button>
-    <button type="button" data-go="unbound" aria-pressed="false">7 · chat sin vínculo</button>
-    <button type="button" data-go="menu" aria-pressed="false">8 · menú del perfil</button>
-    <button type="button" data-go="failure" aria-pressed="false">9 · fallo en un perfil</button>
-    <button type="button" data-go="pin" aria-pressed="false">10 · perfil fijado</button>
-    <button type="button" data-go="confirm" aria-pressed="false">11 · confirmación de gentle-pi</button>
+    <button type="button" data-go="other" aria-pressed="false">7 · otro perfil en este chat</button>
+    <button type="button" data-go="unbound" aria-pressed="false">8 · chat sin vínculo</button>
+    <button type="button" data-go="menu" aria-pressed="false">9 · menú del perfil</button>
+    <button type="button" data-go="failure" aria-pressed="false">10 · fallo en un perfil</button>
+    <button type="button" data-go="pin" aria-pressed="false">11 · perfil fijado</button>
+    <button type="button" data-go="confirm" aria-pressed="false">12 · confirmación de gentle-pi</button>
   </div>
   <p class="legend" id="legend" aria-live="polite"></p>
 </header>
@@ -315,15 +321,9 @@ table.agents td.act{text-align:right}
               <!-- ============ 1. lo que este chat usa, y lo que puede hacerle ============ -->
               <section class="band" aria-labelledby="lab-thischat">
                 <p class="blabel" id="lab-thischat">Este chat</p>
-                <h2 class="btitle"><span class="pname">Claude-CommandCode</span><span class="tag here" id="btag">solo este chat</span></h2>
+                <h2 class="btitle"><span class="pname" id="bname">Claude-CommandCode</span><span class="tag" id="btag" hidden>predeterminado</span></h2>
 
-                <ul class="brows">
-                  <li class="brow">
-                    <button class="btn primary" type="button" id="btn-use">Usar en este chat</button>
-                    <span class="conseq">Solo este chat cambia de perfil.
-                      <button class="disc" type="button" aria-expanded="false" aria-controls="det-use" data-disc="det-use">Detalle</button></span>
-                    <p class="detail" id="det-use" hidden>Envía el perfil al hijo de este chat y cambia el orquestador de este chat en marcha. Los otros chats abiertos conservan la ruta con la que empezaron, y no se escribe nada compartido: el predeterminado, el pin y los demás perfiles quedan como están.</p>
-                  </li>
+                <ul class="brows" id="bchat-acts">
                   <li class="brow" id="brow-unbind">
                     <button class="btn quiet" type="button">Quitar de este chat</button>
                     <span class="conseq">Los subagentes nuevos vuelven al perfil anterior.
@@ -331,23 +331,10 @@ table.agents td.act{text-align:right}
                     <p class="detail" id="det-unbind" hidden>Los lanzamientos que este chat haga desde ahora dejan de usar el perfil vinculado: vuelven al perfil con el que empezó este chat, o al predeterminado; un perfil fijado del espacio de trabajo todavía puede mandar por encima. El perfil y los demás chats no cambian, y el orquestador que ya está en marcha sigue con su configuración.</p>
                   </li>
                 </ul>
-                <p class="approx">Aproximado: el archivo de sesión de este chat dice qué perfil usa.</p>
+                <p class="approx">Aproximado: el archivo de sesión de este chat dice qué perfil usa; para usar otro, «Usar en este chat» en la tarjeta de ese perfil.</p>
               </section>
 
-              <!-- ============ 2. la única acción global ============ -->
-              <section class="band" aria-labelledby="lab-global">
-                <p class="blabel" id="lab-global">Todo gentle-pi</p>
-                <ul class="brows" style="margin-top:6px">
-                  <li class="brow">
-                    <button class="btn" type="button">Aplicar en todo gentle-pi…</button>
-                    <span class="conseq">Reemplaza la ruta global de los agentes y el orquestador.
-                      <button class="disc" type="button" aria-expanded="false" aria-controls="det-apply" data-disc="det-apply">Detalle</button></span>
-                    <p class="detail" id="det-apply" hidden>Deja <b>Claude-CommandCode</b> como perfil predeterminado de los chats nuevos y escribe la ruta de cada agente en la configuración global de gentle-pi, junto con el orquestador. gentle-pi lo confirma antes, nombrando la ruta que se reemplaza y las que se limpian, y puede cambiar el orquestador de este chat. <b>En un repositorio con un perfil fijado, en cambio, re-fija este clon y no toca nada global.</b></p>
-                  </li>
-                </ul>
-              </section>
-
-              <!-- ============ 3. los perfiles ============ -->
+              <!-- ============ 2. los perfiles ============ -->
               <section aria-labelledby="lab-profiles">
                 <div class="shead">
                   <h3 id="lab-profiles">Perfiles</h3>
@@ -362,11 +349,18 @@ table.agents td.act{text-align:right}
                       <button class="pbtn" type="button" id="pbtn-0" aria-expanded="false" aria-controls="cbody-0">
                         <span class="pname2">Claude-CommandCode</span>
                         <span class="tag">predeterminado</span>
+                        <span class="tag here" id="here-0">en este chat</span>
                         <span class="psum">13 agentes · 1 cadena</span>
                         <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                       </button>
+                      <button class="btn mini quiet puse" type="button" id="usep-0" hidden><span class="vh">Claude-CommandCode: </span>Usar en este chat</button>
                       <button class="dots" type="button" aria-label="Acciones del perfil Claude-CommandCode" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
                     </h3>
+                    <div class="puses" id="uses-0" hidden>
+                      <span class="conseq">Solo este chat cambia a este perfil.
+                        <button class="disc" type="button" aria-expanded="false" aria-controls="det-use-0" data-disc="det-use-0">Detalle</button></span>
+                      <p class="detail" id="det-use-0" hidden>Envía <b>Claude-CommandCode</b> al hijo de este chat y cambia el orquestador de este chat en marcha. Los otros chats abiertos conservan la ruta con la que empezaron, y no se escribe nada compartido: el predeterminado, el pin y los demás perfiles quedan como están.</p>
+                    </div>
 
                     <div class="cbody" id="cbody-0" hidden>
                       <!-- el orquestador: primero, y con selectores -->
@@ -584,11 +578,18 @@ table.agents td.act{text-align:right}
                     <h3 class="prow">
                       <button class="pbtn" type="button" id="pbtn-1" aria-expanded="false" aria-controls="cbody-1">
                         <span class="pname2">Perfil-Prueba2</span>
+                        <span class="tag here" id="here-1" hidden>en este chat</span>
                         <span class="psum">13 agentes · 0 cadenas</span>
                         <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                       </button>
+                      <button class="btn mini quiet puse" type="button" id="usep-1"><span class="vh">Perfil-Prueba2: </span>Usar en este chat</button>
                       <button class="dots" type="button" id="dots-1" aria-label="Acciones del perfil Perfil-Prueba2" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
                     </h3>
+                    <div class="puses" id="uses-1">
+                      <span class="conseq">Solo este chat cambia a este perfil.
+                        <button class="disc" type="button" aria-expanded="false" aria-controls="det-use-1" data-disc="det-use-1">Detalle</button></span>
+                      <p class="detail" id="det-use-1" hidden>Envía <b>Perfil-Prueba2</b> al hijo de este chat y cambia el orquestador de este chat en marcha. Los otros chats abiertos conservan la ruta con la que empezaron, y no se escribe nada compartido: el predeterminado, el pin y los demás perfiles quedan como están.</p>
+                    </div>
                     <div class="cbody" id="cbody-1" hidden>
                       <section class="sec" aria-labelledby="h-orch2">
                         <div class="sech"><h4 id="h-orch2">Orquestador</h4><span class="sechint">Todavía sin modelo</span></div>
@@ -623,7 +624,7 @@ table.agents td.act{text-align:right}
                 </ol>
               </section>
 
-              <!-- ============ 4. el espacio de trabajo ============ -->
+              <!-- ============ 3. el espacio de trabajo ============ -->
               <section class="sec" aria-labelledby="lab-pin">
                 <p class="blabel" id="lab-pin" style="margin-bottom:8px">Espacio de trabajo</p>
                 <div class="pingroup">
@@ -670,16 +671,18 @@ table.agents td.act{text-align:right}
           </div>
         </section>
 
-        <!-- el menú del perfil (estado 7) -->
+        <!-- el menú del perfil (estado 9) -->
         <div class="menu" id="menu" role="menu" aria-label="Acciones del perfil Perfil-Prueba2" hidden>
           <button role="menuitem" type="button">Usar como predeterminado</button>
           <p class="mnote">Los chats nuevos empiezan con este perfil. No aplica nada y no toca el perfil fijado.</p>
+          <button role="menuitem" type="button">Aplicar en todo gentle-pi…</button>
+          <p class="mnote">Reemplaza la ruta global de los agentes y el orquestador de este perfil; gentle-pi lo confirma antes.</p>
           <button role="menuitem" type="button">Renombrar…</button>
           <button role="menuitem" type="button">Duplicar como «Perfil-Prueba2-copia»</button>
           <button role="menuitem" class="d" type="button">Eliminar…</button>
         </div>
 
-        <!-- la confirmación del hijo para «Aplicar en todo gentle-pi» (estado 11) -->
+        <!-- la confirmación del hijo para «Aplicar en todo gentle-pi» (estado 12) -->
         <div class="ovl" id="ovl" hidden></div>
         <div class="dlg" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" aria-describedby="cf-d" hidden>
           <h2 id="cf-t">Apply profile "Claude-CommandCode"?</h2>
@@ -702,13 +705,15 @@ table.agents td.act{text-align:right}
   <h3>Qué cambió y por qué</h3>
   <ul>
     <li><b>Fuera «Editar en la terminal» y su línea.</b> La pestaña ya hace todo lo que mandaba a la shell; el pie que lo pedía desapareció con el botón, y no queda ninguna frase que mande a la terminal.</li>
+    <li><b>El chat puede usar OTRO perfil, que era lo que no se podía.</b> «Usar en este chat» dejó de vivir en la banda del chat, donde solo volvía a aplicar el perfil que ya corría, y pasó a la <b>cabecera de la tarjeta de cada perfil que este chat no usa</b>: manda ESE perfil a este chat. Su consecuencia va en una línea bajo la cabecera («Solo este chat cambia a este perfil.») y la explicación larga tras «Detalle». La tarjeta del perfil que sí corre no dibuja el botón: lleva la etiqueta «en este chat».</li>
+    <li><b>La banda «Este chat» ya no lleva la etiqueta «solo este chat».</b> El rótulo de la banda lo dice y la etiqueta lo repetía (comentario del mantenedor). Solo queda «predeterminado», y solo cuando el chat <b>no</b> está vinculado: ahí la etiqueta informa de algo distinto —este chat sigue el perfil compartido, no lo eligió—. La etiqueta «en este chat» de la lista de perfiles se queda: ahí sí distingue una tarjeta de las demás.</li>
     <li><b>Fuera el bloque ORQUESTADOR / FALLBACK de arriba.</b> Era un resumen de solo lectura del perfil en uso. Ahora el orquestador y su fallback <b>se eligen</b>, y se eligen dentro de cada tarjeta, que es donde vive el dato (<code>profiles.&lt;nombre&gt;.orchestrator</code> y la cadena con clave <code>orchestrator</code>).</li>
     <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes se llaman «Fallback 2», «Fallback 3»… (se prueban en ese orden) y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
     <li><b>La tabla de agentes ya no lleva al orquestador.</b> Se llama «Subagentes», cuenta 12 y deja en cada fila solo el modelo y el razonamiento del subagente. El orquestador ya no se repite en dos sitios.</li>
     <li><b>Nada de «Cadena de respaldo» ni de la clave suelta <code>orchestrator</code>.</b> La sección se llama «Fallback» y la clave no se imprime: la sección de arriba ya dice de quién es.</li>
     <li><b>El resto de cadenas vive al pie de la tarjeta</b> («Otras cadenas: subagentes y todos los agentes · 0» con «Nueva cadena…»). Una cadena de un subagente se abre ahí, como una fila de editor más; la cadena <b>para todos los agentes</b> (<code>*</code>) también se crea ahí, y si existe sin que el perfil tenga una del orquestador, es la que la sección «Fallback» dibuja (la regla de <code>fallbackChainOf</code>). Ninguno de los dos perfiles del artboard tiene una <code>*</code>, así que no se inventó: se explica aquí y en la nota de la sección.</li>
     <li><b>El modo de orquestación bajó a la tarjeta.</b> Es <code>workflow.&lt;perfil&gt;</code>, de cada perfil: se dibuja junto a los subagentes, con la línea que dice que lo usan todos los chats con ese perfil y que no cambia el chat en marcha.</li>
-    <li><b>Cada acción dice su consecuencia en una línea</b> y la explicación larga queda detrás de «Detalle»: «Usar en este chat» → «Solo este chat cambia de perfil.»; «Quitar de este chat» → «Los subagentes nuevos vuelven al perfil anterior.»; «Aplicar en todo gentle-pi…» → «Reemplaza la ruta global de los agentes y el orquestador.». La aproximación del archivo de sesión sigue como una sola línea al pie de la banda.</li>
+    <li><b>Cada acción dice su consecuencia en una línea</b> y la explicación larga queda detrás de «Detalle»: «Usar en este chat» → «Solo este chat cambia a este perfil.»; «Quitar de este chat» → «Los subagentes nuevos vuelven al perfil anterior.»; «Aplicar en todo gentle-pi…» → «Reemplaza la ruta global de los agentes y el orquestador de este perfil; gentle-pi lo confirma antes.». La aproximación del archivo de sesión sigue como una sola línea al pie de la banda, y ahí dice dónde se elige otro perfil.</li>
     <li><b>«Nuevo perfil» pasó de la cabecera a la sección Perfiles</b>, junto al recuento: crea perfiles, no cambia el chat.</li>
     <li><b>El resumen del perfil fijado se acorta</b> a «Sin espacio de trabajo Git»; la frase completa («Los perfiles fijados necesitan un espacio de trabajo Git») y su razón quedan dentro, ya sin cortarse en la fila.</li>
   </ul>
@@ -717,18 +722,19 @@ table.agents td.act{text-align:right}
   <p><b>Definir no es aplicar, y las dos cosas ya no comparten ni nombre, ni sitio, ni peso.</b></p>
   <ul>
     <li><b>Definir el predeterminado</b> (<code>active</code>, solo eso): «Usar como predeterminado», dentro del menú <b>⋯ del perfil</b>. Una línea debajo: «Los chats nuevos empiezan con este perfil. No aplica nada y no toca el perfil fijado.». Un clic, sin diálogo, y el ítem no se dibuja en el perfil que ya es el predeterminado (la fila lleva la etiqueta «predeterminado», así que se ve sin abrir el menú). Es un dato del perfil, como sus agentes.</li>
-    <li><b>Aplicar</b> (<code>apply_profile</code> modo <code>default</code>): «Aplicar en todo gentle-pi…», en su propia banda <b>Todo gentle-pi</b>, la única acción global de la pestaña. Escribe <code>active</code>, reemplaza la ruta global de los agentes y el orquestador, y <b>gentle-pi pide confirmación nombrando el cambio</b>; en un repositorio con un perfil fijado no toca nada global: re-fija este clon (estado 11 y el «Detalle» de la acción lo dicen). Los chats abiertos conservan su ruta salvo el orquestador de este chat, que sí puede cambiar.</li>
-    <li>El viejo botón «Hacer predeterminado» no se borró: es esta segunda acción, renombrada por lo que de verdad hace. Nadie tiene que elegir entre dos botones parecidos: el del menú define, el de la banda aplica, y cada uno lo dice en su propia línea.</li>
+    <li><b>Aplicar</b> (<code>apply_profile</code> modo <code>default</code>): «Aplicar en todo gentle-pi…», en el <b>menú ⋯ de cada perfil</b>, justo debajo de «Usar como predeterminado» y con su alcance escrito en la línea del menú. Escribe <code>active</code>, reemplaza la ruta global de los agentes y el orquestador —los de ESE perfil— y <b>gentle-pi pide confirmación nombrando el cambio</b> (estado 12); en un repositorio con un perfil fijado no toca nada global: re-fija este clon. Los chats abiertos conservan su ruta salvo el orquestador de este chat, que sí puede cambiar.</li>
+    <li>El viejo botón «Hacer predeterminado» no se borró: es esta segunda acción, renombrada por lo que de verdad hace. Nadie tiene que elegir entre dos botones parecidos: dentro del mismo menú, uno define y el otro aplica, y cada uno lo dice en su propia línea.</li>
   </ul>
 
   <h3>Cada control, y qué hace después del rediseño</h3>
+  <p><b>Cada acción actúa sobre el perfil de la tarjeta en la que está.</b> «Usar en este chat», «Usar como predeterminado» y «Aplicar en todo gentle-pi…» ya no mandan el perfil que el chat usa: mandan el de su propia tarjeta, y eso es justo lo que faltaba para poder elegir un perfil distinto para este chat. La tarjeta del perfil en uso no ofrece «Usar en este chat» —ya lo usa— y en su lugar lleva la etiqueta «en este chat».</p>
   <table class="model">
     <caption class="vh">Control, dónde vive, qué hace y qué no hace</caption>
     <thead><tr><th scope="col">Control</th><th scope="col">Dónde</th><th scope="col">Qué hace</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Usar en este chat</th><td class="where">Banda «Este chat»</td><td>Envía el perfil al hijo de este chat y cambia su orquestador en marcha (<code>apply_profile</code> modo <code>session</code>). No toca otros chats y no escribe nada compartido.</td></tr>
+      <tr><th scope="row">Usar en este chat</th><td class="where">Cabecera de la tarjeta de un perfil que este chat no usa (no se dibuja en la del que sí usa)</td><td>Envía <b>el perfil de esa tarjeta</b> al hijo de este chat y cambia su orquestador en marcha (<code>apply_profile</code> modo <code>session</code>). No toca otros chats y no escribe nada compartido.</td></tr>
       <tr><th scope="row">Quitar de este chat</th><td class="where">Banda «Este chat», solo si el chat está vinculado</td><td>Limpia el vínculo de sesión (<code>clear_profile_binding</code>). No cambia el perfil, ni el pin, ni el orquestador en marcha.</td></tr>
-      <tr><th scope="row">Aplicar en todo gentle-pi…</th><td class="where">Banda «Todo gentle-pi»</td><td><code>apply_profile</code> modo <code>default</code>: escribe <code>active</code>, reemplaza la ruta global y el orquestador, y gentle-pi confirma antes. Con un pin ganando en este repositorio, re-fija este clon y no escribe nada global.</td></tr>
+      <tr><th scope="row">Aplicar en todo gentle-pi…</th><td class="where">Menú ⋯ de cada perfil</td><td><code>apply_profile</code> modo <code>default</code> con <b>el perfil de ese menú</b>: escribe <code>active</code>, reemplaza la ruta global y el orquestador, y gentle-pi confirma antes. Con un pin ganando en este repositorio, re-fija este clon y no escribe nada global.</td></tr>
       <tr><th scope="row">Orquestador · Modelo</th><td class="where">Primera sección de la tarjeta</td><td>Elige el modelo del orquestador desde el catálogo del chat (nombre visible, <b>proveedor como pista</b>, búsqueda por nombre/id/proveedor, flechas y Enter) y lo guarda en el perfil.</td></tr>
       <tr><th scope="row">Orquestador · Razonamiento</th><td class="where">Primera sección de la tarjeta</td><td>Los siete niveles (off · minimal · low · medium · high · xhigh · max) del orquestador. No aplica nada.</td></tr>
       <tr><th scope="row">Fallback (cada paso)</th><td class="where">Segunda sección de la tarjeta</td><td>La cadena del orquestador, cada paso con los mismos selectores de modelo y razonamiento. Añadir, quitar y reordenar; máximo 8 pasos, ningún modelo dos veces. Guarda en el perfil y no aplica nada.</td></tr>
@@ -738,13 +744,13 @@ table.agents td.act{text-align:right}
       <tr><th scope="row">Otras cadenas · Nueva cadena…</th><td class="where">Pie de la tarjeta</td><td>Añade una cadena para un subagente o para todos los agentes (<code>*</code>). Es donde viven las cadenas que no son el fallback del orquestador.</td></tr>
       <tr><th scope="row">Modo de orquestación</th><td class="where">Cuarta sección de la tarjeta</td><td>Orgánico / Delegación total: escribe <code>workflow.&lt;perfil&gt;</code>. No cambia el chat que ya está en marcha.</td></tr>
       <tr><th scope="row">Nuevo perfil</th><td class="where">Cabecera de «Perfiles»</td><td>Diálogo de un campo con la regla del almacén escrita al lado; el perfil nace con los mismos agentes y sin modelo. No aplica nada.</td></tr>
-      <tr><th scope="row">⋯ (fila del perfil)</th><td class="where">Derecha de la fila</td><td>Abre el menú de cuatro acciones del perfil.</td></tr>
-      <tr><th scope="row">Usar como predeterminado</th><td class="where">Menú ⋯</td><td>Escribe solo <code>active</code>. No aplica, no toca el pin y no abre diálogo. No se dibuja en el perfil que ya es el predeterminado.</td></tr>
+      <tr><th scope="row">⋯ (fila del perfil)</th><td class="where">Derecha de la cabecera de la tarjeta</td><td>Abre el menú de <b>cinco</b> acciones de ESE perfil: definir el predeterminado, aplicar en todo gentle-pi, renombrar, duplicar y eliminar.</td></tr>
+      <tr><th scope="row">Usar como predeterminado</th><td class="where">Menú ⋯</td><td>Escribe solo <code>active</code>, con <b>el perfil de ese menú</b>. No aplica, no toca el pin y no abre diálogo. No se dibuja en el perfil que ya es el predeterminado.</td></tr>
       <tr><th scope="row">Renombrar…</th><td class="where">Menú ⋯</td><td>Mueve el perfil, sus cadenas y el pin que lo nombra. No aplica.</td></tr>
       <tr><th scope="row">Duplicar como «…-copia»</th><td class="where">Menú ⋯</td><td>Copia los agentes con su modelo y razonamiento; no copia cadenas ni modo. No aplica.</td></tr>
       <tr><th scope="row">Eliminar…</th><td class="where">Menú ⋯</td><td>Pide confirmación, nombra lo que se va y, si el perfil era el predeterminado, pide cuál queda. No toca ningún chat abierto.</td></tr>
       <tr><th scope="row">Perfil fijado · Repositorio / Local</th><td class="where">Última sección</td><td>El pin del worktree, una capa por editor y un «Guardar» por capa. No cambia el predeterminado.</td></tr>
-      <tr><th scope="row">Detalle</th><td class="where">Bandas «Este chat» y «Todo gentle-pi»</td><td>Abre la explicación larga de esa acción. No hace nada más.</td></tr>
+      <tr><th scope="row">Detalle</th><td class="where">«Usar en este chat» (cabecera de la tarjeta) y «Quitar de este chat» (banda «Este chat»)</td><td>Abre la explicación larga de esa acción. No hace nada más.</td></tr>
     </tbody>
   </table>
 
@@ -752,9 +758,9 @@ table.agents td.act{text-align:right}
   <ul>
     <li>Los diálogos de crear, renombrar, duplicar, eliminar y nueva cadena <b>no se redibujan aquí</b>: están implementados y su forma es la de <code>design/profile-management/01-profile-actions.html</code>. Este artboard solo decide dónde viven sus disparadores.</li>
     <li>La cadena <code>*</code> («para todos los agentes») no se dibuja como existente porque <b>ninguno de los dos perfiles la tiene</b> (13 agentes · 1 cadena / 13 agentes · 0 cadenas, como en las capturas). Su sitio está dicho en el pie de la tarjeta y en la nota del «Fallback».</li>
-    <li><b>El orden pedido era: este chat → los perfiles → el pin, y este artboard mete una banda corta «Todo gentle-pi» entre la primera y los perfiles.</b> La razón: «Aplicar en todo gentle-pi…» no se podía borrar en silencio, y esconderla en el menú de un perfil o dentro del acordeón del pin dejaría invisible una acción que reemplaza la ruta global de gentle-pi. Es una banda de una fila con su alcance escrito y su «Detalle». Si se prefiere el orden literal, la alternativa es mover esa misma banda al final, junto al perfil fijado, sin cambiar nada más.</li>
-    <li>El estado «con un pin ganando» no tiene su propia captura: lo cuenta el «Detalle» de «Aplicar en todo gentle-pi…» y el estado 11 dibuja la confirmación del caso global, que es el que pide un diálogo.</li>
-    <li>Los estados 1–11 son del artboard, no de la app: «Detalle», las tarjetas y el menú se abren y se cierran de verdad, los dos desplegables del orquestador se dibujan abiertos en sus estados, y elegir un modelo del catálogo deja el borrador con Guardar/Cancelar. Nada de eso guarda ni aplica: la app escribe por el camino de siempre.</li>
+    <li><b>La desviación de la entrega anterior está resuelta.</b> Ya no hay banda «Todo gentle-pi» entre el chat y los perfiles: el orden es el pedido —este chat → los perfiles → el pin— y la acción global no queda huérfana porque vive en el menú ⋯ del perfil al que aplica, con su alcance escrito en una línea.</li>
+    <li>El estado «con un pin ganando» no tiene su propia captura: lo cuenta la línea de «Aplicar en todo gentle-pi…» dentro del menú, y el estado 12 dibuja la confirmación del caso global, que es el que pide un diálogo.</li>
+    <li>Los estados 1–12 son del artboard, no de la app: «Detalle», las tarjetas y el menú se abren y se cierran de verdad, los dos desplegables del orquestador se dibujan abiertos en sus estados, y elegir un modelo del catálogo deja el borrador con Guardar/Cancelar. Nada de eso guarda ni aplica: la app escribe por el camino de siempre.</li>
   </ul>
 </section>
 
@@ -762,30 +768,32 @@ table.agents td.act{text-align:right}
 (function(){
   "use strict";
   var LEGEND = {
-    rest:"Estado 1: la pestaña en reposo. Lo que este chat usa y sus dos acciones (una línea cada una, el resto tras «Detalle»), la única acción global con su alcance escrito, los dos perfiles con su etiqueta y su recuento, y el perfil fijado al final. Nada abierto.",
-    card:"Estado 2: la tarjeta del perfil en uso abierta. Primero «Orquestador» (modelo y razonamiento con los mismos selectores del chat), después «Fallback» con sus pasos, después los 12 subagentes sin la fila del orquestador, el modo del perfil y, al pie, las otras cadenas.",
+    rest:"Estado 1: la pestaña en reposo. «Este chat» dice qué perfil corre y solo ofrece desvincularlo: la etiqueta «solo este chat» ya no existe, porque el rótulo de la banda lo dice. Cada tarjeta trae sus propias acciones: la de Perfil-Prueba2 ofrece «Usar en este chat», con su consecuencia en una línea («Solo este chat cambia a este perfil.») y el resto tras «Detalle»; la de Claude-CommandCode, que es el que corre, no dibuja ese botón: lleva la etiqueta «en este chat». El menú ⋯ de cada perfil es donde vive «Aplicar en todo gentle-pi…».",
+    card:"Estado 2: la tarjeta del perfil en uso abierta. Su cabecera no ofrece «Usar en este chat» —ya es el suyo, lo dice su etiqueta— y dentro están, en orden, «Orquestador» (modelo y razonamiento con los mismos selectores del chat), «Fallback» con sus pasos, los 12 subagentes sin la fila del orquestador, el modo del perfil y, al pie, las otras cadenas.",
     fallback:"Estado 3: el fallback en borrador. La primera fila se llama «Fallback», las demás van numeradas, cada paso se elige con los dos selectores (nunca escribiendo un id) y Guardar/Cancelar viven en la sección que está sucia.",
     picker:"Estado 4: el selector del modelo del orquestador abierto. El campo de búsqueda tiene el foco, la lista muestra el nombre del catálogo con el proveedor como pista, la fila activa es la que elegirían las flechas y Enter, y abajo está «Quitar el modelo».",
     thinking:"Estado 5: el selector de razonamiento del orquestador, con los siete niveles del dueño y el guardado arriba. Es el mismo control en las tres secciones: orquestador, cada paso del fallback y cada subagente.",
-    detail:"Estado 6: los dos «Detalle» abiertos. La línea corta sigue a la vista y la explicación larga aparece solo cuando se pide: nada de tres líneas permanentes bajo la acción.",
-    unbound:"Estado 7: un chat sin vínculo propio. La etiqueta pasa a «predeterminado», la línea dice que usa el perfil predeterminado y «Quitar de este chat» no se dibuja: no hay nada que quitar.",
-    menu:"Estado 8: el menú ⋯ del perfil que no es el predeterminado. «Usar como predeterminado» va primero, con su línea debajo («no aplica nada»), y luego renombrar, duplicar y eliminar. Es el único sitio donde se define el predeterminado.",
-    failure:"Estado 9: una fila de subagente que no se pudo guardar. La línea roja aparece en la tarjeta que falló, la fila conserva su borrador con Guardar/Cancelar y el resto de la pestaña no cambia.",
-    pin:"Estado 10: el perfil fijado abierto en un chat sin espacio de trabajo Git: la frase completa y su razón, sin pin que leer. Debajo, la misma sección con worktree, con sus dos capas y «manda aquí».",
-    confirm:"Estado 11: «Aplicar en todo gentle-pi…» pide la confirmación del propio gentle-pi, con su texto y su idioma y el cambio concreto que va a escribir. Los botones y la nota son de la app."
+    detail:"Estado 6: los «Detalle» de las acciones del chat, abiertos. El de «Usar en este chat» sale en la tarjeta de Perfil-Prueba2, junto al botón que lo dispara, y dice que manda ESE perfil a este chat; el de «Quitar de este chat» sigue en la banda. La línea corta permanece a la vista.",
+    other:"Estado 7: el mismo chat después de pulsar «Usar en este chat» en Perfil-Prueba2. El título de la banda pasa a Perfil-Prueba2, sin etiqueta (el rótulo ya dice que es este chat), su tarjeta lleva la etiqueta «en este chat» y Claude-CommandCode, que ya no corre aquí, ofrece el botón para volver. Claude-CommandCode sigue siendo el predeterminado: definir no es aplicar, y los demás chats no cambian.",
+    unbound:"Estado 8: un chat sin vínculo propio. Aparece la única etiqueta que le queda a la banda, «predeterminado» —este chat no eligió nada, sigue el perfil compartido— y «Quitar de este chat» no se dibuja: no hay nada que quitar. Corre el perfil predeterminado, así que su tarjeta conserva la etiqueta «en este chat».",
+    menu:"Estado 9: el menú ⋯ de Perfil-Prueba2. Cinco acciones, todas sobre ESE perfil: «Usar como predeterminado» (solo active, con su línea debajo), «Aplicar en todo gentle-pi…» (la acción global, con su alcance en una línea), renombrar, duplicar y eliminar. Ya no hay ninguna banda global suelta en la pestaña.",
+    failure:"Estado 10: una fila de subagente que no se pudo guardar. La línea roja aparece en la tarjeta que falló, la fila conserva su borrador con Guardar/Cancelar y el resto de la pestaña no cambia.",
+    pin:"Estado 11: el perfil fijado abierto en un chat sin espacio de trabajo Git: la frase completa y su razón, sin pin que leer. Debajo, la misma sección con worktree, con sus dos capas y «manda aquí».",
+    confirm:"Estado 12: «Aplicar en todo gentle-pi…», el del menú de Claude-CommandCode, pide la confirmación del propio gentle-pi, con su texto y su idioma y el cambio concreto que va a escribir. Los botones y la nota son de la app; la confirmación es la misma venga del menú de la tarjeta que venga."
   };
   var STATES = {
-    rest:{open:null, tag:"session", slots:[], legend:"rest"},
-    card:{open:"0", tag:"session", slots:[], legend:"card"},
-    fallback:{open:"0", tag:"session", slots:["fb-dirty"], legend:"fallback"},
-    picker:{open:"0", tag:"session", slots:["pop-orch"], legend:"picker"},
-    thinking:{open:"0", tag:"session", slots:["pop-think"], legend:"thinking"},
-    detail:{open:null, tag:"session", slots:["det-use","det-unbind","det-apply"], legend:"detail"},
-    unbound:{open:null, tag:"default", slots:[], legend:"unbound"},
-    menu:{open:null, tag:"session", slots:["menu"], legend:"menu"},
-    failure:{open:"0", tag:"session", slots:["subs-fail","row-dirty"], legend:"failure"},
-    pin:{open:"pin", tag:"session", slots:[], legend:"pin"},
-    confirm:{open:null, tag:"session", slots:["pop-confirm"], legend:"confirm"}
+    rest:{open:null, used:"0", tag:"session", slots:[], legend:"rest"},
+    card:{open:"0", used:"0", tag:"session", slots:[], legend:"card"},
+    fallback:{open:"0", used:"0", tag:"session", slots:["fb-dirty"], legend:"fallback"},
+    picker:{open:"0", used:"0", tag:"session", slots:["pop-orch"], legend:"picker"},
+    thinking:{open:"0", used:"0", tag:"session", slots:["pop-think"], legend:"thinking"},
+    detail:{open:null, used:"0", tag:"session", slots:["det-use-1","det-unbind"], legend:"detail"},
+    other:{open:null, used:"1", tag:"session", slots:[], legend:"other"},
+    unbound:{open:null, used:"0", tag:"default", slots:[], legend:"unbound"},
+    menu:{open:null, used:"0", tag:"session", slots:["menu"], legend:"menu"},
+    failure:{open:"0", used:"0", tag:"session", slots:["subs-fail","row-dirty"], legend:"failure"},
+    pin:{open:"pin", used:"0", tag:"session", slots:[], legend:"pin"},
+    confirm:{open:null, used:"0", tag:"session", slots:["pop-confirm"], legend:"confirm"}
   };
   var buttons = [].slice.call(document.querySelectorAll("[data-go]"));
   var legend = document.getElementById("legend");
@@ -827,17 +835,35 @@ table.agents td.act{text-align:right}
     document.getElementById("dots-1").setAttribute("aria-expanded", slots.indexOf("menu") >= 0 ? "true" : "false");
 
     // the disclosures the state opens by itself
-    ["det-use","det-unbind","det-apply"].forEach(function(detail){
+    ["det-use-0","det-use-1","det-unbind"].forEach(function(detail){
       setDisclosure(detail, slots.indexOf(detail) >= 0);
     });
 
-    // the band's own reading: bound (this chat only) or on the default profile
+    // the band's own reading: bound (this chat only) or on the default profile.
+    // The band's label already says «Este chat», so the «solo este chat» tag is gone
+    // (maintainer's comment on #btag). The only tag left is «predeterminado», and only
+    // when the chat is NOT bound: there it says something else (this chat follows the
+    // shared default; it was not chosen for this chat).
     var bound = state.tag === "session";
     var tag = document.getElementById("btag");
-    tag.textContent = bound ? "solo este chat" : "predeterminado";
-    tag.className = bound ? "tag here" : "tag";
+    tag.textContent = "predeterminado";
+    tag.className = "tag";
+    tag.hidden = bound;
     // No sentence repeats the title: the name and its tag already say what this chat uses (maintainer's comment).
-    document.getElementById("brow-unbind").hidden = !bound;
+    document.getElementById("bchat-acts").hidden = !bound;
+
+    // whichever profile this chat uses: its card says so and offers no button; the
+    // other card offers «Usar en este chat» for ITS OWN profile, with its consequence
+    var used = state.used || "0";
+    document.getElementById("bname").textContent = used === "1" ? "Perfil-Prueba2" : "Claude-CommandCode";
+    ["0","1"].forEach(function(key){
+      var strip = document.getElementById("uses-" + key);
+      var here = document.getElementById("here-" + key);
+      var use = document.getElementById("usep-" + key);
+      if(strip) strip.hidden = key === used;
+      if(here) here.hidden = key !== used;
+      if(use) use.hidden = key === used;
+    });
 
     setCard(state.open);
     if(slots.indexOf("menu") >= 0) placeMenu();
