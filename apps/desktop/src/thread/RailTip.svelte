@@ -9,6 +9,11 @@
   // word by word, the defect ProfileTip was fixed for. Anchoring it to the tick's
   // left edge is what keeps it inside the window: the lane already touches the
   // window's right edge, so the bubble can only grow towards the text.
+  //
+  // Its face is the HOUSE's tooltip, token for token the profile tab's
+  // (ProfileTip): the dark surface, a border, the text colour, the house's shadow,
+  // radius 8 and 12 px. It used to be an inverted light bubble with dark text,
+  // which read as a piece of another app in the maintainer's window.
   let {
     tipId,
     tip,
@@ -31,15 +36,18 @@
     transform: translateY(-50%);
     width: max-content;
     max-width: 280px;
-    background: var(--text);
-    color: var(--bg);
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface2);
+    box-shadow: var(--shadow);
+    color: var(--text);
     font-size: 12px;
-    line-height: 1.35;
-    padding: 6px 8px;
-    border-radius: 6px;
-    opacity: 0;
+    line-height: 1.45;
+    white-space: normal;
     pointer-events: none;
     z-index: 20;
+    opacity: 0;
   }
 
   .rail-tip.on {

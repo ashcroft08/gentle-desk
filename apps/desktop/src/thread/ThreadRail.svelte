@@ -15,6 +15,11 @@
   // not decided here - the thread knows which rows it has drawn - so this
   // component only names the entry that was asked for.
   //
+  // The POINTER is the lane's, not one tick's: ticks can sit 3 px apart, so their
+  // 10 px targets overlap and whichever target drew last would otherwise answer.
+  // The lane asks `nearestTick` by y instead, for the bubble and for the jump
+  // alike - the keyboard is untouched, one tab stop walked by the arrows.
+  //
   // Its class names are its own (`thread-rail`, `rail-tick`), never one of
   // app.css's, and every value is a theme.css token; the bubble is its own small
   // component (`RailTip`) for the same reason.
@@ -22,7 +27,7 @@
   import { language } from '../i18n/language.svelte'
   import { threadCopy } from './copy'
   import RailTip from './RailTip.svelte'
-  import { TICK_H, inBand, tickTops, type Band } from './rail-geometry'
+  import { TICK_H, inBand, nearestTick, tickTops, type Band } from './rail-geometry'
 
   let {
     entries,
@@ -52,14 +57,8 @@
   /** The rail's words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(threadCopy(language.current))
 
-  /** Where each tick sits: proportional to the session, spread so none hides. */
-  const tops = $derived(
-    tickTops(
-      entries.map((entry) => entry.row),
-      rows,
-      height,
-    ),
-  )
+  /** Where each tick sits: its own share of the session, nudged only by MIN_SEP. */
+  const tops = $derived(tickTops(entries.map((entry) => entry.row), rows, height))
 
   /** The tick the arrows walk, and the one that holds the rail's tab stop. */
   let active = $state(-1)
@@ -119,9 +118,30 @@
     onwheel(event.deltaY)
     event.preventDefault()
   }
+
+  /** The tick a pointer event names: the lane's own y, resolved by geometry (S4). */
+  function at(event: MouseEvent): number {
+    const lane = event.currentTarget as HTMLElement
+    return nearestTick(tops, event.clientY - lane.getBoundingClientRect().top)
+  }
 </script>
 
-<nav class="thread-rail" aria-label={copy.railLabel} onwheel={forward}>
+<!-- The lane is ONE pointer target, not a control: the ticks inside it are the
+     buttons, and they are the keyboard's (one tab stop, arrows walking them,
+     S5). A key handler here would be a second, duplicate way to jump. -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<nav
+  class="thread-rail"
+  aria-label={copy.railLabel}
+  onwheel={forward}
+  onmousemove={(event) => showTip(at(event))}
+  onmouseleave={() => (tip = null)}
+  onclick={(event) => {
+    const entry = entries[at(event)]
+    if (entry !== undefined) onjump(entry)
+  }}
+>
   {#each entries as entry, index (entry.id)}
     <button
       class="rail-tick"
@@ -134,7 +154,12 @@
       aria-label={copy.railTick(index + 1, entries.length)}
       aria-describedby={tipId}
       bind:this={nodes[index]}
-      onclick={() => onjump(entry)}
+      onclick={(event) => {
+        // A real press lands on the lane (the targets take no pointer), so this is
+        // the keyboard's and an assistant's activation: one jump, never two.
+        event.stopPropagation()
+        onjump(entry)
+      }}
       onmouseenter={() => showTip(index)}
       onmouseleave={() => (tip = null)}
       onfocus={() => showTip(index)}
@@ -149,18 +174,21 @@
 
 <style>
   /* The lane the thread positions: no background and no second scrollbar, only
-     the marks. The empty part lets the pointer through, so the right edge still
-     scrolls; each tick takes it back for its own 18 x 10 px. */
+     the marks. It takes the pointer for the whole 18 x 1 column - that is how the
+     nearest tick answers - and the wheel is still handed to the thread. */
   .thread-rail {
     position: relative;
     width: 100%;
     height: 100%;
     z-index: 5;
-    pointer-events: none;
+    cursor: pointer;
+    pointer-events: auto;
   }
 
-  /* A tick: 10 px tall for the pointer, the bar inside 2 px, right-aligned so it
-     grows away from the scrollbar and never towards a bubble's corner. */
+  /* A tick: 10 px tall for the keyboard's focus ring, the bar inside 2 px,
+     right-aligned so it grows away from the scrollbar and never towards a
+     bubble's corner. It takes no pointer events of its own: 3 px apart, its
+     10 px box would bury the neighbours - the lane resolves the nearest one. */
   .rail-tick {
     position: absolute;
     right: 0;
@@ -174,7 +202,7 @@
     background: transparent;
     border-radius: 3px;
     cursor: pointer;
-    pointer-events: auto;
+    pointer-events: none;
   }
 
   .rail-tick i {

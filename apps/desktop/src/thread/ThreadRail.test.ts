@@ -158,6 +158,60 @@ describe('activating a tick', () => {
   })
 })
 
+// The 10 px targets can no longer fit between tight ticks, so the pointer hits the
+// LANE and the nearest tick by y answers (S4). dom-env reports every box 10 px
+// down from the window, so the lane's own top is 10: clientY 100 is y 90 in it.
+const LANE_TOP = 10
+
+describe('the pointer, on the lane rather than on one target', () => {
+  it('opens the nearest tick`s line', async () => {
+    draw()
+    const tip = screen.getByRole('tooltip')
+
+    // The three bars are at y 5, 83 and 315: 90 is nearest the second.
+    await fireEvent.mouseMove(rail(), { clientY: LANE_TOP + 90 })
+
+    expect(tip.textContent).toBe('the second one')
+    expect(tip.classList.contains('on')).toBe(true)
+  })
+
+  it('resolves ticks whose targets overlap by their own y', async () => {
+    draw({
+      entries: [entry('c1', 'the first of the cluster', 0), entry('c2', 'the second of the cluster', 1), entry('c3', 'the third of the cluster', 2)],
+      rows: 1000,
+      height: 100,
+    })
+    const tip = screen.getByRole('tooltip')
+
+    // The cluster sits at y 0, 3 and 6, its bars at 5, 8 and 11.
+    await fireEvent.mouseMove(rail(), { clientY: LANE_TOP + 11 })
+    expect(tip.textContent).toBe('the third of the cluster')
+
+    await fireEvent.mouseMove(rail(), { clientY: LANE_TOP + 5 })
+    expect(tip.textContent).toBe('the first of the cluster')
+  })
+
+  it('jumps to the nearest tick when the lane is clicked', async () => {
+    const onjump = vi.fn()
+    draw({ onjump })
+
+    await fireEvent.click(rail(), { clientY: LANE_TOP + 90 })
+
+    expect(onjump).toHaveBeenCalledTimes(1)
+    expect(onjump).toHaveBeenCalledWith(ENTRIES[1])
+  })
+
+  it('closes the bubble when the pointer leaves the lane', async () => {
+    draw()
+    const tip = screen.getByRole('tooltip')
+
+    await fireEvent.mouseMove(rail(), { clientY: LANE_TOP + 90 })
+    await fireEvent.mouseLeave(rail())
+
+    expect(tip.classList.contains('on')).toBe(false)
+  })
+})
+
 describe('the keyboard', () => {
   it('is ONE tab stop, on the latest message', () => {
     draw()
