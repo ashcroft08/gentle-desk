@@ -1582,26 +1582,107 @@ export type HelperRowView_Serialize = {
 export type HelperStatusView = "Queued" | "Running" | "Waiting" | "Done" | "Failed" | "Cancelled";
 
 /**
- *  One item of a helper's thread, flattened for display: what the helper said,
- *  what it thought, a note it left, or one tool call it ran. Every text is
- *  already built by `gentle_runtime::helper_text` and its `format` module, so no
- *  `serde_json::Value` crosses the contract.
+ *  One item of a helper's thread, drawn the way the chat draws its own kind:
+ *  what the helper said, what it thought, a note it left, or one tool call it
+ *  ran.
+ * 
+ *  The thinking and tool variants carry the CHAT's own view structs
+ *  ([`ThinkingItemView`], [`ToolCallItemView`]) instead of text this side
+ *  flattened, so a helper's rows are the chat's rows. A tool's arguments and
+ *  output therefore DO cross the contract as the child's own untyped JSON - the
+ *  same rule the chat's tool cards follow - and they are bounded by the very
+ *  limit the chat applies to its payloads
+ *  ([`gentle_core::chat::ToolPayload`]), which is what the `truncated` and
+ *  `dropped` marks report. How to draw a command or an output stays the card's
+ *  decision, never this contract's.
  */
-export type HelperThreadItemView = 
+export type HelperThreadItemView = HelperThreadItemView_Serialize | HelperThreadItemView_Deserialize;
+
+/**
+ *  One item of a helper's thread, drawn the way the chat draws its own kind:
+ *  what the helper said, what it thought, a note it left, or one tool call it
+ *  ran.
+ * 
+ *  The thinking and tool variants carry the CHAT's own view structs
+ *  ([`ThinkingItemView`], [`ToolCallItemView`]) instead of text this side
+ *  flattened, so a helper's rows are the chat's rows. A tool's arguments and
+ *  output therefore DO cross the contract as the child's own untyped JSON - the
+ *  same rule the chat's tool cards follow - and they are bounded by the very
+ *  limit the chat applies to its payloads
+ *  ([`gentle_core::chat::ToolPayload`]), which is what the `truncated` and
+ *  `dropped` marks report. How to draw a command or an output stays the card's
+ *  decision, never this contract's.
+ */
+export type HelperThreadItemView_Deserialize = 
 /**
  *  A piece of the helper's own reply, drawn as markdown like the chat
  *  thread's assistant messages.
  */
 { kind: "Said"; text: string } | 
-/**  The helper's reasoning, drawn as a muted block. */
-{ kind: "Thought"; text: string } | 
+/**
+ *  The helper's reasoning, drawn as the chat's reasoning row. Its id is the
+ *  item's own place in the thread (`think-<n>`), which every later push
+ *  keeps for the items it still carries. `gentle-agents` publishes no clock,
+ *  so `streaming` is false and `duration_ms` is `None` - no duration is
+ *  invented.
+ */
+{
+	kind: "Thinking",
+} & ThinkingItemView_Deserialize | 
 /**  A note the helper left, drawn as plain muted text. */
 { kind: "Note"; text: string } | 
 /**
- *  One tool call: its name, how it stands, its arguments on one line and the
- *  first lines of its output, both already truncated by the rules.
+ *  One tool call, drawn as the chat's tool card: the id the child gave the
+ *  call, its own name, its raw arguments and output (bounded, with the
+ *  cut/lost marks), and the two booleans it published. No duration, because
+ *  the helper publishes none.
  */
-{ kind: "Ran"; name: string; status: ToolStatusView; args_line: string; output_preview: string };
+{
+	kind: "Tool",
+} & ToolCallItemView_Deserialize;
+
+/**
+ *  One item of a helper's thread, drawn the way the chat draws its own kind:
+ *  what the helper said, what it thought, a note it left, or one tool call it
+ *  ran.
+ * 
+ *  The thinking and tool variants carry the CHAT's own view structs
+ *  ([`ThinkingItemView`], [`ToolCallItemView`]) instead of text this side
+ *  flattened, so a helper's rows are the chat's rows. A tool's arguments and
+ *  output therefore DO cross the contract as the child's own untyped JSON - the
+ *  same rule the chat's tool cards follow - and they are bounded by the very
+ *  limit the chat applies to its payloads
+ *  ([`gentle_core::chat::ToolPayload`]), which is what the `truncated` and
+ *  `dropped` marks report. How to draw a command or an output stays the card's
+ *  decision, never this contract's.
+ */
+export type HelperThreadItemView_Serialize = 
+/**
+ *  A piece of the helper's own reply, drawn as markdown like the chat
+ *  thread's assistant messages.
+ */
+{ kind: "Said"; text: string } | 
+/**
+ *  The helper's reasoning, drawn as the chat's reasoning row. Its id is the
+ *  item's own place in the thread (`think-<n>`), which every later push
+ *  keeps for the items it still carries. `gentle-agents` publishes no clock,
+ *  so `streaming` is false and `duration_ms` is `None` - no duration is
+ *  invented.
+ */
+{
+	kind: "Thinking",
+} & ThinkingItemView_Serialize | 
+/**  A note the helper left, drawn as plain muted text. */
+{ kind: "Note"; text: string } | 
+/**
+ *  One tool call, drawn as the chat's tool card: the id the child gave the
+ *  call, its own name, its raw arguments and output (bounded, with the
+ *  cut/lost marks), and the two booleans it published. No duration, because
+ *  the helper publishes none.
+ */
+{
+	kind: "Tool",
+} & ToolCallItemView_Serialize;
 
 /**
  *  The open helper's thread: the header both windows draw and the items the
@@ -1613,7 +1694,19 @@ export type HelperThreadItemView =
  *  and [`dropped`](Self::dropped) counts the ones left out, so the thread's own
  *  "earlier items were dropped" line stays true.
  */
-export type HelperThreadView = {
+export type HelperThreadView = HelperThreadView_Serialize | HelperThreadView_Deserialize;
+
+/**
+ *  The open helper's thread: the header both windows draw and the items the
+ *  thread scrolls through.
+ * 
+ *  Only the SELECTED helper of the FOREGROUND chat is here, so this slice never
+ *  carries another task's transcript. It is bounded too: the push carries the
+ *  last [`THREAD_ITEMS_PUSHED`](crate::helper_thread::THREAD_ITEMS_PUSHED) items
+ *  and [`dropped`](Self::dropped) counts the ones left out, so the thread's own
+ *  "earlier items were dropped" line stays true.
+ */
+export type HelperThreadView_Deserialize = {
 	/**
 	 *  The id [`HelperRowView::id`] carried and [`UiIntent::SelectHelper`] takes
 	 *  back.
@@ -1638,7 +1731,45 @@ export type HelperThreadView = {
 	 */
 	dropped: number,
 	/**  The items the thread draws, oldest first. */
-	items: HelperThreadItemView[],
+	items: HelperThreadItemView_Deserialize[],
+};
+
+/**
+ *  The open helper's thread: the header both windows draw and the items the
+ *  thread scrolls through.
+ * 
+ *  Only the SELECTED helper of the FOREGROUND chat is here, so this slice never
+ *  carries another task's transcript. It is bounded too: the push carries the
+ *  last [`THREAD_ITEMS_PUSHED`](crate::helper_thread::THREAD_ITEMS_PUSHED) items
+ *  and [`dropped`](Self::dropped) counts the ones left out, so the thread's own
+ *  "earlier items were dropped" line stays true.
+ */
+export type HelperThreadView_Serialize = {
+	/**
+	 *  The id [`HelperRowView::id`] carried and [`UiIntent::SelectHelper`] takes
+	 *  back.
+	 */
+	id: string,
+	/**  The thread's headline, from [`gentle_runtime::helper_text::task_title`]. */
+	title: string,
+	agent: string,
+	status: HelperStatusView,
+	/**
+	 *  The status as text, from
+	 *  [`gentle_runtime::helper_text::status_label`]: it is the thread's
+	 *  accessible name for the status mark, so the text, not the colour, carries
+	 *  the state.
+	 */
+	status_label: string,
+	/**  The task's prompt, truncated to the length iced echoes at the top. */
+	prompt: string,
+	/**
+	 *  How many earlier items the thread does not show: the ones the helper
+	 *  state itself dropped, plus the ones this push left out of a long thread.
+	 */
+	dropped: number,
+	/**  The items the thread draws, oldest first. */
+	items: HelperThreadItemView_Serialize[],
 };
 
 /**
@@ -3040,15 +3171,6 @@ export type ToolState =
  *  non-zero exit, no answer inside its budget, or words that are not one).
  */
 "Unreadable";
-
-/**
- *  How one tool call of a helper's thread stands. The two booleans the helper
- *  state carries are folded into these three by
- *  [`gentle_runtime::helper_text::format::tool_status`]; the WORD each state is
- *  drawn with stays the view's own, as it is in iced (`running`, `failed`,
- *  `ok`).
- */
-export type ToolStatusView = "Running" | "Failed" | "Ok";
 
 /**
  *  What the user asked for, as the web side sends it. Only the intents the
@@ -4928,7 +5050,7 @@ export type ViewState_Deserialize = {
 	 *  helper is selected, when no chat is foreground, or when the selected id
 	 *  names no task of that chat (a task the next frame no longer reports).
 	 */
-	helper_thread?: HelperThreadView | null,
+	helper_thread?: HelperThreadView_Deserialize | null,
 	activity: ChatActivityView[],
 	/**
 	 *  The one failure that ends the whole run instead of one chat: the
@@ -5262,7 +5384,7 @@ export type ViewState_Serialize = {
 	 *  helper is selected, when no chat is foreground, or when the selected id
 	 *  names no task of that chat (a task the next frame no longer reports).
 	 */
-	helper_thread: HelperThreadView | null,
+	helper_thread: HelperThreadView_Serialize | null,
 	activity: ChatActivityView[],
 	/**
 	 *  The one failure that ends the whole run instead of one chat: the

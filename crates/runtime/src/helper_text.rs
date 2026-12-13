@@ -1,18 +1,19 @@
 //! The helpers (delegated subagents) panel as plain text: the status label, the
-//! task title and the counters line both windows draw, plus, in [`format`],
-//! the short text of one tool call.
+//! task title and the counters line both windows draw.
 //!
 //! Nothing here draws: the iced panel (`crates/ui/src/view/helpers.rs` and
-//! `crates/ui/src/view/helper_thread.rs`) and, later, the Tauri app both sit on
-//! top of this module. The colour a status is drawn in stays with the window,
-//! and so does the language: the caller holds it and passes it in, because the
-//! words are the catalog's (`gentle_core::i18n::messages`).
+//! `crates/ui/src/view/helper_thread.rs`) and the Tauri app both sit on top of
+//! this module. The colour a status is drawn in stays with the window, and so
+//! does the language: the caller holds it and passes it in, because the words are
+//! the catalog's (`gentle_core::i18n::messages`).
+//!
+//! The tool call of a helper is no longer flattened here: since the rich thread
+//! (S2) its arguments and output travel as the child's own JSON, bounded the way
+//! the chat bounds its payloads, and the chat's card draws them.
 //!
 //! [`task_title`] is the ONE text here that is not the app's own words: it is
 //! the task's label, prompt or agent as the shell reported them, so it is shown
 //! exactly as it arrives (D7) and takes no language.
-
-pub mod format;
 
 use gentle_core::helpers::{HelperStatus, HelperTask, HelpersSummary};
 use gentle_core::i18n::{messages, Language};
