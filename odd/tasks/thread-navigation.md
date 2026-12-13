@@ -56,3 +56,8 @@ The ground, verified in the code (explorer map, 2026-12-13):
   text column goes 472 -> 436px. The index the rail needs grows by two integers beyond the spec's "id + first
   line": each entry's `row` and the session's `rows`, so ticks sit proportionally to their place in the
   conversation (pixels are impossible for unloaded rows). Awaiting the maintainer's approval on the canvas.
+- L3 (2026-12-13): the maintainer handed off design/thread-navigation/01-thread-navigation.html for
+  implementation (gentle_design implement): the artboard and its placement are APPROVED, including the two
+  integers per index entry (`row`, `rows`) and the 18px lane on both sides. Implementation order: T1 (Rust index
+  and history window) first, because T3's rail draws from it; T2 (arrow) is independent of T1 and may follow it
+  in the same branch.
