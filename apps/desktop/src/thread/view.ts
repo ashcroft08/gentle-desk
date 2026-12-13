@@ -16,6 +16,8 @@
 import type {
   ChatItemView_Serialize as ChatItem,
   MessageView,
+  ThreadWindowView,
+  UserIndexView,
   ViewState_Serialize as ViewState,
 } from '../contract/bindings'
 import { createSessionsStore, type SessionsStore } from '../sessions/store'
@@ -30,6 +32,13 @@ export type ThreadViewState = {
   items: ChatItem[]
   /** Whether those rows came from the session file, not from the child (T1). */
   provisional: boolean
+  /** Every message the user sent in that chat's session, with the session's row
+   * count (thread-navigation T1, S2): the rail's own slice, `null` when there is
+   * no index to draw - no chat, or a thread painted from a session file. */
+  index: UserIndexView | null
+  /** The history window the drawn rows are, or `null` while they are the tail
+   * (thread-navigation T1, S4). */
+  window: ThreadWindowView | null
 }
 
 export type ThreadView = {
@@ -51,12 +60,16 @@ const NO_ROWS: ChatItem[] = []
 /** The slice of `view` the thread draws. */
 export function threadOf(view: ViewState | null): ThreadViewState {
   const chat = view?.foreground_chat ?? null
-  if (chat === null) return { chat: null, messages: NONE, items: NO_ROWS, provisional: false }
+  if (chat === null) {
+    return { chat: null, messages: NONE, items: NO_ROWS, provisional: false, index: null, window: null }
+  }
   return {
     chat,
     messages: view?.messages ?? NONE,
     items: view?.items ?? NO_ROWS,
     provisional: view?.transcript_provisional === true,
+    index: view?.user_index ?? null,
+    window: view?.thread_window ?? null,
   }
 }
 
@@ -66,7 +79,14 @@ export function threadOf(view: ViewState | null): ThreadViewState {
  */
 export function createThreadView(deps: ThreadViewDeps = {}): ThreadView {
   const store = deps.store ?? createSessionsStore()
-  let state: ThreadViewState = { chat: null, messages: [], items: [], provisional: false }
+  let state: ThreadViewState = {
+    chat: null,
+    messages: [],
+    items: [],
+    provisional: false,
+    index: null,
+    window: null,
+  }
   const listeners = new Set<(state: ThreadViewState) => void>()
 
   function emit(next: ThreadViewState): void {
@@ -82,7 +102,9 @@ export function createThreadView(deps: ThreadViewDeps = {}): ThreadView {
       next.chat === state.chat &&
       next.messages === state.messages &&
       next.items === state.items &&
-      next.provisional === state.provisional
+      next.provisional === state.provisional &&
+      next.index === state.index &&
+      next.window === state.window
     )
       return
     emit(next)

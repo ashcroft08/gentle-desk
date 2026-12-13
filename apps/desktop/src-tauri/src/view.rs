@@ -15,6 +15,9 @@ use crate::contract::{
 };
 use crate::images::{ImageRef, Images};
 
+pub mod user_index;
+pub(crate) mod window;
+
 /// How many of the foreground chat's rows the push carries, in BOTH lists.
 ///
 /// One message's text is the model's whole markdown reply, and one tool row can
@@ -89,6 +92,34 @@ pub(crate) fn provisional(rows: &[ChatMessage]) -> (Vec<MessageView>, Vec<ChatIt
         .iter()
         .cloned()
         .map(ChatItemView::Message)
+        .collect();
+    (messages, items)
+}
+
+/// The rows an open history window draws, in BOTH lists (thread-navigation T1,
+/// S4): the window's frozen rows through the same [`message_view`] the tail's two
+/// lists go through, so a jumped-to thread cannot draw a message differently from
+/// the tail it replaced.
+///
+/// `messages` is the window's text rows and not a second window of its own: the
+/// thread draws one slice, and a row that is in it is in both lists.
+///
+/// The images come from the chat the window belongs to, the same store
+/// [`messages`] and [`items`] read: a row that was sent with images draws them in
+/// history too.
+pub(crate) fn window_rows(
+    chat: &str,
+    rows: &[ChatItem],
+    images: &Images,
+) -> (Vec<MessageView>, Vec<ChatItemView>) {
+    let sent = images.sent(chat);
+    let items: Vec<ChatItemView> = rows.iter().map(|item| item_view(item, &sent)).collect();
+    let messages = items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
+        })
         .collect();
     (messages, items)
 }

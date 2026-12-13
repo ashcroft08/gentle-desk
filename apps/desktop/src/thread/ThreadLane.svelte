@@ -1,0 +1,211 @@
+<script lang="ts">
+  // The two navigations of the thread (thread-navigation T2, T3), in the lane that
+  // sits BESIDE the scroller and never inside it: the rail of the messages the
+  // user sent, the jump-to-latest arrow, and the one line a jump into history
+  // draws while its window is on the way.
+  //
+  // It owns what the thread should not grow: the unread mark of the arrow (read
+  // from the follow flag the thread keeps, never a second rule), the band the
+  // rail emphasises, and the two jumps. `following` is BOUND to the thread's own
+  // flag, so a jump can end following - and the arrow is drawn on that same
+  // flag - without either side copying the other.
+  //
+  // Its class names are its own (`thread-rail-lane`, `thread-loading`), never one
+  // of app.css's.
+  import type { ThreadWindowView, UserIndexEntryView, UserIndexView } from '../contract/bindings'
+  import { dispatchIntent } from '../bridge'
+  import { language } from '../i18n/language.svelte'
+  import JumpLatest from './JumpLatest.svelte'
+  import ThreadRail from './ThreadRail.svelte'
+  import { threadCopy } from './copy'
+  import { bandIn, glide, intoView } from './rail-measure'
+  import type { Band } from './rail-geometry'
+  import { nextScrollTop } from './scroll'
+  import { nextUnread, type FollowMemory } from './unread'
+
+  let {
+    box,
+    index,
+    drawn,
+    chat,
+    threadWindow = null,
+    following = $bindable(true),
+  }: {
+    /** The scroller the lane measures, follows and returns to. */
+    box: HTMLElement | null
+    /** Every message the user sent in this chat's session, or `null` (S2). */
+    index: UserIndexView | null
+    /** How many rows the thread draws right now: the arrow's counting baseline. */
+    drawn: number
+    /** The foreground chat, or `null`. */
+    chat: string | null
+    /** The history window drawn, or `null` while the rows are the tail (S4). */
+    threadWindow?: ThreadWindowView | null
+    /** Whether the reader follows the bottom: the thread's own flag, bound. */
+    following?: boolean
+  } = $props()
+
+  /** The lane's words in the language the app holds (0.2.0, S3/D4). */
+  const copy = $derived(threadCopy(language.current))
+
+  /** The index there is a rail to draw from, or `null` when there is none. */
+  const rail = $derived(index !== null && index.entries.length > 0 ? index : null)
+
+  /** How many rows arrived below while the arrow showed (S1). */
+  let unread = $state(0)
+
+  /** The message whose history is asked for, and the chat it was asked in. */
+  let asked = $state<{ chat: string; id: string } | null>(null)
+
+  /** The rows the reader has on screen, as the session counts them (S3). */
+  let band = $state<Band | null>(null)
+
+  /** The lane element, and the height its ticks are placed in. */
+  let lane: HTMLElement | null = $state(null)
+  let laneHeight = $state(0)
+
+  /** What the arrow last accounted for; a plain field, never drawn. */
+  let memory: FollowMemory = { chat: null, rows: 0, count: 0 }
+
+  /** The jump the thread is waiting on, or `null`: a window of another chat is not it. */
+  const pending = $derived(asked !== null && asked.chat === chat ? asked.id : null)
+
+  // A wait belongs to the chat that asked for it: leaving that chat forgets it, so
+  // coming back does not draw a line for a window Rust has already answered.
+  $effect(() => {
+    const open = chat
+    if (asked !== null && asked.chat !== open) asked = null
+  })
+
+  // The unread mark is the follow rule read once more: rows that grow below a
+  // reader who is not at the bottom are counted, and a reader at the bottom has
+  // nothing unread whatever arrives.
+  $effect(() => {
+    const next = nextUnread(memory, chat, drawn, following)
+    if (next === memory) return
+    memory = next
+    if (unread !== next.count) unread = next.count
+  })
+
+  // The band follows the reader: every scroll of the box, and every push of rows.
+  $effect(() => {
+    void drawn
+    void index
+    const node = box
+    if (node === null) return
+    const read = (): void => {
+      band = bandIn(node, index)
+    }
+    read()
+    node.addEventListener('scroll', read)
+    return () => node.removeEventListener('scroll', read)
+  })
+
+  // The window a jump asked for has landed when the thread draws THAT window - the
+  // message is a drawn article from this very flush - so the jump is one call.
+  $effect(() => {
+    const id = pending
+    const shown = threadWindow
+    if (id === null || shown === null || shown.at !== id) return
+    asked = null
+    const target = document.getElementById(id)
+    if (target !== null) intoView(target)
+  })
+
+  // The lane's height is the ticks' span, re-read when the window resizes.
+  $effect(() => {
+    const node = lane
+    if (node === null) return
+    const read = (): void => {
+      laneHeight = node.clientHeight
+    }
+    read()
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+  })
+
+  /**
+   * The arrow's one press (T2): the tail again - asked for only when a history
+   * window is drawn - and back to the bottom, following as before.
+   */
+  function jumpLatest(): void {
+    if (chat !== null && threadWindow !== null) {
+      void dispatchIntent({ type: 'ShowThreadLatest', data: { chat_id: chat } })
+    }
+    asked = null
+    unread = 0
+    memory = { chat, rows: drawn, count: 0 }
+    following = true
+    if (box === null) return
+    const top = nextScrollTop(box, true)
+    if (top !== null) glide(box, top)
+  }
+
+  /**
+   * One tick's jump (T3, S4): a drawn row is a scroll, and a row the tail no
+   * longer holds is the history window around it. Either way the reader is
+   * reading history from here, so following ends.
+   */
+  function jumpTo(entry: UserIndexEntryView): void {
+    following = false
+    const target = document.getElementById(entry.id)
+    if (target !== null) {
+      intoView(target)
+      return
+    }
+    if (chat === null) return
+    asked = { chat, id: entry.id }
+    void dispatchIntent({
+      type: 'ShowThreadAt',
+      data: { chat_id: chat, message_id: entry.id },
+    })
+  }
+</script>
+
+{#if rail !== null}
+  <!-- The lane: 18 px, 13 px from the edge, outside the scroller (S2, S3). -->
+  <div class="thread-rail-lane" bind:this={lane}>
+    <ThreadRail
+      entries={rail.entries}
+      rows={rail.rows}
+      height={laneHeight}
+      {band}
+      {pending}
+      onjump={jumpTo}
+      onwheel={(delta) => {
+        if (box !== null) box.scrollTop += delta
+      }}
+    />
+  </div>
+{/if}
+{#if pending !== null}
+  <!-- The one line a jump into history draws, until its window lands (T3). -->
+  <p class="thread-loading" role="status">{copy.loading}</p>
+{/if}
+{#if !following}
+  <JumpLatest {unread} onpress={jumpLatest} />
+{/if}
+
+<style>
+  .thread-rail-lane {
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    right: 13px;
+    width: 18px;
+  }
+
+  /* The wait of a jump into history: one line, centred, and no spinner. */
+  .thread-loading {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: 6px;
+  }
+</style>

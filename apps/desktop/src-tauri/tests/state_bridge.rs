@@ -115,6 +115,10 @@ fn the_view_state_slice_has_no_invented_fields() {
             items: Vec::new(),
             // And no row was read from a session file: nothing is provisional.
             transcript_provisional: false,
+            // No chat is open, so there is no session to index and no history
+            // window on a thread nobody is drawing (thread-navigation T1).
+            user_index: None,
+            thread_window: None,
             notices: Vec::new(),
             // No chat is open, so no extension is waiting for an answer.
             dialog: None,

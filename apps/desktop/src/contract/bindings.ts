@@ -2812,6 +2812,26 @@ export type ThinkingItemView_Serialize = {
 };
 
 /**
+ *  Where the rows a thread draws come from when they are NOT the tail
+ *  (thread-navigation T1, S4).
+ * 
+ *  Thread history is loaded around one message the user sent; the rows that
+ *  travel in [`ViewState::messages`] and [`ViewState::items`] are then the session's
+ *  rows `first_row..=last_row`, frozen at the moment the jump was made, and this
+ *  says so - so the web side knows the drawn rows are history, not the tail, and
+ *  where they sit in the session's scale. `None` is the tail, which is what every
+ *  push without a jump carries and what a chat change goes back to.
+ */
+export type ThreadWindowView = {
+	/**  The message the window was opened at, the one the thread rings. */
+	at: string,
+	/**  The window's first row, 0-based and inclusive, in the session's rows. */
+	first_row: number,
+	/**  The window's last row, 0-based and inclusive. */
+	last_row: number,
+};
+
+/**
  *  One tool call of the transcript, as its card draws it: the tool's own name,
  *  the arguments it was given, the output it had produced while running, the
  *  result it ended with, how it stands, and the two marks that say a payload did
@@ -3609,7 +3629,45 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  *  the re-emitted slice like every other config intent, and nothing is
  *  installed or uninstalled by it.
  */
-{ type: "UnskipUpdate" };
+{ type: "UnskipUpdate" } | 
+/**
+ *  Draw the thread as the session's rows AROUND one message the user sent
+ *  (thread-navigation T1, S4): the jump of the rail's tick for a message the
+ *  tail does not hold.
+ * 
+ *  The message is named by the id [`UserIndexEntryView::id`] carried, and the
+ *  rows are the session's OWN: the shell slices what the chat already holds, so
+ *  the push that answers this one carries the window and no page waits on a
+ *  read. That is the whole of the "loading" question this slice had to answer:
+ *  there is no loading state here, because the rows are ready before the intent
+ *  is asked - the artboard's «Cargando…» is the web side's own frame between the
+ *  click and this answer (T3), never a state the shell holds.
+ * 
+ *  An id the foreground chat's session does not hold changes nothing - the tail
+ *  keeps drawing, exactly as before - and the reader is reading history from
+ *  here, so the web side ends following on the push that carries the window
+ *  (T2/T3 own that flag; the follow rule itself is untouched).
+ * 
+ *  The slice answers on [`ViewState::thread_window`] and in the thread's two
+ *  lists; [`ViewState::user_index`] keeps the whole session's index, so the rail
+ *  does not thin out while a window is drawn.
+ */
+{ type: "ShowThreadAt"; data: {
+	chat_id: string,
+	message_id: string,
+} } | 
+/**
+ *  Draw the thread's tail again (thread-navigation T1, S4): what the
+ *  jump-to-latest arrow does after a jump into history, and what makes the rows
+ *  that streamed while the reader was away visible.
+ * 
+ *  It clears the window of the chat it names and nothing else, so a turn that
+ *  ran meanwhile is drawn with its whole text; a chat that holds no window
+ *  changes nothing.
+ */
+{ type: "ShowThreadLatest"; data: {
+	chat_id: string,
+} };
 
 /**
  *  What the user asked for, as the web side sends it. Only the intents the
@@ -4182,7 +4240,45 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  the re-emitted slice like every other config intent, and nothing is
  *  installed or uninstalled by it.
  */
-{ type: "UnskipUpdate" };
+{ type: "UnskipUpdate" } | 
+/**
+ *  Draw the thread as the session's rows AROUND one message the user sent
+ *  (thread-navigation T1, S4): the jump of the rail's tick for a message the
+ *  tail does not hold.
+ * 
+ *  The message is named by the id [`UserIndexEntryView::id`] carried, and the
+ *  rows are the session's OWN: the shell slices what the chat already holds, so
+ *  the push that answers this one carries the window and no page waits on a
+ *  read. That is the whole of the "loading" question this slice had to answer:
+ *  there is no loading state here, because the rows are ready before the intent
+ *  is asked - the artboard's «Cargando…» is the web side's own frame between the
+ *  click and this answer (T3), never a state the shell holds.
+ * 
+ *  An id the foreground chat's session does not hold changes nothing - the tail
+ *  keeps drawing, exactly as before - and the reader is reading history from
+ *  here, so the web side ends following on the push that carries the window
+ *  (T2/T3 own that flag; the follow rule itself is untouched).
+ * 
+ *  The slice answers on [`ViewState::thread_window`] and in the thread's two
+ *  lists; [`ViewState::user_index`] keeps the whole session's index, so the rail
+ *  does not thin out while a window is drawn.
+ */
+{ type: "ShowThreadAt"; data: {
+	chat_id: string,
+	message_id: string,
+} } | 
+/**
+ *  Draw the thread's tail again (thread-navigation T1, S4): what the
+ *  jump-to-latest arrow does after a jump into history, and what makes the rows
+ *  that streamed while the reader was away visible.
+ * 
+ *  It clears the window of the chat it names and nothing else, so a turn that
+ *  ran meanwhile is drawn with its whole text; a chat that holds no window
+ *  changes nothing.
+ */
+{ type: "ShowThreadLatest"; data: {
+	chat_id: string,
+} };
 
 /**
  *  Why one row of the Updates pane has no answer (0.8.1 settings-polish S8): the
@@ -4513,6 +4609,60 @@ export type UsageWindowView_Serialize = {
 };
 
 /**
+ *  One message the user sent, as the thread's rail reads it (thread-navigation
+ *  T1, S2): the id the jump takes back, the first line the rail's tooltip draws,
+ *  and the row it occupies in the session's own row sequence.
+ */
+export type UserIndexEntryView = {
+	/**
+	 *  The row's own id, exactly the one [`MessageView::id`] carries for the same
+	 *  message: it is what [`UiIntent::ShowThreadAt`] takes back.
+	 */
+	id: string,
+	/**
+	 *  The message's first non-empty line, trimmed and cut (never the whole text):
+	 *  at most `FIRST_LINE_MAX_CHARS` characters, with a final `…` when the line
+	 *  was longer than that.
+	 */
+	first_line: string,
+	/**
+	 *  The message's position among the rows the thread draws - messages,
+	 *  reasoning blocks and tool calls counted the same way - 0-based.
+	 * 
+	 *  Pixels are impossible for a row the web side never measured, so this is the
+	 *  coordinate the rail places a tick in; it shares it with [`UserIndexView::rows`].
+	 */
+	row: number,
+};
+
+/**
+ *  The index of ONE chat's thread: every message the USER sent in that session,
+ *  oldest first, and the session's total row count (thread-navigation T1, S2).
+ * 
+ *  It is pushed with the state that already travels, and it is complete where the
+ *  thread is not: [`ViewState::messages`] and [`ViewState::items`] hold the tail,
+ *  this holds every user message of the session, whatever the tail draws. That is
+ *  what the rail of `design/thread-navigation/01-thread-navigation.html` (notes L2,
+ *  L3) is drawn from, and why it carries `row`/`rows` beyond the spec's id and
+ *  first line.
+ * 
+ *  A chat whose rows are still being read from its session FILE - the provisional
+ *  paint while its child starts - carries NO index (`None`): the session's full row
+ *  sequence is not in memory yet, so the ticks would either be missing or sit at
+ *  made-up positions. The child's `get_messages` answer brings the session's rows
+ *  and the index with them, in the same push that replaces the provisional thread.
+ */
+export type UserIndexView = {
+	/**  Every message the user sent, oldest first. */
+	entries: UserIndexEntryView[],
+	/**
+	 *  How many rows the session's transcript holds, of any kind: the scale the
+	 *  rail places its ticks and its visible band in.
+	 */
+	rows: number,
+};
+
+/**
  *  One version row of the Updates pane: what is installed, what is published,
  *  and whether the second is newer. `update_available: None` means the
  *  comparison cannot be made - a probe that failed, a registry that did not
@@ -4727,6 +4877,30 @@ export type ViewState_Deserialize = {
 	 *  that assumes the chat owns them.
 	 */
 	transcript_provisional: boolean,
+	/**
+	 *  The index of every message the FOREGROUND chat's user sent in its session
+	 *  (thread-navigation T1, S2), with the session's total row count: what the
+	 *  thread's rail is drawn from. It is complete even when [`items`](Self::items)
+	 *  is only the tail, and it carries no message text beyond each first line.
+	 * 
+	 *  The chat's own, like every per-chat slice here: a cache built for a chat the
+	 *  user has left is never drawn on the one they are looking at. `None` when no
+	 *  chat is foreground, and while the drawn rows are the PROVISIONAL ones read
+	 *  from a session file (`transcript_provisional`): the session's row sequence is
+	 *  not in memory yet, and a rail of a scale nobody knows would be a lie.
+	 */
+	user_index?: UserIndexView | null,
+	/**
+	 *  The history window the thread is drawing, `None` while it draws the tail
+	 *  (thread-navigation T1, S4).
+	 * 
+	 *  While it is set, [`messages`](Self::messages) and [`items`](Self::items) are
+	 *  the session's rows around [`ThreadWindowView::at`] - a frozen slice, so a
+	 *  reply that streams meanwhile is NOT drawn into them - and the web side knows
+	 *  the drawn rows are not the tail. `ShowThreadLatest` and a chat change clear
+	 *  it, and the thread is the tail again.
+	 */
+	thread_window?: ThreadWindowView | null,
 	notices: NoticeView_Deserialize[],
 	/**
 	 *  The foreground chat's first pending blocking dialog, if an extension is
@@ -5037,6 +5211,30 @@ export type ViewState_Serialize = {
 	 *  that assumes the chat owns them.
 	 */
 	transcript_provisional: boolean,
+	/**
+	 *  The index of every message the FOREGROUND chat's user sent in its session
+	 *  (thread-navigation T1, S2), with the session's total row count: what the
+	 *  thread's rail is drawn from. It is complete even when [`items`](Self::items)
+	 *  is only the tail, and it carries no message text beyond each first line.
+	 * 
+	 *  The chat's own, like every per-chat slice here: a cache built for a chat the
+	 *  user has left is never drawn on the one they are looking at. `None` when no
+	 *  chat is foreground, and while the drawn rows are the PROVISIONAL ones read
+	 *  from a session file (`transcript_provisional`): the session's row sequence is
+	 *  not in memory yet, and a rail of a scale nobody knows would be a lie.
+	 */
+	user_index: UserIndexView | null,
+	/**
+	 *  The history window the thread is drawing, `None` while it draws the tail
+	 *  (thread-navigation T1, S4).
+	 * 
+	 *  While it is set, [`messages`](Self::messages) and [`items`](Self::items) are
+	 *  the session's rows around [`ThreadWindowView::at`] - a frozen slice, so a
+	 *  reply that streams meanwhile is NOT drawn into them - and the web side knows
+	 *  the drawn rows are not the tail. `ShowThreadLatest` and a chat change clear
+	 *  it, and the thread is the tail again.
+	 */
+	thread_window: ThreadWindowView | null,
 	notices: NoticeView_Serialize[],
 	/**
 	 *  The foreground chat's first pending blocking dialog, if an extension is

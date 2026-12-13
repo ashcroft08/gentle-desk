@@ -23,6 +23,11 @@
 // word for a thought, the two chevron labels and the two payload losses. The tool's
 // own name, its command and its output are NOT words of this module - they travel
 // through it exactly as the child sent them (D7).
+//
+// thread-navigation T2/T3 add the two navigations of the thread: the arrow that
+// returns to the last message (named with and without its count of new rows) and
+// the rail of the messages the user sent (its name, each tick's place, and the one
+// wait a jump into history draws).
 import type { LanguageView } from '../contract/bindings'
 
 /** The thread's own words for one language. */
@@ -81,6 +86,17 @@ export interface ThreadCopy {
   modeEffectSuper: string
   modeGo: (mode: string) => string
   cancel: string
+  /**
+   * The rail of the messages the user sent (thread-navigation T3, S2): the name
+   * it carries as a navigation, and each tick's place in that list.
+   */
+  railLabel: string
+  railTick: (place: number, total: number) => string
+  /** The jump-to-latest arrow (T2, S1), with the count of what arrived below. */
+  jumpLatest: string
+  jumpLatestNew: (count: number) => string
+  /** The one line a jump into history draws until its window lands (T3). */
+  loading: string
 }
 
 /** English: the words the thread already drew. */
@@ -120,6 +136,11 @@ const ENGLISH: ThreadCopy = {
     ' to run commands and edit files. It applies to this session only; private paths stay blocked.',
   modeGo: (mode) => `Switch to ${mode}`,
   cancel: 'Cancel',
+  railLabel: 'Messages you sent',
+  railTick: (place, total) => `Go to message ${place} of ${total}`,
+  jumpLatest: 'Jump to latest',
+  jumpLatestNew: (count) => `Jump to latest (${count} new)`,
+  loading: 'Loading…',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -159,6 +180,12 @@ const SPANISH: typeof ENGLISH = {
     ' para ejecutar comandos y editar archivos. Vale sólo para esta sesión; las rutas privadas siguen bloqueadas.',
   modeGo: (mode) => `Pasar a ${mode}`,
   cancel: 'Cancelar',
+  railLabel: 'Mensajes que enviaste',
+  railTick: (place, total) => `Ir al mensaje ${place} de ${total}`,
+  jumpLatest: 'Ir al último mensaje',
+  jumpLatestNew: (count) =>
+    `Ir al último mensaje (${count} ${count === 1 ? 'nuevo' : 'nuevos'})`,
+  loading: 'Cargando…',
 }
 
 /** The thread's own words in `language`, the whole dictionary at once (D4). */
