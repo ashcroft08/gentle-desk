@@ -282,3 +282,9 @@ feature stands on):
   as writing `active` alone, which is what made the two menu items confusing) ruled: ONE option, "Usar como
   predeterminado" doing the FULL apply. The definition-only default choice (T4's `with_active_profile`) leaves
   the tab; the redesign's implementation decides whether its command stays as unused code (default: remove).
+- L23 (2026-12-12, the maintainer, verbatim): "que te parece si en "..." tambien metelos lo de escoger este perfil
+  para este chatt porque vi que eliminaste el boton para eso". The button had moved to the card's foot (L20), not
+  gone; the request still stands on its own merit: the foot is only reachable with the card open. Ruling: each
+  profile's menu gains "Usar en este chat" as its FIRST item (`apply_profile` session on that profile, applies
+  the SAVED profile, not drawn on the profile in use), and the foot's button takes the same name ("Guardar y usar
+  en este chat" while the card's draft is dirty).
