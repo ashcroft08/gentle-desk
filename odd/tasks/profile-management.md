@@ -110,6 +110,22 @@ feature stands on):
       orchestrator is unchanged.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
   before T1. Route: parent plus the design skill.
+- [ ] T6 (L12-L27) the redesign of the Profile tab, implemented from the approved artboard
+      design/profile-tab-redesign/01-profile-tab.html (handoff 2026-12-12), in three slices:
+  - [ ] T6a the tab reordered and its actions put right, web only: the "Este chat" band (name, "predeterminado"
+        tag when unbound, the approximation as the name's tooltip); the top orchestrator/fallback block, the
+        top mode switch and apply buttons, "Quitar de este chat", the terminal footer and every New chain / other
+        chains control leave; each card's head and menu filtered by kind (L27) with "Usar en este chat" and
+        "Usar como predeterminado…" acting on THAT card's profile (L17, the default being the full apply with the
+        owner's confirmation, L22); every explanation an accessible tooltip (L26). Test: applying a profile other
+        than the used one sends that profile.
+  - [ ] T6b one draft per card (L20, L24): the card opens with Orquestador and Fallback (pickers), then the
+        subagents without the orchestrator row, then the mode; one foot with "N cambios sin guardar", Cancelar,
+        Guardar cambios and, on other profiles, "Usar en este chat" / "Guardar y usar en este chat". Saving writes
+        the profiles document once (orchestrator, subagents, mode) and the orchestrator's fallback chain; on the
+        card in use it then applies to this chat, with its own line when the apply fails after the save.
+  - [ ] T6c remove what the redesign leaves unused: the unbind command (T5) and the definition-only default
+        (T4's `with_active_profile`), with their seam, bindings and tests.
 
 ## Log
 
@@ -313,3 +329,6 @@ feature stands on):
   puntos…". An artboard defect (only one card's menu was wired; the shipped app draws every card's menu). The
   menu's items by card kind: in use -> no "Usar en este chat"; default -> no "Usar como predeterminado…";
   Renombrar…, Duplicar… and Eliminar… always (Eliminar of the default asks for the replacement default, L11 b).
+- L28 (parent, 2026-12-12): the maintainer handed off design/profile-tab-redesign/01-profile-tab.html for
+  implementation (gentle_design implement). T6 opened in three slices (T6a, T6b, T6c). The artboard and the
+  rulings went to main as their own PR (#228); the code lands per slice.
