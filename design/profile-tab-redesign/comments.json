@@ -36,6 +36,18 @@
       "sentAt": "2026-12-13T00:03:45.876Z",
       "resolvedAt": "2026-12-13T00:06:29.033Z",
       "resolution": "Saqué «solo este chat» de la franja: el rótulo ESTE CHAT ya lo dice. «predeterminado» solo aparece cuando el chat no está atado y sigue el predeterminado compartido."
+    },
+    {
+      "id": "42216ggp",
+      "file": "01-profile-tab.html",
+      "selector": "#cbody-0 > div",
+      "excerpt": "Otras cadenas: subagentes y todos los agentes · 0 Nueva cadena…",
+      "comment": "a veer esto de nueva cadena no debe existir, cada perfil se configura con los mismos subagentes, orquestador, fallback para que es esto de nueva cadena",
+      "createdAt": "2026-12-13T00:08:02.061Z",
+      "status": "resolved",
+      "sentAt": "2026-12-13T00:08:02.085Z",
+      "resolvedAt": "2026-12-13T00:09:16.805Z",
+      "resolution": "Saqué «Otras cadenas · Nueva cadena…»: cada perfil se configura igual (orquestador, su fallback, subagentes). El resumen dice «con fallback / sin fallback» y no queda «paso» en la sección Fallback."
     }
   ]
 }

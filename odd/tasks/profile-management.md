@@ -245,3 +245,11 @@ feature stands on):
   arriba dice ESTE CHAT, se sobre entiende que este chat usa este perfil". The bound tag leaves the "Este chat"
   band; "predeterminado" stays only when the chat is not bound and follows the shared default (different
   information). In the profiles list, a quiet "en este chat" mark still tells which card is the one in use.
+- L19 (2026-12-12, the maintainer, canvas comment 42216ggp on "Otras cadenas · Nueva cadena…", verbatim): "a
+  veer esto de nueva cadena no debe existir, cada perfil se configura con los mismos subagentes, orquestador,
+  fallback para que es esto de nueva cadena". Ruling: the tab edits ONE fallback per profile, the orchestrator's
+  (the chain keyed `orchestrator`), in its own section; "Añadir fallback" creates it when missing (T2's write,
+  with the key fixed to `orchestrator`, no key picker). The "New chain" action and the subagents / `*` chains
+  area leave the tab. Chains a file already holds for other keys are never deleted or rewritten (every write
+  keeps the verbatim document); the tab just does not draw or create them. The card summary reads "con
+  fallback / sin fallback".

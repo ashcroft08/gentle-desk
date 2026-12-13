@@ -194,9 +194,6 @@ table.agents td.eff{text-align:right}
 table.agents tbody tr:hover td,table.agents tbody tr:hover th{background:var(--surface2)}
 table.agents td.act{text-align:right}
 .rowacts{display:inline-flex;gap:4px;justify-content:flex-end}
-.cardfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--border)}
-.cardfoot .cf{font-size:11.5px;color:var(--muted)}
-.cardfoot .btn{margin-left:auto}
 
 /* the pin group, last */
 .pingroup{border:1px solid var(--border);border-radius:12px;background:var(--surface)}
@@ -350,7 +347,7 @@ table.agents td.act{text-align:right}
                         <span class="pname2">Claude-CommandCode</span>
                         <span class="tag">predeterminado</span>
                         <span class="tag here" id="here-0">en este chat</span>
-                        <span class="psum">13 agentes · 1 cadena</span>
+                        <span class="psum">13 agentes · con fallback</span>
                         <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                       </button>
                       <button class="btn mini quiet puse" type="button" id="usep-0" hidden><span class="vh">Claude-CommandCode: </span>Usar en este chat</button>
@@ -414,41 +411,41 @@ table.agents td.act{text-align:right}
                         <p class="snote">Se guarda en el perfil «Claude-CommandCode»: lo usan todos los chats con ese perfil. Elegir aquí no aplica nada.</p>
                       </section>
 
-                      <!-- el fallback: los mismos selectores, un paso por fila -->
+                      <!-- el fallback: los mismos selectores, uno por fila -->
                       <section class="sec" aria-labelledby="h-fb">
                         <div class="sech"><h4 id="h-fb">Fallback</h4><span class="sechint">Si el orquestador no responde, se prueba el Fallback; si ese también falla, el siguiente, en orden</span></div>
                         <ol class="stepslist">
                           <li class="step">
                             <span class="n first">Fallback</span>
                             <div class="dcell model">
-                              <button class="field" type="button" aria-label="Modelo del paso 1 del fallback" title="commandcode/z-ai/glm-5.3-flash">
+                              <button class="field" type="button" aria-label="Modelo del Fallback" title="commandcode/z-ai/glm-5.3-flash">
                                 <span class="v">GLM 5.3 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                               </button>
                             </div>
                             <div class="dcell think">
-                              <button class="field" type="button" aria-label="Razonamiento del paso 1 del fallback" title="high">
+                              <button class="field" type="button" aria-label="Razonamiento del Fallback" title="high">
                                 <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                               </button>
                             </div>
-                            <button class="iconbtn" type="button" aria-label="Subir el paso 1" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
-                            <button class="iconbtn" type="button" aria-label="Bajar el paso 1"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
-                            <button class="iconbtn" type="button" aria-label="Quitar el paso 1"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Subir el Fallback" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el Fallback"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el Fallback"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
                           </li>
                           <li class="step">
                             <span class="n">Fallback 2</span>
                             <div class="dcell model">
-                              <button class="field" type="button" aria-label="Modelo del paso 2 del fallback" title="commandcode/deepseek/deepseek-v4.1-flash">
+                              <button class="field" type="button" aria-label="Modelo del Fallback 2" title="commandcode/deepseek/deepseek-v4.1-flash">
                                 <span class="v">DeepSeek V4.1 Flash</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                               </button>
                             </div>
                             <div class="dcell think">
-                              <button class="field" type="button" aria-label="Razonamiento del paso 2 del fallback" title="high">
+                              <button class="field" type="button" aria-label="Razonamiento del Fallback 2" title="high">
                                 <span class="v">high</span><span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                               </button>
                             </div>
-                            <button class="iconbtn" type="button" aria-label="Subir el paso 2"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
-                            <button class="iconbtn" type="button" aria-label="Bajar el paso 2" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
-                            <button class="iconbtn" type="button" aria-label="Quitar el paso 2"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Subir el Fallback 2"><svg class="i s" aria-hidden="true"><use href="#i-up"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Bajar el Fallback 2" aria-disabled="true"><svg class="i s" aria-hidden="true"><use href="#i-down"/></svg></button>
+                            <button class="iconbtn" type="button" aria-label="Quitar el Fallback 2"><svg class="i s" aria-hidden="true"><use href="#i-x"/></svg></button>
                           </li>
                         </ol>
                         <div class="sacts">
@@ -458,7 +455,7 @@ table.agents td.act{text-align:right}
                             <button class="btn mini quiet" type="button">Cancelar</button>
                           </div>
                         </div>
-                        <p class="snote">Se guarda en el perfil «Claude-CommandCode» como la cadena del orquestador: el paso 1 es el fallback y los siguientes van en orden. Máximo 8 pasos y ningún modelo dos veces.</p>
+                        <p class="snote">Se guarda en el perfil «Claude-CommandCode» como el fallback del orquestador: primero «Fallback», después «Fallback 2», «Fallback 3»… en orden. Hasta 8 y ningún modelo dos veces.</p>
                       </section>
 
                       <!-- los subagentes: sin la fila del orquestador -->
@@ -565,11 +562,6 @@ table.agents td.act{text-align:right}
                         <p class="snote">Se guarda en el perfil «Claude-CommandCode»: lo usan todos los chats con ese perfil. No cambia el chat que ya está en marcha.</p>
                       </section>
 
-                      <!-- dónde viven las otras cadenas -->
-                      <div class="cardfoot">
-                        <span class="cf">Otras cadenas: subagentes y todos los agentes · 0</span>
-                        <button class="btn mini" type="button">Nueva cadena…</button>
-                      </div>
                     </div>
                   </li>
 
@@ -579,7 +571,7 @@ table.agents td.act{text-align:right}
                       <button class="pbtn" type="button" id="pbtn-1" aria-expanded="false" aria-controls="cbody-1">
                         <span class="pname2">Perfil-Prueba2</span>
                         <span class="tag here" id="here-1" hidden>en este chat</span>
-                        <span class="psum">13 agentes · 0 cadenas</span>
+                        <span class="psum">13 agentes · sin fallback</span>
                         <span class="chev" aria-hidden="true"><svg class="i s"><use href="#i-chev"/></svg></span>
                       </button>
                       <button class="btn mini quiet puse" type="button" id="usep-1"><span class="vh">Perfil-Prueba2: </span>Usar en este chat</button>
@@ -615,7 +607,7 @@ table.agents td.act{text-align:right}
                       </section>
                       <section class="sec">
                         <div class="sech"><h4>Fallback</h4><span class="sechint">Sin fallback</span></div>
-                        <p class="snote" style="margin-top:0">Este perfil no tiene ninguna cadena. «Añadir fallback» le da uno al orquestador.</p>
+                        <p class="snote" style="margin-top:0">Este perfil no tiene fallback. «Añadir fallback» le da uno al orquestador.</p>
                         <div class="sacts"><button class="btn mini" type="button">Añadir fallback</button></div>
                       </section>
                       <p class="snote">12 subagentes, todos sin modelo: heredan del orquestador en cuanto se elija.</p>
@@ -711,7 +703,7 @@ table.agents td.act{text-align:right}
     <li><b>La tarjeta empieza por el orquestador.</b> Primero «Orquestador» (modelo + razonamiento, los mismos selectores del chat) y después «Fallback», elegido también con selectores: el fallback dejó de ser un <code>input</code> de texto. La primera fila del fallback se llama <b>Fallback</b>; las siguientes se llaman «Fallback 2», «Fallback 3»… (se prueban en ese orden) y mantienen subir/bajar/quitar, el tope de 8 y «ningún modelo dos veces».</li>
     <li><b>La tabla de agentes ya no lleva al orquestador.</b> Se llama «Subagentes», cuenta 12 y deja en cada fila solo el modelo y el razonamiento del subagente. El orquestador ya no se repite en dos sitios.</li>
     <li><b>Nada de «Cadena de respaldo» ni de la clave suelta <code>orchestrator</code>.</b> La sección se llama «Fallback» y la clave no se imprime: la sección de arriba ya dice de quién es.</li>
-    <li><b>El resto de cadenas vive al pie de la tarjeta</b> («Otras cadenas: subagentes y todos los agentes · 0» con «Nueva cadena…»). Una cadena de un subagente se abre ahí, como una fila de editor más; la cadena <b>para todos los agentes</b> (<code>*</code>) también se crea ahí, y si existe sin que el perfil tenga una del orquestador, es la que la sección «Fallback» dibuja (la regla de <code>fallbackChainOf</code>). Ninguno de los dos perfiles del artboard tiene una <code>*</code>, así que no se inventó: se explica aquí y en la nota de la sección.</li>
+    <li><b>Se fue «Nueva cadena».</b> Todos los perfiles se configuran igual: el orquestador, su fallback y los subagentes (comentario del mantenedor). El único fallback que la pestaña edita es el del orquestador, en su sección; «Añadir fallback» lo crea cuando el perfil no tiene ninguno. Las cadenas de subagentes o la de todos los agentes (<code>*</code>) que un archivo ya tenga <b>no se borran ni se tocan</b>: se conservan tal cual en cada escritura, pero la pestaña no las muestra ni las crea.</li>
     <li><b>El modo de orquestación bajó a la tarjeta.</b> Es <code>workflow.&lt;perfil&gt;</code>, de cada perfil: se dibuja junto a los subagentes, con la línea que dice que lo usan todos los chats con ese perfil y que no cambia el chat en marcha.</li>
     <li><b>Cada acción dice su consecuencia en una línea</b> y la explicación larga queda detrás de «Detalle»: «Usar en este chat» → «Solo este chat cambia a este perfil.»; «Quitar de este chat» → «Los subagentes nuevos vuelven al perfil anterior.»; «Aplicar en todo gentle-pi…» → «Reemplaza la ruta global de los agentes y el orquestador de este perfil; gentle-pi lo confirma antes.». La aproximación del archivo de sesión sigue como una sola línea al pie de la banda, y ahí dice dónde se elige otro perfil.</li>
     <li><b>«Nuevo perfil» pasó de la cabecera a la sección Perfiles</b>, junto al recuento: crea perfiles, no cambia el chat.</li>
@@ -737,17 +729,16 @@ table.agents td.act{text-align:right}
       <tr><th scope="row">Aplicar en todo gentle-pi…</th><td class="where">Menú ⋯ de cada perfil</td><td><code>apply_profile</code> modo <code>default</code> con <b>el perfil de ese menú</b>: escribe <code>active</code>, reemplaza la ruta global y el orquestador, y gentle-pi confirma antes. Con un pin ganando en este repositorio, re-fija este clon y no escribe nada global.</td></tr>
       <tr><th scope="row">Orquestador · Modelo</th><td class="where">Primera sección de la tarjeta</td><td>Elige el modelo del orquestador desde el catálogo del chat (nombre visible, <b>proveedor como pista</b>, búsqueda por nombre/id/proveedor, flechas y Enter) y lo guarda en el perfil.</td></tr>
       <tr><th scope="row">Orquestador · Razonamiento</th><td class="where">Primera sección de la tarjeta</td><td>Los siete niveles (off · minimal · low · medium · high · xhigh · max) del orquestador. No aplica nada.</td></tr>
-      <tr><th scope="row">Fallback (cada paso)</th><td class="where">Segunda sección de la tarjeta</td><td>La cadena del orquestador, cada paso con los mismos selectores de modelo y razonamiento. Añadir, quitar y reordenar; máximo 8 pasos, ningún modelo dos veces. Guarda en el perfil y no aplica nada.</td></tr>
+      <tr><th scope="row">Fallback (cada uno)</th><td class="where">Segunda sección de la tarjeta</td><td>El fallback del orquestador, cada uno con los mismos selectores de modelo y razonamiento. Añadir, quitar y reordenar; hasta 8, ningún modelo dos veces. Guarda en el perfil y no aplica nada.</td></tr>
       <tr><th scope="row">Añadir fallback / Añadir otro fallback</th><td class="where">Sección «Fallback»</td><td>Añade un fallback más al final del orden (hasta 8): si el orquestador y los anteriores fallan, se prueba ese. Queda en el borrador; no guarda hasta «Guardar». Antes se llamaba «Añadir paso», que no se entendía (comentario del mantenedor).</td></tr>
       <tr><th scope="row">Guardar / Cancelar</th><td class="where">Junto a la sección que está sucia (orquestador, fallback o una fila de subagente)</td><td>Guarda el borrador de esa sección / lo descarta. Una sección sucia no guarda las demás, y guardar no aplica nada.</td></tr>
       <tr><th scope="row">Subagentes (tabla)</th><td class="where">Tercera sección de la tarjeta</td><td>Modelo y razonamiento de cada subagente, cada celda con el selector. Arriba no está el orquestador. No crea filas nuevas: los agentes ya están definidos.</td></tr>
-      <tr><th scope="row">Otras cadenas · Nueva cadena…</th><td class="where">Pie de la tarjeta</td><td>Añade una cadena para un subagente o para todos los agentes (<code>*</code>). Es donde viven las cadenas que no son el fallback del orquestador.</td></tr>
       <tr><th scope="row">Modo de orquestación</th><td class="where">Cuarta sección de la tarjeta</td><td>Orgánico / Delegación total: escribe <code>workflow.&lt;perfil&gt;</code>. No cambia el chat que ya está en marcha.</td></tr>
       <tr><th scope="row">Nuevo perfil</th><td class="where">Cabecera de «Perfiles»</td><td>Diálogo de un campo con la regla del almacén escrita al lado; el perfil nace con los mismos agentes y sin modelo. No aplica nada.</td></tr>
       <tr><th scope="row">⋯ (fila del perfil)</th><td class="where">Derecha de la cabecera de la tarjeta</td><td>Abre el menú de <b>cinco</b> acciones de ESE perfil: definir el predeterminado, aplicar en todo gentle-pi, renombrar, duplicar y eliminar.</td></tr>
       <tr><th scope="row">Usar como predeterminado</th><td class="where">Menú ⋯</td><td>Escribe solo <code>active</code>, con <b>el perfil de ese menú</b>. No aplica, no toca el pin y no abre diálogo. No se dibuja en el perfil que ya es el predeterminado.</td></tr>
-      <tr><th scope="row">Renombrar…</th><td class="where">Menú ⋯</td><td>Mueve el perfil, sus cadenas y el pin que lo nombra. No aplica.</td></tr>
-      <tr><th scope="row">Duplicar como «…-copia»</th><td class="where">Menú ⋯</td><td>Copia los agentes con su modelo y razonamiento; no copia cadenas ni modo. No aplica.</td></tr>
+      <tr><th scope="row">Renombrar…</th><td class="where">Menú ⋯</td><td>Mueve el perfil, su fallback y el pin que lo nombra. No aplica.</td></tr>
+      <tr><th scope="row">Duplicar como «…-copia»</th><td class="where">Menú ⋯</td><td>Copia los agentes con su modelo y razonamiento; no copia el fallback ni el modo. No aplica.</td></tr>
       <tr><th scope="row">Eliminar…</th><td class="where">Menú ⋯</td><td>Pide confirmación, nombra lo que se va y, si el perfil era el predeterminado, pide cuál queda. No toca ningún chat abierto.</td></tr>
       <tr><th scope="row">Perfil fijado · Repositorio / Local</th><td class="where">Última sección</td><td>El pin del worktree, una capa por editor y un «Guardar» por capa. No cambia el predeterminado.</td></tr>
       <tr><th scope="row">Detalle</th><td class="where">«Usar en este chat» (cabecera de la tarjeta) y «Quitar de este chat» (banda «Este chat»)</td><td>Abre la explicación larga de esa acción. No hace nada más.</td></tr>
@@ -757,7 +748,6 @@ table.agents td.act{text-align:right}
   <h3>Lo que este artboard no cambia, y lo que no pudo satisfacerse</h3>
   <ul>
     <li>Los diálogos de crear, renombrar, duplicar, eliminar y nueva cadena <b>no se redibujan aquí</b>: están implementados y su forma es la de <code>design/profile-management/01-profile-actions.html</code>. Este artboard solo decide dónde viven sus disparadores.</li>
-    <li>La cadena <code>*</code> («para todos los agentes») no se dibuja como existente porque <b>ninguno de los dos perfiles la tiene</b> (13 agentes · 1 cadena / 13 agentes · 0 cadenas, como en las capturas). Su sitio está dicho en el pie de la tarjeta y en la nota del «Fallback».</li>
     <li><b>La desviación de la entrega anterior está resuelta.</b> Ya no hay banda «Todo gentle-pi» entre el chat y los perfiles: el orden es el pedido —este chat → los perfiles → el pin— y la acción global no queda huérfana porque vive en el menú ⋯ del perfil al que aplica, con su alcance escrito en una línea.</li>
     <li>El estado «con un pin ganando» no tiene su propia captura: lo cuenta la línea de «Aplicar en todo gentle-pi…» dentro del menú, y el estado 12 dibuja la confirmación del caso global, que es el que pide un diálogo.</li>
     <li>Los estados 1–12 son del artboard, no de la app: «Detalle», las tarjetas y el menú se abren y se cierran de verdad, los dos desplegables del orquestador se dibujan abiertos en sus estados, y elegir un modelo del catálogo deja el borrador con Guardar/Cancelar. Nada de eso guarda ni aplica: la app escribe por el camino de siempre.</li>
@@ -769,10 +759,10 @@ table.agents td.act{text-align:right}
   "use strict";
   var LEGEND = {
     rest:"Estado 1: la pestaña en reposo. «Este chat» dice qué perfil corre y solo ofrece desvincularlo: la etiqueta «solo este chat» ya no existe, porque el rótulo de la banda lo dice. Cada tarjeta trae sus propias acciones: la de Perfil-Prueba2 ofrece «Usar en este chat», con su consecuencia en una línea («Solo este chat cambia a este perfil.») y el resto tras «Detalle»; la de Claude-CommandCode, que es el que corre, no dibuja ese botón: lleva la etiqueta «en este chat». El menú ⋯ de cada perfil es donde vive «Aplicar en todo gentle-pi…».",
-    card:"Estado 2: la tarjeta del perfil en uso abierta. Su cabecera no ofrece «Usar en este chat» —ya es el suyo, lo dice su etiqueta— y dentro están, en orden, «Orquestador» (modelo y razonamiento con los mismos selectores del chat), «Fallback» con sus pasos, los 12 subagentes sin la fila del orquestador, el modo del perfil y, al pie, las otras cadenas.",
-    fallback:"Estado 3: el fallback en borrador. La primera fila se llama «Fallback», las demás van numeradas, cada paso se elige con los dos selectores (nunca escribiendo un id) y Guardar/Cancelar viven en la sección que está sucia.",
+    card:"Estado 2: la tarjeta del perfil en uso abierta. Su cabecera no ofrece «Usar en este chat» —ya es el suyo, lo dice su etiqueta— y dentro están, en orden, «Orquestador» (modelo y razonamiento con los mismos selectores del chat), «Fallback» con los suyos en orden, los 12 subagentes sin la fila del orquestador y el modo del perfil.",
+    fallback:"Estado 3: el fallback en borrador. La primera fila se llama «Fallback», las demás se llaman «Fallback 2», «Fallback 3»…, cada una se elige con los dos selectores (nunca escribiendo un id) y Guardar/Cancelar viven en la sección que está sucia.",
     picker:"Estado 4: el selector del modelo del orquestador abierto. El campo de búsqueda tiene el foco, la lista muestra el nombre del catálogo con el proveedor como pista, la fila activa es la que elegirían las flechas y Enter, y abajo está «Quitar el modelo».",
-    thinking:"Estado 5: el selector de razonamiento del orquestador, con los siete niveles del dueño y el guardado arriba. Es el mismo control en las tres secciones: orquestador, cada paso del fallback y cada subagente.",
+    thinking:"Estado 5: el selector de razonamiento del orquestador, con los siete niveles del dueño y el guardado arriba. Es el mismo control en las tres secciones: orquestador, cada fallback y cada subagente.",
     detail:"Estado 6: los «Detalle» de las acciones del chat, abiertos. El de «Usar en este chat» sale en la tarjeta de Perfil-Prueba2, junto al botón que lo dispara, y dice que manda ESE perfil a este chat; el de «Quitar de este chat» sigue en la banda. La línea corta permanece a la vista.",
     other:"Estado 7: el mismo chat después de pulsar «Usar en este chat» en Perfil-Prueba2. El título de la banda pasa a Perfil-Prueba2, sin etiqueta (el rótulo ya dice que es este chat), su tarjeta lleva la etiqueta «en este chat» y Claude-CommandCode, que ya no corre aquí, ofrece el botón para volver. Claude-CommandCode sigue siendo el predeterminado: definir no es aplicar, y los demás chats no cambian.",
     unbound:"Estado 8: un chat sin vínculo propio. Aparece la única etiqueta que le queda a la banda, «predeterminado» —este chat no eligió nada, sigue el perfil compartido— y «Quitar de este chat» no se dibuja: no hay nada que quitar. Corre el perfil predeterminado, así que su tarjeta conserva la etiqueta «en este chat».",
