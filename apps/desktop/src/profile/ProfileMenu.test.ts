@@ -1,10 +1,13 @@
-// One profile's quiet actions menu (profile-management T3, S5): the `...` beside
-// its name, the three actions it offers, and the dialog each one opens - for THAT
-// profile and no other. One test per rule, through the public menu.
+// One profile's actions menu (profile-management T3, S5; T6a, L17, L22, L23,
+// L26, L27): the `...` beside its name, filtered by what the profile already is -
+// no "Use in this chat" on the card this chat runs, no "Use as default..." on the
+// profile that already is the default - with every item's explanation as its own
+// tooltip, and every apply acting on THAT profile.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
-import { chatProfile, definition } from '../test-support/chat-profile'
+import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
+import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { profileCopy } from './copy'
 import ProfileMenu from './ProfileMenu.svelte'
@@ -20,12 +23,21 @@ beforeEach(() => {
   setHandler('dispatch_intent', () => null)
 })
 
-/** The menu as one group draws it, for one profile of the fixture. */
-function draw(over: { profile?: string; saving?: boolean } = {}) {
-  const view = chatProfile()
-  const profile = view.profiles.find((each) => each.name === (over.profile ?? 'team')) ?? definition('team')
+/** The menu as one card draws it, for one profile of the fixture. */
+function draw(over: { profile?: string; saving?: boolean; applying?: boolean; view?: Partial<ChatProfile> } = {}) {
+  const view = chatProfile(over.view ?? {})
+  const name = over.profile ?? 'team'
+  const profile = view.profiles.find((each) => each.name === name)
+  if (profile === undefined) throw new Error(`the fixture defines no ${name}`)
   return render(ProfileMenu, {
-    props: { chatId: 'foreground_chat', profile, view, copy, saving: over.saving ?? false },
+    props: {
+      chatId: 'foreground_chat',
+      profile,
+      view,
+      copy,
+      saving: over.saving ?? false,
+      applying: over.applying ?? false,
+    },
   })
 }
 
@@ -40,6 +52,13 @@ async function open(name = 'team'): Promise<HTMLElement> {
   return await screen.findByRole('menu', { name: copy.actionsFor(name) })
 }
 
+/** The item labels, in the order the menu draws them. */
+function labels(menu: HTMLElement): (string | undefined)[] {
+  return within(menu)
+    .getAllByRole('menuitem')
+    .map((item) => item.textContent?.trim())
+}
+
 describe('the per-profile actions menu', () => {
   it('is one quiet button that names the profile it acts on', () => {
     draw()
@@ -48,63 +67,86 @@ describe('the per-profile actions menu', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('offers its actions, with the suggested copy named in the item', async () => {
-    // `fast` is not the default in the fixture, so its menu carries the choice too;
-    // the three actions keep the order they always had.
+  it('offers the five actions on a profile that is neither used nor the default', async () => {
     draw({ profile: 'fast' })
     const menu = await open('fast')
 
-    const items = within(menu).getAllByRole('menuitem')
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
-      copy.markDefault,
+    expect(labels(menu)).toEqual([
+      copy.apply.useInChat,
+      copy.useAsDefault,
       copy.rename,
       copy.duplicateAs('fast-copy'),
       copy.delete,
     ])
   })
 
-  it('does not offer to mark the profile that already IS the default', async () => {
-    // The fixture's `active` is `team`, so that group's menu has nothing to choose.
+  it('drops both apply items on the profile this chat uses and that is the default', async () => {
     draw({ profile: 'team' })
     const menu = await open('team')
 
-    const items = within(menu).getAllByRole('menuitem')
-    expect(items.map((item) => item.textContent?.trim())).not.toContain(copy.markDefault)
+    expect(labels(menu)).toEqual([copy.rename, copy.duplicateAs('team-copy'), copy.delete])
   })
 
-  it('offers to mark another profile as the default', async () => {
+  it('drops only "Use as default..." on the default this chat does not run', async () => {
+    // The chat bound `fast`, so `team` is still the default but no longer in use.
+    draw({ profile: 'team', view: { bound: 'fast', bound_from_session_file: true } })
+    const menu = await open('team')
+
+    expect(labels(menu)).toEqual([
+      copy.apply.useInChat,
+      copy.rename,
+      copy.duplicateAs('team-copy'),
+      copy.delete,
+    ])
+  })
+
+  it('explains every item through its own description', async () => {
     draw({ profile: 'fast' })
     const menu = await open('fast')
 
-    expect(
-      within(menu).getByRole('menuitem', { name: copy.markDefault }),
-    ).toBeTruthy()
+    const tips: Record<string, string> = {
+      [copy.apply.useInChat]: copy.tipUseInChat,
+      [copy.useAsDefault]: copy.tipMakeDefault,
+      [copy.rename]: copy.tipRename,
+      [copy.duplicateAs('fast-copy')]: copy.tipDuplicate,
+      [copy.delete]: copy.tipDelete,
+    }
+    for (const [label, text] of Object.entries(tips)) {
+      const item = within(menu).getByRole('menuitem', { name: label })
+      const id = item.getAttribute('aria-describedby') ?? ''
+      expect(document.getElementById(id)?.textContent).toBe(text)
+    }
   })
 
-  it('says what marking the default changes before it is chosen', async () => {
+  it('asks the shell to use THAT profile in this chat', async () => {
     draw({ profile: 'fast' })
     const menu = await open('fast')
 
-    expect(within(menu).getByText(copy.markDefaultNote)).toBeTruthy()
-  })
-
-  it('asks the shell to mark that profile, for that chat, in one write', async () => {
-    draw({ profile: 'fast' })
-    const menu = await open('fast')
-
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.markDefault }))
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.apply.useInChat }))
 
     expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
-      type: 'DefaultChatProfile',
-      data: { chat_id: 'foreground_chat', profile: 'fast' },
+      type: 'ApplyChatProfile',
+      data: { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
     })
   })
 
-  it('opens no dialog for the default: it is one write with nothing to confirm', async () => {
+  it('asks the shell for the FULL default apply of THAT profile', async () => {
     draw({ profile: 'fast' })
     const menu = await open('fast')
 
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.markDefault }))
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.useAsDefault }))
+
+    expect(handlerArgs('dispatch_intent')[0].intent).toEqual({
+      type: 'ApplyChatProfile',
+      data: { chat_id: 'foreground_chat', profile: 'fast', mode: 'default', confirmation: null },
+    })
+  })
+
+  it('opens no dialog for an apply: the child asks first, not this tab', async () => {
+    draw({ profile: 'fast' })
+    const menu = await open('fast')
+
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.useAsDefault }))
 
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -145,6 +187,13 @@ describe('the per-profile actions menu', () => {
 
   it('draws every action disabled while a write is in flight, and opens nothing', async () => {
     draw({ saving: true })
+
+    expect((trigger() as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('waits while an apply of this chat is in flight too', async () => {
+    draw({ applying: true })
 
     expect((trigger() as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()

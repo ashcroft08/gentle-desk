@@ -12,13 +12,15 @@
 import type { LanguageView } from '../contract/bindings'
 import { AGENT_ENGLISH, AGENT_SPANISH, type AgentCopy } from './agent-draft'
 import { applyCopy, type ApplyCopy } from './apply-copy'
+import { CARD_ENGLISH, CARD_SPANISH, type CardCopy } from './card-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
 import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
 import { MANAGE_ENGLISH, MANAGE_SPANISH, type ManageCopy } from './manage-copy'
 import { NEW_CHAIN_ENGLISH, NEW_CHAIN_SPANISH, type NewChainCopy } from './new-chain-copy'
 import { PIN_ENGLISH, PIN_SPANISH, type PinCopy } from './pin-copy'
-import type { StoreName } from './rules'
+import { TAB_ENGLISH, TAB_SPANISH, type TabCopy } from './tab-copy'
+import { DEFAULT_CHAIN, ORCHESTRATOR_ROLE, type StoreName } from './rules'
 
 /**
  * The separator between the parts of a line: the one the house already uses
@@ -31,25 +33,12 @@ import type { StoreName } from './rules'
  * ([`PinCopy`](pin-copy)), spread in so a component names one object - D4's
  * whole-dictionary builder - and still fits the file lint.
  */
-export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy {
-  /** The line above the name: which chat this view belongs to. */
-  kicker: string
-  /** The tag of a chat that follows the global default (state 1). */
-  tagDefault: string
-  /** The tag of a chat bound to a profile of its own (state 2). */
-  tagSession: string
-  /** State 1 with a default profile named. */
-  lineDefault: (name: string) => string
-  /** State 1 with no default named at all: the neutral line. */
-  lineDefaultNone: string
-  /** State 2: the profile this chat bound to itself. */
-  lineSession: (name: string) => string
-
+export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, TabCopy {
   /**
-   * The approximation L9 accepted: the binding is read from the chat's own session
-   * file, never from the channel, so the tab says so in one line.
+   * One card's draft and its foot (profile-management T6b, L20, L23, L24), in
+   * their own module so this dictionary stays a readable read-only one.
    */
-  approximation: string
+  card: CardCopy
   /** "4 agents", singular at one. */
   agentCount: (count: number) => string
   /** "2 chains", singular at one. */
@@ -143,13 +132,7 @@ const ENGLISH: ProfileCopy = {
   ...CHAIN_ENGLISH,
   ...PIN_ENGLISH,
   ...AGENT_ENGLISH,
-  kicker: 'This chat',
-  tagDefault: 'default',
-  tagSession: 'this chat only',
-  lineDefault: (name) => `This chat uses the default profile, ${name}.`,
-  lineDefaultNone: 'This chat uses the default profile, and none is named yet.',
-  lineSession: (name) => `This chat uses ${name}, in this chat only.`,
-  approximation: "Approximate: this chat's session file says which profile it uses.",
+  ...TAB_ENGLISH,
   agentCount: (count) => (count === 1 ? '1 agent' : `${count} agents`),
   chainCount: (count) => (count === 1 ? '1 chain' : `${count} chains`),
   agentColumn: 'Agent',
@@ -164,8 +147,10 @@ const ENGLISH: ProfileCopy = {
   modeLabel: 'Orchestrator mode',
   modeOrganic: 'Organic',
   modeFullDelegation: 'Full delegation',
-  modeNote: (name) => `Saved in the profile "${name}", the setting every chat with that profile uses.`,
+  modeNote: (name) =>
+    `It is workflow.${name}: every chat with that profile uses it. A chat already running keeps its routing.`,
   modeNotSaved: 'The mode could not be saved. Nothing was written.',
+  card: CARD_ENGLISH,
   apply: applyCopy('en'),
   create: CREATE_ENGLISH,
   newChain: NEW_CHAIN_ENGLISH,
@@ -205,13 +190,7 @@ const SPANISH: ProfileCopy = {
   ...CHAIN_SPANISH,
   ...PIN_SPANISH,
   ...AGENT_SPANISH,
-  kicker: 'Este chat',
-  tagDefault: 'predeterminado',
-  tagSession: 'solo este chat',
-  lineDefault: (name) => `Este chat usa el perfil predeterminado, ${name}.`,
-  lineDefaultNone: 'Este chat usa el perfil predeterminado y todavía no hay ninguno elegido.',
-  lineSession: (name) => `Este chat usa ${name}, solo en este chat.`,
-  approximation: 'Aproximado: el archivo de sesión de este chat dice qué perfil usa.',
+  ...TAB_SPANISH,
   agentCount: (count) => (count === 1 ? '1 agente' : `${count} agentes`),
   chainCount: (count) => (count === 1 ? '1 cadena' : `${count} cadenas`),
   agentColumn: 'Agente',
@@ -228,8 +207,9 @@ const SPANISH: ProfileCopy = {
   modeOrganic: 'Orgánico',
   modeFullDelegation: 'Delegación total',
   modeNote: (name) =>
-    `Se guarda en el perfil "${name}", el ajuste que usan todos los chats con ese perfil.`,
+    `Es workflow.${name}: lo usan todos los chats con ese perfil. El chat que ya está en marcha no cambia.`,
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',
+  card: CARD_SPANISH,
   apply: applyCopy('es'),
   create: CREATE_SPANISH,
   newChain: NEW_CHAIN_SPANISH,
@@ -292,10 +272,19 @@ export function pinMarkWord(mark: string, copy: ProfileCopy): string {
   }
 }
 
-/** "3 agents · 1 chain": what one profile definition holds. */
+/**
+ * "3 agents · with fallback": what one profile holds, as the redesign's card head
+ * says it (profile-management L19). A fallback is the orchestrator's own chain or
+ * the profile-wide `*` one - the two keys the tab's Fallback section interprets -
+ * never the other chains a file may hold.
+ */
 export function profileSummary(
-  profile: { agents: unknown[]; chains: unknown[] },
+  profile: { agents: unknown[]; chains: { agent: string }[] },
   copy: ProfileCopy,
 ): string {
-  return `${copy.agentCount(profile.agents.length)} ${DOT} ${copy.chainCount(profile.chains.length)}`
+  const hasFallback = profile.chains.some(
+    (chain) => chain.agent === ORCHESTRATOR_ROLE || chain.agent === DEFAULT_CHAIN,
+  )
+  const fallback = hasFallback ? copy.withFallback : copy.withoutFallback
+  return `${copy.agentCount(profile.agents.length)} ${DOT} ${fallback}`
 }

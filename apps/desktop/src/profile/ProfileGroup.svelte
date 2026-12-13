@@ -1,107 +1,130 @@
 <script lang="ts">
-  // One accordion group of the Profile tab (06-profile-tab.html, `.group`): the
-  // button that opens it, its summary at the right edge, and the body it controls.
-  // The chevron is the house's own `chevronDown` glyph, turned by CSS rather than
-  // swapped for a picture, and the whole head is one button, so a group is one tab
-  // stop and Enter or Space opens it.
+  // One card of the Profile tab (profile-management T6a, the artboard's `.pcard`):
+  // the head that opens it - the profile's name, the quiet "predeterminado" mark of
+  // the profile the global layer uses (T6b, the artboard's own line), the quiet "in
+  // this chat" mark of the card this chat runs (L18), its summary and the chevron -
+  // and the body it controls. The whole head is one button, so a card is one tab
+  // stop and Enter or Space opens it; the `...` menu is a SIBLING of that button,
+  // because a button cannot hold another one.
   //
-  // A group of a PROFILE also carries its own quiet actions menu (profile-management
-  // T3): the `menu` snippet, drawn at the head's right edge in the same row as the
-  // name, so the actions belong to the profile they act on and to no other. It is a
-  // sibling of the head button and never inside it - a button cannot hold one - and
-  // the head keeps every rule it had: one tab stop, one Enter to open.
+  // The pin group is the same card with an explanation of its own, which is why
+  // `tip` wraps the head in the shared tooltip: the sentence that says a pin
+  // belongs to the workspace stays, as a description instead of a paragraph (L26).
   import type { Snippet } from 'svelte'
   import Icon from '../icons/Icon.svelte'
+  import ProfileTip from './ProfileTip.svelte'
 
   let {
     title,
     summary = '',
+    tag = '',
+    defaultTag = '',
+    tip = '',
     expanded,
     panelId,
     onToggle,
     menu,
     children,
   }: {
-    /** The group's own name: a profile's name, or the pin group's word. */
+    /** The card's own name: a profile's name, or the pin group's word. */
     title: string
-    /** The quiet line at the right edge: what the group holds, in a word. */
+    /** The quiet line at the right edge: what the card holds, in a word. */
     summary?: string
-    /** Whether its body is drawn. Exactly one group is open at a time. */
+    /** A quiet mark beside the name: "in this chat" on the card in use. */
+    tag?: string
+    /** The other quiet mark: "predeterminado", on the profile gentle-pi uses. */
+    defaultTag?: string
+    /** The head's explanation, when it has one; empty for a profile card. */
+    tip?: string
+    /** Whether its body is drawn. */
     expanded: boolean
     /** The id of the body, so the head can point at it with `aria-controls`. */
     panelId: string
-    /** Opens this group, or closes it when it is the open one. */
+    /** Opens this card, or closes it when it is the open one. */
     onToggle: () => void
-    /** The group's own actions, drawn beside its name (profile-management T3). */
+    /** The card's own actions, drawn beside its name (profile-management T3). */
     menu?: Snippet
-    /** The group's body. */
+    /** The card's body. */
     children: Snippet
   } = $props()
 </script>
 
-<div class="group">
-  <h3 class="gh3">
-    <div class="ghrow">
-      <button
-        class="ghead"
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        onclick={onToggle}
-      >
-        <span class="gtitle">{title}</span>
-        {#if summary !== ''}
-          <span class="gsum">{summary}</span>
-        {/if}
-        <span class="chev" class:open={expanded} aria-hidden="true">
-          <Icon name="chevronDown" size={12} />
-        </span>
-      </button>
-      {#if menu}
-        <div class="gacts">
-          {@render menu()}
-        </div>
-      {/if}
-    </div>
+{#snippet head()}
+  <button
+    class="pvhead"
+    type="button"
+    aria-expanded={expanded}
+    aria-controls={panelId}
+    onclick={onToggle}
+  >
+    <span class="pvtitle">{title}</span>
+    {#if defaultTag !== ''}
+      <span class="pvdefmark">{defaultTag}</span>
+    {/if}
+    {#if tag !== ''}
+      <span class="pvmark">{tag}</span>
+    {/if}
+    {#if summary !== ''}
+      <span class="pvsum">{summary}</span>
+    {/if}
+    <span class="pvchev" class:open={expanded} aria-hidden="true">
+      <Icon name="chevronDown" size={12} />
+    </span>
+  </button>
+{/snippet}
+
+<div class="pvcard">
+  <h3 class="pvrow">
+    {#if tip !== ''}
+      <ProfileTip text={tip} cls="pvrowwrap">{@render head()}</ProfileTip>
+    {:else}
+      {@render head()}
+    {/if}
+    {#if menu}
+      <div class="pvacts">
+        {@render menu()}
+      </div>
+    {/if}
   </h3>
-  <div class="gb" id={panelId} hidden={!expanded}>
+  <div class="pvbody" id={panelId} hidden={!expanded}>
     {@render children()}
   </div>
 </div>
 
 <style>
-  /* The artboard's `.group`: a card whose head is a full-width button. */
-  /* No `overflow: hidden`: a cell's picker (AgentRoutePicker) opens BELOW its row and
-     must not be cut by the card's bottom edge. The head carries the card's inner
-     radius itself, so its hover fill still follows the rounded corners. */
-  .group {
+  /* The artboard's `.pcard`. No `overflow: hidden`: a cell's picker opens BELOW
+     its row and must not be cut by the card's bottom edge (L10); the head carries
+     the card's inner radius itself, so its hover fill follows the corners. */
+  .pvcard {
     border: 1px solid var(--border);
     border-radius: 12px;
     background: var(--surface);
   }
 
-  .gh3 {
+  .pvrow {
+    display: flex;
+    align-items: center;
+    gap: 2px;
     margin: 0;
+    padding-right: 6px;
     font-size: inherit;
     font-weight: inherit;
   }
 
-  /* The head's row: the button takes what the actions leave, so the two never
-     overlap and the button stays one full-width target. */
-  .ghrow {
+  /* The head takes what the actions leave, so the two never overlap. */
+  :global(.pvrowwrap) {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 2px;
-    padding-right: 6px;
   }
 
-  .gacts {
+  .pvacts {
     display: flex;
     flex: none;
     align-items: center;
   }
 
-  .ghead {
+  .pvhead {
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
@@ -109,6 +132,7 @@
     gap: 8px;
     padding: 10px 12px;
     border: 0;
+    border-radius: 11px;
     background: transparent;
     color: var(--text);
     font-size: 13px;
@@ -117,25 +141,46 @@
     cursor: pointer;
   }
 
-  .ghead:hover {
+  .pvhead:hover {
     background: var(--surface2);
   }
 
-  .ghead {
-    border-radius: 11px;
-  }
-
-  .ghead[aria-expanded='true'] {
+  .pvhead[aria-expanded='true'] {
     border-radius: 11px 11px 0 0;
   }
 
-  .gtitle {
+  .pvtitle {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .gsum {
+  /* The quiet mark of the profile this chat runs (L18): its WORD is the state. */
+  .pvmark {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* The artboard's other tag (line 328): "predeterminado", quieter than the one
+     that says this chat's own profile, because it is about every other chat. */
+  .pvdefmark {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pvsum {
     margin-left: auto;
     overflow: hidden;
     color: var(--faint);
@@ -145,25 +190,24 @@
     white-space: nowrap;
   }
 
-  .chev {
+  .pvchev {
     display: inline-flex;
     flex: none;
     color: var(--muted);
     transition: transform 120ms ease;
   }
 
-  .chev.open {
+  .pvchev.open {
     transform: rotate(180deg);
   }
 
-  .gb {
-    padding: 2px 12px 12px;
+  .pvbody {
+    padding: 4px 12px 12px;
     border-top: 1px solid var(--border);
   }
 
-  /* Reduced motion: the chevron jumps instead of turning, and nothing animates. */
   @media (prefers-reduced-motion: reduce) {
-    .chev {
+    .pvchev {
       transition: none;
     }
   }

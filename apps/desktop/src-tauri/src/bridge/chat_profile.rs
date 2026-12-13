@@ -40,9 +40,9 @@ use gentle_core::rpc::config_store::{
 use gentle_core::rpc::profile_apply::ApplyProfileOutcome;
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    AgentWriteResult, ChainWriteResult, ChatBindingClear, ChatConfigRead, ChatProfileApply,
-    ManageStep, ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult,
-    PinSlot, PinWriteResult, PinsRead, StoreRead,
+    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ManageStep,
+    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinSlot,
+    PinWriteResult, PinsRead, StoreRead,
 };
 use gentle_runtime::session_profile::last_session_profile;
 
@@ -98,9 +98,8 @@ pub fn compose(chat: &ChatId, read: &ChatConfigRead, session: Option<&str>) -> C
         new_chain_failed: false,
         pin_failed: false,
         // The manage line is the shell's, overlaid from `profile_work` like the
-        // other save states - and so is the unbind's own notice.
+        // other save states.
         manage_notice: None,
-        binding_failed: false,
     }
 }
 
@@ -158,11 +157,6 @@ pub(super) struct ProfileWork {
     /// did not happen. The parallel slot of the ones above, so a failed delete
     /// never lights a line about a chain or a pin.
     pub(super) manage_notice: Option<ChatProfileManageNoticeView>,
-    /// The unbind's own notice (profile-management T5, S7): the parallel slot for a
-    /// clear of this chat's session binding that did not happen, so it never lights
-    /// the apply's line, the manage line, or any editor's. Its slot is the APPLY
-    /// one, because the owner runs a clear and an apply one at a time.
-    pub(super) binding_failed: bool,
     /// A session-mode read or change of this chat is in flight (composer-dock
     /// T3b, L7): one at a time per chat, and a second ask is dropped rather than
     /// queued. Independent of the profile slots, because the mode is another
@@ -201,14 +195,8 @@ impl ChatWork {
             | ChatCommand::SetChatProfileRename { .. }
             | ChatCommand::SetChatProfileDuplicate { .. }
             | ChatCommand::SetChatProfileDelete { .. }
-            | ChatCommand::SetChatProfileDefault { .. }
             | ChatCommand::SetChatProfilePin { .. } => Some(Self::Save),
-            // The apply and the clear of this chat's binding share the APPLY slot:
-            // the owner serves one of them at a time (`profile_apply_busy` is its
-            // own answer), so the app never has two of them in flight either.
-            ChatCommand::ApplyChatProfile { .. } | ChatCommand::ClearChatProfileBinding { .. } => {
-                Some(Self::Apply)
-            }
+            ChatCommand::ApplyChatProfile { .. } => Some(Self::Apply),
             // One session-mode command per chat, read or write: a read and a
             // change of one chat's mode never overlap.
             ChatCommand::SessionMode { .. } => Some(Self::SessionMode),
@@ -595,7 +583,6 @@ impl AppStateHolder {
                     state.new_chain_failed = false;
                     state.pin_failed = false;
                     state.manage_notice = None;
-                    state.binding_failed = false;
                     state.notice = None;
                     // The child's own answer to an apply that RAN goes with the
                     // notice: the next successful read is the truth the tab
@@ -923,80 +910,6 @@ impl AppStateHolder {
         self.note_chat_manage(chat, ChatProfileManageActionView::Delete, result, read)
     }
 
-    /// Records that one attempt to CHOOSE the default profile could not even START
-    /// (profile-management T4, S6, the same liveness hole of L17(a)): the worker
-    /// thread its command runs on could not be created, so the write never ran and
-    /// will never answer.
-    pub fn note_chat_default_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
-        self.note_chat_default(chat, &unstarted_manage(), &ChatConfigRead::unasked())
-    }
-
-    /// Records what one attempt to CHOOSE the default profile came to
-    /// (profile-management T4, S6).
-    ///
-    /// It is the same lifecycle the other three menu actions keep: the re-read is
-    /// installed exactly as a plain read installs it, the save slot comes free
-    /// either way, and a write that did not happen leaves ONE line naming this
-    /// action and its single step - `None` for a choice that worked, so a default
-    /// the store now holds says nothing at all.
-    pub fn note_chat_default(
-        &self,
-        chat: &ChatId,
-        result: &ManageWriteResult,
-        read: &ChatConfigRead,
-    ) -> Option<ViewState> {
-        self.note_chat_manage(chat, ChatProfileManageActionView::Default, result, read)
-    }
-
-    /// Records that an attempt to CLEAR `chat`'s session binding could not even
-    /// START (profile-management T5, S7, the same liveness hole of L17(a)): the
-    /// worker thread its command runs on could not be created, so the request never
-    /// left and will never answer.
-    pub fn note_chat_unbind_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
-        self.note_chat_unbind(chat, &ChatBindingClear::unasked())
-    }
-
-    /// Records what one attempt to CLEAR `chat`'s session binding came to, and
-    /// answers the slice to push (profile-management T5, S7).
-    ///
-    /// Two shapes, and nothing else goes to the page:
-    ///
-    /// - the owner ANSWERED and the binding is gone or was already gone: the apply
-    ///   slot comes free, the notice is dropped, and the configuration the attempt
-    ///   re-read is installed exactly as a plain read installs it - which is also
-    ///   what refreshes this view's own `bound`, read from the session file the
-    ///   owner just wrote;
-    /// - the clear did NOT happen (a busy owner, no owner, a refusal, no answer):
-    ///   one short line in the unbind's own notice, no re-read (nothing ran, so the
-    ///   store cannot have moved), and the view the tab drew stays as it is.
-    ///
-    /// A chat that closed while the clear ran is dropped with its state, as its
-    /// view is.
-    pub fn note_chat_unbind(&self, chat: &ChatId, attempt: &ChatBindingClear) -> Option<ViewState> {
-        if !self.is_open(chat) {
-            lock(&self.profile_work).remove(chat.as_str());
-            return None;
-        }
-        let cleared = matches!(
-            &attempt.result,
-            gentle_core::rpc::profile_binding::ClearBindingOutcome::Cleared(_)
-                | gentle_core::rpc::profile_binding::ClearBindingOutcome::Unchanged(_)
-        );
-        // One lock, one entry: the clear's own answer, and nothing about a read or
-        // a save that may be in flight at the same time (L18).
-        {
-            let mut held = lock(&self.profile_work);
-            let state = held.entry(chat.as_str().to_owned()).or_default();
-            state.applying = false;
-            state.binding_failed = !cleared;
-        }
-        if let Some(read) = attempt.read.as_ref().filter(|read| reached_a_store(read)) {
-            let view = self.compose_view(chat, read);
-            self.install_chat_profile(view);
-        }
-        Some(self.view())
-    }
-
     /// The one lifecycle the three manage actions share: the re-read is installed
     /// exactly as a plain read installs it, the save slot comes free either way,
     /// and the attempt's answer is ONE line naming the action and the first of its
@@ -1292,7 +1205,6 @@ impl AppStateHolder {
         view.new_chain_failed = state.new_chain_failed;
         view.pin_failed = state.pin_failed;
         view.manage_notice = state.manage_notice;
-        view.binding_failed = state.binding_failed;
         Some(view)
     }
 

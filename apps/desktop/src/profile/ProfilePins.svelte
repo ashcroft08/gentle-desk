@@ -99,9 +99,6 @@
       </div>
     {/each}
   </dl>
-  {#if editing}
-    <p class="note">{copy.pinNote}</p>
-  {/if}
 {/if}
 
 <style>
@@ -159,13 +156,6 @@
   .fail {
     margin: 6px 0 0;
     color: var(--danger);
-    font-size: 11.5px;
-    line-height: 1.5;
-  }
-
-  .note {
-    margin: 8px 0 0;
-    color: var(--muted);
     font-size: 11.5px;
     line-height: 1.5;
   }

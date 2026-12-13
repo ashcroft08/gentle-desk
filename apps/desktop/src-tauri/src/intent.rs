@@ -103,12 +103,6 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         | UiIntent::RenameChatProfile { .. }
         | UiIntent::DuplicateChatProfile { .. }
         | UiIntent::DeleteChatProfile { .. }
-        // Choosing the default (profile-management T4, S6) and clearing this
-        // chat's binding (T5, S7) are per-chat commands of the shell's own too:
-        // the first writes the profiles store through this chat's child, the
-        // second is the session's own record and reaches no store at all.
-        | UiIntent::DefaultChatProfile { .. }
-        | UiIntent::UnbindChatProfile { .. }
         | UiIntent::SaveChatProfilePin { .. }
         // So are the two session-mode intents (composer-dock T3b, L7): the mode
         // is that chat's OWN child's, asked through a per-chat command of the

@@ -1,9 +1,7 @@
-// What the profile this chat RUNS is set to (profiles-editor T2c-2, S9, L19-L22):
-// the Orchestrator pair and the Fallback pair, exactly the two Settings > Profiles
-// draws for its active profile, and the profile's own orchestration mode. The mode
-// is the PROFILE's - `workflow.<profile>.orchestratorMode`, absent = organic - so
-// every chat using that profile carries it, and no switch is drawn here: the writing
-// switch is T3. One test per rule, EN and ES.
+// Each profile card's ORCHESTRATOR and FALLBACK (profile-management T6a, L15,
+// L19): both live inside the profile's own card now - the orchestrator first, with
+// the same pickers the chat uses, then the fallback as its chain's steps - and the
+// read-only ORQUESTADOR/FALLBACK block above the list is gone. One test per rule.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
@@ -29,67 +27,91 @@ beforeEach(() => {
 })
 
 /** Draws the tab as the shell draws it: the open tab of one chat. */
-function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?: boolean } = {}) {
+function draw(over: { view?: ChatProfile | null } = {}) {
   return render(ProfilePanel, {
     props: { chatId: 'foreground_chat', view: chatProfile(), active: true, ...over },
   })
 }
 
-describe("the used profile's routes and its own mode", () => {
-  /** A profile that names both pairs, and a mode of its own. */
-  const BOTH = definition('both', {
-    agents: [agent('orchestrator', 'prov/big', 'medium')],
-    chains: [
-      chain('*', [
-        { model: 'prov/fb-one', thinking: 'low' },
-        { model: 'prov/fb-two', thinking: 'low' },
-      ]),
-    ],
-    mode: 'full-delegation',
-  })
+/** The body of the card whose head starts with `name`. */
+function body(name: RegExp): HTMLElement {
+  const head = screen.getByRole('button', { name })
+  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+}
 
-  /** The block the two pairs are drawn in, so a value drawn twice is unambiguous. */
-  function routes(): HTMLElement {
-    return screen.getByRole('region', { name: copy.routesLabel })
-  }
+/** One section of one card, by the name the section carries. */
+function section(card: RegExp, name: string): HTMLElement {
+  return within(body(card)).getByRole('region', { name })
+}
 
-  it('draws the Orchestrator and Fallback pairs of the profile this chat uses', () => {
+/** A profile that names both sections, and a mode of its own. */
+const BOTH = definition('both', {
+  agents: [agent('orchestrator', 'prov/big', 'medium')],
+  chains: [
+    chain('*', [
+      { model: 'prov/fb-one', thinking: 'low' },
+      { model: 'prov/fb-two', thinking: 'low' },
+    ]),
+  ],
+  mode: 'full-delegation',
+})
+
+describe("a card's orchestrator and fallback", () => {
+  it('draws the orchestrator as pickers inside the card, with the route it stores', () => {
     draw({ view: chatProfile({ profiles: [BOTH], default_profile: 'both' }) })
 
-    const block = routes()
-    expect(within(block).getByText(copy.orchestratorLabel)).toBeTruthy()
-    expect(within(block).getByText('prov/big')).toBeTruthy()
-    expect(within(block).getByText('medium')).toBeTruthy()
-    // The fallback pair is the chain Settings draws: models in order, one effort.
-    expect(within(block).getByText(copy.fallbackLabel)).toBeTruthy()
-    expect(within(block).getByText('prov/fb-one \u2192 prov/fb-two')).toBeTruthy()
-    expect(within(block).getByText('low')).toBeTruthy()
+    const orchestrator = section(/^both/, copy.orchestratorLabel)
+    expect(
+      within(orchestrator).getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('prov/big')
+    expect(
+      within(orchestrator).getByRole('button', { name: copy.agentThinkingCell('orchestrator') })
+        .textContent,
+    ).toContain('medium')
+    // No read-only summary above the list is drawn any more.
+    expect(screen.queryByRole('region', { name: copy.routesLabel })).toBeNull()
   })
 
-  it('draws the mode the profile stores, as the checked option of a switch', () => {
+  it('draws the fallback as its chain`s steps, in order, with the owners effort', () => {
     draw({ view: chatProfile({ profiles: [BOTH], default_profile: 'both' }) })
 
-    const block = routes()
-    expect(within(block).getByText(copy.modeLabel)).toBeTruthy()
-    const switchOf = within(block).getByRole('radiogroup', { name: copy.modeLabel })
-    expect(within(switchOf).getByRole('radio', { name: copy.modeFullDelegation }).getAttribute('aria-checked')).toBe(
-      'true',
-    )
-    // The note says it is saved in the PROFILE: every chat using it (L20), and
-    // never that this open chat changes its routing (L24).
-    expect(within(block).getByText(copy.modeNote('both'))).toBeTruthy()
+    const fallback = section(/^both/, copy.fallbackLabel)
+    expect(
+      within(fallback).getByRole('button', { name: copy.fallbackModel(1) }).textContent,
+    ).toContain('prov/fb-one')
+    expect(
+      within(fallback).getByRole('button', { name: copy.fallbackModel(2) }).textContent,
+    ).toContain('prov/fb-two')
+    expect(
+      within(fallback).getByRole('button', { name: copy.fallbackThinking(1) }).textContent,
+    ).toContain('low')
+  })
+
+  it('draws the mode inside the same card, with the value the profile stores', () => {
+    draw({ view: chatProfile({ profiles: [BOTH], default_profile: 'both' }) })
+
+    const card = body(/^both/)
+    const switchOf = within(card).getByRole('radiogroup', { name: copy.modeLabel })
+    expect(
+      within(switchOf).getByRole('radio', { name: copy.modeFullDelegation }).getAttribute('aria-checked'),
+    ).toBe('true')
+    // The scope is the mode title's tooltip, never a printed line (L26).
+    const title = within(card).getByRole('heading', { level: 4, name: copy.modeLabel })
+    const id = title.getAttribute('aria-describedby') ?? ''
+    expect(document.getElementById(id)?.textContent).toBe(copy.modeNote('both'))
   })
 
   it('draws organic for a profile whose workflow names no mode at all', () => {
     draw({ view: chatProfile({ profiles: [TEAM], default_profile: 'team' }) })
 
-    const switchOf = within(routes()).getByRole('radiogroup', { name: copy.modeLabel })
+    const switchOf = within(body(/^team/)).getByRole('radiogroup', { name: copy.modeLabel })
     expect(
       within(switchOf).getByRole('radio', { name: copy.modeOrganic }).getAttribute('aria-checked'),
     ).toBe('true')
   })
 
-  it("draws the pairs of the profile this chat BOUND, never the default's", () => {
+  it("draws the sections of the profile this chat BOUND, in its own card", () => {
     draw({
       view: chatProfile({
         profiles: [TEAM, BOTH],
@@ -99,68 +121,53 @@ describe("the used profile's routes and its own mode", () => {
       }),
     })
 
-    const block = routes()
-    expect(within(block).getByText('prov/big')).toBeTruthy()
-
+    const orchestrator = section(/^both/, copy.orchestratorLabel)
     expect(
-      within(block)
-        .getByRole('radio', { name: copy.modeFullDelegation })
-        .getAttribute('aria-checked'),
-    ).toBe('true')
-    // The default profile's own route is nowhere in the routes block: the tab
-    // describes the used one (the body may still name the same model in the
-    // default's own group).
-    expect(within(block).queryByText('anthropic/claude-haiku-4-5')).toBeNull()
-
+      within(orchestrator).getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('prov/big')
+    // Both cards carry their own sections; the used one is the one that opens.
+    expect(screen.getByRole('button', { name: /^both/ }).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('draws no Orchestrator row for a profile that names no orchestrator agent', () => {
+  it('says a profile names no orchestrator row instead of inventing one', () => {
     draw({ view: chatProfile({ profiles: [FAST], default_profile: 'fast' }) })
 
-    const block = routes()
-    expect(within(block).queryByText(copy.orchestratorLabel)).toBeNull()
-    expect(within(block).queryByText(copy.fallbackLabel)).toBeNull()
-    // The mode needs neither of them: it is the profile's, and it is drawn.
-    expect(within(block).getByText(copy.modeLabel)).toBeTruthy()
+    const orchestrator = section(/^fast/, copy.orchestratorLabel)
+    expect(within(orchestrator).getByText(copy.noOrchestrator)).toBeTruthy()
+    expect(within(orchestrator).queryByRole('button', { name: /^Model of/ })).toBeNull()
   })
 
-  it('draws no Fallback row for a profile that records no chain', () => {
+  it('says a profile has no fallback, and offers the action that gives it one', () => {
     const solo = definition('solo', {
       agents: [agent('orchestrator', 'prov/solo', 'high')],
       chains: [],
     })
     draw({ view: chatProfile({ profiles: [solo], default_profile: 'solo' }) })
 
-    const block = routes()
-    expect(within(block).queryByText(copy.orchestratorLabel)).toBeTruthy()
-    expect(within(block).queryByText(copy.fallbackLabel)).toBeNull()
+    const fallback = section(/^solo/, copy.fallbackLabel)
+    expect(within(fallback).getByText(copy.withoutFallback)).toBeTruthy()
+    expect(within(fallback).getByRole('button', { name: copy.addFallback })).toBeTruthy()
   })
 
-  it('draws no block at all when the store defines no profile to describe', () => {
-    draw({ view: chatProfile({ profiles: [], default_profile: null, bound: 'gone' }) })
-
-    expect(screen.queryByRole('region')).toBeNull()
-  })
-
-  it('draws every word in Spanish, the two pairs included', async () => {
+  it('draws every word in Spanish, the two sections included', async () => {
     const spanish = profileCopy('es')
     draw({ view: chatProfile({ profiles: [BOTH], default_profile: 'both' }) })
 
     setLanguage('es')
     await tick()
 
-    const block = screen.getByRole('region', { name: spanish.routesLabel })
-    expect(within(block).getByText(spanish.orchestratorLabel)).toBeTruthy()
-    // `Fallback` stays English in Spanish, as the Settings pane draws it.
+    const card = body(/^both/)
+    expect(within(card).getByRole('region', { name: spanish.orchestratorLabel })).toBeTruthy()
+    // `Fallback` stays English in Spanish, as the Settings pane drew it.
     expect(spanish.fallbackLabel).toBe('Fallback')
-    expect(within(block).getByText(spanish.fallbackLabel)).toBeTruthy()
-    expect(within(block).getByText(spanish.modeLabel)).toBeTruthy()
+    expect(within(card).getByRole('region', { name: spanish.fallbackLabel })).toBeTruthy()
+    expect(within(card).getByRole('radiogroup', { name: spanish.modeLabel })).toBeTruthy()
     expect(
-      within(block)
+      within(card)
         .getByRole('radio', { name: spanish.modeFullDelegation })
         .getAttribute('aria-checked'),
     ).toBe('true')
-    expect(within(block).getByText(spanish.modeNote('both'))).toBeTruthy()
-    expect(within(block).queryByText(copy.modeLabel)).toBeNull()
+    expect(screen.queryByRole('region', { name: copy.routesLabel })).toBeNull()
   })
 })

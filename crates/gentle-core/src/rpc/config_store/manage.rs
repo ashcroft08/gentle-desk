@@ -184,32 +184,6 @@ pub fn validate_removal(
     Ok(())
 }
 
-/// The `profiles` document `verbatim` with ONLY `active` changed to `name` - the
-/// profile the GLOBAL layer uses for new chats - or `None` when the document
-/// defines no profile by that name.
-///
-/// This is the plain choice of a default (profile-management T4, S6), and it is a
-/// DEFINITION write, not an apply: `active` is a member of the `profiles`
-/// document, so it is written by `set_config` with the rest of the document byte
-/// for byte, and nothing is bound to a running chat. Making a profile the default
-/// the way the terminal does it - `apply_profile` in `default` mode, with the
-/// screen's own confirmation - stays [`super::super::profile_apply`].
-///
-/// The name must be one the document already records: the owner refuses a document
-/// whose `active` names a profile it does not have (`invalid_data` for the WHOLE
-/// write), and this app never invents a profile by pointing the default at it.
-///
-/// `None` - nothing is written - for a name `profiles` does not hold, a `value`
-/// that is not an object, and a `profiles` that is not one.
-pub fn with_active_profile(verbatim: &Value, name: &str) -> Option<Value> {
-    let mut document = verbatim.as_object()?.clone();
-    if !document.get("profiles")?.as_object()?.contains_key(name) {
-        return None;
-    }
-    document.insert("active".to_owned(), Value::String(name.to_owned()));
-    Some(Value::Object(document))
-}
-
 /// The `profiles` document `verbatim` with `profiles.<name>` added as a COPY of
 /// `profiles.<source>` - the whole routing object, verbatim - or `None` when
 /// there is nothing this rule may write.
@@ -373,9 +347,9 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{
-        validate_removal, validate_rename_name, with_active_profile, with_duplicated_profile,
-        with_removed_fallbacks, with_removed_profile, with_renamed_fallbacks, with_renamed_profile,
-        RemoveProfileInvalid, RenameProfileInvalid,
+        validate_removal, validate_rename_name, with_duplicated_profile, with_removed_fallbacks,
+        with_removed_profile, with_renamed_fallbacks, with_renamed_profile, RemoveProfileInvalid,
+        RenameProfileInvalid,
     };
     use crate::rpc::config_store::profile::NewProfileInvalid;
 
@@ -427,63 +401,6 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect()
-    }
-
-    #[test]
-    fn choosing_the_default_changes_only_the_active_member() {
-        let original = document();
-        let built =
-            with_active_profile(&original, "other").expect("a profile the document defines");
-
-        assert_eq!(
-            built["active"],
-            json!("other"),
-            "S6: the write is the profiles document with ONLY `active` changed"
-        );
-        let mut reverted = built.clone();
-        reverted["active"] = original["active"].clone();
-        assert_eq!(
-            reverted, original,
-            "every other member of the document - the profiles, their workflow entries, the \
-             envelope's own unknown member - is the one it was given"
-        );
-    }
-
-    #[test]
-    fn choosing_the_default_writes_nothing_for_a_name_the_document_does_not_define() {
-        for name in ["ghost", "Team", ""] {
-            assert_eq!(
-                with_active_profile(&document(), name),
-                None,
-                "{name:?} is not a profile the document defines, so nothing is written"
-            );
-        }
-    }
-
-    #[test]
-    fn choosing_the_default_writes_nothing_for_a_document_this_rule_cannot_read() {
-        assert_eq!(with_active_profile(&json!("nope"), "team"), None);
-        assert_eq!(
-            with_active_profile(&json!({ "active": "team" }), "team"),
-            None,
-            "a document with no `profiles` defines no profile to choose"
-        );
-        assert_eq!(
-            with_active_profile(&json!({ "profiles": [] }), "team"),
-            None,
-            "and neither does one whose `profiles` is not an object"
-        );
-    }
-
-    #[test]
-    fn choosing_the_profile_that_already_is_the_default_changes_nothing() {
-        let original = document();
-        assert_eq!(
-            with_active_profile(&original, "team"),
-            Some(original.clone()),
-            "the builder still answers the document: whether that is worth a write is the \
-             caller's Unchanged, never a different document"
-        );
     }
 
     #[test]

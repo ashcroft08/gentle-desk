@@ -1,13 +1,14 @@
-// The Profile tab's orchestrator-mode SWITCH (profiles-editor T3-mode, L23, L24):
-// the same Organic / Full delegation pair Settings > Profiles draws, for the
-// profile THIS chat uses, and it SAVES the profile's own setting through the
-// shell (`SaveChatProfileMode`). The mode is the profile's, so the copy says it is
-// saved in the profile and never that this chat changes live (the probe of L24
-// did not establish that). Nothing here writes twice, and nothing writes when the
-// chosen mode is already the one stored. One test per rule, EN and ES.
+// The Profile tab's orchestrator-mode SWITCH (profiles-editor T3-mode, L23, L24;
+// profile-management T6b, L20): the same Organic / Full delegation pair Settings >
+// Profiles draws, for the profile of the card it is in, and it is part of that
+// card's ONE draft - picking an option changes the draft and the count, and the
+// card's own foot saves it through the shell (`SaveChatProfileMode`). The mode is
+// the profile's, so the copy says it is saved in the profile and never that this
+// chat changes live (the probe of L24 did not establish that). Nothing is written
+// when the chosen mode is already the one stored. One test per rule, EN and ES.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
@@ -36,7 +37,7 @@ function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?
   })
 }
 
-/** Every save the page asked the shell for, in order. */
+/** Every mode save the page asked the shell for, in order. */
 function saves(): { chat_id: string; profile: string; mode: string }[] {
   return handlerArgs('dispatch_intent')
     .map((args) => args.intent as { type: string; data?: { chat_id: string; profile: string; mode: string } })
@@ -44,9 +45,20 @@ function saves(): { chat_id: string; profile: string; mode: string }[] {
     .map((intent) => intent.data as { chat_id: string; profile: string; mode: string })
 }
 
-/** The switch itself: the one radiogroup of the tab. */
+/** The switch itself: the one radiogroup of the open card. */
 function group(): HTMLElement {
   return screen.getByRole('radiogroup', { name: copy.modeLabel })
+}
+
+/** The used profile's card, whose foot saves the draft (T6b). */
+function card(): HTMLElement {
+  const head = screen.getByRole('button', { name: /^team/ })
+  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+}
+
+/** The card's own Save. */
+function save(): HTMLButtonElement {
+  return within(card()).getByRole('button', { name: copy.card.save }) as HTMLButtonElement
 }
 
 describe("the used profile's mode, as a switch", () => {
@@ -68,11 +80,17 @@ describe("the used profile's mode, as a switch", () => {
     ).toBe('true')
   })
 
-  it('sends the intent with the chat, the profile and the chosen mode', async () => {
+  it('drafts the mode, and the card`s own Save writes it with the chat and the profile', async () => {
     draw({ view: chatProfile({ profiles: [TEAM], default_profile: 'team' }) })
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.modeFullDelegation }))
+    // Picking alone writes nothing: the mode is part of the card's draft (L20).
+    expect(saves()).toEqual([])
+    expect(within(card()).getByText(copy.card.unsaved(1))).toBeTruthy()
 
+    await fireEvent.click(save())
+
+    await waitFor(() => expect(saves()).toHaveLength(1))
     expect(saves()).toEqual([
       { chat_id: 'foreground_chat', profile: 'team', mode: 'full-delegation' },
     ])
@@ -90,7 +108,9 @@ describe("the used profile's mode, as a switch", () => {
     })
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.modeOrganic }))
+    await fireEvent.click(screen.getByRole('button', { name: copy.card.save }))
 
+    await waitFor(() => expect(saves()).toHaveLength(1))
     expect(saves()).toEqual([{ chat_id: 'foreground_chat', profile: 'busy', mode: 'organic' }])
   })
 
@@ -99,6 +119,10 @@ describe("the used profile's mode, as a switch", () => {
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.modeOrganic }))
 
+    // Nothing changed, so the card has nothing to save and no count to show.
+    expect(within(card()).queryByText(copy.card.unsaved(1))).toBeNull()
+    expect(save().disabled).toBe(true)
+    await fireEvent.click(save())
     expect(saves()).toEqual([])
   })
 
@@ -129,8 +153,13 @@ describe("the used profile's mode, as a switch", () => {
   it('says it is saved in the profile, never that this chat changes', () => {
     draw({ view: chatProfile({ profiles: [TEAM], default_profile: 'team' }) })
 
-    expect(within(group().parentElement as HTMLElement).getByText(copy.modeNote('team'))).toBeTruthy()
+    const title = within(group().parentElement as HTMLElement).getByRole('heading', {
+      level: 4,
+      name: copy.modeLabel,
+    })
+    const id = title.getAttribute('aria-describedby') ?? ''
     // The note is about the profile's setting: no line promises a live switch.
+    expect(document.getElementById(id)?.textContent).toBe(copy.modeNote('team'))
     expect(copy.modeNote('team')).toContain('team')
     expect(copy.modeNote('team').toLowerCase()).not.toContain('this chat changes')
   })

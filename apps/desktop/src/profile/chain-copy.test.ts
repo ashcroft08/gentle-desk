@@ -12,8 +12,6 @@ import { profileCopy } from './copy'
 function words(language: 'en' | 'es'): Record<string, string> {
   const copy = chainCopy(language)
   return {
-    chainSave: copy.chainSave,
-    chainCancel: copy.chainCancel,
     chainAddStep: copy.chainAddStep,
     chainRemoveStep: copy.chainRemoveStep(2),
     chainMoveUp: copy.chainMoveUp(2),
@@ -22,7 +20,6 @@ function words(language: 'en' | 'es'): Record<string, string> {
     chainThinking: copy.chainThinking(2),
     chainThinkingHint: copy.chainThinkingHint,
     chainNotSaved: copy.chainNotSaved,
-    chainNote: copy.chainNote('team'),
     chainEmpty: copy.chainEmpty,
     chainTooLong: copy.chainTooLong,
     chainMissingModel: copy.chainMissingModel(2),
@@ -32,8 +29,6 @@ function words(language: 'en' | 'es'): Record<string, string> {
 
 /** The English words, exactly as the editor draws them. */
 const ENGLISH = {
-  chainSave: 'Save',
-  chainCancel: 'Cancel',
   chainAddStep: 'Add step',
   chainRemoveStep: 'Remove step 2',
   chainMoveUp: 'Move step 2 up',
@@ -42,7 +37,6 @@ const ENGLISH = {
   chainThinking: 'Thinking 2',
   chainThinkingHint: 'none',
   chainNotSaved: 'The chain could not be saved. Nothing was written.',
-  chainNote: 'Saved in the profile "team", the chains every chat with that profile uses.',
   chainEmpty: 'A chain needs at least one step.',
   chainTooLong: 'A chain holds at most 8 steps.',
   chainMissingModel: 'Step 2 needs a model.',
@@ -51,8 +45,6 @@ const ENGLISH = {
 
 /** The same words in the app's neutral Spanish. */
 const SPANISH = {
-  chainSave: 'Guardar',
-  chainCancel: 'Cancelar',
   chainAddStep: 'Añadir paso',
   chainRemoveStep: 'Quitar el paso 2',
   chainMoveUp: 'Subir el paso 2',
@@ -61,7 +53,6 @@ const SPANISH = {
   chainThinking: 'Razonamiento 2',
   chainThinkingHint: 'ninguno',
   chainNotSaved: 'No se pudo guardar la cadena. No se escribió nada.',
-  chainNote: 'Se guarda en el perfil "team", las cadenas que usan todos los chats con ese perfil.',
   chainEmpty: 'Una cadena necesita al menos un paso.',
   chainTooLong: 'Una cadena tiene como máximo 8 pasos.',
   chainMissingModel: 'El paso 2 necesita un modelo.',
@@ -89,8 +80,8 @@ describe('the chain editor copy', () => {
 
   it('is the same group the tab spreads into its own dictionary', () => {
     // One object for the tab (D4): the spread must carry these exact words.
-    expect(profileCopy('en').chainSave).toBe(CHAIN_ENGLISH.chainSave)
-    expect(profileCopy('es').chainCancel).toBe(CHAIN_SPANISH.chainCancel)
-    expect(profileCopy('es').chainNote('team')).toBe(SPANISH.chainNote)
+    expect(profileCopy('en').chainAddStep).toBe(CHAIN_ENGLISH.chainAddStep)
+    expect(profileCopy('es').chainNotSaved).toBe(CHAIN_SPANISH.chainNotSaved)
+    expect(profileCopy('es').chainMoveUp(2)).toBe(SPANISH.chainMoveUp)
   })
 })

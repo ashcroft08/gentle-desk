@@ -5,7 +5,7 @@
 // panel a new chat object that names the SAME chat.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { writable } from 'svelte/store'
 import { chain, chatProfile, definition } from '../test-support/chat-profile'
@@ -56,10 +56,12 @@ it('does not re-dispatch a mode save on the pushes that answer it', async () => 
   render(PanelHost, { props: { source } })
   await waitFor(() => expect(reads()).toBe(1))
 
-  // The switch writes once, as the user clicked it.
+  // The switch drafts the mode (T6b), and the card's foot writes it once.
   const switchOf = async () =>
     screen.getByRole('radio', { name: profileCopy('en').modeFullDelegation })
   await fireEvent.click(await switchOf())
+  expect(saves()).toBe(0)
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(saves()).toBe(1))
 
   // The pushes that answer the write (a save in flight, the failure notice, the
@@ -85,11 +87,24 @@ function chainSaves(): { agent: string; steps: { model: string; thinking: string
     .map((intent) => intent.data as never)
 }
 
-/** The used profile's `worker` chain, as the editor draws it. */
+/** The used profile's fallback, as the section draws it. */
 const worked = definition('team', {
   agents: [{ agent: 'worker', model: 'openai/gpt-5-codex', thinking: 'high', tier: null }],
-  chains: [chain('worker', [{ model: 'openai/gpt-fallback', thinking: 'low' }])],
+  chains: [chain('*', [{ model: 'openai/gpt-fallback', thinking: 'low' }])],
 })
+
+/** The chosen effort of the first fallback step, which is a draft until Save. */
+function stepEffort(): string {
+  const cell = screen.getByRole('button', { name: profileCopy('en').fallbackThinking(1) })
+  return cell.textContent ?? ''
+}
+
+/** Picks one effort in the first fallback step's picker. */
+async function pickEffort(name: string): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').fallbackThinking(1) }))
+  const list = screen.getByRole('listbox', { name: profileCopy('en').fallbackThinking(1) })
+  await fireEvent.click(within(list).getByRole('option', { name }))
+}
 
 it('does not re-dispatch a chain save on the pushes that answer it', async () => {
   setHandler('dispatch_intent', () => null)
@@ -102,11 +117,10 @@ it('does not re-dispatch a chain save on the pushes that answer it', async () =>
   render(PanelHost, { props: { source } })
   await waitFor(() => expect(reads()).toBe(1))
 
-  // The editor writes once, as the user clicked Save.
-  const field = screen.getByRole('textbox', { name: profileCopy('en').chainModel(1) })
-  await fireEvent.input(field, { target: { value: 'openai/gpt-edited' } })
+  // The card's own Save writes once, with the draft the section drew (T6b).
+  await pickEffort('high')
   expect(chainSaves()).toEqual([])
-  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').chainSave }))
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(chainSaves()).toHaveLength(1))
 
   // The pushes that answer the write (a save in flight, the failure notice, the
@@ -140,8 +154,7 @@ it('keeps the typed draft when a push carries the same chain', async () => {
   render(PanelHost, { props: { source } })
   await waitFor(() => expect(reads()).toBe(1))
 
-  const field = screen.getByRole('textbox', { name: profileCopy('en').chainModel(1) })
-  await fireEvent.input(field, { target: { value: 'openai/gpt-typed' } })
+  await pickEffort('high')
 
   // A chat that streams pushes a new view per event, with the SAME chain in it.
   for (let push = 0; push < 5; push += 1) {
@@ -153,11 +166,12 @@ it('keeps the typed draft when a push carries the same chain', async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 
-  const kept = screen.getByRole('textbox', { name: profileCopy('en').chainModel(1) })
-  expect((kept as HTMLInputElement).value).toBe('openai/gpt-typed')
-  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').chainSave }))
+  expect(stepEffort()).toContain('high')
+  // The card still counts the change a push did not clear (L18).
+  expect(screen.getByText(profileCopy('en').card.unsaved(1))).toBeTruthy()
+  await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(chainSaves()).toHaveLength(1))
-  expect(chainSaves()[0].steps).toEqual([{ model: 'openai/gpt-typed', thinking: 'low' }])
+  expect(chainSaves()[0].steps).toEqual([{ model: 'openai/gpt-fallback', thinking: 'high' }])
 })
 
 /** Every pin save the page asked the shell for. */

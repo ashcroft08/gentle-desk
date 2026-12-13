@@ -9,9 +9,9 @@ use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::RpcCommand;
 
 use super::{
-    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatBindingClear, ChatConfigRead,
-    ChatManageWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatProfileApply, ChatRuntime,
-    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatConfigRead, ChatManageWrite,
+    ChatNewChainWrite, ChatNewProfileWrite, ChatProfileApply, ChatRuntime, ManageWriteResult,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, PinWriteResult,
 };
 
 /// What running a [`ChatCommand`] came to. Plain data: a failure is a message
@@ -183,31 +183,6 @@ pub enum Outcome {
         result: ManageWriteResult,
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
-    },
-    /// ONE profile was chosen as the DEFAULT the global layer uses, over that
-    /// chat's own child, or it was not and the result says why (profile-management
-    /// T4, S6). One `profiles` write with only `active` changed, followed by the
-    /// same three reads a plain read makes - and nothing applied.
-    ChatProfileDefault {
-        chat: ChatId,
-        /// What the attempt came to: the choice stored, the store already holding
-        /// it, a profile the document does not define (so nothing was sent), or the
-        /// typed reason the write did not happen.
-        result: ManageWriteResult,
-        /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
-        read: Box<ChatConfigRead>,
-    },
-    /// THIS chat's session profile binding was CLEARED over that chat's own child,
-    /// or it was not and the owner's typed answer says why (profile-management T5,
-    /// S7). The action writes no store: it is the owner's `clear_profile_binding`,
-    /// and an answer that ran is followed by the same three reads a plain read
-    /// makes - which is what refreshes the tab's view of the binding too.
-    ChatProfileUnbind {
-        chat: ChatId,
-        /// The owner's answer, with the configuration the attempt re-read when it
-        /// ran. Boxed because the answer is larger than the other variants and
-        /// every `Outcome` pays for its largest one.
-        attempt: Box<ChatBindingClear>,
     },
     /// One chat's SESSION permission mode was read, or one change of it was
     /// asked for, over that chat's own child (composer-dock T3b, L7): `change`
@@ -456,33 +431,6 @@ impl ChatRuntime {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),
-                }
-            }
-            // ONE profile chosen as the DEFAULT, over the desktop channel into that
-            // chat's own child, and then the same read a plain read makes
-            // (profile-management T4, S6). Blocking on the channel's deadline under
-            // the chat's one client, so the caller runs it off the window's thread.
-            // Nothing is applied: the write stores the choice, and a workspace pin
-            // still outranks the default at launch.
-            ChatCommand::SetChatProfileDefault { chat, profile } => {
-                let write: ChatManageWrite = self.save_chat_profile_default(&chat, &profile);
-                Outcome::ChatProfileDefault {
-                    chat,
-                    result: write.result,
-                    read: Box::new(write.read),
-                }
-            }
-            // THIS chat's session profile binding, CLEARED over the desktop channel
-            // into that chat's own child, then the same read a plain read makes
-            // (profile-management T5, S7). Blocking on the channel's deadline under
-            // the chat's one client, so the caller runs it off the window's thread.
-            // No store is written, no other chat is touched and the live
-            // orchestrator is not re-routed.
-            ChatCommand::ClearChatProfileBinding { chat } => {
-                let attempt = self.clear_chat_profile_binding(&chat);
-                Outcome::ChatProfileUnbind {
-                    chat,
-                    attempt: Box::new(attempt),
                 }
             }
             // ONE pin layer of this chat's worktree, over the desktop channel

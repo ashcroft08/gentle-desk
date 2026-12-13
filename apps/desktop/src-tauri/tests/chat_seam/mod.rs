@@ -12,9 +12,8 @@ use gentle_backend::chat_host::Opened;
 use gentle_core::rpc::permission::PermissionOutcome;
 use gentle_desk_lib::effects::ChatExecutor;
 use gentle_runtime::chat_runtime::{
-    AgentWriteResult, ChainWriteResult, ChatBindingClear, ChatConfigRead, ChatProfileApply,
-    ManageWriteResult, ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome,
-    PinWriteResult,
+    AgentWriteResult, ChainWriteResult, ChatConfigRead, ChatProfileApply, ManageWriteResult,
+    ModeWriteResult, NewChainWriteResult, NewProfileWriteResult, Outcome, PinWriteResult,
 };
 
 /// A stored session, as the sidebar names one: by its path, before any chat of
@@ -70,12 +69,6 @@ pub enum Answer {
     /// ONE profile was DELETED (or not), with the configuration the attempt
     /// re-read (profile-management T3).
     ChatDelete(Box<ManageWriteResult>, Box<ChatConfigRead>),
-    /// ONE profile was chosen as the DEFAULT (or not), with the configuration the
-    /// attempt re-read (profile-management T4).
-    ChatDefault(Box<ManageWriteResult>, Box<ChatConfigRead>),
-    /// This chat's session binding was CLEARED, or the owner's typed answer says
-    /// it was not (profile-management T5).
-    ChatUnbind(Box<ChatBindingClear>),
     /// The user's Close chat stopped that chat's child, as the host reports it
     /// (profiles-editor T2b-3).
     Closed,
@@ -193,19 +186,6 @@ impl Answer {
                     chat,
                     result: (**result).clone(),
                     read: read.clone(),
-                }
-            }
-            (Self::ChatDefault(result, read), ChatCommand::SetChatProfileDefault { .. }) => {
-                Outcome::ChatProfileDefault {
-                    chat,
-                    result: (**result).clone(),
-                    read: read.clone(),
-                }
-            }
-            (Self::ChatUnbind(attempt), ChatCommand::ClearChatProfileBinding { .. }) => {
-                Outcome::ChatProfileUnbind {
-                    chat,
-                    attempt: attempt.clone(),
                 }
             }
             (Self::Closed, ChatCommand::CloseProcess { .. }) => Outcome::Closed { chat },

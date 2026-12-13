@@ -110,6 +110,34 @@ feature stands on):
       orchestrator is unchanged.
 - T0 design: the create / rename / duplicate / delete screens, one artboard, approved on the canvas
   before T1. Route: parent plus the design skill.
+- [ ] T6 (L12-L27) the redesign of the Profile tab, implemented from the approved artboard
+      design/profile-tab-redesign/01-profile-tab.html (handoff 2026-12-12), in three slices:
+  - [x] T6a the tab reordered and its actions put right, web only: DELIVERED and verified by the parent
+        (fmt, clippy -D warnings, gentle-desk-app green, eslint 0, svelte-check 0, vitest 203 files). The band, the
+        cards in the artboard order, kind-filtered menus, the card's profile on every apply, the reusable
+        ProfileTip, and the dead cluster (9 components + 4 copy keys) deleted. Owed to the artboard: the quiet
+        "predeterminado" tag on the default card, which joins T6b. the "Este chat" band (name, "predeterminado"
+        tag when unbound, the approximation as the name's tooltip); the top orchestrator/fallback block, the
+        top mode switch and apply buttons, "Quitar de este chat", the terminal footer and every New chain / other
+        chains control leave; each card's head and menu filtered by kind (L27) with "Usar en este chat" and
+        "Usar como predeterminado…" acting on THAT card's profile (L17, the default being the full apply with the
+        owner's confirmation, L22); every explanation an accessible tooltip (L26). Test: applying a profile other
+        than the used one sends that profile.
+  - [x] T6b one draft per card (L20, L24): DELIVERED and verified by the parent (fmt, clippy -D warnings,
+        gentle-desk-app green, eslint 0, svelte-check 0, vitest 206 files). The sparse draft (card-draft.ts), the
+        foot (count, Cancelar, Guardar cambios; Usar en este chat on other cards), save-then-apply on the used
+        card with its failure line, the bundles in writesOf (profiles first, fallback last) and the owed
+        "predeterminado" tag on the default card. Known: the apply of save-then-apply is sent even when a bundle
+        write failed (dispatch_intent answers nothing to gate it); every failed write keeps its own line. the card opens with Orquestador and Fallback (pickers), then the
+        subagents without the orchestrator row, then the mode; one foot with "N cambios sin guardar", Cancelar,
+        Guardar cambios and, on other profiles, "Usar en este chat" / "Guardar y usar en este chat". Saving writes
+        the profiles document once (orchestrator, subagents, mode) and the orchestrator's fallback chain; on the
+        card in use it then applies to this chat, with its own line when the apply fails after the save.
+  - [x] T6c remove what the redesign leaves unused: DELIVERED. The unbind command (T5) and the
+        definition-only default (T4's `with_active_profile`) are gone with their whole path - core, runtime,
+        `ChatCommand`, the seam, the web intents, the regenerated bindings and their tests - together with the
+        six copy keys T6b left dead and the two manage-menu keys nothing draws. The FULL default apply
+        (`apply_profile` mode `default`, "Usar como predeterminado...") and every other write stay (L29).
 
 ## Log
 
@@ -313,3 +341,42 @@ feature stands on):
   puntos…". An artboard defect (only one card's menu was wired; the shipped app draws every card's menu). The
   menu's items by card kind: in use -> no "Usar en este chat"; default -> no "Usar como predeterminado…";
   Renombrar…, Duplicar… and Eliminar… always (Eliminar of the default asks for the replacement default, L11 b).
+- L28 (parent, 2026-12-12): the maintainer handed off design/profile-tab-redesign/01-profile-tab.html for
+  implementation (gentle_design implement). T6 opened in three slices (T6a, T6b, T6c). The artboard and the
+  rulings went to main as their own PR (#228); the code lands per slice.
+- L29 (2026-12-12, parent): T6c delivered, and dead code is not kept (L21, L22). REMOVED, each proven unused
+  before it was deleted:
+  (a) T5's unbind command: `crates/gentle-core/src/rpc/profile_binding.rs` (+ its `mod`/`pub use`),
+      `ChatRuntime::clear_chat_profile_binding` and `ChatBindingClear`, `ChatCommand::ClearChatProfileBinding`,
+      `UiIntent::UnbindChatProfile`, `Outcome::ChatProfileUnbind`, `Ran::chat_unbind`, `note_chat_unbind` /
+      `note_chat_unbind_unstarted`, both no-host arms, the spawn-failure fold,
+      `ChatProfileView::binding_failed`, `apps/desktop/src-tauri/tests/chat_profile_unbind.rs`,
+      `crates/runtime/src/chat_runtime/tests/unbind.rs`, the `chat_seam` fake's `ChatUnbind`, the web's
+      `unbindWrite` and `binding_failed`, and the regenerated bindings. The tab had drawn none of it since
+      T6a (L21 removed the UI): `grep -rn "clear_profile_binding|ClearChatProfileBinding|UnbindChatProfile|
+      ChatProfileUnbind|chat_unbind|binding_failed|ChatBindingClear" crates apps` matched only the definition
+      sites, the seam and the tests above, and nothing else.
+  (b) T4's definition-only default: `with_active_profile` (manage.rs + the `config_store.rs` re-export),
+      `save_chat_profile_default` and `write_profile_default`, `ChatCommand::SetChatProfileDefault`,
+      `UiIntent::DefaultChatProfile`, `ChatProfileManageActionView::Default`, `Ran::chat_default`,
+      `note_chat_default` / `_unstarted`, its no-host arm and fold, `tests/chat_profile_default.rs`,
+      `crates/runtime/src/chat_runtime/tests/default.rs`, the web's `defaultWrite`, and the `default` branch of
+      the manage notice copy. L22 kept ONE default action and it is the full apply: `apply_profile` mode
+      `default` (menu "Usar como predeterminado...", `ProfileConfirm`, `Ran::chat_apply`) is untouched, as are
+      applying to this chat, create, rename, duplicate, delete, save agent/chain/mode/new-chain, pin, the
+      manage notices and the save-then-apply. Evidence: `grep -rn "with_active_profile|
+      save_chat_profile_default|ChatProfileDefault|SetChatProfileDefault|chat_default|DefaultChatProfile|
+      ChatProfileManageActionView::Default" crates apps` matched only the sites above.
+  (c) The six copy keys T6b left drawn by nothing - `agentSave`, `agentCancel`, `agentNote` (agent-draft.ts),
+      `chainSave`, `chainCancel`, `chainNote` (chain-copy.ts) - and `markDefault` / `markDefaultNote`
+      (manage-copy.ts), whose item the redesign replaced with the full apply. Evidence:
+      `grep -oE "copy\.[a-zA-Z]+" apps/desktop/src/profile/*.svelte | sort -u` never lists them, and
+      `grep -rn "agentSave|agentCancel|agentNote|chainSave|chainCancel|chainNote|markDefault"
+      apps/desktop/src` matched only their own definitions and pins.
+  Every removal was RED first: after the core contract went, `cargo build -p gentle-runtime` failed with
+  `E0432: unresolved import gentle_core::rpc::config_store::with_active_profile` and
+  `E0432: unresolved import gentle_core::rpc::profile_binding`, and the committed bindings test failed until
+  they were regenerated (`GENTLE_DESK_REGEN_BINDINGS=1 cargo test -p gentle-desk-app --test
+  contract_bindings`). Verified after: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, gentle-core 415, gentle-runtime 460, gentle-app 256, gentle-desk-app 806, eslint 0, svelte-check
+  0, vitest 206 files / 1670 tests.

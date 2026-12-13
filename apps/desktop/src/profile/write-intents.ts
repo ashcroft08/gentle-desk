@@ -24,14 +24,15 @@ export type ProfileWrite =
   | { kind: 'agent'; agent: string; route: Route }
   | { kind: 'chain'; agent: string; steps: Step[] }
   | { kind: 'new-chain'; key: string; steps: Step[] }
+  | { kind: 'mode'; mode: OrchestratorModeView }
 
 /** The kind of a profile write: one notice per kind, never a shared one (L8). */
 export type WriteKind = ProfileWrite['kind']
 
-/** The write this tab last asked for: the profile it named, and which one it was. */
+/** The write this tab last asked for: the profile it named, and which ones it was. */
 export interface Attempt {
   profile: string
-  kind: WriteKind
+  kinds: WriteKind[]
 }
 
 /** Saves ONE row, chain or new chain of `profile`, under that profile's own name. */
@@ -58,6 +59,8 @@ export function profileWrite(chat: string, profile: string, write: ProfileWrite)
         type: 'SaveChatProfileNewChain',
         data: { chat_id: chat, profile, key: write.key, steps: write.steps },
       }
+    case 'mode':
+      return modeWrite(chat, profile, write.mode)
   }
 }
 
@@ -93,25 +96,6 @@ export function deleteWrite(chat: string, profile: string, chosen: string | null
   return { type: 'DeleteChatProfile', data: { chat_id: chat, profile, default: chosen } }
 }
 
-/**
- * CHOOSES `profile` as the default the global layer uses (profile-management T4,
- * S6): `profiles.json`'s `active`, one member of one document. It applies nothing -
- * `Make default` is [`applyWrite`]'s action, with its own confirmation - and a
- * workspace pin still outranks the default at launch.
- */
-export function defaultWrite(chat: string, profile: string): UiIntent {
-  return { type: 'DefaultChatProfile', data: { chat_id: chat, profile } }
-}
-
-/**
- * CLEARS this chat's session profile binding (profile-management T5, S7): the
- * owner's own `clear_profile_binding`, which writes no store and touches no other
- * chat.
- */
-export function unbindWrite(chat: string): UiIntent {
-  return { type: 'UnbindChatProfile', data: { chat_id: chat } }
-}
-
 /** Writes ONE pin layer of this chat's worktree (profiles-editor T6). */
 export function pinWrite(chat: string, source: string, profile: string | null): UiIntent {
   return { type: 'SaveChatProfilePin', data: { chat_id: chat, source, profile } }
@@ -131,5 +115,5 @@ export function failedProfile(
   used: string | null,
 ): string | null {
   if (!failed) return null
-  return attempt !== null && attempt.kind === kind ? attempt.profile : used
+  return attempt !== null && attempt.kinds.includes(kind) ? attempt.profile : used
 }

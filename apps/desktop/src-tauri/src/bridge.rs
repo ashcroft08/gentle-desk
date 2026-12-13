@@ -688,35 +688,6 @@ impl AppStateHolder {
             }
             return (self.view(), vec![command]);
         }
-        // CHOOSING the default profile (profile-management T4, S6) is the same kind
-        // of per-chat command and takes the SAME save slot as the other profile
-        // writes: one write per chat in flight, whichever control started it. Only
-        // the name travels - the shell reads the document, checks that it defines
-        // that profile and builds the one-member write itself - and nothing is
-        // applied: `Make default` stays the apply's own action.
-        if let UiIntent::DefaultChatProfile { chat_id, profile } = &intent {
-            let chat = crate::intent::chat_for(&state, chat_id);
-            let command = gentle_app::ChatCommand::SetChatProfileDefault {
-                chat,
-                profile: profile.clone(),
-            };
-            if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
-            }
-            return (self.view(), vec![command]);
-        }
-        // CLEARING this chat's session binding (profile-management T5, S7) is the
-        // owner's own action on this chat's record, so it takes the chat's APPLY
-        // slot: the owner runs a clear and an apply one at a time (`profile_apply_busy`
-        // is its own answer), and the two controls are drawn disabled together.
-        if let UiIntent::UnbindChatProfile { chat_id } = &intent {
-            let chat = crate::intent::chat_for(&state, chat_id);
-            let command = gentle_app::ChatCommand::ClearChatProfileBinding { chat };
-            if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
-            }
-            return (self.view(), vec![command]);
-        }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
         // (L18): a pin save, a chain save and a mode save of one chat can never be
