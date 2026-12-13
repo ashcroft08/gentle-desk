@@ -68,3 +68,8 @@ dependencies into the desktop build. Tests plus one independent verifier.
   design (option 3 of the worker's surface question): reading CF_DIB via clipboard-win + PNG via png, both already
   in Cargo.lock, keeps the -j 2 build and CI lean against ~60 new image-decoding packages. Cargo.lock gains only
   the direct-dependency lines, authorized as a write surface for this task.
+- L5 (2026-12-13): T2 DELIVERED, S1-S4, all green (clipboard_paste 22, desk-app 860, vitest 220 files/1794 tests,
+  eslint 0, svelte-check 0, fmt/clippy clean; RED observed both sides incl. the owed composer RED). Cargo.lock:
+  two dependency-list lines, no new packages. Known limits: a live-clipboard pass does not prove a real capture
+  (it skips when no bitmap is held); a blocked clipboard logs one stderr line and attaches nothing; RGBA above the
+  512 MB parser guard is refused silently.
