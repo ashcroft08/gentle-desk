@@ -152,6 +152,7 @@ export function agentThread(
       status: 'Running',
       status_label: 'running',
       prompt: 'READ-ONLY DIAGNOSIS. Do not edit files, install anything.',
+      prompt_cut: false,
       dropped: 0,
       items,
     },

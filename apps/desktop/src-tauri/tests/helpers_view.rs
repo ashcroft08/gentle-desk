@@ -183,7 +183,10 @@ fn a_card_carries_the_title_agent_counts_step_and_error_of_its_task() {
     assert_eq!(running.title, "running helper", "the label is the title");
     assert_eq!(running.agent, "gentle-ai-explore");
     assert_eq!((running.turns, running.tool_calls), (2, 1));
-    assert_eq!(running.last_step.as_deref(), Some("grep"));
+    assert_eq!(
+        running.last_step, None,
+        "the step is the last call the thread carries (S12), and this helper ran none"
+    );
     assert_eq!(running.error, None);
     let failed = &rows[3];
     assert_eq!(failed.error.as_deref(), Some("model quota exceeded"));
@@ -344,4 +347,136 @@ fn the_helpers_slice_is_a_handful_of_short_lines() {
         .len();
 
     assert!(bytes < 1024, "the five-helper slice is {bytes} bytes");
+}
+
+/// One task carrying the thread items the child really publishes: no `callId`,
+/// `args` as `JSON.stringify`ed text (gentle-pi `lib/agents-rpc-publisher.ts`).
+fn with_thread(
+    id: &str,
+    status: &str,
+    last_step: &str,
+    items: serde_json::Value,
+) -> serde_json::Value {
+    serde_json::json!({
+        "summary": {
+            "id": id,
+            "agent": "gentle-ai-verify",
+            "label": "verify the change",
+            "prompt": "Read-only verification",
+            "status": status,
+            "createdAt": "2026-09-22T10:00:00.000Z",
+            "lastStep": last_step,
+            "turns": 2,
+            "toolCalls": 1,
+        },
+        "thread": {"version": 2, "dropped": 0, "items": items},
+    })
+}
+
+/// One published tool item.
+fn tool(name: &str, args: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "kind": "tool",
+        "name": name,
+        "args": args.to_string(),
+        "output": "",
+        "running": false,
+        "isError": false,
+    })
+}
+
+/// The step one card draws, for a chat holding exactly that one task.
+fn step_of(task: serde_json::Value) -> Option<String> {
+    let (holder, chat) = open_stored();
+    fold(
+        &holder,
+        &chat,
+        widget(
+            serde_json::json!([task]),
+            serde_json::json!({"running": 1, "queued": 0, "waiting": 0, "finished": 1}),
+        ),
+    );
+
+    holder
+        .view()
+        .helpers
+        .expect("a panel")
+        .tasks
+        .first()
+        .expect("one card")
+        .last_step
+        .clone()
+}
+
+#[test]
+fn a_card_shows_the_last_tool_call_as_its_step() {
+    // S12: the step the card draws is what the helper actually RAN. The child's
+    // own `lastStep` phrase is "prompt accepted" here - a note about the state it
+    // is already in, never a step - so it is not drawn, and the call it really
+    // ran is.
+    let step = step_of(with_thread(
+        "v",
+        "running",
+        "prompt accepted",
+        serde_json::json!([
+            {"kind": "text", "text": "Starting the verification."},
+            tool("bash", serde_json::json!({"command": "cargo test"})),
+            {"kind": "text", "text": "Now the suite."},
+        ]),
+    ));
+
+    assert_eq!(step.as_deref(), Some("bash \u{b7} cargo test"));
+}
+
+#[test]
+fn a_card_draws_no_step_for_a_child_status_phrase() {
+    // Nothing was run yet: the phrase the child sent is its own status word, and
+    // the card would only repeat what its spinner says.
+    let step = step_of(with_thread(
+        "v",
+        "running",
+        "prompt accepted",
+        serde_json::json!([{"kind": "text", "text": "Reading the task."}]),
+    ));
+
+    assert_eq!(step, None);
+}
+
+#[test]
+fn a_finished_card_keeps_the_last_real_step_of_its_thread() {
+    // The artboard's second card: a done agent whose last real step is the last
+    // call it ran, never the "completed" phrase the child leaves in `lastStep`.
+    let step = step_of(with_thread(
+        "v",
+        "done",
+        "completed",
+        serde_json::json!([
+            tool("read", serde_json::json!({"path": "odd/tasks/status-panel.md"})),
+            tool("bash", serde_json::json!({"command": "cargo test -p gentle-core"})),
+            {"kind": "text", "text": "All green."},
+        ]),
+    ));
+
+    assert_eq!(
+        step.as_deref(),
+        Some("bash \u{b7} cargo test -p gentle-core")
+    );
+}
+
+#[test]
+fn a_call_whose_arguments_are_cut_shows_its_name_alone() {
+    // The published projection bounds `args` at 500 characters, so a long one
+    // arrives cut and unparsable: the name is still true, and nothing is invented
+    // about the rest.
+    let step = step_of(with_thread(
+        "v",
+        "running",
+        "prompt accepted",
+        serde_json::json!([tool(
+            "bash",
+            serde_json::json!("{\"command\":\"cargo test …")
+        )]),
+    ));
+
+    assert_eq!(step.as_deref(), Some("bash"));
 }

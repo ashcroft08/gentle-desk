@@ -11,13 +11,20 @@
   // status-panel S11 removed the Chat | Agentes | Perfil tablist: the shell keeps
   // which of the two VIEWS it shows ('chat' or 'profile', the header's person icon
   // switches) and the agent thread needs no state of its own - a panel card's
-  // SelectHelper answer is what draws it, and its Back sends iced's CloseHelper.
+  // SelectHelper answer is what draws it.
+  //
+  // status-panel S12 gave the thread three ways back and no arrow: the pressed card
+  // that opened it (its own second click sends iced's CloseHelper), Escape, and
+  // hiding the panel, which takes its thread with it. Escape yields to an open
+  // dialog and to a text field, exactly as the header's Perfil guard does, and the
+  // focus lands on the card - the control the reader just used.
   import ChatHeader from './chat/Header.svelte'
   import ChatPane from './chat/ChatPane.svelte'
   import FatalBanner from './chat/FatalBanner.svelte'
   import { createChatView } from './chat/view'
   import Dialogs from './dialogs/Dialogs.svelte'
   import HelperThread from './helpers/HelperThread.svelte'
+  import { closesThread, focusAgentCard, startedAtOf } from './helpers/close'
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
   import ProfilePanel from './profile/ProfilePanel.svelte'
@@ -54,7 +61,7 @@
   // words, because view A's title is not on the page then.
   const homeWords = $derived(homeCopy(language.current))
   const noChatTitle = $derived(
-    chat.welcome !== null && chat.welcome.last !== null ? homeWords.homeTitle : copy.noChatOpen,
+    chat.welcome?.last != null ? homeWords.homeTitle : copy.noChatOpen,
   )
   // The update line's own words: the retry's reason is one of them (0.2.0, T9),
   // because the sentence it completes is the line's (`update/copy.ts`).
@@ -73,9 +80,7 @@
    * outranks the profile view.
    */
   const openThread = $derived(
-    chat.helperThread !== null && chat.helperThread.id === chat.selectedHelper
-      ? chat.helperThread
-      : null,
+    chat.helperThread?.id === chat.selectedHelper ? chat.helperThread : null,
   )
 
   /** Whether the profile view is the one on screen: the thread outranks it (S11). */
@@ -84,8 +89,25 @@
   /** Whether the chat itself is on screen: the thread takes its place (S11). */
   const chatShown = $derived(view === 'chat' && openThread === null)
 
-  /** Back from an agent's thread (S11): iced's CloseHelper, whose answer is the chat. */
+  /** Back from an agent's thread (S11, S12): iced's CloseHelper, whose answer is the chat. */
   const backToChat = (): void => void dispatchIntent({ type: 'CloseHelper' })
+
+  /**
+   * The open thread's own clock (S12): the child's `startedAt` for THAT agent, the
+   * same value the panel's card counts from, so both draw one number.
+   */
+  const threadStartedAt = $derived(startedAtOf(openThread?.id ?? null, chat.panel?.agents ?? null))
+
+  /**
+   * Escape closes the open thread (S12), yielding to a dialog or a text field
+   * (`./helpers/close`), and leaves the focus on the card that opened it.
+   */
+  function escapeKey(event: KeyboardEvent): void {
+    if (openThread === null || !closesThread(event)) return
+    event.preventDefault()
+    backToChat()
+    focusAgentCard(openThread.id)
+  }
 
   /** The thread bar's stop square: that helper alone, never its neighbour. */
   const stopHelper = (id: string): void =>
@@ -96,13 +118,22 @@
   // so the next run starts with the chat's full width.
   let panelOpen = $state(false)
 
+  /**
+   * The header's panel icon (S3): it draws the aside and folds it away, and hiding
+   * it closes the thread it opened (S12) - a thread with no panel would have no
+   * card to press, and so no way back.
+   */
+  function togglePanel(): void {
+    panelOpen = !panelOpen
+    if (!panelOpen && openThread !== null) backToChat()
+  }
+
   /** The header's pencil (chat-chrome-helpers S2): the same rename the row sends.
    * The header is told whether there is a chat to rename (`canRename`), so the one
    * state that has none says why there instead of dropping the name here. */
   function renameChat(name: string): void {
     const session = chat.chat
-    if (session === null) return
-    void renameSession(session, name)
+    if (session !== null) void renameSession(session, name)
   }
   // The sidebar's collapse (responsive-sidebar S2, S3): the width decides
   // until the user toggles it, and a manual toggle wins for the run. The
@@ -153,10 +184,7 @@
 
   async function retry(): Promise<void> {
     const found = pending ?? (await findUpdate())
-    if (found === null) {
-      update = failed(update, updateWords.noNewerVersion)
-      return
-    }
+    if (found === null) return void (update = failed(update, updateWords.noNewerVersion))
     pending = found
     update = available(found.version)
     await install()
@@ -174,10 +202,9 @@
   $effect(() => startNotifications({ language: () => language.current }))
 </script>
 
+<svelte:window onkeydown={escapeKey} />
 <UpdateNotice
-  state={update}
-  onInstall={() => void install()}
-  onRetry={() => void retry()}
+  state={update} onInstall={() => void install()} onRetry={() => void retry()}
   onDismiss={() => (update = dismissed(update))}
 />
 {#if chat.shell.ask}
@@ -201,9 +228,7 @@
   {#if sidebarOverlay}
     <!-- Click outside the floating sidebar closes it; the manual choice wins. -->
     <button
-      type="button"
-      class="scrim"
-      aria-label={copy.closeSidebar}
+      type="button" class="scrim" aria-label={copy.closeSidebar}
       onclick={() => (manualCollapsed = true)}
     ></button>
   {/if}
@@ -215,22 +240,16 @@
       </header>
       {#if chat.welcome === null}<p class="placeholder">{copy.noChatHint}</p>{:else}<Home welcome={chat.welcome} />{/if}
     {:else}
+      <!-- One pair per line: the header's props are a list, not a paragraph. -->
       <ChatHeader
-        title={chat.title ?? ''}
-        running={chat.helpers?.running ?? 0}
-        collapsed={sidebarCollapsed}
-        panelOpen={panelOpen}
-        profileOpen={profileShown}
-        onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)}
-        onTogglePanel={() => (panelOpen = !panelOpen)}
+        title={chat.title ?? ''} running={chat.helpers?.running ?? 0}
+        collapsed={sidebarCollapsed} panelOpen={panelOpen} profileOpen={profileShown}
+        onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)} onTogglePanel={togglePanel}
         onToggleProfile={() => (view = profileShown ? 'chat' : 'profile')}
-        onRename={renameChat}
-        canRename={chat.chat !== null}
+        onRename={renameChat} canRename={chat.chat !== null}
       />
       {#if shownNotices.length > 0}
-        <div class="notices">
-          <Notices notices={shownNotices} />
-        </div>
+        <div class="notices"><Notices notices={shownNotices} /></div>
       {/if}
       <!-- The chat stays mounted under whichever view replaces it: the composer
            keeps its draft and the thread keeps its place (S11). -->
@@ -242,16 +261,14 @@
         <!-- The chat's own profile (profiles-editor T2c), read while open only. -->
         <div class="view" hidden={!profileShown}>
           <ProfilePanel
-            chatId={chat.chat}
-            view={chat.chatProfile}
-            models={chat.modelChip?.models ?? []}
-            active={profileShown}
+            chatId={chat.chat} view={chat.chatProfile}
+            models={chat.modelChip?.models ?? []} active={profileShown}
           />
         </div>
         {#if openThread !== null}
           <!-- An agent's thread, opened from its card in the panel (S2, S11). -->
           <div class="view">
-            <HelperThread thread={openThread} onBack={backToChat} onStop={stopHelper} />
+            <HelperThread thread={openThread} startedAt={threadStartedAt} onStop={stopHelper} />
           </div>
         {/if}
       </div>
@@ -259,7 +276,10 @@
   </main>
   {#if panelOpen && model.chat !== null}
     <!-- The status panel (S1): the third column, only beside an open chat. -->
-    <StatePanel panel={chat.panel} helpers={chat.helpers} onOpenThread={() => (view = 'chat')} />
+    <StatePanel
+      panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper}
+      onShowChat={() => (view = 'chat')}
+    />
   {/if}
 </div>
 <Dialogs dialog={chat.dialog} />

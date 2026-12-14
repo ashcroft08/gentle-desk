@@ -1,12 +1,15 @@
 // How the phone writes what the desktop already decided (phone-access S5).
 //
-// Nothing here invents a rule the window owns: an agent's counts and clock are
-// the panel's own (`panel/format.ts` + `panel/copy.ts`, the exact functions the
-// status panel draws its cards with), and a tool card's or a reasoning row's
-// words are the thread's (`thread/copy.ts`). What is new is only the phone's own
-// two lines: how long ago a chat said something (the inbox card's `2 min`, `9 d`)
-// and the context line under a chat's title (`workspace · model`), which the
-// phone needs because it has no sidebar to say where it is.
+// Nothing here invents a rule the window owns: an agent's counts are the panel's
+// own (`panel/format.ts` + `panel/copy.ts`, the exact functions the status panel
+// draws its cards with), and a tool card's or a reasoning row's words are the
+// thread's (`thread/copy.ts`). What is new is only the phone's own lines: how long
+// ago a chat said something (the inbox card's `2 min`, `9 d`), the context line
+// under a chat's title (`workspace · model`), which the phone needs because it has
+// no sidebar to say where it is, and the agent card's status word and clock words
+// (`running · …`/`ended · …`, `corre · …`/`terminó · …`) - the panel says those
+// with the mark beside the name since #246, while the phone's card keeps the word
+// beside it, so the two words live in `phone/copy.ts` now.
 
 import type {
   PhoneAgentView_Serialize as Agent,
@@ -15,6 +18,7 @@ import type {
 import { DOT, panelCopy } from '../../src/panel/copy'
 import { elapsed, span } from '../../src/panel/format'
 import type { LanguageView } from '../../src/phone/contract'
+import { phoneCopy } from './copy'
 
 /** The separator the phone's own lines use, written as an escape to stay ASCII. */
 export const SEP = '\u00b7'
@@ -55,19 +59,24 @@ export function contextLine(chat: Chat): string | null {
 }
 
 /**
- * One agent card's meta line, exactly as the panel draws it: the counts the child
- * sent, the status word, and then the child's OWN clock when it has one - running
- * so far, or its total once it ended. A card the child gave no start states its
- * counts and no time (`panel/AgentsTab.svelte`'s rule).
+ * One agent card's meta line, as the panel draws it: the status word the child
+ * sent, the counts it sent, and then the child's OWN clock when it has one -
+ * running so far, or its total once it ended. A card the child gave no start
+ * states its status and its counts, and no time (`panel/AgentsTab.svelte`'s rule).
+ *
+ * The counts are the panel's line (`panel/copy.ts`); the status word and the two
+ * clock words are the phone's own (`phone/copy.ts`), because the phone's card
+ * keeps saying the state in words while the panel's says it with its mark alone.
  */
 export function agentMeta(agent: Agent, now: number, language: LanguageView): string {
   const copy = panelCopy(language)
-  const counts = copy.agentMeta(agent.status_label, agent.turns, agent.tool_calls)
+  const words = phoneCopy(language)
+  const counts = `${agent.status_label} ${DOT} ${copy.agentMeta(agent.turns, agent.tool_calls)}`
   const clock = span(agent.started_at ?? null, agent.ended_at ?? null, now)
   if (clock === null) return counts
   const time = clock.running
-    ? copy.agentRunning(elapsed(clock.ms))
-    : copy.agentEnded(elapsed(clock.ms))
+    ? words.agentRunning(elapsed(clock.ms))
+    : words.agentEnded(elapsed(clock.ms))
   return `${counts} ${DOT} ${time}`
 }
 
@@ -84,8 +93,8 @@ export function agentsClock(
 ): string | null {
   const clock = span(startedAt ?? null, endedAt ?? null, now)
   if (clock === null) return null
-  const copy = panelCopy(language)
-  return clock.running ? copy.agentRunning(elapsed(clock.ms)) : copy.agentEnded(elapsed(clock.ms))
+  const words = phoneCopy(language)
+  return clock.running ? words.agentRunning(elapsed(clock.ms)) : words.agentEnded(elapsed(clock.ms))
 }
 
 /** The line above a chat's agent cards: `3 agentes · 2 en marcha` (the panel's). */

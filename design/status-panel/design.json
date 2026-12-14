@@ -15,6 +15,13 @@
       "tradeoff": "Una propuesta: la pestaña Agentes desaparece (vive en el panel) y Perfil pasa a ser un botón de ícono; el número de agentes trabajando va al ícono del panel y el hilo de un agente vuelve al chat",
       "width": 1180,
       "height": 760
+    },
+    {
+      "file": "03-agent-thread.html",
+      "title": "El hilo del agente, abierto y cerrado desde su tarjeta",
+      "tradeoff": "Una propuesta: la tarjeta abre y cierra el hilo (sin flecha; Escape y esconder el panel también cierran), el pedido con formato en 3 líneas con Ver más, un solo reloj y sin frases crudas del agente",
+      "width": 1440,
+      "height": 900
     }
   ],
   "feature": "odd/tasks/status-panel.md"

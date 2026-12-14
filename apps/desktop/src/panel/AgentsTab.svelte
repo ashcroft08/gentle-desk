@@ -2,13 +2,16 @@
   // The panel's Agentes section (status-panel S2): the chat's own helpers as cards,
   // one per agent, drawn from the EXISTING helpers state - no second read, no second
   // intent. A running agent wears the spinning ring, a done one the check, a failed
-  // one the cross; the status word the child sent is drawn beside them, so the
-  // shape is never the only signal.
+  // one the cross, and that mark carries the child's status word as its accessible
+  // name: since S12 the card's meta line does not repeat it (the spinner says it),
+  // so the state is still TEXT and never only a shape.
   //
-  // The whole card is the button (L2: the "Abrir hilo" label is unnecessary). Its
-  // click walks the path the Agents tab already has - `SelectHelper`, which the
-  // reducer answers by opening that helper's thread - and then asks the shell to
-  // draw the thread where the chat is shown.
+  // The whole card is the button (L2: the "Abrir hilo" label is unnecessary), and
+  // since S12 it TOGGLES: a click on the closed agent's card walks the path the
+  // panel already has - `SelectHelper`, which the reducer answers by opening that
+  // helper's thread - and a click on the OPEN one - the pressed card - sends iced's
+  // `CloseHelper`, the same way back the removed back arrow used to send. Either
+  // way the shell is asked to show the chat, which is where the thread is drawn.
   import { dispatchIntent } from '../bridge'
   import type {
     HelperRowView_Serialize as HelperRow,
@@ -20,13 +23,14 @@
   import type { IconName } from '../icons/shapes'
   import { language } from '../i18n/language.svelte'
   import { DOT, panelCopy } from './copy'
-  import { elapsed, span } from './format'
+  import { elapsed, noteOf, span } from './format'
 
   let {
     helpers = null,
     clocks = null,
     now = 0,
-    onOpenThread = () => {},
+    selected = null,
+    onShowChat = () => {},
   }: {
     /** The foreground chat's helpers, as the Agents tab draws them. */
     helpers?: Helpers | null
@@ -34,8 +38,10 @@
     clocks?: AgentClock[] | null
     /** The panel's one clock (S10): the moment every running card is drawn at. */
     now?: number
-    /** The shell's switch to the view where the thread is shown (S2). */
-    onOpenThread?: () => void
+    /** The helper whose thread is open, so its own card stays pressed (S12). */
+    selected?: string | null
+    /** The shell's switch to the chat, where a thread is drawn (S2, S12). */
+    onShowChat?: () => void
   } = $props()
 
   const copy = $derived(panelCopy(language.current))
@@ -49,30 +55,57 @@
   }
 
   /**
-   * The card's own clock (S10), in the words the panel uses: while the agent runs,
-   * how long it has run - drawn at the panel's shared clock, so it ticks; once it
-   * ended, its total. `null` for a card the child gave no clock (a queued agent),
-   * so no time is invented for it.
+   * The card's own clock (S10, S12), as the TIME alone: while the agent runs, how
+   * long it has run - drawn at the panel's shared clock, so it ticks; once it
+   * ended, its total. The spinner, the check or the cross already says which of
+   * the two it is, so no «corre ·»/«terminó ·» prefixes it. `null` for a card the
+   * child gave no clock (a queued agent), so no time is invented for it.
    */
   function timeOf(row: HelperRow): string | null {
     const clock = clocks?.find((entry) => entry.id === row.id)
     if (clock === undefined) return null
     const at = span(clock.started_at ?? null, clock.ended_at ?? null, now)
     if (at === null) return null
-    return at.running ? copy.agentRunning(elapsed(at.ms)) : copy.agentEnded(elapsed(at.ms))
+    return elapsed(at.ms)
   }
 
-  /** The card's meta line: the counts the child sent, then its clock when it has one (S10). */
+  /**
+   * The card's meta line: the counts the child sent, then its clock when it has
+   * one (S10). The status word is NOT in it since S12: the mark beside the name
+   * already says it.
+   */
   function metaOf(row: HelperRow): string {
-    const counts = copy.agentMeta(row.status_label, row.turns, row.tool_calls)
+    const counts = copy.agentMeta(row.turns, row.tool_calls)
     const time = timeOf(row)
     return time === null ? counts : `${counts} ${DOT} ${time}`
   }
 
-  /** Opens that agent's thread: the existing selection, then the chat's view. */
-  function open(row: HelperRow): void {
-    void dispatchIntent({ type: 'SelectHelper', data: { helper_id: row.id } })
-    onOpenThread()
+  /**
+   * The card's one note line (S12): the desk's own stop in the app's words, else a
+   * bare cancel in its word, else the child's own failure exactly as written, else
+   * the last real step it ran - and NOTHING when it has none of them. The task's
+   * title is the thread's headline, not a step, so it is no fallback here.
+   */
+  function noteOfRow(row: HelperRow): string | null {
+    const note = noteOf(row.error)
+    if (note === null) return row.last_step
+    if (note.kind === 'stopped') return copy.agentStopped
+    if (note.kind === 'cancelled') return copy.agentCancelled
+    return note.text
+  }
+
+  /**
+   * Toggles that agent's thread: the existing selection opens it, and a second
+   * click on the pressed card goes back to the chat with iced's CloseHelper
+   * (S12). No new intent is invented for either direction.
+   */
+  function toggle(row: HelperRow): void {
+    if (row.id === selected) {
+      void dispatchIntent({ type: 'CloseHelper' })
+    } else {
+      void dispatchIntent({ type: 'SelectHelper', data: { helper_id: row.id } })
+    }
+    onShowChat()
   }
 </script>
 
@@ -81,17 +114,30 @@
 {:else}
   <p class="sp-sum">{copy.agentsSummary(cards.length, helpers?.running ?? 0)}</p>
   {#each cards as row (row.id)}
-    <button type="button" class="sp-agent" data-agent-id={row.id} onclick={() => open(row)}>
+    {@const note = noteOfRow(row)}
+    <button
+      type="button"
+      class="sp-agent"
+      data-agent-id={row.id}
+      aria-pressed={row.id === selected}
+      onclick={() => toggle(row)}
+    >
       <span class="sp-agent-top">
+        <!-- The state is the mark's own accessible name: with the word gone from
+             the meta line (S12) it is still text, never only a shape. -->
         {#if row.status === 'Running'}
-          <span class="sp-ring" aria-hidden="true"></span>
+          <span class="sp-ring" role="img" aria-label={row.status_label}></span>
         {:else}
-          <Icon name={glyph(row.status)} size={14} />
+          <span class="sp-mark" role="img" aria-label={row.status_label}>
+            <Icon name={glyph(row.status)} size={14} />
+          </span>
         {/if}
         <span class="sp-agent-name">{row.agent}</span>
       </span>
       <span class="sp-agent-meta">{metaOf(row)}</span>
-      <span class="sp-agent-snip">{row.error ?? row.last_step ?? row.title}</span>
+      {#if note !== null}
+        <span class="sp-agent-snip">{note}</span>
+      {/if}
     </button>
   {/each}
 {/if}
@@ -121,17 +167,36 @@
     color: var(--text);
     text-align: left;
     cursor: pointer;
-    transition: border-color 120ms ease;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
   }
 
   .sp-agent:hover {
     border-color: var(--accent);
   }
 
+  /* 03-agent-thread.html's pressed card (S12): the accent border, the tinted
+     surface and the 3px stripe down its left edge mark the agent whose thread is
+     the view - the card IS the switch, so it shows where the reader is. */
+  .sp-agent[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--tint);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
   .sp-agent-top {
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  /* The mark's own box, so the name starts at the same place whether the mark is
+     the running ring or a glyph. */
+  .sp-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
   }
 
   .sp-agent-name {
@@ -175,8 +240,8 @@
     margin-top: 4px;
   }
 
-  /* The artboard's two-line summary: the step it is on, its failure, else the
-     task it was given, cut by CSS after two lines. */
+  /* The card's one note (S12): the step it is on, or why it stopped, cut by CSS
+     after two lines. A card with neither draws NO line at all. */
   .sp-agent-snip {
     display: -webkit-box;
     margin-top: 6px;

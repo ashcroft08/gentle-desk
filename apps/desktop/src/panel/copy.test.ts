@@ -161,12 +161,22 @@ describe('the status panel copy', () => {
     )
   })
 
-  it('spells the clock of an agent while it runs and once it ended (S10)', () => {
-    // The maintainer's own words (L7): «corre · 1m 28s», «terminó · 3m 02s».
-    expect(panelCopy('es').agentRunning('1m 28s')).toBe(`corre ${DOT} 1m 28s`)
-    expect(panelCopy('es').agentEnded('3m 02s')).toBe(`terminó ${DOT} 3m 02s`)
-    expect(panelCopy('en').agentRunning('1m 28s')).toBe(`running ${DOT} 1m 28s`)
-    expect(panelCopy('en').agentEnded('3m 02s')).toBe(`ended ${DOT} 3m 02s`)
+  it('writes the card meta without the status word the mark already says (S12)', () => {
+    // The artboard's two cards: «4 turnos · 12 llamadas», and one with no time.
+    expect(panelCopy('en').agentMeta(4, 12)).toBe(`4 turns ${DOT} 12 tool calls`)
+    expect(panelCopy('es').agentMeta(4, 12)).toBe(`4 turnos ${DOT} 12 llamadas`)
+    expect(panelCopy('es').agentMeta(0, 0)).toBe(`0 turnos ${DOT} 0 llamadas`)
+  })
+
+  it('spells the two outcomes the desk itself decided, and nothing else (S12)', () => {
+    // The card says the TIME alone: the spinner, the check or the cross already
+    // says running or ended, so there is no «corre ·»/«terminó ·» to spell.
+    expect(panelCopy('es').agentStopped).toBe('Detenido desde la app')
+    expect(panelCopy('en').agentStopped).toBe('Stopped from the app')
+    expect(panelCopy('es').agentCancelled).toBe('Cancelado')
+    expect(panelCopy('en').agentCancelled).toBe('Cancelled')
+    expect(panelCopy('es').agentStopped).not.toBe(panelCopy('en').agentStopped)
+    expect(panelCopy('es').agentCancelled).not.toBe(panelCopy('en').agentCancelled)
   })
 
   it('says when the child cut its list or is still counting it', () => {

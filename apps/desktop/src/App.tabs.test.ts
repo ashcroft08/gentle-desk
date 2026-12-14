@@ -1,9 +1,12 @@
 // The shell's views (T7b-1, profiles-editor T2c), one test per rule - reshaped by
-// status-panel S11, when the Chat | Agentes | Perfil tablist went: no chat means
-// no view buttons, the header's Perfil icon draws that chat's own profile in the
-// chat's place and its second press (or Escape) brings the chat back, an agent
-// thread opened from a status panel card takes the chat's place with a Back to
-// chat, and the panel's icon still folds the aside beside whichever view is drawn.
+// status-panel S11, when the Chat | Agentes | Perfil tablist went, and by S12,
+// when the agent thread lost its back arrow: no chat means no view buttons, the
+// header's Perfil icon draws that chat's own profile in the chat's place and its
+// second press (or Escape) brings the chat back, an agent thread opened from a
+// status panel card takes the chat's place and THAT card - pressed while the
+// thread is open - is also what closes it, with Escape and hiding the panel as
+// the other two ways back, and the panel's icon still folds the aside beside
+// whichever view is drawn.
 
 import './test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +17,7 @@ import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
 import { resetTauriMock, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
-import { changesView, panelView } from './test-support/panel'
+import { agentClock, changesView, panelView } from './test-support/panel'
 import { chatCopy } from './chat/copy'
 import { helpersCopy, threadHeading } from './helpers/copy'
 import { panelCopy } from './panel/copy'
@@ -297,7 +300,58 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     expect(panelAside()).toBeTruthy()
   })
 
-  it('goes back to the chat from the thread, with its own Back control (S11)', async () => {
+  it('toggles the thread with its own card, and goes back on a second click (S12)', async () => {
+    const helpers = helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 })
+    const fixture = serveSidebar({ view: withPanel({ helpers }) })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
+
+    const card = within(panelAside()).getByRole('button', { name: /explore/ })
+    expect(card.getAttribute('aria-pressed')).toBe('false')
+
+    await fireEvent.click(card)
+    fixture.view = withPanel({
+      helpers,
+      selected_helper: 'h1',
+      helper_thread: helperThread({ id: 'h1' }),
+    })
+    fixture.push()
+
+    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
+    // The card of the open agent is pressed while its thread is the view.
+    expect(within(panelAside()).getByRole('button', { name: /explore/ }).getAttribute('aria-pressed')).toBe('true')
+
+    await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
+
+    // One selection, then iced's CloseHelper: the same card opens and closes.
+    expect(intentTypes(fixture.intents()).filter((type) => type === 'SelectHelper')).toHaveLength(1)
+    expect(fixture.intents().at(-1)).toEqual({ type: 'CloseHelper' })
+
+    fixture.view = withPanel({ helpers })
+    fixture.push()
+
+    await waitFor(() => expect(composer()).toBeTruthy())
+    expect(screen.queryByRole('region', { name: threadWords.threadLabel })).toBeNull()
+  })
+
+  it('draws no back arrow in the thread: the card is the switch (S12)', async () => {
+    serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+
+    const region = await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
+
+    expect(within(region).queryByRole('button', { name: /back to chat|volver al chat/i })).toBeNull()
+    expect(region.querySelector('.back')).toBeNull()
+  })
+
+  it('closes the thread on Escape, and leaves the focus on its card (S12)', async () => {
     const fixture = serveSidebar({
       view: withPanel({
         helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
@@ -306,18 +360,99 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
       }),
     })
     render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
 
-    await fireEvent.click(screen.getByRole('button', { name: threadWords.back }))
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
 
-    // iced's CloseHelper: the selection goes and the chat is what is left.
     expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
+    // The pressed card is the landing spot: no focus is left on <body>.
+    expect(document.activeElement).toBe(within(panelAside()).getByRole('button', { name: /explore/ }))
+  })
 
-    fixture.view = withPanel()
-    fixture.push()
+  it('yields Escape to an open dialog and to a text field (S12)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
+    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
 
-    await waitFor(() => expect(composer()).toBeTruthy())
-    expect(screen.queryByRole('region', { name: threadWords.threadLabel })).toBeNull()
+    // A dialog owns Escape: the thread stays where it is (the header's guard).
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    await fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
+    dialog.remove()
+
+    // A text field keeps its own Escape: typing is never thrown away by this.
+    const field = document.createElement('input')
+    document.body.append(field)
+    await fireEvent.keyDown(field, { key: 'Escape' })
+    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
+    field.remove()
+
+    // With neither in the way the thread closes.
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
+  })
+
+  it('draws the agent own total in the thread, the very number its card shows (S12)', async () => {
+    // One frozen clock for both: the card and the thread read the child's own
+    // startedAt, so they can only ever say one number.
+    const now = Date.now()
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      serveSidebar({
+        view: withPanel({
+          helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+          selected_helper: 'h1',
+          helper_thread: helperThread({ id: 'h1' }),
+          panel: panelView({ agents: [agentClock('h1', { started_at: now - 88_000 })] }),
+        }),
+      })
+      render(App)
+      await waitFor(() => profileButton())
+      await fireEvent.click(panelToggle())
+      const region = await waitFor(() =>
+        screen.getByRole('region', { name: threadWords.threadLabel }),
+      )
+
+      const card = within(panelAside()).getByRole('button', { name: /explore/ })
+      expect(card.textContent).toContain('1m 28s')
+      const line = region.querySelector('.ht-work') as HTMLElement
+      expect(line).toBeTruthy()
+      expect(line.textContent).toContain('1m 28s')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('closes the thread when the panel is hidden (S12)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
+    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
+
+    // The panel's own icon: hiding the aside takes its open thread with it.
+    await fireEvent.click(panelToggle())
+
+    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
+    expect(panelToggle().getAttribute('aria-pressed')).toBe('false')
   })
 
   it('still stops the agent whose thread is open, and no other (helper-stop S2)', async () => {

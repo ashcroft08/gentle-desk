@@ -399,6 +399,22 @@ p {
 }
 
 /* The drawn reply. Every rule is a tag the sanitizer allows. */
+
+/* A reply never widens the column it is read in. The maintainer, looking at an
+   agent thread whose cells carried one long JSON payload and one long path:
+   «en agentes las tablas se desbordan?» - the table grew to the window's right
+   edge and the whole thread got a horizontal scrollbar. The chat and the agent
+   thread draw the same `.md` html (`thread/Markdown.svelte`, reused by
+   `helpers/HelperThreadItem.svelte`), so the wrap is stated once, here, on the
+   box every block of a reply lives in: a long unbroken token - a URL, a path, a
+   payload - breaks inside its own box instead of pushing past `--chat-max`.
+   `anywhere` and not `break-word`, because only `anywhere` also shrinks the
+   MIN-content width a table cell's width is computed from. `.md pre` opts out
+   below: a fenced block keeps its lines whole and scrolls itself. */
+.md {
+  overflow-wrap: anywhere;
+}
+
 .md > :first-child {
   margin-top: 0;
 }
@@ -459,6 +475,9 @@ p {
   border-radius: 10px;
   padding: 10px 12px;
   overflow: auto;
+  /* The wrap above stops at a fenced block: it already states its own line
+     breaks and scrolls itself, so code is never cut where it was written. */
+  overflow-wrap: normal;
 }
 
 .md pre code {
@@ -476,8 +495,19 @@ p {
   color: var(--accent);
 }
 
+/* The net under the wrap: a table that STILL cannot fit - a colspan of
+   unbreakable cells - scrolls horizontally inside its own frame instead of
+   widening the thread. `display: block` is what gives the table an element to
+   scroll in; the cells keep their table layout (an anonymous table box wraps
+   them), their collapsed borders and their header. `width: max-content` keeps a
+   small table hugging its cells instead of spanning the whole column, and the
+   100% cap is the reading column itself. */
 .md table {
   border-collapse: collapse;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .md th,
@@ -485,6 +515,9 @@ p {
   border: 1px solid var(--border);
   padding: 4px 8px;
   text-align: left;
+  /* The cell's own long token breaks, so a table normally FITS the column and
+     the scroll above is only the net. */
+  overflow-wrap: anywhere;
 }
 
 /* Copy is an icon that only exists under the pointer: the thread is where the

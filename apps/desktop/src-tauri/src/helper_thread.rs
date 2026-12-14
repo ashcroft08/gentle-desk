@@ -28,10 +28,23 @@ use crate::helpers::{narrow, view_status};
 /// `MESSAGES_PUSHED` tail - and counts the rest as dropped.
 pub const THREAD_ITEMS_PUSHED: usize = 50;
 
-/// Longest prompt echoed at the top, in characters: iced's own limit
-/// (`crates/ui/src/view/helper_thread.rs`), applied here so the view draws the
-/// text it is given.
-const PROMPT_CHARS: usize = 300;
+/// Longest prompt the push echoes, in characters (status-panel S12 follow-up).
+///
+/// The CHILD already bounds this field itself: gentle-pi 5.3.0 publishes
+/// `summary.prompt` at 200 characters with a trailing ellipsis (`PROMPT_LIMIT` in
+/// `lib/agents-rpc-publisher.ts`, and `docs/gentle-agents-activity.md` states it:
+/// "summary.prompt | 200 characters, trailing …"), so no request the child sends
+/// is cut here - the desk's old 300 was already looser than the wire and only bit
+/// a stand-in. A bound stays all the same (this slice is re-sent on every event of
+/// the chat), and it is the longest prompt the desk itself can SEND: `send_prompt`
+/// takes 1-4000 characters (`docs/desktop-feed.md`), so the echo can never be
+/// sturdier than the request it echoes.
+pub const PROMPT_CHARS: usize = 4000;
+
+/// The child's own bound on `summary.prompt`, in UTF-16 units: it writes 199
+/// units and a trailing ellipsis, and only when the request was longer
+/// (`PROMPT_LIMIT`, `truncate` in `lib/agents-rpc-publisher.ts`).
+const CHILD_PROMPT_CHARS: usize = 200;
 
 /// The selected helper's thread, or `None` when nothing is selected, no chat is
 /// foreground, or the selected id names no task of that chat.
@@ -58,13 +71,15 @@ fn open<'a>(tasks: &'a [HelperTask], selected: &str) -> Option<&'a HelperTask> {
 fn view(task: &HelperTask, language: Language) -> HelperThreadView {
     let total = task.thread.items.len();
     let start = total.saturating_sub(THREAD_ITEMS_PUSHED);
+    let prompt = prompt_view(&task.prompt);
     HelperThreadView {
         id: task.id.clone(),
         title: task_title(task),
         agent: task.agent.clone(),
         status: view_status(task.status),
         status_label: status_label(language, task.status).to_owned(),
-        prompt: truncate(&task.prompt, PROMPT_CHARS),
+        prompt: prompt.text,
+        prompt_cut: prompt.cut,
         dropped: dropped(task.thread.dropped, start),
         items: task.thread.items[start..]
             .iter()
@@ -88,6 +103,30 @@ pub(crate) fn thread_of(
     language: Language,
 ) -> Option<HelperThreadView> {
     open(&chat.helpers.tasks, agent).map(|task| view(task, language))
+}
+
+/// What the thread echoes of the request, and whether that is not the whole of it.
+struct PromptView {
+    text: String,
+    cut: bool,
+}
+
+/// The prompt the thread draws, and whether it is not the whole request.
+///
+/// Two cuts can shorten it, and each is measured against the rule that made it:
+/// the CHILD's own (exactly its bound of UTF-16 units, ending in the ellipsis its
+/// `truncate` writes - so a person whose request merely ends in `…` is not
+/// accused of being cut) and the desk's ([`PROMPT_CHARS`], which only a child that
+/// stopped bounding the field can reach). Either way the view SAYS so: a cut
+/// prompt is never read as the person's whole request.
+fn prompt_view(prompt: &str) -> PromptView {
+    let cut_by_child =
+        prompt.ends_with('\u{2026}') && prompt.encode_utf16().count() == CHILD_PROMPT_CHARS;
+    let cut_by_desk = prompt.chars().count() > PROMPT_CHARS;
+    PromptView {
+        text: truncate(prompt, PROMPT_CHARS),
+        cut: cut_by_child || cut_by_desk,
+    }
 }
 
 /// How many earlier items the thread does not show: the ones the helper state

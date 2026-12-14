@@ -268,8 +268,20 @@ export type HelperThreadView_Deserialize = {
 	 *  the state.
 	 */
 	status_label: string,
-	/**  The task's prompt, truncated to the length iced echoes at the top. */
+	/**
+	 *  The task's prompt as the child published it, bounded by the desk's own
+	 *  [`PROMPT_CHARS`](crate::helper_thread::PROMPT_CHARS) - the longest prompt
+	 *  the desk itself can send, so this echo is never shorter than what the child
+	 *  sent (it cuts this field at 200 characters on its own side).
+	 */
 	prompt: string,
+	/**
+	 *  Whether [`prompt`](Self::prompt) is NOT the whole request: the child cut it
+	 *  at its own bound, or - for a child that stopped bounding this field - this
+	 *  push did (status-panel S12). The view says so in a quiet line, so a cut
+	 *  prompt is never mistaken for the person's whole request.
+	 */
+	prompt_cut: boolean,
 	/**
 	 *  How many earlier items the thread does not show: the ones the helper
 	 *  state itself dropped, plus the ones this push left out of a long thread.
@@ -306,8 +318,20 @@ export type HelperThreadView_Serialize = {
 	 *  the state.
 	 */
 	status_label: string,
-	/**  The task's prompt, truncated to the length iced echoes at the top. */
+	/**
+	 *  The task's prompt as the child published it, bounded by the desk's own
+	 *  [`PROMPT_CHARS`](crate::helper_thread::PROMPT_CHARS) - the longest prompt
+	 *  the desk itself can send, so this echo is never shorter than what the child
+	 *  sent (it cuts this field at 200 characters on its own side).
+	 */
 	prompt: string,
+	/**
+	 *  Whether [`prompt`](Self::prompt) is NOT the whole request: the child cut it
+	 *  at its own bound, or - for a child that stopped bounding this field - this
+	 *  push did (status-panel S12). The view says so in a quiet line, so a cut
+	 *  prompt is never mistaken for the person's whole request.
+	 */
+	prompt_cut: boolean,
 	/**
 	 *  How many earlier items the thread does not show: the ones the helper
 	 *  state itself dropped, plus the ones this push left out of a long thread.

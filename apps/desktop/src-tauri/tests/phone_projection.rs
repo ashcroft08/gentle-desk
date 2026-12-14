@@ -114,6 +114,9 @@ fn agents(tasks: serde_json::Value, summary: serde_json::Value) -> RpcEvent {
 
 /// One agent task as the stand-in publishes it: the child's own start and end
 /// times, and the step it is on.
+/// One task as the child publishes it: the `lastStep` phrase is the child's own
+/// status note (never a step, status-panel S12), and the step a card draws is the
+/// last tool call of the thread beside it.
 fn task(id: &str, status: &str, extra: serde_json::Value) -> serde_json::Value {
     let mut summary = serde_json::json!({
         "id": id,
@@ -124,7 +127,7 @@ fn task(id: &str, status: &str, extra: serde_json::Value) -> serde_json::Value {
         "createdAt": 1_765_000_000_000i64,
         "turns": 4,
         "toolCalls": 12,
-        "lastStep": "bash · cargo test -p gentle-core",
+        "lastStep": status,
     });
     let (Some(fields), Some(extra)) = (summary.as_object_mut(), extra.as_object()) else {
         panic!("a task is an object");
@@ -137,7 +140,17 @@ fn task(id: &str, status: &str, extra: serde_json::Value) -> serde_json::Value {
         "thread": {
             "version": 1,
             "dropped": 0,
-            "items": [{"kind": "text", "text": format!("{id} reporting.")}],
+            "items": [
+                {"kind": "text", "text": format!("{id} reporting.")},
+                {
+                    "kind": "tool",
+                    "name": "bash",
+                    "args": "{\"command\":\"cargo test -p gentle-core\"}",
+                    "output": "",
+                    "running": false,
+                    "isError": false,
+                },
+            ],
         },
     })
 }
