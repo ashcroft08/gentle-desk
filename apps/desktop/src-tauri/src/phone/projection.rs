@@ -291,10 +291,20 @@ fn agent_row(row: HelperRowView, clock: Option<&PanelAgentClockView>) -> PhoneAg
 /// One agent's thread of one chat, whichever chat the window is on.
 fn agent_thread(state: &AppState, chat: &ChatId, agent: &str) -> Option<PhoneAgentThreadView> {
     let thread = state.chats.state(chat)?;
+    let language = state.language();
+    // The agent's own card, from the very rows and clocks `agents` pairs: the
+    // header's meta and the agent screen's card are one value, never two reads.
+    let card = helpers::view_of(thread, language)
+        .tasks
+        .into_iter()
+        .zip(state_view::agent_clocks(thread))
+        .find(|(row, _)| row.id == agent)
+        .map(|(row, clock)| agent_row(row, Some(&clock)))?;
     Some(PhoneAgentThreadView {
         at_ms: now_ms() as f64,
         chat_id: chat.as_str().to_owned(),
-        thread: helper_thread::thread_of(thread, agent, state.language())?,
+        thread: helper_thread::thread_of(thread, agent, language)?,
+        agent: card,
         chrome: chrome(state),
     })
 }

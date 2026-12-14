@@ -445,7 +445,7 @@ export type MessageView_Serialize = {
 
 /**
  *  One agent's thread as screen D draws it (phone-access S4, T2): the panel's
- *  own thread slice, plus the chat it belongs to.
+ *  own thread slice, the chat it belongs to, and that agent's own card.
  * 
  *  [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
  *  `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
@@ -455,7 +455,7 @@ export type PhoneAgentThreadView = PhoneAgentThreadView_Serialize | PhoneAgentTh
 
 /**
  *  One agent's thread as screen D draws it (phone-access S4, T2): the panel's
- *  own thread slice, plus the chat it belongs to.
+ *  own thread slice, the chat it belongs to, and that agent's own card.
  * 
  *  [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
  *  `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
@@ -467,13 +467,21 @@ export type PhoneAgentThreadView_Deserialize = {
 	/**  The chat the agent belongs to. */
 	chat_id: string,
 	thread: HelperThreadView_Deserialize,
+	/**
+	 *  The agent's own card as the agents screen draws it (phone-access S5,
+	 *  screen D): the panel's row beside the child's OWN clock, the same
+	 *  [`PhoneAgentView`] screen C's card carries. Screen D's header writes that
+	 *  card's meta - the counts and the child's time - so the header and the card
+	 *  can never disagree, and no clock is derived a second time here.
+	 */
+	agent: PhoneAgentView_Deserialize,
 	/**  The look and the words the phone's chrome draws with (S5). */
 	chrome: PhoneChromeView,
 };
 
 /**
  *  One agent's thread as screen D draws it (phone-access S4, T2): the panel's
- *  own thread slice, plus the chat it belongs to.
+ *  own thread slice, the chat it belongs to, and that agent's own card.
  * 
  *  [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
  *  `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
@@ -485,6 +493,14 @@ export type PhoneAgentThreadView_Serialize = {
 	/**  The chat the agent belongs to. */
 	chat_id: string,
 	thread: HelperThreadView_Serialize,
+	/**
+	 *  The agent's own card as the agents screen draws it (phone-access S5,
+	 *  screen D): the panel's row beside the child's OWN clock, the same
+	 *  [`PhoneAgentView`] screen C's card carries. Screen D's header writes that
+	 *  card's meta - the counts and the child's time - so the header and the card
+	 *  can never disagree, and no clock is derived a second time here.
+	 */
+	agent: PhoneAgentView_Serialize,
 	/**  The look and the words the phone's chrome draws with (S5). */
 	chrome: PhoneChromeView,
 };

@@ -136,7 +136,7 @@ export function thought(id: string, text = 'thinking it through'): ChatItem {
   return { kind: 'Thinking', data: { id, text, streaming: false, duration_ms: 3_000 } }
 }
 
-/** One agent's thread. */
+/** One agent's thread, with the card the header writes its meta from. */
 export function agentThread(
   id: string,
   items: HelperItem[] = [],
@@ -156,6 +156,9 @@ export function agentThread(
       dropped: 0,
       items,
     },
+    // The agent's own card, the same value the agents screen draws for it: the
+    // header's meta is this row's counts and clock, never a second derivation.
+    agent: agent(id),
     chrome: chrome(),
     ...over,
   }

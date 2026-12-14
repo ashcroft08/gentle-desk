@@ -424,7 +424,7 @@ pub struct PhoneChatDetailView {
 }
 
 /// One agent's thread as screen D draws it (phone-access S4, T2): the panel's
-/// own thread slice, plus the chat it belongs to.
+/// own thread slice, the chat it belongs to, and that agent's own card.
 ///
 /// [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
 /// `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
@@ -436,6 +436,12 @@ pub struct PhoneAgentThreadView {
     /// The chat the agent belongs to.
     pub chat_id: String,
     pub thread: HelperThreadView,
+    /// The agent's own card as the agents screen draws it (phone-access S5,
+    /// screen D): the panel's row beside the child's OWN clock, the same
+    /// [`PhoneAgentView`] screen C's card carries. Screen D's header writes that
+    /// card's meta - the counts and the child's time - so the header and the card
+    /// can never disagree, and no clock is derived a second time here.
+    pub agent: PhoneAgentView,
     /// The look and the words the phone's chrome draws with (S5).
     pub chrome: PhoneChromeView,
 }

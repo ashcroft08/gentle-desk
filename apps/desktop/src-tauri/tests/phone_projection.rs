@@ -473,6 +473,21 @@ fn an_agents_thread_carries_the_panels_own_items_and_the_chats_own_id() {
     let card = &detail(&holder, &first).expect("the chat").agents.rows[0];
     assert_eq!(card.started_at, Some(1_765_000_000_000.0));
     assert_eq!(card.ended_at, None, "a running agent has not ended");
+
+    // Screen D's header writes the SAME meta as the card (phone-access S5): the
+    // agent's own row and the child's clock travel in the thread snapshot too, so
+    // the header never derives a second line of its own.
+    assert_eq!(
+        thread.agent, *card,
+        "the thread carries the agents screen's own card"
+    );
+    assert_eq!(thread.agent.turns, 4);
+    assert_eq!(thread.agent.tool_calls, 12);
+    assert_eq!(thread.agent.started_at, Some(1_765_000_000_000.0));
+    assert_eq!(
+        thread.agent.ended_at, None,
+        "a running agent's own clock has not ended"
+    );
 }
 
 #[test]

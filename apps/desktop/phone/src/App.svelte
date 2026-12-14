@@ -27,7 +27,7 @@
   import Header from './chrome/Header.svelte'
   import Views from './chrome/Views.svelte'
   import { phoneCopy } from './copy'
-  import { contextLine } from './format'
+  import { agentMeta, contextLine } from './format'
   import { browserDeps, createStream } from './live'
   import { INBOX, parentOf, parseRoute, routeHash, type Route } from './routes'
   import AgentScreen from './screens/Agent.svelte'
@@ -173,10 +173,14 @@
         back: here.view === 'agents' ? copy.backToChat : copy.backToChats,
       }
     }
-    const thread = agent?.thread
+    // Screen D: the agent's name, and under it the approved meta the agents card
+    // writes too (`agentMeta`: the counts and the child's own time, ticking with
+    // the page's clock). The thread's title is NOT a header line - the artboard's
+    // header is name + meta, and the prompt block already carries what was asked.
+    const opened = agent
     return {
-      title: thread?.agent ?? copy.agents,
-      context: thread === undefined || thread.title === '' ? null : thread.title,
+      title: opened?.thread.agent ?? copy.agents,
+      context: opened === null ? null : agentMeta(opened.agent, now, language),
       back: copy.backToAgents,
     }
   })
