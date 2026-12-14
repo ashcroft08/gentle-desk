@@ -1,6 +1,6 @@
 {
   "title": "Acceso desde el celular en Ajustes",
-  "brief": "La sección de Ajustes que prende y apaga el servidor local del acceso desde el celular (apagado por defecto), muestra el estado de Tailscale, el comando tailscale serve y la dirección para copiar, cambiar la dirección secreta y los límites (S2, S3, S7, S8 de odd/tasks/phone-access.md).",
+  "brief": "La sección de Ajustes que prende y apaga el servidor local del acceso desde el celular (apagado por defecto), muestra el estado de Tailscale, el comando tailscale serve y la dirección para copiar, cambiar la clave secreta y los límites (S2, S3, S7, S8 de odd/tasks/phone-access.md).",
   "feature": "odd/tasks/phone-access.md",
   "artboards": [
     {
