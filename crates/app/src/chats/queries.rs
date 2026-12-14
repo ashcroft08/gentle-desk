@@ -87,7 +87,11 @@ impl Chats {
     }
 
     /// Whether that chat is running a model call right now.
-    pub(crate) fn is_working(&self, chat: &ChatId) -> bool {
+    ///
+    /// `pub` because a shell outside this crate answers with it: the phone's stop
+    /// action (phone-access T4) tells a chat that is working from one that is not,
+    /// and a stop with nothing to stop is a no-op rather than a command.
+    pub fn is_working(&self, chat: &ChatId) -> bool {
         self.entries
             .get(chat)
             .is_some_and(|entry| entry.state.working)

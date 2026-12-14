@@ -26,6 +26,14 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         Intent::RestartChat(chat) => Some(for_chat(open(state, chat.clone()))),
         Intent::CloseChat(chat) => Some(for_chat(close_chat(state, chat))),
         Intent::CloseAllChats => Some(for_chat(close_all_chats(state))),
+        // The phone's three actions (phone-access T4, S6 P2): the SAME rules the
+        // composer, the Stop button and the dialog answer follow, spoken about
+        // the chat the caller names instead of the one on screen.
+        Intent::SendPromptTo { chat, text } => Some(for_chat(send_prompt_to(state, chat, text))),
+        Intent::AbortChat(chat) => Some(for_chat(stop_chat(state, chat))),
+        Intent::AnswerDialogOf { chat, id, answer } => {
+            Some(for_chat(answer_dialog_of(state, chat, id, answer)))
+        }
         Intent::SendPrompt(text) => send_prompt(state, text).map(for_chat),
         Intent::Abort => {
             // The Abort of a chat that only waits for a slot cancels its own
@@ -309,32 +317,82 @@ fn send_to_foreground(state: &AppState, rpc: RpcCommand) -> Option<Vec<ChatComma
 /// at a time.
 fn send_prompt(state: &mut AppState, text: &str) -> Option<Vec<ChatCommand>> {
     let chat = state.chats.foreground()?.clone();
-    if text.trim().is_empty() {
-        return Some(Vec::new());
+    Some(send_to(state, &chat, text))
+}
+
+/// [`send_prompt`] for a chat the caller NAMES (phone-access T4, S6 P2).
+///
+/// A chat the app does not hold takes nothing: the phone names a chat it read
+/// from a snapshot, and a chat that has since been closed is not a chat to
+/// invent, to open or to write to. Everything else is [`send_to`], which is the
+/// one rule both senders follow.
+fn send_prompt_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
     }
-    if state.chats.is_ended(&chat) {
-        push_death_notice(state, &chat);
-        return Some(Vec::new());
+    send_to(state, chat, text)
+}
+
+/// One prompt into ONE chat, with the rules every composer follows: nothing for
+/// an empty text, nothing for a chat whose child died (the death notice says so
+/// instead), nothing while its child is coming up, and one turn at a time - a
+/// working chat and a chat that already waits for a slot both refuse a prompt.
+///
+/// At the working cap (S7) the prompt is queued, never lost and never refused:
+/// the user message is appended, the chat is marked Queued, and the send goes out
+/// the moment a slot frees.
+fn send_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    if state.chats.is_ended(chat) {
+        push_death_notice(state, chat);
+        return Vec::new();
     }
     // A chat whose child is coming up takes no prompt (composer disabled, prompt
     // kept): there is nothing to write to yet, exactly like working or queued.
-    if state.chats.is_opening(&chat) {
-        return Some(Vec::new());
+    if state.chats.is_opening(chat) {
+        return Vec::new();
     }
-    if state.chats.is_working(&chat) || state.chats.is_queued(&chat) {
-        return Some(Vec::new());
+    if state.chats.is_working(chat) || state.chats.is_queued(chat) {
+        return Vec::new();
     }
-    push_user_message(state.chats.chat_mut(&chat), text);
+    push_user_message(state.chats.chat_mut(chat), text);
     if queue::has_room(&state.chats) {
-        return Some(vec![ChatCommand::Send {
-            chat,
+        return vec![ChatCommand::Send {
+            chat: chat.clone(),
             rpc: RpcCommand::Prompt {
                 message: text.to_owned(),
             },
-        }]);
+        }];
     }
-    queue::enqueue(&mut state.chats, chat, text.to_owned());
-    Some(Vec::new())
+    queue::enqueue(&mut state.chats, chat.clone(), text.to_owned());
+    Vec::new()
+}
+
+/// The Stop of one NAMED chat (phone-access T4, S6 P2): the desktop's own rules,
+/// for the chat the phone names.
+///
+/// A chat that only waits for a slot cancels its own queued prompt and sends
+/// nothing, because no turn was started (the composer's rule, S7); a chat that is
+/// running a turn is sent the one `Abort`; and a chat that is doing neither - or
+/// that the app does not hold at all - answers no command, so a stop with nothing
+/// to stop is a no-op and never an error.
+fn stop_chat(state: &mut AppState, chat: &ChatId) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
+    }
+    if state.chats.is_queued(chat) {
+        queue::cancel(&mut state.chats, chat);
+        return Vec::new();
+    }
+    if !state.chats.is_working(chat) {
+        return Vec::new();
+    }
+    vec![ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: RpcCommand::Abort,
+    }]
 }
 
 /// Copies a message of the foreground chat, if it is that chat's message.
@@ -352,17 +410,41 @@ fn copy_message(state: &AppState, id: &str) -> Option<Vec<Command>> {
 /// raised is left waiting for when the user returns to it (S4).
 fn answer_dialog(state: &mut AppState, id: &str, answer: &UiAnswer) -> Option<Vec<ChatCommand>> {
     let chat = state.chats.foreground()?.clone();
-    let dialogs = state.chats.dialogs(&chat);
-    if !dialogs.iter().any(|dialog| dialog_id(dialog) == id) {
-        return Some(Vec::new());
+    Some(answer_dialog_of(state, &chat, id, answer))
+}
+
+/// The answer of one NAMED chat's dialog (phone-access T4, S6 P2).
+///
+/// Only a dialog that chat is really waiting on is answered and dropped: an id it
+/// never raised - or one already answered - reaches nothing, so the same reducer
+/// rule the window's own answer follows is the one the phone follows.
+fn answer_dialog_of(
+    state: &mut AppState,
+    chat: &ChatId,
+    id: &str,
+    answer: &UiAnswer,
+) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
     }
-    let chat_state = state.chats.chat_mut(&chat);
-    chat_state.pending_dialogs.retain(|d| dialog_id(d) != id);
-    Some(vec![ChatCommand::Send {
-        chat,
+    if !state
+        .chats
+        .dialogs(chat)
+        .iter()
+        .any(|dialog| dialog_id(dialog) == id)
+    {
+        return Vec::new();
+    }
+    state
+        .chats
+        .chat_mut(chat)
+        .pending_dialogs
+        .retain(|d| dialog_id(d) != id);
+    vec![ChatCommand::Send {
+        chat: chat.clone(),
         rpc: RpcCommand::UiResponse {
             id: id.to_owned(),
             answer: answer.clone(),
         },
-    }])
+    }]
 }

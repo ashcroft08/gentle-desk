@@ -151,7 +151,10 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
         | Intent::EnsureStarted(_)
         | Intent::RestartChat(_)
         | Intent::CloseChat(_)
-        | Intent::CloseAllChats => (state, Vec::new()),
+        | Intent::CloseAllChats
+        | Intent::SendPromptTo { .. }
+        | Intent::AbortChat(_)
+        | Intent::AnswerDialogOf { .. } => (state, Vec::new()),
     }
 }
 
