@@ -81,3 +81,20 @@ speech model, no microphone capture and no native code.
 - L7 (2026-12-14): PR #249 opened for T1+merge; independent verifier running
   (Risk item 3, shared desktop channel); T2 worker running from the approved
   artboard.
+- L8 (2026-12-14): INDEPENDENT VERIFIER verdict - T1 MET, no blockers. The
+  verifier re-executed the contract against the child's true source (all 5
+  methods, the full 10-code vocabulary, transcript in voice_update not the
+  stop answer, one-shot partial, download present-and-null, f64 bytes/seq,
+  id-prefix disjointness in both directions) and ran 8 own probes plus the
+  pinned suites (127 core + 12 chat_profile_view + drift guard + npm check
+  0 errors). Advisories, no correction round: (A1) rpc/voice.rs accepted()
+  reads any ok:true as acceptance without validating the answer shape
+  (lenient-by-design); (A2) RED not independently re-executed (would need a
+  revert+rebuild; GREEN observed everywhere); (A3) upstream: gentle-pi's
+  desktop-rpc-voice.ts header still claims the transcript crosses as the
+  voice_stop answer - its code and tests say otherwise (upstream doc-fix
+  candidate); (A4) private required_str duplicates answer.rs's pub(super)
+  one. The verifier's 8 regression probes are committed verbatim as
+  crates/gentle-core/tests/verifier_voice_probes.rs (parent spot check:
+  8 passed). Scratch caveat recorded: its temp tree was wiped by OS cleanup;
+  the file was re-emitted from the session record and re-executed green.
