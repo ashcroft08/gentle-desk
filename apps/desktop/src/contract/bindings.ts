@@ -2794,9 +2794,15 @@ export type PhoneView_Deserialize = {
 	 */
 	command?: string | null,
 	/**
-	 *  The address the phone opens, `https://<machine>/<prefix>/`, once the
-	 *  MagicDNS name is known (S8). `None` before the facts answer - the pane
-	 *  never guesses a machine name.
+	 *  The address the phone opens, `https://<machine>/`, once the MagicDNS
+	 *  name is known (S8). `None` before the facts answer - the pane never
+	 *  guesses a machine name.
+	 * 
+	 *  It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+	 *  [`command`](Self::command) prints mounts `/` and proxies to the secret
+	 *  path, so Tailscale prepends that path itself. The root arrives at the
+	 *  server as `/<prefix>/` (the shell), while a prefixed address would arrive
+	 *  as `/<prefix>/<prefix>/`, which is a 404.
 	 */
 	address?: string | null,
 	/**
@@ -2852,9 +2858,15 @@ export type PhoneView_Serialize = {
 	 */
 	command: string | null,
 	/**
-	 *  The address the phone opens, `https://<machine>/<prefix>/`, once the
-	 *  MagicDNS name is known (S8). `None` before the facts answer - the pane
-	 *  never guesses a machine name.
+	 *  The address the phone opens, `https://<machine>/`, once the MagicDNS
+	 *  name is known (S8). `None` before the facts answer - the pane never
+	 *  guesses a machine name.
+	 * 
+	 *  It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+	 *  [`command`](Self::command) prints mounts `/` and proxies to the secret
+	 *  path, so Tailscale prepends that path itself. The root arrives at the
+	 *  server as `/<prefix>/` (the shell), while a prefixed address would arrive
+	 *  as `/<prefix>/<prefix>/`, which is a 404.
 	 */
 	address: string | null,
 	/**
@@ -4342,7 +4354,9 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  *  The serve entry the user published still names the OLD prefix, so the
  *  access stops being published - [`PhoneView::published`] turns false and
  *  the setup steps come back with the new line to run (L7). The new value
- *  travels in [`PhoneView::prefix`], the serve line and the address.
+ *  travels in [`PhoneView::prefix`] and the serve line; the address is the
+ *  tailnet's root and does not change, because the secret lives in
+ *  Tailscale's serve config and never in what the phone opens.
  */
 { type: "RotatePhonePrefix" } | 
 /**
@@ -4999,7 +5013,9 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  The serve entry the user published still names the OLD prefix, so the
  *  access stops being published - [`PhoneView::published`] turns false and
  *  the setup steps come back with the new line to run (L7). The new value
- *  travels in [`PhoneView::prefix`], the serve line and the address.
+ *  travels in [`PhoneView::prefix`] and the serve line; the address is the
+ *  tailnet's root and does not change, because the secret lives in
+ *  Tailscale's serve config and never in what the phone opens.
  */
 { type: "RotatePhonePrefix" } | 
 /**

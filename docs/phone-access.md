@@ -21,8 +21,10 @@ The maintainer's own path on Windows, in this order.
 4. **Open it on the phone.** The section shows the address, also with **Copy**:
 
    ```text
-   https://<machine>.<tailnet>.ts.net/<prefix>/
+   https://<machine>.<tailnet>.ts.net/
    ```
+
+   That is the whole address: no path, no secret. The line from step 3 already carries the secret path, and Tailscale adds it to every request before it reaches the app, so the root of your machine is what the phone opens. Opening `https://<machine>.<tailnet>.ts.net/<prefix>/` by hand would add the path twice, and the app would answer 404.
 
    Open it on the phone with the Tailscale app connected, then add it to the home screen: on Android Chrome the menu's **Install app** (older versions say **Add to Home screen**); in Safari on iPhone, **Share** > **Add to Home Screen**. It opens full screen, like an app.
 
@@ -71,15 +73,15 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 | Peer | A request must arrive from loopback, which only Serve does. |
 | Host | `Host` must be a loopback name or this machine's MagicDNS name. |
 | Owner | `Tailscale-User-Login` must equal the tailnet owner read from `tailscale status`: every device on your tailnet is admitted only under **your own login**. |
-| Secret address | The path must carry the 64-hex secret prefix, compared in constant time. Without that path everything is a bare 404, inside or outside the secret. |
+| Secret path | The serve entry proxies to the 64-hex secret path, compared in constant time. The address you open does not carry it: Tailscale adds the path to every request. Without it everything is a bare 404. |
 | What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. |
 
-**The secret address is a password.** Anyone holding the full address, on your tailnet, under your login, can open it while the app is open. If it leaked, press **Change the secret address** in Settings > Phone: the old address stops working at once, and the setup steps come back so you can publish and re-add the new one.
+**The secret lives in Tailscale's configuration, not in the address.** The 64-hex path is what your serve entry proxies to, and Tailscale adds it to every request, so nobody types it and the address you open is not a secret. Two different gates do the work: the **owner login** keeps every other device on your tailnet out, because a request is admitted only under your own Tailscale account, and the **secret path** keeps every other program on this computer away from the loopback port. If the secret ever leaks (from this computer's serve configuration or from the app's data folder), press **Change the secret address** in Settings > Phone: the old serve entry stops matching at once, the setup steps come back, and running the new line publishes the new secret. The address on the phone stays the same root it always was.
 
 Residual risks, stated plainly:
 
 - **A program running as you on this computer can already act as you.** It can read the secret file and forge the identity header. Phone access adds no privilege such a program did not already have; it is not a defence against malware on the computer.
-- **A tampered `tailscale` binary.** The app reads its facts from `tailscale status`, so a replaced binary could lie about the machine name and the owner account. The secret address stays the guard.
+- **A tampered `tailscale` binary.** The app reads its facts from `tailscale status`, so a replaced binary could lie about the machine name and the owner account. The secret path stays the guard.
 - **The app never drives Tailscale.** The serve entry you created belongs to Tailscale and outlives the app until you remove it.
 
 ## Turning it off
@@ -96,6 +98,7 @@ Residual risks, stated plainly:
 | **We could not find Tailscale on this computer.** | Tailscale is not installed, or not on the app's `PATH`; meanwhile the server refuses every request. | Install Tailscale, sign in, then press **Check again**. |
 | **The server could not start.** with a reason naming `127.0.0.1:<port>` | Another program holds the port. The app never falls back to a wildcard. | Close the program holding the port, or turn the switch off and on again. |
 | **Reconnecting…** on the phone | The stream closed: the phone left the tailnet, the computer slept, or the app was closed. What last arrived stays on screen. | Check the Tailscale app on the phone is connected and on the same tailnet. The phone retries with a growing wait, and immediately when the network returns or the page comes back to the front; the dot is green only while live. |
-| The address stopped working after **Change the secret address** | The old secret no longer matches, so the old address is a 404. | Run the new line Settings shows (or `tailscale serve reset` first, then the new line), open the new address, and add it to the home screen again. |
+| The address stopped working after **Change the secret address** | The serve entry still names the old secret path, so the app no longer matches it and the setup steps come back. | Run the new line Settings shows (or `tailscale serve reset` first, then the new line). The address is the same root as before, so the home screen icon keeps working once the new line ran. |
+| A 404 on `https://<machine>.<tailnet>.ts.net/<prefix>/` | The address to open is the root: the secret path belongs to Serve and is added to every request, so a path typed into the browser arrives doubled and names nothing. | Open `https://<machine>.<tailnet>.ts.net/` instead, with the trailing slash and no path. |
 | Tailscale prints a link about enabling Serve/HTTPS | Serve and HTTPS are not enabled on your tailnet yet. | Open the link, accept, and run the line again. |
 | The page opens but shows nothing | The shell came from the phone's own cache, so the page can open while nothing answers on the computer: the app is closed, or the switch is off. | Open the desktop app and turn the switch on. If the app is open with no chat, the inbox says **No chat is open on the computer**. |

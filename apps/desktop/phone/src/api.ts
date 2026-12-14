@@ -2,15 +2,15 @@
 //
 // Never absolute and never prefixed by hand: the page is served under a secret
 // prefix (`/<64 hex>/`) that the user can rotate, and the build cannot know it.
-// A relative URL is resolved by the browser against the address the phone opened,
-// which is exactly the prefix - so this module names `api/inbox` and not
-// `/0123.../api/inbox`.
+// The browser opens the tailnet's ROOT (`https://<machine>/`), Tailscale adds the
+// secret path itself, and a relative URL is resolved against that root - so this
+// module names `api/inbox` and not `/0123.../api/inbox`.
 //
 // The three shapes are T2's routes: the whole inbox, one chat, one agent's
 // thread. Every one of them is an event stream whose first event is a full
 // snapshot (S4), so the client never asks for anything twice. The three ACTIONS
 // of phase 2 (S6 P2) are the other half: `POST` routes with a JSON body, named
-// here for the same reason - relative, and resolved against the prefix the phone
+// here for the same reason - relative, and resolved against the root the phone
 // was opened at.
 
 import type { Route } from './routes'

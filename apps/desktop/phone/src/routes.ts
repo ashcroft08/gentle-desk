@@ -2,9 +2,10 @@
 //
 // A HASH route and not a history one, for three reasons that belong to this
 // build: the shell is one document served under a secret prefix that may change,
-// a service worker's scope is the prefix, and a deep link must survive a reload
-// with no server rule to rewrite anything. `#/chat/<id>` is the same document at
-// every depth, so the server (and the worker) never see a path it does not serve.
+// the browser sees only the tailnet's root (Serve adds the prefix), and a deep
+// link must survive a reload with no server rule to rewrite anything.
+// `#/chat/<id>` is the same document at every depth, so the server (and the
+// worker) never see a path it does not serve.
 //
 // The screens are the artboard's: the inbox (A), a chat's thread (B), that chat's
 // agents (C) and one agent's thread (D). The arrow goes up ONE level, which is

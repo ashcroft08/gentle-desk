@@ -6,8 +6,9 @@
 // caches, and the one thing it must never cache: a path of the API.
 //
 // The shell is the whole of what this origin serves besides the API, and every
-// URL of it is RELATIVE to the worker's own scope (the secret prefix the phone
-// opened). Nothing here builds an absolute URL: the scope is the page's.
+// URL of it is RELATIVE to the worker's own scope, which is the tailnet's root:
+// the phone opens `https://<machine>/` and Tailscale adds the server's secret
+// path itself. Nothing here builds an absolute URL: the scope is the page's.
 
 /** Every file the worker keeps, relative to its scope. */
 export const SHELL: readonly string[] = [

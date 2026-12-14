@@ -232,11 +232,27 @@ impl Service {
         };
         let (command, address) = match prefix.as_deref() {
             Some(prefix) => {
+                // The serve line the user runs once, and the address the phone
+                // opens are two halves of the SAME mapping, and the mapping is
+                // Tailscale's: that line mounts `/` on the tailnet host and
+                // proxies to the target it names, so the secret path is
+                // Tailscale's config and not the browser's
+                // (`tailscale serve status --json` reports
+                // `Handlers: {"/": {"Proxy": "http://127.0.0.1:<port>/<prefix>"}}`).
+                // Tailscale prepends that path itself, which is why the address
+                // the phone opens is the ROOT and never `/<prefix>/`: the root
+                // arrives at this server as `/<prefix>/` (the shell), while a
+                // prefixed address would arrive as `/<prefix>/<prefix>/` and be
+                // a 404 - the maintainer met exactly that on the real phone.
+                //
+                // Nothing is weakened by that: this server still admits only
+                // the tailnet owner (`Tailscale-User-Login`) and still requires
+                // the prefix in the path it is asked for, so the secret keeps
+                // guarding the loopback port against other programs of this
+                // computer - it is simply never part of the address.
                 let command = format!("tailscale serve --bg http://127.0.0.1:{port}/{prefix}");
                 let address = match &tailnet {
-                    PhoneTailnetView::Ready { machine, .. } => {
-                        Some(format!("https://{machine}/{prefix}/"))
-                    }
+                    PhoneTailnetView::Ready { machine, .. } => Some(format!("https://{machine}/")),
                     _ => None,
                 };
                 (Some(command), address)

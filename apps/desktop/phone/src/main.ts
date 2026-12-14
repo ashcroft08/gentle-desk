@@ -15,7 +15,7 @@ import App from './App.svelte'
 function installWorker(): void {
   if (!('serviceWorker' in navigator)) return
   // A RELATIVE url, like every other one of this page: the worker's scope is the
-  // secret prefix the phone opened, which the build cannot know.
+  // tailnet root the phone opened, which the build cannot know.
   void navigator.serviceWorker.register('./sw.js').catch(() => {
     // A page served over plain http (a local experiment) has no service worker,
     // and that costs the phone nothing but the offline shell.

@@ -15,6 +15,7 @@ import {
 } from './sw-rules'
 
 const SCOPE = 'https://desk.tail1234.ts.net/0123456789abcdef/'
+const ROOT = 'https://desk.tail1234.ts.net/'
 const ORIGIN = 'https://desk.tail1234.ts.net'
 
 /** One request the worker is asked about. */
@@ -53,13 +54,32 @@ describe('the API is never cached', () => {
 })
 
 describe('the shell it keeps', () => {
-  it('is relative to the prefix the phone opened, never to a written-out one', () => {
+  it('is relative to the address the phone opened, never to a written-out prefix', () => {
     for (const path of SHELL) {
       expect(path.startsWith('./')).toBe(true)
       expect(path).not.toMatch(/[0-9a-f]{64}/)
     }
     expect(shellEntry(SCOPE)).toBe(SCOPE)
     expect(shellUrl(SCOPE, './manifest.webmanifest')).toBe(`${SCOPE}manifest.webmanifest`)
+  })
+
+  it('resolves under the tailnet root, which is the scope the phone really has', () => {
+    // The serve entry mounts `/` and proxies to the server's secret path, so the
+    // browser sees the tailnet's root and the worker's scope IS `/`. Every file
+    // it keeps must resolve there (`/sw.js`, `/manifest.webmanifest`, the
+    // icons), and the API it must never cache sits at `/api/...`.
+    expect(shellEntry(ROOT)).toBe(ROOT)
+    for (const path of SHELL) {
+      const url = shellUrl(ROOT, path)
+      expect(url.startsWith(`${ORIGIN}/`)).toBe(true)
+      expect(url).not.toMatch(/[0-9a-f]{64}/)
+    }
+    expect(shellUrl(ROOT, './sw.js')).toBe(`${ORIGIN}/sw.js`)
+    expect(shellUrl(ROOT, './manifest.webmanifest')).toBe(`${ORIGIN}/manifest.webmanifest`)
+    expect(handlable(get('/sw.js'), ORIGIN)).toBe(true)
+    expect(handlable(get('/manifest.webmanifest'), ORIGIN)).toBe(true)
+    expect(handlable(get('/icons/icon-192.png'), ORIGIN)).toBe(true)
+    expect(handlable(get('/api/inbox'), ORIGIN)).toBe(false)
   })
 
   it('has a versioned cache of its own, so an update drops the one before it', () => {

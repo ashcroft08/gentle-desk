@@ -47,7 +47,7 @@ type Worker = {
 
 const worker = globalThis as unknown as Worker
 
-/** The scope of this worker: the secret prefix the page was opened at. */
+/** The scope of this worker: the tailnet root the page was opened at. */
 function scope(): string {
   return worker.registration.scope
 }

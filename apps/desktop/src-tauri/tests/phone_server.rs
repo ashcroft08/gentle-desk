@@ -96,6 +96,44 @@ fn the_phone_bridge_answers_the_same_on_the_ipv6_loopback() {
 }
 
 #[test]
+fn the_serve_line_reaches_the_shell_at_the_prefix_and_a_prefixed_address_is_a_404() {
+    // The mapping the serve line creates, proved over the server (S2, S8):
+    // `tailscale serve --bg http://127.0.0.1:<port>/<prefix>` mounts `/` and
+    // proxies to `/<prefix>`, so Tailscale prepends the secret to whatever path
+    // the browser asks for. The phone's address is therefore the tailnet's ROOT
+    // `/`, which arrives here as `/<prefix>/` and is the shell; an address that
+    // carried the prefix too would arrive DOUBLED, and that names no file.
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let ask_path = |path: &str| {
+        ask(
+            running.port,
+            &request(
+                "GET",
+                path,
+                &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+            ),
+        )
+    };
+
+    let root = ask_path(&running.path("/"));
+    assert_eq!(
+        status_of(&root),
+        200,
+        "the address Settings shows (`https://<machine>/`) reaches the shell: {root}"
+    );
+
+    let doubled = ask_path(&format!("/{}/{}/", running.prefix, running.prefix));
+    assert_eq!(
+        status_of(&doubled),
+        404,
+        "an address carrying the prefix itself reaches `<prefix>/<prefix>/`, \
+         which serves nothing: {doubled}"
+    );
+
+    running.server.stop();
+}
+
+#[test]
 fn nothing_listens_until_the_switch_starts_the_server() {
     let port = free_port();
     let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));

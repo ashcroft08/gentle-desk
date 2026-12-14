@@ -183,9 +183,15 @@ pub struct PhoneView {
     /// The exact line the user runs once, `tailscale serve --bg
     /// http://127.0.0.1:<port>/<prefix>` (S2, S8). `None` while nothing runs.
     pub command: Option<String>,
-    /// The address the phone opens, `https://<machine>/<prefix>/`, once the
-    /// MagicDNS name is known (S8). `None` before the facts answer - the pane
-    /// never guesses a machine name.
+    /// The address the phone opens, `https://<machine>/`, once the MagicDNS
+    /// name is known (S8). `None` before the facts answer - the pane never
+    /// guesses a machine name.
+    ///
+    /// It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+    /// [`command`](Self::command) prints mounts `/` and proxies to the secret
+    /// path, so Tailscale prepends that path itself. The root arrives at the
+    /// server as `/<prefix>/` (the shell), while a prefixed address would arrive
+    /// as `/<prefix>/<prefix>/`, which is a 404.
     pub address: Option<String>,
     /// The loopback addresses actually bound (`127.0.0.1:47480`, `[::1]:47480`),
     /// so the section states where it listens instead of claiming broadly.
@@ -1016,7 +1022,9 @@ pub enum UiIntent {
     /// The serve entry the user published still names the OLD prefix, so the
     /// access stops being published - [`PhoneView::published`] turns false and
     /// the setup steps come back with the new line to run (L7). The new value
-    /// travels in [`PhoneView::prefix`], the serve line and the address.
+    /// travels in [`PhoneView::prefix`] and the serve line; the address is the
+    /// tailnet's root and does not change, because the secret lives in
+    /// Tailscale's serve config and never in what the phone opens.
     RotatePhonePrefix,
     /// Read the machine again, now (T1b): `tailscale status --json` and
     /// `tailscale serve status --json` are asked once more, on a thread of their

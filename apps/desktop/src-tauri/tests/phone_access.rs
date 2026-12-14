@@ -156,7 +156,8 @@ fn the_switch_reads_the_machine_and_words_the_section_with_it() {
     );
     assert_eq!(
         view.phone.address.as_deref(),
-        Some(format!("https://{DNS}/{prefix}/").as_str())
+        Some(format!("https://{DNS}/").as_str()),
+        "the phone opens the tailnet's root: the serve entry adds the prefix"
     );
 }
 

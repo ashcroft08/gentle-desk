@@ -25,7 +25,10 @@ const MACHINE = 'mi-pc.mi-red.ts.net'
 const PREFIX = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const PORT = 47480
 const COMMAND = `tailscale serve --bg http://127.0.0.1:${PORT}/${PREFIX}`
-const ADDRESS = `https://${MACHINE}/${PREFIX}/`
+// The address the shell derives is the tailnet's ROOT: the serve entry mounts `/`
+// and proxies to the secret path, so the prefix never appears in the address the
+// phone opens (a prefixed one would reach `<prefix>/<prefix>/`, a 404).
+const ADDRESS = `https://${MACHINE}/`
 
 // The testing library only cleans up on its own with vitest globals on.
 afterEach(cleanup)

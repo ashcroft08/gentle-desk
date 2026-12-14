@@ -178,8 +178,11 @@ fn the_serve_line_and_the_address_are_the_servers_own_facts() {
     );
     assert_eq!(
         view.address.as_deref(),
-        Some(format!("https://{DNS}/{prefix}/").as_str()),
-        "the address the phone opens, from the MagicDNS name the CLI reported"
+        Some(format!("https://{DNS}/").as_str()),
+        "the address the phone opens is the ROOT of the MagicDNS name the CLI \
+         reported: the serve entry mounts `/` and proxies to `/<prefix>`, so \
+         Tailscale adds the secret itself and a `/<prefix>/` address would reach \
+         `/<prefix>/<prefix>/` (the maintainer's 404 on the real phone)"
     );
 }
 
@@ -243,7 +246,9 @@ fn rotating_the_secret_makes_the_published_access_stop_matching() {
     );
     assert_eq!(
         after.address.as_deref(),
-        Some(format!("https://{DNS}/{fresh}/").as_str())
+        Some(format!("https://{DNS}/").as_str()),
+        "the address stays the tailnet's root: the secret is Tailscale's, not the \
+         browser's, so a rotation never changes the address the phone opens"
     );
     assert!(service.running(), "rotating never stops the server");
 }
