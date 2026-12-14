@@ -210,3 +210,15 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   "Historial"», «Historial en pantalla propia», «Escribir para retomar». NOT
   selected, and therefore not drawn: search over the history, "Cargar 50 más"
   and date groups.
+- L8 (2026-12-14, maintainer): the maintainer clicked IMPLEMENT on
+  design/phone-sessions/01-saved.html ("Historial: la pantalla, la lectura y
+  escribir para retomar", 17 frames) - the artboard is APPROVED as the visual
+  spec and T3 is authorized (after T2; T2 needs the hardened T1 files first).
+  The handoff text requires tracking in this document: T3's route is
+  apps/desktop/phone/src + the phone contract builder (the saved types must be
+  exported and regenerated with the documented switch); the artboard's CSS is a
+  drawing, never copied verbatim - the real screens follow apps/desktop/phone/
+  and the shipped phone tokens. Canvas comment 9mwxnzk4 (the history icon) was
+  applied as a correction to L5: the rows carry the #history glyph (a clock with
+  a counterclockwise arrow), resolved on the canvas. Handoff recorded as
+  in_progress on the gentle-design canvas.
