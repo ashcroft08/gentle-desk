@@ -64,6 +64,7 @@ const ENGLISH_TITLES: Record<Section, string> = {
   usage: 'Usage',
   language: 'Language',
   notifications: 'Notifications',
+  phone: 'Phone',
   about: 'About',
 }
 
@@ -76,6 +77,7 @@ const SPANISH_TITLES: Record<Section, string> = {
   usage: 'Uso',
   language: 'Idioma',
   notifications: 'Notificaciones',
+  phone: 'Celular',
   about: 'Acerca de',
 }
 
@@ -89,6 +91,8 @@ const ENGLISH_HINTS: Record<Section, string> = {
   usage: "What each subscription has used, as the shell's own sources report it.",
   language: 'The words this app says, in English or Spanish.',
   notifications: 'A tone and a system notification while the window is not in front.',
+  phone:
+    'Watch your chats and agents live from the phone, over your Tailscale network. Only while this app is open.',
   about: 'Which build this is.',
 }
 
@@ -101,6 +105,8 @@ const SPANISH_HINTS: Record<Section, string> = {
   usage: 'Lo que consumió cada suscripción, según las propias fuentes del shell.',
   language: 'Las palabras de esta app, en inglés o en español.',
   notifications: 'Un tono y un aviso del sistema cuando la ventana no está al frente.',
+  phone:
+    'Mira tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.',
   about: 'Qué versión es esta.',
 }
 

@@ -10,7 +10,7 @@
 //! under - never as a line this side chose to flatten them into.
 
 use gentle_app::AppState;
-use gentle_core::chat::ToolPayload;
+use gentle_core::chat::{ChatState, ToolPayload};
 use gentle_core::helpers::{HelperTask, HelperThreadItem};
 use gentle_core::i18n::Language;
 use gentle_runtime::helper_text::{status_label, task_title};
@@ -87,6 +87,22 @@ fn view(task: &HelperTask, language: Language) -> HelperThreadView {
             .map(|(offset, entry)| item(entry, start + offset))
             .collect(),
     }
+}
+
+/// The thread of ONE agent of ONE chat, whichever chat the window is on
+/// (phone-access T2).
+///
+/// The panel asks [`thread`] for the foreground chat's selected helper; the
+/// phone asks this for any open chat's agent. Both reach [`view`], so an agent's
+/// thread is built by one rule - the tail bound, the prompt bound, the item
+/// shapes and the payload bounds - and the phone cannot draw it differently from
+/// the desktop.
+pub(crate) fn thread_of(
+    chat: &ChatState,
+    agent: &str,
+    language: Language,
+) -> Option<HelperThreadView> {
+    open(&chat.helpers.tasks, agent).map(|task| view(task, language))
 }
 
 /// What the thread echoes of the request, and whether that is not the whole of it.

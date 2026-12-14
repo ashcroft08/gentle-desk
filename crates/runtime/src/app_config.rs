@@ -26,6 +26,7 @@ mod font;
 mod last_run;
 mod notifications;
 mod paths;
+mod phone;
 mod shell_home;
 mod status;
 mod store;

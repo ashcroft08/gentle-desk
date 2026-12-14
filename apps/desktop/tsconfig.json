@@ -10,6 +10,12 @@
     "isolatedModules": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.js",
+    "src/**/*.svelte",
+    "phone/src/**/*.ts",
+    "phone/src/**/*.svelte"
+  ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

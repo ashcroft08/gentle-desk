@@ -1,0 +1,75 @@
+// The phone's four screens (phone-access S5): the hash route that names them, the
+// arrow that goes up one level, and the deep link a reload has to survive.
+//
+// A route here is the whole of the navigation, so every case is a string in and a
+// route out: `#/chat/<id>/agents/<agent>` is an agent's thread, and the parent of
+// that is its chat's agents, then the chat, then the inbox.
+
+import { describe, expect, it } from 'vitest'
+import { INBOX, parentOf, parseRoute, routeHash, sameRoute, type Route } from './routes'
+
+/** One chat id with the characters a path would otherwise eat. */
+const ID = 'C:\\sessions\\a b#1.jsonl'
+
+describe('the address of a screen', () => {
+  it('reads the four screens the artboard draws', () => {
+    expect(parseRoute('')).toEqual(INBOX)
+    expect(parseRoute('#/')).toEqual(INBOX)
+    expect(parseRoute('#/chat/chat-one')).toEqual({ kind: 'chat', chat: 'chat-one', view: 'chat' })
+    expect(parseRoute('#/chat/chat-one/agents')).toEqual({
+      kind: 'chat',
+      chat: 'chat-one',
+      view: 'agents',
+    })
+    expect(parseRoute('#/chat/chat-one/agents/h1')).toEqual({
+      kind: 'agent',
+      chat: 'chat-one',
+      agent: 'h1',
+    })
+  })
+
+  it('writes a route back as the address any reload can open', () => {
+    for (const route of [
+      INBOX,
+      { kind: 'chat', chat: 'chat-one', view: 'chat' },
+      { kind: 'chat', chat: 'chat-one', view: 'agents' },
+      { kind: 'agent', chat: 'chat-one', agent: 'h1' },
+    ] satisfies Route[]) {
+      expect(parseRoute(routeHash(route))).toEqual(route)
+    }
+  })
+
+  it('survives a chat id that a path would otherwise eat', () => {
+    const route: Route = { kind: 'agent', chat: ID, agent: 'ag/ent' }
+
+    const hash = routeHash(route)
+
+    expect(hash).not.toContain(' ')
+    expect(hash).not.toContain('#1')
+    expect(parseRoute(hash)).toEqual(route)
+  })
+
+  it('falls back to the inbox for an address it cannot read', () => {
+    for (const hash of ['#/nope', '#/chat', '#/chat/', '#/%E0%A4%A', 'chat/x']) {
+      expect(parseRoute(hash)).toEqual(INBOX)
+    }
+  })
+})
+
+describe('the arrow', () => {
+  it('goes up exactly one level, and the inbox is the top', () => {
+    const agent: Route = { kind: 'agent', chat: 'c', agent: 'h1' }
+    const agentsOfChat: Route = { kind: 'chat', chat: 'c', view: 'agents' }
+    const chat: Route = { kind: 'chat', chat: 'c', view: 'chat' }
+
+    expect(parentOf(agent)).toEqual(agentsOfChat)
+    expect(parentOf(agentsOfChat)).toEqual(chat)
+    expect(parentOf(chat)).toEqual(INBOX)
+    expect(parentOf(INBOX)).toEqual(INBOX)
+  })
+
+  it('knows two routes that name the same screen', () => {
+    expect(sameRoute(INBOX, parseRoute('#'))).toBe(true)
+    expect(sameRoute(INBOX, { kind: 'chat', chat: 'c', view: 'chat' })).toBe(false)
+  })
+})

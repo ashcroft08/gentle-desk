@@ -30,6 +30,7 @@ const RAIL_EN = [
   'Usage',
   'Language',
   'Notifications',
+  'Phone',
   'About',
 ]
 const RAIL_ES = [
@@ -41,6 +42,7 @@ const RAIL_ES = [
   'Uso',
   'Idioma',
   'Notificaciones',
+  'Celular',
   'Acerca de',
 ]
 

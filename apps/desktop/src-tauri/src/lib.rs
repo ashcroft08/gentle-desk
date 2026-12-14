@@ -29,6 +29,7 @@ pub mod link_commands;
 pub mod link_opener;
 pub mod new_folder;
 pub mod pending;
+pub mod phone;
 pub mod picker;
 pub mod reaper;
 pub mod release;
@@ -47,6 +48,8 @@ pub mod workspace_add;
 pub mod workspace_commands;
 pub mod workspace_create;
 pub mod workspace_remove;
+
+use std::sync::Arc;
 
 use commands::Bridge;
 use tauri::{Manager, WindowEvent};
@@ -87,6 +90,42 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
         ])
 }
 
+/// The phone PWA's own contract (phone-access S4, T2): the snapshots the three
+/// GET streams carry, exported to `apps/desktop/src/phone/contract.ts` for the
+/// separate web build of S5.
+///
+/// It is a builder of its own rather than a member of [`contract_builder`], for
+/// the reason the PWA is a build of its own: the window's surface and the phone's
+/// surface are two contracts, and a type the phone needs must not appear in the
+/// desktop's bindings (nor the desktop's in the phone's). What they DO share - a
+/// [`contract::ChatItemView`], a [`contract::DialogView`], the panel's helper
+/// thread - is one definition, referenced from both, so the two screens draw one
+/// row one way.
+///
+/// `tests/phone_contract_bindings.rs` pins the committed file the way
+/// `tests/contract_bindings.rs` pins the window's.
+pub fn phone_contract_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
+        .typ::<contract::PhoneInboxView>()
+        .typ::<contract::PhoneChatDetailView>()
+        .typ::<contract::PhoneAgentThreadView>()
+}
+
+/// The exporter the phone's contract is written with, shared by the dev-time
+/// regeneration and by `tests/phone_contract_bindings.rs` so the two can never
+/// disagree about the file's own header.
+///
+/// The header is why it is not `Typescript::default()`: the generated file is
+/// lint-exempt (`/* eslint-disable */`, a file the linter must not police for
+/// rules a generator never chose) and says how to regenerate it.
+pub fn phone_typescript() -> specta_typescript::Typescript {
+    specta_typescript::Typescript::default().header(
+        "// The phone PWA's contract. Regenerate with:\n\
+         //   GENTLE_DESK_REGEN_PHONE_CONTRACT=1 cargo test -p gentle-desk-app --test phone_contract_bindings\n\
+         /* eslint-disable */\n",
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = contract_builder();
@@ -101,6 +140,16 @@ pub fn run() {
             concat!(env!("CARGO_MANIFEST_DIR"), "/../src/contract/bindings.ts"),
         )
         .expect("failed to export TypeScript bindings to ../src/contract");
+
+    // The phone's own contract, regenerated the same way and pinned by its own
+    // drift test (phone-access T2): the PWA build imports the committed file.
+    #[cfg(debug_assertions)]
+    phone_contract_builder()
+        .export(
+            phone_typescript(),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../src/phone/contract.ts"),
+        )
+        .expect("failed to export the phone's TypeScript contract to ../src/phone");
 
     tauri::Builder::default()
         // The updater, which the app side reads from the web (see `update/`). On
@@ -175,6 +224,15 @@ pub fn run() {
             // directories cannot be watched says nothing and keeps the focus
             // refresh, so this answer is deliberately dropped.
             let _watching = app.state::<Bridge>().start_settings_watch();
+            // The phone's own look and words (phone-access S5): the PWA draws
+            // in the theme this run paints and the language this app words
+            // itself in. The language is already on the app state; the theme is
+            // the config's, and the phone's snapshots are built off the state
+            // alone - so the one read of it is handed over once, here, and it is
+            // asked again on every snapshot the phone publishes (a theme the
+            // user changes reaches the phone without a restart).
+            let holder = Arc::clone(&app.state::<Bridge>().holder);
+            phone::watch_theme(Arc::new(move || holder.config_value().theme));
             // The close is armed last and for the same reason: its exit step is
             // the one thing here that needs the handle.
             app.state::<Bridge>().arm_close(app.handle());

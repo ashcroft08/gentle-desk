@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>Ajustes · Acceso desde el celular</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0a0c10; color: var(--text); font-size: 13px; padding: 28px; display: flex; flex-direction: column; gap: 28px; align-items: center; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h2.state { width: 680px; font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: -18px; }
+  .dlg { width: 680px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+  .body { display: grid; grid-template-columns: 184px 1fr; gap: 18px; }
+  .rail { border-right: 1px solid var(--border); padding-right: 14px; display: flex; flex-direction: column; gap: 2px; align-self: start; }
+  .rtab { display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted); }
+  .rtab[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  h3 { font-size: 15px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 14px; line-height: 1.5; }
+  .card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .row .grow { flex: 1; }
+  .row b { font-weight: 600; }
+  .sub { color: var(--faint); font-size: 12px; margin-top: 2px; }
+  .sw { width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 120ms ease; }
+  .sw[aria-checked='true'] { background: var(--accent); }
+  .sw[aria-checked='true']::after { transform: translateX(16px); background: var(--bg); }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 12.5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .ok { background: var(--success); } .warn { background: var(--warning); }
+  .steps { margin-top: 14px; counter-reset: s; display: flex; flex-direction: column; gap: 10px; }
+  .step { display: grid; grid-template-columns: 22px 1fr; gap: 8px; }
+  .step::before { counter-increment: s; content: counter(s); width: 20px; height: 20px; border-radius: 50%; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .step > div { min-width: 0; }
+  .step p { color: var(--muted); line-height: 1.5; }
+  .step p b { color: var(--text); }
+  .cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 6px 6px 10px; }
+  .cmd code { flex: 1; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .copy { border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  .copy:hover { background: var(--surface2); color: var(--text); }
+  .url { color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .limits { margin-top: 14px; color: var(--faint); font-size: 12px; line-height: 1.6; }
+  .acts { display: flex; gap: 8px; margin-top: 12px; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); }
+  .btn:hover { background: var(--surface2); color: var(--text); }
+  details.how { margin-top: 12px; }
+  details.how summary { color: var(--accent); font-size: 12.5px; cursor: pointer; }
+  details.how summary:hover { text-decoration: underline; }
+  details.how p { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 6px; }
+  .pub { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--success); font-size: 12.5px; }
+  .note { color: var(--warning); font-size: 12.5px; margin-top: 10px; line-height: 1.5; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+  <h2 class="state">A · Apagado (por defecto)</h2>
+  <section class="dlg" aria-label="Ajustes">
+    <div class="body">
+      <nav class="rail"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+      <div>
+        <h3>Acceso desde el celular</h3>
+        <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><b>Permitir el acceso desde el celular</b><div class="sub">Apagado: no se abre ningún puerto ni corre nada.</div></div>
+            <button class="sw" role="switch" aria-checked="false" aria-label="Permitir el acceso desde el celular"></button>
+          </div>
+        </div>
+        <p class="limits">Necesitás Tailscale en esta computadora y en el celular, con la misma cuenta. <a href="#">Ver la guía</a></p>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="state">B · Prendido, primera vez (todavía no publicado en tu red)</h2>
+  <section class="dlg" aria-label="Ajustes">
+    <div class="body">
+      <nav class="rail"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+      <div>
+        <h3>Acceso desde el celular</h3>
+        <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><b>Permitir el acceso desde el celular</b><div class="sub">Escuchando solo en esta computadora (127.0.0.1:47480).</div></div>
+            <button class="sw" role="switch" aria-checked="true" aria-label="Permitir el acceso desde el celular"></button>
+          </div>
+          <div class="status"><span class="dot ok" aria-hidden="true"></span>Tailscale listo · <span>mi-pc.mi-red.ts.net</span> · cuenta del dueño verificada</div>
+          <div class="steps">
+            <div class="step"><div><p><b>Publicá el acceso en tu red</b> (una sola vez). La primera vez Tailscale puede pedirte habilitar HTTPS con un link: aceptalo y repetí.</p>
+              <div class="cmd"><code>tailscale serve --bg http://127.0.0.1:47480/3f9c…e21a</code><button class="copy">Copiar</button></div></div></div>
+            <div class="step"><div><p><b>Abrilo en el celular</b> con la app de Tailscale conectada, y agregalo a la pantalla de inicio:</p>
+              <div class="cmd"><code class="url">https://mi-pc.mi-red.ts.net/3f9c…e21a/</code><button class="copy">Copiar</button></div></div></div>
+          </div>
+          <div class="acts"><button class="btn">Cambiar la dirección secreta</button></div>
+        </div>
+        <p class="limits">Para quitarlo de tu red: <code>tailscale serve --https=443 off</code>. Cambiar la dirección secreta invalida la anterior en el celular. <a href="#">Ver la guía</a></p>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="state">B2 · Prendido, ya publicado (todas las veces siguientes)</h2>
+  <section class="dlg" aria-label="Ajustes">
+    <div class="body">
+      <nav class="rail"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+      <div>
+        <h3>Acceso desde el celular</h3>
+        <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><b>Permitir el acceso desde el celular</b><div class="sub">Escuchando solo en esta computadora (127.0.0.1:47480).</div></div>
+            <button class="sw" role="switch" aria-checked="true" aria-label="Permitir el acceso desde el celular"></button>
+          </div>
+          <div class="status"><span class="dot ok" aria-hidden="true"></span>Tailscale listo · <span>mi-pc.mi-red.ts.net</span> · cuenta del dueño verificada</div>
+          <div class="pub">✓ Publicado en tu red. Abrilo en el celular:</div>
+          <div class="cmd"><code class="url">https://mi-pc.mi-red.ts.net/3f9c…e21a/</code><button class="copy">Copiar</button></div>
+          <details class="how"><summary>Ver cómo se configuró</summary><p>Se publicó una vez con <code>tailscale serve --bg http://127.0.0.1:47480/3f9c…e21a</code>; Tailscale lo recuerda. La app lo comprueba leyendo <code>tailscale serve status</code>, sin cambiar nada.</p></details>
+          <div class="acts"><button class="btn">Cambiar la dirección secreta</button></div>
+        </div>
+        <p class="limits">Para quitarlo de tu red: <code>tailscale serve --https=443 off</code>. Cambiar la dirección secreta invalida la anterior: vuelven a aparecer los pasos para publicarla. <a href="#">Ver la guía</a></p>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="state">C · Prendido, sin Tailscale</h2>
+  <section class="dlg" aria-label="Ajustes">
+    <div class="body">
+      <nav class="rail"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+      <div>
+        <h3>Acceso desde el celular</h3>
+        <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><b>Permitir el acceso desde el celular</b><div class="sub">Escuchando solo en esta computadora (127.0.0.1:47480).</div></div>
+            <button class="sw" role="switch" aria-checked="true" aria-label="Permitir el acceso desde el celular"></button>
+          </div>
+          <div class="status"><span class="dot warn" aria-hidden="true"></span>No encontramos Tailscale en esta computadora.</div>
+          <p class="note">Instalá Tailscale e iniciá sesión; mientras tanto el servidor rechaza todo pedido. <a href="#">Ver la guía</a></p>
+          <div class="acts"><button class="btn">Volver a comprobar</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

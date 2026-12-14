@@ -1,9 +1,9 @@
 // The Settings dialog's rail (settings-dialog L4; 0.1.12 S1-S7; 0.2.0 S2/S4): the
-// seven sections as entries in a left rail, the selected entry highlighted, and
+// ten sections as entries in a left rail, the selected entry highlighted, and
 // that section's content in the pane on the right. The order here is the order
 // the rail draws and the first one is the section the dialog opens on. Each
 // entry's glyph carries no meaning on its own - the entry's word is its name -
-// and the seven follow the house style the settings gear set: Lucide outline
+// and the ten follow the house style the settings gear set: Lucide outline
 // geometry on one 24x24 grid. That word is NOT here: the rail is drawn in the
 // language the app holds (0.2.0, D4), so `settings/copy.ts` keeps the words - the
 // rail's own accessible name included - and this module keeps the order, the
@@ -42,6 +42,9 @@ export type Section =
   | 'language'
   // The tone and the toast (notifications T4): after Language and before About.
   | 'notifications'
+  // The phone's access to this app (phone-access T1b, S2): the next section that
+  // touches how the app can be reached, right after the one about being told.
+  | 'phone'
   | 'about'
 
 /** One rail entry: the section it draws, its glyph and its search words. */
@@ -134,6 +137,19 @@ export const SECTIONS: SectionEntry[] = [
       'toast', 'probar', 'try',
     ],
   },
+  // The phone's access (phone-access T1b, S2, S7, S8): the one place the loopback
+  // server is turned on, and where the serve line and the phone's address are
+  // copied from. Its glyph is Lucide's `smartphone`, the handset the section is
+  // about (`icons/shapes.ts`).
+  {
+    id: 'phone',
+    icon: 'smartphone',
+    keywords: [
+      'phone', 'celular', 'movil', 'móvil', 'mobile', 'tailscale', 'tailnet', 'serve', 'pwa',
+      'remote', 'remoto', 'acceso', 'access', 'direccion', 'dirección', 'address', 'secreta',
+      'secret', 'copiar', 'copy', 'escanear', 'qr', 'puerto', 'port', 'red', 'network',
+    ],
+  },
   {
     id: 'about',
     icon: 'info',
@@ -157,6 +173,7 @@ export const TAB_IDS: Record<Section, string> = {
   usage: 'settings-tab-usage',
   language: 'settings-tab-language',
   notifications: 'settings-tab-notifications',
+  phone: 'settings-tab-phone',
   about: 'settings-tab-about',
 }
 

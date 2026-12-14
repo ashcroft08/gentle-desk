@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import Icon from '../icons/Icon.svelte'
+  import { passesEdge, scrollRight } from './edges'
   import { activeAt, choiceLabel, filterChoices, labelOf, moveActive } from './route-filter'
   // ONE cell of an agent row (profiles-editor T4, artboard 06 state 3): the value
   // is a BUTTON, and the button opens a picker of the choices that cell may hold -
@@ -100,6 +101,31 @@
   /** The cell the picker belongs to, for the key that closes it from anywhere. */
   let field: HTMLButtonElement | null = $state(null)
 
+  /** The cell's box and the open panel, measured together as the panel opens. */
+  let cell: HTMLElement | null = $state(null)
+  let panelEl: HTMLElement | null = $state(null)
+
+  /**
+   * Whether the panel hangs from the cell's RIGHT edge. The panel is
+   * `min-width: 260px` and opens under the cell, so in the table's last column it
+   * reached past the card and the profile's own scroller grew a horizontal bar
+   * while it was open (the maintainer's report). The edge it must respect is the
+   * COLUMN's - with the status panel open, 320 px narrower than the window.
+   */
+  let end = $state(false)
+
+  /** Opens or closes the picker; an open one is measured against the column. */
+  async function toggle(): Promise<void> {
+    open = disabled ? false : !open
+    if (!open) return
+    await tick()
+    const box = cell
+    const panel = panelEl
+    if (box === null || panel === null) return
+    const left = box.getBoundingClientRect().left
+    end = passesEdge(left, panel.getBoundingClientRect().width, scrollRight(box))
+  }
+
   // Opening resets the search and highlights the stored choice, so a second open
   // never inherits the last one. Only `open` may re-run this: the catalog arrives
   // as a new array on every push, so reading it tracked here would wipe the field
@@ -164,7 +190,7 @@
   let next = 0
 </script>
 
-<div class="cell">
+<div class="cell" bind:this={cell}>
   <button
     bind:this={field}
     class="field"
@@ -174,14 +200,14 @@
     aria-controls={panel}
     title={value === '' ? undefined : value}
     {disabled}
-    onclick={() => (open = disabled ? false : !open)}
+    onclick={() => void toggle()}
   >
     <span class="v" class:mono={shown === value} class:none={value === ''}>{value === '' ? none : shown}</span>
     <span class="chev" aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
   </button>
 
   {#if open}
-    <div class="route-pop" id={panel} role="group" aria-label={label}>
+    <div class="route-pop" class:end bind:this={panelEl} id={panel} role="group" aria-label={label}>
       {#if filterable}
         <input
           class="route-search"
@@ -227,7 +253,7 @@
   /* The artboard's `.cellpop`: the field and its popover, the popover over the
      row rather than inside it. One rule per LINE - not per declaration - because
      this component sits at the eslint 200-code-line budget the house keeps. */
-  .cell { position: relative; }
+  .cell { position: relative; min-width: 0; }
   .field { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
   .field:hover:not(:disabled) { border-color: var(--border); background: var(--surface2); }
   .field:disabled { color: var(--muted); cursor: default; }
@@ -236,6 +262,7 @@
   .chev { display: inline-flex; color: var(--faint); font-size: 10px; }
   .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
   .route-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 260px; max-height: 280px; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 28px rgb(0 0 0 / 45%); }
+  .route-pop.end { left: auto; right: 0; }
   .options { margin: 0; padding: 0; list-style: none; }
   .opt { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
   .opt:hover { background: var(--tint); }

@@ -228,6 +228,16 @@ impl Bridge {
                 .holder
                 .arm_session_files(Arc::clone(&bridge.settings.files), store);
         }
+        // What the phone's streams carry (phone-access T2, S4) is armed HERE, and
+        // not with the window's seams in `arm_events`: the projection needs no
+        // window, and a run whose switch is already on opens the server below -
+        // a stream that arrives in the first milliseconds must find its builder.
+        crate::bridge::arm_phone_live(&bridge.holder);
+        // The phone's switch of the LAST run (phone-access S2, T1b): a run whose
+        // config says on opens the server now, exactly as the switch does, and
+        // starts the read that words the section. A start that fails is the
+        // section's own line, so nothing here is fatal.
+        bridge.holder.start_phone_at_launch();
         bridge
     }
 
@@ -361,6 +371,13 @@ impl Bridge {
         // pump's own thread. Armed before the pump's push, because arming the
         // push is what may start it.
         self.arm_chat_commands(&emit);
+        // The phone's three actions (phone-access S6 P2, T4) run the reducer intents
+        // the composer, the Stop button and the dialog answer produce, and their
+        // per-chat commands go through the runner armed just above: the actor is
+        // installed HERE, with it, because an action whose command no one runs would
+        // append a message that never reaches its child. Before this step the cell is
+        // empty and every action answers 503 instead.
+        crate::bridge::arm_phone_actions(&self.holder);
         // The branch chip's read runs off the window (design/composer-dock S2,
         // R3, R4), so what it answers reaches the web the way every other late
         // answer does: a push from the thread that read it. The holder is held
@@ -386,6 +403,18 @@ impl Bridge {
                 if let Some(view) = holder.note_transcript(&read) {
                     push(&transcript_emit, view);
                 }
+            }
+        }));
+        // The phone's reads run off the window too (phone-access T1b): a switch,
+        // a rotation and a "Volver a comprobar" all start one, and its answer
+        // reaches the web as a push from the thread that read it. Weak, like the
+        // other sinks: the holder owns this callback.
+        let phone_holder = Arc::downgrade(&self.holder);
+        let phone_emit = Arc::clone(&emit);
+        self.holder.arm_phone_push(Arc::new(move || {
+            if let Some(holder) = phone_holder.upgrade() {
+                let view = holder.view();
+                push(&phone_emit, view);
             }
         }));
         self.pump.arm(push_via(emit.clone()));
@@ -640,6 +669,18 @@ impl Bridge {
         }
         if matches!(intent, UiIntent::CheckShellAgain) {
             let view = self.holder.recheck_launcher(self.launcher.as_ref());
+            emit_view(&emit, &view)?;
+            return Ok(view);
+        }
+        // One exact string on the clipboard (phone-access T1b): the phone
+        // section's Copy buttons send the line or the address the shell itself
+        // derived, and the write is the SAME seam the thread's Copy uses - one
+        // thread of its own, no lock held, and nothing of the state changes.
+        if let UiIntent::CopyText { text } = &intent {
+            if !text.is_empty() {
+                clipboard::copy_off_thread(Arc::clone(&self.clipboard), text.clone());
+            }
+            let view = self.holder.view();
             emit_view(&emit, &view)?;
             return Ok(view);
         }

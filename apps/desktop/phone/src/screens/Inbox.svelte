@@ -1,0 +1,90 @@
+<script lang="ts">
+  // The inbox (phone-access S5, artboard screen A): every chat the computer has
+  // open, in four cards - Te necesitan / Trabajando / Respuesta nueva / Abiertos.
+  //
+  // The cards are `inbox.groups`' rule and the mark is the desktop's own
+  // (`icons/Mark.svelte`, the component the sidebar row draws), so a chat's state
+  // looks the same on both screens. The one state the window never draws is `Idle`
+  // (it draws no badge at all), and the phone draws it as the artboard does: an
+  // empty ring with its own quiet name.
+  //
+  // Each row is one button of at least 60px, so a thumb lands on it: the whole
+  // card is the target, the title, the preview line and the age inside it.
+  import type { LanguageView, PhoneChatView_Serialize as Chat } from '../../../src/phone/contract'
+  import { markLabelsCopy, type MarkKind } from '../../../src/icons/shapes'
+  import Mark from '../../../src/icons/Mark.svelte'
+  import { panelCopy } from '../../../src/panel/copy'
+  import { agoIn } from '../format'
+  import { groups, hiddenChats } from '../inbox'
+  import type { PhoneCopy } from '../copy'
+
+  let {
+    chats,
+    total,
+    language,
+    copy,
+    onOpen,
+  }: {
+    /** The chats one snapshot carries, in the app's own order. */
+    chats: Chat[]
+    /** How many the app has open: more than `chats.length` means a bound was hit. */
+    total: number
+    /** The language of the app: the mark names and the ages read it. */
+    language: LanguageView
+    copy: PhoneCopy
+    onOpen: (chat: Chat) => void
+  } = $props()
+
+  const cards = $derived(groups(chats))
+  const hidden = $derived(hiddenChats(total, chats.length))
+  const marks = $derived(markLabelsCopy(language))
+  const panel = $derived(panelCopy(language))
+
+  /** The six desktop marks; `Idle` has no window counterpart and is drawn here. */
+  function kindOf(mark: Chat['mark']): MarkKind | null {
+    return mark === 'Idle' ? null : mark
+  }
+
+  /** The card's one line: the preview, else how many agents are going, else a dash. */
+  function line(chat: Chat): string {
+    if (chat.preview !== null && chat.preview !== '') return chat.preview
+    if (chat.agents > 0) return panel.agentsSummary(chat.agents, chat.agents_running)
+    return '\u2014'
+  }
+</script>
+
+{#if cards.length === 0}
+  <p class="pwa-empty">{copy.emptyInbox}</p>
+{:else}
+  <div class="pwa-list">
+    {#each cards as card (card.key)}
+      <section class="pwa-box" class:need={card.key === 'need'} aria-label={copy.groups[card.key]}>
+        <div class="pwa-bh">
+          {copy.groups[card.key]}
+          <span class="pwa-c">{card.chats.length}</span>
+        </div>
+        {#each card.chats as chat (chat.id)}
+          <button class="pwa-chat" type="button" onclick={() => onOpen(chat)}>
+            <span class="pwa-mk">
+              {#if kindOf(chat.mark) !== null}
+                <Mark kind={kindOf(chat.mark) as MarkKind} label={marks[kindOf(chat.mark) as MarkKind]} />
+              {:else}
+                <span class="pwa-idle" role="img" aria-label={copy.idle}></span>
+              {/if}
+            </span>
+            <span class="pwa-body">
+              <span class="pwa-t">{chat.title}</span>
+              <span class="pwa-s">{line(chat)}</span>
+            </span>
+            {#if agoIn(chat.age_ms, language) !== null}
+              <span class="pwa-ago">{agoIn(chat.age_ms, language)}</span>
+            {/if}
+          </button>
+        {/each}
+      </section>
+    {/each}
+    {#if hidden > 0}
+      <p class="pwa-empty">{copy.moreChats(hidden)}</p>
+    {/if}
+  </div>
+{/if}

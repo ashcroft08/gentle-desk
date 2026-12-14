@@ -1,0 +1,5 @@
+# The phone bundle is BUILT, never committed: `build.rs` embeds whatever this
+# folder holds at compile time, and a checkout without it answers the placeholder
+# page (`src-tauri/src/phone/placeholder.html`). `npm run build` (or
+# `npm run build:phone`) writes it here.
+dist/

@@ -33,6 +33,7 @@ const RAIL = [
   'Usage',
   'Language',
   'Notifications',
+  'Phone',
   'About',
 ]
 const USAGE = 'Usage'

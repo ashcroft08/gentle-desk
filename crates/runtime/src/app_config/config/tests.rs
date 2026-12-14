@@ -484,3 +484,19 @@ fn the_fonts_are_drawn_in_the_stacks_the_stylesheet_spells() {
         "Georgia, 'Times New Roman', serif"
     );
 }
+
+#[test]
+fn choosing_the_same_phone_access_switch_again_changes_nothing() {
+    // The switch is one more additive field of the same document, so its setter
+    // answers whether it MOVED: the same value again saves nothing.
+    let mut config = AppConfig::default();
+    assert!(!config.phone_access, "off is the default");
+    assert!(config.set_phone_access(true));
+    assert!(config.phone_access);
+    assert!(
+        !config.set_phone_access(true),
+        "the same switch again is not a change"
+    );
+    assert!(config.set_phone_access(false));
+    assert!(!config.phone_access);
+}

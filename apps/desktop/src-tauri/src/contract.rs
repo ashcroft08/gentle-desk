@@ -131,6 +131,327 @@ pub enum NotificationsMode {
     Off,
 }
 
+/// Where Tailscale stands for the phone section (phone-access T1b, S3, S7): the
+/// facts read from `tailscale status --json`, or the reason they could not be
+/// read.
+///
+/// Three states and no fourth: the section has to tell "not read yet" (the
+/// switch was just turned on) from "no Tailscale here" (state C of the approved
+/// artboard), because the first is a moment and the second is what the user has
+/// to fix.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", content = "data")]
+pub enum PhoneTailnetView {
+    /// Nothing was read yet: the switch is on and the CLI has not answered.
+    #[default]
+    Unread,
+    /// This computer is on a tailnet: the MagicDNS name the phone opens, and
+    /// whether an owner was read for the login the admission compares against.
+    Ready {
+        machine: String,
+        owner_verified: bool,
+    },
+    /// Tailscale is not on this computer, does not answer, or reports no owner.
+    /// `reason` is the shell's own line - English, like every refusal the
+    /// server words - kept for the dot's tooltip; the pane draws its own
+    /// localized one under it (S7).
+    Unavailable { reason: String },
+}
+
+/// The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
+/// switch, what the server is listening on, the facts Tailscale reports, whether
+/// the access is already published, and the copyable lines.
+///
+/// Every string the section draws is DERIVED here and never assembled by the
+/// page: the serve line, the address and the loopback addresses are the server's
+/// own facts, so the pane cannot print an address the server is not serving. The
+/// words are the copy module's (`settings/phone-copy.ts`), in both languages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneView {
+    /// Whether the switch is on, as the app config remembers it (S2).
+    pub on: bool,
+    /// Whether the loopback server is listening right now. A switch that is on
+    /// with `running` false is the state a failed start leaves, and
+    /// [`notice`](Self::notice) says why.
+    pub running: bool,
+    /// The one port the bridge serves on and the serve line prints.
+    pub port: u16,
+    /// The secret path prefix the running server compares, `None` while nothing
+    /// runs: the address on the phone is never shown for a server that is not
+    /// there.
+    pub prefix: Option<String>,
+    /// The exact line the user runs once, `tailscale serve --bg
+    /// http://127.0.0.1:<port>/<prefix>` (S2, S8). `None` while nothing runs.
+    pub command: Option<String>,
+    /// The address the phone opens, `https://<machine>/`, once the MagicDNS
+    /// name is known (S8). `None` before the facts answer - the pane never
+    /// guesses a machine name.
+    ///
+    /// It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+    /// [`command`](Self::command) prints mounts `/` and proxies to the secret
+    /// path, so Tailscale prepends that path itself. The root arrives at the
+    /// server as `/<prefix>/` (the shell), while a prefixed address would arrive
+    /// as `/<prefix>/<prefix>/`, which is a 404.
+    pub address: Option<String>,
+    /// The loopback addresses actually bound (`127.0.0.1:47480`, `[::1]:47480`),
+    /// so the section states where it listens instead of claiming broadly.
+    pub listening: Vec<String>,
+    /// What Tailscale reports, or why it reports nothing.
+    pub tailnet: PhoneTailnetView,
+    /// Whether `tailscale serve status --json` shows this server's port
+    /// proxied at this prefix (L7): once true the setup steps fold away.
+    pub published: bool,
+    /// Why the server did not start (a port another process holds, a secret that
+    /// could not be kept), as one plain line. `None` while it runs or while the
+    /// switch is off.
+    pub notice: Option<String>,
+}
+
+impl Default for PhoneView {
+    /// The slice of a run whose switch is off and whose CLI read nothing: what
+    /// a payload written before this field existed reads as.
+    fn default() -> Self {
+        Self {
+            on: false,
+            running: false,
+            port: crate::phone::PORT,
+            prefix: None,
+            command: None,
+            address: None,
+            listening: Vec::new(),
+            tailnet: PhoneTailnetView::Unread,
+            published: false,
+            notice: None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The phone's own contract (phone-access S4, T2): the snapshots the three GET
+// streams carry to the PWA. Nothing of them is drawn by the window, and nothing
+// of `ViewState` is reused whole: these are the slices a phone needs, built from
+// the app's FULL state so a chat the desktop is not showing is still drivable to
+// the last row.
+// ---------------------------------------------------------------------------
+
+/// How many chats one inbox snapshot carries at most.
+///
+/// The app's open set is small (a handful of chats with children), but a bound is
+/// a bound: the tail of a huge set is dropped and
+/// [`PhoneInboxView::total`] says how many there really are, so nothing is
+/// silently mislaid.
+pub const MAX_PHONE_CHATS: usize = 64;
+
+/// How many agent cards one chat's agents slice carries at most, in the child's
+/// own order (running first, then the finished ones - the panel's merge rule).
+/// [`PhoneAgentsView::total`] carries the full count.
+pub const MAX_PHONE_AGENTS: usize = 32;
+
+/// Which card of the inbox a chat is drawn in (phone-access S4, T2; artboard
+/// `design/phone-access/02-pwa.html`, screen A: Te necesitan / Trabajando /
+/// Respuesta nueva / Abiertos).
+///
+/// The six marked states are exactly [`ChatActivityMark`]'s, chosen by the same
+/// rule (`gentle_runtime::badge::Badge::on`), and `Idle` is the seventh the
+/// phone needs and the window's badge list does not: the inbox lists EVERY open
+/// chat, so the quiet ones carry a mark of their own instead of being absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum PhoneMarkView {
+    /// Nothing running and nothing waiting to be read.
+    Idle,
+    Working,
+    Queued,
+    Opening,
+    NewReply,
+    NeedsAttention,
+    Ended,
+}
+
+impl PhoneMarkView {
+    /// The phone's name for a mark the window draws: the same meaning, spelled
+    /// once more so the reading side has one closed set. `Idle` has no window
+    /// counterpart and never comes from here.
+    pub(crate) fn of(mark: ChatActivityMark) -> Self {
+        match mark {
+            ChatActivityMark::Working => Self::Working,
+            ChatActivityMark::Queued => Self::Queued,
+            ChatActivityMark::Opening => Self::Opening,
+            ChatActivityMark::NewReply => Self::NewReply,
+            ChatActivityMark::NeedsAttention => Self::NeedsAttention,
+            ChatActivityMark::Ended => Self::Ended,
+        }
+    }
+}
+
+/// One chat as the phone's inbox lists it (phone-access S4, T2): what a card of
+/// screen A draws, and nothing a stranger could use.
+///
+/// No path travels: `workspace` is the LABEL the desktop's folder chip draws
+/// (`SessionItem::project`, the last segment of the chat's folder), never the
+/// directory. The title is the header's own (`sessions::view::header_title`), so
+/// the phone and the window name the same chat the same way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneChatView {
+    /// The id the other two routes take back: the very text
+    /// `ViewState::foreground_chat` carries.
+    pub id: String,
+    pub title: String,
+    /// The chat's folder, by name: the label the window draws, `None` for a chat
+    /// whose session row does not exist yet.
+    pub workspace: Option<String>,
+    /// The model this chat's own child reported, by name, `None` until that
+    /// child answers `get_state` (the app remembers it per chat,
+    /// `Chats::model`).
+    pub model: Option<String>,
+    /// The mark the inbox groups it under.
+    pub mark: PhoneMarkView,
+    /// Whether this is the chat the DESKTOP has in front. The phone may open any
+    /// chat, so this is information, never a gate.
+    pub foreground: bool,
+    /// One line of what is happening there: the pending question, the last step
+    /// an agent ran, or the last thing the chat said (bounded).
+    pub preview: Option<String>,
+    /// How long ago the chat's session file last moved, in milliseconds, read
+    /// with THIS server's clock so a phone whose clock is off still reads it
+    /// right (`None` for a chat with no session row).
+    pub age_ms: Option<f64>,
+    /// The agents of this chat and how many of them are running.
+    pub agents: u32,
+    pub agents_running: u32,
+}
+
+/// What the phone draws its own chrome with (phone-access S5): the language this
+/// app's words are written in and the theme this run paints.
+///
+/// Both are the DESKTOP's choice, carried so the phone has none of its own: the
+/// PWA writes `data-theme` on its root element from `theme` (the six blocks of
+/// `theme.css` are the same stylesheet the window draws with), and the words of
+/// its chrome are the app's dictionary in `language`. A page keeps no copy - no
+/// `localStorage` - for the reason `theme/paint.ts` gives: a second copy could
+/// disagree with the config and would outlive it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneChromeView {
+    pub language: LanguageView,
+    pub theme: ThemeView,
+}
+
+/// The inbox as one snapshot carries it (phone-access S4, T2): every chat this
+/// app has open, and when the snapshot was built.
+///
+/// The chats are BOUNDED ([`MAX_PHONE_CHATS`]):
+/// `total` is how many the app really has open, so a phone that is shown less
+/// than the whole set can say so instead of quietly lying.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneInboxView {
+    /// When this snapshot was built, in epoch milliseconds by the server's own
+    /// clock.
+    pub at_ms: f64,
+    /// How many chats the app has open.
+    pub total: u32,
+    /// One row per chat the app has open, in the app's own id order.
+    pub chats: Vec<PhoneChatView>,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
+}
+
+/// One of a chat's agents as screen C of the artboard draws a card: the panel's
+/// own row ([`HelperRowView`]) plus the child's OWN clock for that card
+/// (status-panel S10), so the phone states a time only where the child did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentView {
+    /// The id the agent route takes back.
+    pub id: String,
+    pub title: String,
+    pub agent: String,
+    pub status: HelperStatusView,
+    pub status_label: String,
+    pub turns: u32,
+    pub tool_calls: u32,
+    /// The step the agent is on or was last on, when it reported one.
+    pub last_step: Option<String>,
+    pub error: Option<String>,
+    pub started_at: Option<f64>,
+    pub ended_at: Option<f64>,
+}
+
+/// A chat's agents as one snapshot carries them (phone-access S4, T2): the
+/// panel's counters line and counts, the chat's total clock, and the cards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentsView {
+    /// The counters line the desktop panel draws, from the runtime's own rule.
+    pub summary_line: String,
+    pub running: u32,
+    pub queued: u32,
+    pub waiting: u32,
+    pub finished: u32,
+    /// How many agents this chat has: the app's own count, even when
+    /// [`rows`](Self::rows) carries fewer ([`MAX_PHONE_AGENTS`]).
+    pub total: u32,
+    /// The earliest start the children reported, and the latest end - `None`
+    /// while any agent still runs. Both are the children's own times: the phone
+    /// derives the elapsed total from them and never from a clock of this app's.
+    pub started_at: Option<f64>,
+    pub ended_at: Option<f64>,
+    pub rows: Vec<PhoneAgentView>,
+}
+
+/// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
+/// screens B and C): the same row the inbox lists, its live thread window, the
+/// question it waits on, and its agents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneChatDetailView {
+    /// When this snapshot was built, by the server's clock.
+    pub at_ms: f64,
+    /// The row the inbox draws for the same chat, so one chat reads the same
+    /// wherever it is shown.
+    pub chat: PhoneChatView,
+    /// Whether that chat's child is running a turn right now.
+    pub working: bool,
+    /// The thread's tail, oldest row first and newest last, in the window's own
+    /// shapes ([`ChatItemView`]): the phone draws a message, a reasoning row and
+    /// a tool card with the components the window uses.
+    pub items: Vec<ChatItemView>,
+    /// How many older rows the window left out.
+    pub dropped: u32,
+    /// The first question the chat waits on, in the shape the window answers.
+    pub dialog: Option<DialogView>,
+    /// How many questions the chat waits on in all, `dialog` being the FIRST of
+    /// them. The phone answers one at a time, in the composer's place (artboard
+    /// `03-pwa-actions.html`, G, L12), and this is the count that lets it say
+    /// "Pregunta 1 de N" instead of pretending no other waits. `1` is the ordinary
+    /// case and `0` means nothing waits.
+    pub dialogs: u32,
+    pub agents: PhoneAgentsView,
+    /// The look and the words the phone's chrome draws with (S5). Carried by
+    /// every snapshot, not only the inbox's: a page opened straight at a chat
+    /// (a deep link, a reload) never asks for the inbox, and it must still draw
+    /// in this run's theme and language.
+    pub chrome: PhoneChromeView,
+}
+
+/// One agent's thread as screen D draws it (phone-access S4, T2): the panel's
+/// own thread slice, the chat it belongs to, and that agent's own card.
+///
+/// [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
+/// `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
+/// cannot draw a step the window would draw differently.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentThreadView {
+    /// When this snapshot was built, by the server's clock.
+    pub at_ms: f64,
+    /// The chat the agent belongs to.
+    pub chat_id: String,
+    pub thread: HelperThreadView,
+    /// The agent's own card as the agents screen draws it (phone-access S5,
+    /// screen D): the panel's row beside the child's OWN clock, the same
+    /// [`PhoneAgentView`] screen C's card carries. Screen D's header writes that
+    /// card's meta - the counts and the child's time - so the header and the card
+    /// can never disagree, and no clock is derived a second time here.
+    pub agent: PhoneAgentView,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
+}
+
 /// The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),
 /// spelled the way the app config stores them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -681,6 +1002,46 @@ pub enum UiIntent {
     /// the re-emitted slice like every other config intent, and nothing is
     /// installed or uninstalled by it.
     UnskipUpdate,
+    /// Turn the phone's access on or off (phone-access S2, T1b): the one switch
+    /// of the Settings section.
+    ///
+    /// ON starts the loopback server IMMEDIATELY - the port opens in this same
+    /// answer, with no restart - and OFF stops it, closing the port before the
+    /// answer travels. The choice is remembered in the app config, so the next
+    /// start of the app opens the server again while the switch is on; the same
+    /// switch again changes nothing, saves nothing and leaves a running server
+    /// exactly as it is. A start that fails (another process holds the port)
+    /// answers the slice with [`PhoneView::notice`] saying so, never an error.
+    SetPhoneAccess {
+        on: bool,
+    },
+    /// Give the phone a new secret path (S3, L7): a fresh 64-hex prefix is
+    /// written to the app's own folder and the running server compares it from
+    /// the next request on.
+    ///
+    /// The serve entry the user published still names the OLD prefix, so the
+    /// access stops being published - [`PhoneView::published`] turns false and
+    /// the setup steps come back with the new line to run (L7). The new value
+    /// travels in [`PhoneView::prefix`] and the serve line; the address is the
+    /// tailnet's root and does not change, because the secret lives in
+    /// Tailscale's serve config and never in what the phone opens.
+    RotatePhonePrefix,
+    /// Read the machine again, now (T1b): `tailscale status --json` and
+    /// `tailscale serve status --json` are asked once more, on a thread of their
+    /// own, and the slice that carries their answer is pushed. Nothing is
+    /// written and nothing is served differently: this only READS (L7).
+    RecheckPhoneAccess,
+    /// Put one exact string on the system clipboard (T1b): what the phone
+    /// section's Copy buttons send - the serve line, and the address the phone
+    /// opens.
+    ///
+    /// The text is the shell's own, taken from [`PhoneView`] and handed back
+    /// unchanged, so the page never composes an address the server is not
+    /// serving. The write is the same clipboard seam the thread's Copy already
+    /// uses and it runs on a thread of its own; nothing of the state changes.
+    CopyText {
+        text: String,
+    },
     /// Draw the thread as the session's rows AROUND one message the user sent
     /// (thread-navigation T1, S4): the jump of the rail's tick for a message the
     /// tail does not hold.
@@ -2872,6 +3233,15 @@ pub struct ViewState {
     /// The subscription usage the shell's own sources report, read when the
     /// Usage section is opened and never from a chat.
     pub usage: UsageView,
+    /// The phone's access to this app (phone-access T1b, S2, S3, S7, S8): the
+    /// switch, the loopback server that exists only while it is on, the serve
+    /// line and address to copy, and what Tailscale reports.
+    ///
+    /// Additive on the wire: a payload written before the Settings section
+    /// existed reads as [`PhoneView::default`] - the switch off, nothing
+    /// listening - which is exactly the state such a run is in.
+    #[serde(default)]
+    pub phone: PhoneView,
     /// Why the last workspace action was refused, as one line of plain text: a
     /// name Windows would not accept, a folder that is not there, a folder that
     /// already holds files (Q6). `None` when nothing was refused, and cleared by

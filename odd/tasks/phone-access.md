@@ -52,10 +52,23 @@ is the server while it runs; no multi-machine hub, no host role, no service.
 - T1 (S2-S3) Route: gentle-ai-worker: the loopback server + admission layers +
   prefix + Settings switch with the copyable serve line. Independent verifier
   (security, Risk item 2).
+- [x] T1b (S2, S3, S7, S8) Route: gentle-ai-worker after the T1 core lands: the Settings section "Celular" from the approved
+  artboard design/phone-access/01-settings.html (four states: off; on, first time with numbered steps; on, already
+  published - read-only `tailscale serve status --json` - with the steps folded; on without Tailscale), the switch
+  persisted in the app config (off by default, live start/stop), copy buttons, rotate the secret prefix, Recheck.
 - T2 (S4) Route: gentle-ai-worker: the trimmed projection + SSE endpoints.
-- T3 (S5) Route: gentle-ai-worker: the PWA build reusing components; design
-  artboard approved on canvas first (one proposal).
-- P2 and P3 get their own tasks after P1 ships.
+- T3 (S5) Route: gentle-ai-worker: the PWA build reusing components, from the approved artboard
+  design/phone-access/02-pwa.html (four screens: A the inbox grouped in cards - Te necesitan / Trabajando / Respuesta
+  nueva / Abiertos; B a chat with the Chat | Agentes selector at the top, like the desktop panel, the live thread
+  read-only, a context line (workspace · model) under the title and a "↓ N nuevos" pill; C that chat's agents; D an
+  agent's thread; no bottom bar, the arrow goes up one level; connection = a green dot only while live, a thin
+  "Reconectando…" band otherwise; touch targets >= 44 px).
+- T4 (S6 P2) Route: gentle-ai-worker after T2: the action routes - send a prompt to a chat, stop its run, answer a
+  pending question - as same-origin JSON POSTs through a closed allowlist (each maps to an existing app intent; no
+  other method reachable), bounded bodies, never a raw RPC passthrough; independent security verifier (Risk item 2).
+- T5 (S6 P2) Route: gentle-ai-worker after T3+T4: the PWA's composer, Stop and question answering, from an approved
+  artboard (design/phone-access/03-pwa-actions.html).
+- P3 (Web Push) gets its own tasks after 0.9.4.
 
 ## Log
 
@@ -84,3 +97,35 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   and tailscale-user-login / tailscale-user-name / tailscale-user-profile-pic with the owner's identity (S3's owner check
   works). Design note: that top-level navigation arrived with sec-fetch-site: cross-site, so the same-site rule must gate
   only non-GET requests (as S3 says), never page loads.
+- L7 (2026-12-13, maintainer on artboard design/phone-access/01-settings.html, comment lraa71ry, verbatim): «esas
+  directrices aparecen siempre o solo la primera vez?» - the setup steps show only until the access is published: the
+  app reads `tailscale serve status --json` (read-only) to tell whether a serve entry already proxies its port+prefix;
+  once published the section shows "Publicado en tu red", the phone address with Copy, and the steps folded under
+  "Ver cómo se configuró". Rotating the secret prefix brings the steps back (the old entry no longer matches).
+- L8 (2026-12-13): artboard design/phone-access/01-settings.html approved; implement handoff received. T1b added,
+  sequenced after the T1 core (same files: the phone module and its commands).
+- L9 (2026-12-13): independent security verifier on 92e764b: S2 MET; S3 MET with two SHOULD-FIX - F1 slowloris (the
+  10 s deadline is per read, so 1 byte per 9 s pins a slot forever and 16 trickling connections deny the phone; fix: a
+  total per-connection budget) and F2 (the CLI read's join on stdout is unbounded on the success path, so a descendant
+  holding the pipe blocks facts(); fix: bound the pipe read by the same deadline) - and ADVISORY F3 (a non-GET with
+  neither Sec-Fetch-Site nor Origin passes the same-site layer; to be required before P2 adds mutating routes - the
+  parent chose to require it now). Residual risks stated, not fixed: a same-user local process can forge
+  Tailscale-User-Login (it can already read the prefix file); a malicious tailscale on PATH controls the Host and owner
+  facts (the prefix stays the guard). Fixes queued after T1b (same files).
+- L10 (2026-12-13): PWA artboard 02-pwa.html approved after three rounds of maintainer comments (dzwu1lvo: agents live
+  inside each chat, no bottom bar; w8au3q0j: one connection rule and the inbox in cards; then creative-freedom polish:
+  context line, reconnect band, new-messages pill, 44 px targets, agent meta in its header). Implement handoff received.
+  Order: security fixes (F1-F3) -> T2 (SSE projection) -> T3 (PWA) -> guide (S8).
+- L11 (2026-12-13, maintainer, verbatim): «una pregunta, en la pwa solo se podra visualizar pero no mandar mensajes?» -
+  after the phase split was explained (phase 1 watch, phase 2 act, each action a new allowlisted write surface with
+  its own verifier), the maintainer chose «Todo junto en 0.9.4»: phase 2 (send, stop, answer) ships in 0.9.4 with
+  phase 1. T4 and T5 added.
+- L12 (2026-12-13): phase-2 artboard 03-pwa-actions.html approved after one comment (kvx3m7up, verbatim: «asi seguido
+  se muestra? es medio confuso todo, no hay una forma mejor de hacer?» - G now shows ONE question at a time in the
+  composer's place with "Pregunta 1 de 2", the other forms as G2 examples of the same zone). Implement handoff
+  received; it is T5, after T3 and T4.
+- L13 (2026-12-14): T4 found the artboard's F promised "queued until the turn ends", which the desktop does not do
+  (while a chat works the composer is Stop and the reducer refuses a prompt; the S7 queue is only the working CAP).
+  Maintainer chose «Como en el escritorio»: while working, Stop, the text stays editable, Send returns when the turn
+  ends; the phone keeps no queue of its own. Artboard F corrected. T4 committed (405d332, 8fc2319); independent
+  security verifier running on the action routes.

@@ -2,10 +2,10 @@
 // smallest DOM layer there is, so the thread itself stays a component and not a
 // measuring instrument (thread-navigation T3, S3, S4).
 //
-// jsdom lays nothing out and implements neither `scrollIntoView` nor `scrollTo`,
-// so every call here is guarded: a browser that cannot do it is a browser where
-// nothing happens, never an exception. The colour of motion is the reader's -
-// a jump is instant for whoever asked for reduced motion.
+// jsdom lays nothing out and implements neither `Element.scrollTo` nor the
+// layout a rect comes from, so every call here is guarded: a browser that cannot
+// glide is a browser where the place is set at once. The colour of motion is the
+// reader's - a jump is instant for whoever asked for reduced motion.
 
 import type { UserIndexView } from '../contract/bindings'
 import { bandOf, type Band } from './rail-geometry'
@@ -29,10 +29,33 @@ export function bandIn(box: HTMLElement | null, index: UserIndexView | null): Ba
   return bandOf(visible)
 }
 
-/** Brings one drawn row into view, at the top of the box, as the jump asks. */
-export function intoView(element: HTMLElement): void {
-  if (typeof element.scrollIntoView !== 'function') return
-  element.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+/**
+ * Where the box has to sit for `element` to reach its top edge: the element's
+ * place on screen plus the place the box already is, kept inside the box's own
+ * scrollable range so a row near either end never overshoots it.
+ */
+export function jumpTop(
+  box: { scrollTop: number; scrollHeight: number; clientHeight: number },
+  topOnScreen: number,
+): number {
+  const want = box.scrollTop + topOnScreen
+  const max = Math.max(0, box.scrollHeight - box.clientHeight)
+  return Math.min(Math.max(want, 0), max)
+}
+
+/**
+ * Brings one drawn row to the top of the THREAD's own box, and moves nothing else.
+ *
+ * `element.scrollIntoView` was the jump before, and it scrolls EVERY scrollable
+ * ancestor - an `overflow: hidden` box is not a scroll container for the reader
+ * but it is one for the browser - so a rail jump scrolled the whole window up:
+ * header gone, brand cut, a black band under the frame (thread-navigation T3).
+ * A jump is the thread's box and its own arithmetic; the frame never moves.
+ */
+export function intoView(box: HTMLElement, element: HTMLElement): void {
+  const view = box.getBoundingClientRect()
+  const row = element.getBoundingClientRect()
+  glide(box, jumpTop(box, row.top - view.top))
 }
 
 /** Puts the box at `top`: gliding there unless the reader asked for no motion. */

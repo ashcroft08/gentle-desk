@@ -80,9 +80,15 @@
     text-transform: uppercase;
   }
 
-  /* The switch: the app's radiogroup look, under this component's own class. */
+  /* The switch: the app's radiogroup look, under this component's own class. It
+     wraps and never asks for more than the card: the two words are drawn side by
+     side, neither of them wraps, and in the narrowest card the panel's column
+     leaves (a small window with the status panel open) the pair was wider than the
+     card - the last thing in the Profile view that pushed its scroller sideways. */
   .pvseg {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;

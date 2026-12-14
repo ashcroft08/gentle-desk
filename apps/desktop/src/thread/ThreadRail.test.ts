@@ -238,6 +238,21 @@ describe('the keyboard', () => {
     expect(ticks()[2].tabIndex).toBe(0)
   })
 
+  it('takes the focus without letting the browser scroll anything', async () => {
+    // A moving focus is a scroll request too: an unfocused tick outside the
+    // window would carry the whole frame with it, so the step never asks.
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    draw()
+
+    try {
+      await fireEvent.keyDown(ticks()[2], { key: 'ArrowUp' })
+
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
   it('never walks past either end', async () => {
     draw()
 

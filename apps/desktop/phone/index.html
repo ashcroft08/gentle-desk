@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The phone's own page: no zoom lock (a reader may zoom), the safe-area
+         inset so a notch never covers the header or the last row. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1116" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Gentle Desk</title>
+    <!-- Every URL of this page is RELATIVE: the server serves it under a secret
+         prefix the build cannot know, and Tailscale maps the tailnet's root to
+         that prefix, so the browser resolves these against `/`. -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-128.png" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

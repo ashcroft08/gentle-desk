@@ -53,6 +53,7 @@ use crate::workspace;
 mod chat_profile;
 
 pub use chat_profile::ChatWork;
+pub use phone::{arm_phone_actions, arm_phone_live};
 pub use transcript::{SessionRead, SessionRows, TranscriptPush};
 mod config;
 mod fatal;
@@ -61,6 +62,7 @@ mod images;
 mod language;
 mod notice;
 mod notifications;
+mod phone;
 mod session_mode;
 mod session_notice;
 mod settings;
@@ -101,6 +103,13 @@ pub type BranchPush = Arc<dyn Fn() + Send + Sync>;
 /// run's attempts last until one check ANSWERED, so the trigger may be called
 /// more than once per app run.
 pub type PackagesTrigger = Arc<dyn Fn() + Send + Sync>;
+
+/// Installed once at startup: what pushes the slice after one of the phone's own
+/// reads answered on its worker thread (phone-access T1b). The switch, a rotation
+/// and a re-read all start a read of `tailscale`, and what it found reaches the
+/// window this way - the branch chip's pattern, for the same reason: a CLI must
+/// never be waited on by a push or by the intent that asked.
+pub type PhonePush = Arc<dyn Fn() + Send + Sync>;
 
 /// How many automatic extensions checks one app run may start (packages-status
 /// T7). A check is retried while it answers nothing (`Unasked`, `Deadline`), and
@@ -264,6 +273,15 @@ pub struct AppStateHolder {
     /// The run's one fatal failure, as `ViewState.fatal` carries it: the
     /// launcher could not be resolved, so no chat can start (`bridge::fatal`).
     fatal: Mutex<Option<String>>,
+    /// The phone access service of this run (phone-access S2, T1b): the loopback
+    /// server that exists only while the Settings switch is on, the secret prefix
+    /// it compares, and what the last read of Tailscale answered. One service per
+    /// run, behind an `Arc` because a read travels to a thread of its own
+    /// (`bridge::phone`).
+    phone: Mutex<Arc<crate::phone::Service>>,
+    /// Installed once at startup: what pushes the slice after one of the phone's
+    /// reads answered (`bridge::phone`).
+    phone_push: Mutex<Option<PhonePush>>,
     /// The branch each working directory was on, read once per directory off the
     /// window's thread and reused by every push after it (`crate::git`), with
     /// the push a late answer travels on.
@@ -1127,6 +1145,12 @@ impl AppStateHolder {
         if moved {
             self.forget_thread_window();
         }
+        // The phone's one change signal (phone-access S4, T2): every push of this
+        // bridge is exactly one fold, so this is the cheap "something changed" the
+        // phone's own thread reads - a counter and a wake-up, with no snapshot
+        // built here and no lock of the app state held (the fold's own lock is
+        // released above).
+        self.phone().live_hub().signal();
         // The panel's refresh rides the same per-chat command path every other
         // read of one chat's child rides: the caller runs it off this thread.
         let mut chat_commands = chat_commands;
@@ -1155,6 +1179,7 @@ impl AppStateHolder {
             font_size: self.font_size_value(),
             language: self.language_value(),
             notifications: self.notifications_value(),
+            phone: self.phone_view(),
             shell: self.shell_view(),
             chat_profile: self.chat_profile(),
             session_mode: self.session_mode(),
@@ -1222,6 +1247,13 @@ impl AppStateHolder {
             UiIntent::SetShellHome { choice } => Some(self.set_shell_home(*choice)),
             UiIntent::SkipUpdate { version } => Some(self.skip_update(version)),
             UiIntent::UnskipUpdate => Some(self.unskip_update()),
+            // The phone section (phone-access T1b): the switch is a config field
+            // whose edit also starts or stops the server, and the two actions
+            // re-read the machine or rotate the secret. None of them folds
+            // through the reducer, which knows nothing about a port.
+            UiIntent::SetPhoneAccess { on } => Some(self.set_phone_access(*on)),
+            UiIntent::RotatePhonePrefix => Some(self.rotate_phone_prefix()),
+            UiIntent::RecheckPhoneAccess => Some(self.recheck_phone_access()),
             UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => Some(self.view()),
             _ => None,
         }
