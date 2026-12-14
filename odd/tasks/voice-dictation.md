@@ -31,13 +31,16 @@ speech model, no microphone capture and no native code.
 
 ## Tasks
 
-- T1 (S2) Route: gentle-ai-worker: the voice reads/events over the desktop
+- [x] T1 (S2) Route: gentle-ai-worker: the voice reads/events over the desktop
   channel (same pattern as odd/tasks/status-panel.md T1: desk-named ids,
-  typed projections, fold of voice_update), contract + bindings.
+  typed projections, fold of voice_update), contract + bindings. DELIVERED
+  in commit 869ae9a (feat/voice-dictation), battery green post-merge b9a1dee;
+  PR #249. Independent verifier verdict pending (mxnj30p5-6-lw3y).
 - T2 (S1, S3-S5) Route: gentle-ai-worker: the composer mic button, the install
   flow and the states; design artboard approved on canvas first (one
-  proposal).
-- Independent verifier on T1 (shared desktop channel, Risk item 3).
+  proposal). Worker running on the approved artboard
+  design/voice-dictation/01-composer-voice.html (mxnj2kc1-5-uer5).
+- Independent verifier on T1 (shared desktop channel, Risk item 3). RUNNING.
 
 ## Log
 
@@ -47,3 +50,34 @@ speech model, no microphone capture and no native code.
   the TUI /gentle:voice command; model ~670 MB (sherpa-onnx int8 encoder
   652 MB); Windows needs vcruntime140.dll; gentle-pi marks hardware unverified.
 - L3 (2026-12-13, maintainer): «si» - plan it, queued after phone access.
+- L4 (2026-12-14): T1 DELIVERED - commit 869ae9a on feat/voice-dictation
+  (branch from main 9cbc9a7, then merged origin/main a3f4b8e as b9a1dee after
+  phone access + 0.9.4 landed; one conflict in state_view.rs imports resolved;
+  bindings regenerated identical - phone and voice coexist in the contract).
+  Evidence: RED (E0432/E0609 before wiring), GREEN (voice 10 + chat_voice 7,
+  gentle-core all binaries, backend 258, app lib 201, state_bridge 4,
+  contract_bindings drift guard, npm run check 0 errors), PRESERVE
+  differential identical over chat_panel/panel/helpers_state/chat. Parent's
+  battery post-merge green (fmt, clippy workspace, core/backend/app, web 2107
+  tests). Slice boundary: 1602 authored lines (mostly new tests + fixture +
+  generated bindings) in the single T1 commit.
+- L5 (2026-12-14): spec corrections found in lib/desktop-rpc-voice.ts by T1,
+  for T2 to use: (1) the transcript does NOT cross as the voice_stop answer
+  (its own module header lies); it arrives in voice_update, one-shot per
+  event, and VoiceView.seq is what keys the once-per-event insert. (2) The
+  event also carries `partial` (live text so far) - not listed in S2.
+  (3) `download` is present-and-null, not absent, when no install runs.
+  (4) The error-code vocabulary is larger than S2: install_failed and
+  voice_unavailable exist, and voice_unavailable/already_installed/
+  already_installing/invalid_request also arrive as answer rejection codes
+  (one enum covers both paths). (5) S3's "~670 MB" is decimal for the model
+  alone (670,478,772 bytes); the runtime adds ~30-40 MB - the honest size to
+  draw is the child's own total_bytes.
+- L6 (2026-12-14): parent-approved surface additions for the two contract
+  pins a new ViewState field forces: `voice: None,` in
+  apps/desktop/src-tauri/tests/state_bridge.rs and `voice: null,` in
+  apps/desktop/src/test-support/view-state.ts (same precedent as the
+  typography feature's view-state builder).
+- L7 (2026-12-14): PR #249 opened for T1+merge; independent verifier running
+  (Risk item 3, shared desktop channel); T2 worker running from the approved
+  artboard.
