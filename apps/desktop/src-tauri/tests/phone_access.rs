@@ -11,6 +11,7 @@ mod phone_seam;
 
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -74,6 +75,32 @@ fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Counts the pushes the switch's own read thread raises when it lands.
+///
+/// The switch starts the machine's read OFF its answer and pushes what it found
+/// when it arrives (`AppStateHolder::start_phone_read`); the push is therefore the
+/// one observable that says a read is no longer on its way, and a test that compares
+/// two slices of the section needs it. Before it is armed nothing is pushed, and the
+/// read still lands in the service's view - which is exactly what made comparing two
+/// slices a race.
+fn reads_landed(holder: &AppStateHolder) -> Arc<AtomicUsize> {
+    let landed = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&landed);
+    holder.arm_phone_push(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    landed
+}
+
+/// Waits until `landed` reads of the machine have landed: every read the switch
+/// started has pushed its answer, so the slice read afterwards is one no pending
+/// read can still change.
+fn settled(landed: &AtomicUsize, count: usize) {
+    wait_for("the switch's read of the machine to land", || {
+        (landed.load(Ordering::SeqCst) >= count).then_some(())
+    });
 }
 
 #[test]
@@ -194,19 +221,32 @@ fn the_same_switch_again_changes_nothing_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
     let (holder, _port, _tailnet, _serve) = holder_at(&path);
+    let landed = reads_landed(&holder);
     holder.dispatch(UiIntent::SetPhoneAccess { on: true });
     wait_for("the switch to reach the file", || {
         app_config::load(&path).config.phone_access.then_some(())
     });
+    // The switch read the machine on a thread of its own. The slice it answers is
+    // part of what the second switch must leave alone, so the "before" is taken
+    // once that read has landed - never while it is still on its way.
+    settled(&landed, 1);
     let before = holder.view();
     let written = std::fs::read(&path).unwrap();
 
-    let after = holder.dispatch(UiIntent::SetPhoneAccess { on: true });
-    std::thread::sleep(Duration::from_millis(100));
+    let answered = holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    // The second switch starts a read of its own: waiting for it too is what makes
+    // "nothing changed" a statement about the whole switch and not about the part
+    // of it that had already finished.
+    settled(&landed, 2);
+    let after = holder.view();
 
     assert_eq!(
-        after, before,
+        answered, before,
         "the same switch changes no slice of the state"
+    );
+    assert_eq!(
+        after, before,
+        "and nothing the second switch started changes it either"
     );
     assert_eq!(
         after.phone.running, before.phone.running,
@@ -275,11 +315,16 @@ fn rotating_the_secret_sends_the_setup_steps_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
     let (holder, port, _tailnet, serve) = holder_at(&path);
+    let landed = reads_landed(&holder);
     holder.dispatch(UiIntent::SetPhoneAccess { on: true });
     let view = wait_for("the serve line", || {
         holder.view().phone.prefix.map(|p| (p, holder.view()))
     });
     let prefix = view.0;
+    // What Tailscale serves is changed below, and the read the switch started
+    // must have landed BEFORE it: a read still on its way would answer the serve
+    // config from before the change and store it over the re-read that follows.
+    settled(&landed, 1);
     serve.answer_now(Ok(phone_seam::serving(port, &prefix)));
     holder.recheck_phone_access();
     let published = wait_for("the published answer", || {

@@ -1008,8 +1008,12 @@ fn a_slow_tailnet_read_never_blocks_another_request() {
     ));
 
     let first = ask_in_the_background(Arc::clone(&access), head.clone());
-    // The first read is under way before the second request arrives.
-    std::thread::sleep(Duration::from_millis(50));
+    // The first read is under way before the second request arrives: the fake
+    // counts its own start, so the test waits on that observable instead of on a
+    // sleep that a loaded machine is free to stretch.
+    wait_until("the first read of the tailnet to start", || {
+        slow.asked.load(Ordering::SeqCst) >= 1
+    });
     let second = ask_in_the_background(Arc::clone(&access), head);
 
     assert_eq!(first.join().expect("the first request"), Ok(Route::Ping));
@@ -1026,6 +1030,20 @@ fn ask_in_the_background(
     head: Head,
 ) -> std::thread::JoinHandle<Result<Route, Refusal>> {
     std::thread::spawn(move || access.check(loopback(), &head))
+}
+
+/// Waits for what a bounded wait is about, failing the test instead of hanging: a
+/// thread that is already running is not this test's to poll deterministically,
+/// and a bound is a bound.
+fn wait_until(what: &str, condition: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until {
+        if condition() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("timed out waiting for {what}");
 }
 
 #[test]

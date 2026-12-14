@@ -476,7 +476,17 @@ fn a_head_the_verifier_could_not_get_past_keeps_its_refusal() {
     let running = Running::start(Limits::default(), FakeTailnet::answering());
     let headers = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
     let path = running.path("/api/ping");
-    let encoded = running.prefix.replace('0', "%30");
+    // The secret is 64 random hex characters, so nothing says it carries a `0`: the
+    // encoded twin is built from its FIRST character, which every prefix has. The
+    // path is compared as it arrived and never decoded, so an encoded first
+    // character is a prefix that cannot match - while a prefix with no `0` in it
+    // left the old `replace('0', "%30")` naming the real one, and this case was
+    // answered the ping it meant to refuse (a flake of about one run in fifty).
+    let encoded = {
+        let mut characters = running.prefix.chars();
+        let first = characters.next().expect("a prefix has a first character");
+        format!("%{:02X}{}", first as u8, characters.as_str())
+    };
 
     let cases: Vec<(String, u16)> = vec![
         (

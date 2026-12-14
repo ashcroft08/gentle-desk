@@ -221,6 +221,7 @@ fn a_burst_of_changes_is_coalesced_to_at_most_four_a_second() {
     // Changes that keep arriving: one every `COALESCE / 10` for three windows.
     // A chat's events arrive far faster than a phone could draw them, and they do
     // not stop to let the publisher catch up.
+    let started = Instant::now();
     let step = COALESCE / 10;
     for _ in 0..30 {
         live.signal();
@@ -228,14 +229,19 @@ fn a_burst_of_changes_is_coalesced_to_at_most_four_a_second() {
     }
     thread::sleep(COALESCE * 2);
     let publishes = live.publishes();
+    // The windows this run really covered, not the ones it meant to: a loaded
+    // machine stretches the sleeps above, and the rule is one snapshot per window
+    // - so the bound is counted from the time that elapsed, never from a budget
+    // the test assumed it had.
+    let windows = started.elapsed().as_millis() / COALESCE.as_millis() + 1;
 
     drain.store(true, Ordering::SeqCst);
     let _ = handle.join();
 
     assert!(publishes >= 1, "a change is published at least once");
     assert!(
-        publishes <= 5,
-        "a stream of changes costs one snapshot per window, not one per change: {publishes} publications"
+        publishes <= windows as u64,
+        "a stream of changes costs one snapshot per window, not one per change: {publishes} publications in {windows} windows"
     );
 }
 
