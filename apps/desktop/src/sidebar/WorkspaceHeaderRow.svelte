@@ -87,7 +87,7 @@
   </div>
   <DropdownMenu.Root bind:open={menuOpen}>
     <DropdownMenu.Trigger
-      class="ic nm tip-r"
+      class="ic nm tip-side"
       aria-label={actions}
       data-tip={copy.workspaceActionsTip}
       data-visible={revealed ? 'true' : 'false'}
@@ -114,7 +114,7 @@
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
   <button
-    class="ic nc tip-r"
+    class="ic nc tip-side"
     type="button"
     aria-label={copy.newChatIn(row.label)}
     aria-disabled={row.available ? undefined : 'true'}
