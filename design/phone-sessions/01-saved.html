@@ -92,7 +92,7 @@
   .histrow .hn { margin-left: auto; color: var(--meta); font-size: 13px; font-weight: 600; }
   .histrow .chev { color: var(--meta); flex: none; }
 
-  /* A history row: no state mark, a bookmark instead, and the bound at the end. */
+  /* A history row: no state mark, the history glyph instead, and the bound at the end. */
   .saved { border-bottom: 1px solid rgba(43,51,61,0.5); }
   .saved:last-of-type { border-bottom: 0; }
   .saved .mk { color: var(--meta); }
@@ -188,7 +188,11 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24">
+      <path d="M12 3.6A8.4 8.4 0 1 1 3.6 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M12 1.7 9.5 3.6 12 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M12 7.6V12l3.2 1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
     <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   </svg>
 
@@ -225,7 +229,7 @@
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
             </section>
             <button class="histrow" aria-label="Abrir el historial, 187 conversaciones">
-              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span>
+              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span>
               <span class="ht">Historial</span>
               <span class="hn">187</span>
               <svg class="chev" width="18" height="18" aria-hidden="true"><use href="#chev"/></svg>
@@ -251,13 +255,13 @@
           </div>
           <div class="scroll">
             <section class="box" aria-label="Conversaciones del historial">
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diseño de la pantalla de ajustes</div><div class="s">kuska_soft_web · 22 mensajes</div></span><span class="ago">11 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Diseño de la pantalla de ajustes</div><div class="s">kuska_soft_web · 22 mensajes</div></span><span class="ago">11 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
               <div class="foot">50 de 187, las más recientes</div>
             </section>
             <div class="end"></div>
@@ -344,9 +348,9 @@
           </div>
           <div class="scroll">
             <section class="box" aria-label="Conversaciones del historial">
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
               <div class="foot">50 de 187, las más recientes</div>
             </section>
             <div class="end"></div>
@@ -576,9 +580,9 @@
           </div>
           <div class="scroll">
             <section class="box" aria-label="Conversaciones del historial">
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
               <div class="foot">50 de 187, las más recientes</div>
             </section>
             <div class="end"></div>
@@ -632,7 +636,7 @@
               <button class="chat"><span class="mk"><span class="spin"></span></span><span class="body"><div class="t">Seguimos con gentle-desk (Tauri…</div><div class="s">bash · cargo test -p gentle-core</div></span><span class="ago">ahora</span></button>
             </section>
             <button class="histrow" aria-label="Abrir el historial de gentle-desk, 64 conversaciones">
-              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span>
+              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span>
               <span class="ht">Historial de gentle-desk</span>
               <span class="hn">64</span>
               <svg class="chev" width="18" height="18" aria-hidden="true"><use href="#chev"/></svg>
@@ -658,14 +662,14 @@
           </div>
           <div class="scroll">
             <section class="box" aria-label="Conversaciones del historial">
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Typing lag in the composer</div><div class="s">gentle-desk · 31 mensajes</div></span><span class="ago">24 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Windows build takes 9 minutes</div><div class="s">gentle-desk · 44 mensajes</div></span><span class="ago">30 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">The tailnet keeps dropping</div><div class="s">gentle-desk · 26 mensajes</div></span><span class="ago">34 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Typing lag in the composer</div><div class="s">gentle-desk · 31 mensajes</div></span><span class="ago">24 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">Windows build takes 9 minutes</div><div class="s">gentle-desk · 44 mensajes</div></span><span class="ago">30 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#history"/></svg></span><span class="body"><div class="t">The tailnet keeps dropping</div><div class="s">gentle-desk · 26 mensajes</div></span><span class="ago">34 d</span></button>
               <div class="foot">50 de 64, las más recientes de gentle-desk</div>
             </section>
             <div class="end"></div>
@@ -710,6 +714,7 @@
 
       <aside class="notes">
         <p><b>Historial, no «Guardadas»:</b> el nombre anterior no decía nada («el apartado de guardadas ¿a qué te referís?»). La bandeja vuelve a hacer un solo trabajo - mostrar lo que la computadora tiene abierto - y termina en una fila de 48 px que abre el historial con el total real de lo que el filtro deje ver.</p>
+        <p><b>La marca del historial</b> es un reloj con la flecha que vuelve (aro abierto arriba a la izquierda, flecha hacia atrás y agujas), en lugar del marcador de favorito que no convencía: el mismo slot de 20 px, el mismo <b>--meta</b> y el mismo trazo de 1.8, tanto en la fila que abre el historial como en cada conversación de la lista. Se distingue del aro de «Trabajando» porque ese no tiene agujas ni flecha y vive en otra tarjeta.</p>
         <p><b>El historial es su propia pantalla:</b> flecha para volver, el título, la misma fila de chips (el filtro se hereda de la bandeja) y la lista acotada. Al volver de una conversación se restaura el chip, la posición de la lista y el foco en la fila que abriste.</p>
         <p><b>Las filas del historial</b> son un solo toque de 60 px: título cortado a ~32 caracteres, la etiqueta del proyecto y los mensajes (nunca una ruta), y la edad con la misma regla que las tarjetas de la bandeja (<b>3 d</b>, <b>2 min</b>).</p>
         <p><b>El tope se dice, no se esconde:</b> el pie <b>50 de 187, las más recientes</b> aclara que hay más y que lo que se ve son las últimas. Por eso no hay un «Cargar 50 más»: no hay una segunda página que mostrar.</p>
