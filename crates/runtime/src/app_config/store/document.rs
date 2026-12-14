@@ -44,6 +44,11 @@ struct DocumentRef<'a> {
     /// unchosen home.
     #[serde(skip_serializing_if = "is_default_mode")]
     notifications: Notifications,
+    /// Written only once the phone access switch is ON: a file of a user who
+    /// never turned it on stays byte-for-byte what older builds wrote, and an
+    /// absent key reads as off (phone-access S2, T1b).
+    #[serde(skip_serializing_if = "is_phone_access_off")]
+    phone_access: bool,
     /// Written only once the user chose, so a file of a user who never saw the
     /// welcome screen stays byte-for-byte what older builds wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +79,12 @@ fn is_default_mode(mode: &Notifications) -> bool {
     *mode == Notifications::default()
 }
 
+/// The same answer for the phone access switch: an absent key is a closed port,
+/// which is what the switch off means (phone-access S2, T1b).
+fn is_phone_access_off(on: &bool) -> bool {
+    !*on
+}
+
 /// The same answer for the font family: an absent key is the system family.
 fn is_default_font(font: &Font) -> bool {
     *font == Font::default()
@@ -93,6 +104,7 @@ pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
         font_size: config.font_size,
         language: config.language,
         notifications: config.notifications,
+        phone_access: config.phone_access,
         shell_home: config.shell_home,
         window: config.window,
         last_run_version: config.last_run_version.as_deref(),

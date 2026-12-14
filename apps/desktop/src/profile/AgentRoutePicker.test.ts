@@ -12,9 +12,53 @@
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { tick } from 'svelte'
 import AgentRoutePicker from './AgentRoutePicker.svelte'
+import SOURCE from './AgentRoutePicker.svelte?raw'
 
-afterEach(cleanup)
+/** The component's own sheet, without the prose that explains it. */
+const SHEET = SOURCE.slice(SOURCE.indexOf('<style>'), SOURCE.indexOf('</style>')).replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+/** The body of the rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = SHEET.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
+
+/** Fixtures this file put around a cell, removed whatever a test did. */
+const scratch: HTMLElement[] = []
+
+/** jsdom's own measurement, put back after every stubbed test. */
+const NATIVE = HTMLElement.prototype.getBoundingClientRect
+
+/**
+ * A column that scrolls sideways - the profile's own body - and the boxes of one
+ * open picker, since jsdom lays nothing out: the column `edge` px wide with the
+ * cell at `left` and the panel `width` px wide.
+ */
+function column(edge: number, left: number, width = 300): HTMLElement {
+  const column = document.createElement('div')
+  column.style.overflowX = 'auto'
+  document.body.appendChild(column)
+  scratch.push(column)
+  HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement): DOMRect {
+    if (this === column) return new DOMRect(0, 0, edge, 800)
+    if (this.classList.contains('cell')) return new DOMRect(left, 0, 60, 20)
+    if (this.classList.contains('route-pop')) return new DOMRect(0, 0, width, 200)
+    return new DOMRect(0, 0, 0, 0)
+  }
+  return column
+}
+
+afterEach(() => {
+  cleanup()
+  for (const node of scratch.splice(0)) node.remove()
+  HTMLElement.prototype.getBoundingClientRect = NATIVE
+})
 
 /**
  * The choices one cell offers: the id it stores, the name the chat's own picker
@@ -26,7 +70,7 @@ const CHOICES = [
 ]
 
 /** One cell, drawn with the words a test can name. */
-function draw(over: Record<string, unknown> = {}) {
+function draw(over: Record<string, unknown> = {}, target?: HTMLElement) {
   const onPick = vi.fn()
   const onClear = vi.fn()
   const view = render(AgentRoutePicker, {
@@ -41,6 +85,7 @@ function draw(over: Record<string, unknown> = {}) {
       onClear,
       ...over,
     },
+    ...(target === undefined ? {} : { target }),
   })
   return { view, onPick, onClear }
 }
@@ -148,5 +193,51 @@ describe('one agent cell and its picker', () => {
 
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(onPick).not.toHaveBeenCalled()
+  })
+})
+
+// THE WIDTH A CELL ASKS FOR (the maintainer's horizontal scrollbar in Profile):
+// the picker is a `width: 100%` button whose value never wraps, so on its own it
+// asks for the whole model id - and in the orchestrator's pair of pickers, a flex
+// row, that asked-for width was a floor the row could not go under. The card was
+// then wider than the column the status panel leaves it.
+describe('the width one cell asks for', () => {
+  it('lets the cell shrink inside its row, so the value ellipsizes instead', () => {
+    const cell = rule('.cell')
+
+    expect(cell).toContain('min-width: 0')
+    expect(rule('.v')).toContain('text-overflow: ellipsis')
+  })
+
+  // The panel is `min-width: 260px` and opens under the cell: in the table's last
+  // column it reached past the card and the profile's scroller drew a bar.
+  it('hangs the panel from the cell`s right edge when it would pass the column', () => {
+    const ended = rule('.route-pop.end')
+
+    expect(ended).toContain('right: 0')
+    expect(ended).toContain('left: auto')
+  })
+
+  it('flips the panel at the column`s edge even though the window has room', async () => {
+    // 500 is the column's right edge; the cell starts at 400 and the panel is 300
+    // wide, so 700 would land past the column while staying inside the window.
+    const scroller = column(500, 400)
+
+    draw({}, scroller)
+    await fireEvent.click(screen.getByRole('button', { name: 'Model of orchestrator' }))
+    await tick()
+
+    expect(document.querySelector('.route-pop')?.classList.contains('end')).toBe(true)
+    expect(400 + 300).toBeLessThan(window.innerWidth)
+  })
+
+  it('keeps the panel under the cell`s left edge while the column has room', async () => {
+    const scroller = column(2000, 100)
+
+    draw({}, scroller)
+    await fireEvent.click(screen.getByRole('button', { name: 'Model of orchestrator' }))
+    await tick()
+
+    expect(document.querySelector('.route-pop')?.classList.contains('end')).toBe(false)
   })
 })

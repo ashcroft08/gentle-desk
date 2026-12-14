@@ -1,11 +1,12 @@
 {
   "name": "gentle-desk-desktop",
   "private": true,
-  "version": "0.9.3",
+  "version": "0.9.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run build:phone && vite build",
+    "build:phone": "vite build --config phone/vite.config.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",

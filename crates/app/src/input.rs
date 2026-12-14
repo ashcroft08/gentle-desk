@@ -71,6 +71,46 @@ pub enum Intent {
     /// refused with the delete flow's own rule and words: the child is mid-turn
     /// and stopping it is the user's (S4).
     CloseChat(ChatId),
+    /// Send a prompt to the chat the caller NAMES, not to the foreground one
+    /// (phone-access T4, S6 P2). This is the intent the phone's composer uses,
+    /// and the reason it exists: the desktop's own [`Intent::SendPrompt`] acts on
+    /// whatever chat is on screen, and the phone may never move that (T4). The
+    /// behaviour is the same one, through the same code - one turn at a time, the
+    /// `S7` queue over the working cap, the user message in that chat's thread -
+    /// so a prompt from the phone is a prompt from the desktop, spoken about
+    /// another chat.
+    ///
+    /// A chat the app does not hold, whose child is gone, or that is already
+    /// working or waiting takes nothing: the reducer answers no command and
+    /// changes nothing, which is exactly what the composer's own rule does.
+    SendPromptTo {
+        chat: ChatId,
+        text: String,
+    },
+    /// Stop the turn of the chat the caller NAMES (phone-access T4, S6 P2): the
+    /// phone's Stop, and the reason it is not [`Intent::Abort`].
+    ///
+    /// What it does is the desktop's Stop, for that chat: a chat that only waits
+    /// for a slot drops its queued prompt and sends nothing (the composer's own
+    /// rule, `S7`), a chat that is running a turn is sent the `Abort`, and a chat
+    /// that is doing neither answers no command at all - a stop with nothing to
+    /// stop is a no-op and never an error.
+    AbortChat(ChatId),
+    /// Answer the pending dialog of the chat the caller NAMES (phone-access T4,
+    /// S6 P2), by the id the app gave that dialog.
+    ///
+    /// [`Intent::AnswerDialog`] answers the FOREGROUND chat's dialog, which is
+    /// what the window draws; the phone answers a question of whichever chat it
+    /// named, so the same reducer rule is spoken about that chat: only a dialog
+    /// that chat is really waiting on is answered and dropped, and an id it never
+    /// raised - or one already answered - reaches nothing. Which of the dialogs
+    /// and which answer shape a dialog takes is the caller's own check, because
+    /// the reducer's rule is the id's.
+    AnswerDialogOf {
+        chat: ChatId,
+        id: String,
+        answer: UiAnswer,
+    },
     /// Close EVERY open chat at once (close-chats T1, S2, S3): each one goes
     /// through exactly what [`Intent::CloseChat`] does for that chat - the stop
     /// command, the removal from the open set, the closed set that keeps it

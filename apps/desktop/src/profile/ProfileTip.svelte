@@ -24,6 +24,7 @@
   // NAME. A node referenced by `aria-describedby` is used as the description even
   // when it is hidden, which is exactly the behaviour a tooltip description wants.
   import type { Snippet } from 'svelte'
+  import { passesEdge, scrollRight } from './edges'
 
   let {
     text,
@@ -62,21 +63,22 @@
    * closed is re-measured the next time it opens).
    *
    * The wrapper is the positioning box and the bubble is anchored to its LEFT
-   * edge (`left: 0` in `.ptip`), so the bubble fits while `wrap.left + bubble`
-   * stays inside the window. The bubble is as wide as its text (`width:
-   * max-content`, capped at 320 px), which is why the wrapper's own narrow width
-   * no longer decides the wrap. When that sum passes the window - the `...` glyph
-   * at the right of a card, the menu behind it, the foot's last button - the
-   * bubble takes `.end` and hangs from the wrapper's RIGHT edge instead (`left:
-   * auto; right: 0`). Nothing more: a bubble wider than the window cannot be
-   * fixed by moving it.
+   * edge (`left: 0` in `.ptip.on`), so the bubble fits while `wrap.left + bubble`
+   * stays inside the COLUMN the tooltip is drawn in - the profile's own body,
+   * measured by `scrollRight`, whose 320 px the status panel takes off the window.
+   * When that sum passes it - the `...` glyph at the right of a card, the menu
+   * behind it, the foot's last button - the bubble takes `.end` and hangs from the
+   * wrapper's RIGHT edge instead (`left: auto; right: 0`). Nothing more: a bubble
+   * wider than the column cannot be fixed by moving it, and one that hangs past
+   * the column's START edge only reaches back over the card, where no scroller
+   * below it can grow a bar.
    */
   function place(): void {
     const wrap = host
     const tip = bubble
     if (wrap === undefined || tip === undefined) return
     const left = wrap.getBoundingClientRect().left
-    end = left + tip.getBoundingClientRect().width > window.innerWidth
+    end = passesEdge(left, tip.getBoundingClientRect().width, scrollRight(wrap))
   }
 
   $effect(() => {
@@ -137,12 +139,21 @@
      click target of its own. Its width is its TEXT's (`max-content`), never the
      wrapper's: an absolutely positioned box with only a `max-width` shrinks to
      the containing block - a 24 px glyph - and breaks the sentence word by word.
-     The cap keeps a long note a paragraph, not a band across the window. */
+     The cap keeps a long note a paragraph, not a band across the window.
+
+     CLOSED, it hangs from the control's RIGHT edge (`left: auto; right: 0`). It is
+     closed only by `visibility`, so its box is still laid out and still counted by
+     the profile's scroller: at the control's LEFT edge a 320 px box reached past
+     the card and the Profile view drew a horizontal scrollbar with nothing visible
+     to scroll to (the maintainer's report), and the status panel's own column only
+     took more room away. Hanging right, an invisible box reaches back over the
+     card, where no scroller below it grows a bar. `.ptip.on` puts it back. */
   .ptip {
     position: absolute;
     z-index: 36;
     top: calc(100% + 6px);
-    left: 0;
+    left: auto;
+    right: 0;
     width: max-content;
     max-width: 320px;
     padding: 7px 9px;
@@ -164,16 +175,23 @@
     transition: opacity 90ms ease;
   }
 
-  /* The control near the window's right edge: `place()` measured that the bubble
-     would leave it, so it hangs from the control's right edge instead. */
+  /* OPEN: the bubble grows from the control's left edge, where a reader expects the
+     sentence to start, and only `.end` moves it back. */
+  .ptip.on {
+    left: 0;
+    right: auto;
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* The control near the column's right edge: `place()` measured that the bubble
+     would leave it, so it hangs from the control's right edge instead. It is
+     declared AFTER `.ptip.on`: the two selectors weigh the same, so the last one
+     wins, and a bubble can never hang left while it is open and never hang right
+     while it is closed. */
   .ptip.end {
     left: auto;
     right: 0;
-  }
-
-  .ptip.on {
-    opacity: 1;
-    visibility: visible;
   }
 
   @media (prefers-reduced-motion: reduce) {

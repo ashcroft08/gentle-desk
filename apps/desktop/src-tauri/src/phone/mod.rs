@@ -1,0 +1,127 @@
+//! Phone access (phone-access S2, S3, S4): the loopback server the phone's PWA
+//! talks to, the admission every request must pass first, and the live snapshots
+//! its streams carry.
+//!
+//! The app is the server, and only while the Settings switch is on: there is no
+//! service and no listening socket until [`Server::start`] is called, and `OFF` is
+//! simply the absence of a [`Server`] (S2). It binds `127.0.0.1` and `[::1]` on the
+//! one port of [`PORT`] and never a wildcard: the phone reaches it through
+//! `tailscale serve`, which is the user's own step, so the only peers this server
+//! ever sees are on this machine.
+//!
+//! Admission is layered, and every layer is a pure function of the parsed head
+//! ([`Head`]) and of the facts read from `tailscale status --json`
+//! ([`TailnetFacts`]), so each rule is tested without a socket, a CLI or a window
+//! (S3). In the order [`Access::check`] applies them:
+//!
+//! 1. the peer must be loopback — [`peer`];
+//! 2. `Host` must name a loopback name or this machine's MagicDNS name —
+//!    [`Hosts`], [`host`];
+//! 3. `Tailscale-User-Login` must be the tailnet owner — [`login`];
+//! 4. the path must carry the 64-hex secret, compared in constant time —
+//!    [`prefix_allows`], [`PrefixStore`];
+//! 5. anything that is not a page load must carry same-origin evidence —
+//!    [`samesite`];
+//! 6. a body must be JSON and bounded — [`content_type`], [`body_length`].
+//!
+//! A refusal is a [`Refusal`]: the status code and the one line of plain text the
+//! client is told. No answer carries a CORS header ([`Response`]). A page load is
+//! never gated on `Sec-Fetch-Site`, because L6's real top-level navigation arrived
+//! as `cross-site` — the rule applies to what can change something, which must name
+//! this page in `Sec-Fetch-Site` or `Origin` (L9's F3).
+//!
+//! Four routes ship, and every one of them is a `GET` that reads:
+//!
+//! - `GET /<prefix>/api/ping` — the live check the Settings switch and the PWA's
+//!   shell make;
+//! - `GET /<prefix>/api/inbox` — an event stream of EVERY chat the app has open;
+//! - `GET /<prefix>/api/chat?id=<chat>` — an event stream of one of them,
+//!   whichever chat the desktop happens to be on;
+//! - `GET /<prefix>/api/agent?chat=<chat>&agent=<id>` — one agent's thread.
+//!
+//! Phase 2's three actions (S6 P2, T4) are the CLOSED allowlist of everything that
+//! can change, and each one is a `POST` that maps to one intent the desktop already
+//! has ([`Action`], [`Actions`]):
+//!
+//! - `POST /<prefix>/api/send` — send a prompt to one open chat;
+//! - `POST /<prefix>/api/stop` — stop one chat's turn;
+//! - `POST /<prefix>/api/answer` — answer one chat's pending question.
+//!
+//! Nothing else is reachable: no generic intent, no command name in a body, and no
+//! route that touches the config, a profile, a credential, a file, a terminal, the
+//! switch or the prefix. Each body is bounded, strict JSON, and read inside the
+//! connection's own budget; each action names the chat it acts on, so the desktop
+//! never switches chats because the phone acted; and the answer says what happened,
+//! never what was sent.
+//!
+//! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
+//! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
+//! and answered from `assets`. A build that carries no bundle answers the one
+//! placeholder page instead of failing, and neither a static file nor an API route
+//! is ever reached without the whole admission of S3 passing first.
+//!
+//! Everything else is a bare 404, outside the secret or inside it, so no path ever
+//! says which of the two was wrong — and neither does an unknown chat id.
+//!
+//! The three streams are S4, and their protocol is one rule set: a full snapshot
+//! on connect, a full snapshot whenever the app changes (coalesced to at most four
+//! a second by [`COALESCE`]), a keep-alive comment while nothing happens
+//! ([`KEEP_ALIVE`]), and a close on anything that cannot be served — a stream that
+//! fell behind (`STREAM_SLOTS`), a topic that stopped existing (a chat that was
+//! closed), a server that is being stopped. **A closed stream is recovered by
+//! RECONNECTING, and a reconnect is a fresh snapshot**: nothing is replayed, and
+//! nothing is buffered on the phone's behalf. The snapshots themselves are built
+//! from the app's FULL state, off its own thread, by [`projection`] — never from
+//! `ViewState`, which carries the foreground chat alone.
+//!
+//! The switch is [`Service`] (T1b): it opens the listeners when the Settings
+//! switch goes on, closes them when it goes off, keeps the secret prefix, and
+//! holds what the last read of the machine answered. [`serve`] is that read's
+//! other half: `tailscale serve status --json`, which is how the section knows
+//! the access is already published (L7) and never a command this app runs.
+
+mod access;
+mod action;
+mod admission;
+mod appearance;
+mod assets;
+mod head;
+mod live;
+mod prefix;
+mod projection;
+mod refusal;
+mod response;
+mod serve;
+mod server;
+mod service;
+mod tailnet;
+
+pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
+pub use action::{
+    Action, Actions, Actor, Budget, Complaint, Kind, Outcome, ACTION_BURST, ACTION_REFILL,
+    MAX_TEXT_CHARS,
+};
+pub use admission::{
+    body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
+};
+pub use appearance::{chrome, theme, view_language, view_theme, watch_theme, ThemeSource};
+pub use assets::{
+    all, built, cache_of, get, is_hashed, mime_of, page, page_of, Embedded, INDEX, PLACEHOLDER,
+    SERVICE_WORKER,
+};
+pub use head::{parse_head, Head};
+pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
+pub use prefix::{
+    constant_time_eq, fresh_prefix, random_bytes, state_dir, PrefixStore, PREFIX_BYTES,
+    PREFIX_FILE, PREFIX_LEN,
+};
+pub use projection::{snapshot, PREVIEW_CHARS, PREVIEW_SCAN, THREAD_ITEMS};
+pub use refusal::Refusal;
+pub use response::{Response, API_POLICY, PLACEHOLDER_POLICY, SHELL_POLICY};
+pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
+pub use server::{
+    Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
+    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, PORT, STREAM_POLL,
+};
+pub use service::Service;
+pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};

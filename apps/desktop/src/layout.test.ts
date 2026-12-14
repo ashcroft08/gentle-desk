@@ -3,7 +3,11 @@
 // middle with empty sides, and the box lines up with the messages. The
 // stylesheet comes in as `?raw` text (vitest.config.ts lists it).
 import { describe, expect, it } from 'vitest'
-import APP_CSS from './app.css?raw'
+import APP_CSS_RAW from './app.css?raw'
+
+// The file is checked out with the platform's line endings; a selector that
+// spans two lines (the window's own rule) reads as one shape here.
+const APP_CSS = APP_CSS_RAW.replace(/\r\n/g, '\n')
 
 /** One rule's body, by its exact selector. */
 function ruleBody(selector: string): string {
@@ -39,6 +43,27 @@ describe('the sidebar collapse (responsive-sidebar S4)', () => {
 
   it('the toggle control exists as a real button rule', () => {
     expect(ruleBody('.side-toggle')).toContain('cursor: pointer')
+  })
+})
+
+describe('the frame the window is built of', () => {
+  // A rail jump brought a message into view with `scrollIntoView`, and that call
+  // scrolls EVERY scrollable ancestor - an `overflow: hidden` box is not a scroll
+  // container for the reader, but it is one for the browser - so the window
+  // itself scrolled: header gone, brand cut, a black band at the bottom (the
+  // maintainer's screenshot, thread-navigation T3). `clip` is not a scroll
+  // container at all, so no call and no focus can move the frame.
+  it('never lets the window or the frame containers scroll, not even by script', () => {
+    for (const selector of ['html,\nbody', '#app', '.app', '.main']) {
+      expect(ruleBody(selector)).toContain('overflow: clip')
+    }
+  })
+
+  it('leaves no frame container a hidden scroll box to scroll', () => {
+    for (const selector of ['html,\nbody', '#app', '.app', '.main']) {
+      expect(ruleBody(selector)).not.toContain('overflow: hidden')
+      expect(ruleBody(selector)).not.toMatch(/overflow(-[xy])?:\s*(auto|scroll)/)
+    }
   })
 })
 

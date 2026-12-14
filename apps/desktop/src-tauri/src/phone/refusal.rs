@@ -1,0 +1,121 @@
+//! One refusal: the status code a refused request is answered with, and the one
+//! line of plain text the client is told (phone-access S3).
+//!
+//! The reason is what makes the bridge debuggable from the phone — the maintainer
+//! opens the address and reads why nothing is served — while saying nothing a
+//! stranger could use: it never echoes the request, never names the secret, and
+//! the wrong prefix is answered with the same `not found` an unknown route is
+//! ([`Refusal::Prefix`]).
+
+/// Why a request was refused, one variant per admission layer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// The peer is not this computer.
+    Peer,
+    /// `Host` is not a loopback name or this machine's MagicDNS name.
+    Host,
+    /// `Tailscale-User-Login` is not the tailnet owner.
+    Login,
+    /// The path carries no valid secret prefix. Answered as a bare 404.
+    Prefix,
+    /// A request that can change something did not come from this page.
+    SameSite,
+    /// The same, decided by an `Origin` that names another page.
+    Origin,
+    /// A body that is not JSON.
+    ContentType,
+    /// A method this path does not take: every route of this server answers its
+    /// own methods and no other (S3, T4).
+    Method,
+    /// A body that is not what the action it was sent to takes: not JSON, an
+    /// unknown or missing field, a value of the wrong type, a blank or too long
+    /// prompt, bytes that are not UTF-8 (T4).
+    Body,
+    /// A chat the app does not have open. Answered as the same bare 404 an unknown
+    /// route is, so a scanner learns nothing about which chats exist.
+    Chat,
+    /// A chat that cannot take a prompt right now: working, already waiting for a
+    /// slot, coming up, or gone (T4).
+    ChatBusy,
+    /// A question that chat is not waiting on: answered already, or another chat's
+    /// (T4).
+    StaleDialog,
+    /// An answer whose shape is not the one that question takes (T4).
+    WrongAnswer,
+    /// More actions at once than the phone may spend (T4).
+    TooManyActions,
+    /// The app has not armed what runs actions yet, so nothing was done (T4).
+    NotReady,
+    /// A body that states no length this server reads.
+    LengthRequired,
+    /// A body larger than the bound.
+    BodyTooLarge,
+    /// A head larger than the bound, or too many headers.
+    HeadTooLarge,
+    /// The client did not finish its head inside the deadline.
+    Timeout,
+    /// Not an HTTP request, or one whose meaning is ambiguous.
+    Malformed,
+    /// Every connection slot the bridge allows is taken.
+    Busy,
+    /// The tailnet facts could not be read. The reason is the CLI read's own,
+    /// because THIS is the case the user must be able to act on: Tailscale is not
+    /// installed, or the machine is tagged and has no owner to compare against.
+    Tailnet(String),
+}
+
+impl Refusal {
+    /// The status code this refusal is answered with.
+    pub fn status(&self) -> u16 {
+        match self {
+            Self::Peer | Self::Host | Self::Login | Self::SameSite | Self::Origin => 403,
+            Self::Prefix => 404,
+            Self::Chat => 404,
+            Self::ContentType => 415,
+            Self::LengthRequired => 411,
+            Self::BodyTooLarge => 413,
+            Self::HeadTooLarge => 431,
+            Self::Timeout => 408,
+            Self::Malformed => 400,
+            Self::Method => 405,
+            Self::Body => 400,
+            Self::WrongAnswer => 400,
+            Self::ChatBusy | Self::StaleDialog => 409,
+            Self::TooManyActions => 429,
+            Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
+        }
+    }
+
+    /// The one line of plain text the client is told.
+    ///
+    /// A wrong prefix is told exactly what an unknown route is told, so a scanner
+    /// never learns whether it guessed the secret or the route.
+    pub fn reason(&self) -> String {
+        match self {
+            Self::Peer => "only this computer may reach the phone bridge",
+            Self::Host => "this address is not this computer",
+            Self::Login => "this is not the owner of the tailnet",
+            Self::Prefix => "not found",
+            Self::SameSite => "a change must come from this page",
+            Self::Origin => "a change must come from this page",
+            Self::ContentType => "a body must be JSON",
+            Self::LengthRequired => "a body must state its length",
+            Self::BodyTooLarge => "the body is larger than this bridge accepts",
+            Self::HeadTooLarge => "the request is larger than this bridge accepts",
+            Self::Timeout => "the request did not arrive in time",
+            Self::Malformed => "this is not an HTTP request",
+            Self::Method => "this path does not take that method",
+            Self::Body => "the body is not what this action takes",
+            // The same words an unknown route is told, for the same reason.
+            Self::Chat => "not found",
+            Self::ChatBusy => "this chat cannot take a prompt right now",
+            Self::StaleDialog => "that question is no longer waiting",
+            Self::WrongAnswer => "the answer does not match the question",
+            Self::TooManyActions => "too many actions at once",
+            Self::NotReady => "the app is not ready for the phone's actions yet",
+            Self::Busy => "the phone bridge is handling as many connections as it allows",
+            Self::Tailnet(reason) => reason,
+        }
+        .to_owned()
+    }
+}

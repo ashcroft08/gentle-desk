@@ -340,3 +340,153 @@ mod thinking {
         assert_eq!(state.thinking_levels, vec!["off", "high"]);
     }
 }
+
+/// The model each CHAT's own child reported (phone-access T2): the desktop's
+/// chip is the foreground chat's, and this is the per-chat copy the phone
+/// projection reads, so a chat the window is not on still says which model it
+/// runs.
+mod per_chat {
+    use super::*;
+    use gentle_app::{update_chats, ChatId};
+
+    fn chat(name: &str) -> ChatId {
+        ChatId::of_session(name)
+    }
+
+    fn answered(chat: &ChatId, line: &str) -> Input {
+        match decode_line(line) {
+            Decoded::Event(event) => Input::ChatEvent {
+                chat: chat.clone(),
+                event,
+            },
+            Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+        }
+    }
+
+    fn fold(state: AppState, inputs: Vec<Input>) -> AppState {
+        inputs.into_iter().fold(state, |state, input| {
+            let (state, _effects) = update_chats(state, input);
+            state
+        })
+    }
+
+    fn state_for(model_id: &str, name: &str) -> String {
+        format!(
+            r#"{{"type":"response","command":"get_state","success":true,
+                "data":{{"sessionId":"s","model":{{"id":"{model_id}","name":"{name}","provider":"prov"}},"thinkingLevel":"low"}}}}"#
+        )
+    }
+
+    /// A BACKGROUND chat's own answer is remembered for it: the phone asks
+    /// about every open chat, not only the one the desktop is on.
+    #[test]
+    fn a_background_chats_get_state_reply_is_remembered_for_that_chat() {
+        let first = chat("/sessions/first.jsonl");
+        let second = chat("/sessions/second.jsonl");
+        let state = fold(
+            AppState::default(),
+            vec![
+                Input::Intent(Intent::OpenChat(first.clone())),
+                Input::Intent(Intent::OpenChat(second.clone())),
+                answered(&first, &state_for("m1", "Model One")),
+                answered(&second, &state_for("m2", "Model Two")),
+            ],
+        );
+
+        // The second chat is the foreground one, so the chip is ITS model.
+        assert_eq!(
+            state.model.as_ref().map(|m| m.model_id.as_str()),
+            Some("m2")
+        );
+        assert_eq!(
+            state.chats.model(&first).map(|m| m.name.as_str()),
+            Some("Model One"),
+            "a chat the window is not on still knows its model"
+        );
+        assert_eq!(
+            state.chats.model(&second).map(|m| m.model_id.as_str()),
+            Some("m2")
+        );
+    }
+
+    /// A chat whose child has not answered yet reads `None`: nothing is
+    /// invented for it, and another chat's model never labels it.
+    #[test]
+    fn a_chat_that_has_not_answered_has_no_model() {
+        let first = chat("/sessions/first.jsonl");
+        let quiet = chat("/sessions/quiet.jsonl");
+        let state = fold(
+            AppState::default(),
+            vec![
+                Input::Intent(Intent::OpenChat(first.clone())),
+                Input::Intent(Intent::OpenChat(quiet.clone())),
+                answered(&first, &state_for("m1", "Model One")),
+            ],
+        );
+
+        assert_eq!(state.chats.model(&quiet), None);
+        assert_eq!(
+            state.chats.model(&chat("/sessions/never-opened.jsonl")),
+            None
+        );
+    }
+
+    /// A `set_model` reply moves the model of the chat it came from, and of no
+    /// other chat.
+    #[test]
+    fn a_set_model_reply_moves_only_its_own_chat() {
+        let first = chat("/sessions/first.jsonl");
+        let second = chat("/sessions/second.jsonl");
+        let state = fold(
+            AppState::default(),
+            vec![
+                Input::Intent(Intent::OpenChat(first.clone())),
+                Input::Intent(Intent::OpenChat(second.clone())),
+                answered(&first, &state_for("m1", "Model One")),
+                answered(&second, &state_for("m2", "Model Two")),
+            ],
+        );
+        let state = fold(
+            state,
+            vec![answered(
+                &first,
+                r#"{"type":"response","command":"set_model","success":true,
+                    "data":{"id":"m9","name":"Model Nine","provider":"prov"}}"#,
+            )],
+        );
+
+        assert_eq!(
+            state.chats.model(&first).map(|m| m.model_id.as_str()),
+            Some("m9")
+        );
+        assert_eq!(
+            state.chats.model(&second).map(|m| m.model_id.as_str()),
+            Some("m2"),
+            "another chat's switch is not this chat's news"
+        );
+    }
+
+    /// A reply without a model (an older child, or a failure) changes nothing:
+    /// the chat keeps what its own child last said.
+    #[test]
+    fn a_reply_that_carries_no_model_keeps_the_one_already_known() {
+        let first = chat("/sessions/first.jsonl");
+        let state = fold(
+            AppState::default(),
+            vec![
+                Input::Intent(Intent::OpenChat(first.clone())),
+                answered(&first, &state_for("m1", "Model One")),
+                answered(
+                    &first,
+                    r#"{"type":"response","command":"get_state","success":true,
+                        "data":{"sessionId":"s"}}"#,
+                ),
+            ],
+        );
+
+        assert_eq!(
+            state.chats.model(&first).map(|m| m.model_id.as_str()),
+            Some("m1")
+        );
+    }
+}

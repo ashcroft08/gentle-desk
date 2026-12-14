@@ -16,7 +16,7 @@ function declarations(selector: string): string {
 
 /** The one button the component draws, scoped to its own container. */
 function drawn() {
-  const { container } = render(CopyButton, { props: { messageId: 'msg-0' } })
+  const { container } = render(CopyButton, { props: { text: 'the reply, as written' } })
   const button = container.querySelector('button')
   if (button === null) throw new Error('the copy control drew no button')
 

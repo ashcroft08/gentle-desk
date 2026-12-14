@@ -95,6 +95,7 @@ const ENGLISH: SettingsCopy = {
     usage: 'Usage',
     language: 'Language',
     notifications: 'Notifications',
+    phone: 'Phone',
     about: 'About',
   },
   hints: {
@@ -108,6 +109,9 @@ const ENGLISH: SettingsCopy = {
     language: 'The words this app says, in English or Spanish.',
     // The pane's one-line hint, verbatim from the approved artboard (01-pane).
     notifications: 'A tone and a system notification while the window is not in front.',
+    // The pane's one-line hint, verbatim from the approved artboard's own hint
+    // (`design/phone-access/01-settings.html`).
+    phone: 'Watch your chats and agents live from the phone, over your Tailscale network. Only while this app is open.',
     about: 'Which build this is.',
   },
   homeExplain:
@@ -139,6 +143,7 @@ const SPANISH: typeof ENGLISH = {
     usage: 'Uso',
     language: 'Idioma',
     notifications: 'Notificaciones',
+    phone: 'Celular',
     about: 'Acerca de',
   },
   hints: {
@@ -150,6 +155,8 @@ const SPANISH: typeof ENGLISH = {
     usage: 'Lo que consumió cada suscripción, según las propias fuentes del shell.',
     language: 'Las palabras de esta app, en inglés o en español.',
     notifications: 'Un tono y un aviso del sistema cuando la ventana no está al frente.',
+    phone:
+      'Mira tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.',
     about: 'Qué versión es esta.',
   },
   // The two answers keep the names the home setting itself draws in Spanish

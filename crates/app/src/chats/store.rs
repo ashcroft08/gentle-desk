@@ -13,6 +13,7 @@ use gentle_core::chat::ChatState;
 use super::activity::{activity_of, ChatActivity};
 use super::{queue, ChatId};
 use crate::context::ContextUsage;
+use crate::state::ModelChoice;
 
 /// Every chat the app has heard of, and the one the user is looking at.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +49,12 @@ pub(crate) struct Entry {
     /// `None` until the chat's first `get_session_stats` reply, and it belongs
     /// to this chat alone: another chat's turn never overwrites it.
     pub(crate) context: Option<ContextUsage>,
+    /// The model this chat's own child last reported (phone-access T2):
+    /// `get_state`'s model, or a `set_model`'s answer, folded whichever chat
+    /// the window is on. `None` until the chat's child answers, and it is this
+    /// chat's alone - the desktop's chip keeps reading
+    /// [`AppState::model`](crate::AppState::model) for the FOREGROUND chat.
+    pub(crate) model: Option<ModelChoice>,
     /// The chat's child is getting one now: set when the chat is asked for and
     /// cleared when the child is up (or the start failed). Cleared the same way
     /// when the chat's child goes away, so it can never stick.

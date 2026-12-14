@@ -6,6 +6,7 @@ use super::activity::ChatActivity;
 use super::store::Chats;
 use super::ChatId;
 use crate::context::ContextUsage;
+use crate::state::ModelChoice;
 
 impl Chats {
     /// The chat the user is on, if any.
@@ -86,7 +87,11 @@ impl Chats {
     }
 
     /// Whether that chat is running a model call right now.
-    pub(crate) fn is_working(&self, chat: &ChatId) -> bool {
+    ///
+    /// `pub` because a shell outside this crate answers with it: the phone's stop
+    /// action (phone-access T4) tells a chat that is working from one that is not,
+    /// and a stop with nothing to stop is a no-op rather than a command.
+    pub fn is_working(&self, chat: &ChatId) -> bool {
         self.entries
             .get(chat)
             .is_some_and(|entry| entry.state.working)
@@ -106,5 +111,15 @@ impl Chats {
         self.entries
             .get(chat)
             .and_then(|entry| entry.context.as_ref())
+    }
+
+    /// The model that chat's child last reported (phone-access T2), `None` for a
+    /// chat whose child has not answered `get_state` or `set_model` yet. It is
+    /// that chat's own value whatever chat is on screen, so a reader of every
+    /// open chat (the phone's projection) never borrows the foreground one's.
+    pub fn model(&self, chat: &ChatId) -> Option<&ModelChoice> {
+        self.entries
+            .get(chat)
+            .and_then(|entry| entry.model.as_ref())
     }
 }

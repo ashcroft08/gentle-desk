@@ -58,6 +58,11 @@ function scrollAway(box: HTMLElement): void {
   fireEvent.scroll(box)
 }
 
+/** Hands `element` the place it would have on screen, `top` inside the window. */
+function place(element: HTMLElement, top: number, height = 40): void {
+  element.getBoundingClientRect = (): DOMRect => new DOMRect(0, top, 400, height)
+}
+
 /** The arrow, whether or not it carries a count. */
 function arrow(): HTMLElement | null {
   return screen.queryByRole('button', { name: /^(Jump to latest|Ir al último mensaje)/ })
@@ -238,10 +243,13 @@ describe('the rail (S2, S3, S4)', () => {
     ])
   })
 
-  it('scrolls a drawn message into view, and stops following (S4)', async () => {
-    const scroll = vi.fn()
+  it('moves the thread`s OWN box to a drawn message, and stops following (S4)', async () => {
+    // `scrollIntoView` scrolls every scrollable ancestor - an `overflow: hidden`
+    // frame included - and that is what scrolled the whole window up. The jump
+    // moves the thread's box and asks the browser for nothing.
+    const intoView = vi.fn()
     const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = scroll
+    Element.prototype.scrollIntoView = intoView
 
     try {
       render(Thread, {
@@ -251,11 +259,18 @@ describe('the rail (S2, S3, S4)', () => {
           userIndex: index([entry('m1', 0), entry('m2', 1)], 2),
         },
       })
+      const box = thread()
+      sized(box, 2000, 500)
+      box.scrollTop = 300
+      fireEvent.scroll(box)
+      place(box, 0, 500)
+      place(screen.getAllByRole('article')[0], 700)
 
       await fireEvent.click(ticks()[0])
 
-      expect(scroll).toHaveBeenCalledTimes(1)
-      expect(scroll.mock.instances[0]).toBe(screen.getAllByRole('article')[0])
+      // 300 + 700, inside the box's own [0, 1500].
+      expect(box.scrollTop).toBe(1000)
+      expect(intoView).not.toHaveBeenCalled()
       // The reader is reading history from here: the arrow is back.
       expect(arrow()).not.toBeNull()
       expect(intents()).toEqual([])
@@ -314,16 +329,27 @@ describe('the rail (S2, S3, S4)', () => {
     expect(screen.queryByText('Loading…')).toBeNull()
   })
 
-  it('brings the window`s message into view and drops the loading line', async () => {
-    const scroll = vi.fn()
+  it('brings the window`s message into the thread`s box and drops the loading line', async () => {
+    const intoView = vi.fn()
     const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = scroll
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    Element.prototype.scrollIntoView = intoView
+    // The rows this window will draw, placed by id: the effect reads the rect the
+    // browser reports, and jsdom lays nothing out of its own.
+    HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement): DOMRect {
+      if (this.classList.contains('thread')) return new DOMRect(0, 0, 400, 500)
+      const top = this.id === 'm3' ? 250 : undefined
+      return top === undefined ? originalRect.call(this) : new DOMRect(0, top, 400, 40)
+    }
 
     try {
       const drawn = index([entry('m3', 20), entry('m40', 40)], 41)
       const { rerender } = render(Thread, {
         props: { messages: [user('m40')], foregroundChat: 'chat-1', userIndex: drawn },
       })
+      const box = thread()
+      sized(box, 2000, 500)
+      box.scrollTop = 40
       await fireEvent.click(ticks()[0])
       expect(screen.getByText('Loading…')).toBeTruthy()
 
@@ -336,12 +362,14 @@ describe('the rail (S2, S3, S4)', () => {
       })
 
       expect(screen.queryByText('Loading…')).toBeNull()
-      expect(scroll).toHaveBeenCalledTimes(1)
-      expect(scroll.mock.instances[0]).toBe(screen.getAllByRole('article')[0])
+      // 40 + 250, inside the box's own [0, 1500]: the box moved, the window did not.
+      expect(box.scrollTop).toBe(290)
+      expect(intoView).not.toHaveBeenCalled()
       // The window's rows are what the thread draws now.
       expect(screen.getAllByRole('article')[0].textContent).toContain('the m3 message')
     } finally {
       Element.prototype.scrollIntoView = original
+      HTMLElement.prototype.getBoundingClientRect = originalRect
     }
   })
 })

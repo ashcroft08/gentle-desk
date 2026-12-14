@@ -2718,6 +2718,177 @@ export type PanelView_Serialize = {
 	agents?: PanelAgentClockView_Serialize[] | null,
 };
 
+/**
+ *  Where Tailscale stands for the phone section (phone-access T1b, S3, S7): the
+ *  facts read from `tailscale status --json`, or the reason they could not be
+ *  read.
+ * 
+ *  Three states and no fourth: the section has to tell "not read yet" (the
+ *  switch was just turned on) from "no Tailscale here" (state C of the approved
+ *  artboard), because the first is a moment and the second is what the user has
+ *  to fix.
+ */
+export type PhoneTailnetView = 
+/**  Nothing was read yet: the switch is on and the CLI has not answered. */
+{ type: "Unread" } | 
+/**
+ *  This computer is on a tailnet: the MagicDNS name the phone opens, and
+ *  whether an owner was read for the login the admission compares against.
+ */
+{ type: "Ready"; data: {
+	machine: string,
+	owner_verified: boolean,
+} } | 
+/**
+ *  Tailscale is not on this computer, does not answer, or reports no owner.
+ *  `reason` is the shell's own line - English, like every refusal the
+ *  server words - kept for the dot's tooltip; the pane draws its own
+ *  localized one under it (S7).
+ */
+{ type: "Unavailable"; data: {
+	reason: string,
+} };
+
+/**
+ *  The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
+ *  switch, what the server is listening on, the facts Tailscale reports, whether
+ *  the access is already published, and the copyable lines.
+ * 
+ *  Every string the section draws is DERIVED here and never assembled by the
+ *  page: the serve line, the address and the loopback addresses are the server's
+ *  own facts, so the pane cannot print an address the server is not serving. The
+ *  words are the copy module's (`settings/phone-copy.ts`), in both languages.
+ */
+export type PhoneView = PhoneView_Serialize | PhoneView_Deserialize;
+
+/**
+ *  The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
+ *  switch, what the server is listening on, the facts Tailscale reports, whether
+ *  the access is already published, and the copyable lines.
+ * 
+ *  Every string the section draws is DERIVED here and never assembled by the
+ *  page: the serve line, the address and the loopback addresses are the server's
+ *  own facts, so the pane cannot print an address the server is not serving. The
+ *  words are the copy module's (`settings/phone-copy.ts`), in both languages.
+ */
+export type PhoneView_Deserialize = {
+	/**  Whether the switch is on, as the app config remembers it (S2). */
+	on: boolean,
+	/**
+	 *  Whether the loopback server is listening right now. A switch that is on
+	 *  with `running` false is the state a failed start leaves, and
+	 *  [`notice`](Self::notice) says why.
+	 */
+	running: boolean,
+	/**  The one port the bridge serves on and the serve line prints. */
+	port: number,
+	/**
+	 *  The secret path prefix the running server compares, `None` while nothing
+	 *  runs: the address on the phone is never shown for a server that is not
+	 *  there.
+	 */
+	prefix?: string | null,
+	/**
+	 *  The exact line the user runs once, `tailscale serve --bg
+	 *  http://127.0.0.1:<port>/<prefix>` (S2, S8). `None` while nothing runs.
+	 */
+	command?: string | null,
+	/**
+	 *  The address the phone opens, `https://<machine>/`, once the MagicDNS
+	 *  name is known (S8). `None` before the facts answer - the pane never
+	 *  guesses a machine name.
+	 * 
+	 *  It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+	 *  [`command`](Self::command) prints mounts `/` and proxies to the secret
+	 *  path, so Tailscale prepends that path itself. The root arrives at the
+	 *  server as `/<prefix>/` (the shell), while a prefixed address would arrive
+	 *  as `/<prefix>/<prefix>/`, which is a 404.
+	 */
+	address?: string | null,
+	/**
+	 *  The loopback addresses actually bound (`127.0.0.1:47480`, `[::1]:47480`),
+	 *  so the section states where it listens instead of claiming broadly.
+	 */
+	listening: string[],
+	/**  What Tailscale reports, or why it reports nothing. */
+	tailnet: PhoneTailnetView,
+	/**
+	 *  Whether `tailscale serve status --json` shows this server's port
+	 *  proxied at this prefix (L7): once true the setup steps fold away.
+	 */
+	published: boolean,
+	/**
+	 *  Why the server did not start (a port another process holds, a secret that
+	 *  could not be kept), as one plain line. `None` while it runs or while the
+	 *  switch is off.
+	 */
+	notice?: string | null,
+};
+
+/**
+ *  The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
+ *  switch, what the server is listening on, the facts Tailscale reports, whether
+ *  the access is already published, and the copyable lines.
+ * 
+ *  Every string the section draws is DERIVED here and never assembled by the
+ *  page: the serve line, the address and the loopback addresses are the server's
+ *  own facts, so the pane cannot print an address the server is not serving. The
+ *  words are the copy module's (`settings/phone-copy.ts`), in both languages.
+ */
+export type PhoneView_Serialize = {
+	/**  Whether the switch is on, as the app config remembers it (S2). */
+	on: boolean,
+	/**
+	 *  Whether the loopback server is listening right now. A switch that is on
+	 *  with `running` false is the state a failed start leaves, and
+	 *  [`notice`](Self::notice) says why.
+	 */
+	running: boolean,
+	/**  The one port the bridge serves on and the serve line prints. */
+	port: number,
+	/**
+	 *  The secret path prefix the running server compares, `None` while nothing
+	 *  runs: the address on the phone is never shown for a server that is not
+	 *  there.
+	 */
+	prefix: string | null,
+	/**
+	 *  The exact line the user runs once, `tailscale serve --bg
+	 *  http://127.0.0.1:<port>/<prefix>` (S2, S8). `None` while nothing runs.
+	 */
+	command: string | null,
+	/**
+	 *  The address the phone opens, `https://<machine>/`, once the MagicDNS
+	 *  name is known (S8). `None` before the facts answer - the pane never
+	 *  guesses a machine name.
+	 * 
+	 *  It is the ROOT of the tailnet host and never `/<prefix>/`: the serve line
+	 *  [`command`](Self::command) prints mounts `/` and proxies to the secret
+	 *  path, so Tailscale prepends that path itself. The root arrives at the
+	 *  server as `/<prefix>/` (the shell), while a prefixed address would arrive
+	 *  as `/<prefix>/<prefix>/`, which is a 404.
+	 */
+	address: string | null,
+	/**
+	 *  The loopback addresses actually bound (`127.0.0.1:47480`, `[::1]:47480`),
+	 *  so the section states where it listens instead of claiming broadly.
+	 */
+	listening: string[],
+	/**  What Tailscale reports, or why it reports nothing. */
+	tailnet: PhoneTailnetView,
+	/**
+	 *  Whether `tailscale serve status --json` shows this server's port
+	 *  proxied at this prefix (L7): once true the setup steps fold away.
+	 */
+	published: boolean,
+	/**
+	 *  Why the server did not start (a port another process holds, a secret that
+	 *  could not be kept), as one plain line. `None` while it runs or while the
+	 *  switch is off.
+	 */
+	notice: string | null,
+};
+
 /**  How one provider's `auth check` stands: the four states the shell reports. */
 export type ProviderStatusView = "Ready" | "NotReady" | 
 /**
@@ -4161,6 +4332,54 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  */
 { type: "UnskipUpdate" } | 
 /**
+ *  Turn the phone's access on or off (phone-access S2, T1b): the one switch
+ *  of the Settings section.
+ * 
+ *  ON starts the loopback server IMMEDIATELY - the port opens in this same
+ *  answer, with no restart - and OFF stops it, closing the port before the
+ *  answer travels. The choice is remembered in the app config, so the next
+ *  start of the app opens the server again while the switch is on; the same
+ *  switch again changes nothing, saves nothing and leaves a running server
+ *  exactly as it is. A start that fails (another process holds the port)
+ *  answers the slice with [`PhoneView::notice`] saying so, never an error.
+ */
+{ type: "SetPhoneAccess"; data: {
+	on: boolean,
+} } | 
+/**
+ *  Give the phone a new secret path (S3, L7): a fresh 64-hex prefix is
+ *  written to the app's own folder and the running server compares it from
+ *  the next request on.
+ * 
+ *  The serve entry the user published still names the OLD prefix, so the
+ *  access stops being published - [`PhoneView::published`] turns false and
+ *  the setup steps come back with the new line to run (L7). The new value
+ *  travels in [`PhoneView::prefix`] and the serve line; the address is the
+ *  tailnet's root and does not change, because the secret lives in
+ *  Tailscale's serve config and never in what the phone opens.
+ */
+{ type: "RotatePhonePrefix" } | 
+/**
+ *  Read the machine again, now (T1b): `tailscale status --json` and
+ *  `tailscale serve status --json` are asked once more, on a thread of their
+ *  own, and the slice that carries their answer is pushed. Nothing is
+ *  written and nothing is served differently: this only READS (L7).
+ */
+{ type: "RecheckPhoneAccess" } | 
+/**
+ *  Put one exact string on the system clipboard (T1b): what the phone
+ *  section's Copy buttons send - the serve line, and the address the phone
+ *  opens.
+ * 
+ *  The text is the shell's own, taken from [`PhoneView`] and handed back
+ *  unchanged, so the page never composes an address the server is not
+ *  serving. The write is the same clipboard seam the thread's Copy already
+ *  uses and it runs on a thread of its own; nothing of the state changes.
+ */
+{ type: "CopyText"; data: {
+	text: string,
+} } | 
+/**
  *  Draw the thread as the session's rows AROUND one message the user sent
  *  (thread-navigation T1, S4): the jump of the rail's tick for a message the
  *  tail does not hold.
@@ -4771,6 +4990,54 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  installed or uninstalled by it.
  */
 { type: "UnskipUpdate" } | 
+/**
+ *  Turn the phone's access on or off (phone-access S2, T1b): the one switch
+ *  of the Settings section.
+ * 
+ *  ON starts the loopback server IMMEDIATELY - the port opens in this same
+ *  answer, with no restart - and OFF stops it, closing the port before the
+ *  answer travels. The choice is remembered in the app config, so the next
+ *  start of the app opens the server again while the switch is on; the same
+ *  switch again changes nothing, saves nothing and leaves a running server
+ *  exactly as it is. A start that fails (another process holds the port)
+ *  answers the slice with [`PhoneView::notice`] saying so, never an error.
+ */
+{ type: "SetPhoneAccess"; data: {
+	on: boolean,
+} } | 
+/**
+ *  Give the phone a new secret path (S3, L7): a fresh 64-hex prefix is
+ *  written to the app's own folder and the running server compares it from
+ *  the next request on.
+ * 
+ *  The serve entry the user published still names the OLD prefix, so the
+ *  access stops being published - [`PhoneView::published`] turns false and
+ *  the setup steps come back with the new line to run (L7). The new value
+ *  travels in [`PhoneView::prefix`] and the serve line; the address is the
+ *  tailnet's root and does not change, because the secret lives in
+ *  Tailscale's serve config and never in what the phone opens.
+ */
+{ type: "RotatePhonePrefix" } | 
+/**
+ *  Read the machine again, now (T1b): `tailscale status --json` and
+ *  `tailscale serve status --json` are asked once more, on a thread of their
+ *  own, and the slice that carries their answer is pushed. Nothing is
+ *  written and nothing is served differently: this only READS (L7).
+ */
+{ type: "RecheckPhoneAccess" } | 
+/**
+ *  Put one exact string on the system clipboard (T1b): what the phone
+ *  section's Copy buttons send - the serve line, and the address the phone
+ *  opens.
+ * 
+ *  The text is the shell's own, taken from [`PhoneView`] and handed back
+ *  unchanged, so the page never composes an address the server is not
+ *  serving. The write is the same clipboard seam the thread's Copy already
+ *  uses and it runs on a thread of its own; nothing of the state changes.
+ */
+{ type: "CopyText"; data: {
+	text: string,
+} } | 
 /**
  *  Draw the thread as the session's rows AROUND one message the user sent
  *  (thread-navigation T1, S4): the jump of the rail's tick for a message the
@@ -5570,6 +5837,16 @@ export type ViewState_Deserialize = {
 	 */
 	usage: UsageView_Deserialize,
 	/**
+	 *  The phone's access to this app (phone-access T1b, S2, S3, S7, S8): the
+	 *  switch, the loopback server that exists only while it is on, the serve
+	 *  line and address to copy, and what Tailscale reports.
+	 * 
+	 *  Additive on the wire: a payload written before the Settings section
+	 *  existed reads as [`PhoneView::default`] - the switch off, nothing
+	 *  listening - which is exactly the state such a run is in.
+	 */
+	phone?: PhoneView_Deserialize,
+	/**
 	 *  Why the last workspace action was refused, as one line of plain text: a
 	 *  name Windows would not accept, a folder that is not there, a folder that
 	 *  already holds files (Q6). `None` when nothing was refused, and cleared by
@@ -5926,6 +6203,16 @@ export type ViewState_Serialize = {
 	 *  Usage section is opened and never from a chat.
 	 */
 	usage: UsageView_Serialize,
+	/**
+	 *  The phone's access to this app (phone-access T1b, S2, S3, S7, S8): the
+	 *  switch, the loopback server that exists only while it is on, the serve
+	 *  line and address to copy, and what Tailscale reports.
+	 * 
+	 *  Additive on the wire: a payload written before the Settings section
+	 *  existed reads as [`PhoneView::default`] - the switch off, nothing
+	 *  listening - which is exactly the state such a run is in.
+	 */
+	phone: PhoneView_Serialize,
 	/**
 	 *  Why the last workspace action was refused, as one line of plain text: a
 	 *  name Windows would not accept, a folder that is not there, a folder that

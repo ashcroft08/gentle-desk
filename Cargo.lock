@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "gentle-desk-app"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "arboard",
  "base64 0.21.7",
@@ -1246,6 +1246,8 @@ dependencies = [
  "gentle-backend",
  "gentle-core",
  "gentle-runtime",
+ "getrandom 0.4.3",
+ "httparse",
  "minisign-verify",
  "notify",
  "opener",

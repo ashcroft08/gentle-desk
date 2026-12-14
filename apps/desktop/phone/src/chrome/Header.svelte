@@ -1,0 +1,53 @@
+<script lang="ts">
+  // The phone's header (phone-access S5, artboard screens A-D): the arrow that
+  // goes up ONE level, the title, the context line under it (a chat's workspace
+  // and model - the phone has no sidebar to say where it is), and the live mark.
+  //
+  // The live mark is a dot and nothing else, and it exists ONLY while the stream
+  // is open: the artboard's rule for the phone. When it is not, the band below the
+  // header says so (chrome/Band.svelte), so the state is never carried by a colour
+  // alone - the dot's own name travels for a screen reader either way.
+  import type { PhoneCopy } from '../copy'
+
+  let {
+    title,
+    subtitle = null,
+    back = null,
+    onBack = null,
+    live = false,
+    copy,
+  }: {
+    /** The screen's own title: a chat's, an agent's, or the inbox's word. */
+    title: string
+    /** The line under it, already written (`format.contextLine`), never a `context`. */
+    subtitle?: string | null
+    /** The arrow's accessible name, `null` on the inbox (the top level). */
+    back?: string | null
+    onBack?: (() => void) | null
+    /** Whether the stream is open right now. */
+    live?: boolean
+    copy: PhoneCopy
+  } = $props()
+</script>
+
+<header class="pwa-top">
+  {#if onBack !== null}
+    <button class="pwa-back" type="button" aria-label={back ?? copy.backToChats} onclick={onBack}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+    </button>
+  {/if}
+  <div class="pwa-hd">
+    <h1 class="pwa-title" class:small={onBack !== null}>{title}</h1>
+    {#if subtitle !== null && subtitle !== ''}
+      <p class="pwa-ctx">{subtitle}</p>
+    {/if}
+  </div>
+  {#if live}
+    <span class="pwa-live">
+      <i aria-hidden="true"></i>
+      <span class="pwa-vh">{copy.live}</span>
+    </span>
+  {/if}
+</header>

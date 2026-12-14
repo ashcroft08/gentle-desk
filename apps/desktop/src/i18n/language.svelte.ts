@@ -81,6 +81,17 @@ export function setLanguage(next: LanguageView): void {
 }
 
 /**
+ * Adopts a language another surface already read (phone-access S5): the phone's
+ * PWA carries the DESKTOP's language in every snapshot, and every component it
+ * reuses (a tool card, a reasoning row, a mark) reads this store - so the one
+ * thing the phone has to do is hand the snapshot's value over here. Nothing is
+ * reported back: the phone never chooses the language, it draws with it.
+ */
+export function adoptLanguage(next: LanguageView): void {
+  current = next
+}
+
+/**
  * Follows the language of every pushed state, and adopts the state this run
  * starts from. Called once on import; a second call reads the current state
  * again and still holds one subscription.
@@ -133,4 +144,11 @@ function machineLocale(): string {
   return typeof navigator === 'undefined' ? '' : navigator.language
 }
 
+/**
+ * The boot step runs on import for BOTH builds of these components: in the
+ * window it adopts the state's language, and in the phone's PWA (phone-access
+ * S5) there is no bridge under it - both of its reads fail and are caught, and
+ * the snapshot's own language arrives through [`adoptLanguage`] in the same tick
+ * the first snapshot does.
+ */
 void startLanguage()

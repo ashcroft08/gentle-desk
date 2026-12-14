@@ -74,9 +74,9 @@ The app needs `gentle-shell` on the machine. If it is missing, the app says so a
 
 Drag saved image files (png, jpg, jpeg, webp, gif; up to 8 and 64 MB per message) onto the message box. Each one shows a thumbnail you can remove before sending, the sent message keeps the thumbnails, and the model receives the picture itself, not only its path. A screenshot that is only on the clipboard cannot be pasted: save it as a file first, like in the terminal.
 
-### Settings, in seven sections
+### Settings, in ten sections
 
-The gear at the bottom of the sidebar opens Settings: **Appearance** (the theme), **Shell home** (which pi this window runs on), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), and **About** (the name and the version this run runs as). The arrow keys walk the rail.
+The gear at the bottom of the sidebar opens Settings: **General** (what this app needs on the machine), **Appearance** (the theme), **Shell home** (which pi this window runs on), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), **Notifications** (a tone and a system notification while the window is not in front), **Phone** (your chats and agents live from the phone, over Tailscale) and **About** (the name and the version this run runs as). The arrow keys walk the rail.
 
 **Profiles are not a section.** They live in each chat's own Profile tab: a settings section made them look global, and a profile is what that chat runs. The tab names the profile the chat uses, and edits the used profile's orchestration mode, its fallback chains and the pin of the chat's worktree; it also applies the profile, here or as the default for new chats. Creating a profile and adding agents are still the shell's (`/gentle:profiles`), and the tab's one button opens it there.
 
@@ -103,6 +103,8 @@ The composer shows how much of the model's window the chat is using, as a percen
 - **Stop** with the button or with `Esc`. **Copy** on every reply. Links open in your browser.
 - **A readable width.** The conversation stays about 75 characters per line, so a big window does not turn it into a very long line.
 - **An orderly close.** Closing the window stops every chat process, saves the session list and your settings, and leaves nothing running behind.
+
+**Your phone, too.** Settings > Phone, switched on, publishes this app to your own Tailscale network while it is open: the install, the one `tailscale serve` line and the limits are in [`docs/phone-access.md`](docs/phone-access.md).
 
 ## First start: which home
 

@@ -1,0 +1,530 @@
+//! The three actions of phase 2 (phone-access S6 P2, T4): send a prompt, stop a
+//! turn, answer a question - and the closed set is the whole of what the phone may
+//! change.
+//!
+//! An action is not an RPC. Each of the three names ONE reducer intent the desktop
+//! already uses, through [`Actor`], and nothing of the child's protocol travels to
+//! the phone: there is no route here that says a command name, no field that
+//! carries one, and no path that could reach the config, a profile, a credential, a
+//! file, a terminal, the switch or the secret prefix. A new action is a new variant
+//! of [`Action`] and a new route, never a parameter of an existing one.
+//!
+//! What each of them MEANS is the app's own answer, never a copy of it: the actor
+//! is the bridge (`bridge::phone`), which folds the same intent the composer, the
+//! Stop button and the dialog answer produce - the `S7` queue included - and answers
+//! what happened from the state it produced. So the phone cannot make a chat do
+//! anything the desktop could not, and an action that the app refuses (an unknown
+//! chat, a chat mid-turn, a question that is no longer waiting) changes nothing and
+//! says why in its own status code.
+//!
+//! The body is small, strict and UTF-8, and its shape is one of three:
+//!
+//! - `{"chat":"…","text":"…"}` - at most [`MAX_TEXT_CHARS`] characters, and a text
+//!   that is only spaces is refused;
+//! - `{"chat":"…"}`;
+//! - `{"chat":"…","dialog":"…","answer":{…}}`, where the answer is the desktop's
+//!   own [`DialogAnswer`](crate::contract::DialogAnswer) shape and must match the
+//!   kind of the question it answers.
+//!
+//! An unknown field, a missing one, a value of the wrong type and a field written
+//! TWICE are all refused (400): the parse is `serde`'s with `deny_unknown_fields`,
+//! which reads a second occurrence of a key as a field it has already taken - so
+//! `{"chat":"a","chat":"b"}` is never one of the two.
+//!
+//! The text is a composer's message, so it carries no control byte: a C0 control
+//! other than `\n`, `\r` and `\t`, DEL and the C1 range are refused, because a NUL
+//! that reached a chat's thread would be a byte no renderer draws and no reader can
+//! delete. The same rule applies to the value an answer hands back.
+//!
+//! The answer to an action says what happened and nothing else - never the prompt,
+//! never a chat's text: `{"ok":true,"queued":false}`, `{"ok":true,"stopped":true}`,
+//! `{"ok":true}`. A refusal is the same one line of plain text every other refusal
+//! of this server is.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+
+use gentle_core::rpc::UiAnswer;
+
+use crate::contract::DialogAnswer;
+
+use super::refusal::Refusal;
+
+/// How many characters a prompt from the phone may carry. It is a composer's
+/// message, not a document: the bound is what keeps one action from being a write
+/// of any size, and it is counted in characters because that is what the phone
+/// counts.
+pub const MAX_TEXT_CHARS: usize = 4000;
+
+/// How many actions the server may spend in a burst, before the refill of
+/// [`ACTION_REFILL`] catches up. `0` in [`Limits`] means no bound at all; the
+/// phone is one client, and a handful at once is a hand on a screen.
+///
+/// The budget is ONE cell for the whole server, not one per connection or per
+/// peer: every connection of the bridge is this phone (`Access::budget`), so a
+/// per-identity count would be a number nobody could name and a bound nobody could
+/// hold. The phone is the identity.
+///
+/// [`Limits`]: super::server::Limits
+pub const ACTION_BURST: u32 = 8;
+
+/// How long one spent action takes to come back.
+pub const ACTION_REFILL: Duration = Duration::from_millis(200);
+
+/// Which of the three actions a route is. The route names it; the body never does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// `POST /<prefix>/api/send`.
+    Send,
+    /// `POST /<prefix>/api/stop`.
+    Stop,
+    /// `POST /<prefix>/api/answer`.
+    Answer,
+}
+
+/// One action the phone asked for, already parsed: the three shapes of S6 P2 and
+/// no other.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// Send `text` to the chat `chat` names, as its composer would.
+    Send { chat: String, text: String },
+    /// Stop the turn of the chat `chat` names.
+    Stop { chat: String },
+    /// Answer the pending question `dialog` of the chat `chat` names, with the
+    /// answer shape the child's protocol takes.
+    Answer {
+        chat: String,
+        dialog: String,
+        answer: UiAnswer,
+    },
+}
+
+/// What an action did, as the answer says it. Never a value the phone sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The prompt went to that chat's child.
+    Sent,
+    /// The prompt waits for a working slot (S7) and goes out when one frees.
+    Queued,
+    /// The chat's turn was stopped - or its queued prompt was cancelled.
+    Stopped,
+    /// There was nothing to stop: a no-op, and not an error.
+    Idle,
+    /// The answer went to the child that asked.
+    Answered,
+}
+
+/// Why an action did not happen. Each one is a status code and one line, and none
+/// of them changes anything of the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Complaint {
+    /// The app has no such chat open. Answered as the same bare 404 an unknown
+    /// route is.
+    NoChat,
+    /// The chat cannot take a prompt right now: it is working, its prompt already
+    /// waits for a slot, its child is coming up or it is gone.
+    Busy,
+    /// The question named is not the one that chat is waiting on: it was answered
+    /// already, or it belongs to another chat.
+    StaleDialog,
+    /// The answer's shape is not the one that question takes.
+    WrongAnswer,
+    /// Nothing is armed to run actions: the app has not finished starting.
+    NotReady,
+}
+
+/// What runs one action: the bridge, which folds the reducer intent the desktop
+/// uses and answers what happened. `Send + Sync` because a connection's thread
+/// calls it and the service lives for the whole run.
+pub type Actor = Arc<dyn Fn(Action) -> Result<Outcome, Complaint> + Send + Sync>;
+/// What the server holds the actor in: one cell per run, armed once at startup and
+/// read by every connection's thread.
+///
+/// The cell is the reason the actor can be installed AFTER the service exists: the
+/// phone's service is built with the app's state, and the bridge that can act on it
+/// is built after it. Before it is armed every action answers [`Complaint::NotReady`]
+/// - a start that is still running is told so, and nothing is half done.
+#[derive(Default)]
+pub struct Actions {
+    actor: Mutex<Option<Actor>>,
+}
+
+impl Actions {
+    /// A cell with nothing armed yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Install what runs actions. Arming twice replaces the actor, which is what a
+    /// test does with its recorder.
+    pub fn arm(&self, actor: Actor) {
+        *lock(&self.actor) = Some(actor);
+    }
+
+    /// Whether anything is armed to run an action.
+    pub fn armed(&self) -> bool {
+        lock(&self.actor).is_some()
+    }
+
+    /// Run one action, or say that the app has no one to run it yet.
+    ///
+    /// The actor is cloned out of the lock and called with none held: it folds the
+    /// app's state, and holding this cell while it does would make two actions of
+    /// two connections wait on each other's fold for no reason.
+    pub fn run(&self, action: Action) -> Result<Outcome, Complaint> {
+        let actor = lock(&self.actor).clone();
+        match actor {
+            Some(actor) => actor(action),
+            None => Err(Complaint::NotReady),
+        }
+    }
+}
+
+/// How many actions the running server has left, refilled over time (S3's bounded
+/// connections, one layer up: a buggy client must not flood a chat).
+///
+/// It is ONE budget for the whole server, refilled by the clock and read by every
+/// connection's thread: see [`ACTION_BURST`].
+///
+/// The count is integer and the refill is one budget for the whole spend, so the
+/// bound is exact: `burst` actions at once, then one more every `refill`.
+#[derive(Debug)]
+pub struct Budget {
+    left: u32,
+    at: Instant,
+}
+
+impl Budget {
+    /// A full budget of `burst`.
+    pub fn new(burst: u32) -> Self {
+        Self {
+            left: burst,
+            at: Instant::now(),
+        }
+    }
+
+    /// Spend one action, answering whether it was there. `burst` of `0` is no
+    /// bound at all, and a `refill` of zero refills only the whole burst at once.
+    pub fn take(&mut self, burst: u32, refill: Duration, now: Instant) -> bool {
+        if burst == 0 {
+            return true;
+        }
+        self.refill(burst, refill, now);
+        if self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
+
+    /// Gives back what the elapsed time earned, and consumes the time it spent
+    /// earning: a long wait refills the burst and never banks a second one.
+    fn refill(&mut self, burst: u32, refill: Duration, now: Instant) {
+        let step = refill.as_nanos().max(1);
+        let elapsed = now.saturating_duration_since(self.at).as_nanos();
+        let steps = elapsed / step;
+        if steps == 0 {
+            return;
+        }
+        let earned = u32::try_from(steps)
+            .unwrap_or(u32::MAX)
+            .min(burst.saturating_sub(self.left));
+        self.left += earned;
+        // The whole steps are consumed whether or not their tokens fitted under the
+        // burst, and only the fraction is kept: that is what makes the bound a
+        // bound, not a reservoir.
+        let remainder = Duration::from_nanos(u64::try_from(elapsed % step).unwrap_or(0));
+        self.at = now.checked_sub(remainder).unwrap_or(now);
+    }
+}
+
+impl Kind {
+    /// The action one body carries, parsed strictly.
+    ///
+    /// A body that is not JSON, is not an object, carries a field this action does
+    /// not take, misses one it does, or holds a value of the wrong type is
+    /// [`Refusal::Body`] - 400 - and nothing of it is used.
+    pub fn parse(self, body: &str) -> Result<Action, Refusal> {
+        match self {
+            Self::Send => {
+                let send: SendBody = parse(body)?;
+                let text = send.text;
+                if text.trim().is_empty()
+                    || text.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&text)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::Send {
+                    chat: send.chat,
+                    text,
+                })
+            }
+            Self::Stop => Ok(Action::Stop {
+                chat: parse::<StopBody>(body)?.chat,
+            }),
+            Self::Answer => {
+                let body: AnswerBody = parse(body)?;
+                let answer = ui_answer(body.answer);
+                // What an Input or an Editor hands back is typed text, so the rule
+                // the composer's text follows is the rule its answer follows.
+                if let UiAnswer::Value(value) = &answer {
+                    if has_control(value) {
+                        return Err(Refusal::Body);
+                    }
+                }
+                Ok(Action::Answer {
+                    chat: body.chat,
+                    dialog: body.dialog,
+                    answer,
+                })
+            }
+        }
+    }
+}
+
+impl Outcome {
+    /// The answer's body: what happened, in one small object. The prompt is never
+    /// echoed, and neither is any text of the chat's.
+    pub fn json(self) -> &'static str {
+        match self {
+            Self::Sent => r#"{"ok":true,"queued":false}"#,
+            Self::Queued => r#"{"ok":true,"queued":true}"#,
+            Self::Stopped => r#"{"ok":true,"stopped":true}"#,
+            Self::Idle => r#"{"ok":true,"stopped":false}"#,
+            Self::Answered => r#"{"ok":true}"#,
+        }
+    }
+}
+
+impl Complaint {
+    /// The refusal this complaint is answered with, so an action's failure travels
+    /// the same one line of plain text every other refusal does.
+    pub fn refusal(self) -> Refusal {
+        match self {
+            Self::NoChat => Refusal::Chat,
+            Self::Busy => Refusal::ChatBusy,
+            Self::StaleDialog => Refusal::StaleDialog,
+            Self::WrongAnswer => Refusal::WrongAnswer,
+            Self::NotReady => Refusal::NotReady,
+        }
+    }
+}
+
+/// One `api/send` body. `deny_unknown_fields` is the rule the whole module states:
+/// a field this action does not take is not read, it is refused.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SendBody {
+    chat: String,
+    text: String,
+}
+
+/// One `api/stop` body.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StopBody {
+    chat: String,
+}
+
+/// One `api/answer` body: the answer is the desktop's own contract shape, so the
+/// two sides speak one protocol for it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerBody {
+    chat: String,
+    dialog: String,
+    answer: DialogAnswer,
+}
+
+/// The contract's answer shape as the child's protocol takes it, one to one: the
+/// phone reads the same `DialogAnswer` the window reads, so the two cannot
+/// disagree about what a `Confirmed` answers.
+fn ui_answer(answer: DialogAnswer) -> UiAnswer {
+    match answer {
+        DialogAnswer::Value { value } => UiAnswer::Value(value),
+        DialogAnswer::Confirmed { confirmed } => UiAnswer::Confirmed(confirmed),
+        DialogAnswer::Cancelled => UiAnswer::Cancelled,
+    }
+}
+
+/// One body of an action, parsed from exactly one JSON value.
+///
+/// A key named TWICE is a 400 like any other shape this action does not take, and
+/// `deny_unknown_fields` is what refuses it: `serde` sees the second occurrence as a
+/// field it has already read, so `{"chat":"a","chat":"b"}` never reads as one of the
+/// two. `phone_actions.rs` pins that at every depth the shapes have.
+fn parse<T: for<'de> Deserialize<'de>>(body: &str) -> Result<T, Refusal> {
+    serde_json::from_str(body).map_err(|_error| Refusal::Body)
+}
+
+/// Whether `text` carries a character a composer never writes: a C0 control other
+/// than the three a keyboard produces (`\n`, `\r`, `\t`), DEL, or a C1 control.
+///
+/// JSON carries them all (`"\u0000"`), and a byte no renderer draws would stay in a
+/// chat's thread for ever (L13's verifier).
+fn has_control(text: &str) -> bool {
+    text.chars().any(|glyph| {
+        matches!(glyph, '\u{0000}'..='\u{001f}' | '\u{007f}'..='\u{009f}')
+            && !matches!(glyph, '\n' | '\r' | '\t')
+    })
+}
+
+/// A lock that survives a poisoned mutex: a thread that died must not stop the
+/// bridge from answering.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer_kind(kind: Kind, body: &str) -> Result<Action, Refusal> {
+        kind.parse(body)
+    }
+
+    #[test]
+    fn the_three_bodies_parse_into_the_three_actions() {
+        assert_eq!(
+            answer_kind(Kind::Send, r#"{"chat":"c","text":"hola"}"#),
+            Ok(Action::Send {
+                chat: "c".into(),
+                text: "hola".into()
+            })
+        );
+        assert_eq!(
+            answer_kind(Kind::Stop, r#"{"chat":"c"}"#),
+            Ok(Action::Stop { chat: "c".into() })
+        );
+        assert_eq!(
+            answer_kind(
+                Kind::Answer,
+                r#"{"chat":"c","dialog":"d","answer":{"type":"Confirmed","data":{"confirmed":true}}}"#
+            ),
+            Ok(Action::Answer {
+                chat: "c".into(),
+                dialog: "d".into(),
+                answer: UiAnswer::Confirmed(true),
+            })
+        );
+    }
+
+    #[test]
+    fn an_unknown_field_a_missing_one_a_wrong_type_and_a_blank_text_are_refused() {
+        for (kind, body) in [
+            (Kind::Send, r#"{"chat":"c","text":"hola","extra":1}"#),
+            (Kind::Send, r#"{"chat":"c"}"#),
+            (Kind::Send, r#"{"chat":1,"text":"hola"}"#),
+            (Kind::Send, r#"{"chat":"c","text":"   "}"#),
+            (Kind::Send, "no es json"),
+            (Kind::Send, r#"["chat"]"#),
+            (Kind::Stop, r#"{"chat":"c","text":"sobra"}"#),
+            (Kind::Answer, r#"{"chat":"c","dialog":"d"}"#),
+            (Kind::Answer, r#"{"chat":"c","dialog":"d","answer":"yes"}"#),
+        ] {
+            assert_eq!(
+                answer_kind(kind, body),
+                Err(Refusal::Body),
+                "`{body}` is not a body {kind:?} takes"
+            );
+        }
+    }
+
+    #[test]
+    fn a_control_character_and_a_repeated_key_are_refused() {
+        // L13's verifier: JSON carries `\u0000`, and a composer never writes one.
+        for body in [
+            r#"{"chat":"c","text":"a\u0000b"}"#,
+            r#"{"chat":"c","text":"a\u007fb"}"#,
+            r#"{"chat":"c","text":"a\u0085b"}"#,
+            r#"{"chat":"c","text":"a\u001fb"}"#,
+        ] {
+            assert_eq!(
+                answer_kind(Kind::Send, body),
+                Err(Refusal::Body),
+                "`{body}` is not text a composer writes"
+            );
+        }
+        // The three a keyboard produces are text, multi-line included.
+        for body in [
+            r#"{"chat":"c","text":"uno\ndos"}"#,
+            r#"{"chat":"c","text":"uno\tdos"}"#,
+            r#"{"chat":"c","text":"uno\rdos"}"#,
+        ] {
+            assert!(answer_kind(Kind::Send, body).is_ok(), "`{body}` is text");
+        }
+        // The value of an answer follows the same rule.
+        assert_eq!(
+            answer_kind(
+                Kind::Answer,
+                r#"{"chat":"c","dialog":"d","answer":{"type":"Value","data":{"value":"a\u0000b"}}}"#
+            ),
+            Err(Refusal::Body)
+        );
+
+        // A key written twice, at every depth the three shapes have.
+        for (kind, body) in [
+            (Kind::Send, r#"{"chat":"c","text":"hola","text":"chau"}"#),
+            (Kind::Send, r#"{"chat":"c","chat":"c","text":"hola"}"#),
+            (Kind::Stop, r#"{"chat":"c","chat":"c"}"#),
+            (
+                Kind::Answer,
+                r#"{"chat":"c","dialog":"d","answer":{"type":"Cancelled","type":"Cancelled"}}"#,
+            ),
+        ] {
+            assert_eq!(
+                answer_kind(kind, body),
+                Err(Refusal::Body),
+                "`{body}` names a key twice"
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_over_the_bound_is_refused_and_the_bound_is_characters() {
+        let long = "á".repeat(MAX_TEXT_CHARS);
+        assert_eq!(long.len(), MAX_TEXT_CHARS * 2, "two bytes a character");
+        assert!(answer_kind(Kind::Send, &format!(r#"{{"chat":"c","text":"{long}"}}"#)).is_ok());
+        let longer = "á".repeat(MAX_TEXT_CHARS + 1);
+        assert_eq!(
+            answer_kind(Kind::Send, &format!(r#"{{"chat":"c","text":"{longer}"}}"#)),
+            Err(Refusal::Body)
+        );
+    }
+
+    #[test]
+    fn a_budget_spends_the_burst_then_refills_it() {
+        let mut budget = Budget::new(2);
+        // Read AFTER the budget exists: it counts from the moment it was made.
+        let start = Instant::now();
+        assert!(budget.take(2, ACTION_REFILL, start));
+        assert!(budget.take(2, ACTION_REFILL, start));
+        assert!(!budget.take(2, ACTION_REFILL, start), "the burst is spent");
+        assert!(budget.take(2, ACTION_REFILL, start + ACTION_REFILL));
+        assert!(!budget.take(2, ACTION_REFILL, start + ACTION_REFILL));
+    }
+
+    #[test]
+    fn a_budget_of_zero_bounds_nothing() {
+        let mut budget = Budget::new(0);
+        for _ in 0..10 {
+            assert!(budget.take(0, ACTION_REFILL, Instant::now()));
+        }
+    }
+
+    #[test]
+    fn a_waited_out_budget_never_banks_more_than_the_burst() {
+        let mut budget = Budget::new(1);
+        let start = Instant::now();
+        assert!(budget.take(1, ACTION_REFILL, start));
+        let much_later = start + ACTION_REFILL * 100;
+        assert!(budget.take(1, ACTION_REFILL, much_later));
+        assert!(
+            !budget.take(1, ACTION_REFILL, much_later),
+            "one burst, one spend: the wait did not buy a second"
+        );
+    }
+}

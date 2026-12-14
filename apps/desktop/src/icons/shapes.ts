@@ -108,6 +108,10 @@ export type IconName =
   // person glyph the approved `02-header-icons.html` draws. It replaces the
   // tablist's third tab, so "profile" reads as a person, not as a word.
   | 'user'
+  // The Settings rail's Celular entry (phone-access T1b, S2): Lucide's
+  // `smartphone`, the handset the section is about, so the rail says "phone"
+  // with the drawing the word means.
+  | 'smartphone'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -216,6 +220,13 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // The header's Perfil button (status-panel S11): Lucide's `user` verbatim - the
   // head's circle and the shoulders' arc, outline only.
   user: [circle(12, 7, 4), path('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2')],
+  // The rail's Celular entry (phone-access T1b): Lucide's `smartphone` verbatim -
+  // the handset's rounded body with its screen's rounded edge and the home
+  // button's line.
+  smartphone: [
+    path('M12 18h.01'),
+    path('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z'),
+  ],
 }
 
 /** The six chat states a session row can mark, as the contract names them. */

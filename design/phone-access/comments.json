@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "2t815j1c",
+      "file": "01-settings.html",
+      "selector": "body > section:nth-of-type(2) > div > div > div > div:nth-of-type(3) > div:nth-of-type(1)",
+      "excerpt": "Publicá el acceso en tu red (una sola vez). La primera vez Tailscale puede pedirte habilitar HTTPS con un link: aceptalo y repetí. tailscale serve --bg http://127.0.0.1:47480/3f9c…e21a Copiar",
+      "comment": "el texto no ocupa el ancho",
+      "createdAt": "2026-12-14T00:02:34.621Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T00:02:34.650Z",
+      "resolvedAt": "2026-12-14T00:02:45.822Z",
+      "resolution": "Saqué el span vacío que ocupaba la columna ancha de cada paso: el texto y el comando ahora usan todo el ancho junto al número."
+    },
+    {
+      "id": "lraa71ry",
+      "file": "01-settings.html",
+      "selector": "body > section:nth-of-type(2) > div > div > div",
+      "excerpt": "Permitir el acceso desde el celular Escuchando solo en esta computadora (127.0.0.1:47480). Tailscale listo · mi-pc.mi-red.ts.net · cuenta del dueño verificada Publicá el acceso en tu red (una sola vez). La primera vez Tailscale puede pedirte habilitar HTTPS con un link: aceptalo y repetí. tailscale",
+      "comment": "esas directrices aparecen siempre o solo la primera vez?",
+      "createdAt": "2026-12-14T00:04:43.260Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T00:04:43.287Z",
+      "resolvedAt": "2026-12-14T00:05:07.978Z",
+      "resolution": "Los pasos aparecen solo la primera vez (B); nuevo estado B2 para las siguientes: \"Publicado en tu red\", la dirección con Copiar y los pasos plegados en \"Ver cómo se configuró\". La app lo sabe leyendo tailscale serve status."
+    },
+    {
+      "id": "dzwu1lvo",
+      "file": "02-pwa.html",
+      "selector": "body",
+      "excerpt": "A · CHATS (LA BANDEJA) 21:42 ●●● 5G Chats En vivo TE NECESITAN ! Revisá la migración del perfil Pregunta: ¿marco Sí o No en QA Tester RU? 2 min TRABAJANDO Seguimos con gentle-desk (Tauri… bash · cargo test -p gentle-core ahora diagnose stremio streaming server 2 agentes en marcha 1 min RESPUESTA NUE",
+      "comment": "pero se supone que al entrar a un chat puedo ver los agentes, no esta bien plantado el menu inferior y las opciones",
+      "createdAt": "2026-12-14T02:04:05.152Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T02:04:05.193Z",
+      "resolvedAt": "2026-12-14T02:04:38.402Z",
+      "resolution": "Saqué la barra inferior: los agentes viven dentro de cada chat con un selector Chat | Agentes arriba (como el panel del escritorio); nueva pantalla D con el hilo de un agente; la flecha vuelve un nivel."
+    },
+    {
+      "id": "w8au3q0j",
+      "file": "02-pwa.html",
+      "selector": "body",
+      "excerpt": "A · CHATS (LA BANDEJA) 21:42 ●●● 5G Chats En vivo TE NECESITAN ! Revisá la migración del perfil Pregunta: ¿marco Sí o No en QA Tester RU? 2 min TRABAJANDO Seguimos con gentle-desk (Tauri… bash · cargo test -p gentle-core ahora diagnose stremio streaming server 2 agentes en marcha 1 min RESPUESTA NUE",
+      "comment": "mantengamos cohenrencia en la primera pantalla tienes el punto verde con el \"En vivo\" y las demas solo el punto verde, otra cosa la primera pantalla mejora el diseño no se diferencia de buena forma las secciones, me gustan las demas pantallas",
+      "createdAt": "2026-12-14T02:06:17.647Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T02:06:17.677Z",
+      "resolvedAt": "2026-12-14T02:06:39.193Z",
+      "resolution": "Una sola regla para la conexión: punto verde solo (con \"En vivo\" accesible) en las cuatro pantallas, texto solo si hay problema. La bandeja ahora agrupa en tarjetas con título y conteo; \"Te necesitan\" en color de advertencia."
+    },
+    {
+      "id": "kvx3m7up",
+      "file": "03-pwa-actions.html",
+      "selector": "body > section:nth-of-type(3)",
+      "excerpt": "G · EL AGENTE PREGUNTA (ELEGIR, CONFIRMAR O ESCRIBIR) 21:44 ●●● 5G Revisá la migración del perfil Curriculum · DeepSeek V4.1 Chat Agentes Antes de enviar la postulación pide: «¿Puede acreditar experiencia en un puesto similar?» TE NECESITA ¿Marco Sí o No en QA Tester RU? Sí, por las pruebas de la te",
+      "comment": "asi seguido se muestra? es medio confuso todo, no hay una forma mejor de hacer?",
+      "createdAt": "2026-12-14T03:10:26.636Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T03:10:26.670Z",
+      "resolvedAt": "2026-12-14T03:10:59.914Z",
+      "resolution": "G muestra una sola pregunta a la vez, abajo en el lugar del cuadro de escribir, con el hilo arriba y «Pregunta 1 de 2»; las otras formas (confirmar, escribir, editar) pasan a G2 como ejemplos de esa misma zona."
+    }
+  ]
+}

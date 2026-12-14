@@ -42,6 +42,15 @@ function article(box: HTMLElement, id: string): HTMLElement {
   return box.querySelector<HTMLElement>(`#${id}`) as HTMLElement
 }
 
+/** A scroll box already at `top`, in a content of that height and that view. */
+function scroller(top: number, height: number, view: number): HTMLElement {
+  const box = document.createElement('section')
+  Object.defineProperty(box, 'scrollHeight', { value: height, configurable: true })
+  Object.defineProperty(box, 'clientHeight', { value: view, configurable: true })
+  box.scrollTop = top
+  return box
+}
+
 beforeEach(() => {
   window.matchMedia = ((query: string) =>
     ({
@@ -98,17 +107,49 @@ describe('the band of the visible user messages', () => {
 })
 
 describe('a jump into the drawn rows', () => {
-  it('asks the browser for the row, smoothly unless motion was refused', () => {
+  it('moves the thread`s own box, smoothly unless motion was refused', () => {
+    const box = scroller(300, 2000, 500)
+    const scrollTo = vi.fn()
+    box.scrollTo = scrollTo
+    const element = document.createElement('article')
+    place(box, 0, 500)
+    place(element, 700)
+
+    intoView(box, element)
+
+    // 300 + 700, inside the box's own [0, 1500].
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
+  })
+
+  it('never asks the browser to bring the row into view', () => {
+    // `scrollIntoView` scrolls EVERY scrollable ancestor, a `hidden` frame
+    // included: that call is what scrolled the whole window up.
     const element = document.createElement('article')
     const scroll = vi.fn()
     element.scrollIntoView = scroll
+    const box = scroller(0, 2000, 500)
 
-    intoView(element)
+    intoView(box, element)
 
-    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+    expect(scroll).not.toHaveBeenCalled()
   })
 
-  it('never animates for a reader who asked for reduced motion', () => {
+  it('stays inside the box at both ends', () => {
+    const box = scroller(20, 2000, 500)
+    place(box, 0, 500)
+    const above = document.createElement('article')
+    place(above, -900)
+
+    intoView(box, above)
+    expect(box.scrollTop).toBe(0)
+
+    const below = document.createElement('article')
+    place(below, 1900)
+    intoView(box, below)
+    expect(box.scrollTop).toBe(1500)
+  })
+
+  it('sets the place at once for a reader who asked for reduced motion', () => {
     window.matchMedia = ((query: string) =>
       ({
         matches: query === '(prefers-reduced-motion: reduce)',
@@ -120,17 +161,14 @@ describe('a jump into the drawn rows', () => {
         removeEventListener: () => {},
         dispatchEvent: () => false,
       }) as unknown as MediaQueryList) as typeof window.matchMedia
+    const box = scroller(300, 2000, 500)
     const element = document.createElement('article')
-    const scroll = vi.fn()
-    element.scrollIntoView = scroll
+    place(box, 0, 500)
+    place(element, 700)
 
-    intoView(element)
+    intoView(box, element)
 
-    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
-  })
-
-  it('says nothing on a browser that cannot bring a row into view', () => {
-    expect(() => intoView(document.createElement('article'))).not.toThrow()
+    expect(box.scrollTop).toBe(1000)
   })
 })
 

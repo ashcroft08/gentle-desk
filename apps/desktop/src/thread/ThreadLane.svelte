@@ -109,7 +109,7 @@
     if (id === null || shown === null || shown.at !== id) return
     asked = null
     const target = document.getElementById(id)
-    if (target !== null) intoView(target)
+    if (target !== null && box !== null) intoView(box, target)
   })
 
   // The lane's height is the ticks' span, re-read when the window resizes.
@@ -142,15 +142,16 @@
   }
 
   /**
-   * One tick's jump (T3, S4): a drawn row is a scroll, and a row the tail no
-   * longer holds is the history window around it. Either way the reader is
-   * reading history from here, so following ends.
+   * One tick's jump (T3, S4): a drawn row is a scroll of the thread's own box, and
+   * a row the tail no longer holds is the history window around it. Either way the
+   * reader is reading history from here, so following ends. Neither the window nor
+   * the frame around the thread is asked to scroll: only the box moves.
    */
   function jumpTo(entry: UserIndexEntryView): void {
     following = false
     const target = document.getElementById(entry.id)
     if (target !== null) {
-      intoView(target)
+      if (box !== null) intoView(box, target)
       return
     }
     if (chat === null) return

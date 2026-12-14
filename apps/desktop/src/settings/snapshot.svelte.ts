@@ -3,7 +3,7 @@
 // signal that says a load the user asked for is on its way.
 //
 // It lives here rather than in the dialog for two reasons: the dialog already
-// carries the rail, the search and the seven sections, and this is the one rule
+// carries the rail, the search and the ten sections, and this is the one rule
 // worth reading on its own - how often the machine is read, and what happens to
 // the asks that arrive while a read is out.
 //
