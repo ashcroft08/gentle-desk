@@ -157,6 +157,9 @@ fn the_view_state_slice_has_no_invented_fields() {
             // No child answered for the status panel yet, so its four tabs are
             // all absent (status-panel S4-S8).
             panel: PanelView::default(),
+            // Nor did any child say anything about voice, so the composer has no
+            // status to draw (voice-dictation S2).
+            voice: None,
             auth: AuthView::default(),
             updates: UpdatesView::default(),
             // Nothing asked the shell's usage sources anything yet, so the

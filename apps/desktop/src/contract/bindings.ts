@@ -5542,6 +5542,19 @@ export type ViewState_Deserialize = {
 	 */
 	panel?: PanelView_Deserialize,
 	/**
+	 *  The child's own voice state for the FOREGROUND chat (voice-dictation S2):
+	 *  the local model's install state and progress, whether a dictation is
+	 *  recording or transcribing, the last failure's fixed code, and the
+	 *  one-shot transcript the composer takes (S5).
+	 * 
+	 *  Like [`panel`](Self::panel) it lives in that chat's own state
+	 *  ([`gentle_core::chat::ChatState::voice`]), folded from the
+	 *  `gentle-desktop-rpc` widget's answers and `voice_update` events, so it is
+	 *  the chat on screen's voice and nobody else's. `None` until that chat's
+	 *  child answered anything about voice.
+	 */
+	voice?: VoiceView_Deserialize | null,
+	/**
 	 *  Where the shell's authentication stands (0.1.12, T3): provider names and
 	 *  their own check, never a key.
 	 */
@@ -5886,6 +5899,19 @@ export type ViewState_Serialize = {
 	 */
 	panel: PanelView_Serialize,
 	/**
+	 *  The child's own voice state for the FOREGROUND chat (voice-dictation S2):
+	 *  the local model's install state and progress, whether a dictation is
+	 *  recording or transcribing, the last failure's fixed code, and the
+	 *  one-shot transcript the composer takes (S5).
+	 * 
+	 *  Like [`panel`](Self::panel) it lives in that chat's own state
+	 *  ([`gentle_core::chat::ChatState::voice`]), folded from the
+	 *  `gentle-desktop-rpc` widget's answers and `voice_update` events, so it is
+	 *  the chat on screen's voice and nobody else's. `None` until that chat's
+	 *  child answered anything about voice.
+	 */
+	voice: VoiceView_Serialize | null,
+	/**
 	 *  Where the shell's authentication stands (0.1.12, T3): provider names and
 	 *  their own check, never a key.
 	 */
@@ -5948,6 +5974,125 @@ export type ViewState_Serialize = {
 	 *  ([`WelcomeView::last`]), not an absent screen.
 	 */
 	welcome: WelcomeView_Serialize | null,
+};
+
+/**
+ *  Install progress as the composer's bar draws it (S3): the child's own byte
+ *  counts, across runtime and model.
+ * 
+ *  Both are `f64` for the reason [`PanelJobView::started_at`] gives: the
+ *  generated bindings refuse a 64-bit integer on the wire, and a byte count well
+ *  under 2^53 is exact in a double.
+ */
+export type VoiceDownloadView = {
+	done_bytes: number | null,
+	total_bytes: number | null,
+};
+
+/**
+ *  The failure the child's voice slice reported (voice-dictation S2), as its own
+ *  fixed CODE.
+ * 
+ *  The codes are the whole vocabulary the child publishes: a raw install failure
+ *  carries URLs and paths, and a raw worker failure a device name, so neither
+ *  ever crosses. `Unknown` is a code this build does not know yet - the composer
+ *  still knows a failure happened, which is what keeps it from drawing a status
+ *  that is not the child's.
+ */
+export type VoiceErrorView = "install-failed" | "unavailable" | "not-installed" | "already-installed" | "already-installing" | "already-recording" | "not-recording" | "capture-failed" | "no-speech" | "decode-failed" | "unknown";
+
+/**
+ *  A finished dictation's transcript (S2, S5), delivered exactly once: the text
+ *  the composer puts at the caret, and whether the child cut the recording.
+ */
+export type VoiceTranscriptView = {
+	text: string,
+	/**
+	 *  The child cut the recording (its own length limit), so the composer says
+	 *  so quietly instead of pretending the text is all of it.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  The child's voice state for the FOREGROUND chat (voice-dictation S2): whether
+ *  the local model is installed, an install's progress, whether a dictation is
+ *  recording or transcribing, the last failure's code, and the one-shot
+ *  transcript and live partial the last update delivered.
+ * 
+ *  `None` is a real answer and the one the composer draws nothing for: the state
+ *  exists only once the child answered a status read or pushed an update, so a
+ *  child that does not serve voice at all never looks like one that reported
+ *  "not installed".
+ */
+export type VoiceView = VoiceView_Serialize | VoiceView_Deserialize;
+
+/**
+ *  The child's voice state for the FOREGROUND chat (voice-dictation S2): whether
+ *  the local model is installed, an install's progress, whether a dictation is
+ *  recording or transcribing, the last failure's code, and the one-shot
+ *  transcript and live partial the last update delivered.
+ * 
+ *  `None` is a real answer and the one the composer draws nothing for: the state
+ *  exists only once the child answered a status read or pushed an update, so a
+ *  child that does not serve voice at all never looks like one that reported
+ *  "not installed".
+ */
+export type VoiceView_Deserialize = {
+	installed: boolean,
+	installing: boolean,
+	/**  The bytes of an install in flight, absent when none runs. */
+	download?: VoiceDownloadView | null,
+	recording: boolean,
+	transcribing: boolean,
+	error?: VoiceErrorView | null,
+	/**
+	 *  The transcript the ONE event that delivered it carried; a later event or
+	 *  update replaces it, and a status read does not.
+	 */
+	transcript?: VoiceTranscriptView | null,
+	/**  The live text so far, one-shot per event like the transcript. */
+	partial?: string | null,
+	/**
+	 *  The child's own `seq` of the event this state came from, absent for a
+	 *  state a status READ answered. It is what tells two updates apart, so the
+	 *  one-shot transcript is delivered once per event and not once per push.
+	 */
+	seq?: number | null,
+};
+
+/**
+ *  The child's voice state for the FOREGROUND chat (voice-dictation S2): whether
+ *  the local model is installed, an install's progress, whether a dictation is
+ *  recording or transcribing, the last failure's code, and the one-shot
+ *  transcript and live partial the last update delivered.
+ * 
+ *  `None` is a real answer and the one the composer draws nothing for: the state
+ *  exists only once the child answered a status read or pushed an update, so a
+ *  child that does not serve voice at all never looks like one that reported
+ *  "not installed".
+ */
+export type VoiceView_Serialize = {
+	installed: boolean,
+	installing: boolean,
+	/**  The bytes of an install in flight, absent when none runs. */
+	download: VoiceDownloadView | null,
+	recording: boolean,
+	transcribing: boolean,
+	error: VoiceErrorView | null,
+	/**
+	 *  The transcript the ONE event that delivered it carried; a later event or
+	 *  update replaces it, and a status read does not.
+	 */
+	transcript: VoiceTranscriptView | null,
+	/**  The live text so far, one-shot per event like the transcript. */
+	partial: string | null,
+	/**
+	 *  The child's own `seq` of the event this state came from, absent for a
+	 *  state a status READ answered. It is what tells two updates apart, so the
+	 *  one-shot transcript is delivered once per event and not once per push.
+	 */
+	seq: number | null,
 };
 
 /**

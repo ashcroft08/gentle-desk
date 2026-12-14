@@ -10,6 +10,7 @@ pub mod panel;
 pub mod permission;
 pub mod profile_apply;
 pub mod types;
+pub mod voice;
 
 pub use answer::*;
 pub use codec::{decode_line, encode_command, LineSplitter};
@@ -19,3 +20,4 @@ pub use helper_stop::{cancel_subagent_params, stop_helper, StopOutcome, CANCEL_S
 pub use panel::*;
 pub use profile_apply::*;
 pub use types::*;
+pub use voice::*;

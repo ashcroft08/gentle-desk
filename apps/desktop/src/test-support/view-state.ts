@@ -80,6 +80,9 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     // Nothing answered for the status panel yet: every tab is absent, which is
     // what a chat whose child does not serve it draws (status-panel S4-S8).
     panel: { todo: null, changes: null, jobs: null, review: null },
+    // No child said anything about voice yet, so the composer has no status to
+    // draw - never an "idle, not installed" nobody reported (voice-dictation S2).
+    voice: null,
     // The Settings panes before their first read (0.1.12): nothing known yet.
     auth: { status: { type: 'Unknown' }, providers: [] },
     updates: {
