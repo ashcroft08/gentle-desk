@@ -48,6 +48,18 @@
       "sentAt": "2026-12-14T02:06:17.677Z",
       "resolvedAt": "2026-12-14T02:06:39.193Z",
       "resolution": "Una sola regla para la conexión: punto verde solo (con \"En vivo\" accesible) en las cuatro pantallas, texto solo si hay problema. La bandeja ahora agrupa en tarjetas con título y conteo; \"Te necesitan\" en color de advertencia."
+    },
+    {
+      "id": "kvx3m7up",
+      "file": "03-pwa-actions.html",
+      "selector": "body > section:nth-of-type(3)",
+      "excerpt": "G · EL AGENTE PREGUNTA (ELEGIR, CONFIRMAR O ESCRIBIR) 21:44 ●●● 5G Revisá la migración del perfil Curriculum · DeepSeek V4.1 Chat Agentes Antes de enviar la postulación pide: «¿Puede acreditar experiencia en un puesto similar?» TE NECESITA ¿Marco Sí o No en QA Tester RU? Sí, por las pruebas de la te",
+      "comment": "asi seguido se muestra? es medio confuso todo, no hay una forma mejor de hacer?",
+      "createdAt": "2026-12-14T03:10:26.636Z",
+      "status": "resolved",
+      "sentAt": "2026-12-14T03:10:26.670Z",
+      "resolvedAt": "2026-12-14T03:10:59.914Z",
+      "resolution": "G muestra una sola pregunta a la vez, abajo en el lugar del cuadro de escribir, con el hilo arriba y «Pregunta 1 de 2»; las otras formas (confirmar, escribir, editar) pasan a G2 como ejemplos de esa misma zona."
     }
   ]
 }

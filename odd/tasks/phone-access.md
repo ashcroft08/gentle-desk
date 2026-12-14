@@ -120,3 +120,7 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   after the phase split was explained (phase 1 watch, phase 2 act, each action a new allowlisted write surface with
   its own verifier), the maintainer chose «Todo junto en 0.9.4»: phase 2 (send, stop, answer) ships in 0.9.4 with
   phase 1. T4 and T5 added.
+- L12 (2026-12-13): phase-2 artboard 03-pwa-actions.html approved after one comment (kvx3m7up, verbatim: «asi seguido
+  se muestra? es medio confuso todo, no hay una forma mejor de hacer?» - G now shows ONE question at a time in the
+  composer's place with "Pregunta 1 de 2", the other forms as G2 examples of the same zone). Implement handoff
+  received; it is T5, after T3 and T4.

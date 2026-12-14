@@ -61,6 +61,16 @@
   .opt.pri { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
   .field { margin-top: 12px; min-height: 44px; border: 1px solid var(--accent); border-radius: 12px; padding: 11px 14px; color: var(--faint); background: var(--bg); }
 
+  .askdock { border-top: 1px solid rgba(231,180,85,0.55); background: var(--surface); padding: 14px 14px 26px; box-shadow: 0 -10px 24px rgba(0,0,0,0.35); }
+  .askdock .k { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--warning); text-transform: uppercase; letter-spacing: 0.06em; }
+  .askdock .k span { color: var(--faint); letter-spacing: 0; text-transform: none; font-weight: 600; }
+  .askdock .q { margin-top: 6px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+  .askdock .opts { margin-top: 12px; }
+  .variants { display: flex; flex-direction: column; gap: 14px; width: 390px; }
+  .vcard { border: 1px solid var(--border); border-radius: 22px; overflow: hidden; background: var(--bg); }
+  .vcard .cap { padding: 10px 14px 0; font-size: 12px; color: var(--faint); }
+  .vcard .askdock { box-shadow: none; padding-bottom: 16px; }
+  .ctxq { color: var(--muted); font-size: 13.5px; line-height: 1.5; border-left: 2px solid var(--border); padding-left: 10px; }
   /* the stop confirmation sheet */
   .scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.5); }
   .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 18px 18px 34px; }
@@ -103,32 +113,35 @@
     <div class="lbl">F · El agente trabaja: Detener, y lo que escribas espera su turno</div>
     <div class="phone" aria-label="Trabajando">
       <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
-      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
-      <div class="seg" role="tablist"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
-      <div class="scroll">
-        <div class="u">Ahora corré clippy con -D warnings</div>
-        <div class="tool">$ cargo clippy -j 2 --workspace --all-targets -- -D warnings</div>
-        <div class="work"><span class="spin"></span>Trabajando · 41s</div>
-        <div class="queued">Después revisá el formato<small>En cola · sale cuando termine este turno</small></div>
-      </div>
-      <div class="dock">
-        <div class="box"><span class="ta ph">Escribí; sale cuando termine…</span><button class="stop" aria-label="Detener la ejecución"><i></i></button></div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="lbl">G · El agente pregunta (elegir, confirmar o escribir)</div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22"   <section>
+    <div class="lbl">G · El agente pregunta: una pregunta a la vez, en el lugar del cuadro de escribir</div>
     <div class="phone" aria-label="Pregunta del agente">
       <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
       <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Revisá la migración del perfil</h1><div class="ctx">Curriculum · DeepSeek V4.1</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
       <div class="seg" role="tablist"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
       <div class="scroll">
-        <div class="a">Antes de enviar la postulación pide: «¿Puede acreditar experiencia en un puesto similar?»</div>
-        <section class="ask" aria-label="Pregunta del agente">
-          <div class="k">Te necesita</div>
-          <div class="q">¿Marco Sí o No en QA Tester RU?</div>
-          <div class="opts"><button class="opt">Sí, por las pruebas de la tesis</button><button class="opt">No, lo estricto</button><button class="opt">Cancelar</button></div>
+        <div class="u">Postulá a las ofertas de QA que encontraste.</div>
+        <div class="a">Envié 3. La de <b>QA Tester RU</b> pide antes una respuesta:</div>
+        <div class="ctxq">«¿Puede acreditar experiencia en un puesto similar?»</div>
+      </div>
+      <section class="askdock" aria-label="Pregunta del agente">
+        <div class="k">Te necesita <span>Pregunta 1 de 2</span></div>
+        <div class="q">¿Marco Sí o No en QA Tester RU?</div>
+        <div class="opts"><button class="opt">Sí, por las pruebas de la tesis</button><button class="opt">No, lo estricto</button><button class="opt">Cancelar</button></div>
+      </section>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">G2 · Las otras formas de pregunta, en esa misma zona</div>
+    <div class="variants">
+      <div class="vcard"><div class="cap">Si pide confirmar</div><section class="askdock" aria-label="Confirmación"><div class="k">Te necesita</div><div class="q">¿Borro los 3 borradores viejos?</div><div class="row2"><button class="opt pri">Sí</button><button class="opt">No</button></div></section></div>
+      <div class="vcard"><div class="cap">Si pide escribir un dato</div><section class="askdock" aria-label="Dato"><div class="k">Te necesita</div><div class="q">Nombre del nuevo perfil</div><div class="field">mi-perfil-rapido</div><div class="row2"><button class="opt pri">Responder</button><button class="opt">Cancelar</button></div></section></div>
+      <div class="vcard"><div class="cap">Si pide editar un texto largo: «Editar» abre el texto a pantalla completa con Guardar y Cancelar</div><section class="askdock" aria-label="Editor"><div class="k">Te necesita</div><div class="q">Revisá el mensaje del commit</div><div class="row2"><button class="opt pri">Editar</button><button class="opt">Cancelar</button></div></section></div>
+    </div>
+  </section>
+
+lo estricto</button><button class="opt">Cancelar</button></div>
         </section>
         <section class="ask" aria-label="Confirmación del agente">
           <div class="k">Te necesita · confirmar</div>
@@ -167,7 +180,7 @@
     <b>Fase 2, actuar:</b> lo mismo que harías en la computadora, nada más.<br>
     <b>E · Escribir:</b> el cuadro abajo envía a ese chat.<br>
     <b>F · Mientras trabaja:</b> el botón pasa a <b>Detener</b>; lo que escribís queda <b>en cola</b> y sale al terminar el turno, como en el escritorio.<br>
-    <b>G · Preguntas:</b> los cuatro tipos que ya maneja la app (elegir, confirmar, escribir; el texto largo abre un editor). Mientras hay una pregunta, el cuadro de abajo espera.<br>
+    <b>G · Preguntas:</b> una a la vez, abajo, en el lugar del cuadro de escribir (donde está el pulgar), con el hilo visible arriba para el contexto; si hay más en fila dice «Pregunta 1 de 2». G2 muestra las otras formas en esa misma zona.<br>
     <b>H · Detener confirma:</b> en el celular un toque accidental es fácil; por eso pide un segundo toque.<br><br>
     <b>Seguridad:</b> solo estas tres acciones existen (enviar, detener, responder), cada una con su verificación; nada más de la computadora se puede tocar desde el celular.
   </aside>
