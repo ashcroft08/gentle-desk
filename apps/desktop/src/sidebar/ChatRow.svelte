@@ -9,18 +9,25 @@
   // as the rename command (the title the state carries moves on the next push,
   // when the session list reads the appended name back). Copy file path (removal
   // S3) puts the session file's own name on the clipboard, where it is asked for
-  // instead of printed in the delete dialog. Close chat (0.1.14) stops the chat's
-  // child and takes it off the open set, leaving its row and its file alone - it is
-  // the way out of the Updates pane's chats-closed gate. Delete opens the sidebar's
+  // instead of printed in the delete dialog, and says whether it landed the way
+  // every other copy control in the app does: the item becomes "✓ Copied", the
+  // menu stays open while the word is up, and it goes when the word does. Close
+  // chat (0.1.14) stops the chat's child and takes it off the open set, leaving
+  // its row and its file alone - it is the way out of the Updates pane's
+  // chats-closed gate. Delete opens the sidebar's
   // confirm dialog (T3). The items stay enabled always, because only the chat's
   // WORKING state refuses them, and that refusal is the state's to say (one
   // sentence, shared by all of them).
+  import { onDestroy } from 'svelte'
   import { DropdownMenu } from 'bits-ui'
   import Icon from '../icons/Icon.svelte'
   import Mark from '../icons/Mark.svelte'
   import { markLabelsCopy, type MarkKind } from '../icons/shapes'
+  import { copyFeedbackCopy } from '../copy-feedback/copy'
+  import { createCopyFeedback } from '../copy-feedback/feedback.svelte'
   import { language } from '../i18n/language.svelte'
   import type { ChatRow } from '../sessions/rows'
+  import { copySaid } from '../thread/said.svelte'
   import { sidebarCopy } from './copy'
 
   let {
@@ -76,6 +83,41 @@
   const copy = $derived(sidebarCopy(language.current))
   const markLabels = $derived(markLabelsCopy(language.current))
   const actions = $derived(copy.chatActions(row.title))
+  /** The copy's two words in the same language, from the one shared dictionary. */
+  const words = $derived(copyFeedbackCopy(language.current))
+
+  /**
+   * What this row's copy item is saying. The timer is the shared feedback's (no
+   * timer of this row's own), and `dispose` below drops it if the row goes while
+   * the word is still up.
+   */
+  const feedback = createCopyFeedback()
+  const copied = $derived(feedback.state === 'copied')
+  const failed = $derived(feedback.state === 'failed')
+  /** What the row's live region says, from the one shared rule. */
+  const spoken = $derived(copySaid(feedback.state, words))
+
+  /** Whether a word is up, so the menu it was chosen from is held open for it. */
+  let wordUp = false
+
+  /**
+   * The menu stays up while its word does and goes when the word goes, so the
+   * confirmation is never drawn behind a menu that already closed: the shared
+   * feedback timer is what ends it. `wordUp` is a plain variable on purpose - it
+   * only remembers that a copy raised a word, and tracking it would make this
+   * effect read something it also writes.
+   */
+  $effect(() => {
+    if (feedback.state !== 'idle') {
+      wordUp = true
+      return
+    }
+    if (!wordUp) return
+    wordUp = false
+    menuOpen = false
+  })
+
+  onDestroy(feedback.dispose)
 
   $effect(() => {
     if (renaming && field !== null) {
@@ -120,16 +162,13 @@
 
   /**
    * This chat's session file, on the clipboard (removal S3): the internal name is
-   * noise in the dialog, so it lives here instead. Nothing is drawn either way -
-   * the system owns the clipboard, and a note this view could not verify would be
-   * worse than silence, the same rule the thread's copy follows.
+   * noise in the dialog, so it lives here instead. The write is the page's own,
+   * through the shared feedback seam, because only that seam knows whether the
+   * system took the text - and a copy button that cannot say so would be the only
+   * silent one in the app (the thread's and the settings' both say the word).
    */
   async function copyPath(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(row.id)
-    } catch {
-      // No clipboard, or a refused write: nothing to say.
-    }
+    await feedback.run(row.id)
   }
 </script>
 
@@ -188,10 +227,25 @@
         collisionPadding={12}
       >
         <DropdownMenu.Item onSelect={startRename}>{copy.rename}</DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => void copyPath()}>{copy.copyPath}</DropdownMenu.Item>
+        <!-- The copy item becomes its own confirmation, in place: the select is
+             prevented (the bits-ui way of keeping the menu open) so the word is
+             never drawn behind a closed menu, and the menu goes when the word
+             does. Its accessible name stays the action, so nothing moves under a
+             reader's focus; the row's polite live region says the word instead. -->
+        <DropdownMenu.Item
+          aria-label={copy.copyPath}
+          onSelect={(event) => {
+            event.preventDefault()
+            void copyPath()
+          }}>
+          {#if copied}<span aria-hidden="true">✓</span> {words.copied}{:else if failed}{words.failed}{:else}{copy.copyPath}{/if}
+        </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => onClose(row)}>{copy.closeChat}</DropdownMenu.Item>
         <DropdownMenu.Item class="d" onSelect={() => onDelete(row)}>{copy.deleteChat}</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
+  <!-- A copy the user chose from this row is heard as well as seen: one polite
+       live region beside the menu, drawn empty until it has a word to say. -->
+  <span class="vh" role="status" aria-live="polite">{spoken}</span>
 </div>
