@@ -562,6 +562,14 @@ body {
   text-transform: uppercase;
 }
 
+/* Which of the waiting questions this is (artboard G, L12): the label keeps its
+   own weight, and the count is the quiet half of the same line. */
+.pwa-ask-n {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .pwa-ask-q {
   display: block;
   margin: 6px 0 0;

@@ -96,6 +96,7 @@ export function detail(
     items: [],
     dropped: 0,
     dialog: null,
+    dialogs: 0,
     agents: agents([]),
     chrome: chrome(),
     ...over,

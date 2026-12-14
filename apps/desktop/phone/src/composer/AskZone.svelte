@@ -5,9 +5,9 @@
   //
   // Four rules:
   //
-  // - ONE question at a time, and no counter: the snapshot carries the first
-  //   pending dialog and nothing about what waits behind it, so this zone invents
-  //   no "Pregunta 1 de 2" (the projection would have to carry the count first);
+  // - ONE question at a time, and the count the snapshot carries says how many
+  //   wait behind it: "Pregunta 1 de N" is drawn when N > 1 and nothing is drawn
+  //   when it is the only one (artboard 03-pwa-actions.html, G, L12);
   // - the answer names the id the SNAPSHOT carried, never one this zone kept: an
   //   answer to a question the app no longer waits on is a 409, and the app tells
   //   the phone so;
@@ -33,6 +33,7 @@
   let {
     chat,
     dialog,
+    dialogs = 1,
     language,
     act = perform,
     onStale,
@@ -41,6 +42,8 @@
     chat: string
     /** The first pending question of that chat, as the snapshot carries it. */
     dialog: DialogView_Serialize
+    /** How many questions that chat waits on, this one included (artboard G). */
+    dialogs?: number
     language: LanguageView
     act?: Act
     /** The snapshot moved under an answer: read the chat again, quietly. */
@@ -100,7 +103,12 @@
   />
 {:else}
   <section class="pwa-ask" role="group" aria-label={copy.needsYou}>
-    <p class="pwa-ask-k">{copy.needsYou}</p>
+    <p class="pwa-ask-k">
+      <span>{copy.needsYou}</span>
+      {#if dialogs > 1}
+        <span class="pwa-ask-n">{copy.questionOf(dialogs)}</span>
+      {/if}
+    </p>
     {#if dialog.kind === 'Confirm'}
       <p class="pwa-ask-q">{dialog.title}</p>
       {#if dialog.message !== ''}

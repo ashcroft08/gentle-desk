@@ -25,6 +25,11 @@ export interface ComposerCopy {
   workingHint: string
   /** The question zone: its own label, its field's hint, and its actions. */
   needsYou: string
+  /**
+   * Which of the waiting questions the zone is drawing, as artboard G's
+   * "Pregunta 1 de N" (L12). Drawn only when more than one question waits.
+   */
+  questionOf: (dialogs: number) => string
   answerPlaceholder: string
   respond: string
   edit: string
@@ -50,6 +55,7 @@ const ENGLISH: ComposerCopy = {
   hint: 'It goes to this chat, as if you typed it on the computer.',
   workingHint: 'The agent is working. Send comes back when the turn ends.',
   needsYou: 'Needs you',
+  questionOf: (dialogs) => `Question 1 of ${dialogs}`,
   answerPlaceholder: 'Write your answer',
   respond: 'Answer',
   edit: 'Edit',
@@ -83,6 +89,7 @@ const SPANISH: typeof ENGLISH = {
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
   workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
   needsYou: 'Te necesita',
+  questionOf: (dialogs) => `Pregunta 1 de ${dialogs}`,
   answerPlaceholder: 'Escribe tu respuesta',
   respond: 'Responder',
   edit: 'Editar',

@@ -111,6 +111,28 @@ describe('a chat, read only', () => {
     expect(screen.getByRole('textbox')).toBeTruthy()
   })
 
+  it('tells the question zone how many questions wait, from the snapshot', () => {
+    // Artboard G (L12): one question at a time, and the count is the snapshot's
+    // own - the phone invents nothing.
+    render(ChatScreen, {
+      detail: detail(ROW, { items: ITEMS, dialog: confirmDialog(), dialogs: 2 }),
+      copy: ES,
+      act: recorder().act,
+    })
+
+    expect(screen.getByText('Pregunta 1 de 2')).toBeTruthy()
+  })
+
+  it('draws no counter while the chat waits on one question alone', () => {
+    render(ChatScreen, {
+      detail: detail(ROW, { items: ITEMS, dialog: confirmDialog(), dialogs: 1 }),
+      copy: ES,
+      act: recorder().act,
+    })
+
+    expect(screen.queryByText(/Pregunta \d/)).toBeNull()
+  })
+
   it('answers one question, and offers the question the next snapshot carries', async () => {
     const { act, seen } = recorder()
     const view = render(ChatScreen, {

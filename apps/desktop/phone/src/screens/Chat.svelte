@@ -121,6 +121,7 @@
     <AskZone
       chat={detail.chat.id}
       dialog={asked}
+      dialogs={detail.dialogs}
       language={detail.chrome.language}
       {act}
       onStale={onReload}

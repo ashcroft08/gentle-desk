@@ -36,10 +36,11 @@ async function settle(): Promise<void> {
 }
 
 /** Renders the zone over the chat's pending question. */
-function ask(dialog: DialogView_Serialize, act: Act, onStale?: () => void) {
+function ask(dialog: DialogView_Serialize, act: Act, onStale?: () => void, dialogs = 1) {
   return render(AskZone, {
     chat: 'chat-one',
     dialog,
+    dialogs,
     language: 'es' as const,
     act,
     onStale: onStale ?? (() => {}),
@@ -75,10 +76,32 @@ describe('a select question (G)', () => {
     ])
   })
 
-  it('draws no counter, because the snapshot carries no count of what is queued', () => {
-    ask(selectDialog(), recorder().act)
+  it('draws no counter when the chat waits on one question alone', () => {
+    ask(selectDialog(), recorder().act, undefined, 1)
 
     expect(screen.queryByText(/Pregunta \d/)).toBeNull()
+  })
+
+  it('says which of the waiting questions this one is, once another waits behind it', () => {
+    // Artboard G (L12): ONE question at a time, and «Pregunta 1 de 2» is what
+    // tells the reader the others exist.
+    ask(selectDialog(), recorder().act, undefined, 2)
+
+    expect(screen.getByText('Pregunta 1 de 2')).toBeTruthy()
+    expect(screen.getByText(ES.needsYou)).toBeTruthy()
+  })
+
+  it('draws the counter in English too', () => {
+    render(AskZone, {
+      chat: 'chat-one',
+      dialog: selectDialog(),
+      dialogs: 3,
+      language: 'en' as const,
+      act: recorder().act,
+      onStale: () => {},
+    })
+
+    expect(screen.getByText('Question 1 of 3')).toBeTruthy()
   })
 })
 
