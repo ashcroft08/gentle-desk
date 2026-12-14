@@ -31,7 +31,7 @@ The maintainer's own path on Windows, in this order.
 You are done when:
 
 - [ ] Settings > Phone says **Tailscale ready · \<machine\> · owner account verified**.
-- [ ] It says **Published on your network. Open it on the phone:**, and the steps fold under **See how it was set up** — they return only when the access stops matching, for example after you change the secret address.
+- [ ] It says **Published on your network. Open it on the phone:**, and the steps fold under **See how it was set up** — they return only when the access stops matching, for example after you change the secret key.
 - [ ] The phone shows a green **Live** dot and your chats, grouped.
 
 > The section's **See the guide** link opens this page.
@@ -76,7 +76,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 | Secret path | The serve entry proxies to the 64-hex secret path, compared in constant time. The address you open does not carry it: Tailscale adds the path to every request. Without it everything is a bare 404. |
 | What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. |
 
-**The secret lives in Tailscale's configuration, not in the address.** The 64-hex path is what your serve entry proxies to, and Tailscale adds it to every request, so nobody types it and the address you open is not a secret. Two different gates do the work: the **owner login** keeps every other device on your tailnet out, because a request is admitted only under your own Tailscale account, and the **secret path** keeps every other program on this computer away from the loopback port. If the secret ever leaks (from this computer's serve configuration or from the app's data folder), press **Change the secret address** in Settings > Phone: the old serve entry stops matching at once, the setup steps come back, and running the new line publishes the new secret. The address on the phone stays the same root it always was.
+**The secret lives in Tailscale's configuration, not in the address.** The 64-hex path is what your serve entry proxies to, and Tailscale adds it to every request, so nobody types it and the address you open is not a secret. Two different gates do the work: the **owner login** keeps every other device on your tailnet out, because a request is admitted only under your own Tailscale account, and the **secret path** keeps every other program on this computer away from the loopback port. If the secret ever leaks (from this computer's serve configuration or from the app's data folder), press **Change the secret key** in Settings > Phone: the old serve entry stops matching at once, the setup steps come back, and running the new line publishes the new secret. The address on the phone stays the same root it always was.
 
 Residual risks, stated plainly:
 
@@ -98,7 +98,7 @@ Residual risks, stated plainly:
 | **We could not find Tailscale on this computer.** | Tailscale is not installed, or not on the app's `PATH`; meanwhile the server refuses every request. | Install Tailscale, sign in, then press **Check again**. |
 | **The server could not start.** with a reason naming `127.0.0.1:<port>` | Another program holds the port. The app never falls back to a wildcard. | Close the program holding the port, or turn the switch off and on again. |
 | **Reconnecting…** on the phone | The stream closed: the phone left the tailnet, the computer slept, or the app was closed. What last arrived stays on screen. | Check the Tailscale app on the phone is connected and on the same tailnet. The phone retries with a growing wait, and immediately when the network returns or the page comes back to the front; the dot is green only while live. |
-| The address stopped working after **Change the secret address** | The serve entry still names the old secret path, so the app no longer matches it and the setup steps come back. | Run the new line Settings shows (or `tailscale serve reset` first, then the new line). The address is the same root as before, so the home screen icon keeps working once the new line ran. |
+| The address stopped working after **Change the secret key** | The serve entry still names the old secret path, so the app no longer matches it and the setup steps come back. | Run the new line Settings shows (or `tailscale serve reset` first, then the new line). The address is the same root as before, so the home screen icon keeps working once the new line ran. |
 | A 404 on `https://<machine>.<tailnet>.ts.net/<prefix>/` | The address to open is the root: the secret path belongs to Serve and is added to every request, so a path typed into the browser arrives doubled and names nothing. | Open `https://<machine>.<tailnet>.ts.net/` instead, with the trailing slash and no path. |
 | Tailscale prints a link about enabling Serve/HTTPS | Serve and HTTPS are not enabled on your tailnet yet. | Open the link, accept, and run the line again. |
 | The page opens but shows nothing | The shell came from the phone's own cache, so the page can open while nothing answers on the computer: the app is closed, or the switch is off. | Open the desktop app and turn the switch on. If the app is open with no chat, the inbox says **No chat is open on the computer**. |

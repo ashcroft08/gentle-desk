@@ -50,7 +50,9 @@ export interface PhoneCopy {
   stepOpenHint: string
   /** The one word on both copy buttons. */
   copy: string
-  /** The secret's action, in every state where the secret exists. */
+  /** The secret's action, in every state where the secret exists: the secret is a
+   *  KEY (a path in Tailscale's serve config), never part of the address, so the
+   *  action no longer speaks of an address. */
   rotate: string
   /** The re-read of a machine that had no Tailscale. */
   recheck: string
@@ -81,12 +83,12 @@ const ENGLISH: PhoneCopy = {
   stepOpen: 'Open it on the phone',
   stepOpenHint: 'with the Tailscale app connected, and add it to the home screen:',
   copy: 'Copy',
-  rotate: 'Change the secret address',
+  rotate: 'Change the secret key',
   recheck: 'Check again',
   limits:
     'Works only while this app is open on this computer; the phone must be on the same tailnet, with the same account.',
   revoke: 'To take it off your network:',
-  rotateWarns: 'Changing the secret address invalidates the previous one: the setup steps come back.',
+  rotateWarns: 'Changing the secret key invalidates the previous one: the setup steps come back.',
   guide: 'See the guide',
 }
 
@@ -110,13 +112,13 @@ const SPANISH: typeof ENGLISH = {
   stepOpen: 'Ábrelo en el celular',
   stepOpenHint: 'con la app de Tailscale conectada, y agrégalo a la pantalla de inicio:',
   copy: 'Copiar',
-  rotate: 'Cambiar la dirección secreta',
+  rotate: 'Cambiar la clave secreta',
   recheck: 'Volver a comprobar',
   limits:
     'Solo funciona mientras esta app está abierta en esta computadora; el celular debe estar en la misma red de Tailscale, con la misma cuenta.',
   revoke: 'Para quitarlo de tu red:',
   rotateWarns:
-    'Cambiar la dirección secreta invalida la anterior en el celular: vuelven a aparecer los pasos para publicarla.',
+    'Cambiar la clave secreta invalida la anterior en el celular: vuelven a aparecer los pasos para publicarla.',
   guide: 'Ver la guía',
 }
 

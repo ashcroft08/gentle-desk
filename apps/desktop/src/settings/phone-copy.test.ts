@@ -63,10 +63,31 @@ describe('the phone copy', () => {
     expect(phoneCopy('es').published).toBe('Publicado en tu red. Ábrelo en el celular:')
     expect(phoneCopy('es').howSummary).toBe('Ver cómo se configuró')
     expect(phoneCopy('es').recheck).toBe('Volver a comprobar')
-    expect(phoneCopy('es').rotate).toBe('Cambiar la dirección secreta')
     expect(phoneCopy('en').published).toBe('Published on your network. Open it on the phone:')
     expect(phoneCopy('en').howSummary).toBe('See how it was set up')
     expect(phoneCopy('en').recheck).toBe('Check again')
+  })
+
+  it('names the rotated thing a secret KEY, in both columns and in its one line', () => {
+    // The secret no longer appears in the address (the address is the tailnet
+    // root, and the secret lives in Tailscale's serve config), so the action is
+    // no longer about an address: it is the key that is changed.
+    expect(phoneCopy('en').rotate).toBe('Change the secret key')
+    expect(phoneCopy('es').rotate).toBe('Cambiar la clave secreta')
+    expect(phoneCopy('en').rotateWarns).toBe(
+      'Changing the secret key invalidates the previous one: the setup steps come back.',
+    )
+    expect(phoneCopy('es').rotateWarns).toBe(
+      'Cambiar la clave secreta invalida la anterior en el celular: vuelven a aparecer los pasos para publicarla.',
+    )
+    // Nothing of the two columns calls the secret an address any more.
+    for (const language of ['en', 'es'] as const) {
+      const words = phoneCopy(language)
+      expect(words.rotate.toLowerCase(), language).not.toContain('address')
+      expect(words.rotate.toLowerCase(), language).not.toContain('dirección')
+      expect(words.rotateWarns.toLowerCase(), language).not.toContain('address')
+      expect(words.rotateWarns.toLowerCase(), language).not.toContain('dirección')
+    }
   })
 
   it('points the guide at the page the docs task writes, in one constant', () => {

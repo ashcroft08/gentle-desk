@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import type { MessageView_Serialize as MessageView } from '../contract/bindings'
+import { installClipboard } from '../test-support/clipboard'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Thread from './Thread.svelte'
 
@@ -34,12 +35,10 @@ function draw(messages: MessageView[]): HTMLElement {
   return screen.getByRole('region', { name: THREAD })
 }
 
-/** The intents the thread sent, oldest first. */
-function intents(): unknown[] {
-  return handlerArgs('dispatch_intent').map((args) => args.intent)
-}
-
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 beforeEach(() => {
   resetTauriMock()
@@ -109,7 +108,8 @@ describe('Thread', () => {
     expect(region.textContent).not.toContain('a reply that never arrived')
   })
 
-  it('offers Copy only on a finished reply, and sends the message id once', async () => {
+  it('offers Copy only on a finished reply, and copies that reply once', async () => {
+    const clipboard = installClipboard()
     const region = draw([
       user('m1', 'a question'),
       assistant('m2', 'still writing', { streaming: true }),
@@ -123,8 +123,9 @@ describe('Thread', () => {
     expect(owner?.textContent).toContain('a finished reply')
     expect(owner?.textContent).not.toContain('still writing')
 
+    // The reply's own text, exactly as the thread holds it.
     await fireEvent.click(copies[0])
-    expect(intents()).toEqual([{ type: 'CopyMessage', data: { message_id: 'm3' } }])
+    expect(clipboard.written).toEqual(['a finished reply'])
   })
 
   it('forwards a link once and never lets the view navigate itself', async () => {
@@ -174,11 +175,32 @@ describe('Thread', () => {
     ).toBeNull()
   })
 
-  it('has no live status once nothing streams', () => {
+  it('says nothing once nothing streams, and keeps Copy’s region quiet', () => {
     const region = draw([assistant('m1', 'a finished reply')])
 
-    expect(within(region).queryByRole('status')).toBeNull()
-    expect(region.querySelectorAll('[aria-live]')).toHaveLength(0)
+    // The wait of a streaming reply is gone. What is left is the copy control's own
+    // region, which is drawn with the control (empty) so the word it later holds is
+    // a CHANGE a reader announces - and it says nothing at rest.
+    const statuses = within(region).getAllByRole('status')
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0].textContent).toBe('')
+    expect(region.textContent).not.toContain(REPLYING)
+  })
+
+  it('speaks a copy in its own polite region, and returns to silence', async () => {
+    vi.useFakeTimers()
+    installClipboard()
+    const region = draw([assistant('m1', 'a finished reply')])
+
+    await fireEvent.click(within(region).getByRole('button', { name: COPY }))
+
+    // The word reaches a reader through a polite live region, beside the control.
+    const status = within(region).getByRole('status')
+    expect(status.textContent).toBe('Copied')
+    expect(status.getAttribute('aria-live')).toBe('polite')
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(within(region).getByRole('status').textContent).toBe('')
   })
 
   it('names every message article after its author', () => {

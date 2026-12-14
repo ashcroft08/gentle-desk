@@ -44,6 +44,6 @@
   {:else if message.error != null}
     <ModelError error={message.error} />
   {:else}
-    <AssistantMessage id={message.id} {html} copyable={!message.streaming && !provisional} />
+    <AssistantMessage text={message.text} {html} copyable={!message.streaming && !provisional} />
   {/if}
 </article>

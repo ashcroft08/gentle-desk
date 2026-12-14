@@ -13,6 +13,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type { PhoneView_Serialize as PhoneView } from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
+import { installClipboard } from '../test-support/clipboard'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { phoneCopy } from './phone-copy'
 import PhonePane from './PhonePane.svelte'
@@ -117,13 +118,6 @@ function sent(): unknown[] {
     .filter((intent) => (intent as { type: string }).type !== 'SetLanguage')
 }
 
-/** The `CopyText` strings the pane sent, oldest first. */
-function copied(): string[] {
-  return sent()
-    .filter((intent) => (intent as { type: string }).type === 'CopyText')
-    .map((intent) => (intent as { data: { text: string } }).data.text)
-}
-
 const EN = phoneCopy('en')
 const ES = phoneCopy('es')
 
@@ -162,6 +156,7 @@ describe('the Phone pane', () => {
   })
 
   it('copies the serve line and the phone address, exactly as the shell derived them', async () => {
+    const clipboard = installClipboard()
     const panel = pane(on())
 
     const copyButtons = within(panel).getAllByRole('button', { name: EN.copy })
@@ -170,7 +165,7 @@ describe('the Phone pane', () => {
     await fireEvent.click(copyButtons[1])
     await tick()
 
-    expect(copied()).toEqual([COMMAND, ADDRESS])
+    expect(clipboard.written).toEqual([COMMAND, ADDRESS])
   })
 
   it('folds the steps away once the access is published, and keeps the address', () => {

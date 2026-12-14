@@ -30,16 +30,6 @@ export async function addWorkspace(): Promise<void> {
 }
 
 /**
- * Copies the raw markdown of one message: the thread names the message by the id
- * Rust gave it, and the clipboard write is the shell's own side effect (T5a).
- * A failed copy is not pushed anywhere: Rust logs it, and a view that claimed a
- * copy the user cannot verify would be worse than silence.
- */
-export async function copyMessage(messageId: string): Promise<void> {
-  await dispatchIntent({ type: 'CopyMessage', data: { message_id: messageId } })
-}
-
-/**
  * Opens a link of a drawn reply in the system browser. The web side only
  * forwards (and refuses an empty or non-web href before calling); Rust decides
  * what it opens, and a refusal is silent here because the shell already told

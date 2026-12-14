@@ -15,8 +15,14 @@
   // it started. This pane dispatches intents and draws what comes back on the live
   // push, so the switch on screen is the switch the app HOLDS - a start that fails
   // arrives as `notice`, never as an optimistic state.
+  //
+  // The two copyable lines are drawn by ONE shared button (`CopyFeedbackButton`):
+  // the exact string the shell derived reaches the clipboard unchanged, and the
+  // button itself says whether it got there - the page's own clipboard call is the
+  // one that answers, while the CopyText intent only logs a refusal.
   import { dispatchIntent, openLink } from '../bridge'
   import type { PhoneView_Serialize as PhoneView } from '../contract/bindings'
+  import CopyFeedbackButton from '../copy-feedback/CopyFeedbackButton.svelte'
   import { language } from '../i18n/language.svelte'
   import { forwardableHref } from '../thread/links'
   import { GUIDE_URL, REVOKE_COMMAND, phoneCopy } from './phone-copy'
@@ -35,11 +41,6 @@
   /** One switch, one intent: the value the app holds is the value to invert. */
   function toggle(): void {
     void dispatchIntent({ type: 'SetPhoneAccess', data: { on: !phone.on } })
-  }
-
-  /** The exact string the shell derived reaches the clipboard, unchanged. */
-  function copyText(text: string): void {
-    void dispatchIntent({ type: 'CopyText', data: { text } })
   }
 
   function recheck(): void {
@@ -106,7 +107,7 @@
   {#if phone.on && phone.published && address !== null}
     <div class="ph-cmd">
       <code class="ph-url">{address}</code>
-      <button class="ph-copy" type="button" onclick={() => copyText(address)}>{copy.copy}</button>
+      <CopyFeedbackButton text={address} label={copy.copy} />
     </div>
   {/if}
 
@@ -118,8 +119,7 @@
             <p><b>{copy.stepPublish}</b> {copy.stepPublishHint}</p>
             <div class="ph-cmd">
               <code>{phone.command}</code>
-              <button class="ph-copy" type="button" onclick={() => copyText(phone.command ?? '')}
-                >{copy.copy}</button>
+              <CopyFeedbackButton text={phone.command} label={copy.copy} />
             </div>
           </div>
         </div>
@@ -129,8 +129,7 @@
               <p><b>{copy.stepOpen}</b> {copy.stepOpenHint}</p>
               <div class="ph-cmd">
                 <code class="ph-url">{address}</code>
-                <button class="ph-copy" type="button" onclick={() => copyText(address)}
-                  >{copy.copy}</button>
+                <CopyFeedbackButton text={address} label={copy.copy} />
               </div>
             </div>
           </div>
@@ -188,8 +187,6 @@
   .ph-cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
   .ph-cmd code { flex: 1; min-width: 0; overflow: hidden; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .ph-url { color: var(--accent); }
-  .ph-copy { flex: none; padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-  .ph-copy:hover { background: var(--surface2); color: var(--text); }
   .ph-acts { display: flex; gap: 8px; margin-top: 12px; }
   /* The folded setup (L7): the artboard's disclosure, one accent link. */
   .ph-how { margin-top: 12px; }
