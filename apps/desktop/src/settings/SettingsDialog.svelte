@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Settings dialog (settings-dialog S2-S6, L4; 0.1.12 S1-S7; 0.2.0 S2/S4):
-  // a rail of seven sections on the left and the selected section's content in
+  // a rail of ten sections on the left and the selected section's content in
   // the pane on the right. The rail carries the two controls the footer used to
   // hold - the theme cards and the home setting - then the 0.1.12 panes, then
   // Usage, then Language (0.2.0), then About: the app's name and the version
@@ -25,7 +25,7 @@
   // drawn, so nothing off-screen can take a key, and a pane that reads the
   // machine (Account) only starts reading when it is the one on screen.
   //
-  // The field above the rail searches the seven entries (the reference's "Find a
+  // The field above the rail searches the ten entries (the reference's "Find a
   // setting…", settings/navigation.rs): it filters on each entry's title, hint
   // and keywords, in both languages, and it never moves the section the pane
   // draws - a query that hides the open entry leaves the pane exactly as the
