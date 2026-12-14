@@ -56,33 +56,35 @@
 {#if cards.length === 0}
   <p class="pwa-empty">{copy.emptyInbox}</p>
 {:else}
-  {#each cards as card (card.key)}
-    <section class="pwa-box" class:need={card.key === 'need'} aria-label={copy.groups[card.key]}>
-      <div class="pwa-bh">
-        {copy.groups[card.key]}
-        <span class="pwa-c">{card.chats.length}</span>
-      </div>
-      {#each card.chats as chat (chat.id)}
-        <button class="pwa-chat" type="button" onclick={() => onOpen(chat)}>
-          <span class="pwa-mk">
-            {#if kindOf(chat.mark) !== null}
-              <Mark kind={kindOf(chat.mark) as MarkKind} label={marks[kindOf(chat.mark) as MarkKind]} />
-            {:else}
-              <span class="pwa-idle" role="img" aria-label={copy.idle}></span>
+  <div class="pwa-list">
+    {#each cards as card (card.key)}
+      <section class="pwa-box" class:need={card.key === 'need'} aria-label={copy.groups[card.key]}>
+        <div class="pwa-bh">
+          {copy.groups[card.key]}
+          <span class="pwa-c">{card.chats.length}</span>
+        </div>
+        {#each card.chats as chat (chat.id)}
+          <button class="pwa-chat" type="button" onclick={() => onOpen(chat)}>
+            <span class="pwa-mk">
+              {#if kindOf(chat.mark) !== null}
+                <Mark kind={kindOf(chat.mark) as MarkKind} label={marks[kindOf(chat.mark) as MarkKind]} />
+              {:else}
+                <span class="pwa-idle" role="img" aria-label={copy.idle}></span>
+              {/if}
+            </span>
+            <span class="pwa-body">
+              <span class="pwa-t">{chat.title}</span>
+              <span class="pwa-s">{line(chat)}</span>
+            </span>
+            {#if agoIn(chat.age_ms, language) !== null}
+              <span class="pwa-ago">{agoIn(chat.age_ms, language)}</span>
             {/if}
-          </span>
-          <span class="pwa-body">
-            <span class="pwa-t">{chat.title}</span>
-            <span class="pwa-s">{line(chat)}</span>
-          </span>
-          {#if agoIn(chat.age_ms, language) !== null}
-            <span class="pwa-ago">{agoIn(chat.age_ms, language)}</span>
-          {/if}
-        </button>
-      {/each}
-    </section>
-  {/each}
-  {#if hidden > 0}
-    <p class="pwa-empty">{copy.moreChats(hidden)}</p>
-  {/if}
+          </button>
+        {/each}
+      </section>
+    {/each}
+    {#if hidden > 0}
+      <p class="pwa-empty">{copy.moreChats(hidden)}</p>
+    {/if}
+  </div>
 {/if}

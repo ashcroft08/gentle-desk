@@ -53,6 +53,21 @@ describe('the inbox', () => {
     expect(sections[0].textContent).toContain('Revisa la migracion del perfil')
   })
 
+  // The card is a column (artboard A): the group header on a line of its own,
+  // ABOVE the chat rows, never beside the first one - the maintainer's phone
+  // showed "ABIERTOS 1" bottom-left with the row pushed into the right half.
+  it('puts the header on its own line, above every row of the card', () => {
+    render(Inbox, { chats: CHATS, total: CHATS.length, language: 'es', copy: ES, onOpen: () => {} })
+
+    const card = screen.getAllByRole('region')[0]
+    const children = Array.from(card.children)
+
+    expect(children[0].className).toBe('pwa-bh')
+    expect(children.slice(1).map((child) => child.className)).toEqual(['pwa-chat'])
+    // The header is the card's, not the row's: a row never wraps it.
+    expect(children[0].querySelector('.pwa-chat')).toBeNull()
+  })
+
   it('draws one row per chat: its title, its line and how long ago it moved', () => {
     render(Inbox, { chats: CHATS, total: CHATS.length, language: 'es', copy: ES, onOpen: () => {} })
 

@@ -37,14 +37,16 @@
 {#if agents.rows.length === 0}
   <p class="pwa-empty">{copy.emptyAgents}</p>
 {:else}
-  <p class="pwa-sub">{agentsSummary(agents.total, agents.running, language)}</p>
-  {#each cards as card (card.key)}
-    <h2 class="pwa-group">{copy[TITLES[card.key]]}</h2>
-    {#each card.agents as agent (agent.id)}
-      <AgentCard {agent} {now} {language} {onOpen} />
+  <div class="pwa-list">
+    <p class="pwa-sub">{agentsSummary(agents.total, agents.running, language)}</p>
+    {#each cards as card (card.key)}
+      <h2 class="pwa-group">{copy[TITLES[card.key]]}</h2>
+      {#each card.agents as agent (agent.id)}
+        <AgentCard {agent} {now} {language} {onOpen} />
+      {/each}
     {/each}
-  {/each}
-  {#if agents.rows.length < agents.total}
-    <p class="pwa-empty">{copy.moreAgents(agents.total - agents.rows.length)}</p>
-  {/if}
+    {#if agents.rows.length < agents.total}
+      <p class="pwa-empty">{copy.moreAgents(agents.total - agents.rows.length)}</p>
+    {/if}
+  </div>
 {/if}

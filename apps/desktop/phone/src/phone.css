@@ -219,7 +219,28 @@ body {
 
 /* --------------------------------------------------------------- the inbox */
 
+/* The list screens' own scroll box (the artboard's `.scroll`, screens A and C):
+   the cards are the screen's content, and the window's stylesheet turns the
+   page's own scroll off (`body { overflow: hidden }`), so without this box the
+   last card sat outside the frame with nothing able to reach it. */
+.pwa-list {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* One card: a COLUMN - the group header on a line of its own, then its chat rows,
+   each one the full width of the card. It was drawn as a flex row once, because
+   the composer's entry box carried the same class name further down this file and
+   made every card a row: the header sat bottom-left with the first chat pushed
+   into the right half beside it (the maintainer's phone, screen A). The entry box
+   is `.pwa-entry` now, and this `display: block` keeps the card a column whatever
+   the row below it says. */
 .pwa-box {
+  display: block;
   margin: 12px 14px 0;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -343,14 +364,26 @@ body {
   position: relative;
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 
+/* The thread's one scroll box, and the two rules that keep a phone a phone:
+   - it NEVER scrolls sideways. `overflow-y: auto` alone already computes
+     `overflow-x: auto`, and that is exactly the horizontal bar the maintainer saw
+     at the bottom of the thread once a row grew wider than the screen;
+   - `min-width: 0` is the belt: as a scroll container this box already takes a
+     zero automatic minimum, so the rule is what keeps a flex child that
+     minimum-less if a later change drops the overflow. The rows that are
+     legitimately wide - a table, a code block - scroll inside their own box
+     instead (`.pwa-thread .md table`, `.md pre`). */
 .pwa-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   position: relative;
 }
@@ -360,6 +393,7 @@ body {
   flex-direction: column;
   gap: 14px;
   padding: 16px;
+  min-width: 0;
 }
 
 .pwa-u {
@@ -379,15 +413,54 @@ body {
 
 .pwa-a {
   line-height: 1.55;
+  min-width: 0;
 }
 
-/* The reasoning row and the tool card keep the window's own rules (`app.css`);
-   this build only gives them the full width of a phone column. The selectors are
-   plain CSS on purpose: this stylesheet is loaded only by the phone's page, so a
-   rule for a reused component cannot reach the window's build. */
-.pwa-thread .tool-card,
-.pwa-thread .think-row {
+/* The reasoning row, the tool card and the markdown of a reply keep the window's
+   own rules (`app.css`); this build only says how much room they get on a phone,
+   because the window's column is always wider than any of its rows and a phone's
+   is not. The selectors are plain CSS on purpose: this stylesheet is loaded only
+   by the phone's page, so a rule for a reused component cannot reach the window's
+   build. */
+.pwa-thread .tool-card {
+  min-width: 0;
   max-width: 100%;
+}
+
+.pwa-thread .think-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The window's `.md` has no wrap rule at all: in the window a long token widens
+   the thread, and a window has the room to lose. On a phone it must break where it
+   falls - measured at 360 CSS px, a table of long paths drew 445px inside a 328px
+   column and made the thread's content 461px wide in a 360px box (the sideways
+   scroll, and the cell, the code block and "bagent_run" cut on the left). */
+.pwa-thread .md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pwa-thread .md pre {
+  max-width: 100%;
+}
+
+/* A table wider than the column scrolls INSIDE its own box, the way the window's
+   `.md pre` already scrolls a long code line: `display: block` is what makes the
+   table a box that can scroll, and its own minimum width can then be ignored by
+   the column instead of widening it. */
+.pwa-thread .md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* A cell keeps the window's wrapping: words stay whole and the BOX scrolls when
+   they do not fit, so no column is drawn as "res / ulta / do". */
+.pwa-thread .md th,
+.pwa-thread .md td {
+  overflow-wrap: normal;
 }
 
 /* The phase-1 note: one dashed card at the end of the thread, never a control. */
@@ -444,22 +517,29 @@ body {
   background: var(--surface);
 }
 
-.pwa-box {
+/* The entry box around the textarea: a ROW of the draft and one button, and never
+   the inbox card's name - the two shared `.pwa-box` and this rule made every card
+   a row (screen A of the maintainer's phone). */
+.pwa-entry {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  min-width: 0;
   padding: 6px 6px 6px 14px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--bg);
 }
 
-.pwa-box:focus-within {
+.pwa-entry:focus-within {
   border-color: var(--accent);
 }
 
 .pwa-ta {
   flex: 1;
+  /* A textarea in a row is a flex child: without this its own `cols` floor can
+     push the dock wider than the screen. */
+  min-width: 0;
   min-height: 32px;
   max-height: 132px;
   padding: 6px 0;
@@ -469,6 +549,15 @@ body {
   font: inherit;
   line-height: 1.4;
   resize: none;
+  /* No bar inside the box (the maintainer's phone, screens E/F): the bar was this
+     textarea's own scrollbar, drawn because the box's height floor was 1px shorter
+     than one line plus its padding. It is hidden here and turned back on only when
+     the draft no longer fits the box's maximum (`.pwa-ta-full`, set by
+     `composer/Dock.svelte`, which grows the box with what is typed). */
+  overflow-y: hidden;
+}
+
+.pwa-ta.pwa-ta-full {
   overflow-y: auto;
 }
 

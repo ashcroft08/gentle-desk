@@ -67,6 +67,20 @@ describe('the dock while the agent is free (E)', () => {
     expect(screen.getByText(ES.hint)).toBeTruthy()
   })
 
+  // The maintainer's phone showed a small grey bar at the right edge INSIDE the
+  // empty box: the box's own height floor was 32px, one pixel shorter than one
+  // line plus its padding, so the textarea drew its own scrollbar. An empty box
+  // is left to the browser to size (nothing to measure yet), which is exactly
+  // one line tall, and the bar stays hidden until the draft passes the maximum.
+  it('leaves an empty box to the browser to size, and draws no bar inside it', async () => {
+    const { container } = dock(false, recorder().act)
+    await settle()
+
+    const box = container.querySelector('.pwa-ta') as HTMLTextAreaElement
+    expect(box.style.height).toBe('auto')
+    expect(box.classList.contains('pwa-ta-full')).toBe(false)
+  })
+
   it('sends the trimmed draft once on Enter and clears the box when the server answered', async () => {
     const { act, seen } = recorder()
     dock(false, act)

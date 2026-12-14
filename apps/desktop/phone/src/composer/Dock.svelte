@@ -50,25 +50,40 @@
   let failure = $state<Failure | null>(null)
   /** Whether the Stop confirmation is open (artboard H). */
   let asking = $state(false)
+  /** Whether the draft no longer fits the box: the only time the box scrolls. */
+  let full = $state(false)
   let area = $state<HTMLTextAreaElement | null>(null)
 
   const filled = $derived(draft.trim() !== '')
   const canSend = $derived(filled && !working && busy === null)
 
   /**
-   * Grows the box with what was typed, up to the window's own maximum. A box that
-   * was just emptied has no content to measure, so it comes back down to its floor.
+   * Grows the box with what was typed, up to the window's own maximum.
+   *
+   * The grown size is dropped before measuring: a browser reports `scrollHeight` as
+   * at least the height the box already has, so a box that was just emptied would
+   * keep the height of the draft that left it (the window's own rule, L9). With
+   * nothing to measure at all - an empty box, or a page that reports no layout -
+   * the box is left to the browser instead of being pinned to a floor: the 32px
+   * floor this used to set was 1px shorter than one line plus the box's padding,
+   * and that one pixel was the grey bar inside the empty box.
    */
-  function grow(text: string): void {
+  function grow(): void {
     if (area === null) return
     area.style.height = 'auto'
-    const content = text === '' ? 0 : area.scrollHeight
-    area.style.height = `${Math.max(32, fittedHeight(content))}px`
+    const fitted = fittedHeight(area.scrollHeight)
+    area.style.height = fitted === 0 ? 'auto' : `${fitted}px`
+    // The bar inside the box belongs to a draft the box can no longer show whole.
+    full = fitted > 0 && area.scrollHeight > fitted
   }
 
   // The box follows its content whether it grew or was cleared: a send empties it
   // without a keystroke, and it must come back down with it.
-  $effect(() => grow(draft))
+  $effect(() => {
+    // Reading the draft is what makes this follow a push and the typing alike.
+    void draft
+    grow()
+  })
 
   /** Sends the trimmed draft to this chat, and clears it only if it landed. */
   async function send(): Promise<void> {
@@ -105,9 +120,10 @@
 </script>
 
 <div class="pwa-dock">
-  <div class="pwa-box">
+  <div class="pwa-entry">
     <textarea
       class="pwa-ta"
+      class:pwa-ta-full={full}
       rows="1"
       aria-label={copy.placeholder}
       placeholder={copy.placeholder}
