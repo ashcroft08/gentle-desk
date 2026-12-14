@@ -181,7 +181,7 @@ jobs:
           "dir=$stage" >> $env:GITHUB_OUTPUT
           Get-ChildItem $stage | ForEach-Object { Write-Host "$($_.Name)  $($_.Length) bytes" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ github.sha }}
           path: ${{ steps.stage.outputs.dir }}
