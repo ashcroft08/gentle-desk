@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gentle en el celular (fase 1: mirar)</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #07090c; color: var(--text); font-size: 15px; padding: 28px; display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .phone { width: 390px; height: 844px; background: var(--bg); border: 1px solid var(--border); border-radius: 36px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .sb { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
+  .top h1 { flex: 1; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top h1.small { font-size: 16px; font-weight: 600; }
+  .back { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--accent); }
+  .live { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--success); }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .live.off { color: var(--warning); } .live.off i { background: var(--warning); }
+  .scroll { flex: 1; overflow: auto; }
+  .box { margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .box.need { border-color: rgba(231,180,85,0.55); box-shadow: inset 3px 0 0 var(--warning); }
+  .bh { display: flex; align-items: center; gap: 8px; padding: 11px 14px 7px; font-size: 12px; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+  .bh .c { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 11px; display: grid; place-items: center; letter-spacing: 0; }
+  .box.need .bh { color: var(--warning); }
+  .box.need .bh .c { background: var(--warning); color: var(--bg); }
+  .box .chat { border-bottom: 1px solid rgba(43,51,61,0.6); }
+  .box .chat:last-child { border-bottom: 0; }
+  .end { height: 16px; }
+  .group { padding: 14px 16px 4px; font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; }
+  .chat { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 60px; border-bottom: 1px solid rgba(43,51,61,0.5); width: 100%; text-align: left; }
+  .chat:active { background: var(--surface2); }
+  .chat .body { flex: 1; min-width: 0; }
+  .chat .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat .s { color: var(--faint); font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ago { color: var(--faint); font-size: 12px; }
+  .mk { width: 22px; height: 22px; display: grid; place-items: center; flex: none; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: spin 900ms linear infinite; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--success); }
+  .warn { width: 18px; height: 18px; border-radius: 50%; background: var(--warning); color: var(--bg); font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+  .idle { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .thread { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .u { align-self: flex-end; background: var(--tint); border-radius: 16px 16px 4px 16px; padding: 9px 14px; max-width: 85%; line-height: 1.45; }
+  .a { line-height: 1.55; color: var(--text); }
+  .a code { background: var(--surface2); border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+  .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--muted); }
+  .tool b { color: var(--success); font-family: 'Segoe UI', system-ui, sans-serif; font-weight: 600; font-size: 12px; }
+  .think { color: var(--muted); font-size: 14px; }
+  .work { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 13px; }
+  .work .spin { width: 12px; height: 12px; border-width: 1.5px; }
+
+  .hd { flex: 1; min-width: 0; }
+  .hd h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctx { color: var(--faint); font-size: 12px; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reconn { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: rgba(231,180,85,0.12); border-bottom: 1px solid rgba(231,180,85,0.35); color: var(--warning); font-size: 12.5px; }
+  .reconn .spin { width: 11px; height: 11px; border-width: 1.5px; border-color: var(--warning); border-top-color: transparent; }
+  .newpill { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 9px 16px; min-height: 40px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 13.5px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,0.5); }
+  .seg { display: flex; margin: 10px 16px 0; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .sg { flex: 1; min-height: 44px; padding: 0; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .sg[aria-selected="true"] { background: var(--tint); color: var(--accent); }
+  .sg .n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+  .sub { padding: 4px 16px 0; color: var(--faint); font-size: 12.5px; }
+
+  .card { margin: 10px 16px; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; width: calc(100% - 32px); text-align: left; display: block; }
+  .card .top2 { display: flex; align-items: center; gap: 8px; }
+  .card .nm { flex: 1; font-weight: 600; }
+  .card .meta { display: block; color: var(--faint); font-size: 12.5px; margin-top: 4px; }
+  .card .step { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ok { color: var(--success); }
+  .ro { margin: 12px 16px 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 12px; color: var(--faint); font-size: 12.5px; line-height: 1.5; }
+
+  .notes { max-width: 380px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .notes b { color: var(--text); }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="chats" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="agents" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="check" viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </svg>
+
+  <section>
+    <div class="lbl">A · Chats (la bandeja)</div>
+    <div class="phone" role="application" aria-label="Gentle en el celular, chats">
+      <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
+      <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+      <div class="scroll">
+        <section class="box need" aria-label="Te necesitan"><div class="bh">Te necesitan<span class="c">1</span></div>
+          <button class="chat"><span class="mk"><span class="warn">!</span></span><span class="body"><div class="t">Revisá la migración del perfil</div><div class="s">Pregunta: ¿marco Sí o No en QA Tester RU?</div></span><span class="ago">2 min</span></button>
+        </section>
+        <section class="box" aria-label="Trabajando"><div class="bh">Trabajando<span class="c">2</span></div>
+          <button class="chat"><span class="mk"><span class="spin"></span></span><span class="body"><div class="t">Seguimos con gentle-desk (Tauri…</div><div class="s">bash · cargo test -p gentle-core</div></span><span class="ago">ahora</span></button>
+          <button class="chat"><span class="mk"><span class="spin"></span></span><span class="body"><div class="t">diagnose stremio streaming server</div><div class="s">2 agentes en marcha</div></span><span class="ago">1 min</span></button>
+        </section>
+        <section class="box" aria-label="Respuesta nueva"><div class="bh">Respuesta nueva<span class="c">1</span></div>
+          <button class="chat"><span class="mk"><span class="dot"></span></span><span class="body"><div class="t">Como hago para imprimir en alta calidad</div><div class="s">Primera captura (la mejor)…</div></span><span class="ago">12 min</span></button>
+        </section>
+        <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">2</span></div>
+          <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
+          <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
+        </section>
+        <div class="end"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">B · Un chat abierto (en vivo, solo lectura)</div>
+    <div class="phone" role="application" aria-label="Gentle en el celular, un chat">
+      <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1 class="small">Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+      <div class="seg" role="tablist" aria-label="Vista del chat"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes <span class="n">2</span></button></div>
+      <div class="scroll">
+        <div class="thread">
+          <div class="u">Corré los tests del core y decime cuántos pasaron.</div>
+          <div class="think">✳ Pensamiento ›</div>
+          <div class="tool">$ cargo test -p gentle-core -j 2<br>test result: ok. 463 passed; 0 failed<br><b>✓ Hecho</b></div>
+          <div class="a">Pasaron <b>463</b> tests, 0 fallaron. El panel de estado quedó en verde también en <code>gentle-desk-app</code>.</div>
+          <div class="work"><span class="spin"></span>Trabajando · 54s</div>
+        </div>
+        <p class="ro">Fase 1: solo mirar. Para escribir, detener o responder, usá la app de la computadora (fase 2).</p>
+      </div>
+      <button class="newpill" aria-label="Ir a lo último, 2 mensajes nuevos">↓ 2 nuevos</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">C · El mismo chat, en Agentes</div>
+    <div class="phone" role="application" aria-label="Gentle en el celular, agentes">
+      <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1 class="small">Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live off" aria-hidden="true"><i></i></span></div>
+      <div class="reconn" role="status"><span class="spin"></span>Reconectando… lo último que llegó se sigue viendo</div>
+      <div class="seg" role="tablist" aria-label="Vista del chat"><button class="sg" role="tab" aria-selected="false">Chat</button><button class="sg" role="tab" aria-selected="true">Agentes <span class="n">2</span></button></div>
+      <div class="scroll">
+        <div class="sub">3 agentes · 2 en marcha</div>
+        <div class="group">En marcha</div>
+        <button class="card"><span class="top2"><span class="spin"></span><span class="nm">gentle-ai-verify</span></span><span class="meta">4 turnos · 12 llamadas · 1m 28s</span><span class="step">bash · netstat -ano</span></button>
+        <button class="card"><span class="top2"><span class="spin"></span><span class="nm">gentle-ai-worker</span></span><span class="meta">0 turnos · 0 llamadas · 11s</span></button>
+        <div class="group">Terminados</div>
+        <button class="card"><span class="top2"><svg width="14" height="14" class="ok"><use href="#check"/></svg><span class="nm">gentle-ai-explore</span></span><span class="meta">4 turnos · 12 llamadas · 3m 02s</span><span class="step">bash · cargo test -p gentle-core</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">D · El hilo de un agente (desde su tarjeta)</div>
+    <div class="phone" role="application" aria-label="Gentle en el celular, hilo de un agente">
+      <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los agentes"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1 class="small">gentle-ai-verify</h1><div class="ctx">4 turnos · 12 llamadas · 1m 28s</div></div><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+      <div class="scroll">
+        <div class="thread">
+          <div class="tool" style="font-family:inherit;font-size:13px;color:var(--muted)"><b style="color:var(--faint);text-transform:uppercase;letter-spacing:.05em;font-size:11px">Lo que se le pidió</b><br>READ-ONLY DIAGNOSIS. Do not edit files, install anything… <span style="color:var(--accent)">Ver más</span></div>
+          <div class="think">✳ Pensamiento ›</div>
+          <div class="tool">$ netstat -ano | findstr 11470<br>TCP 127.0.0.1:11470 LISTENING 22036<br><b>✓ Hecho</b></div>
+          <div class="work"><span class="spin"></span>Trabajando · 1m 28s</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <b>Cómo se navega:</b> como en el escritorio, los agentes viven <b>dentro de cada chat</b>. La bandeja (A) lista los chats; al entrar a uno (B) arriba elegís <b>Chat | Agentes</b>, igual que el panel; en Agentes (C) ves los de ese chat y tocás uno para abrir su hilo (D). La flecha siempre vuelve un nivel: hilo del agente → agentes → chats. Sin barra inferior.<br><br>
+    <b>Detalles para el celular:</b> bajo el título, de qué proyecto y con qué modelo es el chat (no hay barra lateral); si subiste en el hilo, la pastilla <b>↓ N nuevos</b> te lleva a lo último; si se corta la conexión, una franja fina lo dice sin tapar el título; los toques miden al menos 44 px.<br><br>
+    <b>Fase 1, solo mirar:</b> en vivo, con el mismo formato de mensajes, tarjetas y marcas que la app de la computadora; el estado de conexión (En vivo / Reconectando…) siempre arriba. Escribir, detener y responder llegan en la fase 2.
+  </aside>
+</body>
+</html>

@@ -9,6 +9,20 @@
       "tradeoff": "Una propuesta en cuatro estados: apagado, prendido la primera vez (pasos numerados con comando y dirección para copiar), prendido ya publicado (solo la dirección; los pasos plegados) y prendido sin Tailscale",
       "width": 760,
       "height": 1900
+    },
+    {
+      "file": "02-pwa.html",
+      "title": "La app en el celular (fase 1: mirar)",
+      "tradeoff": "Una propuesta en cuatro pantallas: la bandeja de chats; dentro de un chat el selector Chat | Agentes como el panel del escritorio; los agentes de ese chat; y el hilo de un agente. Sin barra inferior; la flecha vuelve un nivel",
+      "width": 2150,
+      "height": 920
+    },
+    {
+      "file": "03-pwa-actions.html",
+      "title": "La app en el celular (fase 2: actuar)",
+      "tradeoff": "Una propuesta en cuatro pantallas: escribir (E), Detener y la cola mientras trabaja (F), responder las preguntas del agente con sus tres formas (G) y la confirmación de Detener (H); solo esas tres acciones existen",
+      "width": 1750,
+      "height": 920
     }
   ]
 }

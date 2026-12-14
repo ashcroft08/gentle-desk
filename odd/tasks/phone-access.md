@@ -57,9 +57,18 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   published - read-only `tailscale serve status --json` - with the steps folded; on without Tailscale), the switch
   persisted in the app config (off by default, live start/stop), copy buttons, rotate the secret prefix, Recheck.
 - T2 (S4) Route: gentle-ai-worker: the trimmed projection + SSE endpoints.
-- T3 (S5) Route: gentle-ai-worker: the PWA build reusing components; design
-  artboard approved on canvas first (one proposal).
-- P2 and P3 get their own tasks after P1 ships.
+- T3 (S5) Route: gentle-ai-worker: the PWA build reusing components, from the approved artboard
+  design/phone-access/02-pwa.html (four screens: A the inbox grouped in cards - Te necesitan / Trabajando / Respuesta
+  nueva / Abiertos; B a chat with the Chat | Agentes selector at the top, like the desktop panel, the live thread
+  read-only, a context line (workspace · model) under the title and a "↓ N nuevos" pill; C that chat's agents; D an
+  agent's thread; no bottom bar, the arrow goes up one level; connection = a green dot only while live, a thin
+  "Reconectando…" band otherwise; touch targets >= 44 px).
+- T4 (S6 P2) Route: gentle-ai-worker after T2: the action routes - send a prompt to a chat, stop its run, answer a
+  pending question - as same-origin JSON POSTs through a closed allowlist (each maps to an existing app intent; no
+  other method reachable), bounded bodies, never a raw RPC passthrough; independent security verifier (Risk item 2).
+- T5 (S6 P2) Route: gentle-ai-worker after T3+T4: the PWA's composer, Stop and question answering, from an approved
+  artboard (design/phone-access/03-pwa-actions.html).
+- P3 (Web Push) gets its own tasks after 0.9.4.
 
 ## Log
 
@@ -103,3 +112,11 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   parent chose to require it now). Residual risks stated, not fixed: a same-user local process can forge
   Tailscale-User-Login (it can already read the prefix file); a malicious tailscale on PATH controls the Host and owner
   facts (the prefix stays the guard). Fixes queued after T1b (same files).
+- L10 (2026-12-13): PWA artboard 02-pwa.html approved after three rounds of maintainer comments (dzwu1lvo: agents live
+  inside each chat, no bottom bar; w8au3q0j: one connection rule and the inbox in cards; then creative-freedom polish:
+  context line, reconnect band, new-messages pill, 44 px targets, agent meta in its header). Implement handoff received.
+  Order: security fixes (F1-F3) -> T2 (SSE projection) -> T3 (PWA) -> guide (S8).
+- L11 (2026-12-13, maintainer, verbatim): «una pregunta, en la pwa solo se podra visualizar pero no mandar mensajes?» -
+  after the phase split was explained (phase 1 watch, phase 2 act, each action a new allowlisted write surface with
+  its own verifier), the maintainer chose «Todo junto en 0.9.4»: phase 2 (send, stop, answer) ships in 0.9.4 with
+  phase 1. T4 and T5 added.

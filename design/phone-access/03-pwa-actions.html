@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gentle en el celular (fase 2: actuar)</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #07090c; color: var(--text); font-size: 15px; padding: 28px; display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; max-width: 390px; }
+  .phone { width: 390px; height: 844px; background: var(--bg); border: 1px solid var(--border); border-radius: 36px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .sb { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
+  .back { width: 44px; height: 44px; margin: -4px 0 -4px -10px; border-radius: 10px; display: grid; place-items: center; color: var(--accent); }
+  .hd { flex: 1; min-width: 0; }
+  .hd h1 { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctx { color: var(--faint); font-size: 12px; margin-top: 1px; }
+  .live i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .seg { display: flex; margin: 10px 16px 0; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .sg { flex: 1; min-height: 44px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .sg[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  .sg .n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+  .scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .u { align-self: flex-end; background: var(--tint); border-radius: 16px 16px 4px 16px; padding: 9px 14px; max-width: 85%; line-height: 1.45; }
+  .a { line-height: 1.55; }
+  .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--muted); }
+  .work { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 13px; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--accent); border-top-color: transparent; animation: spin 900ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* the composer, pinned above the home indicator */
+  .dock { border-top: 1px solid var(--border); background: var(--surface); padding: 10px 12px 26px; }
+  .box { display: flex; align-items: flex-end; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 18px; padding: 6px 6px 6px 14px; }
+  .box:focus-within { border-color: var(--accent); }
+  .ta { flex: 1; min-height: 32px; padding: 6px 0; color: var(--text); line-height: 1.4; }
+  .ta.ph { color: var(--faint); }
+  .send { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; flex: none; }
+  .send[aria-disabled='true'] { opacity: 0.4; }
+  .stop { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,133,133,0.16); display: grid; place-items: center; flex: none; }
+  .stop i { width: 12px; height: 12px; border-radius: 3px; background: var(--danger); }
+  .hint { color: var(--faint); font-size: 12px; margin: 6px 4px 0; }
+  .queued { align-self: flex-end; max-width: 85%; border: 1px dashed var(--border); border-radius: 16px 16px 4px 16px; padding: 9px 14px; color: var(--muted); }
+  .queued small { display: block; color: var(--faint); font-size: 11.5px; margin-top: 4px; }
+
+  /* a question from the agent */
+  .ask { border: 1px solid rgba(231,180,85,0.55); box-shadow: inset 3px 0 0 var(--warning); background: var(--surface); border-radius: 14px; padding: 12px 14px; }
+  .ask .k { font-size: 11.5px; font-weight: 700; color: var(--warning); text-transform: uppercase; letter-spacing: 0.06em; }
+  .ask .q { margin-top: 6px; line-height: 1.5; }
+  .opts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .opt { min-height: 44px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; text-align: left; background: var(--surface2); }
+  .opt:hover, .opt:active { border-color: var(--accent); }
+  .row2 { display: flex; gap: 8px; margin-top: 12px; }
+  .row2 .opt { flex: 1; text-align: center; }
+  .opt.pri { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  .field { margin-top: 12px; min-height: 44px; border: 1px solid var(--accent); border-radius: 12px; padding: 11px 14px; color: var(--faint); background: var(--bg); }
+
+  /* the stop confirmation sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.5); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 18px 18px 34px; }
+  .sheet .grip { width: 40px; height: 4px; border-radius: 999px; background: var(--border); margin: -6px auto 14px; }
+  .sheet h2 { font-size: 17px; }
+  .sheet p { color: var(--muted); margin-top: 6px; line-height: 1.5; font-size: 14px; }
+  .sheet .opt { width: 100%; margin-top: 10px; text-align: center; }
+  .opt.dan { background: rgba(255,133,133,0.14); border-color: rgba(255,133,133,0.55); color: var(--danger); font-weight: 700; }
+
+  .notes { max-width: 380px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .notes b { color: var(--text); }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <section>
+    <div class="lbl">E · Escribir (el agente está libre)</div>
+    <div class="phone" aria-label="Escribir">
+      <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
+      <div class="seg" role="tablist"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
+      <div class="scroll">
+        <div class="u">Corré los tests del core y decime cuántos pasaron.</div>
+        <div class="tool">$ cargo test -p gentle-core -j 2<br>test result: ok. 463 passed; 0 failed</div>
+        <div class="a">Pasaron <b>463</b> tests, 0 fallaron.</div>
+      </div>
+      <div class="dock">
+        <div class="box"><span class="ta">Ahora corré clippy con -D warnings</span><button class="send" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
+        <p class="hint">Se envía a este chat, como si escribieras en la computadora.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">F · El agente trabaja: Detener, y lo que escribas espera su turno</div>
+    <div class="phone" aria-label="Trabajando">
+      <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
+      <div class="seg" role="tablist"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
+      <div class="scroll">
+        <div class="u">Ahora corré clippy con -D warnings</div>
+        <div class="tool">$ cargo clippy -j 2 --workspace --all-targets -- -D warnings</div>
+        <div class="work"><span class="spin"></span>Trabajando · 41s</div>
+        <div class="queued">Después revisá el formato<small>En cola · sale cuando termine este turno</small></div>
+      </div>
+      <div class="dock">
+        <div class="box"><span class="ta ph">Escribí; sale cuando termine…</span><button class="stop" aria-label="Detener la ejecución"><i></i></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">G · El agente pregunta (elegir, confirmar o escribir)</div>
+    <div class="phone" aria-label="Pregunta del agente">
+      <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Revisá la migración del perfil</h1><div class="ctx">Curriculum · DeepSeek V4.1</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
+      <div class="seg" role="tablist"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
+      <div class="scroll">
+        <div class="a">Antes de enviar la postulación pide: «¿Puede acreditar experiencia en un puesto similar?»</div>
+        <section class="ask" aria-label="Pregunta del agente">
+          <div class="k">Te necesita</div>
+          <div class="q">¿Marco Sí o No en QA Tester RU?</div>
+          <div class="opts"><button class="opt">Sí, por las pruebas de la tesis</button><button class="opt">No, lo estricto</button><button class="opt">Cancelar</button></div>
+        </section>
+        <section class="ask" aria-label="Confirmación del agente">
+          <div class="k">Te necesita · confirmar</div>
+          <div class="q">¿Borro los 3 borradores viejos?</div>
+          <div class="row2"><button class="opt pri">Sí</button><button class="opt">No</button></div>
+        </section>
+        <section class="ask" aria-label="Dato que pide el agente">
+          <div class="k">Te necesita · escribir</div>
+          <div class="q">Nombre del nuevo perfil</div>
+          <div class="field">mi-perfil-rapido</div>
+          <div class="row2"><button class="opt pri">Responder</button><button class="opt">Cancelar</button></div>
+        </section>
+      </div>
+      <div class="dock"><div class="box"><span class="ta ph">Respondé arriba para seguir…</span><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">H · Detener pide confirmación</div>
+    <div class="phone" aria-label="Detener">
+      <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
+      <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Seguimos con gentle-desk…</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo"><i></i></span></div>
+      <div class="scroll"><div class="work"><span class="spin"></span>Trabajando · 41s</div></div>
+      <div class="scrim" aria-hidden="true"></div>
+      <section class="sheet" role="dialog" aria-label="Detener la ejecución">
+        <div class="grip" aria-hidden="true"></div>
+        <h2>¿Detener la ejecución?</h2>
+        <p>El agente corta lo que está haciendo en la computadora. Lo que ya hizo queda como está.</p>
+        <button class="opt dan">Detener</button>
+        <button class="opt">Seguir trabajando</button>
+      </section>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <b>Fase 2, actuar:</b> lo mismo que harías en la computadora, nada más.<br>
+    <b>E · Escribir:</b> el cuadro abajo envía a ese chat.<br>
+    <b>F · Mientras trabaja:</b> el botón pasa a <b>Detener</b>; lo que escribís queda <b>en cola</b> y sale al terminar el turno, como en el escritorio.<br>
+    <b>G · Preguntas:</b> los cuatro tipos que ya maneja la app (elegir, confirmar, escribir; el texto largo abre un editor). Mientras hay una pregunta, el cuadro de abajo espera.<br>
+    <b>H · Detener confirma:</b> en el celular un toque accidental es fácil; por eso pide un segundo toque.<br><br>
+    <b>Seguridad:</b> solo estas tres acciones existen (enviar, detener, responder), cada una con su verificación; nada más de la computadora se puede tocar desde el celular.
+  </aside>
+</body>
+</html>
