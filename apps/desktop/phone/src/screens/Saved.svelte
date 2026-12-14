@@ -1,0 +1,120 @@
+<script lang="ts">
+  // One stored session, READ-ONLY, and the dormant composer that resumes it
+  // (phone-sessions S2, S4; artboard B, C1, D1, E, E2, F2).
+  //
+  // The screen says what it is before it says anything else: the quiet badge
+  // `Del historial · solo lectura` (nothing here starts a chat, a child or a model
+  // call - the app read a file), then the bounded tail in the very rows the open
+  // chat draws (`screens/Row.svelte`: the window's message, reasoning row and tool
+  // card, the collapsed tool card included), then the rows the window left out.
+  //
+  // Three states are said instead of guessed, because a silent empty thread would
+  // read as "this session said nothing":
+  //
+  // - `TooLong` (the file is past the whole-file cap) and `Unreadable` (this run
+  //   could not read it) both draw an honest block - and the composer still works,
+  //   because a session can be resumed without being read;
+  // - the session that left the computer's store is the 404 of its route: the
+  //   screen says so and offers the one way out, back to the history.
+  import type {
+    LanguageView,
+    PhoneSavedThreadView_Serialize as SavedThread,
+  } from '../../../src/phone/contract'
+  import { perform, type Act } from '../act'
+  import ResumeDock from '../composer/ResumeDock.svelte'
+  import type { PhoneCopy } from '../copy'
+  import { retain } from '../markdown'
+  import type { Resumed } from '../resume'
+  import Row from './Row.svelte'
+
+  let {
+    session,
+    thread,
+    gone = false,
+    copy,
+    language,
+    act = perform,
+    onBack,
+    onDone,
+  }: {
+    /** The opaque id the address carries: what `continue` sends. */
+    session: string
+    /** The transcript, `null` until the read answers. */
+    thread: SavedThread | null
+    /** The route answered 404: that session is no longer on this computer. */
+    gone?: boolean
+    copy: PhoneCopy
+    language: LanguageView
+    act?: Act
+    /** One level up: the history. */
+    onBack: () => void
+    /** The resume landed: the shell goes to the chat it answered. */
+    onDone: (done: Resumed) => void
+  } = $props()
+
+  /** The ids of the rows on screen, so the markdown cache keeps only those. */
+  const ids = $derived((thread?.items ?? []).map((item) => item.data.id))
+
+  $effect(() => {
+    retain(ids)
+  })
+
+  /** Whether the file could be read at all: the two states that say why not. */
+  const unreadable = $derived(thread !== null && thread.state !== 'Ready')
+  const why = $derived(
+    thread?.state === 'TooLong' ? copy.savedTooLongBody : copy.savedUnreadableBody,
+  )
+</script>
+
+<div class="pwa-scroll">
+  {#if gone}
+    <p class="pwa-badge"><svg class="pwa-eye" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>{copy.savedBadge}</p>
+    <div class="pwa-plain">
+      <h2>{copy.savedGone}</h2>
+      <p>{copy.savedGoneBody}</p>
+    </div>
+  {:else if thread === null}
+    <p class="pwa-vh" role="status">{copy.loadingHistory}</p>
+    <div class="pwa-thread">
+      {#each [0, 1, 2] as line (line)}
+        <div class="pwa-skrow" aria-hidden="true">
+          <span class="pwa-skbody">
+            <span class="pwa-sk pwa-t" style="width: {62 - line * 8}%"></span>
+            <span class="pwa-sk pwa-m" style="width: {44 - line * 6}%"></span>
+          </span>
+        </div>
+      {/each}
+    </div>
+  {:else}
+    <p class="pwa-badge"><svg class="pwa-eye" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>{copy.savedBadge}</p>
+    {#if unreadable}
+      <div class="pwa-plain">
+        <h2>{copy.savedTooLongTitle}</h2>
+        <p>{why}</p>
+        <p>{copy.savedCanWrite}</p>
+      </div>
+    {:else}
+      <div class="pwa-thread">
+        {#if thread.dropped > 0}
+          <p class="pwa-drop">{copy.savedDropped}</p>
+        {/if}
+        {#each thread.items as item (item.data.id)}
+          <Row {item} />
+        {/each}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+{#if gone}
+  <div class="pwa-dock">
+    <button class="pwa-act pwa-ghost" type="button" onclick={onBack}>{copy.backToHistory}</button>
+  </div>
+{:else if thread !== null}
+  <ResumeDock {session} {language} {act} {onDone} />
+{:else}
+  <!-- Nothing to resume yet: the transcript's read is what says whether this id
+       still names a session. The dock arrives with the answer, so the screen keeps
+       its shape (an empty docking strip) instead of jumping when it does. -->
+  <div class="pwa-dock"></div>
+{/if}

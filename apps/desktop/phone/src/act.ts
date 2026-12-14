@@ -1,6 +1,6 @@
-// The phone's three actions (phone-access S6 P2, T4): send a prompt, stop a
-// turn, answer a question - the whole client side of the closed allowlist the
-// server owns.
+// The phone's four actions (phone-access S6 P2, T4; phone-sessions S4): send a
+// prompt, stop a turn, answer a question, and open a STORED session as a chat on
+// the computer - the whole client side of the closed allowlist the server owns.
 //
 // Four rules, and they are why this is a module of its own:
 //
@@ -17,33 +17,56 @@
 //   caller has one shape to handle and the typed text is never lost to a reject.
 
 import type { DialogAnswer } from '../../src/contract/bindings'
-import { ANSWER_URL, SEND_URL, STOP_URL } from './api'
+import { ANSWER_URL, CONTINUE_URL, SEND_URL, STOP_URL } from './api'
 
-/** One action, with everything it needs: the three shapes and no other. */
+/** One action, with everything it needs: the four shapes and no other. */
 export type ActRequest =
   | { kind: 'send'; chat: string; text: string }
   | { kind: 'stop'; chat: string }
   | { kind: 'answer'; chat: string; dialog: string; answer: DialogAnswer }
+  /** Open one STORED session as a chat on the computer, in the background
+   *  (phone-sessions S4): the opaque id a saved row carried, never a path. */
+  | { kind: 'continue'; session: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
  * server's (`Refusal`), folded here so a screen never reads one: `busy` and
- * `stale` are the two halves of a 409, told apart by the action that asked.
+ * `stale` are the two halves of a 409, told apart by the action that asked, and
+ * `cap` and `noSession` are the two the history's own route answers with
+ * (phone-sessions S5, L9: a 409 there is the live cap, a 404 a session that left
+ * the index).
  */
 export type Failure =
   | 'forbidden'
   | 'gone'
   | 'busy'
   | 'stale'
+  | 'cap'
+  | 'noSession'
   | 'tooLong'
   | 'tooMany'
   | 'unavailable'
   | 'refused'
   | 'network'
 
-/** What one action answered: what happened, or why it did not. */
+/**
+ * What one action answered: what happened, or why it did not.
+ *
+ * A `continue` answers the chat it opened (or found open) beside the state that
+ * produced it, which is the id write-to-resume sends to next (phone-sessions S4).
+ * Both fields are absent on every other action's success: the prompt is never
+ * echoed back, and neither is any text of the chat's.
+ */
 export type ActOutcome =
-  | { ok: true; queued: boolean; stopped: boolean }
+  | {
+      ok: true
+      queued: boolean
+      stopped: boolean
+      /** The chat a `continue` opened, or the one already open. */
+      chat?: string
+      /** Which of the two that `continue` was. */
+      state?: 'opened' | 'already_open'
+    }
   | { ok: false; failure: Failure; status: number | null }
 
 /** What runs one action: the real client, or a test's stand-in. */
@@ -75,7 +98,7 @@ export const perform: Act = async (request) => {
   if (!response.ok) {
     return { ok: false, failure: failureOf(response.status, request.kind), status: response.status }
   }
-  return readAnswer(response)
+  return readAnswer(response, request.kind)
 }
 
 /** The route one action posts to. */
@@ -87,10 +110,12 @@ function urlOf(request: ActRequest): string {
       return STOP_URL
     case 'answer':
       return ANSWER_URL
+    case 'continue':
+      return CONTINUE_URL
   }
 }
 
-/** The body one action carries: the server's own three shapes, field for field. */
+/** The body one action carries: the server's own four shapes, field for field. */
 function bodyOf(request: ActRequest): Record<string, unknown> {
   switch (request.kind) {
     case 'send':
@@ -99,22 +124,28 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat }
     case 'answer':
       return { chat: request.chat, dialog: request.dialog, answer: request.answer }
+    case 'continue':
+      return { id: request.session }
   }
 }
 
 /**
- * The failure one refused status is. `busy` and `stale` share 409 because the
- * server tells them apart by what was asked: a question that is no longer waiting
- * is stale, and a chat that cannot take a prompt is busy.
+ * The failure one refused status is. `busy`, `stale` and `cap` share 409 because
+ * the server tells them apart by what was asked: a question that is no longer
+ * waiting is stale, a chat that cannot take a prompt is busy, and a `continue`
+ * with every live chat busy hit the cap (phone-sessions S5, L9).
  */
 function failureOf(status: number, kind: ActRequest['kind']): Failure {
   switch (status) {
     case 403:
       return 'forbidden'
     case 404:
-      return 'gone'
+      // The history's own 404 is the session that left the index (S3): the same
+      // code as an unknown chat, and a different sentence to say.
+      return kind === 'continue' ? 'noSession' : 'gone'
     case 409:
-      return kind === 'answer' ? 'stale' : 'busy'
+      if (kind === 'answer') return 'stale'
+      return kind === 'continue' ? 'cap' : 'busy'
     case 413:
       return 'tooLong'
     case 429:
@@ -127,11 +158,14 @@ function failureOf(status: number, kind: ActRequest['kind']): Failure {
 }
 
 /**
- * The answer a 200 carries: `{"ok":true,"queued":…,"stopped":…}`. Anything else -
- * a body that is not JSON, one without `ok: true` - is `refused`, because this
- * side has no evidence that anything was done.
+ * The answer a 200 carries: `{"ok":true,"queued":…,"stopped":…}`, and for
+ * `continue` the chat it opened beside the state - `{"chat":"…","state":
+ * "opened"|"already_open"}`. Anything else - a body that is not JSON, one
+ * without `ok: true`, a `continue` that names no chat or a state this build does
+ * not know - is `refused`, because this side has no evidence that anything was
+ * done (and write-to-resume would have nowhere to send).
  */
-async function readAnswer(response: Response): Promise<ActOutcome> {
+async function readAnswer(response: Response, kind: ActRequest['kind']): Promise<ActOutcome> {
   const refused: ActOutcome = { ok: false, failure: 'refused', status: response.status }
   let parsed: unknown
   try {
@@ -140,7 +174,22 @@ async function readAnswer(response: Response): Promise<ActOutcome> {
     return refused
   }
   if (parsed === null || typeof parsed !== 'object') return refused
-  const body = parsed as { ok?: unknown; queued?: unknown; stopped?: unknown }
+  const body = parsed as { ok?: unknown; chat?: unknown; state?: unknown }
+  if (kind === 'continue') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'opened' && body.state !== 'already_open') return refused
+    return {
+      ok: true,
+      queued: false,
+      stopped: false,
+      chat: body.chat,
+      state: body.state,
+    }
+  }
   if (body.ok !== true) return refused
-  return { ok: true, queued: body.queued === true, stopped: body.stopped === true }
+  return {
+    ok: true,
+    queued: (body as { queued?: unknown }).queued === true,
+    stopped: (body as { stopped?: unknown }).stopped === true,
+  }
 }

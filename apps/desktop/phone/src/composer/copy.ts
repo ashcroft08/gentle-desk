@@ -23,6 +23,23 @@ export interface ComposerCopy {
   placeholder: string
   hint: string
   workingHint: string
+
+  // ------------------------------------------------- the dormant composer (S4)
+  //
+  // A stored session has no Continue button: its dock is a composer that OPENS the
+  // session when it sends (phone-sessions S4, L7 «Escribir para retomar»). These
+  // are the artboard's own words (design/phone-sessions/01-saved.html, B, C1, D1).
+
+  /** The empty box's own promise: what sending does. */
+  resumePlaceholder: string
+  /** The quiet line under the box, and what it says while it works. */
+  resumeNote: string
+  opening: string
+  /** The secondary path: resume without saying anything. */
+  justOpen: string
+  /** The one action a refusal leaves: the same call again, with the text kept. */
+  retry: string
+
   /** The question zone: its own label, its field's hint, and its actions. */
   needsYou: string
   /**
@@ -54,6 +71,11 @@ const ENGLISH: ComposerCopy = {
   placeholder: 'Write a message…',
   hint: 'It goes to this chat, as if you typed it on the computer.',
   workingHint: 'The agent is working. Send comes back when the turn ends.',
+  resumePlaceholder: 'Write to resume this session…',
+  resumeNote: 'Sending opens it on your computer, in the background',
+  opening: 'Opening on your computer…',
+  justOpen: 'Just open',
+  retry: 'Retry',
   needsYou: 'Needs you',
   questionOf: (dialogs) => `Question 1 of ${dialogs}`,
   answerPlaceholder: 'Write your answer',
@@ -70,6 +92,8 @@ const ENGLISH: ComposerCopy = {
     gone: 'That chat is no longer open on the computer.',
     busy: 'This chat cannot take the message right now.',
     stale: 'That question is no longer waiting.',
+    cap: 'Your computer has 6 busy chats. Try again when one finishes.',
+    noSession: 'That session is no longer on your computer.',
     tooLong: 'The text is longer than this phone can send.',
     tooMany: 'Too many actions in a row. Wait a moment.',
     unavailable: 'The computer is not ready for the phone yet.',
@@ -88,6 +112,11 @@ const SPANISH: typeof ENGLISH = {
   placeholder: 'Escribe un mensaje…',
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
   workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
+  resumePlaceholder: 'Escribe para retomar esta sesión…',
+  resumeNote: 'Al enviar, se abre en tu computadora en segundo plano',
+  opening: 'Abriendo en tu computadora…',
+  justOpen: 'Solo abrir',
+  retry: 'Reintentar',
   needsYou: 'Te necesita',
   questionOf: (dialogs) => `Pregunta 1 de ${dialogs}`,
   answerPlaceholder: 'Escribe tu respuesta',
@@ -104,6 +133,8 @@ const SPANISH: typeof ENGLISH = {
     gone: 'Ese chat ya no está abierto en la computadora.',
     busy: 'Este chat no puede recibir el mensaje ahora.',
     stale: 'Esa pregunta ya no espera respuesta.',
+    cap: 'Tu computadora tiene 6 chats ocupados. Vuelve a intentarlo cuando alguno termine.',
+    noSession: 'Esa sesión ya no está en tu computadora.',
     tooLong: 'El texto es más largo de lo que el teléfono puede enviar.',
     tooMany: 'Demasiadas acciones seguidas. Espera un momento.',
     unavailable: 'La computadora todavía no está lista para el teléfono.',

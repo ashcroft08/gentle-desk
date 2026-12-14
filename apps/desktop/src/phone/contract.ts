@@ -915,6 +915,258 @@ export type PhoneMarkView =
 "Idle" | "Working" | "Queued" | "Opening" | "NewReply" | "NeedsAttention" | "Ended";
 
 /**
+ *  One saved session as the phone's list draws it (phone-sessions S1): a stored
+ *  session the app does NOT hold open.
+ * 
+ *  No path travels, in either direction. `id` is an opaque name this run issues
+ *  for the session and the only thing the transcript route accepts: a value the
+ *  app's own session index does not hold is answered as an unknown topic (404)
+ *  before any file is touched (S3).
+ */
+export type PhoneSavedChatView = PhoneSavedChatView_Serialize | PhoneSavedChatView_Deserialize;
+
+/**
+ *  One saved session as the phone's list draws it (phone-sessions S1): a stored
+ *  session the app does NOT hold open.
+ * 
+ *  No path travels, in either direction. `id` is an opaque name this run issues
+ *  for the session and the only thing the transcript route accepts: a value the
+ *  app's own session index does not hold is answered as an unknown topic (404)
+ *  before any file is touched (S3).
+ */
+export type PhoneSavedChatView_Deserialize = {
+	/**
+	 *  The opaque id the transcript route takes back. Never a path, never a
+	 *  separator, and never anything the phone can turn into one.
+	 */
+	id: string,
+	/**
+	 *  The stored title cut as the sidebar cuts it (the 32-character row rule),
+	 *  which the app applies when it hands the row over.
+	 */
+	title: string,
+	/**  The workspace LABEL the sidebar's folder chip draws, never its path. */
+	workspace?: string | null,
+	/**  How many messages the session holds, from the app's own index. */
+	message_count: number,
+	/**
+	 *  How long ago the session file last moved, in milliseconds, by THIS
+	 *  server's clock (`None` for a row the app has no timestamp for).
+	 */
+	age_ms?: number | null,
+};
+
+/**
+ *  One saved session as the phone's list draws it (phone-sessions S1): a stored
+ *  session the app does NOT hold open.
+ * 
+ *  No path travels, in either direction. `id` is an opaque name this run issues
+ *  for the session and the only thing the transcript route accepts: a value the
+ *  app's own session index does not hold is answered as an unknown topic (404)
+ *  before any file is touched (S3).
+ */
+export type PhoneSavedChatView_Serialize = {
+	/**
+	 *  The opaque id the transcript route takes back. Never a path, never a
+	 *  separator, and never anything the phone can turn into one.
+	 */
+	id: string,
+	/**
+	 *  The stored title cut as the sidebar cuts it (the 32-character row rule),
+	 *  which the app applies when it hands the row over.
+	 */
+	title: string,
+	/**  The workspace LABEL the sidebar's folder chip draws, never its path. */
+	workspace: string | null,
+	/**  How many messages the session holds, from the app's own index. */
+	message_count: number,
+	/**
+	 *  How long ago the session file last moved, in milliseconds, by THIS
+	 *  server's clock (`None` for a row the app has no timestamp for).
+	 */
+	age_ms: number | null,
+};
+
+/**
+ *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
+ *  drew for the same session, the bounded tail of what its file holds, and why
+ *  there is nothing when there is nothing.
+ * 
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws
+ *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  and every text row is capped, so one stored session can never cost this
+ *  server a body that grows with the length of its file.
+ */
+export type PhoneSavedThreadView = PhoneSavedThreadView_Serialize | PhoneSavedThreadView_Deserialize;
+
+/**
+ *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
+ *  drew for the same session, the bounded tail of what its file holds, and why
+ *  there is nothing when there is nothing.
+ * 
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws
+ *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  and every text row is capped, so one stored session can never cost this
+ *  server a body that grows with the length of its file.
+ */
+export type PhoneSavedThreadView_Deserialize = {
+	/**  When this snapshot was built, by the server's clock. */
+	at_ms: number | null,
+	/**
+	 *  The row the list draws for the same session, so the screen's header and
+	 *  its list row can never name it two ways.
+	 */
+	chat: PhoneSavedChatView_Deserialize,
+	/**  What the file answered (S2). */
+	state: PhoneTranscriptStateView,
+	/**  The thread's tail, oldest row first: empty unless the state is `Ready`. */
+	items: ChatItemView_Deserialize[],
+	/**  How many older rows the window left out, `0` when the tail is empty. */
+	dropped: number,
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
+};
+
+/**
+ *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
+ *  drew for the same session, the bounded tail of what its file holds, and why
+ *  there is nothing when there is nothing.
+ * 
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws
+ *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  and every text row is capped, so one stored session can never cost this
+ *  server a body that grows with the length of its file.
+ */
+export type PhoneSavedThreadView_Serialize = {
+	/**  When this snapshot was built, by the server's clock. */
+	at_ms: number | null,
+	/**
+	 *  The row the list draws for the same session, so the screen's header and
+	 *  its list row can never name it two ways.
+	 */
+	chat: PhoneSavedChatView_Serialize,
+	/**  What the file answered (S2). */
+	state: PhoneTranscriptStateView,
+	/**  The thread's tail, oldest row first: empty unless the state is `Ready`. */
+	items: ChatItemView_Serialize[],
+	/**  How many older rows the window left out, `0` when the tail is empty. */
+	dropped: number,
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
+};
+
+/**
+ *  The saved sessions, as the phone's "Guardadas" list carries them
+ *  (phone-sessions S1): the stored sessions that are NOT open on the computer,
+ *  most recent first.
+ * 
+ *  [`rows`](Self::rows) is BOUNDED ([`MAX_SAVED`]) and [`total`](Self::total) is
+ *  the real count FOR THE FILTER THAT WAS ASKED FOR, so a phone shown fewer rows
+ *  than there are can say so.
+ */
+export type PhoneSavedView = PhoneSavedView_Serialize | PhoneSavedView_Deserialize;
+
+/**
+ *  The saved sessions, as the phone's "Guardadas" list carries them
+ *  (phone-sessions S1): the stored sessions that are NOT open on the computer,
+ *  most recent first.
+ * 
+ *  [`rows`](Self::rows) is BOUNDED ([`MAX_SAVED`]) and [`total`](Self::total) is
+ *  the real count FOR THE FILTER THAT WAS ASKED FOR, so a phone shown fewer rows
+ *  than there are can say so.
+ */
+export type PhoneSavedView_Deserialize = {
+	/**
+	 *  When this snapshot was built, in epoch milliseconds by the server's own
+	 *  clock.
+	 */
+	at_ms: number | null,
+	/**
+	 *  How many saved sessions match this request: the real count of the list,
+	 *  or of the one workspace it filtered by.
+	 */
+	total: number,
+	/**  One row per saved session, most recent first. */
+	rows: PhoneSavedChatView_Deserialize[],
+	/**
+	 *  The workspaces that hold saved sessions, most recent first and bounded
+	 *  ([`MAX_PHONE_WORKSPACES`]): what the PWA draws its chips from. Carried by
+	 *  a filtered list too, so one request keeps the chips and the rows in step.
+	 */
+	workspaces: PhoneWorkspaceView[],
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
+};
+
+/**
+ *  The saved sessions, as the phone's "Guardadas" list carries them
+ *  (phone-sessions S1): the stored sessions that are NOT open on the computer,
+ *  most recent first.
+ * 
+ *  [`rows`](Self::rows) is BOUNDED ([`MAX_SAVED`]) and [`total`](Self::total) is
+ *  the real count FOR THE FILTER THAT WAS ASKED FOR, so a phone shown fewer rows
+ *  than there are can say so.
+ */
+export type PhoneSavedView_Serialize = {
+	/**
+	 *  When this snapshot was built, in epoch milliseconds by the server's own
+	 *  clock.
+	 */
+	at_ms: number | null,
+	/**
+	 *  How many saved sessions match this request: the real count of the list,
+	 *  or of the one workspace it filtered by.
+	 */
+	total: number,
+	/**  One row per saved session, most recent first. */
+	rows: PhoneSavedChatView_Serialize[],
+	/**
+	 *  The workspaces that hold saved sessions, most recent first and bounded
+	 *  ([`MAX_PHONE_WORKSPACES`]): what the PWA draws its chips from. Carried by
+	 *  a filtered list too, so one request keeps the chips and the rows in step.
+	 */
+	workspaces: PhoneWorkspaceView[],
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
+};
+
+/**
+ *  What a saved session's transcript answers (phone-sessions S2): the state the
+ *  screen words, and the bounded rows when there are any.
+ * 
+ *  Three states, never a partial guess: a file past the whole-file cap the only
+ *  transcript reader already applies is [`TooLong`](Self::TooLong) rather than
+ *  the rows its head happened to hold, and a file this run cannot read is
+ *  [`Unreadable`](Self::Unreadable) rather than an empty thread that would read
+ *  as "this session said nothing".
+ */
+export type PhoneTranscriptStateView = 
+/**  The tail is here, in [`PhoneSavedThreadView::items`]. */
+"Ready" | 
+/**  The file is past the cap to show it whole: nothing of it is drawn. */
+"TooLong" | 
+/**  The file is gone, unreadable, or outside this run's sessions store. */
+"Unreadable";
+
+/**
+ *  One workspace chip of the saved list (phone-sessions S8): the OPAQUE id the
+ *  `workspace` query takes, the label the phone draws, and how many saved
+ *  sessions it holds.
+ * 
+ *  The label is the sidebar's own naming rule (a repeated folder name extended
+ *  with the parent segments it takes to tell two workspaces apart), written
+ *  without a path separator: no chip can ever be read as a path.
+ */
+export type PhoneWorkspaceView = {
+	/**  The opaque id: what `GET /<prefix>/api/saved?workspace=<id>` filters by. */
+	id: string,
+	/**  The label the chip draws, never a path and never containing a separator. */
+	label: string,
+	/**  How many SAVED sessions (the ones that are not open) this workspace has. */
+	count: number,
+};
+
+/**
  *  The six themes the whole window can be set to (the v1 Appearance setting),
  *  named exactly as `design/system.md` and the artboard's picker name them: one
  *  spelling for the config file, the `data-theme` attribute the page paints, and

@@ -17,10 +17,12 @@
 import type {
   PhoneAgentView_Serialize as Agent,
   PhoneChatView_Serialize as Chat,
+  PhoneSavedChatView_Serialize as Saved,
 } from '../../src/phone/contract'
 import { DOT, panelCopy } from '../../src/panel/copy'
 import { elapsed, noteOf, span } from '../../src/panel/format'
 import type { LanguageView } from '../../src/phone/contract'
+import type { PhoneCopy } from './copy'
 
 /** The separator the phone's own lines use, written as an escape to stay ASCII. */
 export const SEP = '\u00b7'
@@ -57,6 +59,28 @@ export function contextLine(chat: Chat): string | null {
   const parts = [chat.workspace, chat.model].filter(
     (part): part is string => part !== null && part !== undefined && part.trim() !== '',
   )
+  return parts.length === 0 ? null : parts.join(` ${DOT} `)
+}
+
+/**
+ * The line under a STORED session's title (artboard B): what it is and when it last
+ * moved - `gentle-desk · última vez hace 3 d`. It is the same age rule the inbox
+ * cards read (`agoIn`), because a phone that wrote a second one would eventually
+ * say two things about the same minute.
+ *
+ * A part the snapshot does not carry is left out, so the line is never `· última
+ * vez` over nothing. `null` when it has neither, and then no line is drawn.
+ */
+export function savedContext(
+  row: Saved,
+  language: LanguageView,
+  copy: PhoneCopy,
+): string | null {
+  const age = agoIn(row.age_ms, language)
+  const parts = [
+    row.workspace?.trim() ?? '',
+    age === null ? '' : copy.lastActive(age),
+  ].filter((part) => part !== '')
   return parts.length === 0 ? null : parts.join(` ${DOT} `)
 }
 

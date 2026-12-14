@@ -1,0 +1,81 @@
+// The phone's shell rules that keep the app out from under the system's own bars
+// (the maintainer's report on 0.9.4: «lo de la app se fue abajo de los botones de
+// control del celular» - the composer's lower half drawn under Android's gesture
+// bar).
+//
+// These are read as TEXT, the way `src/chat/chrome-styles.test.ts` reads the
+// window's rules: jsdom lays nothing out, so what CAN be pinned is the rule the
+// shell states - that the page asks for the whole screen, and that every element
+// anchored to an edge pads the system's inset WITH A FLOOR, because an installed
+// Android PWA can answer `env(safe-area-inset-bottom)` with 0 while still drawing
+// the page under its bar.
+
+import { describe, expect, it } from 'vitest'
+import INDEX from '../index.html?raw'
+import MANIFEST from '../public/manifest.webmanifest?raw'
+import PHONE_CSS from './phone.css?raw'
+
+/** The body of the first rule whose selector is exactly `selector`. */
+function ruleIn(sheet: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
+
+/** The body of `.pwa-app`, the shell. */
+function shell(): string {
+  return ruleIn(PHONE_CSS, '.pwa-app')
+}
+
+describe('the page asks for the whole screen', () => {
+  it('declares viewport-fit=cover, which is what makes the insets non-zero at all', () => {
+    // Without it a phone with a notch or a gesture bar is left out of the
+    // viewport, and every `env(safe-area-inset-*)` below answers 0.
+    expect(INDEX).toMatch(/<meta[^>]+name="viewport"/)
+    expect(INDEX).toMatch(/viewport-fit=cover/)
+  })
+
+  it('is installed standalone, so nothing of the browser chrome is laid out', () => {
+    expect(MANIFEST).toContain('"display": "standalone"')
+  })
+})
+
+describe("the shell keeps out of the system's bars", () => {
+  it('pads the top and the bottom of the frame', () => {
+    expect(shell()).toContain('padding-top: var(--pwa-top)')
+    expect(shell()).toContain('padding-bottom: var(--pwa-bottom)')
+  })
+
+  it('pads the sides too, for a notch that is on one in landscape', () => {
+    expect(shell()).toContain('padding-left: env(safe-area-inset-left, 0px)')
+    expect(shell()).toContain('padding-right: env(safe-area-inset-right, 0px)')
+  })
+
+  it('gives the bottom inset a floor, so an answer of 0 still ends above the bar', () => {
+    // The defect itself: a padding that trusted the inset alone drew the composer
+    // under the gesture bar on a phone that reports 0 for it.
+    const supports = PHONE_CSS.match(/@supports \(padding: env\(safe-area-inset-bottom\)\)[\s\S]*?\n\}/)
+    expect(supports).not.toBeNull()
+    expect(PHONE_CSS).toMatch(/--pwa-bottom: max\(env\(safe-area-inset-bottom, 0px\), \d+px\)/)
+    expect(PHONE_CSS).toMatch(/--pwa-top: max\(env\(safe-area-inset-top, 0px\), \d+px\)/)
+    // …and a browser without `env()` keeps the plain floor instead of nothing.
+    expect(ruleIn(PHONE_CSS, ':root')).toContain('--pwa-bottom: 20px')
+  })
+
+  it('gives the floor to every element anchored to an edge, not only the shell', () => {
+    // A fixed sheet sits on the viewport's own edge, outside the shell's padding.
+    for (const selector of ['.pwa-sheet', '.pwa-full']) {
+      const body = ruleIn(PHONE_CSS, selector)
+      expect(body, `${selector} pads the system's bar`).toContain('var(--pwa-bottom)')
+    }
+    expect(ruleIn(PHONE_CSS, '.pwa-sheet')).toContain('var(--pwa-bottom)')
+    expect(ruleIn(PHONE_CSS, '.pwa-full')).toContain('var(--pwa-top)')
+  })
+
+  it('measures the frame in the dynamic viewport unit, never a static 100vh', () => {
+    // `100vh` on Android is the height the page would have with the browser's own
+    // bar hidden, which is exactly how a dock ends up below the visible edge.
+    expect(shell()).toContain('height: 100dvh')
+    expect(PHONE_CSS).not.toMatch(/height:\s*100vh/)
+  })
+})

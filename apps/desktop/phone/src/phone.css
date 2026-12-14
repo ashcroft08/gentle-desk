@@ -34,13 +34,44 @@ body {
   min-height: 0;
 }
 
+/* --------------------------------------------------------- the system's bars
+
+   The page is laid out `viewport-fit=cover` (index.html) and installed
+   `standalone` (the manifest), so the browser hands the app the WHOLE screen and
+   expects it to pad what the system draws over it: a notch at the top, and the
+   navigation bar - the gesture bar, or the three buttons - at the bottom.
+
+   Each inset keeps a FLOOR, and that is not decoration: an installed Android PWA
+   can draw the page under its own gesture bar and still answer
+   `env(safe-area-inset-bottom)` with 0, and a shell that trusted the inset alone
+   put the composer's lower half UNDER the bar (the maintainer's phone, 0.9.4).
+   The floor is the artboard's own quiet gap under the composer, so a phone that
+   reports nothing still ends above its bar, and a phone that reports an inset
+   larger than the floor gets the larger one. A browser with no `env()` at all
+   keeps the floors and loses nothing. */
+:root {
+  --pwa-top: 4px;
+  --pwa-bottom: 20px;
+}
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  :root {
+    --pwa-top: max(env(safe-area-inset-top, 0px), 4px);
+    --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 20px);
+  }
+}
+
 /* The frame: header, band, and the screen that takes the rest. */
 .pwa-app {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: var(--pwa-top);
+  padding-bottom: var(--pwa-bottom);
+  /* A landscape phone's notch is on a SIDE: nothing of the frame touches it. */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 /* One screen-reader-only word: the live dot's and the band's own names. */
@@ -754,7 +785,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  /* A FIXED element sits on the viewport's own edge, outside the shell's padding:
+     it pads the system's bar itself, floor included (`--pwa-bottom`). */
+  padding: 18px 18px calc(18px + var(--pwa-bottom));
   border-top: 1px solid var(--border);
   border-radius: 22px 22px 0 0;
   background: var(--surface);
@@ -797,7 +830,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--pwa-top)) 14px calc(14px + var(--pwa-bottom));
   background: var(--bg);
 }
 
@@ -927,6 +960,385 @@ body {
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------- the workspace chips
+   S8: one row under the header, on the inbox AND on the history, drawn like the
+   view switch's pill so the phone has one shape for "a choice that narrows what
+   is on screen". It scrolls sideways instead of wrapping (a thumb never finds a
+   chip where it left none), and the right edge fades instead of cutting one off.
+   Every chip is 44px tall. */
+.pwa-chipwrap {
+  position: relative;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.pwa-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pwa-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.pwa-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-chip[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* A label the app cut is still a label: it ellipsises inside the chip instead of
+   widening the row for ever. */
+.pwa-cl {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The dot: this workspace holds a chat that needs the reader (S8). Its meaning is
+   also text, for a reader who cannot see a colour. */
+.pwa-cd {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.pwa-fade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--bg));
+}
+
+/* A row drawn OUTSIDE the chip that is on says where it is from on its own second
+   line (the chat that needs the reader is never hidden by a filter). */
+.pwa-ws {
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- the history
+   S1: the row that ends the inbox (48px), the rows of the list (60px, the same
+   shape the cards use), and the foot that says how much of the list is drawn. */
+.pwa-histrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 28px);
+  min-height: 48px;
+  margin: 12px 14px 16px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-histrow:hover {
+  border-color: var(--accent);
+}
+
+.pwa-histrow .pwa-mk,
+.pwa-saved .pwa-mk {
+  color: var(--faint);
+}
+
+/* The history's glyph: the ring, the arrow that turns back and the hands, in the
+   mark slot's own 1.8 stroke (artboard, comment 9mwxnzk4). */
+.pwa-hist {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pwa-ht {
+  font-weight: 600;
+}
+
+.pwa-hn {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pwa-chev {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The foot of a bounded list: it says there are more, and that what is drawn are
+   the most recent - never a "load 50 more", because there is no second page. */
+.pwa-foot {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------ the read-only transcript
+   S2: the badge, the honest block a transcript that cannot be drawn says
+   instead, and nothing that starts anything. */
+.pwa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 16px 0;
+  padding: 4px 10px;
+  min-height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pwa-eye {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.pwa-plain {
+  margin: 16px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.pwa-plain h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.pwa-plain p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* The loading skeleton: stable space, no theatre. The pulse is off when motion is
+   reduced, and every bar is one of this build's own names. */
+.pwa-skrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  min-height: 60px;
+}
+
+.pwa-skbody {
+  flex: 1;
+  min-width: 0;
+}
+
+.pwa-sk {
+  display: block;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--surface2);
+}
+
+.pwa-sk.pwa-g {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.pwa-sk.pwa-t {
+  width: 58%;
+}
+
+.pwa-sk.pwa-m {
+  height: 9px;
+  margin-top: 9px;
+}
+
+.pwa-sk.pwa-a {
+  flex: none;
+  width: 26px;
+  height: 9px;
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pwa-sk {
+    animation: pwa-pulse 1400ms ease-in-out infinite;
+  }
+}
+
+@keyframes pwa-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* ------------------------------------------- the dormant composer of S4
+   The resume dock: the shipped entry box, the secondary "Solo abrir" action at
+   44px, and the one line a refusal is. The refusal block is the artboard's D1:
+   the sentence with its mark, then the single action that is left. */
+.pwa-dock.pwa-warn {
+  border-top-color: color-mix(in srgb, var(--warning) 55%, transparent);
+}
+
+.pwa-dockrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 2px 0;
+}
+
+.pwa-solo {
+  flex: none;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-solo:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.pwa-refuse {
+  display: flex;
+  gap: 10px;
+  margin: 2px 2px 12px;
+}
+
+.pwa-refuse p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.pwa-ic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--warning);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+/* The one action a refusal leaves, and the way out of a session that is gone. */
+.pwa-act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pwa-act.pwa-ghost {
+  border-color: var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pwa-dock .pwa-act + .pwa-entry,
+.pwa-dock .pwa-entry + .pwa-act {
+  margin-top: 12px;
+}
+
+/* The two lines the phone says once, after a resume landed (C2 says it under the
+   header, F1 as a toast over the dock). Both are live regions, and both go away
+   on their own. */
+.pwa-said {
+  flex: none;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--tint);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pwa-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(104px + var(--pwa-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
 /* The house rule, kept: a reader who asked for less motion keeps every still
