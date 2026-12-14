@@ -124,3 +124,8 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   se muestra? es medio confuso todo, no hay una forma mejor de hacer?» - G now shows ONE question at a time in the
   composer's place with "Pregunta 1 de 2", the other forms as G2 examples of the same zone). Implement handoff
   received; it is T5, after T3 and T4.
+- L13 (2026-12-14): T4 found the artboard's F promised "queued until the turn ends", which the desktop does not do
+  (while a chat works the composer is Stop and the reducer refuses a prompt; the S7 queue is only the working CAP).
+  Maintainer chose «Como en el escritorio»: while working, Stop, the text stays editable, Send returns when the turn
+  ends; the phone keeps no queue of its own. Artboard F corrected. T4 committed (405d332, 8fc2319); independent
+  security verifier running on the action routes.
