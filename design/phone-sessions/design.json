@@ -1,0 +1,14 @@
+{
+  "title": "Sesiones guardadas en el celular",
+  "brief": "Una propuesta para la app del celular: la sección Guardadas en la bandeja (50 de las 187, con la etiqueta del proyecto y la edad), la pantalla de una sesión guardada en solo lectura con Continuar donde va el cuadro de escribir, el rechazo por tope de chats, y los estados de cargando, vacío, sin conexión, muy larga, ya abierta y ya no está (S1, S2, S4, S5 de odd/tasks/phone-sessions.md).",
+  "feature": "odd/tasks/phone-sessions.md",
+  "artboards": [
+    {
+      "file": "01-saved.html",
+      "title": "Guardadas: la sección, la lectura y Continuar",
+      "tradeoff": "Una propuesta en 15 pantallas más las palabras en inglés de cada hoja: la bandeja con Guardadas abajo de las cuatro tarjetas, la lista acotada con su total real, sus estados, la sesión guardada en solo lectura con Continuar en el lugar del cuadro de escribir, abriendo y ya abierta, los dos rechazos por tope con Reintentar, muy larga, ya no está, y dos pantallas en claro. El costo: la bandeja crece con una quinta sección y una sesión sin abrir se lee en una pantalla propia en vez de en la tarjeta.",
+      "width": 1700,
+      "height": 4450
+    }
+  ]
+}

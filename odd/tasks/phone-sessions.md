@@ -127,3 +127,14 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   Admission runs, in order: peer, tailnet facts, Host, owner, secret, same-site,
   content-type, body length (phone/access.rs:245-262). The phone never gets a path
   (contract.rs:289-290 ships the workspace LABEL).
+- L5 (2026-12-14, design): T0's one artboard is
+  design/phone-sessions/01-saved.html (manifest design/phone-sessions/design.json),
+  awaiting the maintainer's approval on the canvas: Guardadas below the four open
+  cards with the 50 most recent rows and the real total beside them, the saved
+  session read-only with Continuar in the composer's place, the two cap refusals,
+  and the loading, empty, unreachable, too-long, already-open and not-found states.
+  The refusal is written in NEUTRAL Spanish - «Tu computadora ya tiene 6 chats
+  abiertos. Cierra uno para retomar esta sesión.» - which supersedes the voseo of
+  S5's quoted example («compu», «cerrá uno»): the phone's own copy is neutral
+  Spanish and says «computadora» (apps/desktop/phone/src/copy.ts), and the line
+  under Continuar follows it.
