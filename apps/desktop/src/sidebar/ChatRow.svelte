@@ -205,7 +205,7 @@
   </div>
   <DropdownMenu.Root bind:open={menuOpen}>
     <DropdownMenu.Trigger
-      class="ic nc tip-r"
+      class="ic nc tip-side"
       aria-label={actions}
       data-tip={copy.chatActionsTip}
       tabindex={active ? 0 : -1}

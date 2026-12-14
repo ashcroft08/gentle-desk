@@ -2064,6 +2064,35 @@ p {
   transform: none;
 }
 
+/* Beside, and centred on the button: where a trigger that lives INSIDE the tree
+   hangs its bubble. The maintainer's report (the sidebar on the dark theme, two
+   pictures): "Chat actions" was drawn under its row and covered the title of the
+   row below, and "Acciones del espacio de trabajo" came out cut in half. Both
+   were the below placement above, and the cut is the tree's own doing: every row
+   is drawn inside `nav.tree`, the list's ONE scrolling box (`overflow: auto`
+   further down), and a scroll box clips the paint of a positioned child that
+   leaves it. The bubble began 5px under a 34px row, so it left the row's box on
+   every hover: over the next row's title on a long list, and under the scroll
+   box's edge (or the window's, `.app`'s own `overflow: clip`) whenever that edge
+   happened to cross it.
+   Neither box can go: one is the virtualized list's only scroller, the other is
+   what keeps a focus from scrolling the whole window. So the bubble stops leaving
+   the row instead. These triggers sit at the row's right end (`right: 6px` and
+   `right: 38px`), so it hangs from the LEFT of the button, into the sidebar's own
+   width and never towards the window, and it is centred on the button, whose 32px
+   is INSIDE the row's 34px: the whole bubble (24px: one 12px line and 6px of
+   padding each side) stays in the row's band, where no ancestor's edge can cross
+   it. Only the tree's own triggers take this variant; a bubble outside it (the
+   heading's New workspace, the chat's header, the composer) still hangs below its
+   control, where nothing clips it. The words are untouched: `aria-label` is still
+   the control's name, and `data-tip` its picture. */
+.ic.tip-side::after {
+  left: auto;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 /* Bottom-anchored, so the footer stays put when the middle of the sidebar is
    short, such as the empty state before any workspace exists. */
 .foot {
