@@ -132,10 +132,11 @@ impl ServeRead for FakeServe {
 }
 
 /// One serve status that proxies `port` at `prefix`, read through the shipped
-/// parser from a document of the real shape.
+/// parser from a document of the real shape: `/` is the mount and the secret
+/// prefix is the PROXY target's path.
 pub fn serving(port: u16, prefix: &str) -> ServeStatus {
     parse_serve_status(&serve_document(&format!(
-        r#""/{prefix}/": {{"Proxy": "http://127.0.0.1:{port}"}}"#
+        r#""/": {{"Proxy": "http://127.0.0.1:{port}/{prefix}"}}"#
     )))
     .expect("the fixture is a serve status")
 }

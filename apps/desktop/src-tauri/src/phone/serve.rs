@@ -10,8 +10,9 @@
 //! under "Ver cómo se configuró"; rotating the prefix makes the old entry stop
 //! matching, and the steps come back (L7).
 //!
-//! The document the installed CLI writes (read on the maintainer's Windows
-//! machine while this task was written, and pinned by this module's tests):
+//! The document the installed CLI (1.106.4) writes, read-only on the maintainer's
+//! Windows machine while this fix was written, after the app's own line
+//! `tailscale serve --bg http://127.0.0.1:47480/<prefix>`:
 //!
 //! ```json
 //! {
@@ -19,19 +20,22 @@
 //!   "Web": {
 //!     "desk.tail1234.ts.net:443": {
 //!       "Handlers": {
-//!         "/<prefix>/": { "Proxy": "http://127.0.0.1:47480" }
+//!         "/": { "Proxy": "http://127.0.0.1:47480/<prefix>" }
 //!       }
 //!     }
-//!   },
-//!   "AllowFunnel": {}
+//!   }
 //! }
 //! ```
 //!
-//! `Web` is keyed by `<machine>:<port>`, each section's `Handlers` by the path a
-//! browser asks for, and each handler either a `Proxy` to a target URL, or a
-//! `Text` / `Path` body this app never published. The host is not compared: the
-//! document is the serve config of THIS machine, so a proxy to this port at this
-//! prefix is this server's access whatever MagicDNS name it was published under.
+//! `Web` is keyed by `<machine>:<port>`, each section's `Handlers` by the MOUNT a
+//! browser asks for - normally `/`, the root - and each handler either a `Proxy`
+//! whose TARGET carries the secret prefix as its path, or a `Text` / `Path` body
+//! this app never published. **The prefix is the proxy's path, not the handler's
+//! key**: Tailscale mounts the root and hands the path it names to the server,
+//! which is why the phone opens the root address and the server still sees the
+//! secret. The host is not compared: the document is the serve config of THIS
+//! machine, so a proxy to this port at this prefix is this server's access
+//! whatever MagicDNS name it was published under.
 //!
 //! The read is TIME-BOXED like the status read the admission already makes
 //! ([`TIMEOUT`]), and the budget covers the WHOLE read: the process AND the pipe its
@@ -46,13 +50,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// One serve entry that proxies something: the path a browser asks for, and the
+/// One serve entry that proxies something: the mount a browser asks for, and the
 /// target URL the CLI will hand that request to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServeEntry {
-    /// The path, exactly as the CLI reports it: `/<prefix>/`, `/<prefix>` or `/`.
+    /// The MOUNT, exactly as the CLI reports it: `/` for the root, `/phone/` for
+    /// a sub-mount.
     pub path: String,
-    /// The target: `http://127.0.0.1:47480`, `http+insecure://localhost:3000`, …
+    /// The target, whose path is what this app matches: `http://127.0.0.1:47480/<prefix>`,
+    /// `http+insecure://localhost:3000/<prefix>`.
     pub proxy: String,
 }
 
@@ -68,15 +74,15 @@ impl ServeStatus {
         &self.entries
     }
 
-    /// Whether any entry publishes THIS server: the secret path, proxied to a
-    /// loopback name of `port`.
+    /// Whether any entry publishes THIS server: a loopback target of `port` whose
+    /// own path is the secret prefix, whatever mount it is reached through.
     ///
     /// Both halves must hold, which is what makes a rotation flip the answer: the
-    /// port stays the same, so only the path stops matching (L7).
+    /// port stays the same, so only the proxy's path stops matching (L7).
     pub fn publishes(&self, port: u16, prefix: &str) -> bool {
         !prefix.is_empty()
             && self.entries.iter().any(|entry| {
-                path_is(entry.path.as_str(), prefix) && proxies_loopback(&entry.proxy, port)
+                path_is(proxy_path(&entry.proxy), prefix) && proxies_loopback(&entry.proxy, port)
             })
     }
 }
@@ -259,15 +265,30 @@ fn path_is(path: &str, prefix: &str) -> bool {
     path.trim_end_matches('/') == format!("/{prefix}")
 }
 
+/// The path of one `Proxy` target: `/` and everything after the authority, or
+/// the empty string when the target names no path at all.
+fn proxy_path(proxy: &str) -> &str {
+    let target = target_of(proxy);
+    match target.find('/') {
+        Some(at) => &target[at..],
+        None => "",
+    }
+}
+
+/// The target one `Proxy` names with its scheme stripped.
+fn target_of(proxy: &str) -> &str {
+    proxy
+        .split_once("://")
+        .map_or(proxy, |(_scheme, rest)| rest)
+}
+
 /// Whether `proxy` targets a loopback name of `port`.
 ///
-/// A base path after the port is allowed (the target may be a sub-path of the
-/// same server); anything that is not loopback is not this app's server, which
-/// S2 binds to `127.0.0.1` and `[::1]` only.
+/// The target's path is not the port's business (it is the prefix's, matched by
+/// [`path_is`]); anything that is not loopback is not this app's server, which S2
+/// binds to `127.0.0.1` and `[::1]` only.
 fn proxies_loopback(proxy: &str, port: u16) -> bool {
-    let target = proxy
-        .split_once("://")
-        .map_or(proxy, |(_scheme, rest)| rest);
+    let target = target_of(proxy);
     let authority = target.split('/').next().unwrap_or(target);
     // Userinfo never appears in a serve target, but an address must not be read
     // as one if it does.

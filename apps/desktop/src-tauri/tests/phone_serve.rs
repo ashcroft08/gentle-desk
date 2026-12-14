@@ -3,11 +3,12 @@
 //! two refusals the CLI itself can give - it is not there, or it does not answer
 //! inside its deadline.
 //!
-//! The document shapes below are the ones the installed Tailscale writes: `Web`
-//! keyed by `<machine>:<port>`, each section's `Handlers` keyed by the request
-//! path, each handler either a `Proxy` to a loopback URL or something that serves
-//! no proxy at all. None of these tests runs `tailscale serve`: the app only ever
-//! READS this document (L7).
+//! The document shapes below are the ones the installed Tailscale (1.106.4)
+//! writes, read from the maintainer's machine: `Web` keyed by `<machine>:<port>`,
+//! each section's `Handlers` keyed by the MOUNT (normally `/`), each handler
+//! either a `Proxy` whose target carries the secret prefix as its path, or
+//! something that serves no proxy at all. None of these tests runs `tailscale
+//! serve`: the app only ever READS this document (L7).
 
 mod phone_seam;
 
@@ -21,6 +22,9 @@ const PORT: u16 = 47480;
 /// One 64-hex secret prefix, for the rules that are about the prefix's shape.
 const PREFIX: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+/// Another 64-hex secret, the one a rotation leaves behind in the serve entry.
+const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
 /// A whole `tailscale serve status --json` document, as the CLI writes one: the
 /// shape the maintainer's own machine answered while writing this task.
 fn serve(host: &str, handlers: &str) -> String {
@@ -33,60 +37,82 @@ fn serve(host: &str, handlers: &str) -> String {
     document
 }
 
-/// The one handler that publishes this server: the secret path proxied to the
-/// loopback port.
+/// The one handler that publishes this server, exactly as the installed CLI
+/// (1.106.4) writes it: the Web section mounts `/` and the secret prefix is the
+/// PROXY target's path.
 fn publishing(prefix: &str, port: u16) -> String {
-    format!(r#""/{prefix}/": {{"Proxy": "http://127.0.0.1:{port}"}}"#)
+    format!(r#""/": {{"Proxy": "http://127.0.0.1:{port}/{prefix}"}}"#)
 }
 
 #[test]
-fn the_published_access_is_the_entry_that_proxies_this_port_at_this_prefix() {
+fn the_root_mount_that_proxies_this_port_at_this_prefix_publishes_the_access() {
+    // The real document of the app's own serve line, read from the installed CLI
+    // while this task was fixed: `/` is the mount, `http://127.0.0.1:<port>/<prefix>`
+    // is the target - the prefix is the PROXY's path, never the handler's.
     let document = serve("desk.tail1234.ts.net:443", &publishing(PREFIX, PORT));
 
     let status = parse_serve_status(&document).expect("a whole serve status");
 
     assert!(
         status.publishes(PORT, PREFIX),
-        "the entry proxies this server's port at this prefix"
+        "the root mount proxies this server's port at this prefix"
     );
     assert_eq!(
         status.entries().len(),
         1,
         "one handler was served, so the read reports one"
     );
-    assert_eq!(status.entries()[0].path, format!("/{PREFIX}/"));
+    assert_eq!(status.entries()[0].path, "/", "the mount is the root");
     assert_eq!(
         status.entries()[0].proxy,
-        format!("http://127.0.0.1:{PORT}")
+        format!("http://127.0.0.1:{PORT}/{PREFIX}"),
+        "the secret prefix is the proxy target's path, and the CLI writes it \
+         without a trailing slash"
     );
 }
 
 #[test]
-fn the_prefix_is_published_with_or_without_its_trailing_slash() {
-    // The CLI stores the path as the user typed it in the serve command, and the
-    // serve line the pane prints ends with the prefix, not with a slash.
-    for handler in [
-        format!(r#""/{PREFIX}": {{"Proxy": "http://127.0.0.1:{PORT}"}}"#),
-        format!(r#""/{PREFIX}/": {{"Proxy": "http://127.0.0.1:{PORT}"}}"#),
+fn the_prefix_proxy_path_is_matched_with_or_without_its_trailing_slash() {
+    // The CLI writes no trailing slash (read from the installed CLI), but the
+    // user types the serve line by hand, so both spellings name the same mount.
+    for proxy in [
+        format!("http://127.0.0.1:{PORT}/{PREFIX}"),
+        format!("http://127.0.0.1:{PORT}/{PREFIX}/"),
     ] {
+        let handler = format!(r#""/": {{"Proxy": "{proxy}"}}"#);
         let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
             .expect("a whole serve status");
         assert!(
             status.publishes(PORT, PREFIX),
-            "`{handler}` publishes this prefix"
+            "`{proxy}` publishes this prefix"
         );
     }
 }
 
 #[test]
+fn any_mount_publishes_when_its_proxy_path_is_the_prefix() {
+    // L7 asks whether this server is published, not where it was mounted: the
+    // mount is normally `/`, and the secret rides on the proxy's path.
+    let handler = format!(r#""/phone/": {{"Proxy": "http://127.0.0.1:{PORT}/{PREFIX}"}}"#);
+
+    let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
+        .expect("a whole serve status");
+
+    assert!(
+        status.publishes(PORT, PREFIX),
+        "the proxy path is this server's prefix whatever the mount is"
+    );
+}
+
+#[test]
 fn the_loopback_spellings_of_this_port_all_publish_it() {
     for proxy in [
-        format!("http://127.0.0.1:{PORT}"),
-        format!("http+insecure://127.0.0.1:{PORT}"),
-        format!("http://localhost:{PORT}"),
-        format!("http://[::1]:{PORT}"),
+        format!("http://127.0.0.1:{PORT}/{PREFIX}"),
+        format!("http+insecure://127.0.0.1:{PORT}/{PREFIX}"),
+        format!("http://localhost:{PORT}/{PREFIX}"),
+        format!("http://[::1]:{PORT}/{PREFIX}"),
     ] {
-        let handler = format!(r#""/{PREFIX}/": {{"Proxy": "{proxy}"}}"#);
+        let handler = format!(r#""/": {{"Proxy": "{proxy}"}}"#);
         let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
             .expect("a whole serve status");
         assert!(
@@ -110,21 +136,33 @@ fn an_entry_for_another_port_is_not_this_servers_access() {
 }
 
 #[test]
-fn an_entry_for_another_prefix_is_not_this_servers_access() {
-    // The maintainer's T0 probe is still on their machine: `8080` served at `/`.
-    // It is read, and it publishes nothing of THIS server.
-    let document = serve(
-        "desk.tail1234.ts.net:443",
-        r#""/": {"Proxy": "http://127.0.0.1:8080"}"#,
-    );
-
-    let status = parse_serve_status(&document).expect("a whole serve status");
-
-    assert_eq!(status.entries().len(), 1);
-    assert!(
-        !status.publishes(PORT, PREFIX),
-        "the old probe's entry publishes neither this port nor this prefix"
-    );
+fn a_proxy_path_that_is_not_the_secret_prefix_publishes_nothing() {
+    // The mount is `/` in every one of these; what decides is the PROXY's path.
+    for proxy in [
+        // Another serve entry of the same machine, mounted at the root: the
+        // maintainer's T0 probe is `8080` served at `/` with no path at all.
+        "http://127.0.0.1:8080".to_owned(),
+        // This server's own port, published at no path: the phone would reach
+        // the server's root, where the secret is not.
+        format!("http://127.0.0.1:{PORT}"),
+        // The prefix ROTATED: the old proxy path no longer names this server
+        // (L7's whole point).
+        format!("http://127.0.0.1:{PORT}/{OTHER}"),
+        // A deeper path under the prefix is not one the CLI ever writes, so it
+        // is not this server's access either.
+        format!("http://127.0.0.1:{PORT}/{PREFIX}/deeper"),
+        // A prefix that only LOOKS like ours must not match.
+        format!("http://127.0.0.1:{PORT}/{PREFIX}0"),
+    ] {
+        let handler = format!(r#""/": {{"Proxy": "{proxy}"}}"#);
+        let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
+            .expect("a whole serve status");
+        assert_eq!(status.entries().len(), 1, "the entry is read");
+        assert!(
+            !status.publishes(PORT, PREFIX),
+            "`{proxy}` does not publish this prefix"
+        );
+    }
 }
 
 #[test]
@@ -132,11 +170,11 @@ fn a_proxy_that_is_not_loopback_publishes_nothing() {
     // S2's rule stated by the reader: the phone's access is the loopback server,
     // so a serve entry that proxies a wildcard or another machine is not it.
     for proxy in [
-        format!("http://0.0.0.0:{PORT}"),
-        format!("http://192.168.1.10:{PORT}"),
-        "http://127.0.0.1".to_owned(),
+        format!("http://0.0.0.0:{PORT}/{PREFIX}"),
+        format!("http://192.168.1.10:{PORT}/{PREFIX}"),
+        format!("http://127.0.0.1/{PREFIX}"),
     ] {
-        let handler = format!(r#""/{PREFIX}/": {{"Proxy": "{proxy}"}}"#);
+        let handler = format!(r#""/": {{"Proxy": "{proxy}"}}"#);
         let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
             .expect("a whole serve status");
         assert_eq!(status.entries().len(), 1, "the entry is read");
@@ -145,16 +183,6 @@ fn a_proxy_that_is_not_loopback_publishes_nothing() {
             "`{proxy}` is not this loopback server"
         );
     }
-}
-
-#[test]
-fn a_proxy_with_a_base_path_still_names_this_loopback_server() {
-    let handler = format!(r#""/{PREFIX}/": {{"Proxy": "http://127.0.0.1:{PORT}/base"}}"#);
-
-    let status = parse_serve_status(&serve("desk.tail1234.ts.net:443", &handler))
-        .expect("a whole serve status");
-
-    assert!(status.publishes(PORT, PREFIX), "the port is this server's");
 }
 
 #[test]
