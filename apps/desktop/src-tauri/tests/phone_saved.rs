@@ -398,8 +398,8 @@ fn an_unknown_name_is_refused_before_a_file_is_touched() {
     // read" is a number and not a hope.
     let phone = Phone::start();
     let path = phone.write("p", "counted.jsonl", &line("hola"));
-    let reads = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&reads);
+    let opens = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&opens);
     let store = phone.store();
     let index_path = path.to_string_lossy().into_owned();
     phone
@@ -416,14 +416,16 @@ fn an_unknown_name_is_refused_before_a_file_is_touched() {
             }],
             language: gentle_core::i18n::Language::En,
         }));
+    // The counted seam is the OPENER (A1): one read opens its file once and
+    // measures and reads that same handle, so the opener's count is the read count.
     phone.service.saved().arm_files(Arc::new(move || {
         let counter = Arc::clone(&counter);
         let store = store.clone();
         Some(Files {
             store,
-            read: Arc::new(move |path: &Path, _language| {
+            open: Arc::new(move |path: &Path| {
                 counter.fetch_add(1, Ordering::SeqCst);
-                std::fs::read_to_string(path)
+                std::fs::File::open(path)
                     .map(Some)
                     .map_err(|error| error.to_string())
             }),
@@ -431,21 +433,21 @@ fn an_unknown_name_is_refused_before_a_file_is_touched() {
     }));
 
     let list = phone.saved("/api/saved");
-    assert_eq!(reads.load(Ordering::SeqCst), 0, "listing reads no file");
+    assert_eq!(opens.load(Ordering::SeqCst), 0, "listing opens no file");
     let unknown = "1".repeat(ID_HEX_LEN);
     let (status, _body) = phone.get(&format!("/api/session?id={unknown}"));
     assert_eq!(status, 404);
     assert_eq!(
-        reads.load(Ordering::SeqCst),
+        opens.load(Ordering::SeqCst),
         0,
         "an unknown id opens no file at all"
     );
-    // The name the index does hold reads exactly one file.
+    // The name the index does hold opens exactly one file, once.
     assert_eq!(
         phone.transcript(&list.rows[0].id).state,
         PhoneTranscriptStateView::Ready
     );
-    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    assert_eq!(opens.load(Ordering::SeqCst), 1);
 }
 
 #[test]

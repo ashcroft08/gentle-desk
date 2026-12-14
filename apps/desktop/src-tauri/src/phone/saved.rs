@@ -19,13 +19,30 @@
 //!    ([`confined`]) and then read and parsed on a worker of its own, never on
 //!    the connection's thread; at most [`MAX_IN_FLIGHT`] reads run at once, and a
 //!    request that arrives past the bound is answered the distinct
-//!    [`Refusal::ReadBusy`] (503) instead of queueing behind them. What one read
-//!    found is kept for the file it was read from - keyed by path, mtime and
-//!    size - so a phone that taps the same row twice parses it once.
+//!    [`Refusal::ReadBusy`] (503) instead of queueing behind them. A worker that
+//!    cannot even be STARTED is answered the same refusal, and the slot it claimed
+//!    goes back in that branch: an app out of threads is unable to read, which is
+//!    not a fact about the file. What one read found is kept for the file it was
+//!    read from - keyed by path, mtime and size - so a phone that taps the same row
+//!    twice parses it once; what is kept is the CUT tail the phone draws
+//!    ([`Tail`]), so [`MAX_CACHED`] cached files cost [`MAX_CACHED`] screens and
+//!    never [`MAX_CACHED`] whole sessions.
 //! 3. **Nothing is guessed.** A file past [`SESSION_FILE_MAX_BYTES`] answers
 //!    [`Read::TooLong`], a file that is missing or unreadable answers
 //!    [`Read::Unreadable`], and neither draws a partial thread: what a file holds
 //!    past its cap is never shown as if it were all of it.
+//!
+//! What confinement can and cannot say. It is decided by the path's SPELLING and
+//! then by its RESOLUTION, both before the file is opened, and the handle that
+//! open produces is the only thing measured and read ([`Files::open`]) - so the cap
+//! and the transcript always speak of one instance, and a file swapped after the
+//! check is answered as the one file it is instead of as two. What no path rule can
+//! say is whether that instance is a file OF THIS STORE: a hardlink inside the store
+//! carries the store's spelling and the store's resolution while its content lives
+//! wherever it was made. That residual is accepted, as it always has been - a
+//! same-user local process can already read the prefix file and the whole store
+//! (`odd/tasks/phone-access.md` L9) - and it is stated here because a reader must not
+//! believe this module identifies a file: it confines a PATH.
 //!
 //! What travels is bounded in every dimension it can grow in: [`MAX_SAVED`] rows,
 //! one random id per row, the sidebar's own 32-character title (the app cuts it
@@ -43,7 +60,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
@@ -65,7 +82,6 @@ use crate::contract::{
     PhoneTranscriptStateView, PhoneWorkspaceView, MAX_PHONE_WORKSPACES, MAX_SAVED,
 };
 use crate::images::Images;
-use crate::settings::FileRead;
 use crate::view;
 
 /// How many hex characters an id is: one [`fresh_prefix`], the same CSPRNG hex
@@ -130,18 +146,36 @@ pub struct SavedIndexView {
 /// session index (open chats excluded), and nothing else.
 pub type SavedIndex = Arc<dyn Fn() -> SavedIndexView + Send + Sync>;
 
-/// One reader of this run: the file seam and the store a session file must stay
-/// inside. Cloned per read, so a read never holds a lock of the app's.
+/// One reader of this run: the seam that OPENS a session file and the store a path
+/// must stay inside. Cloned per read, so a read never holds a lock of the app's.
+///
+/// The seam hands over the HANDLE and never the text: one open is what lets the cap
+/// and the transcript speak about the same file, which is the whole of T1's
+/// hardening ([`FileOpen`]).
 #[derive(Clone)]
 pub struct Files {
-    pub read: FileRead,
+    pub open: FileOpen,
     pub store: PathBuf,
 }
+
+/// Opens one session file: the file itself, `None` for a path that is not there,
+/// and the seam's own message for one that is there and cannot be opened.
+///
+/// A HANDLE and not a path to be read afterwards on purpose: a reader given a path
+/// resolves it again, and the file it reads need not be the one the confinement
+/// check and the cap spoke about.
+pub type FileOpen = Arc<dyn Fn(&Path) -> Result<Option<std::fs::File>, String> + Send + Sync>;
 
 /// Where the reader of this run comes from, asked once per read: a run whose
 /// session-file seam is not armed (no home resolved) answers none, and nothing is
 /// read.
 pub type SavedFiles = Arc<dyn Fn() -> Option<Files> + Send + Sync>;
+
+/// How one read's worker is started: the thread this module starts, or a test's
+/// refusal to start one. `Err` is a worker that could not be had, which the read
+/// answers as [`Refusal::ReadBusy`] - the app being unable to read is not a fact
+/// about the file.
+pub type SpawnWorker = Arc<dyn Fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()> + Send + Sync>;
 
 /// The saved-session cell of one run: the app's own index behind two closures,
 /// the opaque names it issued, the bound on reads in flight, and their cache.
@@ -149,6 +183,7 @@ pub type SavedFiles = Arc<dyn Fn() -> Option<Files> + Send + Sync>;
 pub struct Saved {
     index: Mutex<Option<SavedIndex>>,
     files: Mutex<Option<SavedFiles>>,
+    spawn: Mutex<Option<SpawnWorker>>,
     ids: Mutex<Ids>,
     in_flight: AtomicUsize,
     cache: Mutex<Cache>,
@@ -174,15 +209,29 @@ enum Read {
     Unreadable,
     /// The path is not a session file of this run's store: refused, unread.
     Refused,
-    /// No worker could be had inside [`READ_DEADLINE`].
+    /// No worker could be had: one could not be started, or none answered inside
+    /// [`READ_DEADLINE`]. Answered as [`Refusal::ReadBusy`].
     Busy,
 }
 
-/// One cached read: the file it was read from (path, mtime, size) and the rows
-/// its text projected to.
+/// What one read of a session file DRAWS: the tail window the open chat's thread
+/// would draw, and how many older rows it left out.
+///
+/// Bounded by construction - [`THREAD_ITEMS`] rows, each cut to
+/// [`MAX_ITEM_CHARS`] - which is why it is also what the cache keeps: a stored
+/// session's line has no bound of its own, so caching parsed rows would hold up to
+/// [`MAX_CACHED`] whole files in memory for a screen of [`THREAD_ITEMS`] rows.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Tail {
+    items: Vec<ChatItemView>,
+    dropped: u32,
+}
+
+/// One cached read: the file it was read from (path, mtime, size) and the ready
+/// tail its text drew.
 #[derive(Default)]
 struct Cache {
-    entries: Vec<(Key, Vec<ChatMessage>)>,
+    entries: Vec<(Key, Tail)>,
 }
 
 type Key = (PathBuf, u64, u64);
@@ -190,11 +239,50 @@ type Key = (PathBuf, u64, u64);
 /// One read in flight. Releasing it is dropping it, on whichever thread finishes
 /// the read - the request thread that timed out never gives the slot back early,
 /// because the worker still holds the file.
-struct Permit(Arc<Saved>);
+struct Permit {
+    saved: Arc<Saved>,
+    released: AtomicBool,
+}
+
+impl Permit {
+    /// The slot, claimed on the request thread BEFORE a worker is started, so a
+    /// flood of taps is answered by the bound rather than by a thread per request.
+    fn claim(saved: &Arc<Saved>) -> Option<Self> {
+        let mut held = saved.in_flight.load(Ordering::SeqCst);
+        loop {
+            if held >= MAX_IN_FLIGHT {
+                return None;
+            }
+            match saved.in_flight.compare_exchange(
+                held,
+                held + 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => {
+                    return Some(Self {
+                        saved: Arc::clone(saved),
+                        released: AtomicBool::new(false),
+                    })
+                }
+                Err(now) => held = now,
+            }
+        }
+    }
+
+    /// Gives the slot back, once. A second call is answered by the flag, so the
+    /// two owners of one permit - the request thread that claimed it and the
+    /// worker's own clone - can never take the count below what they claimed.
+    fn release(&self) {
+        if !self.released.swap(true, Ordering::SeqCst) {
+            self.saved.in_flight.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
+        self.release();
     }
 }
 
@@ -214,6 +302,13 @@ impl Saved {
     /// inside.
     pub fn arm_files(&self, files: SavedFiles) {
         *lock(&self.files) = Some(files);
+    }
+
+    /// Installs how a read's worker is started, for a test that needs the failure
+    /// a machine out of threads gives. The bridge never arms it: the default is
+    /// the thread [`read_on_worker`](Self::read_on_worker) starts.
+    pub fn arm_spawn(&self, spawn: SpawnWorker) {
+        *lock(&self.spawn) = Some(spawn);
     }
 
     /// The JSON body of the saved-session list (phone-sessions S1, S8).
@@ -306,7 +401,8 @@ impl Saved {
         };
         let now = now_ms();
         // NOTHING of the filesystem is touched on this thread: the worker confines
-        // the path, stats it, reads it and parses it. This thread only waits.
+        // the path, opens it once, measures and reads that handle and parses what it
+        // read. This thread only waits.
         let read = self.read_on_worker(PathBuf::from(&path), files, permit);
         let (state, items, dropped) = match read {
             Read::Ready { items, dropped } => (PhoneTranscriptStateView::Ready, items, dropped),
@@ -348,44 +444,45 @@ impl Saved {
     }
 
     /// One read in flight, or `None` when [`MAX_IN_FLIGHT`] already are.
-    ///
-    /// The slot is claimed BEFORE the worker starts, so a flood of taps is
-    /// answered by the bound rather than by a thread per request.
     fn claim(self: &Arc<Self>) -> Option<Permit> {
-        let mut held = self.in_flight.load(Ordering::SeqCst);
-        loop {
-            if held >= MAX_IN_FLIGHT {
-                return None;
-            }
-            match self.in_flight.compare_exchange(
-                held,
-                held + 1,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            ) {
-                Ok(_) => return Some(Permit(Arc::clone(self))),
-                Err(now) => held = now,
-            }
-        }
+        Permit::claim(self)
     }
 
     /// Reads one session file on a worker thread and waits [`READ_DEADLINE`] for
     /// it. The permit travels with the worker: a request that stops waiting does
-    /// not hand the slot back while the file is still being read.
+    /// not hand the slot back while the file is still being read - and a worker
+    /// that never starts gives the slot back in that branch, answering the bound's
+    /// own refusal instead of a state about a file.
     fn read_on_worker(self: &Arc<Self>, path: PathBuf, files: Files, permit: Permit) -> Read {
         let (tx, rx) = sync_channel(1);
         let this = Arc::clone(self);
-        let spawned = std::thread::Builder::new()
-            .name("phone-saved-read".to_owned())
-            .spawn(move || {
-                let _permit = permit;
-                let _ = tx.send(this.read(&path, &files));
-            });
+        // The permit travels as a shared guard: the request thread keeps its own
+        // copy until it knows whether a worker runs, and the worker's copy is what
+        // holds the slot while the file is read.
+        let permit = Arc::new(permit);
+        let held = Arc::clone(&permit);
+        let work: Box<dyn FnOnce() + Send> = Box::new(move || {
+            let _permit = held;
+            let _ = tx.send(this.read(&path, &files));
+        });
+        let spawned = match lock(&self.spawn).clone() {
+            Some(spawn) => spawn(work),
+            None => std::thread::Builder::new()
+                .name("phone-saved-read".to_owned())
+                .spawn(work)
+                .map(|_worker| ()),
+        };
         if spawned.is_err() {
-            // The worker never started, so nothing was read: the permit went with
-            // the closure, and the read is reported as the failure it was.
-            return Read::Unreadable;
+            // The worker never started, so nothing was read and nothing is being
+            // waited for: the slot goes back HERE, in this branch, instead of
+            // being left to the moved closure to drop. `release` is idempotent, so
+            // a closure that was dropped has already said the same thing.
+            permit.release();
+            return Read::Busy;
         }
+        // A worker is reading: its own copy owns the slot until it is done, and
+        // this thread's copy is handed over here.
+        drop(permit);
         match rx.recv_timeout(READ_DEADLINE) {
             Ok(read) => read,
             Err(RecvTimeoutError::Timeout) => Read::Busy,
@@ -393,61 +490,81 @@ impl Saved {
         }
     }
 
-    /// One file, read whole, under the transcript cap and off the request thread.
+    /// One file, opened ONCE, read under the transcript cap and off the request
+    /// thread.
     ///
     /// The confinement comes first and it is the worker's too: a path outside this
     /// run's store (or one that climbs out of it, or a link that leaves it) is
-    /// refused before the file is even stat-ed. Then the stat, so a file past the
-    /// cap is answered without reading it at all; what the file's text projects to
-    /// is kept by (path, mtime, size), so a second tap on a row that did not move
+    /// refused before the file is opened at all. Then ONE open, and the handle it
+    /// answers is both what the cap is measured against - the metadata of that very
+    /// handle - and what is read, so the bytes that become the transcript are the
+    /// bytes of the file that was measured and never a second resolution of the same
+    /// path. What the text draws (the cut tail, never the file) is kept by (path,
+    /// modified, size) of that handle, so a second tap on a row that did not move
     /// costs no parse.
     fn read(&self, path: &Path, files: &Files) -> Read {
         if !confined(&files.store, path) {
             return Read::Refused;
         }
-        let Ok(meta) = std::fs::metadata(path) else {
+        // The seam answers `Ok(None)` for a path that is not there and its own
+        // message for one that cannot be opened: with no handle there is nothing to
+        // measure and nothing to read, which is the state this is.
+        let Ok(Some(file)) = (files.open)(path) else {
+            return Read::Unreadable;
+        };
+        let Ok(meta) = file.metadata() else {
             return Read::Unreadable;
         };
         if meta.len() > SESSION_FILE_MAX_BYTES as u64 {
             return Read::TooLong;
         }
         let key: Key = (path.to_path_buf(), modified_ms(&meta), meta.len());
-        if let Some(rows) = self.cached(&key) {
-            return ready(&rows);
+        if let Some(tail) = self.cached(&key) {
+            return Read::Ready {
+                items: tail.items,
+                dropped: tail.dropped,
+            };
         }
-        // The seam's own answer is the text: missing, unreadable and outside the
-        // store are all `None`, and all of them are the same state here.
-        let text = match (files.read)(path, Language::En) {
-            Ok(Some(text)) => text,
-            _ => return Read::Unreadable,
-        };
-        // A file that grew past the cap between the stat and the read is past it,
-        // and the honest answer is the same one the stat would have given.
-        if text.len() > SESSION_FILE_MAX_BYTES {
+        // The bytes come from the SAME handle the cap was measured on, and never
+        // more than one past the cap: a file that grew after the metadata was read
+        // is answered as past it, not read whole.
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut bounded = std::io::Read::take(&file, SESSION_FILE_MAX_BYTES as u64 + 1);
+        if std::io::Read::read_to_end(&mut bounded, &mut bytes).is_err() {
+            return Read::Unreadable;
+        }
+        if bytes.len() > SESSION_FILE_MAX_BYTES {
             return Read::TooLong;
         }
+        let Ok(text) = String::from_utf8(bytes) else {
+            return Read::Unreadable;
+        };
         let rows = messages_from_session_file(&text);
-        self.remember(key, &rows);
-        ready(&rows)
+        let tail = tail_of(&rows);
+        self.remember(key, &tail);
+        Read::Ready {
+            items: tail.items,
+            dropped: tail.dropped,
+        }
     }
 
-    /// The rows one read of `key` already produced, if it is still the file it was
-    /// read from.
-    fn cached(&self, key: &Key) -> Option<Vec<ChatMessage>> {
+    /// The tail one read of `key` already drew, if it is still the file it was read
+    /// from.
+    fn cached(&self, key: &Key) -> Option<Tail> {
         let cache = lock(&self.cache);
         cache
             .entries
             .iter()
             .find(|(cached, _)| cached == key)
-            .map(|(_, rows)| rows.clone())
+            .map(|(_, tail)| tail.clone())
     }
 
-    /// Keeps one read's rows, newest first, dropping the oldest past
+    /// Keeps one read's tail, newest first, dropping the oldest past
     /// [`MAX_CACHED`].
-    fn remember(&self, key: Key, rows: &[ChatMessage]) {
+    fn remember(&self, key: Key, tail: &Tail) {
         let mut cache = lock(&self.cache);
         cache.entries.retain(|(cached, _)| cached != &key);
-        cache.entries.insert(0, (key, rows.to_vec()));
+        cache.entries.insert(0, (key, tail.clone()));
         cache.entries.truncate(MAX_CACHED);
     }
 }
@@ -621,9 +738,12 @@ fn row(session: &SavedSession, id: String, now: u64) -> PhoneSavedChatView {
     }
 }
 
-/// What the rows of one file answer: the tail the open chat's thread draws, cut
-/// to [`THREAD_ITEMS`], with every text row bounded by [`MAX_ITEM_CHARS`].
-fn ready(rows: &[ChatMessage]) -> Read {
+/// What the text of one file draws: the tail the open chat's thread draws, cut to
+/// [`THREAD_ITEMS`], with every text row bounded by [`MAX_ITEM_CHARS`].
+///
+/// Cut HERE and not on the way out, because this is what the cache keeps: the rows
+/// a phone will not be shown are never held either.
+fn tail_of(rows: &[ChatMessage]) -> Tail {
     let skip = rows.len().saturating_sub(THREAD_ITEMS);
     let tail: Vec<ChatItem> = rows[skip..]
         .iter()
@@ -632,7 +752,7 @@ fn ready(rows: &[ChatMessage]) -> Read {
     // The window's OWN builder, with no images: a stored session the app does not
     // hold has none of this run's attachments in memory.
     let (_messages, items) = view::window_rows("", &tail, &Images::default());
-    Read::Ready {
+    Tail {
         items,
         dropped: narrow(skip),
     }

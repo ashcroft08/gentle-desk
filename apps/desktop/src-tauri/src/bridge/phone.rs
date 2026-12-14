@@ -380,12 +380,22 @@ impl AppStateHolder {
     }
 
     /// The session-file seam of this run, as the phone's reader takes it (S2): the
-    /// same reader and store the Profile tab's binding half reads through, so a
-    /// stored session is read by one rule and confined by one store.
+    /// store the Profile tab's binding half confines against, and the opener the
+    /// phone's reader measures and reads ONE handle with.
+    ///
+    /// The opener is this module's own `File::open` and not the text reader the
+    /// Profile tab arms: a stored session is opened ONCE, its cap measured on that
+    /// handle and its transcript read from that same handle, so the bytes the phone
+    /// draws are the bytes of the file that was confined and measured (T1 hardening
+    /// A1). The STORE stays the one both readers must stay inside.
     fn phone_saved_files(&self) -> Option<Files> {
         let armed = lock(&self.session_files).clone()?;
         Some(Files {
-            read: armed.files,
+            open: Arc::new(|path: &std::path::Path| {
+                std::fs::File::open(path)
+                    .map(Some)
+                    .map_err(|error| error.to_string())
+            }),
             store: armed.store,
         })
     }
