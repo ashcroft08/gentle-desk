@@ -167,6 +167,10 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         dialog: thread
             .and_then(|chat| chat.pending_dialogs.first())
             .map(dialogs::view_dialog),
+        // The count the phone's question zone says out loud (artboard G, L12): one
+        // question is drawn at a time, and this is what tells the reader others
+        // wait behind it. It is the chat's own list, never the foreground one's.
+        dialogs: narrow(thread.map_or(0, |chat| chat.pending_dialogs.len())),
         agents: agents(state, thread),
         chrome: chrome(state),
     }

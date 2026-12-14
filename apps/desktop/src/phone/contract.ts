@@ -604,6 +604,14 @@ export type PhoneChatDetailView_Deserialize = {
 	dropped: number,
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog?: DialogView_Deserialize | null,
+	/**
+	 *  How many questions the chat waits on in all, `dialog` being the FIRST of
+	 *  them. The phone answers one at a time, in the composer's place (artboard
+	 *  `03-pwa-actions.html`, G, L12), and this is the count that lets it say
+	 *  "Pregunta 1 de N" instead of pretending no other waits. `1` is the ordinary
+	 *  case and `0` means nothing waits.
+	 */
+	dialogs: number,
 	agents: PhoneAgentsView_Deserialize,
 	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
@@ -639,6 +647,14 @@ export type PhoneChatDetailView_Serialize = {
 	dropped: number,
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog: DialogView_Serialize | null,
+	/**
+	 *  How many questions the chat waits on in all, `dialog` being the FIRST of
+	 *  them. The phone answers one at a time, in the composer's place (artboard
+	 *  `03-pwa-actions.html`, G, L12), and this is the count that lets it say
+	 *  "Pregunta 1 de N" instead of pretending no other waits. `1` is the ordinary
+	 *  case and `0` means nothing waits.
+	 */
+	dialogs: number,
 	agents: PhoneAgentsView_Serialize,
 	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by

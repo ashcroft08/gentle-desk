@@ -24,7 +24,7 @@
 //!    and everything else - the manifest, the icons - is cacheable for an hour.
 //!    Nothing of the API is ever touched by this module.
 
-use super::response::Response;
+use super::response::{Response, PLACEHOLDER_POLICY, SHELL_POLICY};
 
 /// One file of the built shell: the path it is served at, relative to the
 /// prefix, and its bytes.
@@ -70,17 +70,23 @@ pub fn page(path: &str) -> Response {
 pub fn page_of(table: &[Embedded], path: &str) -> Response {
     let wanted = if path.is_empty() { INDEX } else { path };
     match lookup(table, wanted) {
-        Some((_path, body)) => {
-            Response::new(200, mime_of(wanted), body.to_vec()).cache_control(cache_of(wanted))
-        }
+        Some((_path, body)) => Response::new(200, mime_of(wanted), body.to_vec())
+            .cache_control(cache_of(wanted))
+            // The shell's own policy: the one its build satisfies (S3).
+            .content_policy(SHELL_POLICY),
         // The shell itself is what a build without a bundle still answers, so a
         // phone that opens the address reads WHY it is empty. Anything deeper
         // (a chunk, the manifest, the worker) is honestly absent.
-        None if wanted == INDEX => Response::new(
-            200,
-            "text/html; charset=utf-8",
-            PLACEHOLDER.as_bytes().to_vec(),
-        ),
+        None if wanted == INDEX => {
+            Response::new(
+                200,
+                "text/html; charset=utf-8",
+                PLACEHOLDER.as_bytes().to_vec(),
+            )
+            // Its one inline `<style>` block is the only inline style of this
+            // server, so it is the only policy that allows one.
+            .content_policy(PLACEHOLDER_POLICY)
+        }
         None => Response::not_found(),
     }
 }

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use gentle_desk_lib::phone::{
     body_length, content_type, host, login, parse_head, peer, prefix_allows, samesite, unique,
     Access, CliTailnet, Head, Hosts, Limits, Refusal, Response, Route, Tailnet, TailnetFacts,
+    API_POLICY,
 };
 use phone_seam::{head_of, request, slow_program, FakeTailnet, DNS, OWNER, PREFIX};
 
@@ -693,16 +694,22 @@ fn one_whole_request_reaches_the_only_route_of_this_slice() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.body(), br#"{"ok":true}"#);
     assert_eq!(response.content_type(), "application/json");
+    assert_eq!(response.policy(), API_POLICY);
     assert_eq!(
         String::from_utf8(response.bytes()).expect("UTF-8"),
-        "HTTP/1.1 200 OK\r\n\
-         Content-Type: application/json\r\n\
-         Content-Length: 11\r\n\
-         Connection: close\r\n\
-         Cache-Control: no-store\r\n\
-         X-Content-Type-Options: nosniff\r\n\
-         \r\n\
-         {\"ok\":true}"
+        format!(
+            "HTTP/1.1 200 OK\r\n\
+             Content-Type: application/json\r\n\
+             Content-Length: 11\r\n\
+             Connection: close\r\n\
+             Cache-Control: no-store\r\n\
+             X-Content-Type-Options: nosniff\r\n\
+             X-Frame-Options: DENY\r\n\
+             Referrer-Policy: no-referrer\r\n\
+             Content-Security-Policy: {API_POLICY}\r\n\
+             \r\n\
+             {{\"ok\":true}}"
+        )
     );
 }
 

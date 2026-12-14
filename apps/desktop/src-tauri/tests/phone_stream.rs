@@ -224,6 +224,20 @@ fn must_be_a_stream(head: &str) {
         !head.to_ascii_lowercase().contains("access-control-"),
         "no CORS header ever leaves this server: {head}"
     );
+    // A stream's head is the same head shape as any other answer's (S3): nothing
+    // on this server is meant to be framed, and nothing of it is a referrer.
+    assert!(
+        head.contains("Referrer-Policy: no-referrer\r\n"),
+        "a stream states no referrer: {head}"
+    );
+    assert!(
+        head.contains("X-Frame-Options: DENY\r\n"),
+        "a stream may not be framed: {head}"
+    );
+    assert!(
+        head.contains("Content-Security-Policy: ") && head.contains("frame-ancestors 'none'"),
+        "a stream's policy refuses every frame: {head}"
+    );
 }
 
 /// The limits these tests run with: the shipped ones, with the two windows the

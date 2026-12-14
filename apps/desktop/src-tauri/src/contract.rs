@@ -409,6 +409,12 @@ pub struct PhoneChatDetailView {
     pub dropped: u32,
     /// The first question the chat waits on, in the shape the window answers.
     pub dialog: Option<DialogView>,
+    /// How many questions the chat waits on in all, `dialog` being the FIRST of
+    /// them. The phone answers one at a time, in the composer's place (artboard
+    /// `03-pwa-actions.html`, G, L12), and this is the count that lets it say
+    /// "Pregunta 1 de N" instead of pretending no other waits. `1` is the ordinary
+    /// case and `0` means nothing waits.
+    pub dialogs: u32,
     pub agents: PhoneAgentsView,
     /// The look and the words the phone's chrome draws with (S5). Carried by
     /// every snapshot, not only the inbox's: a page opened straight at a chat

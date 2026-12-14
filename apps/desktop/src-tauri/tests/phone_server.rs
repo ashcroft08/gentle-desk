@@ -859,3 +859,127 @@ fn a_connection_that_says_nothing_and_leaves_closes_by_itself() {
 
     running.server.stop();
 }
+
+// ------------------------------------------------- the hardening headers (S3)
+
+/// Every answer of this bridge must refuse to be framed and must leak no
+/// referrer: the phone's buttons are here, and the secret prefix is in the path
+/// of every one of these URLs.
+fn hardening(answer: &str) -> Result<u16, String> {
+    let status = status_of(answer);
+    let head = answer
+        .split_once("\r\n\r\n")
+        .map(|(head, _body)| head.to_owned())
+        .unwrap_or_else(|| answer.to_owned());
+    for line in ["Referrer-Policy: no-referrer", "X-Frame-Options: DENY"] {
+        if !head.contains(line) {
+            return Err(format!("`{line}` is missing from {status}: {head}"));
+        }
+    }
+    if !head.contains("Content-Security-Policy: ") {
+        return Err(format!("no Content-Security-Policy on {status}: {head}"));
+    }
+    if !head.contains("frame-ancestors 'none'") {
+        return Err(format!("the policy of {status} may be framed: {head}"));
+    }
+    Ok(status)
+}
+
+#[test]
+fn every_answer_of_the_bridge_refuses_framing_and_a_referrer() {
+    // The independent verifier's SHOULD-FIX (L13): the anti-clickjacking headers
+    // and a policy exist on EVERY answer, never on the API's alone - a page of
+    // another site must not be able to frame Stop or the answer buttons, and the
+    // secret must never travel as a referrer.
+    let running = Running::start(
+        Limits {
+            head_deadline: Duration::from_millis(300),
+            action_burst: 1,
+            action_refill: Duration::from_secs(3600),
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+    let identity = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+    let send = r#"{"chat":"session:C:/dev/gentle/b.json","text":"hola"}"#.to_owned();
+    let post = |tail: &str, body: &str, omit: &[&str]| {
+        let length = body.len().to_string();
+        let mut headers: Vec<(&str, &str)> = vec![("Host", DNS), ("Tailscale-User-Login", OWNER)];
+        if !omit.contains(&"Sec-Fetch-Site") {
+            headers.push(("Sec-Fetch-Site", "same-origin"));
+        }
+        if !omit.contains(&"Content-Type") {
+            headers.push(("Content-Type", "application/json"));
+        }
+        if !omit.contains(&"Content-Length") {
+            headers.push(("Content-Length", length.as_str()));
+        }
+        ask(
+            running.port,
+            &format!("{}{body}", request("POST", &running.path(tail), &headers)),
+        )
+    };
+
+    // 200: the API's own answer, and the shell's page.
+    let ping = ask(running.port, &running.ping());
+    assert_eq!(hardening(&ping), Ok(200), "`{ping}`");
+    let shell = ask(running.port, &request("GET", &running.path("/"), &identity));
+    assert_eq!(hardening(&shell), Ok(200), "`{shell}`");
+    // 403: another host.
+    let foreign = ask(
+        running.port,
+        &request(
+            "GET",
+            &running.path("/api/ping"),
+            &[("Host", "evil.example")],
+        ),
+    );
+    assert_eq!(hardening(&foreign), Ok(403), "`{foreign}`");
+    // 404: no route, and a path outside the secret.
+    let nowhere = ask(
+        running.port,
+        &request("GET", &running.path("/api/nope"), &identity),
+    );
+    assert_eq!(hardening(&nowhere), Ok(404), "`{nowhere}`");
+    let outside = ask(running.port, &request("GET", "/api/ping", &identity));
+    assert_eq!(hardening(&outside), Ok(404), "`{outside}`");
+    // 405: an action path read as a page.
+    let method = ask(
+        running.port,
+        &request("GET", &running.path("/api/send"), &identity),
+    );
+    assert_eq!(hardening(&method), Ok(405), "`{method}`");
+    // 411, 413, 415: a body the server refuses to read.
+    let no_length = post("/api/send", &send, &["Content-Length"]);
+    assert_eq!(hardening(&no_length), Ok(411), "`{no_length}`");
+    let too_large = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/send"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
+                ("Content-Type", "application/json"),
+                ("Content-Length", &(MAX_BODY_BYTES + 1).to_string()),
+            ],
+        ),
+    );
+    assert_eq!(hardening(&too_large), Ok(413), "`{too_large}`");
+    let wrong_type = post("/api/send", &send, &["Content-Type"]);
+    assert_eq!(hardening(&wrong_type), Ok(415), "`{wrong_type}`");
+    // 411, 413 and 415 are refused by the admission, so they spend nothing; 503:
+    // no actor is armed on this server, so the one action it admits is answered as
+    // not ready - and it spends the burst.
+    let not_ready = post("/api/send", &send, &[]);
+    assert_eq!(hardening(&not_ready), Ok(503), "`{not_ready}`");
+    // 429: the burst is one.
+    let too_many = post("/api/send", &send, &[]);
+    assert_eq!(hardening(&too_many), Ok(429), "`{too_many}`");
+    // 408: a connection that says nothing.
+    let silent = ask(running.port, "");
+    assert_eq!(hardening(&silent), Ok(408), "`{silent}`");
+
+    running.server.stop();
+}

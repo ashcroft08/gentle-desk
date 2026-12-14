@@ -26,9 +26,15 @@
 //!   own [`DialogAnswer`](crate::contract::DialogAnswer) shape and must match the
 //!   kind of the question it answers.
 //!
-//! An unknown field, a missing one, and a value of the wrong type are all refused
-//! (400): the parse is `serde`'s with `deny_unknown_fields`, so there is no room
-//! for a field a later version would read differently.
+//! An unknown field, a missing one, a value of the wrong type and a field written
+//! TWICE are all refused (400): the parse is `serde`'s with `deny_unknown_fields`,
+//! which reads a second occurrence of a key as a field it has already taken - so
+//! `{"chat":"a","chat":"b"}` is never one of the two.
+//!
+//! The text is a composer's message, so it carries no control byte: a C0 control
+//! other than `\n`, `\r` and `\t`, DEL and the C1 range are refused, because a NUL
+//! that reached a chat's thread would be a byte no renderer draws and no reader can
+//! delete. The same rule applies to the value an answer hands back.
 //!
 //! The answer to an action says what happened and nothing else - never the prompt,
 //! never a chat's text: `{"ok":true,"queued":false}`, `{"ok":true,"stopped":true}`,
@@ -52,9 +58,14 @@ use super::refusal::Refusal;
 /// counts.
 pub const MAX_TEXT_CHARS: usize = 4000;
 
-/// How many actions one connection identity may spend in a burst, before the
-/// refill of [`ACTION_REFILL`] catches up. `0` in [`Limits`] means no bound at
-/// all; the phone is one client, and a handful at once is a hand on a screen.
+/// How many actions the server may spend in a burst, before the refill of
+/// [`ACTION_REFILL`] catches up. `0` in [`Limits`] means no bound at all; the
+/// phone is one client, and a handful at once is a hand on a screen.
+///
+/// The budget is ONE cell for the whole server, not one per connection or per
+/// peer: every connection of the bridge is this phone (`Access::budget`), so a
+/// per-identity count would be a number nobody could name and a bound nobody could
+/// hold. The phone is the identity.
 ///
 /// [`Limits`]: super::server::Limits
 pub const ACTION_BURST: u32 = 8;
@@ -128,7 +139,6 @@ pub enum Complaint {
 /// uses and answers what happened. `Send + Sync` because a connection's thread
 /// calls it and the service lives for the whole run.
 pub type Actor = Arc<dyn Fn(Action) -> Result<Outcome, Complaint> + Send + Sync>;
-
 /// What the server holds the actor in: one cell per run, armed once at startup and
 /// read by every connection's thread.
 ///
@@ -172,8 +182,11 @@ impl Actions {
     }
 }
 
-/// How many actions one identity has left, refilled over time (S3's bounded
+/// How many actions the running server has left, refilled over time (S3's bounded
 /// connections, one layer up: a buggy client must not flood a chat).
+///
+/// It is ONE budget for the whole server, refilled by the clock and read by every
+/// connection's thread: see [`ACTION_BURST`].
 ///
 /// The count is integer and the refill is one budget for the whole spend, so the
 /// bound is exact: `burst` actions at once, then one more every `refill`.
@@ -238,7 +251,10 @@ impl Kind {
             Self::Send => {
                 let send: SendBody = parse(body)?;
                 let text = send.text;
-                if text.trim().is_empty() || text.chars().count() > MAX_TEXT_CHARS {
+                if text.trim().is_empty()
+                    || text.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&text)
+                {
                     return Err(Refusal::Body);
                 }
                 Ok(Action::Send {
@@ -250,11 +266,19 @@ impl Kind {
                 chat: parse::<StopBody>(body)?.chat,
             }),
             Self::Answer => {
-                let answer: AnswerBody = parse(body)?;
+                let body: AnswerBody = parse(body)?;
+                let answer = ui_answer(body.answer);
+                // What an Input or an Editor hands back is typed text, so the rule
+                // the composer's text follows is the rule its answer follows.
+                if let UiAnswer::Value(value) = &answer {
+                    if has_control(value) {
+                        return Err(Refusal::Body);
+                    }
+                }
                 Ok(Action::Answer {
-                    chat: answer.chat,
-                    dialog: answer.dialog,
-                    answer: ui_answer(answer.answer),
+                    chat: body.chat,
+                    dialog: body.dialog,
+                    answer,
                 })
             }
         }
@@ -327,8 +351,25 @@ fn ui_answer(answer: DialogAnswer) -> UiAnswer {
 }
 
 /// One body of an action, parsed from exactly one JSON value.
+///
+/// A key named TWICE is a 400 like any other shape this action does not take, and
+/// `deny_unknown_fields` is what refuses it: `serde` sees the second occurrence as a
+/// field it has already read, so `{"chat":"a","chat":"b"}` never reads as one of the
+/// two. `phone_actions.rs` pins that at every depth the shapes have.
 fn parse<T: for<'de> Deserialize<'de>>(body: &str) -> Result<T, Refusal> {
     serde_json::from_str(body).map_err(|_error| Refusal::Body)
+}
+
+/// Whether `text` carries a character a composer never writes: a C0 control other
+/// than the three a keyboard produces (`\n`, `\r`, `\t`), DEL, or a C1 control.
+///
+/// JSON carries them all (`"\u0000"`), and a byte no renderer draws would stay in a
+/// chat's thread for ever (L13's verifier).
+fn has_control(text: &str) -> bool {
+    text.chars().any(|glyph| {
+        matches!(glyph, '\u{0000}'..='\u{001f}' | '\u{007f}'..='\u{009f}')
+            && !matches!(glyph, '\n' | '\r' | '\t')
+    })
 }
 
 /// A lock that survives a poisoned mutex: a thread that died must not stop the
@@ -388,6 +429,56 @@ mod tests {
                 answer_kind(kind, body),
                 Err(Refusal::Body),
                 "`{body}` is not a body {kind:?} takes"
+            );
+        }
+    }
+
+    #[test]
+    fn a_control_character_and_a_repeated_key_are_refused() {
+        // L13's verifier: JSON carries `\u0000`, and a composer never writes one.
+        for body in [
+            r#"{"chat":"c","text":"a\u0000b"}"#,
+            r#"{"chat":"c","text":"a\u007fb"}"#,
+            r#"{"chat":"c","text":"a\u0085b"}"#,
+            r#"{"chat":"c","text":"a\u001fb"}"#,
+        ] {
+            assert_eq!(
+                answer_kind(Kind::Send, body),
+                Err(Refusal::Body),
+                "`{body}` is not text a composer writes"
+            );
+        }
+        // The three a keyboard produces are text, multi-line included.
+        for body in [
+            r#"{"chat":"c","text":"uno\ndos"}"#,
+            r#"{"chat":"c","text":"uno\tdos"}"#,
+            r#"{"chat":"c","text":"uno\rdos"}"#,
+        ] {
+            assert!(answer_kind(Kind::Send, body).is_ok(), "`{body}` is text");
+        }
+        // The value of an answer follows the same rule.
+        assert_eq!(
+            answer_kind(
+                Kind::Answer,
+                r#"{"chat":"c","dialog":"d","answer":{"type":"Value","data":{"value":"a\u0000b"}}}"#
+            ),
+            Err(Refusal::Body)
+        );
+
+        // A key written twice, at every depth the three shapes have.
+        for (kind, body) in [
+            (Kind::Send, r#"{"chat":"c","text":"hola","text":"chau"}"#),
+            (Kind::Send, r#"{"chat":"c","chat":"c","text":"hola"}"#),
+            (Kind::Stop, r#"{"chat":"c","chat":"c"}"#),
+            (
+                Kind::Answer,
+                r#"{"chat":"c","dialog":"d","answer":{"type":"Cancelled","type":"Cancelled"}}"#,
+            ),
+        ] {
+            assert_eq!(
+                answer_kind(kind, body),
+                Err(Refusal::Body),
+                "`{body}` names a key twice"
             );
         }
     }

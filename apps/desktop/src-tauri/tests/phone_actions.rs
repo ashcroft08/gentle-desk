@@ -856,3 +856,546 @@ fn ask_bytes(port: u16, written: &[u8]) -> Vec<u8> {
         .expect("the answer is readable to its end");
     answer
 }
+
+// ------------------------------------------------ the text a phone may send
+
+impl Phone {
+    /// `path`'s chat asks for one line of text, as an extension's Input would.
+    fn asking_input(&self, path: &str, dialog: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::UiRequest(UiRequest::Input {
+                id: dialog.to_owned(),
+                title: "Nombre del nuevo perfil".to_owned(),
+                placeholder: Some("mi-perfil-rapido".to_owned()),
+                timeout: None,
+            }),
+        });
+    }
+
+    /// `path`'s chat asks for a text to edit, as an extension's Editor would.
+    fn asking_editor(&self, path: &str, dialog: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::UiRequest(UiRequest::Editor {
+                id: dialog.to_owned(),
+                title: "Revisá el mensaje del commit".to_owned(),
+                prefill: Some("fix(phone): the composer sends".to_owned()),
+            }),
+        });
+    }
+}
+
+#[test]
+fn a_prompt_with_a_control_character_is_refused_and_nothing_is_appended() {
+    // S6 P2 (L13's verifier): the composer's text is a phone's message, and a NUL
+    // or another control is not text a composer writes - the transcript would keep
+    // a byte no renderer shows and no reader can delete. The refusal is the body's
+    // own 400, and nothing of the chat moves.
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+
+    for escaped in [
+        "\\u0000", "\\u0001", "\\u000b", "\\u001f", "\\u007f", "\\u0085", "\\u009f",
+    ] {
+        let answer = phone.post(
+            "/api/send",
+            &format!(r#"{{"chat":"{chat}","text":"a{escaped}b"}}"#),
+        );
+        assert_eq!(status_of(&answer), 400, "`{escaped}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+
+    assert_eq!(phone.taken(), Vec::new(), "no refused text reaches the app");
+    assert_eq!(
+        phone.said(B),
+        Vec::<String>::new(),
+        "and no NUL is stored in the chat"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window is still where it was"
+    );
+}
+
+#[test]
+fn the_three_controls_a_composer_writes_stay_text() {
+    // A line break, a tab and a carriage return are what a phone's keyboard
+    // writes; the rule above must not take them away.
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    let prompt = "línea 1\nlínea 2\ttab\rfin";
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{chat}","text":"línea 1\nlínea 2\ttab\rfin"}}"#),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(phone.said(B), vec![prompt.to_owned()]);
+    assert!(matches!(
+        phone.taken().as_slice(),
+        [ChatCommand::Send { rpc: RpcCommand::Prompt { message }, .. }] if message == prompt
+    ));
+}
+
+#[test]
+fn an_answer_value_with_a_control_character_is_refused_and_the_question_waits() {
+    // The same rule for what an Input or an Editor hands the child: the value is
+    // typed text, so a control byte is refused before the question is touched.
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    phone.asking_input(B, "ask-input");
+    assert_eq!(phone.dialog(B).as_deref(), Some("ask-input"));
+
+    for escaped in ["\\u0000", "\\u0007", "\\u007f", "\\u0085"] {
+        let answer = phone.post(
+            "/api/answer",
+            &format!(
+                r#"{{"chat":"{chat}","dialog":"ask-input","answer":{{"type":"Value","data":{{"value":"a{escaped}b"}}}}}}"#
+            ),
+        );
+        assert_eq!(status_of(&answer), 400, "`{escaped}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(
+        phone.dialog(B).as_deref(),
+        Some("ask-input"),
+        "a refused answer never drops the question"
+    );
+}
+
+#[test]
+fn an_editors_many_lines_answer_is_text() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    phone.asking_editor(B, "ask-editor");
+
+    let answer = phone.post(
+        "/api/answer",
+        &format!(
+            r#"{{"chat":"{chat}","dialog":"ask-editor","answer":{{"type":"Value","data":{{"value":"fix(phone): uno\n\nsegunda línea"}}}}}}"#
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::UiResponse {
+                id: "ask-editor".to_owned(),
+                answer: gentle_core::rpc::UiAnswer::Value(
+                    "fix(phone): uno\n\nsegunda línea".to_owned()
+                ),
+            },
+        }]
+    );
+    assert_eq!(phone.dialog(B), None);
+}
+
+// ------------------------------------------------------------- the JSON walk
+
+#[test]
+fn a_duplicate_json_key_is_refused_with_400() {
+    // `serde`'s own parse keeps the last of two equal keys, so one request could
+    // mean two different chats. Which of them it means is not a guess this bridge
+    // makes (L13's verifier).
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+
+    for (tail, body) in [
+        (
+            "/api/send",
+            format!(r#"{{"chat":"{chat}","text":"hola","text":"chau"}}"#),
+        ),
+        (
+            "/api/send",
+            format!(r#"{{"chat":"{chat}","chat":"{chat}","text":"hola"}}"#),
+        ),
+        (
+            "/api/stop",
+            format!(r#"{{"chat":"{chat}","chat":"{chat}"}}"#),
+        ),
+        (
+            "/api/answer",
+            format!(
+                r#"{{"chat":"{chat}","dialog":"ask-1","answer":{{"type":"Cancelled","type":"Cancelled"}}}}"#
+            ),
+        ),
+        (
+            "/api/answer",
+            format!(
+                r#"{{"chat":"{chat}","dialog":"ask-1","answer":{{"type":"Value","data":{{"value":"Sí","value":"No"}}}}}}"#
+            ),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 400, "`{tail}` `{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(phone.said(B), Vec::<String>::new());
+}
+
+// ---------------------------------------------------------- the whole action
+
+/// What an action must never change when it is refused: no user message, no
+/// dropped question, no moved foreground and no command for the app to run.
+fn unchanged(phone: &Phone, seen: &(Vec<String>, Option<String>, Option<String>)) {
+    assert_eq!(
+        (phone.said(B), phone.dialog(B), phone.foreground()),
+        seen.clone(),
+        "a refused action changed the app"
+    );
+    assert_eq!(phone.taken(), Vec::new(), "and it recorded no command");
+}
+
+#[test]
+fn an_action_from_another_page_is_refused_with_403() {
+    // S3's same-site layer, over the action routes (L13's verifier): only THIS
+    // page may change something, and `null`, a sibling name of the same tailnet
+    // and a lookalike are all another page.
+    let phone = Phone::start();
+    phone.asking(B, "ask-1");
+    let body = format!(r#"{{"chat":"{}","text":"hola"}}"#, Phone::id(B));
+    let before = (phone.said(B), phone.dialog(B), phone.foreground());
+
+    let refused: Vec<(String, String)> = vec![
+        (
+            "Origin: null".to_owned(),
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Origin", "null")],
+                &["Sec-Fetch-Site"],
+            ),
+        ),
+        (
+            "Sec-Fetch-Site: same-site".to_owned(),
+            phone.post_with("/api/send", &body, &[("Sec-Fetch-Site", "same-site")], &[]),
+        ),
+        (
+            "a sibling name of the same tailnet".to_owned(),
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Origin", "https://other.tail1234.ts.net")],
+                &["Sec-Fetch-Site"],
+            ),
+        ),
+        (
+            "a lookalike host".to_owned(),
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Origin", "https://desk.tail1234.ts.net.evil.example")],
+                &["Sec-Fetch-Site"],
+            ),
+        ),
+        (
+            "a userinfo origin".to_owned(),
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Origin", "https://desk.tail1234.ts.net@evil.example")],
+                &["Sec-Fetch-Site"],
+            ),
+        ),
+        (
+            "a foreign origin beside a same-origin claim".to_owned(),
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Origin", "https://evil.example")],
+                &[],
+            ),
+        ),
+    ];
+
+    for (why, answer) in refused {
+        assert_eq!(status_of(&answer), 403, "{why}: `{answer}`");
+        assert_eq!(body_of(&answer), "a change must come from this page");
+        unchanged(&phone, &before);
+    }
+}
+
+#[test]
+fn every_layer_that_refuses_an_action_leaves_the_app_untouched() {
+    // One refused action per admission layer, each over a real socket, and the
+    // state before and after every one of them (L13's verifier): no appended
+    // message, no dropped question, no moved foreground, no command.
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    phone.asking(B, "ask-1");
+    let body = format!(r#"{{"chat":"{}","text":"hola"}}"#, Phone::id(B));
+    let before = (phone.said(B), phone.dialog(B), phone.foreground());
+
+    let cases: Vec<(&str, String, u16)> = vec![
+        (
+            "the host allowlist",
+            phone.post_with("/api/send", &body, &[("Host", "evil.example")], &[]),
+            403,
+        ),
+        (
+            "the owner",
+            phone.post_with(
+                "/api/send",
+                &body,
+                &[("Tailscale-User-Login", "x@y.z")],
+                &[],
+            ),
+            403,
+        ),
+        (
+            "the secret",
+            phone.ask(&format!(
+                "{}{body}",
+                request(
+                    "POST",
+                    &format!("/{}/api/send", "0".repeat(64)),
+                    &[
+                        ("Host", DNS),
+                        ("Tailscale-User-Login", OWNER),
+                        ("Sec-Fetch-Site", "same-origin"),
+                        ("Content-Type", "application/json"),
+                        ("Content-Length", &body.len().to_string()),
+                    ],
+                )
+            )),
+            404,
+        ),
+        (
+            "the same-site rule",
+            phone.post_with("/api/send", &body, &[], &["Sec-Fetch-Site"]),
+            403,
+        ),
+        (
+            "the body's type",
+            phone.post_with("/api/send", &body, &[("Content-Type", "text/plain")], &[]),
+            415,
+        ),
+        (
+            "the declared length",
+            phone.post_with("/api/send", &body, &[], &["Content-Length"]),
+            411,
+        ),
+        (
+            "the body's bound",
+            phone.post_with(
+                "/api/send",
+                "",
+                &[("Content-Length", &(MAX_BODY_BYTES + 1).to_string())],
+                &[],
+            ),
+            413,
+        ),
+        (
+            "the body's shape",
+            phone.post("/api/send", "no es json"),
+            400,
+        ),
+        (
+            "a field the action does not take",
+            phone.post(
+                "/api/send",
+                &format!(r#"{{"chat":"{}","text":"hola","extra":1}}"#, Phone::id(B)),
+            ),
+            400,
+        ),
+        (
+            "the method",
+            phone.ask(&request(
+                "GET",
+                &phone.path("/api/send"),
+                &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+            )),
+            405,
+        ),
+        (
+            "the chat",
+            phone.post(
+                "/api/send",
+                r#"{"chat":"session:C:/dev/gentle/gone.json","text":"hola"}"#,
+            ),
+            404,
+        ),
+        (
+            "the question",
+            phone.post(
+                "/api/answer",
+                &format!(
+                    r#"{{"chat":"{}","dialog":"ask-9","answer":{{"type":"Cancelled"}}}}"#,
+                    Phone::id(B)
+                ),
+            ),
+            409,
+        ),
+    ];
+
+    for (layer, answer, expected) in cases {
+        assert_eq!(status_of(&answer), expected, "{layer}: `{answer}`");
+        unchanged(&phone, &before);
+    }
+
+    // The action budget is a layer too, and its own server: two spends, then a
+    // third request answered 429 with nothing changed.
+    let budgeted = Phone::with(Limits {
+        action_burst: 2,
+        action_refill: Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    budgeted.asking(B, "ask-1");
+    let kept = (budgeted.said(B), budgeted.dialog(B), budgeted.foreground());
+    for _ in 0..2 {
+        let stop = budgeted.post("/api/stop", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+        assert_eq!(status_of(&stop), 200, "`{stop}`");
+    }
+    budgeted.taken();
+    let flooded = budgeted.post("/api/stop", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+    assert_eq!(status_of(&flooded), 429, "`{flooded}`");
+    assert_eq!(
+        (budgeted.said(B), budgeted.dialog(B), budgeted.foreground()),
+        kept
+    );
+    assert_eq!(budgeted.taken(), Vec::new(), "429 records no command");
+}
+
+#[test]
+fn a_second_request_pipelined_after_a_body_is_never_served() {
+    // One request per connection (S3): the bytes of a second POST that arrive in
+    // the same write are never read as another action, so one connection can
+    // change the app at most once.
+    let phone = Phone::start();
+    let first = format!(r#"{{"chat":"{}","text":"el primero"}}"#, Phone::id(B));
+    let second = format!(r#"{{"chat":"{}","text":"el segundo"}}"#, Phone::id(B));
+    let headers = phone.headers(&[], &[], &first);
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let written = format!(
+        "{}{first}{}{second}",
+        request("POST", &phone.path("/api/send"), &pairs),
+        request("POST", &phone.path("/api/send"), &pairs),
+    );
+
+    let answer = phone.ask(&written);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(
+        phone.said(B),
+        vec!["el primero".to_owned()],
+        "exactly one prompt was appended"
+    );
+    assert_eq!(
+        phone.taken().len(),
+        1,
+        "and the app ran exactly one command"
+    );
+}
+
+#[test]
+fn a_body_of_exactly_the_bound_is_read_and_one_byte_more_is_refused() {
+    // `MAX_BODY_BYTES` is the small bound of S6's actions (T4): the boundary is
+    // exact, so a 16 KiB body is one the server reads and the next byte is a 413.
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    phone.asking(B, "ask-1");
+
+    let head = format!(
+        r#"{{"chat":"{chat}","dialog":"ask-1","answer":{{"type":"Value","data":{{"value":""#
+    );
+    let tail = "\"}}}";
+    let pad = MAX_BODY_BYTES - head.len() - tail.len();
+    let body = format!("{head}{}{tail}", "x".repeat(pad));
+    assert_eq!(body.len(), MAX_BODY_BYTES, "the body is the bound, exactly");
+
+    let answer = phone.post("/api/answer", &body);
+    assert_eq!(
+        status_of(&answer),
+        200,
+        "a body of the bound is read: `{}`",
+        &answer[..64]
+    );
+    assert_eq!(phone.taken().len(), 1);
+    assert_eq!(
+        phone.dialog(B),
+        None,
+        "the question the body answered is gone"
+    );
+
+    // One byte more is refused before a single byte of it is read.
+    phone.asking(B, "ask-2");
+    let over = phone.post_with(
+        "/api/answer",
+        "",
+        &[("Content-Length", &(MAX_BODY_BYTES + 1).to_string())],
+        &[],
+    );
+    assert_eq!(status_of(&over), 413, "`{over}`");
+    assert_eq!(phone.dialog(B).as_deref(), Some("ask-2"));
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+// ------------------------------------------- the state moving under an action
+
+#[test]
+fn a_stop_of_a_chat_that_is_gone_when_the_fold_answers_is_a_404() {
+    // The plan reads the app, the fold runs, and only then is the answer decided
+    // (L13's verifier). A chat that closed in between leaves no command behind, so
+    // it must never be answered `stopped:true`: it is the same bare 404 an unknown
+    // chat is, and it ran nothing.
+    //
+    // The close is made deterministic by the one seam the action has after its
+    // fold: the push that shows the window what the fold produced. Whatever the
+    // plan saw, the answer comes from the state the action left.
+    let phone = Phone::start();
+    assert!(
+        phone.open_ids().contains(&Phone::id(B)),
+        "the chat starts open"
+    );
+
+    let holder = Arc::clone(&phone.holder);
+    let chat = Phone::id(B);
+    let pending = Arc::new(Mutex::new(true));
+    let once = Arc::clone(&pending);
+    phone.holder.arm_phone_push(Arc::new(move || {
+        let mut pending = once.lock().expect("the switch");
+        if !*pending {
+            return;
+        }
+        *pending = false;
+        holder.dispatch(UiIntent::CloseChat {
+            chat_id: chat.clone(),
+        });
+    }));
+
+    let answer = phone.post("/api/stop", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+
+    assert_eq!(status_of(&answer), 404, "`{answer}`");
+    assert_eq!(body_of(&answer), "not found");
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a stop with nothing left to stop never answers stopped:true"
+    );
+    assert!(
+        !phone.open_ids().contains(&Phone::id(B)),
+        "the chat really left the open set"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window is still on the chat it was on"
+    );
+}

@@ -209,6 +209,14 @@ impl AppStateHolder {
 
     /// What the fold really did, read from the ONE chat's commands and from the
     /// state it produced - never from what was asked for.
+    ///
+    /// The plan read the app BEFORE the fold, and the fold is its own critical
+    /// section (`AppStateHolder::apply`), so the two can disagree: a chat that
+    /// closed in between answers no command at all, and its absence is invisible in
+    /// the commands themselves. The state the fold produced is what settles it, and
+    /// a chat that is gone there is the bare 404 an unknown chat is - for all three
+    /// actions, never a `stopped:true` that stopped nothing and never a 409 about a
+    /// chat that no longer exists (L13's verifier).
     fn outcome_of(
         &self,
         chat: &ChatId,
@@ -229,12 +237,17 @@ impl AppStateHolder {
                 _ => {}
             }
         }
+        // One lock, and the state the fold left: whether the chat is still there is
+        // read here and nowhere earlier, which is the whole point of the re-check.
+        let app = lock(&self.app);
+        if app.chats.state(chat).is_none() {
+            return Err(Complaint::NoChat);
+        }
         match fallback {
             // A prompt no command carries is a prompt the queue took, and the chat
             // says so; anything else means the reducer refused a prompt these
             // checks said it could take.
             Fallback::Queued => {
-                let app = lock(&self.app);
                 if app.chats.is_queued(chat) {
                     Ok(Outcome::Queued)
                 } else {
@@ -390,4 +403,99 @@ fn takes(asked: &Dialog, answer: &UiAnswer) -> bool {
             )
             | (_, UiAnswer::Cancelled)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    //! What one action answers, read from the state the fold produced (phone-access
+    //! S6 P2, T4; L13's verifier).
+    //!
+    //! The plan reads the app before the fold and the fold runs under the app's own
+    //! lock, so the two can disagree: a chat that closed in between answers no
+    //! command at all, exactly like a chat that had something to cancel. The answer
+    //! is therefore read from the fold's OWN state, and a chat that is gone there is
+    //! the bare 404 an unknown chat is - for all three actions, never a
+    //! `stopped:true` that stopped nothing and never a 409 about a chat that does
+    //! not exist.
+
+    use super::*;
+    use gentle_app::Input;
+
+    const FIRST: &str = "/sessions/phone-first.jsonl";
+    const SECOND: &str = "/sessions/phone-second.jsonl";
+
+    /// A holder with `FIRST` open and confirmed.
+    fn opened() -> (AppStateHolder, ChatId) {
+        let holder = AppStateHolder::default();
+        let chat = ChatId::of_session(FIRST);
+        holder.fold_input(Input::Intent(gentle_app::Intent::OpenChat(chat.clone())));
+        holder.fold_input(Input::ChatOpened { chat: chat.clone() });
+        (holder, chat)
+    }
+
+    #[test]
+    fn a_chat_gone_when_the_fold_answers_is_the_bare_404_for_all_three() {
+        let (holder, chat) = opened();
+        // The window closes the chat: the plan of an action that already ran saw it
+        // open, and the fold answered nothing.
+        holder.fold_input(Input::Intent(gentle_app::Intent::CloseChat(chat.clone())));
+
+        for fallback in [
+            Fallback::Queued,
+            Fallback::Stopped,
+            Fallback::Idle,
+            Fallback::Stale,
+        ] {
+            assert_eq!(
+                holder.outcome_of(&chat, &[], fallback),
+                Err(Complaint::NoChat),
+                "{fallback:?} of a chat that is gone"
+            );
+        }
+        assert_eq!(Complaint::NoChat.refusal().status(), 404);
+        assert_eq!(Complaint::NoChat.refusal().reason(), "not found");
+    }
+
+    #[test]
+    fn a_chat_that_is_still_there_keeps_the_answer_its_fold_deserves() {
+        // The rule above must not turn a chat that IS there into a 404: the three
+        // answers a fold with no command keeps are the ones the plan already
+        // established.
+        let holder = AppStateHolder::default();
+        let first = ChatId::of_session(FIRST);
+        let second = ChatId::of_session(SECOND);
+        for chat in [&first, &second] {
+            holder.fold_input(Input::Intent(gentle_app::Intent::OpenChat(chat.clone())));
+            holder.fold_input(Input::ChatOpened { chat: chat.clone() });
+        }
+        // One working slot, taken by the first chat: a prompt for the second waits.
+        holder.fold_input(gentle_app::Input::SetWorkingCap(1));
+        holder.fold_input(gentle_app::Input::ChatEvent {
+            chat: first.clone(),
+            event: gentle_core::rpc::RpcEvent::AgentStart,
+        });
+        let (_, commands) = holder.apply(gentle_app::Input::Intent(
+            gentle_app::Intent::SendPromptTo {
+                chat: second.clone(),
+                text: "esperá tu turno".to_owned(),
+            },
+        ));
+        assert!(
+            commands.is_empty(),
+            "the slot is taken, so nothing goes out"
+        );
+
+        assert_eq!(
+            holder.outcome_of(&second, &[], Fallback::Queued),
+            Ok(Outcome::Queued)
+        );
+        assert_eq!(
+            holder.outcome_of(&second, &[], Fallback::Idle),
+            Ok(Outcome::Idle)
+        );
+        assert_eq!(
+            holder.outcome_of(&second, &[], Fallback::Stale),
+            Err(Complaint::StaleDialog)
+        );
+    }
 }

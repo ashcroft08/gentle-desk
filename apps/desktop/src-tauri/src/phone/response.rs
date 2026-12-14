@@ -8,6 +8,16 @@
 //! snapshot — out of any cache on the path, and `X-Content-Type-Options: nosniff`
 //! is the one hardening header a byte-for-byte response can carry for free.
 //!
+//! Three more headers ride on EVERY answer, and they ride on all of them because
+//! the checks they serve are not a page's: `X-Frame-Options: DENY` and a
+//! `Content-Security-Policy` with `frame-ancestors 'none'` keep this page out of
+//! any frame — another site must never draw the phone's Stop and answer buttons
+//! and let a thumb press them (clickjacking) — and `Referrer-Policy: no-referrer`
+//! keeps the secret prefix out of every `Referer` a page of this bridge could
+//! send. The policies themselves are [`API_POLICY`] for an answer a browser never
+//! draws, [`SHELL_POLICY`] for the phone's own built shell and
+//! [`PLACEHOLDER_POLICY`] for the one page a build with no bundle answers.
+//!
 //! A static file of the phone's shell is the ONE answer that may be cached, and
 //! only by its own rule (`assets::cache_of`): its bytes are the build's and its
 //! name may be the hash of its content. `no-store` is the default here and what
@@ -16,13 +26,47 @@
 //! One answer is a HEAD without an end: [`event_stream`](Response::event_stream)
 //! is the reply to a stream route, and it states NO `Content-Length` because the
 //! events are written for as long as the stream lives (S4). Everything else here
-//! is written in one piece and states its own length.
+//! is written in one piece and states its own length — and every one of them, the
+//! stream's head included, states the three hardening headers above.
 //!
 //! There is deliberately no `Access-Control-Allow-*` header anywhere: no page on
 //! another origin may read an answer of this bridge, and the same-site rule that
 //! gates changes is the other half of that (S3).
 
 use super::refusal::Refusal;
+
+/// The policy of an answer a browser never draws: the API's JSON, an event
+/// stream, a refusal's one line. Nothing of it may load anything at all, and none
+/// of it may be framed.
+pub const API_POLICY: &str =
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// The policy of the phone's own shell (S5): the built PWA, and nothing more than
+/// the build needs.
+///
+/// Every directive below is satisfied by the real build and was verified against
+/// it (`apps/desktop/phone/dist`): its `index.html` carries one external module
+/// script and one external stylesheet and no inline `<script>`/`<style>`, the
+/// bundle calls no `eval` and builds no `Function`, there is no `new Worker`
+/// beyond the service worker itself, the stylesheet has no `@import` and no
+/// `url(…)` at all (no font, no image, no `data:`), and the only style a screen
+/// writes is a CSS property (`.style.height`), which a policy does not govern. So
+/// `style-src` needs no `'unsafe-inline'` and nothing but this origin is named:
+/// `default-src 'none'` closes everything the build does not ask for.
+/// `tests/phone_static.rs` guards that: a build that adds any of it fails there
+/// rather than at the phone.
+pub const SHELL_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
+     img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
+     base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// The policy of the placeholder page a build with no bundle answers
+/// (`assets::PLACEHOLDER`).
+///
+/// It is a page of plain text with ONE inline `<style>` block and no script, so it
+/// is the one answer of this server whose policy allows an inline style — and it
+/// names no script at all, because that page has none.
+pub const PLACEHOLDER_POLICY: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// One whole HTTP/1.1 answer, ready to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +78,8 @@ pub struct Response {
     /// The `Cache-Control` this answer states. `no-store` unless a static file of
     /// the phone's shell says otherwise (`assets::cache_of`).
     cache: &'static str,
+    /// The `Content-Security-Policy` this answer states.
+    policy: &'static str,
     /// An event stream: the body is not one piece, so the head states no length
     /// and the answer is written in parts (S4).
     stream: bool,
@@ -48,6 +94,7 @@ impl Response {
             body,
             send_body: true,
             cache: "no-store",
+            policy: API_POLICY,
             stream: false,
         }
     }
@@ -57,6 +104,13 @@ impl Response {
     /// `no-store` for the reason the module's own docs give.
     pub fn cache_control(mut self, cache: &'static str) -> Self {
         self.cache = cache;
+        self
+    }
+
+    /// The same answer with another `Content-Security-Policy`: the phone's own
+    /// shell states the policy its build satisfies, and nothing else does.
+    pub fn content_policy(mut self, policy: &'static str) -> Self {
+        self.policy = policy;
         self
     }
 
@@ -83,6 +137,7 @@ impl Response {
             body: Vec::new(),
             send_body: false,
             cache: "no-store",
+            policy: API_POLICY,
             stream: true,
         }
     }
@@ -123,6 +178,11 @@ impl Response {
         self.cache
     }
 
+    /// The `Content-Security-Policy` this answer states.
+    pub fn policy(&self) -> &'static str {
+        self.policy
+    }
+
     /// The body as it would be sent by the same request without `HEAD`.
     pub fn body(&self) -> &[u8] {
         &self.body
@@ -149,6 +209,12 @@ impl Response {
         out.extend_from_slice(b"Connection: close\r\n");
         out.extend_from_slice(format!("Cache-Control: {}\r\n", self.cache).as_bytes());
         out.extend_from_slice(b"X-Content-Type-Options: nosniff\r\n");
+        // The three headers every answer states, whatever it draws (S3): no frame
+        // may draw this page, nothing of it is a referrer, and its policy says the
+        // same in the words a browser reads.
+        out.extend_from_slice(b"X-Frame-Options: DENY\r\n");
+        out.extend_from_slice(b"Referrer-Policy: no-referrer\r\n");
+        out.extend_from_slice(format!("Content-Security-Policy: {}\r\n", self.policy).as_bytes());
         out.extend_from_slice(b"\r\n");
         out
     }

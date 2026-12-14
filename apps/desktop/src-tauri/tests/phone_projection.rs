@@ -473,3 +473,45 @@ fn the_inbox_is_bounded_even_with_more_chats_than_it_carries() {
     assert_eq!(inbox.chats.len(), MAX_PHONE_CHATS);
     assert_eq!(inbox.total as usize, MAX_PHONE_CHATS + 2);
 }
+
+#[test]
+fn the_chat_says_how_many_questions_wait_behind_the_first() {
+    // Artboard 03-pwa-actions (G, L12: «Pregunta 1 de 2»): the chat screen draws
+    // ONE question at a time, so a snapshot that carried only the first could never
+    // say another waits. The count is the chat's own (`pending_dialogs`), and the
+    // question is the first of them.
+    let holder = AppStateHolder::default();
+    let first = open(&holder, FIRST);
+
+    let empty = detail(&holder, &first).expect("the chat is served");
+    assert_eq!(empty.dialogs, 0, "no question waits");
+    assert!(empty.dialog.is_none());
+
+    let ask = |id: &str| {
+        holder.fold_input(Input::ChatEvent {
+            chat: first.clone(),
+            event: RpcEvent::UiRequest(UiRequest::Confirm {
+                id: id.to_owned(),
+                title: format!("¿Sigo con {id}?"),
+                message: String::new(),
+                timeout: None,
+            }),
+        })
+    };
+    ask("q1");
+    let one = detail(&holder, &first).expect("the chat is served");
+    assert_eq!(one.dialogs, 1, "one question waits");
+    assert_eq!(
+        dialog_id(one.dialog.as_ref().expect("the question travels")),
+        "q1"
+    );
+
+    ask("q2");
+    let two = detail(&holder, &first).expect("the chat is served");
+    assert_eq!(two.dialogs, 2, "the second one waits behind the first");
+    assert_eq!(
+        dialog_id(two.dialog.as_ref().expect("the first is still the one")),
+        "q1",
+        "the snapshot still carries the FIRST question, and its count says another waits"
+    );
+}
