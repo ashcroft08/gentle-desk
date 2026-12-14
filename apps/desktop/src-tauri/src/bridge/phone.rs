@@ -450,14 +450,18 @@ impl AppStateHolder {
             Fallback::Idle => Ok(Outcome::Idle),
             Fallback::Stale => Err(Complaint::StaleDialog),
             // A continue IS its open command (phone-sessions S4): the fold answers
-            // `OpenProcess` when the chat had to be started, and nothing at all when
-            // the app already held it with a live child. That absence is the answer,
-            // never a failure - it is the idempotence the phone's two taps rest on.
+            // `OpenProcessBackground` when the chat had to be started, and nothing
+            // at all when the app already held it with a live child. That absence
+            // is the answer, never a failure - it is the idempotence the phone's
+            // two taps rest on. The BACKGROUND variant is the one this route
+            // emits, and it is the only one that answers here: a foreground open
+            // is the desktop's click, never this action's.
             Fallback::Continue => {
                 let started = commands.iter().any(|command| {
                     matches!(
                         command,
-                        gentle_app::ChatCommand::OpenProcess { chat: named } if named == chat
+                        gentle_app::ChatCommand::OpenProcessBackground { chat: named }
+                            if named == chat
                     )
                 });
                 Ok(Outcome::Continued {

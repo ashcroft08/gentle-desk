@@ -201,8 +201,13 @@ impl ChatExecutor for RuntimeExecutor {
         let folder = match &command {
             // The folder waits until this open runs, which for a new chat is its
             // composer's own ask and never the click that allocated it
-            // (welcome-screen T4, R2).
-            ChatCommand::OpenProcess { chat } => self.folders.take(chat.as_str()),
+            // (welcome-screen T4, R2). A background open consumes it exactly the
+            // same way: the chat is ONE chat whether the phone asked for it or
+            // the window did, and the folder it was handed is the folder its
+            // child starts in.
+            ChatCommand::OpenProcess { chat } | ChatCommand::OpenProcessBackground { chat } => {
+                self.folders.take(chat.as_str())
+            }
             ChatCommand::Send { .. }
             | ChatCommand::CloseProcess { .. }
             | ChatCommand::StopHelper { .. }
@@ -227,7 +232,9 @@ impl ChatExecutor for RuntimeExecutor {
         match self.runtime() {
             Ok(runtime) => runtime.execute_in_language(self.holder.language(), command, folder),
             Err(message) => match command {
-                ChatCommand::OpenProcess { chat } => Outcome::OpenFailed { chat, message },
+                ChatCommand::OpenProcess { chat } | ChatCommand::OpenProcessBackground { chat } => {
+                    Outcome::OpenFailed { chat, message }
+                }
                 ChatCommand::Send { chat, .. } => Outcome::SendFailed { chat, message },
                 // A run with no host has no children, so the chat is already
                 // closed: the slice needs no failure line for it.
@@ -320,7 +327,9 @@ impl RuntimeExecutor {
 fn refuse(language: Language, command: ChatCommand) -> Outcome {
     let message = closing(language);
     match command {
-        ChatCommand::OpenProcess { chat } => Outcome::OpenFailed { chat, message },
+        ChatCommand::OpenProcess { chat } | ChatCommand::OpenProcessBackground { chat } => {
+            Outcome::OpenFailed { chat, message }
+        }
         ChatCommand::Send { chat, .. } => Outcome::SendFailed { chat, message },
         // The app is going away, and the close flow stops every child: this is
         // the one command that asks for what is already happening.

@@ -1,6 +1,6 @@
 # Your chats and agents, live, on your phone
 
-Gentle Desk can open a small server on this computer, for as long as the app is open, so your phone — already on your own Tailscale network — shows your chats and their agents live, and lets you act on them: send a message, stop a run, answer a question. Nothing goes through anyone's cloud: the app is the server, `tailscale serve` is the only bridge, and the bridge lives inside your tailnet. Two limits come first: **it works only while the desktop app is open on this computer**, and **the phone must be on the same tailnet, signed in with the same account**.
+Gentle Desk can open a small server on this computer, for as long as the app is open, so your phone — already on your own Tailscale network — shows your chats and their agents live, and lets you act on them: send a message, stop a run, answer a question. It also shows the sessions the app has stored on this computer but does not have open, under **History** (in Spanish, **Historial**): the phone can read one without starting anything, and **continue** one, which opens it on the computer in the background. Nothing goes through anyone's cloud: the app is the server, `tailscale serve` is the only bridge, and the bridge lives inside your tailnet. Two limits come first: **it works only while the desktop app is open on this computer**, and **the phone must be on the same tailnet, signed in with the same account**. Continuing a session has one more: it takes a slot of the computer's own live-chat limit, 6.
 
 ## Quick path
 
@@ -38,30 +38,43 @@ You are done when:
 
 ## What you can do from the phone
 
-### Watch: four screens
+### Watch: the screens
 
 | Screen | What it shows |
 | --- | --- |
-| **Chats** (the inbox) | Every chat the app has open, in four cards: **Needs you**, **Working**, **New reply**, **Open**. A chat with nothing happening is marked **Quiet**. |
+| **Chats** (the inbox) | Every chat the app has open, in four cards: **Needs you**, **Working**, **New reply**, **Open**. A chat with nothing happening is marked **Quiet**. The list ends with one row, **History · 187**, that opens the history. |
 | A chat | Its live thread, the context line (workspace · model) under the title, a **↓ N new** pill when rows arrived below the fold, and the **Chat \| Agents** selector. |
 | A chat's agents | Its agents under **Running** and **Finished**. |
 | An agent's thread | **What it was asked**, then that agent's own rows. |
+| **History** | The sessions stored on this computer that are **not** open, most recent first, 50 rows plus the real total — **50 of 187, the most recent**. Each row carries the title, the workspace's **label** and never a path, the message count and the age. Above the rows, one chip per workspace and **All** to clear it: the filter narrows the open cards and the history together, and a workspace with a chat that needs you carries a dot. |
+| A stored session (read-only) | Its recent turns under **From history · read-only**. A bounded tail: **Earlier turns are not shown** when the file holds more. Nothing starts — no chat, no process, no model call. |
 
-The arrow at the top goes up one level: agent's thread, its chat's agents, that chat, the inbox.
+The arrow at the top goes up one level: agent's thread, its chat's agents, that chat, the inbox; or a stored session, the history, the inbox.
 
-### Act: three actions
+### Act: four actions
 
 | Action | How it works |
 | --- | --- |
 | **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. |
 | **Stop** | The button asks first — **Stop the run?** with **Stop**, **Keep working** and **Cancel**. Stopping ends what the agent is doing; what it already did stays. |
 | **Answer** | When the agent asks, the question takes the composer's place: one question at a time, in the shape it came in (confirm, choose, type or edit). Answer, or **Edit** a free-text one first. |
+| **Continue** (from the history) | A stored session has a dormant composer instead of a **Continue** button. Write in it — **Write to resume this session…** — and sending opens the session on the computer **and** delivers that message, in one step; the text stays on the phone through every failure and is never sent twice. **Just open** resumes it without writing anything. Either way it opens **in the background**: the chat the computer shows on screen does not change. The phone then jumps to it, and it is an ordinary open chat with **Send**, **Stop** and **Answer**. |
 
 ### What you cannot do
 
-- **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no new chat, no model change: three actions exist, and no other request is reachable.
+- **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no new chat, no model change: four actions exist, and no other request is reachable.
 - **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
 - **No notifications in this release.** The phone shows what is live while you look at it; it does not ring you when an agent needs you.
+
+### Limits of the history
+
+| What | What it means |
+| --- | --- |
+| The computer must be running the app | The history is this computer's own store: with the app closed, or the switch off, there is nothing to list, read or continue. The list is fetched when you open it and when you refresh — it does not ride every chat change. |
+| Continuing counts against the live-chat limit | Opening a stored session takes one of the computer's 6 live chats, the same limit the desktop has. When all 6 are busy the phone refuses and says why — **Your computer has no room for another chat right now** — and the text you typed stays in the composer. |
+| A session already open | If the app already holds that session open, continuing starts nothing: the phone goes to the chat that is already there. A session the app has open is never listed twice — it is a card in the inbox. |
+| A session that is gone | A session you deleted on the computer answers **That session is no longer on your computer**, with **Back to the history** as the way out. |
+| A very long session | Over 8 MiB it is not read at all: **This session cannot be shown · It is over 8 MiB, more than the phone can read**, never a partial guess. |
 
 ## Security model
 
@@ -74,7 +87,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 | Host | `Host` must be a loopback name or this machine's MagicDNS name. |
 | Owner | `Tailscale-User-Login` must equal the tailnet owner read from `tailscale status`: every device on your tailnet is admitted only under **your own login**. |
 | Secret path | The serve entry proxies to the 64-hex secret path, compared in constant time. The address you open does not carry it: Tailscale adds the path to every request. Without it everything is a bare 404. |
-| What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. |
+| What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. **Continue** carries only the opaque id of a stored session — the phone never sends or receives a path — and the history's list and read are GETs that start nothing. |
 
 **The secret lives in Tailscale's configuration, not in the address.** The 64-hex path is what your serve entry proxies to, and Tailscale adds it to every request, so nobody types it and the address you open is not a secret. Two different gates do the work: the **owner login** keeps every other device on your tailnet out, because a request is admitted only under your own Tailscale account, and the **secret path** keeps every other program on this computer away from the loopback port. If the secret ever leaks (from this computer's serve configuration or from the app's data folder), press **Change the secret key** in Settings > Phone: the old serve entry stops matching at once, the setup steps come back, and running the new line publishes the new secret. The address on the phone stays the same root it always was.
 

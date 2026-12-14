@@ -260,6 +260,17 @@ pub struct Effects {
 pub enum ChatCommand {
     /// Start that chat's child, or focus it when it is already up.
     OpenProcess { chat: ChatId },
+    /// Start that chat's child, or leave it running, WITHOUT making it the chat
+    /// the user is on (phone-sessions S4, L3): the phone's `continue`, and the
+    /// reason it is not [`ChatCommand::OpenProcess`].
+    ///
+    /// Everything the open itself does is the desktop's - the child is started
+    /// through its session, a dead one is reopened, and the chat says it is
+    /// `Opening` - but the host's foreground mark does not move, so the chat the
+    /// window is on keeps the protection the reap rules read. The chat opened
+    /// this way is a chat nobody is watching: the next open may reap it once it
+    /// is idle, exactly as it reaps any other background child.
+    OpenProcessBackground { chat: ChatId },
     /// Route one RPC command to that chat's child and no other.
     Send { chat: ChatId, rpc: RpcCommand },
     /// Stop that chat's child and forget it in the host (0.1.14). The chat's
@@ -503,9 +514,10 @@ impl ChatCommand {
     /// The chat this command is for.
     pub fn chat(&self) -> &ChatId {
         match self {
-            Self::OpenProcess { chat } | Self::Send { chat, .. } | Self::CloseProcess { chat } => {
-                chat
-            }
+            Self::OpenProcess { chat }
+            | Self::OpenProcessBackground { chat }
+            | Self::Send { chat, .. }
+            | Self::CloseProcess { chat } => chat,
             Self::StopHelper { chat, .. } => chat,
             Self::ReadChatProfile { chat } => chat,
             Self::SetChatProfileMode { chat, .. } => chat,

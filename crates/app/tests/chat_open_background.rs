@@ -63,7 +63,7 @@ fn a_background_open_asks_for_the_child_and_brings_nothing_to_the_front() {
 
     assert_eq!(
         effects.chat_commands,
-        vec![ChatCommand::OpenProcess { chat: chat("b") }],
+        vec![ChatCommand::OpenProcessBackground { chat: chat("b") }],
         "the one command the desktop's own open asks for"
     );
     assert_eq!(
@@ -92,7 +92,7 @@ fn the_window_keeps_the_chat_it_was_on_and_that_chat_keeps_its_mark() {
 
     assert_eq!(
         effects.chat_commands,
-        vec![ChatCommand::OpenProcess { chat: chat("b") }],
+        vec![ChatCommand::OpenProcessBackground { chat: chat("b") }],
         "the session's child is started, and only that one"
     );
     assert_eq!(
@@ -166,7 +166,7 @@ fn a_chat_whose_child_is_gone_is_reopened_in_the_background() {
 
     assert_eq!(
         effects.chat_commands,
-        vec![ChatCommand::OpenProcess { chat: chat("b") }],
+        vec![ChatCommand::OpenProcessBackground { chat: chat("b") }],
         "the desktop's own reopen rule: a fresh child through --session"
     );
     assert_eq!(

@@ -214,6 +214,11 @@ fn open(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
 ///   selection and the chip's data belong to the chat the user is looking at, and a
 ///   phone may never move them (L3). The chat is `Opening` all the same, so the
 ///   composer of that chat and the phone both know a child is coming up.
+///
+/// The ask is [`ChatCommand::OpenProcessBackground`] and not `OpenProcess`: the
+/// host's own foreground mark is what its reap rules protect, so the command that
+/// starts the child must also be the one that leaves that mark alone (T2's
+/// independent verifier, F1).
 fn open_in_background(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
     if state.chats.state(&chat).is_some() && !state.chats.is_ended(&chat) {
         return Vec::new();
@@ -221,7 +226,7 @@ fn open_in_background(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
     drop_restart_notice(state, &chat);
     state.chats.open_in_background(chat.clone());
     state.chats.mark_started(&chat);
-    vec![ChatCommand::OpenProcess { chat }]
+    vec![ChatCommand::OpenProcessBackground { chat }]
 }
 
 /// Allocates a NEW chat and asks for NO child (welcome-screen T4, R2): the chat

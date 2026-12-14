@@ -348,7 +348,7 @@ fn a_continue_opens_the_saved_session_in_the_background_and_answers_its_chat() {
     );
     assert_eq!(
         phone.taken(),
-        vec![ChatCommand::OpenProcess { chat: chat.clone() }],
+        vec![ChatCommand::OpenProcessBackground { chat: chat.clone() }],
         "one child, asked for through the app's own intent path"
     );
     assert_eq!(
@@ -452,7 +452,7 @@ fn two_rapid_continues_of_one_session_start_exactly_one_child() {
     assert_eq!(opened, 1, "exactly one of the two opened it");
     assert_eq!(
         phone.taken(),
-        vec![ChatCommand::OpenProcess { chat }],
+        vec![ChatCommand::OpenProcessBackground { chat }],
         "and the app was asked for exactly ONE child"
     );
 }

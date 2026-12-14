@@ -222,3 +222,15 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   applied as a correction to L5: the rows carry the #history glyph (a clock with
   a counterclockwise arrow), resolved on the canvas. Handoff recorded as
   in_progress on the gentle-design canvas.
+- L9 (2026-12-14): T2 DELIVERED - commit 4f60c30: POST /api/continue opens a
+  stored session as a background chat (new Intent::OpenChatInBackground beside
+  OpenChat; the desktop's foreground never moves), answers {chat, state:
+  opened|already_open} so write-to-resume can send to it, is idempotent (two
+  racing continues -> one OpenProcess), and refuses typed: unknown/left-the-index
+  id -> bare 404; live cap (6) -> Complaint::ChatCap 409; a run that cannot spawn
+  at all -> Complaint::OpenFailed 502. FINDING confirmed from the code
+  (chat_host::policy::admit gates opens on max_live alone; working_full only
+  gates STARTING A MODEL CALL, which the app's reducer queues, never refuses):
+  the working cap (3) CANNOT refuse an open - artboard frame D2 (the
+  working-cap refusal) is RETIRED and T3 does not draw it; S5 keeps the
+  live-cap sentence as the only cap refusal on this route.

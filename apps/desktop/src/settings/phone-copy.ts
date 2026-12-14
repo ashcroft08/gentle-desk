@@ -1,7 +1,9 @@
 // The phone section's words (phone-access T1b, S2, S3, S7, S8), from the approved
 // artboard `design/phone-access/01-settings.html`: the switch, what it means on
 // and off, the three states the section can be in, the two copyable lines, the
-// two actions and the known limits.
+// two actions and the known limits. The limits name what 0.10.0 added (T4, S7):
+// the phone also lists the stored sessions, reads them, and resumes one, in the
+// background and against the computer's own live-chat limit.
 //
 // The Spanish column quotes the artboard. The artboard writes in voseo («Mirá»,
 // «Abrilo», «Instalá»); the house's copy is neutral Spanish with no regionalisms
@@ -56,7 +58,9 @@ export interface PhoneCopy {
   rotate: string
   /** The re-read of a machine that had no Tailscale. */
   recheck: string
-  /** The known limits (S7), the command that revokes the access, and the guide. */
+  /** The known limits (S7): what the phone can do, what it needs to do it, and
+   *  the limit resuming a stored session counts against. Then the command that
+   *  revokes the access, and the guide. */
   limits: string
   revoke: string
   rotateWarns: string
@@ -86,7 +90,7 @@ const ENGLISH: PhoneCopy = {
   rotate: 'Change the secret key',
   recheck: 'Check again',
   limits:
-    'Works only while this app is open on this computer; the phone must be on the same tailnet, with the same account.',
+    'Works only while this app is open on this computer: the phone sees the open chats and the stored sessions, reads one, and resumes it in the background; the phone must be on the same tailnet, with the same account, and resuming a session takes one of the 6 live chats the computer allows.',
   revoke: 'To take it off your network:',
   rotateWarns: 'Changing the secret key invalidates the previous one: the setup steps come back.',
   guide: 'See the guide',
@@ -115,7 +119,7 @@ const SPANISH: typeof ENGLISH = {
   rotate: 'Cambiar la clave secreta',
   recheck: 'Volver a comprobar',
   limits:
-    'Solo funciona mientras esta app está abierta en esta computadora; el celular debe estar en la misma red de Tailscale, con la misma cuenta.',
+    'Solo funciona mientras esta app está abierta en esta computadora: el celular ve los chats abiertos y las sesiones guardadas, lee una y la retoma en segundo plano; el celular debe estar en la misma red de Tailscale, con la misma cuenta, y retomar una sesión ocupa uno de los 6 chats en vivo que permite la computadora.',
   revoke: 'Para quitarlo de tu red:',
   rotateWarns:
     'Cambiar la clave secreta invalida la anterior en el celular: vuelven a aparecer los pasos para publicarla.',
