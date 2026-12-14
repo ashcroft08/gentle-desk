@@ -223,6 +223,49 @@ fn a_missing_cli_is_a_refusal_that_names_tailscale() {
 }
 
 #[test]
+fn a_cli_that_answers_names_the_served_prefix() {
+    // The other half of the read: a pipe that closes with the answer is read
+    // inside the budget, and the document reaches the parser.
+    let dir = tempfile::tempdir().unwrap();
+    let document = serve("desk.tail1234.ts.net:443", &publishing(PREFIX, PORT));
+    let program = phone_seam::document_program(dir.path(), &document);
+    let serve = CliServe::with_program(&program.to_string_lossy());
+
+    let status = serve.read().expect("a CLI that answers is a read");
+
+    assert!(
+        status.publishes(PORT, PREFIX),
+        "the prefix the CLI published is the one that was read: {:?}",
+        status.entries()
+    );
+}
+
+#[test]
+fn the_serve_answer_is_bounded_even_when_a_descendant_holds_the_pipe() {
+    // L9's F2, the same rule for this read: a descendant that keeps the stdout
+    // pipe open is not an answer the section waits for.
+    let dir = tempfile::tempdir().unwrap();
+    let program = phone_seam::pipe_holding_program(dir.path());
+    let deadline = Duration::from_millis(800);
+    let serve = CliServe::with_program(&program.to_string_lossy()).with_deadline(deadline);
+
+    let started = Instant::now();
+    let error = serve
+        .read()
+        .expect_err("a pipe that is still open is not an answer");
+
+    assert!(
+        error.contains("tailscale did not answer"),
+        "the read says what happened: {error:?}"
+    );
+    assert!(
+        started.elapsed() < deadline + Duration::from_secs(1),
+        "the process AND its answer are one budget: it took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
 fn a_hung_cli_is_killed_and_refused_within_its_deadline() {
     let dir = tempfile::tempdir().unwrap();
     let slow = phone_seam::slow_program(dir.path());

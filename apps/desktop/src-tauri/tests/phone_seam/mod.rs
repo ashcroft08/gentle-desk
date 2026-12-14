@@ -250,13 +250,70 @@ pub fn slow_program(dir: &Path) -> PathBuf {
     #[cfg(unix)]
     const SCRIPT: &str = "#!/bin/sh\nsleep 5\n";
 
-    std::fs::write(&path, SCRIPT).expect("the scratch program");
+    script_program(&path, SCRIPT)
+}
+
+/// A program that prints `document` and exits 0: the healthy CLI, which answers
+/// inside any deadline the bridge keeps.
+pub fn document_program(dir: &Path, document: &str) -> PathBuf {
+    #[cfg(windows)]
+    let path = dir.join("answering-tailscale.bat");
+    #[cfg(unix)]
+    let path = dir.join("answering-tailscale.sh");
+    #[cfg(windows)]
+    let script = format!("@echo off\r\necho {document}\r\nexit /b 0\r\n");
+    #[cfg(unix)]
+    let script = format!("#!/bin/sh\nprintf '%s\\n' '{document}'\nexit 0\n");
+
+    script_program(&path, &script)
+}
+
+/// A program that prints a whole Tailscale document, exits 0, and leaves a
+/// descendant of its own holding the stdout pipe open: what a CLI whose helper
+/// process outlives it looks like from the read (L9's F2).
+///
+/// The descendant writes nothing: it inherits the pipe and keeps it open far
+/// longer than any deadline of the bridge, which is exactly the wait the read
+/// must not enter.
+#[cfg(windows)]
+pub fn pipe_holding_program(dir: &Path) -> PathBuf {
+    let path = dir.join("pipe-holding-tailscale.bat");
+    // `start /b` launches the descendant and returns: the batch exits 0 at once,
+    // and the descendant holds the inherited pipe for its own lifetime.
+    let script = format!(
+        "@echo off\r\necho {}\r\nstart /b ping -n 8 127.0.0.1 >nul 2>&1\r\nexit /b 0\r\n",
+        status_document()
+    );
+    script_program(&path, &script)
+}
+
+/// The same on Unix: the document is printed, the shell exits, and the
+/// backgrounded child keeps the pipe open.
+#[cfg(unix)]
+pub fn pipe_holding_program(dir: &Path) -> PathBuf {
+    let path = dir.join("pipe-holding-tailscale.sh");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' '{}'\nsleep 8 &\nexit 0\n",
+        status_document()
+    );
+    script_program(&path, &script)
+}
+
+/// One whole `tailscale status --json` document, in the shape the CLI writes it.
+pub fn status_document() -> String {
+    r#"{"Self": {"DNSName": "desk.tail1234.ts.net.", "UserID": 7}, "User": {"7": {"LoginName": "owner@example.com"}}}"#
+        .to_owned()
+}
+
+/// Write `script` at `path` and make it executable where that means something.
+fn script_program(path: &Path, script: &str) -> PathBuf {
+    std::fs::write(path, script).expect("the scratch program");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut permissions = std::fs::metadata(&path).expect("the program").permissions();
+        let mut permissions = std::fs::metadata(path).expect("the program").permissions();
         permissions.set_mode(0o755);
-        std::fs::set_permissions(&path, permissions).expect("an executable program");
+        std::fs::set_permissions(path, permissions).expect("an executable program");
     }
-    path
+    path.to_path_buf()
 }

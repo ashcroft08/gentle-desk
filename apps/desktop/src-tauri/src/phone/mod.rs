@@ -19,13 +19,15 @@
 //! 3. `Tailscale-User-Login` must be the tailnet owner — [`login`];
 //! 4. the path must carry the 64-hex secret, compared in constant time —
 //!    [`prefix_allows`], [`PrefixStore`];
-//! 5. anything that is not a page load must be same-origin — [`samesite`];
+//! 5. anything that is not a page load must carry same-origin evidence —
+//!    [`samesite`];
 //! 6. a body must be JSON and bounded — [`content_type`], [`body_length`].
 //!
 //! A refusal is a [`Refusal`]: the status code and the one line of plain text the
 //! client is told. No answer carries a CORS header ([`Response`]). A page load is
 //! never gated on `Sec-Fetch-Site`, because L6's real top-level navigation arrived
-//! as `cross-site` — the rule applies to what can change something.
+//! as `cross-site` — the rule applies to what can change something, which must name
+//! this page in `Sec-Fetch-Site` or `Origin` (L9's F3).
 //!
 //! One route ships with this slice: `GET /<prefix>/api/ping`, the live check the
 //! Settings switch and the PWA's shell make. Everything else is a bare 404, under

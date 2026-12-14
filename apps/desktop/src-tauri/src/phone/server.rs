@@ -22,6 +22,13 @@
 //! and 413 for a body's length, 415 for a body that is not JSON, 400 for bytes that
 //! are not HTTP, and 503 when every connection slot is taken.
 //!
+//! Every deadline here is a budget for the WHOLE connection, counted from the
+//! moment it was accepted, never one timeout per read: a client that sends one byte
+//! just inside each read's timeout would otherwise keep its slot for as long as it
+//! liked, and sixteen of them would deny the phone (L9's slowloris). Both the head's
+//! read and the polite close compute what is LEFT of their budget before each read
+//! and stop when it is spent.
+//!
 //! Nothing of this slice READS a body: `api/ping` is answered from the head alone,
 //! so a body is bounded before anything would ever allocate one (411, 413) and
 //! then discarded by the close. The one read deadline is the head's; the brief
@@ -32,7 +39,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, Tc
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::access::Access;
 use super::head::{parse_head, Head};
@@ -57,7 +64,8 @@ pub const MAX_BODY_BYTES: usize = 64 * 1024;
 /// How many connections may be open at once.
 pub const MAX_CONNECTIONS: usize = 16;
 
-/// How long a client has to finish sending its head.
+/// How long a client has to finish sending its head, counted from the moment the
+/// connection was accepted: ONE budget for the whole head, not one per read.
 pub const HEAD_DEADLINE: Duration = Duration::from_secs(10);
 
 /// How often an accept thread looks at the stop flag. Small enough that turning
@@ -72,8 +80,8 @@ const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 
 /// How long a connection whose answer is already written is given to finish
 /// sending whatever it is still sending, so the answer is not lost to a reset.
-/// Short: the answer is out, and a connection slot is worth more than a stalled
-/// client's courtesy.
+/// Short, and one budget for the whole close rather than one per read: the answer
+/// is out, and a connection slot is worth more than a stalled client's courtesy.
 const LINGER: Duration = Duration::from_millis(250);
 
 /// How much of that is discarded, at most.
@@ -270,10 +278,12 @@ fn accept_loop(
 /// Answer one connection: read its head, judge it, write the answer, close.
 fn serve(mut stream: TcpStream, peer: IpAddr, access: &Access) {
     let limits = access.limits();
-    let _ = stream.set_read_timeout(Some(limits.head_deadline));
+    // The head's one budget, fixed now and never re-armed: every read below waits
+    // only what is left of it.
+    let head_until = Instant::now() + limits.head_deadline;
     let _ = stream.set_write_timeout(Some(WRITE_DEADLINE));
 
-    let answer = match read_head(&mut stream, &limits) {
+    let answer = match read_head(&mut stream, &limits, head_until) {
         Ok(head) => access.answer(peer, &head),
         Err(refusal) => Response::refusal(&refusal),
     };
@@ -289,20 +299,27 @@ fn respond(stream: &mut TcpStream, answer: &[u8], budget: Duration) {
     let _ = stream.write_all(answer);
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Write);
-    let _ = stream.set_read_timeout(Some(budget));
+    // One budget for the whole close: a client that keeps dribbling bytes must not
+    // keep the slot it no longer needs, so each read waits only what is left.
+    let until = Instant::now() + budget;
     let mut sink = [0u8; READ_CHUNK];
     let mut left = LINGER_BYTES;
     while left > 0 {
+        let remaining = remaining_until(until);
+        if remaining.is_zero() || stream.set_read_timeout(Some(remaining)).is_err() {
+            return;
+        }
         match stream.read(&mut sink[..left.min(READ_CHUNK)]) {
-            Ok(0) | Err(_) => break,
+            Ok(0) | Err(_) => return,
             Ok(read) => left -= read,
         }
     }
 }
 
 /// Read one whole request head out of `stream`, bounded by
-/// [`Limits::max_head_bytes`] and [`Limits::head_deadline`].
-fn read_head(stream: &mut TcpStream, limits: &Limits) -> Result<Head, Refusal> {
+/// [`Limits::max_head_bytes`] and by the ONE deadline `until` that the whole
+/// connection shares.
+fn read_head(stream: &mut TcpStream, limits: &Limits, until: Instant) -> Result<Head, Refusal> {
     let mut head = Vec::with_capacity(READ_CHUNK.min(limits.max_head_bytes));
     let mut chunk = [0u8; READ_CHUNK];
 
@@ -313,6 +330,15 @@ fn read_head(stream: &mut TcpStream, limits: &Limits) -> Result<Head, Refusal> {
         if head.len() >= limits.max_head_bytes {
             return Err(Refusal::HeadTooLarge);
         }
+        // The budget is the connection's, not this read's: a client that sends one
+        // byte just inside every timeout spends the same budget a silent one does.
+        let remaining = remaining_until(until);
+        if remaining.is_zero() {
+            return Err(Refusal::Timeout);
+        }
+        if stream.set_read_timeout(Some(remaining)).is_err() {
+            return Err(Refusal::Malformed);
+        }
         let room = (limits.max_head_bytes - head.len()).min(chunk.len());
         match stream.read(&mut chunk[..room]) {
             Ok(0) => return Err(Refusal::Malformed),
@@ -322,6 +348,11 @@ fn read_head(stream: &mut TcpStream, limits: &Limits) -> Result<Head, Refusal> {
             Err(_) => return Err(Refusal::Malformed),
         }
     }
+}
+
+/// What is left of the budget that ends at `until`, zero once it is spent.
+fn remaining_until(until: Instant) -> Duration {
+    until.saturating_duration_since(Instant::now())
 }
 
 /// Whether a read failed because its deadline passed. A socket timeout is

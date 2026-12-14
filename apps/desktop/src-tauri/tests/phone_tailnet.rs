@@ -11,7 +11,7 @@ mod phone_seam;
 use std::time::{Duration, Instant};
 
 use gentle_desk_lib::phone::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
-use phone_seam::slow_program;
+use phone_seam::{document_program, pipe_holding_program, slow_program, status_document};
 
 /// A whole `tailscale status --json` document, as the CLI writes one.
 fn status(user_id: &str, dns_name: &str, login: Option<&str>) -> String {
@@ -174,6 +174,52 @@ fn a_cli_that_never_answers_is_killed_at_the_deadline() {
         "the bridge says what happened: {error}"
     );
     assert!(!error.contains('\n'), "in one line: {error}");
+}
+
+#[test]
+fn a_cli_that_answers_is_read_before_its_deadline() {
+    // The other half of the read: the pipe is closed when the answer ends, so the
+    // budget is never spent and the document reaches [`parse_status`].
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let program = document_program(dir.path(), &status_document());
+    let tailnet = CliTailnet::with_program(&program.to_string_lossy());
+
+    let started = Instant::now();
+    let facts = tailnet.facts().expect("a CLI that answers is a read");
+    let waited = started.elapsed();
+
+    assert_eq!(facts.dns_name, "desk.tail1234.ts.net");
+    assert_eq!(facts.login, "owner@example.com");
+    assert!(
+        waited < TIMEOUT,
+        "an answer that arrives is read at once: {waited:?}"
+    );
+}
+
+#[test]
+fn the_cli_answer_is_bounded_even_when_a_descendant_holds_the_pipe() {
+    // L9's F2: the CLI prints a whole document and exits 0, and a descendant of it
+    // keeps that pipe open. Waiting for the pipe to close is not a bound the
+    // deadline keeps, so the read answers the same clear 503 reason a hung CLI
+    // does instead of blocking a request.
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let program = pipe_holding_program(dir.path());
+    let deadline = Duration::from_millis(800);
+    let tailnet = CliTailnet::with_program(&program.to_string_lossy()).with_deadline(deadline);
+
+    let started = Instant::now();
+    let answer = tailnet.facts();
+    let waited = started.elapsed();
+
+    let error = answer.expect_err("a pipe that is still open is not an answer");
+    assert!(
+        error.contains("tailscale did not answer"),
+        "the bridge says what happened: {error}"
+    );
+    assert!(
+        waited < deadline + Duration::from_secs(1),
+        "the process AND its answer are one budget: it took {waited:?} with a {deadline:?} deadline"
+    );
 }
 
 #[test]

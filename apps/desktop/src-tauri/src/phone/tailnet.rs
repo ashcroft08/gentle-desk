@@ -18,16 +18,21 @@
 //!   `Tailscale-User-Login` could equal — or the user it names is not in the
 //!   document's own `User` map.
 //!
-//! The read is TIME-BOXED ([`TIMEOUT`]): a hung `tailscaled` must not hold a
+//! The read is TIME-BOXED ([`TIMEOUT`]), and the budget covers the WHOLE read: the
+//! process AND the pipe its answer arrives on. A hung `tailscaled` must not hold a
 //! request open, so the child is spawned, polled, and killed and reaped when it
-//! outlives its deadline — the answer is then the same clear 503 reason a missing
-//! CLI gets, not a request that never returns.
+//! outlives its deadline; and a CLI that exits while a descendant of it keeps the
+//! stdout pipe open must not either, so the answer is collected through a channel
+//! with what is left of the same deadline and the refusal is answered without
+//! waiting for that pipe. Either way the answer is the same clear 503 reason a
+//! missing CLI gets, not a request that never returns.
 //!
 //! Nothing here is cached: [`Access`](super::Access) owns the re-read interval, so
 //! this type stays a plain read and a test can call it as often as it likes.
 
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -92,7 +97,10 @@ impl CliTailnet {
     ///
     /// The child's answer is read on a thread of its own: a document big enough to
     /// fill the pipe would otherwise keep the child from ever exiting, and the
-    /// deadline would be blamed for a read that was only waiting for us.
+    /// deadline would be blamed for a read that was only waiting for us. That thread
+    /// hands its answer over a channel, so the wait for it is the SAME budget as the
+    /// wait for the child: a descendant holding the pipe open is not an answer either
+    /// (L9's F2).
     fn run(&self) -> Result<Vec<u8>, String> {
         let mut command = Command::new(&self.program);
         command
@@ -106,21 +114,26 @@ impl CliTailnet {
 
         let mut child = command.spawn().map_err(|_error| no_cli())?;
         let stdout = child.stdout.take();
-        let reader = thread::spawn(move || {
-            let mut answer = Vec::new();
+        let (finished, answer) = mpsc::channel();
+        thread::spawn(move || {
+            let mut read = Vec::new();
             if let Some(mut stdout) = stdout {
-                let _ = stdout.read_to_end(&mut answer);
+                let _ = stdout.read_to_end(&mut read);
             }
-            answer
+            // The receiver may be long gone: the budget was spent and the request
+            // was answered without this read, which is the whole point.
+            let _ = finished.send(read);
         });
 
-        let status = wait_within(&mut child, self.deadline)?;
-        // Only a CLI that exited is read: on the timeout path the child was killed,
-        // and a killed process's own children may still hold the pipe open. Blocking
-        // on that read would give back exactly the wait the deadline exists to
-        // refuse, so the reader is left to finish on its own and the refusal is
-        // answered now.
-        let answer = reader.join().unwrap_or_default();
+        let until = Instant::now() + self.deadline;
+        let status = wait_within(&mut child, until)?;
+        // Only a CLI that exited is read, and only for what is LEFT of the one
+        // deadline: a killed process's children may still hold the pipe open, and a
+        // CLI whose descendant does outlives the answer it printed. Joining that read
+        // would give back exactly the wait the deadline exists to refuse.
+        let answer = answer
+            .recv_timeout(remaining_until(until))
+            .map_err(|_error| no_answer())?;
         if !status.success() {
             return Err(no_answer());
         }
@@ -141,17 +154,16 @@ impl Tailnet for CliTailnet {
     }
 }
 
-/// Wait for `child` to exit, for at most `deadline`.
+/// Wait for `child` to exit, for at most the budget that ends at `until`.
 ///
-/// A child that outlives the deadline is killed and reaped before the failure is
+/// A child that outlives the budget is killed and reaped before the failure is
 /// answered, so a hung `tailscaled` leaves no process behind the 503.
-fn wait_within(child: &mut Child, deadline: Duration) -> Result<ExitStatus, String> {
-    let started = Instant::now();
+fn wait_within(child: &mut Child, until: Instant) -> Result<ExitStatus, String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => {
-                if started.elapsed() >= deadline {
+                if Instant::now() >= until {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(no_answer());
@@ -165,6 +177,11 @@ fn wait_within(child: &mut Child, deadline: Duration) -> Result<ExitStatus, Stri
             }
         }
     }
+}
+
+/// What is left of the budget that ends at `until`, zero once it is spent.
+fn remaining_until(until: Instant) -> Duration {
+    until.saturating_duration_since(Instant::now())
 }
 
 /// The MagicDNS name and the owner's login out of one `tailscale status --json`

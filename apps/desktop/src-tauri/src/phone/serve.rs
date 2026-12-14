@@ -34,11 +34,15 @@
 //! prefix is this server's access whatever MagicDNS name it was published under.
 //!
 //! The read is TIME-BOXED like the status read the admission already makes
-//! ([`TIMEOUT`]): a hung `tailscaled` is a refusal, never a section that never
-//! answers, and the child is killed and reaped when it outlives its deadline.
+//! ([`TIMEOUT`]), and the budget covers the WHOLE read: the process AND the pipe its
+//! answer arrives on. A hung `tailscaled` is a refusal, never a section that never
+//! answers; the child is killed and reaped when it outlives its deadline; and a
+//! descendant that keeps the stdout pipe open after the CLI exits is refused the
+//! same way instead of holding the read (L9's F2).
 
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -126,7 +130,9 @@ impl CliServe {
     ///
     /// The answer is read on a thread of its own: a document big enough to fill
     /// the pipe would otherwise keep the child from ever exiting, and the deadline
-    /// would be blamed for a read that was only waiting for us.
+    /// would be blamed for a read that was only waiting for us. That thread hands
+    /// its answer over a channel, so the wait for it is the SAME budget as the wait
+    /// for the child: a descendant holding the pipe open is not an answer either.
     fn run(&self) -> Result<Vec<u8>, String> {
         let mut command = Command::new(&self.program);
         command
@@ -140,19 +146,25 @@ impl CliServe {
 
         let mut child = command.spawn().map_err(|_error| no_cli())?;
         let stdout = child.stdout.take();
-        let reader = thread::spawn(move || {
-            let mut answer = Vec::new();
+        let (finished, answer) = mpsc::channel();
+        thread::spawn(move || {
+            let mut read = Vec::new();
             if let Some(mut stdout) = stdout {
-                let _ = stdout.read_to_end(&mut answer);
+                let _ = stdout.read_to_end(&mut read);
             }
-            answer
+            // The receiver may be long gone: the budget was spent and the section
+            // was answered without this read.
+            let _ = finished.send(read);
         });
 
-        let status = wait_within(&mut child, self.deadline)?;
-        // Only a CLI that exited is read: on the timeout path the child was
-        // killed, and the reader is left to finish on its own so the refusal is
-        // answered now.
-        let answer = reader.join().unwrap_or_default();
+        let until = Instant::now() + self.deadline;
+        let status = wait_within(&mut child, until)?;
+        // Only a CLI that exited is read, and only for what is LEFT of the one
+        // deadline: joining a reader whose pipe a killed process's descendant still
+        // holds would give back the wait the deadline exists to refuse.
+        let answer = answer
+            .recv_timeout(remaining_until(until))
+            .map_err(|_error| no_answer())?;
         if !status.success() {
             return Err(no_answer());
         }
@@ -173,15 +185,14 @@ impl ServeRead for CliServe {
     }
 }
 
-/// Wait for `child` to exit, for at most `deadline`. A child that outlives it is
-/// killed and reaped before the failure is answered.
-fn wait_within(child: &mut Child, deadline: Duration) -> Result<ExitStatus, String> {
-    let started = Instant::now();
+/// Wait for `child` to exit, for at most the budget that ends at `until`. A child
+/// that outlives it is killed and reaped before the failure is answered.
+fn wait_within(child: &mut Child, until: Instant) -> Result<ExitStatus, String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => {
-                if started.elapsed() >= deadline {
+                if Instant::now() >= until {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(no_answer());
@@ -195,6 +206,11 @@ fn wait_within(child: &mut Child, deadline: Duration) -> Result<ExitStatus, Stri
             }
         }
     }
+}
+
+/// What is left of the budget that ends at `until`, zero once it is spent.
+fn remaining_until(until: Instant) -> Duration {
+    until.saturating_duration_since(Instant::now())
 }
 
 /// The serve entries out of one `tailscale serve status --json` document.

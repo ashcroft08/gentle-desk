@@ -20,7 +20,9 @@
 //! L6 shapes [`samesite`]: the maintainer's phone arrived as a top-level
 //! navigation carrying `sec-fetch-site: cross-site`, so a page load is never
 //! gated on that header. The rule applies to the methods that can change
-//! something, and a page load's `Origin` is not consulted either.
+//! something, and a page load's `Origin` is not consulted either. A change must
+//! carry same-origin evidence — one of the two headers, naming this page — and a
+//! change that carries neither is refused (L9's F3).
 
 use std::net::IpAddr;
 
@@ -108,25 +110,37 @@ pub fn prefix_allows(head: &Head, expected: &str) -> Result<(), Refusal> {
 /// Anything that can change something must come from this page.
 ///
 /// A page load — `GET`, or `HEAD` for the same resource — is never gated, because
-/// L6's real navigation arrived with `sec-fetch-site: cross-site`. For the rest:
-/// [`evidence`] must say `same-origin`, and an `Origin`, when the browser sends
-/// one, must name this machine. An unknown `Origin` (`null`, another site, a
-/// sibling name in someone else's tailnet) is refused.
+/// L6's real navigation arrived with `sec-fetch-site: cross-site`. For the rest the
+/// request must CARRY evidence that this page made it: a `Sec-Fetch-Site` of
+/// `same-origin`, or an `Origin` that names this machine. Neither is a request this
+/// server cannot tell apart from another site's, so it is refused (L9's F3). When
+/// both are present each must hold: a `cross-site` fetch is refused even if it
+/// echoes this origin, and an `Origin` that names another site is refused even with
+/// a `same-origin` claim. An unknown `Origin` (`null`, another site, a sibling name
+/// in someone else's tailnet) is refused.
 pub fn samesite(head: &Head, hosts: &Hosts) -> Result<(), Refusal> {
     if !changes_something(head.method()) {
         return Ok(());
     }
-    if let Some(evidence) = unique(head, "sec-fetch-site")? {
-        if !evidence.eq_ignore_ascii_case("same-origin") {
-            return Err(Refusal::SameSite);
+    let metadata = match unique(head, "sec-fetch-site")? {
+        Some(evidence) if evidence.eq_ignore_ascii_case("same-origin") => true,
+        Some(_) => return Err(Refusal::SameSite),
+        None => false,
+    };
+    let named = match unique(head, "origin")? {
+        Some(origin) => {
+            if !origin_names_this_machine(origin, hosts) {
+                return Err(Refusal::Origin);
+            }
+            true
         }
+        None => false,
+    };
+    if metadata || named {
+        Ok(())
+    } else {
+        Err(Refusal::SameSite)
     }
-    if let Some(origin) = unique(head, "origin")? {
-        if !origin_names_this_machine(origin, hosts) {
-            return Err(Refusal::Origin);
-        }
-    }
-    Ok(())
 }
 
 /// A body must be JSON. Only the methods that carry one are asked.

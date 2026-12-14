@@ -10,7 +10,7 @@
 
 mod phone_seam;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use gentle_desk_lib::phone::{
     MAX_HEADERS, MAX_HEAD_BYTES, PORT,
 };
 use phone_seam::{
-    ask, ask_v6, body_of, free_port, request, status_of, store, FakeTailnet, DNS, OWNER,
+    ask, ask_v6, body_of, free_port, request, status_of, store, FakeTailnet, DNS, OWNER, READ,
 };
 
 /// One started server, the port and prefix a test addresses it with, and the
@@ -271,6 +271,200 @@ fn the_shipped_config_is_one_fixed_port_with_the_documented_bounds() {
     assert_eq!(MAX_HEADERS, 64);
     assert_eq!(MAX_BODY_BYTES, 64 * 1024);
     assert_eq!(MAX_CONNECTIONS, 16);
+    assert_eq!(
+        HEAD_DEADLINE,
+        Duration::from_secs(10),
+        "the one budget a connection has, which a test shortens so it stays fast"
+    );
+}
+
+#[test]
+fn a_trickling_connection_loses_its_slot_within_the_connection_budget() {
+    // F1 (L9): the head deadline is ONE budget per connection, not one per read.
+    // Sixteen connections that each send a single byte well inside the deadline
+    // used to hold every slot for as long as they liked, and the phone was
+    // answered 503 for the whole trickle.
+    // A test budget: the shipped budget is ten seconds (pinned above), and this
+    // shape is the same at any length.
+    let deadline = Duration::from_millis(600);
+    let per_byte = deadline / 3;
+    let trickling_for = deadline * 4;
+    let running = Running::start(
+        Limits {
+            head_deadline: deadline,
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, running.port));
+
+    let started = Instant::now();
+    let mut tricklers = Vec::new();
+    for _ in 0..MAX_CONNECTIONS {
+        let mut stream = TcpStream::connect(at).expect("the server listens");
+        stream
+            .set_write_timeout(Some(READ))
+            .expect("a write timeout");
+        tricklers.push(std::thread::spawn(move || {
+            while started.elapsed() < trickling_for {
+                // Every byte arrives well inside a single read's timeout: nothing
+                // here is a stalled client, which is what a per-read deadline
+                // mistook for one.
+                if stream.write_all(b"G").is_err() {
+                    return;
+                }
+                std::thread::sleep(per_byte);
+            }
+        }));
+    }
+
+    // Half the budget in, every slot is still held: this is the attack.
+    std::thread::sleep(deadline / 2);
+    assert_eq!(
+        status_of(&ask(running.port, &running.ping())),
+        503,
+        "a trickle inside the budget holds every slot, which is what the phone met"
+    );
+
+    // Three budgets in, the connections are gone and their slots are back.
+    while started.elapsed() < deadline * 3 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let answered = ask(running.port, &running.ping());
+    assert_eq!(
+        status_of(&answered),
+        200,
+        "the phone is served once the budget is spent: `{answered}`"
+    );
+
+    for trickler in tricklers {
+        let _ = trickler.join();
+    }
+    running.server.stop();
+}
+
+#[test]
+fn a_trickle_that_never_pauses_a_whole_deadline_is_answered_408_when_the_budget_is_spent() {
+    // The answer half of F1: the client keeps sending, so no single read ever
+    // waits out its timeout, and the head's budget is still what ends it.
+    let deadline = Duration::from_millis(300);
+    let per_byte = deadline / 3;
+    let running = Running::start(
+        Limits {
+            head_deadline: deadline,
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, running.port));
+
+    let mut stream = TcpStream::connect(at).expect("the server listens");
+    stream
+        .set_write_timeout(Some(READ))
+        .expect("a write timeout");
+    stream
+        .set_read_timeout(Some(deadline * 3))
+        .expect("a read timeout");
+
+    let writer = stream.try_clone().expect("one connection, two handles");
+    let started = Instant::now();
+    let trickle = std::thread::spawn(move || {
+        let mut writer = writer;
+        while started.elapsed() < deadline * 4 {
+            if writer.write_all(b"G").is_err() {
+                return;
+            }
+            std::thread::sleep(per_byte);
+        }
+    });
+
+    let mut answer = Vec::new();
+    let read = stream.read_to_end(&mut answer);
+    let text = String::from_utf8_lossy(&answer).to_string();
+
+    let _ = trickle.join();
+
+    assert!(
+        read.is_ok(),
+        "the answer arrives while the client is still sending: {read:?} `{text}`"
+    );
+    assert_eq!(
+        status_of(&text),
+        408,
+        "the spent budget is the answer, not a connection held open: `{text}`"
+    );
+
+    running.server.stop();
+}
+
+#[test]
+fn a_connection_that_says_nothing_is_answered_408() {
+    // The verifier's probe (L9), pinned: a silent open connection is a spent
+    // budget, answered rather than waited on.
+    let running = Running::start(
+        Limits {
+            head_deadline: Duration::from_millis(200),
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+
+    let answer = ask(running.port, "");
+
+    assert_eq!(status_of(&answer), 408);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_head_the_verifier_could_not_get_past_keeps_its_refusal() {
+    // The independent verifier's passing probes (L9), pinned so no later change
+    // turns one of them into an admission: an absolute-form target, a folded
+    // header, a space before a header's colon, a `Host` twice in two cases, and
+    // the prefix encoded or walked past.
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let headers = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+    let path = running.path("/api/ping");
+    let encoded = running.prefix.replace('0', "%30");
+
+    let cases: Vec<(String, u16)> = vec![
+        (
+            request("GET", &format!("http://{DNS}{path}"), &headers),
+            404,
+        ),
+        (
+            format!("GET /x HTTP/1.1\r\nHost: {DNS}\r\n Tailscale-User-Login: {OWNER}\r\n\r\n"),
+            400,
+        ),
+        (
+            format!("GET /x HTTP/1.1\r\nHost : {DNS}\r\nTailscale-User-Login: {OWNER}\r\n\r\n"),
+            400,
+        ),
+        (
+            format!("GET {path} HTTP/1.1\r\nHost: {DNS}\r\nHOST: {DNS}\r\nTailscale-User-Login: {OWNER}\r\n\r\n"),
+            400,
+        ),
+        (
+            request("GET", &format!("/{encoded}/api/ping"), &headers),
+            404,
+        ),
+        (
+            request("GET", &format!("/../{path}"), &headers),
+            404,
+        ),
+    ];
+
+    for (written, expected) in cases {
+        let answer = ask(running.port, &written);
+        assert_eq!(
+            status_of(&answer),
+            expected,
+            "`{}` was answered `{answer}`",
+            written.lines().nth(1).unwrap_or_default()
+        );
+    }
+
+    running.server.stop();
 }
 
 #[test]
@@ -471,6 +665,7 @@ fn a_post_that_is_not_json_is_answered_415() {
             &[
                 ("Host", DNS),
                 ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
                 ("Content-Type", "text/plain"),
                 ("Content-Length", "2"),
             ],
@@ -494,6 +689,7 @@ fn a_post_with_a_body_over_the_bound_is_answered_413() {
             &[
                 ("Host", DNS),
                 ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
                 ("Content-Type", "application/json"),
                 ("Content-Length", &(MAX_BODY_BYTES + 1).to_string()),
             ],
@@ -517,12 +713,56 @@ fn a_post_that_declares_no_length_is_answered_411() {
             &[
                 ("Host", DNS),
                 ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
                 ("Content-Type", "application/json"),
             ],
         ),
     );
 
     assert_eq!(status_of(&answer), 411);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_change_with_neither_sec_fetch_site_nor_origin_is_refused() {
+    // F3 (L9): the same-site layer passes a request that carries no evidence at
+    // all — neither the fetch metadata nor an `Origin` — and reached the route,
+    // which answered 404 because no route changes anything yet. Once P2 adds the
+    // ones that do, that absence must already be a refusal.
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Content-Type", "application/json"),
+                ("Content-Length", "2"),
+            ],
+        ),
+    );
+
+    assert_eq!(
+        status_of(&answer),
+        403,
+        "a change carries same-origin evidence or it is refused: `{answer}`"
+    );
+    assert_eq!(body_of(&answer), "a change must come from this page");
+
+    // A page load is never gated (L6): the same missing headers change nothing.
+    let page_load = ask(
+        running.port,
+        &request(
+            "GET",
+            &running.path("/api/ping"),
+            &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+        ),
+    );
+    assert_eq!(status_of(&page_load), 200);
 
     running.server.stop();
 }

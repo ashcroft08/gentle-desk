@@ -484,6 +484,51 @@ fn a_foreign_origin_is_refused_even_when_the_fetch_metadata_is_missing() {
     assert_eq!(Refusal::Origin.status(), 403);
 }
 
+#[test]
+fn a_change_with_no_same_origin_evidence_at_all_is_refused() {
+    // F3 (L9): the layer used to pass a request that carried neither the fetch
+    // metadata nor an `Origin`, which is no evidence that this page made it. Any
+    // method that can change something must now state one of the two.
+    let hosts = Hosts::new(DNS);
+
+    for method in ["POST", "PUT", "PATCH", "DELETE"] {
+        let bare = head_of(&request(method, &ping_path(), &[("Host", DNS)]));
+        assert_eq!(
+            samesite(&bare, &hosts),
+            Err(Refusal::SameSite),
+            "a {method} with neither `Sec-Fetch-Site` nor `Origin` is not this page's"
+        );
+
+        let metadata = head_of(&request(
+            method,
+            &ping_path(),
+            &[("Host", DNS), ("Sec-Fetch-Site", "same-origin")],
+        ));
+        assert_eq!(
+            samesite(&metadata, &hosts),
+            Ok(()),
+            "the fetch metadata alone is evidence enough for a {method}"
+        );
+
+        let origin = head_of(&request(
+            method,
+            &ping_path(),
+            &[("Host", DNS), ("Origin", "https://desk.tail1234.ts.net")],
+        ));
+        assert_eq!(
+            samesite(&origin, &hosts),
+            Ok(()),
+            "an `Origin` that names this machine is evidence enough for a {method}"
+        );
+    }
+
+    // A page load is still never gated (L6), with or without the headers.
+    for method in ["GET", "HEAD"] {
+        let bare = head_of(&request(method, &ping_path(), &[("Host", DNS)]));
+        assert_eq!(samesite(&bare, &hosts), Ok(()), "a {method} is a page load");
+    }
+}
+
 // ------------------------------------------------------------- the body rules
 
 #[test]
