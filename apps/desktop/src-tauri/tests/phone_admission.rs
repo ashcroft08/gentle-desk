@@ -727,15 +727,17 @@ fn a_head_request_gets_the_same_answer_without_the_body() {
 }
 
 #[test]
-fn anything_else_under_the_secret_is_a_404() {
+fn anything_of_the_api_that_is_not_a_route_is_a_404() {
+    // The prefix ITSELF is no longer a 404: since S5 it is the phone's own shell
+    // (`phone_static.rs` pins what it answers, and that it is still the same
+    // admission that admits it). What stays a bare 404 is every API path that
+    // names no route.
     let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
     let (access, prefix) = admitted_access(dir.path(), FakeTailnet::answering());
 
     for (method, path) in [
         ("GET", format!("/{prefix}/api/pings")),
         ("GET", format!("/{prefix}/api/ping/")),
-        ("GET", format!("/{prefix}/")),
-        ("GET", format!("/{prefix}")),
         ("GET", format!("/{prefix}/api")),
         ("POST", format!("/{prefix}/api/ping")),
     ] {

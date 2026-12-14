@@ -314,6 +314,21 @@ pub struct PhoneChatView {
     pub agents_running: u32,
 }
 
+/// What the phone draws its own chrome with (phone-access S5): the language this
+/// app's words are written in and the theme this run paints.
+///
+/// Both are the DESKTOP's choice, carried so the phone has none of its own: the
+/// PWA writes `data-theme` on its root element from `theme` (the six blocks of
+/// `theme.css` are the same stylesheet the window draws with), and the words of
+/// its chrome are the app's dictionary in `language`. A page keeps no copy - no
+/// `localStorage` - for the reason `theme/paint.ts` gives: a second copy could
+/// disagree with the config and would outlive it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneChromeView {
+    pub language: LanguageView,
+    pub theme: ThemeView,
+}
+
 /// The inbox as one snapshot carries it (phone-access S4, T2): every chat this
 /// app has open, and when the snapshot was built.
 ///
@@ -329,6 +344,8 @@ pub struct PhoneInboxView {
     pub total: u32,
     /// One row per chat the app has open, in the app's own id order.
     pub chats: Vec<PhoneChatView>,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
 }
 
 /// One of a chat's agents as screen C of the artboard draws a card: the panel's
@@ -393,6 +410,11 @@ pub struct PhoneChatDetailView {
     /// The first question the chat waits on, in the shape the window answers.
     pub dialog: Option<DialogView>,
     pub agents: PhoneAgentsView,
+    /// The look and the words the phone's chrome draws with (S5). Carried by
+    /// every snapshot, not only the inbox's: a page opened straight at a chat
+    /// (a deep link, a reload) never asks for the inbox, and it must still draw
+    /// in this run's theme and language.
+    pub chrome: PhoneChromeView,
 }
 
 /// One agent's thread as screen D draws it (phone-access S4, T2): the panel's
@@ -408,6 +430,8 @@ pub struct PhoneAgentThreadView {
     /// The chat the agent belongs to.
     pub chat_id: String,
     pub thread: HelperThreadView,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
 }
 
 /// The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),

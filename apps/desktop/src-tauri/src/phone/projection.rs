@@ -42,11 +42,11 @@ use gentle_runtime::clock::now_ms;
 
 use crate::contract::{
     ChatItemView, HelperRowView, PanelAgentClockView, PhoneAgentThreadView, PhoneAgentView,
-    PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneInboxView, MAX_PHONE_AGENTS,
-    MAX_PHONE_CHATS,
+    PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView, PhoneInboxView,
+    MAX_PHONE_AGENTS, MAX_PHONE_CHATS,
 };
 use crate::images::Images;
-use crate::phone::Topic;
+use crate::phone::{appearance, Topic};
 use crate::{dialogs, helper_thread, helpers, sessions, state_view, view};
 
 /// How many rows of a chat's thread one snapshot carries: the SAME window the
@@ -121,7 +121,16 @@ fn inbox(state: &AppState) -> PhoneInboxView {
             .take(MAX_PHONE_CHATS)
             .map(|chat| row(state, chat))
             .collect(),
+        chrome: chrome(state),
     }
+}
+
+/// The look and the words the phone's chrome draws with (S5): this run's theme,
+/// read through the app's one source, and the language this state words its own
+/// notices in. Every snapshot carries them, so a page opened at a deep link
+/// draws the same chrome as one opened at the inbox.
+fn chrome(state: &AppState) -> PhoneChromeView {
+    appearance::chrome(state.language())
 }
 
 /// One chat as the inbox lists it. The mark, the title, the workspace label, the
@@ -159,6 +168,7 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
             .and_then(|chat| chat.pending_dialogs.first())
             .map(dialogs::view_dialog),
         agents: agents(state, thread),
+        chrome: chrome(state),
     }
 }
 
@@ -281,6 +291,7 @@ fn agent_thread(state: &AppState, chat: &ChatId, agent: &str) -> Option<PhoneAge
         at_ms: now_ms() as f64,
         chat_id: chat.as_str().to_owned(),
         thread: helper_thread::thread_of(thread, agent, state.language())?,
+        chrome: chrome(state),
     })
 }
 

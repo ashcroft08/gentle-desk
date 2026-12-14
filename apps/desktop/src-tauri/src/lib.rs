@@ -49,6 +49,8 @@ pub mod workspace_commands;
 pub mod workspace_create;
 pub mod workspace_remove;
 
+use std::sync::Arc;
+
 use commands::Bridge;
 use tauri::{Manager, WindowEvent};
 use tauri_specta::Builder;
@@ -222,6 +224,15 @@ pub fn run() {
             // directories cannot be watched says nothing and keeps the focus
             // refresh, so this answer is deliberately dropped.
             let _watching = app.state::<Bridge>().start_settings_watch();
+            // The phone's own look and words (phone-access S5): the PWA draws
+            // in the theme this run paints and the language this app words
+            // itself in. The language is already on the app state; the theme is
+            // the config's, and the phone's snapshots are built off the state
+            // alone - so the one read of it is handed over once, here, and it is
+            // asked again on every snapshot the phone publishes (a theme the
+            // user changes reaches the phone without a restart).
+            let holder = Arc::clone(&app.state::<Bridge>().holder);
+            phone::watch_theme(Arc::new(move || holder.config_value().theme));
             // The close is armed last and for the same reason: its exit step is
             // the one thing here that needs the handle.
             app.state::<Bridge>().arm_close(app.handle());

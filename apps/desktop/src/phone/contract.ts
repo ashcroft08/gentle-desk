@@ -337,6 +337,14 @@ export type ImageView = {
 };
 
 /**
+ *  The two languages the app's own words can be written in (0.2.0, S4), named
+ *  exactly as the config file stores them and as the web's dictionaries are
+ *  keyed: one spelling for the stored value, the contract and the copy module,
+ *  so no side translates a language's own name.
+ */
+export type LanguageView = "en" | "es";
+
+/**
  *  Who wrote one message of the thread. The two roles a chat thread displays,
  *  matching `gentle_core`'s chat roles one to one.
  */
@@ -435,6 +443,8 @@ export type PhoneAgentThreadView_Deserialize = {
 	/**  The chat the agent belongs to. */
 	chat_id: string,
 	thread: HelperThreadView_Deserialize,
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -451,6 +461,8 @@ export type PhoneAgentThreadView_Serialize = {
 	/**  The chat the agent belongs to. */
 	chat_id: string,
 	thread: HelperThreadView_Serialize,
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -593,6 +605,13 @@ export type PhoneChatDetailView_Deserialize = {
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog?: DialogView_Deserialize | null,
 	agents: PhoneAgentsView_Deserialize,
+	/**
+	 *  The look and the words the phone's chrome draws with (S5). Carried by
+	 *  every snapshot, not only the inbox's: a page opened straight at a chat
+	 *  (a deep link, a reload) never asks for the inbox, and it must still draw
+	 *  in this run's theme and language.
+	 */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -621,6 +640,13 @@ export type PhoneChatDetailView_Serialize = {
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog: DialogView_Serialize | null,
 	agents: PhoneAgentsView_Serialize,
+	/**
+	 *  The look and the words the phone's chrome draws with (S5). Carried by
+	 *  every snapshot, not only the inbox's: a page opened straight at a chat
+	 *  (a deep link, a reload) never asks for the inbox, and it must still draw
+	 *  in this run's theme and language.
+	 */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -735,6 +761,22 @@ export type PhoneChatView_Serialize = {
 };
 
 /**
+ *  What the phone draws its own chrome with (phone-access S5): the language this
+ *  app's words are written in and the theme this run paints.
+ * 
+ *  Both are the DESKTOP's choice, carried so the phone has none of its own: the
+ *  PWA writes `data-theme` on its root element from `theme` (the six blocks of
+ *  `theme.css` are the same stylesheet the window draws with), and the words of
+ *  its chrome are the app's dictionary in `language`. A page keeps no copy - no
+ *  `localStorage` - for the reason `theme/paint.ts` gives: a second copy could
+ *  disagree with the config and would outlive it.
+ */
+export type PhoneChromeView = {
+	language: LanguageView,
+	theme: ThemeView,
+};
+
+/**
  *  The inbox as one snapshot carries it (phone-access S4, T2): every chat this
  *  app has open, and when the snapshot was built.
  * 
@@ -762,6 +804,8 @@ export type PhoneInboxView_Deserialize = {
 	total: number,
 	/**  One row per chat the app has open, in the app's own id order. */
 	chats: PhoneChatView_Deserialize[],
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -782,6 +826,8 @@ export type PhoneInboxView_Serialize = {
 	total: number,
 	/**  One row per chat the app has open, in the app's own id order. */
 	chats: PhoneChatView_Serialize[],
+	/**  The look and the words the phone's chrome draws with (S5). */
+	chrome: PhoneChromeView,
 };
 
 /**
@@ -797,6 +843,16 @@ export type PhoneInboxView_Serialize = {
 export type PhoneMarkView = 
 /**  Nothing running and nothing waiting to be read. */
 "Idle" | "Working" | "Queued" | "Opening" | "NewReply" | "NeedsAttention" | "Ended";
+
+/**
+ *  The six themes the whole window can be set to (the v1 Appearance setting),
+ *  named exactly as `design/system.md` and the artboard's picker name them: one
+ *  spelling for the config file, the `data-theme` attribute the page paints, and
+ *  the label the picker draws, so no side translates a name.
+ */
+export type ThemeView = 
+/**  The reader's own setting, and the theme of a run that chose none. */
+"system" | "dark" | "Gentle" | "Gentleman-Cute" | "Gentleman-Sexy" | "light";
 
 /**
  *  One reasoning block of the transcript: its text, whether it is still

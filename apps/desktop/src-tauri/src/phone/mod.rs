@@ -39,7 +39,13 @@
 //!   whichever chat the desktop happens to be on;
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<id>` — one agent's thread.
 //!
-//! Everything else is a bare 404, under the secret or outside it, so no path ever
+//! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
+//! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
+//! and answered from `assets`. A build that carries no bundle answers the one
+//! placeholder page instead of failing, and neither a static file nor an API route
+//! is ever reached without the whole admission of S3 passing first.
+//!
+//! Everything else is a bare 404, outside the secret or inside it, so no path ever
 //! says which of the two was wrong — and neither does an unknown chat id.
 //!
 //! The three streams are S4, and their protocol is one rule set: a full snapshot
@@ -61,6 +67,8 @@
 
 mod access;
 mod admission;
+mod appearance;
+mod assets;
 mod head;
 mod live;
 mod prefix;
@@ -75,6 +83,11 @@ mod tailnet;
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
+};
+pub use appearance::{chrome, theme, view_language, view_theme, watch_theme, ThemeSource};
+pub use assets::{
+    all, built, cache_of, get, is_hashed, mime_of, page, page_of, Embedded, INDEX, PLACEHOLDER,
+    SERVICE_WORKER,
 };
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};

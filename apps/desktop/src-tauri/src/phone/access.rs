@@ -17,6 +17,12 @@
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>` - an event stream of one
 //!   agent's thread (S4).
 //!
+//! And the PWA's own shell (S5), which is not an API: every other path UNDER the
+//! secret prefix is one file of the built phone bundle ([`Route::Asset`]), served
+//! from the binary by `assets`. Static or not, it is the same admission - a route
+//! is only ever reached after every layer of S3 passed, and the router answers
+//! `GET`/`HEAD` and nothing else, so no request can change anything.
+//!
 //! Nothing here can change anything: no route reads a body, and no method but
 //! `GET` (or a `HEAD` of the same resource) reaches one. Phase 2's actions are
 //! their own tasks, their own routes and their own verifier (S6).
@@ -43,6 +49,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::admission::{self, Hosts};
+use super::assets::page;
 use super::head::Head;
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
@@ -73,6 +80,11 @@ pub enum Route {
     /// `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>`: one agent's thread
     /// (S4).
     Agent { chat: String, agent: String },
+    /// `GET /<prefix>/<path>`: one file of the PWA's shell (S5), `path` being the
+    /// part after the prefix (empty for the prefix itself, which is the shell's
+    /// entry point). It is looked up in the embedded table and never resolved:
+    /// a name the build does not carry answers a 404.
+    Asset(String),
     /// Any other path: answered as a bare 404, inside the secret or outside it.
     NotFound,
 }
@@ -93,7 +105,7 @@ impl Route {
                 chat: chat.clone(),
                 agent: agent.clone(),
             }),
-            Self::Ping | Self::NotFound => None,
+            Self::Ping | Self::Asset(_) | Self::NotFound => None,
         }
     }
 }
@@ -192,6 +204,7 @@ impl Access {
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
+            Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
@@ -235,13 +248,38 @@ impl Access {
 /// The path is compared as it arrived, never percent-decoded: `/<secret>/api/...`
 /// is the only target, and an encoding trick can only fail to match it. The
 /// QUERY is decoded, because it carries the ids the phone asks about.
+///
+/// Beyond the API the prefix names the PWA's own files (S5). The prefix is the
+/// only door: a path that does not start with it is a 404 whatever it names, and
+/// what it names after the prefix is a LOOKUP in the embedded table (`assets`),
+/// so `..` and an absolute path resolve to nothing rather than to a file.
 fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return Route::NotFound;
     }
-    let Some(rest) = path.strip_prefix(&format!("/{prefix}/api/")) else {
+    let under = format!("/{prefix}");
+    // The whole `api` subtree belongs to the API, and never to a file the bundle
+    // could be built with: a name under it that is no route is the same bare 404,
+    // whatever the bundle holds.
+    if path == format!("{under}/api") {
         return Route::NotFound;
-    };
+    }
+    if let Some(rest) = path.strip_prefix(&format!("{under}/api/")) {
+        return api(rest, query);
+    }
+    // The prefix itself is the shell's entry point, spelled either way a client
+    // arrives at it: `/prefix` (what a copied address may be) and `/prefix/`.
+    if path == under {
+        return Route::Asset(String::new());
+    }
+    match path.strip_prefix(&format!("{under}/")) {
+        Some(file) => Route::Asset(file.to_owned()),
+        None => Route::NotFound,
+    }
+}
+
+/// One API route, by its name under `/<prefix>/api/`.
+fn api(rest: &str, query: &str) -> Route {
     match rest {
         "ping" => Route::Ping,
         "inbox" => Route::Inbox,

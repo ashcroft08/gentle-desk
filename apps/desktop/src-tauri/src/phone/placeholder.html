@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Gentle en el celular · sin compilar</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 15px/1.55 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: Canvas;
+        color: CanvasText;
+      }
+      main {
+        max-width: 34rem;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      code {
+        font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+        font-size: 13px;
+        background: color-mix(in srgb, CanvasText 8%, Canvas);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      .en {
+        color: color-mix(in srgb, CanvasText 70%, Canvas);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Esta compilación no incluye la interfaz del celular</h1>
+      <p>
+        El servidor funciona, pero el paquete web del celular no se compiló antes de
+        compilar la aplicación. Compilá la app desde <code>apps/desktop</code> con
+        <code>npm run build</code> (que arma el paquete del celular) y volvé a abrir
+        esta página.
+      </p>
+      <p class="en" lang="en">
+        This build carries no phone interface: the phone bundle was not built before
+        the app. Run <code>npm run build</code> in <code>apps/desktop</code> — it
+        builds the phone bundle too — and reload this page.
+      </p>
+    </main>
+  </body>
+</html>

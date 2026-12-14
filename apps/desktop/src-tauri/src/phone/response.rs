@@ -8,6 +8,11 @@
 //! snapshot — out of any cache on the path, and `X-Content-Type-Options: nosniff`
 //! is the one hardening header a byte-for-byte response can carry for free.
 //!
+//! A static file of the phone's shell is the ONE answer that may be cached, and
+//! only by its own rule (`assets::cache_of`): its bytes are the build's and its
+//! name may be the hash of its content. `no-store` is the default here and what
+//! every other answer keeps, with nothing of the API ever cacheable.
+//!
 //! One answer is a HEAD without an end: [`event_stream`](Response::event_stream)
 //! is the reply to a stream route, and it states NO `Content-Length` because the
 //! events are written for as long as the stream lives (S4). Everything else here
@@ -26,6 +31,9 @@ pub struct Response {
     content_type: &'static str,
     body: Vec<u8>,
     send_body: bool,
+    /// The `Cache-Control` this answer states. `no-store` unless a static file of
+    /// the phone's shell says otherwise (`assets::cache_of`).
+    cache: &'static str,
     /// An event stream: the body is not one piece, so the head states no length
     /// and the answer is written in parts (S4).
     stream: bool,
@@ -39,8 +47,17 @@ impl Response {
             content_type,
             body,
             send_body: true,
+            cache: "no-store",
             stream: false,
         }
+    }
+
+    /// The same answer with another `Cache-Control`, for the static files of the
+    /// phone's shell and for nothing else: everything the API answers is
+    /// `no-store` for the reason the module's own docs give.
+    pub fn cache_control(mut self, cache: &'static str) -> Self {
+        self.cache = cache;
+        self
     }
 
     /// The one route of the ping: `GET /<prefix>/api/ping` is alive.
@@ -57,6 +74,7 @@ impl Response {
             content_type: "text/event-stream",
             body: Vec::new(),
             send_body: false,
+            cache: "no-store",
             stream: true,
         }
     }
@@ -92,6 +110,11 @@ impl Response {
         self.content_type
     }
 
+    /// The `Cache-Control` this answer states.
+    pub fn cache(&self) -> &'static str {
+        self.cache
+    }
+
     /// The body as it would be sent by the same request without `HEAD`.
     pub fn body(&self) -> &[u8] {
         &self.body
@@ -116,7 +139,7 @@ impl Response {
             out.extend_from_slice(format!("Content-Length: {}\r\n", self.body.len()).as_bytes());
         }
         out.extend_from_slice(b"Connection: close\r\n");
-        out.extend_from_slice(b"Cache-Control: no-store\r\n");
+        out.extend_from_slice(format!("Cache-Control: {}\r\n", self.cache).as_bytes());
         out.extend_from_slice(b"X-Content-Type-Options: nosniff\r\n");
         out.extend_from_slice(b"\r\n");
         out
