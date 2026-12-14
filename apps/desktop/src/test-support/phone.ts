@@ -18,11 +18,6 @@ import type {
   PhoneChatView_Serialize as Chat,
   PhoneChromeView,
   PhoneInboxView_Serialize,
-  PhoneSavedChatView_Serialize as SavedRow,
-  PhoneSavedThreadView_Serialize,
-  PhoneSavedView_Serialize,
-  PhoneTranscriptStateView,
-  PhoneWorkspaceView,
   ToolCallItemView_Serialize as Tool,
 } from '../../src/phone/contract'
 
@@ -175,65 +170,6 @@ export function agentThread(
   }
 }
 
-// ------------------------------------------------------ the history's rows
-//
-// The stored sessions the phone lists and reads (phone-sessions S1, S2, S8): the
-// values are the approved artboard's own (design/phone-sessions/01-saved.html,
-// screens A2, B and G2). Nothing here is a rule - a test that cares about one
-// asks the module that owns it.
-
-/** One history row: the title the sidebar cut, the workspace LABEL, never a path. */
-export function savedRow(id: string, over: Partial<SavedRow> = {}): SavedRow {
-  return {
-    id,
-    title: `session ${id}`,
-    workspace: 'gentle-desk',
-    message_count: 41,
-    age_ms: 3 * 24 * 60 * 60 * 1000,
-    ...over,
-  }
-}
-
-/** One workspace chip the saved list carries: the opaque id and the label. */
-export function savedWorkspace(
-  id: string,
-  label: string,
-  over: Partial<PhoneWorkspaceView> = {},
-): PhoneWorkspaceView {
-  return { id, label, count: 1, ...over }
-}
-
-/** The saved list as one snapshot carries it, bounded or not. */
-export function savedView(
-  rows: SavedRow[],
-  over: Partial<PhoneSavedView_Serialize> = {},
-): PhoneSavedView_Serialize {
-  return {
-    at_ms: 1_765_000_000_000,
-    total: rows.length,
-    rows,
-    workspaces: [],
-    chrome: chrome(),
-    ...over,
-  }
-}
-
-/** One stored session's READ-ONLY transcript, `Ready` unless a test says otherwise. */
-export function savedThread(
-  row: SavedRow,
-  over: Partial<PhoneSavedThreadView_Serialize> = {},
-): PhoneSavedThreadView_Serialize {
-  return {
-    at_ms: 1_765_000_000_000,
-    chat: row,
-    state: 'Ready' satisfies PhoneTranscriptStateView,
-    items: [],
-    dropped: 0,
-    chrome: chrome(),
-    ...over,
-  }
-}
-
 // ------------------------------------------------------- the pending questions
 //
 // The four shapes the chat snapshot's `dialog` carries (phone-access S6 P2,
@@ -292,3 +228,8 @@ export function editorDialog(
     ...over,
   }
 }
+
+// The history's rows are their own file (`phone-saved.ts`), re-exported here so a
+// test's import keeps naming the phone's fixtures and nothing else: the split is
+// the house's 200-line budget, not a second place to look.
+export { savedRow, savedThread, savedView, savedWorkspace } from './phone-saved'
