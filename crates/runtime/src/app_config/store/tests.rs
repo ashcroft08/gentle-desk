@@ -746,3 +746,120 @@ fn the_default_typography_is_not_written_at_all() {
         "nothing of this setting reaches a file at its default"
     );
 }
+
+/// A v1 document as the version BEFORE the phone access switch wrote it.
+const WITHOUT_PHONE_ACCESS: &[u8] =
+    br#"{"version":1,"theme":"Gentle","language":"es","workspaces":[{"path":"C:/dev/p","collapsed":false}]}"#;
+
+#[test]
+fn a_config_without_the_phone_access_field_reads_as_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    write_damaged(&path, WITHOUT_PHONE_ACCESS);
+
+    let loaded = load(&path);
+
+    assert_eq!(loaded.notice, None, "an older file is still this document");
+    assert!(
+        !loaded.config.phone_access,
+        "a switch nobody turned on is off, and the port is never opened"
+    );
+    assert_eq!(loaded.config.theme, crate::app_config::Theme::Gentle);
+    assert_eq!(
+        loaded.config.workspaces.len(),
+        1,
+        "the workspaces of the file are kept"
+    );
+}
+
+#[test]
+fn a_stored_phone_access_value_that_is_not_a_flag_reads_as_off() {
+    // A value this version does not know must read as "off" and never turn the
+    // document into a damaged one: the file the user already had is kept.
+    for stored in ["\"on\"", "1", "{}", "[]", "\"true\"", "null"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = config_file(dir.path());
+        let document = format!(
+            r#"{{"version":1,"theme":"Gentle","phone_access":{stored},"workspaces":[{{"path":"C:/dev/p","collapsed":false}}]}}"#
+        );
+        write_damaged(&path, document.as_bytes());
+
+        let loaded = load(&path);
+
+        assert_eq!(loaded.notice, None, "{stored} is not a damaged document");
+        assert!(
+            !loaded.config.phone_access,
+            "{stored} is no switch turned on"
+        );
+        assert_eq!(loaded.config.theme, crate::app_config::Theme::Gentle);
+        assert_eq!(loaded.config.workspaces.len(), 1);
+        assert!(path.exists(), "the file is not moved aside for it");
+    }
+}
+
+#[test]
+fn the_phone_access_switch_round_trips_through_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    let mut config = AppConfig::default();
+    assert!(config.set_phone_access(true));
+
+    save(&path, &config).unwrap();
+
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(document["phone_access"], serde_json::json!(true));
+    assert_eq!(document["version"], serde_json::json!(CONFIG_VERSION));
+    let loaded = load(&path);
+    assert_eq!(loaded.notice, None);
+    assert!(loaded.config.phone_access);
+}
+
+#[test]
+fn the_phone_access_switch_off_is_not_written_at_all() {
+    // A file of a user who never turned the switch on stays byte-for-byte what
+    // older builds wrote: the key only appears once the switch is on.
+    let config = AppConfig {
+        theme: crate::app_config::Theme::Dark,
+        ..AppConfig::default()
+    };
+
+    let bytes = super::document::bytes(&config).expect("serialises");
+
+    assert_eq!(
+        String::from_utf8(bytes).unwrap(),
+        r#"{"version":1,"theme":"dark","workspaces":[]}"#,
+        "nothing of this setting reaches a file while the switch is off"
+    );
+}
+
+#[test]
+fn turning_the_phone_access_switch_off_takes_the_key_out_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    write_damaged(&path, WITHOUT_PHONE_ACCESS);
+    let mut config = load(&path).config;
+
+    assert!(config.set_phone_access(true));
+    save(&path, &config).unwrap();
+    assert!(
+        String::from_utf8(fs::read(&path).unwrap())
+            .unwrap()
+            .contains(r#""phone_access":true"#),
+        "the switch on is in the file"
+    );
+
+    assert!(
+        config.set_phone_access(false),
+        "turning it off is a change, so it is saved"
+    );
+    save(&path, &config).unwrap();
+
+    let after: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        after.get("phone_access").is_none(),
+        "off is the default and is not written: {after}"
+    );
+    assert_eq!(after["theme"], serde_json::json!("Gentle"));
+    assert_eq!(after["language"], serde_json::json!("es"));
+    assert!(!load(&path).config.phone_access);
+}

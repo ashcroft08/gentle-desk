@@ -21,7 +21,10 @@
 //! ([`AppConfig::font`]) and the base text size ([`AppConfig::font_size`]) are
 //! additive the same way: a file written before them loads with the system family
 //! at 100%, a value this version does not know loads the same way, and neither is
-//! written while it IS the default.
+//! written while it IS the default. The phone access switch
+//! ([`AppConfig::phone_access`]) is additive too: absent, or a value that is not
+//! a JSON flag, is OFF - the port is closed - and the key is written only while
+//! the switch is on (phone-access S2, T1b).
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -31,6 +34,7 @@ use gentle_core::i18n::Language;
 use super::font::{self, Font, FontSize};
 use super::last_run;
 use super::notifications::{self, Notifications};
+use super::phone;
 use super::shell_home;
 use super::theme::{self, Theme};
 use super::window::{self, WindowState};
@@ -85,6 +89,18 @@ pub struct AppConfig {
     /// its own.
     #[serde(default, deserialize_with = "notifications::or_default")]
     pub notifications: Notifications,
+    /// Whether the loopback server the phone talks to runs (phone-access S2,
+    /// T1b): the Settings section's one switch, OFF until the user turns it on,
+    /// and the port is open only while it is on and this app is running. An
+    /// ADDITIVE field like the notifications setting, read leniently: an absent
+    /// value, or one that is not a JSON flag (`"on"`, `1`, a list, an object),
+    /// is `false`, never a damaged file, so the workspaces below are never
+    /// discarded for it. What a saved file holds is the write shape's decision
+    /// alone (`store::document`'s `DocumentRef`): it writes the key only while
+    /// the switch is ON, so this field carries no `skip_serializing_if` of its
+    /// own.
+    #[serde(default, deserialize_with = "phone::or_default")]
+    pub phone_access: bool,
     /// Which home the user chose on the welcome screen, `None` until they do.
     /// An ADDITIVE field like the theme, read leniently: a value this version
     /// does not know is `None`, never a damaged file.
@@ -133,6 +149,7 @@ impl Default for AppConfig {
             font_size: FontSize::default(),
             language: None,
             notifications: Notifications::default(),
+            phone_access: false,
             shell_home: None,
             window: None,
             last_run_version: None,
@@ -246,6 +263,18 @@ impl AppConfig {
             return false;
         }
         self.notifications = mode;
+        true
+    }
+
+    /// Turns the phone's loopback server on or off (phone-access S2, T1b).
+    /// Answers whether it changed: the same switch again changes nothing, so
+    /// nothing is saved and no revision moves, and the running server is left
+    /// exactly as it is.
+    pub fn set_phone_access(&mut self, on: bool) -> bool {
+        if self.phone_access == on {
+            return false;
+        }
+        self.phone_access = on;
         true
     }
 
