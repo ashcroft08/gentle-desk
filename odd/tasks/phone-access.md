@@ -52,7 +52,7 @@ is the server while it runs; no multi-machine hub, no host role, no service.
 - T1 (S2-S3) Route: gentle-ai-worker: the loopback server + admission layers +
   prefix + Settings switch with the copyable serve line. Independent verifier
   (security, Risk item 2).
-- T1b (S2, S3, S7, S8) Route: gentle-ai-worker after the T1 core lands: the Settings section "Celular" from the approved
+- [x] T1b (S2, S3, S7, S8) Route: gentle-ai-worker after the T1 core lands: the Settings section "Celular" from the approved
   artboard design/phone-access/01-settings.html (four states: off; on, first time with numbered steps; on, already
   published - read-only `tailscale serve status --json` - with the steps folded; on without Tailscale), the switch
   persisted in the app config (off by default, live start/stop), copy buttons, rotate the secret prefix, Recheck.
@@ -95,3 +95,11 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   "Ver cómo se configuró". Rotating the secret prefix brings the steps back (the old entry no longer matches).
 - L8 (2026-12-13): artboard design/phone-access/01-settings.html approved; implement handoff received. T1b added,
   sequenced after the T1 core (same files: the phone module and its commands).
+- L9 (2026-12-13): independent security verifier on 92e764b: S2 MET; S3 MET with two SHOULD-FIX - F1 slowloris (the
+  10 s deadline is per read, so 1 byte per 9 s pins a slot forever and 16 trickling connections deny the phone; fix: a
+  total per-connection budget) and F2 (the CLI read's join on stdout is unbounded on the success path, so a descendant
+  holding the pipe blocks facts(); fix: bound the pipe read by the same deadline) - and ADVISORY F3 (a non-GET with
+  neither Sec-Fetch-Site nor Origin passes the same-site layer; to be required before P2 adds mutating routes - the
+  parent chose to require it now). Residual risks stated, not fixed: a same-user local process can forge
+  Tailscale-User-Login (it can already read the prefix file); a malicious tailscale on PATH controls the Host and owner
+  facts (the prefix stays the guard). Fixes queued after T1b (same files).
