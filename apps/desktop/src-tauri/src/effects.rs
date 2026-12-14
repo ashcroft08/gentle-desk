@@ -135,9 +135,27 @@ fn run_into(command: ChatCommand, executor: &dyn ChatExecutor, ran: &mut Ran) {
                 ran.inputs.push(Input::ChatOpened { chat });
             }
         }
-        // A failed open ends the opening phase too: `ChatFailed` clears it.
-        Outcome::OpenFailed { chat, message } | Outcome::SendFailed { chat, message } => {
-            ran.inputs.push(Input::ChatFailed { chat, message });
+        // A failed OPEN is a DEATH, not a failed command (phone-sessions T2, F2):
+        // the child the chat asked for never came up, so the chat is ended and
+        // drawn with the app's own dead-child mark and notice - its next open
+        // starts a fresh child through `--session` (the Restart the notice
+        // carries) and a prompt to it is refused instead of being appended behind
+        // a child that is not there. The reason the start failed travels as the
+        // chat's last words, which is what the notice names.
+        Outcome::OpenFailed { chat, message } => {
+            ran.inputs.push(Input::ChatStderr {
+                chat: chat.clone(),
+                line: message,
+            });
+            ran.inputs.push(Input::ChatClosed {
+                chat,
+                expected: false,
+            });
+        }
+        // A failed SEND is not a death: the chat keeps its place and says the one
+        // thing that is true, that the command did not reach its child.
+        Outcome::SendFailed { chat, message } => {
+            ran.inputs.push(Input::ChatFailed { chat, message })
         }
         Outcome::Sent => {}
         // The host's working mark is not the app's: the reducer already holds it

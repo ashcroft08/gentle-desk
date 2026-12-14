@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { chat } from '../../src/test-support/phone'
-import { GROUP_ORDER, groupOf, groups, hiddenChats } from './inbox'
+import { foreign, GROUP_ORDER, groupOf, groups, hiddenChats, visible } from './inbox'
 
 describe('the cards of the inbox', () => {
   it("puts every mark of the contract in the artboard's own card", () => {
@@ -56,5 +56,45 @@ describe('the cards of the inbox', () => {
     expect(hiddenChats(70, 64)).toBe(6)
     expect(hiddenChats(3, 3)).toBe(0)
     expect(hiddenChats(1, 3)).toBe(0)
+  })
+})
+
+// The workspace filter (phone-sessions S8, artboard G1): one chip narrows the four
+// cards and the history together, and the ONE thing it never hides is the chat
+// that needs the reader.
+describe('the workspace filter', () => {
+  const rows = [
+    chat('mine', { mark: 'Idle', workspace: 'gentle-desk', workspace_id: 'id-a' }),
+    chat('other', { mark: 'Working', workspace: 'Curriculum', workspace_id: 'id-b' }),
+    chat('waiting', { mark: 'NeedsAttention', workspace: 'Curriculum', workspace_id: 'id-b' }),
+  ]
+
+  it('narrows the cards to the workspace the chip names', () => {
+    const quiet = [
+      chat('mine', { mark: 'Idle', workspace: 'gentle-desk', workspace_id: 'id-a' }),
+      chat('other', { mark: 'Working', workspace: 'Curriculum', workspace_id: 'id-b' }),
+    ]
+
+    expect(visible(quiet, 'id-a').map((row) => row.id)).toEqual(['mine'])
+  })
+
+  it('keeps the app order inside the narrowed list, and never reorders it', () => {
+    expect(visible(rows, 'id-b').map((row) => row.id)).toEqual(['other', 'waiting'])
+  })
+
+  it('never hides a chat that needs the reader, whatever the chip says', () => {
+    expect(visible(rows, 'id-a').map((row) => row.id)).toEqual(['mine', 'waiting'])
+  })
+
+  it('keeps every chat when no chip filters at all', () => {
+    expect(visible(rows, null).map((row) => row.id)).toEqual(['mine', 'other', 'waiting'])
+  })
+
+  it('knows which drawn chat comes from another workspace, so its row can say so', () => {
+    // The row that survives a filter says where it is from: it is drawn as a
+    // foreign row on its own second line (artboard G1).
+    expect(foreign(rows[2], 'id-a')).toBe(true)
+    expect(foreign(rows[2], 'id-b')).toBe(false)
+    expect(foreign(rows[2], null)).toBe(false)
   })
 })

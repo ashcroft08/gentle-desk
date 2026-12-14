@@ -64,8 +64,9 @@ pub const MAX_HEAD_BYTES: usize = 8 * 1024;
 /// How many headers one request may carry.
 pub const MAX_HEADERS: usize = 64;
 
-/// How large a declared body may be. The three actions of S6 P2 are the only
-/// routes that read one (T4), and their bodies are one chat id, one prompt and an
+/// How large a declared body may be. The actions of S6 P2 and `continue` are the
+/// only routes that read one (T4), and their bodies are one chat id, one prompt and
+/// an
 /// answer: [`MAX_TEXT_CHARS`](super::action::MAX_TEXT_CHARS) characters of prompt
 /// fit with room to spare, so this is what keeps a `Content-Length` from naming a
 /// buffer this app would have to allocate at all.
@@ -413,8 +414,8 @@ fn serve(
             open.retain(|handle| !handle.is_finished());
             open.push(handle);
         }
-        // The three actions of S6 P2 (T4) are the only routes that read a body,
-        // and the only ones whose answer is something other than a fixed page.
+        // The actions of S6 P2 (T4) and `continue` are the only routes that read a
+        // body, and the only ones whose answer is something other than a fixed page.
         Ok(route) if route.is_action() => {
             let answer = action_answer(&mut stream, access, peer, &head, &leftover);
             respond(&mut stream, &answer.bytes(), LINGER);

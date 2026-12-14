@@ -8,7 +8,9 @@ use chat_seam::{stored, Answer, Fake, SESSION_PATH};
 use gentle_app::{ChatCommand, Input};
 use gentle_core::rpc::RpcCommand;
 use gentle_desk_lib::bridge::AppStateHolder;
-use gentle_desk_lib::contract::{ChatActivityMark, ChatActivityView, NoticeLevel, UiIntent};
+use gentle_desk_lib::contract::{
+    ChatActivityMark, ChatActivityView, NoticeActionView, NoticeLevel, UiIntent,
+};
 use gentle_desk_lib::effects;
 
 #[test]
@@ -191,7 +193,7 @@ fn an_already_live_chat_is_confirmed_at_once() {
 }
 
 #[test]
-fn a_failed_open_ends_opening_and_leaves_the_error_notice_the_reducer_defines() {
+fn a_failed_open_is_a_death_and_leaves_the_restart_notice_the_app_words_itself() {
     let holder = AppStateHolder::default();
     let fake = Fake::answering(Answer::OpenFailed("cannot spawn"));
 
@@ -203,14 +205,30 @@ fn a_failed_open_ends_opening_and_leaves_the_error_notice_the_reducer_defines() 
     let ran = effects::run_one(commands[0].clone(), &fake);
     let after = holder.fold_inputs(ran.inputs);
 
-    // The reducer's own rule for a failed start: the opening phase is over and
-    // exactly one error notice names the chat. It is not a death.
-    assert!(
-        after.activity.is_empty(),
-        "a failed start is not a dead child, so no Ended mark"
+    // phone-sessions T2 (F2): a child that could NOT be started is a chat whose
+    // child is gone, and the app has exactly one rule for that - the death mark
+    // with the notice whose action restarts it. The reason the start failed is
+    // the reason the notice names, so nothing of the failure is lost.
+    assert_eq!(
+        after.activity,
+        vec![ChatActivityView {
+            chat_id: stored().as_str().to_owned(),
+            activity: ChatActivityMark::Ended,
+        }],
+        "a failed start IS a dead child: the chat is ended, not idle"
     );
     assert_eq!(ran.confirm_after, None);
     assert_eq!(after.notices.len(), 1, "one notice, never one per attempt");
     assert_eq!(after.notices[0].level, NoticeLevel::Error);
-    assert_eq!(after.notices[0].text, "a.jsonl: cannot spawn");
+    assert_eq!(
+        after.notices[0].text,
+        "a.jsonl: the child that runs this chat exited (cannot spawn). Restart to keep talking."
+    );
+    assert_eq!(
+        after.notices[0].action,
+        Some(NoticeActionView::RestartChat {
+            chat_id: stored().as_str().to_owned()
+        }),
+        "the notice carries the Restart that brings the chat back"
+    );
 }

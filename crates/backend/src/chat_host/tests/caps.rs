@@ -84,6 +84,36 @@ fn opening_over_the_live_cap_never_stops_the_foreground_chat() {
 }
 
 #[test]
+fn opening_over_the_live_cap_reaps_the_phone_opened_chat_and_never_the_desktops() {
+    let (spawner, clock) = two_live();
+    let host = host(
+        Limits::new(2, 2, Duration::from_secs(600)),
+        &spawner,
+        &clock,
+    );
+    // The desktop is on "a"; the phone continued "b" in the background, so no
+    // one is looking at it (phone-sessions T2, S4, L3).
+    host.open(saved("a")).unwrap();
+    clock.advance(STEP);
+    host.open_in_background(saved("b"), None).unwrap();
+    clock.advance(STEP);
+
+    assert_eq!(host.open(saved("c")).unwrap(), Opened::Started);
+
+    assert_eq!(
+        host.live_keys(),
+        vec![saved("a"), saved("c")],
+        "the phone-opened chat made room; the one the user is on stayed"
+    );
+    assert_eq!(
+        spawner.child(&saved("a")).shutdowns(),
+        0,
+        "the chat the desktop is watching is never the victim"
+    );
+    assert_eq!(spawner.child(&saved("b")).shutdowns(), 1);
+}
+
+#[test]
 fn opening_reaps_the_idle_background_children_first() {
     let (spawner, clock) = two_live();
     let limits = Limits::new(4, 2, Duration::from_secs(10));

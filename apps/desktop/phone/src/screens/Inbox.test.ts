@@ -119,3 +119,111 @@ describe('the inbox', () => {
     expect(screen.getByText('66 chats más no se muestran')).toBeTruthy()
   })
 })
+
+// The one row that ends the inbox (phone-sessions S1, L7): the history is a screen
+// of its own, and this is the only thing of it the inbox draws - with the real
+// total of the filter that is on (S8).
+describe('the row that opens the history', () => {
+  it('says the section and its real total, and opens it', async () => {
+    const onHistory = vi.fn()
+    render(Inbox, {
+      chats: CHATS,
+      total: CHATS.length,
+      language: 'es',
+      copy: ES,
+      savedTotal: 187,
+      onOpen: () => {},
+      onHistory,
+    })
+
+    const row = screen.getByRole('button', { name: 'Abrir el historial, 187 conversaciones' })
+    expect(row.textContent).toContain('Historial')
+    expect(row.textContent).toContain('187')
+    // The history's own glyph, never a chat's state mark.
+    expect(row.querySelector('.pwa-hist')).toBeTruthy()
+
+    await fireEvent.click(row)
+    expect(onHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('is drawn even when the computer has no chat open, so the history stays reachable', () => {
+    render(Inbox, {
+      chats: [],
+      total: 0,
+      savedTotal: 12,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByRole('button', { name: 'Abrir el historial, 12 conversaciones' })).toBeTruthy()
+  })
+
+  it('carries the filtered total, never the global one', () => {
+    render(Inbox, {
+      chats: CHATS,
+      total: CHATS.length,
+      filter: 'id-a',
+      savedTotal: 64,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByRole('button', { name: 'Abrir el historial, 64 conversaciones' })).toBeTruthy()
+  })
+})
+
+// S8: one chip narrows the cards, and the ONE thing it never hides is the chat that
+// needs the reader - which then says where it is from on its own second line.
+describe('the cards under a workspace filter', () => {
+  const MINE = chat('mine', { title: 'Fix the sidebar mark', workspace_id: 'id-a', mark: 'Idle' })
+  const OTHER = chat('other', {
+    title: 'Diagnose stremio',
+    workspace: 'Curriculum',
+    workspace_id: 'id-b',
+    mark: 'Working',
+  })
+  const WAITING = chat('waiting', {
+    title: 'Revisa la migracion',
+    workspace: 'Curriculum',
+    workspace_id: 'id-b',
+    mark: 'NeedsAttention',
+    preview: 'Pregunta: marco Si o No?',
+  })
+
+  it('draws only the selected workspace and the chat that needs the reader', () => {
+    render(Inbox, {
+      chats: [MINE, OTHER, WAITING],
+      total: 3,
+      filter: 'id-a',
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByText('Fix the sidebar mark')).toBeTruthy()
+    expect(screen.getByText('Revisa la migracion')).toBeTruthy()
+    expect(screen.queryByText('Diagnose stremio')).toBeNull()
+  })
+
+  it('says on the foreign row where it is from, and never on a row of the filter', () => {
+    render(Inbox, {
+      chats: [MINE, OTHER, WAITING],
+      total: 3,
+      filter: 'id-a',
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    // The row that survived the filter carries its own workspace label.
+    const waiting = screen.getByText('Revisa la migracion').closest('button') as HTMLElement
+    expect(waiting.textContent).toContain('Curriculum')
+    expect(waiting.textContent).toContain('Pregunta: marco Si o No?')
+
+    // A row of the workspace that is on needs no label: it is where the reader is.
+    const mine = screen.getByText('Fix the sidebar mark').closest('button') as HTMLElement
+    expect(mine.textContent).not.toContain('Curriculum')
+  })
+})

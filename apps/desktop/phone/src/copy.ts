@@ -56,6 +56,58 @@ export interface PhoneCopy {
   /** The last line of a list the app sent only part of. */
   moreChats: (count: number) => string
   moreAgents: (count: number) => string
+
+  // ------------------------------------------------------- the history (S1)
+  //
+  // The history is a screen of its own, reached from one row that ends the inbox
+  // (phone-sessions S1, L7). Its words are the approved artboard's
+  // (design/phone-sessions/01-saved.html), in the app's own two languages.
+
+  /** The section's own name, in the header and in the row that opens it. */
+  history: string
+  /** The inbox row's accessible name: what it opens, and how much is in it. */
+  openHistory: (total: number) => string
+  /** The screen's subtitle: the real total of the filter that is on. */
+  historyCount: (total: number) => string
+  historyCountIn: (total: number, label: string) => string
+  /** How much of the list is drawn, and that these are the most recent. */
+  historyLimit: (shown: number, total: number) => string
+  historyLimitIn: (shown: number, total: number, label: string) => string
+  /** What the history says with nothing in it. */
+  emptyHistory: string
+  /** What a screen reader hears while the list is on its way. */
+  loadingHistory: string
+  /** One row's own count of messages. */
+  savedMessages: (count: number) => string
+
+  // ---------------------------------------------- one stored session (S2, S4)
+  /** The badge over a read-only transcript. */
+  savedBadge: string
+  /** The rows the tail window left out, said instead of silently cut. */
+  savedDropped: string
+  /** The honest block a transcript that cannot be drawn says instead. */
+  savedTooLongTitle: string
+  savedTooLongBody: string
+  savedUnreadableBody: string
+  /** The same for both: the session can still be resumed, it just cannot be read. */
+  savedCanWrite: string
+  /** The session left the computer's store: the screen's whole state. */
+  savedGone: string
+  savedGoneBody: string
+  backToHistory: string
+  /** The line under a stored session's title: the label and when it last moved. */
+  lastActive: (age: string) => string
+  /** The two lines the phone says once, after a resume landed. */
+  alreadyOpen: string
+  landedSent: string
+
+  // ------------------------------------------------- the workspace chips (S8)
+  /** The chip that filters nothing. */
+  all: string
+  /** The chip row's accessible name. */
+  filterBy: string
+  /** The dot's own name: that workspace holds a chat that needs the reader. */
+  needsYouHere: (label: string) => string
 }
 
 /** English: the artboard's words, in the app's own voice. */
@@ -85,6 +137,35 @@ const ENGLISH: PhoneCopy = {
   agentGone: 'That agent is no longer listed for this chat',
   moreChats: (count) => `${count} more ${count === 1 ? 'chat' : 'chats'} are not shown`,
   moreAgents: (count) => `${count} more ${count === 1 ? 'agent is' : 'agents are'} not shown`,
+
+  history: 'History',
+  openHistory: (total) =>
+    `Open the history, ${total} ${total === 1 ? 'conversation' : 'conversations'}`,
+  historyCount: (total) => `${total} ${total === 1 ? 'conversation' : 'conversations'}`,
+  historyCountIn: (total, label) =>
+    `${total} ${total === 1 ? 'conversation' : 'conversations'} in ${label}`,
+  historyLimit: (shown, total) => `${shown} of ${total}, the most recent`,
+  historyLimitIn: (shown, total, label) => `${shown} of ${total}, the most recent in ${label}`,
+  emptyHistory: 'There are no conversations in the history yet',
+  loadingHistory: 'Loading the history\u2026',
+  savedMessages: (count) => `${count} ${count === 1 ? 'message' : 'messages'}`,
+
+  savedBadge: 'From history \u00b7 read-only',
+  savedDropped: 'Earlier turns are not shown',
+  savedTooLongTitle: 'This session cannot be shown',
+  savedTooLongBody: 'It is over 8 MiB, more than the phone can read.',
+  savedUnreadableBody: 'The session file could not be read on your computer.',
+  savedCanWrite: 'You can still write: sending opens it on your computer.',
+  savedGone: 'That session is no longer on your computer',
+  savedGoneBody: 'It was deleted or moved after it was saved.',
+  backToHistory: 'Back to the history',
+  lastActive: (age) => `last active ${age} ago`,
+  alreadyOpen: 'It was already open',
+  landedSent: 'It opened on your computer and your message was sent',
+
+  all: 'All',
+  filterBy: 'Filter by workspace',
+  needsYouHere: (label) => `${label}, 1 chat needs you`,
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, accents kept. */
@@ -116,6 +197,35 @@ const SPANISH: typeof ENGLISH = {
   agentGone: 'Ese agente ya no está en la lista de este chat',
   moreChats: (count) => `${count} ${count === 1 ? 'chat más no se muestra' : 'chats más no se muestran'}`,
   moreAgents: (count) => `${count} ${count === 1 ? 'agente más no se muestra' : 'agentes más no se muestran'}`,
+
+  history: 'Historial',
+  openHistory: (total) =>
+    `Abrir el historial, ${total} ${total === 1 ? 'conversación' : 'conversaciones'}`,
+  historyCount: (total) => `${total} ${total === 1 ? 'conversación' : 'conversaciones'}`,
+  historyCountIn: (total, label) =>
+    `${total} ${total === 1 ? 'conversación' : 'conversaciones'} de ${label}`,
+  historyLimit: (shown, total) => `${shown} de ${total}, las más recientes`,
+  historyLimitIn: (shown, total, label) => `${shown} de ${total}, las más recientes de ${label}`,
+  emptyHistory: 'Todavía no hay conversaciones en el historial',
+  loadingHistory: 'Cargando el historial\u2026',
+  savedMessages: (count) => `${count} ${count === 1 ? 'mensaje' : 'mensajes'}`,
+
+  savedBadge: 'Del historial \u00b7 solo lectura',
+  savedDropped: 'No se muestran los turnos anteriores',
+  savedTooLongTitle: 'No se puede mostrar esta sesión',
+  savedTooLongBody: 'Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.',
+  savedUnreadableBody: 'No se pudo leer el archivo de la sesión en tu computadora.',
+  savedCanWrite: 'Se puede escribir igual: al enviar se abre en tu computadora.',
+  savedGone: 'Esa sesión ya no está en tu computadora',
+  savedGoneBody: 'Se borró o se movió después de guardarla.',
+  backToHistory: 'Volver al historial',
+  lastActive: (age) => `última vez hace ${age}`,
+  alreadyOpen: 'Ya estaba abierta',
+  landedSent: 'Se abrió en tu computadora y tu mensaje se envió',
+
+  all: 'Todos',
+  filterBy: 'Filtrar por proyecto',
+  needsYouHere: (label) => `${label}, 1 chat te necesita`,
 }
 
 /** The phone's own words in `language`, the whole dictionary at once (D4). */

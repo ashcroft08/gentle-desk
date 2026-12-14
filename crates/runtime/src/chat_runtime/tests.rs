@@ -103,6 +103,51 @@ fn opening_a_fresh_chat_starts_a_child_under_a_new_key() {
 }
 
 #[test]
+fn a_background_open_asks_the_host_for_the_child_and_leaves_the_desktops_foreground_alone() {
+    let (runtime, spawner, clock) = runtime_with_clock(Limits::new(2, 2, Duration::from_secs(600)));
+    let desktop = ChatId::of_session("a.jsonl");
+    let phone = ChatId::of_session("b.jsonl");
+    let third = ChatId::of_session("c.jsonl");
+    runtime.execute(open(&desktop));
+    clock.advance(Duration::from_secs(1));
+
+    // The phone's continue: the child really starts (phone-sessions T2, S4, L3).
+    assert_eq!(
+        runtime.execute(ChatCommand::OpenProcessBackground {
+            chat: phone.clone()
+        }),
+        Outcome::Opened {
+            chat: phone.clone(),
+            how: Opened::Started
+        }
+    );
+    assert_eq!(
+        spawner.started(),
+        vec![
+            ChatKey::Saved("a.jsonl".into()),
+            ChatKey::Saved("b.jsonl".into())
+        ]
+    );
+    clock.advance(Duration::from_secs(1));
+
+    // At the live cap the open that makes room reaps the chat NOBODY is looking
+    // at. Had the background open taken the host's foreground, the victim would
+    // be the desktop's chat instead.
+    assert_eq!(
+        runtime.execute(open(&third)),
+        Outcome::Opened {
+            chat: third,
+            how: Opened::Started
+        }
+    );
+    assert_eq!(
+        spawner.stopped(),
+        vec![ChatKey::Saved("b.jsonl".into())],
+        "the phone-opened chat made room; the one the desktop is watching did not"
+    );
+}
+
+#[test]
 fn opening_a_chat_again_only_focuses_it() {
     let (runtime, spawner) = runtime();
     let chat = ChatId::fresh();

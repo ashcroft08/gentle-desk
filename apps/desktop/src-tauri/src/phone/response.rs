@@ -119,12 +119,20 @@ impl Response {
         Self::new(200, "application/json", br#"{"ok":true}"#.to_vec())
     }
 
-    /// One action's answer (phone-access S6 P2, T4): a small JSON object saying
-    /// what happened and never the prompt that was sent. The body is one of the
-    /// fixed strings of [`Outcome::json`](super::action::Outcome::json), so no text
-    /// of the phone's ever comes back out of this server.
-    pub fn action(body: &'static str) -> Self {
-        Self::new(200, "application/json", body.as_bytes().to_vec())
+    /// One whole JSON body (phone-sessions S1, S2): the saved-session list and
+    /// the transcript of one of them. The body is built by the projection, so
+    /// what it says is all the phone receives.
+    pub fn json(body: String) -> Self {
+        Self::new(200, "application/json", body.into_bytes())
+    }
+
+    /// One action's answer (phone-access S6 P2, T4; phone-sessions S4): a small
+    /// JSON object saying what happened and never the prompt that was sent. The body
+    /// is built by [`Outcome::json`](super::action::Outcome::json), so no text of the
+    /// phone's ever comes back out of this server - and `continue` is the one answer
+    /// that carries an id, the chat's own.
+    pub fn action(body: String) -> Self {
+        Self::new(200, "application/json", body.into_bytes())
     }
 
     /// The head of an event stream (phone-access S4): `text/event-stream`, no
@@ -245,6 +253,7 @@ fn phrase(status: u16) -> &'static str {
         415 => "Unsupported Media Type",
         429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
+        502 => "Bad Gateway",
         503 => "Service Unavailable",
         _ => "Error",
     }

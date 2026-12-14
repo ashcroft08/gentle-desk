@@ -42,10 +42,26 @@ pub enum Refusal {
     StaleDialog,
     /// An answer whose shape is not the one that question takes (T4).
     WrongAnswer,
+    /// The live cap leaves no room for another chat on this computer
+    /// (phone-sessions S5): every live child is protected, so nothing can be
+    /// stopped to make room. Answered 409, which on the `continue` route is the
+    /// cap's own code and nothing else - the PWA draws its one sentence from it.
+    ChatCap,
+    /// A session could not be opened as a chat: this run cannot start a child at
+    /// all (phone-sessions S5). Answered 502, a failure of its own - the computer
+    /// has room, so it is neither the cap nor a missing session.
+    OpenFailed,
     /// More actions at once than the phone may spend (T4).
     TooManyActions,
     /// The app has not armed what runs actions yet, so nothing was done (T4).
     NotReady,
+    /// The app has not armed what lists and reads the STORED sessions yet, so
+    /// nothing of them is served (phone-sessions S1, S2): an empty list would
+    /// read as "you have no saved sessions".
+    SavedUnavailable,
+    /// The phone is reading as many saved sessions as it allows (phone-sessions
+    /// S2): the request was not queued behind them.
+    ReadBusy,
     /// A body that states no length this server reads.
     LengthRequired,
     /// A body larger than the bound.
@@ -71,7 +87,9 @@ impl Refusal {
             Self::Peer | Self::Host | Self::Login | Self::SameSite | Self::Origin => 403,
             Self::Prefix => 404,
             Self::Chat => 404,
+            Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
             Self::ContentType => 415,
+            Self::OpenFailed => 502,
             Self::LengthRequired => 411,
             Self::BodyTooLarge => 413,
             Self::HeadTooLarge => 431,
@@ -80,9 +98,9 @@ impl Refusal {
             Self::Method => 405,
             Self::Body => 400,
             Self::WrongAnswer => 400,
-            Self::ChatBusy | Self::StaleDialog => 409,
             Self::TooManyActions => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
+            Self::SavedUnavailable | Self::ReadBusy => 503,
         }
     }
 
@@ -111,8 +129,16 @@ impl Refusal {
             Self::ChatBusy => "this chat cannot take a prompt right now",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
+            // One line, and the truth for a phone: from the phone a chat cannot be
+            // closed, and the computer already reaps idle chats when it needs the
+            // room, so this is only reachable with every live chat busy
+            // (phone-sessions S5, L7).
+            Self::ChatCap => "your computer has no room for another chat right now",
+            Self::OpenFailed => "the chat could not be started on the computer",
             Self::TooManyActions => "too many actions at once",
             Self::NotReady => "the app is not ready for the phone's actions yet",
+            Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
+            Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,
         }
