@@ -52,6 +52,10 @@ is the server while it runs; no multi-machine hub, no host role, no service.
 - T1 (S2-S3) Route: gentle-ai-worker: the loopback server + admission layers +
   prefix + Settings switch with the copyable serve line. Independent verifier
   (security, Risk item 2).
+- T1b (S2, S3, S7, S8) Route: gentle-ai-worker after the T1 core lands: the Settings section "Celular" from the approved
+  artboard design/phone-access/01-settings.html (four states: off; on, first time with numbered steps; on, already
+  published - read-only `tailscale serve status --json` - with the steps folded; on without Tailscale), the switch
+  persisted in the app config (off by default, live start/stop), copy buttons, rotate the secret prefix, Recheck.
 - T2 (S4) Route: gentle-ai-worker: the trimmed projection + SSE endpoints.
 - T3 (S5) Route: gentle-ai-worker: the PWA build reusing components; design
   artboard approved on canvas first (one proposal).
@@ -84,3 +88,10 @@ is the server while it runs; no multi-machine hub, no host role, no service.
   and tailscale-user-login / tailscale-user-name / tailscale-user-profile-pic with the owner's identity (S3's owner check
   works). Design note: that top-level navigation arrived with sec-fetch-site: cross-site, so the same-site rule must gate
   only non-GET requests (as S3 says), never page loads.
+- L7 (2026-12-13, maintainer on artboard design/phone-access/01-settings.html, comment lraa71ry, verbatim): «esas
+  directrices aparecen siempre o solo la primera vez?» - the setup steps show only until the access is published: the
+  app reads `tailscale serve status --json` (read-only) to tell whether a serve entry already proxies its port+prefix;
+  once published the section shows "Publicado en tu red", the phone address with Copy, and the steps folded under
+  "Ver cómo se configuró". Rotating the secret prefix brings the steps back (the old entry no longer matches).
+- L8 (2026-12-13): artboard design/phone-access/01-settings.html approved; implement handoff received. T1b added,
+  sequenced after the T1 core (same files: the phone module and its commands).
