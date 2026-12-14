@@ -8,11 +8,15 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
 ## Specs
 
 - S1 (L2 verbatim: «Verlas y retomarlas desde el celular») List: the phone's
-  inbox grows a "Guardadas" section (EN "Saved") listing the saved sessions that
-  are NOT open on the computer, most recent first, bounded the way the open set
-  is bounded - MAX_SAVED = 50 rows plus the real `total` beside them (the
-  MAX_PHONE_CHATS pattern, apps/desktop/src-tauri/src/contract.rs:243). A row
-  carries the title cut as the sidebar cuts it (32 chars,
+  inbox ends with ONE row that opens the Historial (EN "History") - L7's
+  «Renombrar a "Historial"» and «Historial en pantalla propia». The history is
+  a screen of its own, with its back arrow, its own title and the real total for
+  the current filter; the inbox no longer lists the saved sessions inline. The
+  screen lists the sessions that are NOT open on the computer, most recent first,
+  the way the open set is bounded - MAX_SAVED = 50 rows plus the real `total`
+  beside them (the MAX_PHONE_CHATS pattern,
+  apps/desktop/src-tauri/src/contract.rs:243). A row carries the title cut as the
+  sidebar cuts it (32 chars,
   apps/desktop/src-tauri/src/sessions/view.rs:18), the workspace LABEL and never
   a path, the message count and the age. A session whose chat the app holds open
   keeps its existing card and is never listed twice. The workspace filter of S8
@@ -31,28 +35,41 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   (crates/backend/src/session_index.rs); any id that index does not hold is
   refused (404) before any file is touched, and no `..` and no raw path is
   accepted at the boundary.
-- S4 (L3 verbatim: «Se abre en segundo plano») Continue: a "Continuar" (EN
-  "Continue") button on the saved session's screen POSTs a new allowlisted action
-  `continue` {id} - one new `Action` variant and one new route, as phone/action.rs
-  requires - a same-origin JSON POST, body <= 16 KiB, through the action budget
-  and the SAME admission layers as send/stop/answer (phone/access.rs:245-262),
-  never a raw RPC passthrough. It opens the session as a chat on the computer IN
-  THE BACKGROUND: the desktop's foreground chat does not change, which
+- S4 (L3 verbatim: «Se abre en segundo plano»; L7: «Escribir para retomar»)
+  Continue: the saved session's screen has no "Continuar" button; its dock is a
+  DORMANT composer. Sending text there first performs `continue` {id} and then
+  delivers that same text through the EXISTING send action once the chat is open,
+  and a secondary "Solo abrir" (EN "Just open") performs `continue` alone. The
+  typed text is kept on the phone through EVERY failure (refusal, not-found, spawn
+  failure) and is never sent twice. `continue` is a new allowlisted action - one
+  new `Action` variant and one new route, as phone/action.rs requires - a
+  same-origin JSON POST, body <= 16 KiB, through the action budget and the SAME
+  admission layers as send/stop/answer (phone/access.rs:245-262), never a raw RPC
+  passthrough. It answers the chat id it opened (or the one already open), so the
+  phone has something to send to. It opens the session as a chat on the computer
+  IN THE BACKGROUND: the desktop's foreground chat does not change, which
   UiIntent::OpenChat cannot promise (crates/app/src/input.rs:50-52), so it needs a
   new open variant beside that intent. It is idempotent - a session already open
   answers "already open" and starts no second child. Once it lands the chat is an
   ordinary open chat: the phone navigates to it and the existing composer
   (send/stop/answer) works.
-- S5 Refusals are typed: when the live cap (6) or the working cap (3) refuses
+- S5 Refusals are typed: when a cap refuses
   (crates/backend/src/chat_host/policy.rs:135-174, chat-concurrency-limits.md),
   the action answers a typed refusal - a new Complaint mapped to a status code
-  (phone/action.rs:122) - that the PWA draws as ONE human sentence: «Tu compu ya
-  tiene 6 chats abiertos; cerrá uno para retomar esta sesión» and its English
-  twin (wording settled from the artboard). It never answers 200 with nothing
-  opened, which is what a refusal is today: a plain OpenFailed string
-  (crates/runtime/src/chat_runtime/execute.rs:488-491) with no typed status. An
-  id outside the index answers not-found; a spawn that fails answers a third,
-  distinct failure.
+  (phone/action.rs:122) - that the PWA draws as ONE human sentence with what the
+  user can do. The live cap's sentence says the truth for a phone: «Tu computadora
+  tiene 6 chats ocupados. Vuelve a intentarlo cuando alguno termine.» (EN "Your
+  computer has 6 busy chats. Try again when one finishes."), because from the
+  phone a chat cannot be closed (its actions are send, stop, answer) and the
+  computer already reaps idle chats when it needs room - so the 6-live refusal is
+  only reachable with all six busy (L7: the earlier wording asked the phone for
+  something it cannot do). Whether the working cap (3) can refuse an OPEN at all
+  is to be confirmed in T2 from crates/backend/src/chat_host/policy.rs before T3
+  draws that sentence; it may apply to sending only. A refusal never answers 200
+  with nothing opened, which is what a refusal is today: a plain OpenFailed string
+  (crates/runtime/src/chat_runtime/execute.rs:488-491) with no typed status, and
+  it never discards the text the user typed. An id outside the index answers
+  not-found; a spawn that fails answers a third, distinct failure.
 - S6 Nothing else changes: the desktop sidebar, its OpenChat behavior and the
   foreground rule, the profile/editor channels and the voice channel stay
   byte-identical in behavior. No push and no SSE storm - the saved list does not
@@ -67,12 +84,14 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
 - S8 (L6 verbatim: «Chips de proyecto») Workspace filter: the inbox draws a
   row of chips under its header - `Todos` (EN "All") plus one per workspace that
   has an open chat or a saved session, written with the workspace LABEL and never
-  a path. The filter narrows the four open cards and Guardadas together, and the
+  a path. The filter narrows the four open cards and the history together, and the
   one thing it never hides is "Te necesitan": a chat that needs the user is drawn
   even when another workspace is selected, saying its own workspace label on the
   row, while that workspace's chip carries a small dot. The choice is remembered
-  on the phone across visits, and turning a filter on or off never reorders a list
-  under a thumb. Guardadas filters at the SERVER with an opaque workspace id:
+  on the phone across visits - and so is where the reader was: returning from a
+  session restores the chip, the history list's scroll position and the focus on
+  the row that was opened - and turning a filter on or off never reorders a list
+  under a thumb. The history filters at the SERVER with an opaque workspace id:
   MAX_SAVED stays 50 rows PLUS the real `total` FOR THAT FILTER, because filtering
   the 50 most recent rows on the phone would silently hide the older sessions of
   the very workspace being looked for. Two workspaces that share a folder name are
@@ -84,10 +103,11 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
 ## Tasks
 
 - T0 Design: Route: parent + maintainer: one artboard
-  design/phone-sessions/01-saved.html approved on the canvas first - the
-  "Guardadas" section in the Inbox, the read-only transcript screen with the
-  Continuar button, the refusal sentence, and these states: loading, empty,
-  too-long, refused-by-cap, already-open. The worker route for the artboard starts
+  design/phone-sessions/01-saved.html approved on the canvas first - the Historial
+  screen reached from the one row at the end of the Inbox, the read-only
+  transcript with its dormant composer (write to resume, "Solo abrir"), the
+  refusal sentences, and these states: loading, empty, too-long, refused-by-cap,
+  already-open, not-found. The worker route for the artboard starts
   after this document lands.
 - T1 (S1, S2, S3, S6, S8) Route: gentle-ai-worker, Rust: the saved-list
   projection (bounded, opaque ids) + a read-only transcript reader off the
@@ -98,13 +118,18 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   independent security verifier required.
 - T2 (S4, S5, S6) Route: gentle-ai-worker, Rust, AFTER T1 (same phone module
   files): the `continue` action + the background-open variant + typed complaints
-  through the existing action budget and admission. Risk: item 2 (a new route that
-  spawns a process from the phone) - independent security verifier required; item
-  4 considered (the live/working caps) and covered by S5's tests.
+  through the existing action budget and admission; `continue` answers the chat id
+  it opened (or the one already open) so the PWA can send to it afterwards; and
+  confirm from crates/backend/src/chat_host/policy.rs whether the working cap (3)
+  can refuse an OPEN at all (S5) before T3 draws that sentence. Risk: item 2 (a
+  new route that spawns a process from the phone) - independent security verifier
+  required; item 4 considered (the live/working caps) and covered by S5's tests.
 - T3 (S1, S2, S4, S5, S8) Route: gentle-ai-worker, web (apps/desktop/phone), AFTER
-  T1 + T2 and the approved artboard: the PWA's workspace chips row (from the
-  artboard, remembered on the phone), the Guardadas section, the read-only
-  screen, Continuar, the refusal sentences; i18n in both languages.
+  T1 + T2 and the approved artboard: the Historial screen (reached from the one
+  row at the end of the inbox, with the return that restores chip, scroll position
+  and focus), the workspace chips row (from the artboard, remembered on the
+  phone), the read-only screen, the dormant composer with write-to-resume and
+  "Solo abrir", the refusal sentences; i18n in both languages.
 - T4 (S7) Route: gentle-ai-worker: docs and the Settings limits text, with T3.
 - Commits: one per task (T1 and T2 each their own commit so native/independent
   review takes them alone); the parent owns git.
@@ -174,3 +199,14 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   for - the server filters by an opaque workspace id and returns the real total
   for that workspace. Drawn in design/phone-sessions/01-saved.html (frames G1-G3)
   and specified as S8.
+- L7 (2026-12-14): the design critique the maintainer reviewed, in short: the
+  name "Guardadas" did not communicate - the maintainer's own question, verbatim,
+  was «el apartado de guardadas a que te refieres?» - so the section is now
+  «Historial»; the history mixed the inbox's urgent job (what needs you now) with
+  a search job, and got its own screen reached from one row at the end of the
+  inbox; the live-cap sentence asked the phone for something it cannot do (close
+  a chat) and now says only what is true; and resuming took two taps (open, then
+  write) where one is enough. The maintainer selected, verbatim: «Renombrar a
+  "Historial"», «Historial en pantalla propia», «Escribir para retomar». NOT
+  selected, and therefore not drawn: search over the history, "Cargar 50 más"
+  and date groups.

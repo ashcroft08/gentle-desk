@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gentle en el celular: las sesiones guardadas (phone-sessions)</title>
+<title>Gentle en el celular: el historial (phone-sessions)</title>
 <style>
   /* Tokens: `theme.css`'s, exactly as the approved phone artboards spell them
      (design/phone-access/02-pwa.html, 03-pwa-actions.html). The light block is the
@@ -47,8 +47,8 @@
   .end { height: 16px; }
 
   /* The workspace filter (S8): one row under the header, fixed while the list
-     scrolls. It narrows the four cards and Guardadas together and never hides
-     "Te necesitan". The same pill shape as the Chat | Agentes control, at 44 px. */
+     scrolls. It narrows the four cards and the history total together and never
+     hides "Te necesitan". The same pill shape as the Chat | Agentes control. */
   .chipwrap { position: relative; border-bottom: 1px solid var(--border); }
   .chips { display: flex; align-items: center; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
@@ -84,7 +84,15 @@
   .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: spin 900ms linear infinite; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* A saved row: no state mark, a bookmark instead, and its own bound at the end. */
+  /* The one row that ends the inbox: the history lives on its own screen (S1). */
+  .histrow { display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); margin: 12px 14px 0; padding: 0 14px; min-height: 48px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; color: var(--text); text-align: left; }
+  .histrow:hover { border-color: var(--accent); }
+  .histrow .mk { color: var(--meta); }
+  .histrow .ht { font-weight: 600; }
+  .histrow .hn { margin-left: auto; color: var(--meta); font-size: 13px; font-weight: 600; }
+  .histrow .chev { color: var(--meta); flex: none; }
+
+  /* A history row: no state mark, a bookmark instead, and the bound at the end. */
   .saved { border-bottom: 1px solid rgba(43,51,61,0.5); }
   .saved:last-of-type { border-bottom: 0; }
   .saved .mk { color: var(--meta); }
@@ -105,13 +113,15 @@
   .reconn { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: rgba(231,180,85,0.12); border-bottom: 1px solid rgba(231,180,85,0.35); color: var(--warning); font-size: 12.5px; }
   .reconn .spin { width: 11px; height: 11px; border-width: 1.5px; border-color: var(--warning); border-top-color: transparent; }
 
-  /* The saved session, read only. */
+  /* A session from the history, read only. */
   .robadge { display: inline-flex; align-items: center; gap: 6px; margin: 10px 16px 0; padding: 4px 10px; min-height: 26px; border: 1px solid var(--border); border-radius: 999px; color: var(--meta); font-size: 11.5px; font-weight: 600; }
   .thread { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
   .drop { color: var(--meta); font-size: 12px; text-align: center; }
   .u { align-self: flex-end; background: var(--tint); border-radius: 16px 16px 4px 16px; padding: 9px 14px; max-width: 85%; line-height: 1.45; }
   .a { line-height: 1.55; }
   .a code { background: var(--surface2); border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+  .work { display: flex; align-items: center; gap: 8px; color: var(--meta); font-size: 13px; }
+  .work .spin { width: 12px; height: 12px; border-width: 1.5px; }
   .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; font-size: 12.5px; color: var(--muted); width: 100%; text-align: left; }
   .tool.fold { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; }
   .tool .chev { color: var(--meta); font-size: 11px; flex: none; }
@@ -119,12 +129,26 @@
   .tool .tsub { font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .tool .tstate { margin-left: auto; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 11.5px; color: var(--success); flex: none; }
 
-  /* The zone where the composer would be: Continuar, or the refusal. */
+  /* The zone where the composer is: dormant "write to resume", or the refusal. */
   .dock { border-top: 1px solid var(--border); background: var(--surface); padding: 10px 12px 26px; }
   .dock.warn { border-top-color: rgba(231,180,85,0.55); }
+  .cbox { display: flex; align-items: flex-end; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 18px; padding: 6px 6px 6px 14px; }
+  .cbox:focus-within { border-color: var(--accent); }
+  .cbox.off { border-style: dashed; }
+  .ta { flex: 1; min-height: 32px; padding: 6px 0; color: var(--text); line-height: 1.4; }
+  .ta.ph { color: var(--muted); }
+  .ta.muted { color: var(--muted); }
+  .send { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; flex: none; }
+  .send[aria-disabled='true'] { opacity: 0.4; }
+  .send[aria-busy='true'] { background: var(--surface2); opacity: 1; }
+  .send .spin { width: 16px; height: 16px; }
+  .dockrow { display: flex; align-items: center; gap: 8px; margin: 6px 2px 0; }
+  .note2 { flex: 1; color: var(--meta); font-size: 12px; line-height: 1.35; }
+  .solo { flex: none; min-height: 44px; padding: 0 8px; color: var(--accent); font-size: 13px; font-weight: 600; border-radius: 10px; }
+  .solo[aria-disabled='true'] { color: var(--meta); cursor: default; }
   .act { width: 100%; min-height: 48px; border-radius: 14px; background: var(--accent); color: var(--bg); font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 9px; }
-  .act[aria-disabled='true'] { background: var(--surface2); color: var(--muted); cursor: default; }
   .act.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 15px; }
+  .dock .act + .cbox, .dock .cbox + .act { margin-top: 12px; }
   .note { color: var(--meta); font-size: 12px; margin: 6px 4px 0; text-align: center; }
   .refuse { display: flex; gap: 10px; margin: 2px 2px 12px; }
   .refuse .ic { width: 20px; height: 20px; border-radius: 50%; background: var(--warning); color: var(--bg); font-size: 13px; font-weight: 800; display: grid; place-items: center; flex: none; margin-top: 1px; }
@@ -140,16 +164,12 @@
   .seg { display: flex; margin: 10px 16px 0; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
   .sg { flex: 1; min-height: 44px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
   .sg[aria-selected='true'] { background: var(--tint); color: var(--accent); }
-  .seg2 { margin: 10px 16px 0; }
-  .cbox { display: flex; align-items: flex-end; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 18px; padding: 6px 6px 6px 14px; }
-  .ta { flex: 1; min-height: 32px; padding: 6px 0; color: var(--text); line-height: 1.4; }
-  .ta.ph { color: var(--muted); }
-  .send { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; flex: none; }
-  .toast { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; padding: 10px 16px; min-height: 40px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); white-space: nowrap; }
+  .toast { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; padding: 10px 16px; min-height: 40px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); white-space: nowrap; }
   .variants { display: flex; flex-direction: column; gap: 14px; width: 390px; }
   .vcard { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--bg); }
   .vcard .cap { padding: 10px 14px 0; font-size: 12px; color: var(--meta); }
   .vcard .plain { margin: 10px 14px 14px; }
+  .vcard .dock { border-top: 0; background: transparent; padding: 0 14px 14px; }
 
   /* The words strip: the Spanish the app draws, and its English twin. */
   .words { display: flex; flex-wrap: wrap; gap: 12px 28px; border-top: 1px solid var(--border); padding-top: 14px; margin-top: -4px; }
@@ -167,6 +187,7 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   </svg>
@@ -175,8 +196,8 @@
 
     <div class="row">
       <section>
-        <div class="lbl">A1 · La bandeja, arriba: las cuatro tarjetas de siempre y Guardadas abajo</div>
-        <div class="phone" role="group" aria-label="Bandeja de chats con la sección Guardadas">
+        <div class="lbl">A1 · La bandeja: las cuatro tarjetas y una sola fila al final, Historial</div>
+        <div class="phone" role="group" aria-label="Bandeja de chats con la fila del historial">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
           <div class="chipwrap">
@@ -203,19 +224,22 @@
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
             </section>
-            <section class="box" aria-label="Guardadas"><div class="bh">Guardadas<span class="c">50</span></div>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-            </section>
+            <button class="histrow" aria-label="Abrir el historial, 187 conversaciones">
+              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span>
+              <span class="ht">Historial</span>
+              <span class="hn">187</span>
+              <svg class="chev" width="18" height="18" aria-hidden="true"><use href="#chev"/></svg>
+            </button>
             <div class="end"></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">A2 · Guardadas: las 50 más recientes, con el total real al pie</div>
-        <div class="phone" role="group" aria-label="La sección Guardadas">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+        <div class="lbl">A2 · El historial, en su pantalla: la misma fila de chips y el tope al pie</div>
+        <div class="phone" role="group" aria-label="El historial de conversaciones">
+          <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">187 conversaciones</div></div></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
               <button class="chip" aria-pressed="true">Todos</button>
@@ -226,12 +250,7 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">2</span></div>
-              <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
-              <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
-            </section>
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">50</span></div>
+            <section class="box" aria-label="Conversaciones del historial">
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
@@ -247,10 +266,10 @@
       </section>
 
       <section>
-        <div class="lbl">A3 · Guardadas cargando: lugar estable, sin pantalla en blanco</div>
-        <div class="phone" role="group" aria-label="Guardadas cargando">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+        <div class="lbl">A3 · El historial cargando: lugar estable, sin pantalla en blanco</div>
+        <div class="phone" role="group" aria-label="El historial cargando">
+          <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">187 conversaciones</div></div></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
               <button class="chip" aria-pressed="true">Todos</button>
@@ -261,16 +280,13 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">2</span></div>
-              <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
-            </section>
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas</div>
-              <p class="vh" role="status">Cargando las guardadas…</p>
+            <section class="box" aria-label="Conversaciones del historial">
+              <p class="vh" role="status">Cargando el historial…</p>
               <div class="skrow" aria-hidden="true"><span class="sk g"></span><span style="flex:1"><span class="sk t" style="display:block"></span><span class="sk m" style="display:block"></span></span><span class="sk a"></span></div>
               <div class="skrow" aria-hidden="true"><span class="sk g"></span><span style="flex:1"><span class="sk t" style="display:block;width:44%"></span><span class="sk m" style="display:block;width:30%"></span></span><span class="sk a"></span></div>
               <div class="skrow" aria-hidden="true"><span class="sk g"></span><span style="flex:1"><span class="sk t" style="display:block;width:62%"></span><span class="sk m" style="display:block;width:38%"></span></span><span class="sk a"></span></div>
               <div class="skrow" aria-hidden="true"><span class="sk g"></span><span style="flex:1"><span class="sk t" style="display:block;width:50%"></span><span class="sk m" style="display:block;width:26%"></span></span><span class="sk a"></span></div>
+              <div class="skrow" aria-hidden="true"><span class="sk g"></span><span style="flex:1"><span class="sk t" style="display:block;width:56%"></span><span class="sk m" style="display:block;width:34%"></span></span><span class="sk a"></span></div>
             </section>
             <div class="end"></div>
           </div>
@@ -278,10 +294,10 @@
       </section>
 
       <section>
-        <div class="lbl">A4 · Sin sesiones guardadas: se dice, no se esconde</div>
-        <div class="phone" role="group" aria-label="Sin sesiones guardadas">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+        <div class="lbl">A4 · El historial vacío: se dice, no se esconde</div>
+        <div class="phone" role="group" aria-label="El historial vacío">
+          <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">0 conversaciones</div></div></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
               <button class="chip" aria-pressed="true">Todos</button>
@@ -292,13 +308,7 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">1</span></div>
-              <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
-            </section>
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">0</span></div>
-              <p class="emptyline">No hay sesiones guardadas</p>
-            </section>
+            <div class="plain"><h2>Todavía no hay conversaciones en el historial</h2></div>
             <div class="end"></div>
           </div>
         </div>
@@ -306,19 +316,22 @@
     </div>
 
     <div class="words">
-      <div class="wp"><span class="k">Guardadas · título de la sección</span><span class="es">Guardadas</span><span class="en" lang="en">EN · Saved</span></div>
-      <div class="wp"><span class="k">Fila · sin ruta, solo la etiqueta del proyecto</span><span class="es">gentle-desk · 41 mensajes</span><span class="en" lang="en">EN · gentle-desk · 41 messages</span></div>
+      <div class="wp"><span class="k">El nombre de la sección</span><span class="es">Historial</span><span class="en" lang="en">EN · History</span></div>
+      <div class="wp"><span class="k">La fila que lo abre, al final de la bandeja</span><span class="es">Historial · 187</span><span class="en" lang="en">EN · History · 187</span></div>
+      <div class="wp"><span class="k">La misma fila con un proyecto elegido</span><span class="es">Historial de gentle-desk · 64</span><span class="en" lang="en">EN · History in gentle-desk · 64</span></div>
+      <div class="wp"><span class="k">Una fila del historial: sin ruta, solo la etiqueta</span><span class="es">gentle-desk · 41 mensajes</span><span class="en" lang="en">EN · gentle-desk · 41 messages</span></div>
       <div class="wp"><span class="k">El tope, con el total real</span><span class="es">50 de 187, las más recientes</span><span class="en" lang="en">EN · 50 of 187, the most recent</span></div>
-      <div class="wp"><span class="k">Vacío</span><span class="es">No hay sesiones guardadas</span><span class="en" lang="en">EN · No saved sessions</span></div>
-      <div class="wp"><span class="k">Cargando (solo para lectores de pantalla)</span><span class="es">Cargando las guardadas…</span><span class="en" lang="en">EN · Loading the saved ones…</span></div>
+      <div class="wp"><span class="k">El subtítulo de la pantalla</span><span class="es">187 conversaciones</span><span class="en" lang="en">EN · 187 conversations</span></div>
+      <div class="wp"><span class="k">Vacío</span><span class="es">Todavía no hay conversaciones en el historial</span><span class="en" lang="en">EN · There are no conversations in the history yet</span></div>
+      <div class="wp"><span class="k">Cargando (solo para lectores de pantalla)</span><span class="es">Cargando el historial…</span><span class="en" lang="en">EN · Loading the history…</span></div>
     </div>
 
     <div class="row">
       <section>
-        <div class="lbl">A5 · Sin conexión: la franja de siempre y la última lista que llegó</div>
-        <div class="phone" role="group" aria-label="Guardadas sin conexión">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+        <div class="lbl">A5 · El historial sin conexión: la franja de siempre y la última lista que llegó</div>
+        <div class="phone" role="group" aria-label="El historial sin conexión">
+          <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">187 conversaciones</div></div></div>
           <div class="reconn" role="status"><span class="spin"></span>Reconectando… lo último que llegó se sigue viendo</div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
@@ -330,8 +343,7 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">50</span></div>
+            <section class="box" aria-label="Conversaciones del historial">
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
@@ -343,12 +355,12 @@
       </section>
 
       <section>
-        <div class="lbl">B · Una sesión guardada, en solo lectura, con Continuar donde va el cuadro de escribir</div>
-        <div class="phone" role="group" aria-label="Sesión guardada, solo lectura">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · guardada hace 3 d</div></div></div>
+        <div class="lbl">B · Una conversación del historial, solo lectura, con el cuadro de escribir dormido</div>
+        <div class="phone" role="group" aria-label="Conversación del historial, solo lectura">
+          <div class="sb"><span>21:45</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · última vez hace 3 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="thread">
               <p class="drop">No se muestran los turnos anteriores</p>
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
@@ -359,19 +371,19 @@
             </div>
           </div>
           <div class="dock">
-            <button class="act">Continuar</button>
-            <p class="note">Se abre en tu computadora, en segundo plano</p>
+            <div class="cbox"><span class="ta ph">Escribe para retomar esta sesión…</span><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
+            <div class="dockrow"><p class="note2">Al enviar, se abre en tu computadora en segundo plano</p><button class="solo">Solo abrir</button></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">C1 · Tocar Continuar: abriendo, y el botón no se puede tocar dos veces</div>
-        <div class="phone" role="group" aria-label="Abriendo la sesión en la computadora">
-          <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · guardada hace 3 d</div></div></div>
+        <div class="lbl">C1 · Al enviar: el texto se queda en el cuadro, y no se puede mandar dos veces</div>
+        <div class="phone" role="group" aria-label="Abriendo la conversación y enviando el texto">
+          <div class="sb"><span>21:45</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · última vez hace 3 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="thread">
               <p class="drop">No se muestran los turnos anteriores</p>
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
@@ -380,25 +392,25 @@
             </div>
           </div>
           <div class="dock">
-            <button class="act" aria-disabled="true" aria-busy="true"><span class="spin"></span>Abriendo en tu computadora…</button>
-            <p class="note">Se abre en tu computadora, en segundo plano</p>
+            <div class="cbox"><span class="ta">Ahora probá con la ventana de 1200 px.</span><button class="send" aria-disabled="true" aria-busy="true" aria-label="Enviando"><span class="spin"></span></button></div>
+            <div class="dockrow"><p class="note2">Abriendo en tu computadora…</p><button class="solo" aria-disabled="true">Solo abrir</button></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">C2 · Llegó: ya es un chat abierto, con el cuadro de escribir de siempre</div>
-        <div class="phone" role="group" aria-label="La sesión ya abierta, con su cuadro de escribir">
-          <div class="sb"><span>21:43</span><span>●●● 5G</span></div>
+        <div class="lbl">C2 · Llegó: tu mensaje ya es el último turno, y el cuadro vuelve a lo de siempre</div>
+        <div class="phone" role="group" aria-label="La conversación ya abierta con el mensaje enviado">
+          <div class="sb"><span>21:46</span><span>●●● 5G</span></div>
           <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
-          <div class="band" role="status">Listo: se abrió en tu computadora y ya es un chat abierto</div>
+          <div class="band" role="status">Se abrió en tu computadora y tu mensaje se envió</div>
           <div class="seg" role="tablist" aria-label="Vista del chat"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
           <div class="scroll">
             <div class="thread">
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
-              <div class="a">Pasaron <b>463</b> tests, 0 fallaron.</div>
-              <button class="tool fold" aria-expanded="false"><span class="chev" aria-hidden="true">▸</span><span class="tname">bash</span><span class="tsub">cargo test -p gentle-core</span><span class="tstate">✓ Hecho · 41.0s</span></button>
               <div class="a">Cambié el ancho del rail y dejé el icono centrado: ya no se corta en <code>1200 px</code>.</div>
+              <div class="u">Ahora probá con la ventana de 1200 px.</div>
+              <div class="work"><span class="spin"></span>Trabajando · 4s</div>
             </div>
           </div>
           <div class="dock">
@@ -409,43 +421,45 @@
     </div>
 
     <div class="words">
-      <div class="wp"><span class="k">El marco de la pantalla de lectura</span><span class="es">Guardada · solo lectura</span><span class="en" lang="en">EN · Saved · read only</span></div>
+      <div class="wp"><span class="k">El marco de la pantalla de lectura</span><span class="es">Del historial · solo lectura</span><span class="en" lang="en">EN · From history · read-only</span></div>
+      <div class="wp"><span class="k">La línea bajo el título</span><span class="es">gentle-desk · última vez hace 3 d</span><span class="en" lang="en">EN · gentle-desk · last active 3 d ago</span></div>
       <div class="wp"><span class="k">La ventana del hilo, dicha</span><span class="es">No se muestran los turnos anteriores</span><span class="en" lang="en">EN · Earlier turns are not shown</span></div>
-      <div class="wp"><span class="k">La acción, y qué hace</span><span class="es">Continuar</span><span class="en" lang="en">EN · Continue</span></div>
-      <div class="wp"><span class="k">La línea bajo Continuar</span><span class="es">Se abre en tu computadora, en segundo plano</span><span class="en" lang="en">EN · It opens on your computer, in the background</span></div>
+      <div class="wp"><span class="k">El cuadro dormido</span><span class="es">Escribe para retomar esta sesión…</span><span class="en" lang="en">EN · Write to resume this session…</span></div>
+      <div class="wp"><span class="k">Qué pasa al enviar</span><span class="es">Al enviar, se abre en tu computadora en segundo plano</span><span class="en" lang="en">EN · Sending opens it on your computer, in the background</span></div>
+      <div class="wp"><span class="k">La otra forma de retomar, sin escribir</span><span class="es">Solo abrir</span><span class="en" lang="en">EN · Just open</span></div>
       <div class="wp"><span class="k">Mientras abre</span><span class="es">Abriendo en tu computadora…</span><span class="en" lang="en">EN · Opening on your computer…</span></div>
-      <div class="wp"><span class="k">Al llegar</span><span class="es">Listo: se abrió en tu computadora y ya es un chat abierto</span><span class="en" lang="en">EN · Done: it opened on your computer and is an open chat now</span></div>
+      <div class="wp"><span class="k">Al llegar</span><span class="es">Se abrió en tu computadora y tu mensaje se envió</span><span class="en" lang="en">EN · It opened on your computer and your message was sent</span></div>
     </div>
 
     <div class="row">
       <section>
-        <div class="lbl">D1 · Tope de chats abiertos (6): una frase y Reintentar, que sigue activo</div>
-        <div class="phone" role="group" aria-label="Rechazo: seis chats abiertos">
-          <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · guardada hace 3 d</div></div></div>
+        <div class="lbl">D1 · Tope de 6 chats y todos ocupados: una frase, Reintentar, y tu texto intacto</div>
+        <div class="phone" role="group" aria-label="Rechazo: seis chats ocupados">
+          <div class="sb"><span>21:47</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · última vez hace 3 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="thread">
               <p class="drop">No se muestran los turnos anteriores</p>
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
               <div class="a">Pasaron <b>463</b> tests, 0 fallaron.</div>
-              <button class="tool fold" aria-expanded="false"><span class="chev" aria-hidden="true">▸</span><span class="tname">bash</span><span class="tsub">cargo test -p gentle-core</span><span class="tstate">✓ Hecho · 41.0s</span></button>
             </div>
           </div>
           <div class="dock warn">
-            <div class="refuse" role="alert"><span class="ic" aria-hidden="true">!</span><p>Tu computadora ya tiene 6 chats abiertos. Cierra uno para retomar esta sesión.</p></div>
+            <div class="refuse" role="alert"><span class="ic" aria-hidden="true">!</span><p>Tu computadora tiene 6 chats ocupados. Vuelve a intentarlo cuando alguno termine.</p></div>
             <button class="act">Reintentar</button>
+            <div class="cbox"><span class="ta">Ahora probá con la ventana de 1200 px.</span><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">D2 · Tope de chats trabajando (3): la otra frase, el mismo Reintentar</div>
+        <div class="lbl">D2 · Tope de 3 chats trabajando — por confirmar en T2: puede no aplicar a abrir</div>
         <div class="phone" role="group" aria-label="Rechazo: tres chats trabajando">
-          <div class="sb"><span>21:44</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · guardada hace 3 d</div></div></div>
+          <div class="sb"><span>21:47</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · última vez hace 3 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="thread">
               <p class="drop">No se muestran los turnos anteriores</p>
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
@@ -455,34 +469,35 @@
           <div class="dock warn">
             <div class="refuse" role="alert"><span class="ic" aria-hidden="true">!</span><p>Tu computadora está ocupada con 3 chats. Espera a que termine uno.</p></div>
             <button class="act">Reintentar</button>
+            <div class="cbox"><span class="ta">Ahora probá con la ventana de 1200 px.</span><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">E · Muy larga para mostrar: se dice entero, sin adivinar nada</div>
-        <div class="phone" role="group" aria-label="La sesión es demasiado larga para mostrarla">
-          <div class="sb"><span>21:45</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Port the dock to the phone</h1><div class="ctx">gentle-desk · guardada hace 14 d</div></div></div>
+        <div class="lbl">E · Muy larga para mostrar: se dice entero, y el texto se puede escribir igual</div>
+        <div class="phone" role="group" aria-label="La conversación es demasiado larga para mostrarla">
+          <div class="sb"><span>21:48</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Port the dock to the phone</h1><div class="ctx">gentle-desk · última vez hace 14 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="plain">
               <h2>No se puede mostrar esta sesión</h2>
               <p>Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.</p>
-              <p>Se puede continuar igual: se abre en tu computadora.</p>
+              <p>Se puede escribir igual: al enviar se abre en tu computadora.</p>
             </div>
           </div>
           <div class="dock">
-            <button class="act">Continuar</button>
-            <p class="note">Se abre en tu computadora, en segundo plano</p>
+            <div class="cbox"><span class="ta">Probá con la ventana de 1200 px.</span><button class="send" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
+            <div class="dockrow"><p class="note2">Al enviar, se abre en tu computadora en segundo plano</p><button class="solo">Solo abrir</button></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">F1 · Ya estaba abierta: va derecho a su chat y lo dice una vez</div>
-        <div class="phone" role="group" aria-label="La sesión ya estaba abierta">
-          <div class="sb"><span>21:45</span><span>●●● 5G</span></div>
+        <div class="lbl">F1 · Ya estaba abierta: «Solo abrir» va a su chat y lo dice una vez</div>
+        <div class="phone" role="group" aria-label="La conversación ya estaba abierta">
+          <div class="sb"><span>21:48</span><span>●●● 5G</span></div>
           <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · Claude Sonnet 5.5</div></div><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
           <div class="seg" role="tablist" aria-label="Vista del chat"><button class="sg" role="tab" aria-selected="true">Chat</button><button class="sg" role="tab" aria-selected="false">Agentes</button></div>
           <div class="scroll">
@@ -501,54 +516,55 @@
     </div>
 
     <div class="words">
-      <div class="wp"><span class="k">Tope de chats abiertos (6)</span><span class="es">Tu computadora ya tiene 6 chats abiertos. Cierra uno para retomar esta sesión.</span><span class="en" lang="en">EN · Your computer already has 6 open chats. Close one to resume this session.</span></div>
-      <div class="wp"><span class="k">Tope de chats trabajando (3)</span><span class="es">Tu computadora está ocupada con 3 chats. Espera a que termine uno.</span><span class="en" lang="en">EN · Your computer is busy with 3 chats. Wait for one to finish.</span></div>
-      <div class="wp"><span class="k">La acción que queda</span><span class="es">Reintentar</span><span class="en" lang="en">EN · Retry</span></div>
+      <div class="wp"><span class="k">Tope de 6, y los seis ocupados</span><span class="es">Tu computadora tiene 6 chats ocupados. Vuelve a intentarlo cuando alguno termine.</span><span class="en" lang="en">EN · Your computer has 6 busy chats. Try again when one finishes.</span></div>
+      <div class="wp"><span class="k">Tope de 3 trabajando (por confirmar en T2)</span><span class="es">Tu computadora está ocupada con 3 chats. Espera a que termine uno.</span><span class="en" lang="en">EN · Your computer is busy with 3 chats. Wait for one to finish.</span></div>
+      <div class="wp"><span class="k">La acción que queda, siempre activa</span><span class="es">Reintentar</span><span class="en" lang="en">EN · Retry</span></div>
       <div class="wp"><span class="k">Muy larga (más de 8 MiB)</span><span class="es">No se puede mostrar esta sesión · Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.</span><span class="en" lang="en">EN · This session cannot be shown · It is over 8 MiB, more than the phone can read.</span></div>
       <div class="wp"><span class="k">Ya abierta</span><span class="es">Ya estaba abierta</span><span class="en" lang="en">EN · It was already open</span></div>
     </div>
 
     <div class="row">
       <section>
-        <div class="lbl">F2 · Ya no está: la sesión se borró en la computadora mientras tanto</div>
-        <div class="phone" role="group" aria-label="La sesión ya no está en la computadora">
-          <div class="sb"><span>21:46</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Diseño de la pantalla de ajustes</h1><div class="ctx">kuska_soft_web · guardada hace 11 d</div></div></div>
+        <div class="lbl">F2 · Ya no está: la conversación se borró en la computadora mientras tanto</div>
+        <div class="phone" role="group" aria-label="La conversación ya no está en la computadora">
+          <div class="sb"><span>21:49</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Diseño de la pantalla de ajustes</h1><div class="ctx">kuska_soft_web · última vez hace 11 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="plain">
               <h2>Esa sesión ya no está en tu computadora</h2>
               <p>Se borró o se movió después de guardarla.</p>
             </div>
           </div>
           <div class="dock">
-            <button class="act ghost">Volver a las guardadas</button>
+            <div class="cbox off"><span class="ta muted">Probá con la ventana de 1200 px.</span></div>
+            <button class="act ghost">Volver al historial</button>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">E2 · Si el archivo no se puede leer</div>
+        <div class="lbl">E2 · Si el archivo no se puede leer: mismo estado, y el texto se queda</div>
         <div class="variants">
           <div class="vcard">
-            <div class="cap">Misma pantalla, otro motivo honesto</div>
+            <div class="cap">Otro motivo honesto para el mismo bloque</div>
             <div class="plain">
               <h2>No se puede mostrar esta sesión</h2>
               <p>No se pudo leer el archivo de la sesión en tu computadora.</p>
-              <p>Se puede continuar igual: se abre en tu computadora.</p>
+              <p>Se puede escribir igual: al enviar se abre en tu computadora.</p>
             </div>
-            <div class="dock" style="padding:0 14px 16px;border-top:0;background:transparent">
-              <button class="act">Continuar</button>
+            <div class="dock">
+              <div class="cbox"><span class="ta">Probá con la ventana de 1200 px.</span><button class="send" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
             </div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">Claro · Guardadas (mismo mecanismo: data-theme)</div>
-        <div class="phone" data-theme="light" role="group" aria-label="Guardadas en tema claro">
+        <div class="lbl">Claro · el historial (el mismo mecanismo: data-theme)</div>
+        <div class="phone" data-theme="light" role="group" aria-label="El historial en tema claro">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">187 conversaciones</div></div></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
               <button class="chip" aria-pressed="true">Todos</button>
@@ -559,11 +575,7 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">1</span></div>
-              <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
-            </section>
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">50</span></div>
+            <section class="box" aria-label="Conversaciones del historial">
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Diagnose stremio streaming…</div><div class="s">kuska_soft_web · 12 mensajes</div></span><span class="ago">4 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Revisar la migración del perfil</div><div class="s">Curriculum · 18 mensajes</div></span><span class="ago">6 d</span></button>
@@ -575,12 +587,12 @@
       </section>
 
       <section>
-        <div class="lbl">Claro · la sesión guardada y Continuar</div>
-        <div class="phone" data-theme="light" role="group" aria-label="Sesión guardada en tema claro">
+        <div class="lbl">Claro · la conversación del historial y el cuadro dormido</div>
+        <div class="phone" data-theme="light" role="group" aria-label="Conversación del historial en tema claro">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
-          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · guardada hace 3 d</div></div></div>
+          <div class="top"><button class="back" aria-label="Volver al historial"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Fix the sidebar mark</h1><div class="ctx">gentle-desk · última vez hace 3 d</div></div></div>
           <div class="scroll">
-            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Guardada · solo lectura</p>
+            <p class="robadge"><svg width="13" height="13" aria-hidden="true"><use href="#eye"/></svg>Del historial · solo lectura</p>
             <div class="thread">
               <p class="drop">No se muestran los turnos anteriores</p>
               <div class="u">Corre los tests del core y dime cuántos pasaron.</div>
@@ -590,19 +602,18 @@
             </div>
           </div>
           <div class="dock">
-            <button class="act">Continuar</button>
-            <p class="note">Se abre en tu computadora, en segundo plano</p>
+            <div class="cbox"><span class="ta ph">Escribe para retomar esta sesión…</span><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="20" height="20"><use href="#up"/></svg></button></div>
+            <div class="dockrow"><p class="note2">Al enviar, se abre en tu computadora en segundo plano</p><button class="solo">Solo abrir</button></div>
           </div>
         </div>
       </section>
-
     </div>
 
     <div class="row">
       <section>
-        <div class="lbl">G1 · Filtrada a gentle-desk: Te necesitan no se esconde (ese chat viene de Curriculum)</div>
+        <div class="lbl">G1 · La bandeja filtrada a gentle-desk: Te necesitan no se esconde, y la fila dice el total de ese proyecto</div>
         <div class="phone" role="group" aria-label="Bandeja filtrada al proyecto gentle-desk">
-          <div class="sb"><span>21:47</span><span>●●● 5G</span></div>
+          <div class="sb"><span>21:50</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
@@ -620,27 +631,22 @@
             <section class="box" aria-label="Trabajando"><div class="bh">Trabajando<span class="c">1</span></div>
               <button class="chat"><span class="mk"><span class="spin"></span></span><span class="body"><div class="t">Seguimos con gentle-desk (Tauri…</div><div class="s">bash · cargo test -p gentle-core</div></span><span class="ago">ahora</span></button>
             </section>
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">50</span></div>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Typing lag in the composer</div><div class="s">gentle-desk · 31 mensajes</div></span><span class="ago">24 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Windows build takes 9 minutes</div><div class="s">gentle-desk · 44 mensajes</div></span><span class="ago">30 d</span></button>
-              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">The tailnet keeps dropping</div><div class="s">gentle-desk · 26 mensajes</div></span><span class="ago">34 d</span></button>
-            </section>
+            <button class="histrow" aria-label="Abrir el historial de gentle-desk, 64 conversaciones">
+              <span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span>
+              <span class="ht">Historial de gentle-desk</span>
+              <span class="hn">64</span>
+              <svg class="chev" width="18" height="18" aria-hidden="true"><use href="#chev"/></svg>
+            </button>
             <div class="end"></div>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="lbl">G2 · Guardadas filtrada: el pie dice el total de ese proyecto, no el global</div>
-        <div class="phone" role="group" aria-label="Guardadas filtradas al proyecto gentle-desk">
-          <div class="sb"><span>21:48</span><span>●●● 5G</span></div>
-          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+        <div class="lbl">G2 · El historial filtrado: el pie dice el total de ese proyecto, no el global</div>
+        <div class="phone" role="group" aria-label="El historial filtrado al proyecto gentle-desk">
+          <div class="sb"><span>21:51</span><span>●●● 5G</span></div>
+          <div class="top"><button class="back" aria-label="Volver a los chats"><svg width="22" height="22"><use href="#arrow"/></svg></button><div class="hd"><h1>Historial</h1><div class="ctx">64 conversaciones de gentle-desk</div></div></div>
           <div class="chipwrap">
             <div class="chips" role="group" aria-label="Filtrar por proyecto">
               <button class="chip" aria-pressed="false">Todos</button>
@@ -651,8 +657,7 @@
             <div class="fade r" aria-hidden="true"></div>
           </div>
           <div class="scroll">
-            <section class="box" aria-label="Guardadas">
-              <div class="bh">Guardadas<span class="c">50</span></div>
+            <section class="box" aria-label="Conversaciones del historial">
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
               <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
@@ -704,15 +709,16 @@
       </section>
 
       <aside class="notes">
-        <p><b>Guardadas vive abajo de las cuatro tarjetas</b> y nunca las reemplaza: un chat que la computadora tiene abierto sigue en su tarjeta y no se lista dos veces. Cada fila es un solo toque de 60 px: título cortado a ~32 caracteres, la etiqueta del proyecto y los mensajes (nunca una ruta), y la edad con la misma regla que las tarjetas de arriba (<b>3 d</b>, <b>2 min</b>).</p>
-        <p><b>El tope se dice, no se esconde:</b> el pie <b>50 de 187, las más recientes</b> aclara que hay más y que lo que se ve son las últimas. Por eso no hay un «Ver las 187 guardadas»: no hay una segunda página que mostrar.</p>
-        <p><b>Los chips son un filtro, no un árbol:</b> el estado sigue primero (Te necesitan, Trabajando, Respuesta nueva, Abiertos) y el proyecto angosta esa misma lista; nada se anida debajo de un proyecto ni se mueve bajo el pulgar. <b>Te necesitan no se esconde nunca:</b> si el chat que te espera es de otro proyecto, se dibuja igual, dice de dónde es en su segunda línea y el chip de ese proyecto queda con el punto. La elección se recuerda en el celular.</p>
+        <p><b>Historial, no «Guardadas»:</b> el nombre anterior no decía nada («el apartado de guardadas ¿a qué te referís?»). La bandeja vuelve a hacer un solo trabajo - mostrar lo que la computadora tiene abierto - y termina en una fila de 48 px que abre el historial con el total real de lo que el filtro deje ver.</p>
+        <p><b>El historial es su propia pantalla:</b> flecha para volver, el título, la misma fila de chips (el filtro se hereda de la bandeja) y la lista acotada. Al volver de una conversación se restaura el chip, la posición de la lista y el foco en la fila que abriste.</p>
+        <p><b>Las filas del historial</b> son un solo toque de 60 px: título cortado a ~32 caracteres, la etiqueta del proyecto y los mensajes (nunca una ruta), y la edad con la misma regla que las tarjetas de la bandeja (<b>3 d</b>, <b>2 min</b>).</p>
+        <p><b>El tope se dice, no se esconde:</b> el pie <b>50 de 187, las más recientes</b> aclara que hay más y que lo que se ve son las últimas. Por eso no hay un «Cargar 50 más»: no hay una segunda página que mostrar.</p>
+        <p><b>Escribir para retomar</b> ocupa el lugar del cuadro de escribir: al enviar, el teléfono primero abre la conversación en la computadora y después manda ese texto por la acción de enviar que ya existe. El texto no se borra en ningún fracaso (rechazo, sesión que ya no está, spawn que falló) y nunca se manda dos veces. <b>Solo abrir</b> hace lo mismo sin mensaje, y por eso es un botón chico, no la acción principal.</p>
+        <p><b>Los chips son un filtro, no un árbol:</b> el estado sigue primero (Te necesitan, Trabajando, Respuesta nueva, Abiertos) y el proyecto angosta esa misma lista; nada se anida debajo de un proyecto. <b>Te necesitan no se esconde nunca:</b> si el chat que te espera es de otro proyecto, se dibuja igual, dice de dónde es en su segunda línea y el chip de ese proyecto queda con el punto. La elección se recuerda en el celular.</p>
         <p><b>El filtro llega al servidor:</b> el tope de 50 es sobre el total guardado, así que filtrar del lado del celular escondería las sesiones viejas del proyecto que se está buscando. El servidor filtra por un id opaco del proyecto y devuelve el total real de ESE filtro: de ahí <b>50 de 64, las más recientes de gentle-desk</b>.</p>
-        <p><b>Leer no abre nada:</b> la pantalla B dibuja la cola del hilo (la misma ventana que un chat abierto), con un solo aviso arriba de que lo anterior no se muestra. El marco <b>Guardada · solo lectura</b> y la flecha vuelven un nivel; no hay barra inferior, como en el resto del celular.</p>
-        <p><b>Continuar es la única acción</b> y ocupa el lugar del cuadro de escribir, con su frase abajo (qué hace, dónde). Mientras abre, el botón se apaga y dice qué está pasando; con movimiento reducido el aro queda quieto y la palabra sigue diciendo lo mismo.</p>
-        <p><b>Los rechazos son una frase, en español neutro</b> (la app no usa voseo en sus propios textos): qué pasó y qué puede hacer, más un <b>Reintentar</b> que sigue activo porque el tope puede bajar mientras la pantalla está abierta. Ver un rechazo nunca borra el hilo que se está leyendo.</p>
+        <p><b>El rechazo de D1 dice la verdad:</b> desde el celular un chat no se puede cerrar (las acciones son enviar, detener y responder) y la computadora ya cierra los chats inactivos cuando necesita lugar, así que el tope de 6 solo rechaza cuando los seis están ocupados. D2 (3 trabajando) queda dibujado pero marcado <b>por confirmar en T2</b>: puede no aplicar a abrir.</p>
         <p><b>Claro y oscuro:</b> el mismo mecanismo que los artboards aprobados (<b>data-theme</b> con los tokens de <b>theme.css</b>). En claro, la letra más chica sube de <b>--faint</b> a <b>--muted</b>: #6b7686 sobre #f2f4f7 da 4.2:1 y no llega a AA.</p>
-        <p><b>A 360 px no se rompe nada:</b> el título de una fila se corta con puntos suspensivos, la fila de chips se desliza, la frase del rechazo y la nota bajo Continuar envuelven, el botón crece en alto y ninguna zona tocable baja de 44 px.</p>
+        <p><b>A 360 px no se rompe nada:</b> el título de una fila se corta con puntos suspensivos, la fila de chips se desliza, la frase del rechazo envuelve, el botón crece en alto y ninguna zona tocable baja de 44 px.</p>
       </aside>
     </div>
 
@@ -723,6 +729,8 @@
       <div class="wp"><span class="k">El punto: ese proyecto te necesita</span><span class="es">Curriculum, 1 chat te necesita</span><span class="en" lang="en">EN · Curriculum, 1 chat needs you</span></div>
       <div class="wp"><span class="k">Una fila de otro proyecto dice de dónde es</span><span class="es">Curriculum · Pregunta: ¿marco Sí o No en QA Tester RU?</span><span class="en" lang="en">EN · Curriculum · Question: should I tick Yes or No on QA Tester RU?</span></div>
       <div class="wp"><span class="k">El pie filtrado: el total de ESE proyecto</span><span class="es">50 de 64, las más recientes de gentle-desk</span><span class="en" lang="en">EN · 50 of 64, the most recent in gentle-desk</span></div>
+      <div class="wp"><span class="k">La conversación que ya no está</span><span class="es">Esa sesión ya no está en tu computadora</span><span class="en" lang="en">EN · That session is no longer on your computer</span></div>
+      <div class="wp"><span class="k">La salida cuando no hay nada que hacer</span><span class="es">Volver al historial</span><span class="en" lang="en">EN · Back to the history</span></div>
     </div>
   </div>
 </body>
