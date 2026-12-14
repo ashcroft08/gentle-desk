@@ -10,7 +10,7 @@ export default defineConfig({
     // these two keeps every other stylesheet as cheap as before.
     css: { include: [/\/(theme|app)\.css/] },
     environment: 'jsdom',
-    include: ['src/**/*.{test,spec}.{js,ts}']
+    include: ['src/**/*.{test,spec}.{js,ts}', 'phone/src/**/*.{test,spec}.{js,ts}']
   },
   // Run Svelte components in the browser build even under Vitest,
   // otherwise `mount(...)` resolves to the server variant.

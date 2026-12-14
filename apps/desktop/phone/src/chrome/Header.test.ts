@@ -1,0 +1,78 @@
+// The phone's header and its connection mark (phone-access S5): the title, the
+// context line under it, the arrow that goes up one level, and the ONE rule the
+// artboard gives the connection - a green dot while the stream is open, and a thin
+// band instead when it is not.
+
+import '../../../src/test-support/dom-env'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { phoneCopy } from '../copy'
+import Band from './Band.svelte'
+import Header from './Header.svelte'
+
+const ES = phoneCopy('es')
+
+afterEach(cleanup)
+
+describe('the header of a screen', () => {
+  it("draws the title, the context line and the element's own name for the live mark", () => {
+    render(Header, {
+      title: 'Seguimos con gentle-desk',
+      subtitle: 'gentle-desk \u00b7 Claude Sonnet 5.5',
+      back: ES.backToChats,
+      onBack: () => {},
+      live: true,
+      copy: ES,
+    })
+
+    expect(screen.getByRole('heading', { name: 'Seguimos con gentle-desk' })).toBeTruthy()
+    expect(screen.getByText('gentle-desk \u00b7 Claude Sonnet 5.5')).toBeTruthy()
+    // The dot is not the only signal: its own word travels for a screen reader.
+    expect(screen.getByText('En vivo')).toBeTruthy()
+  })
+
+  it('draws no dot while the stream is closed, and no arrow on the inbox', () => {
+    render(Header, { title: 'Chats', subtitle: null, back: null, onBack: null, live: false, copy: ES })
+
+    expect(screen.queryByText('En vivo')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeTruthy()
+  })
+
+  it('names the arrow with the level it goes up, and answers a tap', async () => {
+    const onBack = vi.fn()
+    render(Header, {
+      title: 'gentle-ai-verify',
+      back: ES.backToAgents,
+      onBack,
+      live: true,
+      copy: ES,
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Volver a los agentes' }))
+
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('speaks English when the app speaks English', () => {
+    render(Header, { title: 'Chats', live: true, copy: phoneCopy('en') })
+
+    expect(screen.getByText('Live')).toBeTruthy()
+  })
+})
+
+describe('the reconnect band', () => {
+  it('says the last snapshot is still there while the stream is closed', () => {
+    render(Band, { live: false, copy: ES })
+
+    const band = screen.getByRole('status')
+    expect(band.textContent).toContain('Reconectando…')
+    expect(band.textContent).toContain('lo último que llegó se sigue viendo')
+  })
+
+  it('is not there at all while the stream is open', () => {
+    render(Band, { live: true, copy: ES })
+
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})

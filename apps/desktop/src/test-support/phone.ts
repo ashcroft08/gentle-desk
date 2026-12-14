@@ -1,0 +1,159 @@
+// The phone's PWA fixtures (phone-access S5): what the three snapshots carry, typed
+// from the contract the server generates (`src/phone/contract.ts`), so a screen
+// test can state a shape the Rust side really publishes.
+//
+// The values are the artboard's own (design/phone-access/02-pwa.html): four chats
+// in four states, a chat with a workspace and a model, an agent running and one
+// finished. Nothing here is a rule - a test that cares about a rule asks the
+// module that owns it.
+
+import type {
+  ChatItemView_Serialize as ChatItem,
+  HelperThreadItemView_Serialize as HelperItem,
+  PhoneAgentThreadView_Serialize,
+  PhoneAgentView_Serialize as Agent,
+  PhoneAgentsView_Serialize as Agents,
+  PhoneChatDetailView_Serialize,
+  PhoneChatView_Serialize as Chat,
+  PhoneChromeView,
+  PhoneInboxView_Serialize,
+  ToolCallItemView_Serialize as Tool,
+} from '../../src/phone/contract'
+
+/** The desktop's look and words, as every snapshot carries them. */
+export function chrome(over: Partial<PhoneChromeView> = {}): PhoneChromeView {
+  return { language: 'es', theme: 'dark', ...over }
+}
+
+/** One chat row, with the artboard's own values unless a test says otherwise. */
+export function chat(id: string, over: Partial<Chat> = {}): Chat {
+  return {
+    id,
+    title: `${id} chat`,
+    workspace: 'gentle-desk',
+    model: 'Claude Sonnet 5.5',
+    mark: 'Idle',
+    foreground: false,
+    preview: 'the last thing it said',
+    age_ms: 2 * 60 * 1000,
+    agents: 0,
+    agents_running: 0,
+    ...over,
+  }
+}
+
+/** An inbox with `chats`, and a total a test may make larger than the list. */
+export function inbox(chats: Chat[], over: Partial<PhoneInboxView_Serialize> = {}): PhoneInboxView_Serialize {
+  return { at_ms: 1_765_000_000_000, total: chats.length, chats, chrome: chrome(), ...over }
+}
+
+/** One agent card: the panel's row plus the child's own clock. */
+export function agent(id: string, over: Partial<Agent> = {}): Agent {
+  const status = over.status ?? 'Running'
+  return {
+    id,
+    title: `${id} job`,
+    agent: 'gentle-ai-verify',
+    status,
+    // The child's own word for the status, spelled as the runtime spells it.
+    status_label: status.toLowerCase(),
+    turns: 4,
+    tool_calls: 12,
+    last_step: 'bash \u00b7 netstat -ano',
+    error: null,
+    started_at: 1_765_000_000_000,
+    ended_at: null,
+    ...over,
+  }
+}
+
+/** A chat's agents, with the counters line the panel draws. */
+export function agents(rows: Agent[], over: Partial<Agents> = {}): Agents {
+  return {
+    summary_line: `${rows.length} agents`,
+    running: rows.filter((row) => row.status === 'Running').length,
+    queued: 0,
+    waiting: 0,
+    finished: rows.filter((row) => row.status === 'Done').length,
+    total: rows.length,
+    started_at: 1_765_000_000_000,
+    ended_at: null,
+    rows,
+    ...over,
+  }
+}
+
+/** One chat screen's snapshot. */
+export function detail(
+  row: Chat,
+  over: Partial<PhoneChatDetailView_Serialize> = {},
+): PhoneChatDetailView_Serialize {
+  return {
+    at_ms: 1_765_000_000_000,
+    chat: row,
+    working: false,
+    items: [],
+    dropped: 0,
+    dialog: null,
+    agents: agents([]),
+    chrome: chrome(),
+    ...over,
+  }
+}
+
+/** A user or assistant message row. */
+export function message(id: string, role: 'User' | 'Assistant', text: string): ChatItem {
+  return {
+    kind: 'Message',
+    data: { id, role, text, streaming: false, error: null, images: [] },
+  }
+}
+
+/** One tool call row: a bash call that finished, unless a test says otherwise. */
+export function tool(id: string, over: Partial<Tool> = {}): ChatItem {
+  return {
+    kind: 'Tool',
+    data: {
+      id,
+      tool_name: 'bash',
+      args: { command: 'cargo test -p gentle-core' },
+      partial_result: null,
+      result: { output: 'test result: ok. 463 passed; 0 failed' },
+      is_error: false,
+      running: false,
+      duration_ms: 12_400,
+      truncated: false,
+      dropped: false,
+      ...over,
+    },
+  }
+}
+
+/** One reasoning row. */
+export function thought(id: string, text = 'thinking it through'): ChatItem {
+  return { kind: 'Thinking', data: { id, text, streaming: false, duration_ms: 3_000 } }
+}
+
+/** One agent's thread. */
+export function agentThread(
+  id: string,
+  items: HelperItem[] = [],
+  over: Partial<PhoneAgentThreadView_Serialize> = {},
+): PhoneAgentThreadView_Serialize {
+  return {
+    at_ms: 1_765_000_000_000,
+    chat_id: 'chat-one',
+    thread: {
+      id,
+      title: 'READ-ONLY DIAGNOSIS',
+      agent: 'gentle-ai-verify',
+      status: 'Running',
+      status_label: 'running',
+      prompt: 'READ-ONLY DIAGNOSIS. Do not edit files, install anything.',
+      dropped: 0,
+      items,
+    },
+    chrome: chrome(),
+    ...over,
+  }
+}
