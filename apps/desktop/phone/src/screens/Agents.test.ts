@@ -67,16 +67,49 @@ describe("a chat's agents", () => {
       onOpen: () => {},
     })
 
-    // A running card: the panel's line, and the elapsed time measured to NOW.
+    // A running card: the approved meta alone, the elapsed time measured to NOW.
     expect(screen.getAllByText('gentle-ai-verify')).toHaveLength(2)
-    expect(
-      screen.getByText('running \u00b7 4 turnos \u00b7 12 llamadas \u00b7 corre \u00b7 1m 28s'),
-    ).toBeTruthy()
+    expect(screen.getByText('4 turnos \u00b7 12 llamadas \u00b7 1m 28s')).toBeTruthy()
     expect(screen.getByText('bash \u00b7 netstat -ano')).toBeTruthy()
     // A finished one: its total, which never grows.
-    expect(
-      screen.getByText('done \u00b7 4 turnos \u00b7 12 llamadas \u00b7 terminó \u00b7 3m 02s'),
-    ).toBeTruthy()
+    expect(screen.getByText('4 turnos \u00b7 12 llamadas \u00b7 3m 02s')).toBeTruthy()
+    // The state is the mark's own accessible name, never only a shape.
+    expect(screen.getAllByRole('img', { name: 'running' })).toHaveLength(2)
+    expect(screen.getByRole('img', { name: 'done' })).toBeTruthy()
+  })
+
+  it("says the desk's own stop in the app's words, not the child's phrase", () => {
+    const stopped = agent('h4', {
+      status: 'Cancelled',
+      status_label: 'cancelled',
+      error: 'cancelled: stopped from desktop',
+      last_step: 'bash \u00b7 netstat -ano',
+    })
+    render(Agents, {
+      agents: agents([stopped]),
+      now: NOW,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByText('Detenido desde la app')).toBeTruthy()
+    expect(screen.queryByText(/stopped from desktop/)).toBeNull()
+  })
+
+  it('draws no second line for a card with no real step', () => {
+    render(Agents, {
+      agents: agents(ROWS, { total: 3, running: 2 }),
+      now: NOW,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    const card = document.querySelector('[data-agent-id="h2"]') as HTMLElement
+    expect(card.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'gentle-ai-verify 0 turnos \u00b7 0 llamadas \u00b7 11s',
+    )
   })
 
   it("opens the agent's thread, one level down", async () => {

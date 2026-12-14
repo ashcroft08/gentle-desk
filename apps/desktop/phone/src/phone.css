@@ -869,6 +869,13 @@ body {
   gap: 8px;
 }
 
+/* The mark's own box, so the name starts at the same place whether the mark is
+   the running ring or a glyph. */
+.pwa-mark {
+  display: inline-flex;
+  flex: none;
+}
+
 .pwa-nm {
   flex: 1;
   min-width: 0;

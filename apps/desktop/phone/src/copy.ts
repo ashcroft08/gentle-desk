@@ -11,7 +11,6 @@
 // `thread/copy.ts`, because the phone draws a row with the very component the
 // window draws it with.
 import type { LanguageView } from '../../src/phone/contract'
-import { DOT } from '../../src/panel/copy'
 import type { GroupKey } from './inbox'
 
 /** The phone's words for one language. */
@@ -43,17 +42,13 @@ export interface PhoneCopy {
   emptyAgents: string
   /** The agent's thread: the prompt it was given, folded to a glance. */
   askedTitle: string
-  /** A chat's agents: the counters line under the title, and its two headings. */
+  /**
+   * A chat's agents: the two headings under the title, and the one line that
+   * says a chat has no agents. The cards themselves follow the panel's rules:
+   * `format.ts` draws their meta and their note from `panel/copy.ts`.
+   */
   agentsRunning: string
   agentsFinished: string
-  /**
-   * An agent card's own clock, while it runs and once it ended (S10). The panel's
-   * copy dropped both words (#246) because its card says the state with the mark
-   * beside the name alone; the phone's card still writes the status word, so it
-   * keeps the two words here - the counts themselves stay `panel/copy.ts`'s.
-   */
-  agentRunning: (duration: string) => string
-  agentEnded: (duration: string) => string
   /** The rows one snapshot left out, said instead of silently cut. */
   earlierRows: (count: number) => string
   /** The agent, or the chat, the address names does not exist. */
@@ -86,8 +81,6 @@ const ENGLISH: PhoneCopy = {
   askedTitle: 'What it was asked',
   agentsRunning: 'Running',
   agentsFinished: 'Finished',
-  agentRunning: (duration) => `running ${DOT} ${duration}`,
-  agentEnded: (duration) => `ended ${DOT} ${duration}`,
   earlierRows: (count) => `${count} earlier rows are not shown`,
   agentGone: 'That agent is no longer listed for this chat',
   moreChats: (count) => `${count} more ${count === 1 ? 'chat' : 'chats'} are not shown`,
@@ -119,8 +112,6 @@ const SPANISH: typeof ENGLISH = {
   askedTitle: 'Lo que se le pidió',
   agentsRunning: 'En marcha',
   agentsFinished: 'Terminados',
-  agentRunning: (duration) => `corre ${DOT} ${duration}`,
-  agentEnded: (duration) => `terminó ${DOT} ${duration}`,
   earlierRows: (count) => `${count} filas anteriores no están`,
   agentGone: 'Ese agente ya no está en la lista de este chat',
   moreChats: (count) => `${count} ${count === 1 ? 'chat más no se muestra' : 'chats más no se muestran'}`,

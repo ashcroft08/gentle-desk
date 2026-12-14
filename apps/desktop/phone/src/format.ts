@@ -2,23 +2,25 @@
 //
 // Nothing here invents a rule the window owns: an agent's counts are the panel's
 // own (`panel/format.ts` + `panel/copy.ts`, the exact functions the status panel
-// draws its cards with), and a tool card's or a reasoning row's words are the
+// draws its cards with), a tool card's or a reasoning row's words are the
 // thread's (`thread/copy.ts`). What is new is only the phone's own lines: how long
-// ago a chat said something (the inbox card's `2 min`, `9 d`), the context line
+// ago a chat said something (the inbox card's `2 min`, `9 d`) and the context line
 // under a chat's title (`workspace · model`), which the phone needs because it has
-// no sidebar to say where it is, and the agent card's status word and clock words
-// (`running · …`/`ended · …`, `corre · …`/`terminó · …`) - the panel says those
-// with the mark beside the name since #246, while the phone's card keeps the word
-// beside it, so the two words live in `phone/copy.ts` now.
+// no sidebar to say where it is.
+//
+// An agent card follows the panel's approved rules (status-panel S12) instead of
+// a phone wording of its own: its meta is the counts and the time ALONE, and its
+// second line is the desk's stop, a bare cancel, the child's failure, else the
+// step the child derived - and nothing at all when it has none. The state's word
+// is the mark's accessible name, never a word in the meta.
 
 import type {
   PhoneAgentView_Serialize as Agent,
   PhoneChatView_Serialize as Chat,
 } from '../../src/phone/contract'
 import { DOT, panelCopy } from '../../src/panel/copy'
-import { elapsed, span } from '../../src/panel/format'
+import { elapsed, noteOf, span } from '../../src/panel/format'
 import type { LanguageView } from '../../src/phone/contract'
-import { phoneCopy } from './copy'
 
 /** The separator the phone's own lines use, written as an escape to stay ASCII. */
 export const SEP = '\u00b7'
@@ -59,42 +61,51 @@ export function contextLine(chat: Chat): string | null {
 }
 
 /**
- * One agent card's meta line, as the panel draws it: the status word the child
- * sent, the counts it sent, and then the child's OWN clock when it has one -
- * running so far, or its total once it ended. A card the child gave no start
- * states its status and its counts, and no time (`panel/AgentsTab.svelte`'s rule).
+ * One agent card's meta line, as the panel draws it: the counts the child sent,
+ * then the child's OWN clock when it has one - running so far, or its total once
+ * it ended. A card the child gave no start states its counts alone (status-panel
+ * S10). The status word is NOT in it (S12): the mark beside the name says it, and
+ * its accessible name carries it as text.
  *
- * The counts are the panel's line (`panel/copy.ts`); the status word and the two
- * clock words are the phone's own (`phone/copy.ts`), because the phone's card
- * keeps saying the state in words while the panel's says it with its mark alone.
+ * The counts are the panel's own line (`panel/copy.ts`), and the time is the
+ * panel's own spelling of a span (`panel/format.ts`), bare: `4 turnos · 12
+ * llamadas · 1m 28s`, exactly screen C's.
  */
 export function agentMeta(agent: Agent, now: number, language: LanguageView): string {
-  const copy = panelCopy(language)
-  const words = phoneCopy(language)
-  const counts = `${agent.status_label} ${DOT} ${copy.agentMeta(agent.turns, agent.tool_calls)}`
+  const counts = panelCopy(language).agentMeta(agent.turns, agent.tool_calls)
   const clock = span(agent.started_at ?? null, agent.ended_at ?? null, now)
-  if (clock === null) return counts
-  const time = clock.running
-    ? words.agentRunning(elapsed(clock.ms))
-    : words.agentEnded(elapsed(clock.ms))
-  return `${counts} ${DOT} ${time}`
+  return clock === null ? counts : `${counts} ${DOT} ${elapsed(clock.ms)}`
+}
+
+/**
+ * One agent card's second line, as the panel draws it (S12): the desk's own stop
+ * in the app's words, a bare cancel in its word, the child's own failure exactly
+ * as written, else the step the child derived - and `null` when it has none of
+ * them, so the card draws no second line at all. The task's title is the thread's
+ * headline, not a step, so it is no fallback here either.
+ */
+export function agentNote(agent: Agent, language: LanguageView): string | null {
+  const copy = panelCopy(language)
+  const note = noteOf(agent.error)
+  if (note === null) return agent.last_step
+  if (note.kind === 'stopped') return copy.agentStopped
+  if (note.kind === 'cancelled') return copy.agentCancelled
+  return note.text
 }
 
 /**
  * A chat's whole clock, from the children's own start and end (T2's rule): the
- * total the agents screen's line reads, `null` while nothing has started or while
- * any agent still runs (a running total is not a total).
+ * bare total the agents screen's line reads, `null` while nothing has started or
+ * while any agent still runs (a running total is not a total).
  */
 export function agentsClock(
   startedAt: number | null | undefined,
   endedAt: number | null | undefined,
   now: number,
-  language: LanguageView,
 ): string | null {
   const clock = span(startedAt ?? null, endedAt ?? null, now)
   if (clock === null) return null
-  const words = phoneCopy(language)
-  return clock.running ? words.agentRunning(elapsed(clock.ms)) : words.agentEnded(elapsed(clock.ms))
+  return elapsed(clock.ms)
 }
 
 /** The line above a chat's agent cards: `3 agentes · 2 en marcha` (the panel's). */
