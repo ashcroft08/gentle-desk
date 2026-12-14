@@ -1,0 +1,188 @@
+{
+  "_doc": "Every value below is quoted from the installed gentle-pi's own `voice` Desktop RPC domain (lib/desktop-rpc-voice.ts, whose own tests/desktop-rpc-voice.test.ts asserts the same shapes), so a test reads the shapes the child really writes. `voice_status` answers the whole status; `voice_install` answers `{started: true}` and `voice_start`/`voice_stop`/`voice_cancel` answer `{ok: true}` - none of them carries the transcript. The transcript and the live partial cross ONE-SHOT in `voice_update` events, and every error on the wire is a fixed code, never a message. Only whitespace was normalised.",
+  "capabilities": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desktop-1",
+    "ok": true,
+    "data": {
+      "schema": "gentle-shell.desktop-rpc/v1",
+      "command": "gentle:desktop",
+      "widget": "gentle-desktop-rpc",
+      "methods": ["capabilities", "get_snapshot", "voice_status", "voice_install", "voice_start", "voice_stop", "voice_cancel"],
+      "events": ["voice_update"]
+    }
+  },
+  "capabilities_without_voice": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desktop-1",
+    "ok": true,
+    "data": {
+      "schema": "gentle-shell.desktop-rpc/v1",
+      "command": "gentle:desktop",
+      "widget": "gentle-desktop-rpc",
+      "methods": ["capabilities", "get_snapshot"],
+      "events": []
+    }
+  },
+  "voice_status_answer": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_status-1",
+    "ok": true,
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": false,
+      "transcribing": false,
+      "error": null
+    }
+  },
+  "voice_status_installing": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_status-1",
+    "ok": true,
+    "data": {
+      "installed": false,
+      "installing": true,
+      "download": { "done_bytes": 402653184, "total_bytes": 689800000 },
+      "recording": false,
+      "transcribing": false,
+      "error": null
+    }
+  },
+  "voice_status_unknown_error": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_status-1",
+    "ok": true,
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": false,
+      "transcribing": false,
+      "error": "a_code_this_build_does_not_know"
+    }
+  },
+  "voice_status_malformed": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_status-1",
+    "ok": true,
+    "data": {
+      "installing": false,
+      "download": null,
+      "recording": false,
+      "transcribing": false,
+      "error": null
+    }
+  },
+  "voice_install_accepted": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_install-1",
+    "ok": true,
+    "data": { "started": true }
+  },
+  "voice_start_accepted": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_start-1",
+    "ok": true,
+    "data": { "ok": true }
+  },
+  "voice_stop_accepted": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_stop-1",
+    "ok": true,
+    "data": { "ok": true }
+  },
+  "voice_cancel_accepted": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_cancel-1",
+    "ok": true,
+    "data": { "ok": true }
+  },
+  "voice_rejected_not_installed": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "response",
+    "requestId": "desk-voice-voice_start-1",
+    "ok": false,
+    "error": { "code": "not_installed", "message": "The voice runtime and model are not installed" }
+  },
+  "voice_update_recording": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 41,
+    "event": "voice_update",
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": true,
+      "transcribing": false,
+      "error": null,
+      "partial": "hola"
+    }
+  },
+  "voice_update_transcript": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 42,
+    "event": "voice_update",
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": false,
+      "transcribing": false,
+      "error": null,
+      "transcript": { "text": "dictado largo", "truncated": true }
+    }
+  },
+  "voice_update_error": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 43,
+    "event": "voice_update",
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": false,
+      "transcribing": false,
+      "error": "no_speech"
+    }
+  },
+  "voice_update_foreign_shape": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 44,
+    "event": "voice_update",
+    "data": {
+      "recording": true,
+      "transcribing": false,
+      "error": null
+    }
+  },
+  "an_event_this_build_does_not_know": {
+    "schema": "gentle-shell.desktop-rpc/v1",
+    "kind": "event",
+    "seq": 45,
+    "event": "voice_something_new",
+    "data": {
+      "installed": true,
+      "installing": false,
+      "download": null,
+      "recording": true,
+      "transcribing": false,
+      "error": null
+    }
+  }
+}

@@ -15,6 +15,11 @@
   //   and every other file becomes a chip whose path the send appends below the
   //   text (`./attach`, `./drop`). Attaching never sends, and a file outside the
   //   chat's folder attaches anyway and says so (R5).
+  //
+  // The microphone (voice-dictation T2, S1, S3-S6) is the fifth: it records through
+  // the child's own voice domain, puts the transcript where the caret was, and
+  // NEVER sends it (S1, S5, S6): `./voice.svelte` holds its state and its rules, and
+  // this box is only what it writes into.
   import { dispatchIntent, pasteImage, removeImage } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import { promptWithPaths } from './attach'
@@ -33,8 +38,12 @@
   import SendButton from './SendButton.svelte'
   import { composerStateOf } from './state'
   import StopButton from './StopButton.svelte'
+  import DictationRow from './DictationRow.svelte'
+  import VoiceCard from './VoiceCard.svelte'
+  import VoiceRecording from './VoiceRecording.svelte'
+  import { createDictation } from './voice.svelte'
 
-  let { chat, mark = null, images = [], imagesNotice = null, chip = null, contextUsage = null, folder = null, branch = null }: ComposerProps = $props()
+  let { chat, mark = null, images = [], imagesNotice = null, chip = null, contextUsage = null, folder = null, branch = null, voice = null }: ComposerProps = $props()
 
   /** The composer's own words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(composerCopy(language.current))
@@ -57,6 +66,25 @@
   const text = $derived(chat === null ? '' : (drafts[chat] ?? ''))
 
   /**
+   * This chat's dictation (voice-dictation T2): the states, the clock of a
+   * recording, the one insert of a delivered transcript and the caret it puts back
+   * all live in `./voice.svelte`, and this is the box it writes into.
+   */
+  const dictation = createDictation({
+    voice: () => voice,
+    chat: () => chat,
+    draft: () => text,
+    write: (value) => {
+      if (chat !== null) drafts = { ...drafts, [chat]: value }
+    },
+    box: () => box,
+    copy: () => copy,
+  })
+
+  /** A recording and a transcription both hold the send back, as the artboard draws. */
+  const busy = $derived(dictation.mode === 'recording' || dictation.mode === 'transcribing')
+
+  /**
    * Whether a send would do anything: a chat, a box that is actually Send (not
    * Stop), an unlocked composer, real text. A working or queued chat shows Stop
    * because it takes one turn at a time, so an Enter there sends nothing and the
@@ -66,6 +94,7 @@
     chat !== null &&
       rule.mode === 'send' &&
       !rule.disabled &&
+      !busy &&
       (text.trim() !== '' || draft.attached.length > 0),
   )
 
@@ -77,6 +106,9 @@
     if (open === attachedFor) return
     attachedFor = open
     draft = emptyDraft()
+    // The dictation's own one-shots belong to a chat too: the card, the note and
+    // the sequence already inserted are forgotten with it.
+    dictation.reset()
   })
 
   // Opening a chat, or starting one, puts the cursor where the user will type.
@@ -121,6 +153,9 @@
   })
   function typed(event: Event): void {
     if (chat === null) return
+    // The note of the last dictation belongs to the moment it landed: the first
+    // key typed after it says the person read it and moved on.
+    dictation.typed()
     const value = (event.currentTarget as HTMLTextAreaElement).value
     drafts = { ...drafts, [chat]: value }
   }
@@ -201,68 +236,55 @@
 
 <div class="composer-dock">
   {#if dropping}
-    <!-- Where the files go while they are still in the air. -->
     <p class="drop">{copy.dropHint}</p>
   {/if}
   {#if images.length > 0}
-    <!-- What the chat holds before the send: the same thumbnails the sent
-         message draws, each one with its own way to take it away. -->
     <ImageShots {images} {copy} onTake={take} />
   {/if}
-  <!-- The context rail ABOVE the box and outside its border (design/composer-dock
-       S1, S5): it replaced the chip that used to share the row with the pills. -->
   <ContextRail usage={contextUsage} />
+  <VoiceCard {...dictation.card} />
   <form class="composer" class:over={dropping} onsubmit={submitted}>
-    <!-- The attached FILES are content, not chrome: their own row above the
-         text, with the one line a refused path and the one line an outside file
-         draw (design/composer-dock/03-attachments.html, sheets A, B, D). -->
     <Attachments attachments={draft.attached} onRemove={remove} />
     {#if draft.attachNotice !== null}
       <p class="attach-failed" role="alert">{draft.attachNotice}</p>
     {/if}
-    <textarea
-      id="msg"
-      rows="1"
-      aria-label={copy.messageLabel}
-      placeholder={copy.messagePlaceholder}
-      bind:this={box}
-      value={text}
-      oninput={typed}
-      onkeydown={keyed}
-      onpaste={pasted}
-    ></textarea>
-    <!-- The row, regrouped in THREE groups the eye can tell apart (maintainer's
-         test note, 2026-11-19): the clip is its own act, the model and its
-         effort are what the message runs ON, then where it runs (the folder,
-         and the branch that folder is on - absent when there is no repository to
-         name), the flexible space and Send. Since the maintainer's screenshot
-         (L11) each group wears its own quiet border in app.css: the 12px gap
-         between them was not enough on its own, because sharing the dock's
-         background made the three groups read as one big rectangle. -->
+    {#if dictation.mode === 'recording'}
+      <VoiceRecording elapsed={dictation.elapsed} onCancel={dictation.cancel} onDone={dictation.stop} />
+    {:else}
+      <textarea
+        id="msg"
+        rows="1"
+        aria-label={copy.messageLabel}
+        placeholder={copy.messagePlaceholder}
+        bind:this={box}
+        value={text}
+        oninput={typed}
+        onkeydown={keyed}
+        onpaste={pasted}
+      ></textarea>
+    {/if}
     <div class="row">
       <span class="grp"><AttachButton label={copy.attachFiles} disabled={chat === null} onPick={attach} /></span>
       <span class="grp"><ModelChip {chip} /></span>
       <span class="grp"><FolderChip {folder} /><BranchChip {branch} /></span>
-      <span class="grow"></span>
+      <DictationRow
+        mode={dictation.mode}
+        note={dictation.note}
+        disabled={dictation.disabled}
+        onPress={dictation.press}
+      />
       {#if rule.mode === 'stop'}
-        <StopButton
-          onStop={() => dispatchIntent({ type: 'Abort' })}
-        />
+        <StopButton onStop={() => dispatchIntent({ type: 'Abort' })} />
       {:else}
-        <SendButton disabled={rule.disabled} describedBy={SEND_WHY_ID} />
+        <SendButton disabled={rule.disabled || busy} describedBy={SEND_WHY_ID} />
       {/if}
     </div>
   </form>
   {#if rule.reason !== null}
-    <!-- The visible reason for a disabled Send, which Send is described by. -->
     <p class="why" id={SEND_WHY_ID}>{rule.reason}</p>
   {/if}
   {#if imagesNotice !== null}
-    <!-- Why the last drop attached nothing, in the words Rust refused it with. -->
     <p class="refused" role="status">{imagesNotice}</p>
   {/if}
-  <!-- The keys BELOW the box's border, left-aligned, in the app's own words (S7):
-       Stop mode is Working or Queued, where Enter sends nothing, so the hint stops
-       promising a send the composer will not do. -->
   <p class="keys">{rule.mode === 'stop' ? copy.keysHintWorking : copy.keysHint}</p>
 </div>

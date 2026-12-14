@@ -7,6 +7,7 @@ import type {
   FolderView,
   ImageView,
   ModelChipView,
+  VoiceView_Serialize as VoiceView,
 } from '../contract/bindings'
 
 /** The composer's props (each doc says who owns the value it carries). */
@@ -33,4 +34,16 @@ export type ComposerProps = {
    * there is no branch to draw. `null` draws no chip at all - not a gap, not a
    * placeholder (R3). */
   branch?: BranchView | null
+  /**
+   * The child's voice state for this chat (voice-dictation T2, S2), as Rust folds
+   * it from the `voice` domain's answer and its `voice_update` events: whether the
+   * local model is installed, an install's progress, whether a dictation is
+   * recording or transcribing, the last failure's code, and the one-shot
+   * transcript and live partial the last update delivered.
+   *
+   * `null` is the honest answer for a child that never said anything about voice -
+   * including one that does not serve it - and it is NOT "not installed": the mic
+   * draws idle and its first click is what asks.
+   */
+  voice?: VoiceView | null
 }

@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::fallback::Failure;
 use crate::helpers::HelpersActivity;
 use crate::rpc::panel::PanelSnapshot;
+use crate::rpc::voice::VoiceState;
 
 /// Who wrote a chat message.
 ///
@@ -345,6 +346,16 @@ pub struct ChatState {
     /// answer or an event brings it, which is how a child that does not serve the
     /// panel degrades to a panel that draws nothing.
     pub panel: PanelSnapshot,
+    /// The child's own voice state (voice-dictation S2): whether the local model
+    /// is installed, an install's progress, whether a dictation is recording or
+    /// transcribing, the last failure's fixed CODE, and the one-shot transcript
+    /// and live partial the last update delivered.
+    ///
+    /// `None` until the child answered a status read or pushed an update, and
+    /// therefore the honest answer for a child that does not serve voice at all:
+    /// every status field of a state that exists is the child's own, so nothing
+    /// here invents an "idle, not installed" that was never reported.
+    pub voice: Option<VoiceState>,
 }
 
 impl ChatState {

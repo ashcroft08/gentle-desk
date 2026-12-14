@@ -33,6 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_app::{Command, SessionItem};
 use gentle_core::i18n::Language;
+use gentle_core::rpc::voice::VoiceMethod;
 use gentle_runtime::app_config::{self, folder_key};
 use gentle_runtime::clock::now_ms;
 
@@ -1429,6 +1430,106 @@ fn panel_commands(
         .collect()
 }
 
+/// One voice action the composer's mic asks for (voice-dictation T2, S1, S3).
+///
+/// The child's `voice` domain answers over the same `/gentle:desktop` channel the
+/// status panel's reads use, so an action is ONE ordinary prompt carrying the
+/// desk's own request id (`desk-voice-<method>-1`): the child answers it, and the
+/// frame that answers reaches the chat's own fold, where `chat::voice` reads the
+/// method back out of that id. Nothing here keeps a status or reads one: the
+/// state is the fold's, and `ViewState.voice` is where the composer finds it.
+///
+/// `None` is a click with no chat on screen, which asks nothing at all.
+pub fn voice_command(chat: Option<&str>, method: VoiceMethod) -> Option<gentle_app::ChatCommand> {
+    let chat = chat.and_then(gentle_app::ChatId::of_text)?;
+    let request = method.voice_request().ok()?;
+    Some(gentle_app::ChatCommand::Send {
+        chat,
+        rpc: request.command(),
+    })
+}
+
+/// Asks the chat on screen for one voice action and answers the slice as it
+/// stands.
+///
+/// The ANSWER is not this call: it arrives as the `setWidget` frame the child
+/// writes back, is folded into that chat's voice state, and reaches the composer
+/// in the next push. The read is asked when the mic needs it - the first click, an
+/// install, a start, a stop, a cancel - and NEVER when a chat opens: a chat nobody
+/// dictates to asks its child nothing (`tests/chat_event_commands.rs` pins the
+/// list an open produces).
+pub fn ask_voice(holder: &AppStateHolder, method: VoiceMethod) -> ViewState {
+    let view = holder.view();
+    if let Some(command) = voice_command(view.foreground_chat.as_deref(), method) {
+        holder.deliver_chat_commands(vec![command]);
+    }
+    view
+}
+
+/// Asks the chat on screen for one voice action (`ask_voice`), refused only by a
+/// run that is closing: the page keeps what it drew and the reason is Rust's own.
+fn voice_action(
+    bridge: &crate::commands::Bridge,
+    method: VoiceMethod,
+) -> Result<ViewState, String> {
+    bridge.accepting_work()?;
+    Ok(ask_voice(&bridge.holder, method))
+}
+
+/// What the composer's mic needs before its first click (voice-dictation T2,
+/// S2): the child's own status, asked once, when the button is used and not
+/// before.
+///
+/// It carries no parameter, and the answer is not this return value: the child's
+/// `voice_status` answer is one widget frame that the chat's fold turns into
+/// `ViewState.voice`, so the composer draws it from the push that follows.
+#[tauri::command]
+#[specta::specta]
+pub fn voice_status(
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<ViewState, String> {
+    voice_action(bridge.inner(), VoiceMethod::Status)
+}
+
+/// Starts the opt-in install of the dictation model (voice-dictation T2, S3).
+///
+/// Accepted is all this says: the progress arrives as the child's own
+/// `voice_update` events, drawn from the bytes they carry.
+#[tauri::command]
+#[specta::specta]
+pub fn voice_install(
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<ViewState, String> {
+    voice_action(bridge.inner(), VoiceMethod::Install)
+}
+
+/// Starts recording (voice-dictation T2, S1, S4). The audio and the model are the
+/// child's own worker process; the desk never holds a byte of it.
+#[tauri::command]
+#[specta::specta]
+pub fn voice_start(bridge: tauri::State<'_, crate::commands::Bridge>) -> Result<ViewState, String> {
+    voice_action(bridge.inner(), VoiceMethod::Start)
+}
+
+/// Ends recording (voice-dictation T2, S5). The transcript does NOT come back
+/// here: the child delivers it once in a `voice_update` event, which is what
+/// `ViewState.voice` carries to the composer.
+#[tauri::command]
+#[specta::specta]
+pub fn voice_stop(bridge: tauri::State<'_, crate::commands::Bridge>) -> Result<ViewState, String> {
+    voice_action(bridge.inner(), VoiceMethod::Stop)
+}
+
+/// Discards a recording (voice-dictation T2, S4): the artboard's Cancel, and
+/// nothing of the audio ever becomes text.
+#[tauri::command]
+#[specta::specta]
+pub fn voice_cancel(
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<ViewState, String> {
+    voice_action(bridge.inner(), VoiceMethod::Cancel)
+}
+
 /// A lock that survives a poisoned mutex: nothing here may panic because a
 /// thread died holding one.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1447,6 +1548,16 @@ mod tests {
     use gentle_core::rpc::RpcEvent;
 
     use super::*;
+
+    /// The commands one delivery handed the armed sink.
+    fn armed(holder: &AppStateHolder) -> Arc<Mutex<Vec<ChatCommand>>> {
+        let seen: Arc<Mutex<Vec<ChatCommand>>> = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&seen);
+        holder.arm_chat_commands(Arc::new(move |commands| {
+            lock(&kept).extend(commands);
+        }));
+        seen
+    }
 
     const FIRST: &str = "/sessions/first.jsonl";
     const SECOND: &str = "/sessions/second.jsonl";
@@ -1628,6 +1739,62 @@ mod tests {
             panel_requests(&commands).is_empty(),
             "a background chat's settle asks nothing: {commands:?}"
         );
+    }
+
+    #[test]
+    fn a_mic_click_asks_the_chat_on_screen_its_own_voice_method() {
+        // One click, one action: the five the composer's mic sends each travel as
+        // the channel's ordinary prompt, to the chat on screen, under the desk's
+        // own request id - which is what lets the chat's fold tell the answer
+        // apart from every other slice's (voice-dictation T2, S2).
+        let (holder, chat) = opened();
+        let sent = armed(&holder);
+
+        let actions = [
+            (VoiceMethod::Status, "voice_status"),
+            (VoiceMethod::Install, "voice_install"),
+            (VoiceMethod::Start, "voice_start"),
+            (VoiceMethod::Stop, "voice_stop"),
+            (VoiceMethod::Cancel, "voice_cancel"),
+        ];
+        for (method, name) in actions {
+            let view = ask_voice(&holder, method);
+
+            // The answer is the child's frame and nothing this call returned: the
+            // composer keeps what it drew until that push lands.
+            assert!(view.voice.is_none(), "{name} carries no status of its own");
+
+            let commands = lock(&sent);
+            let last = commands.last().expect("one voice request per click");
+            let ChatCommand::Send { chat: to, rpc } = last else {
+                panic!("{name} travels as the channel's own prompt: {last:?}");
+            };
+            assert_eq!(to, &chat, "{name} asks the chat on screen");
+            assert!(rpc.prompt_text().is_some(), "{name} is a prompt");
+            let request = panel_request(last).expect("{name} carries the channel's envelope");
+            assert_eq!(request["method"], name);
+            assert_eq!(request["requestId"], format!("desk-voice-{name}-1"));
+            assert_eq!(request["params"], serde_json::json!({}));
+        }
+    }
+
+    #[test]
+    fn a_mic_click_with_no_chat_on_screen_asks_nothing_at_all() {
+        // The mic lives in a composer, so a chat is always there when it is used; a
+        // click that arrives without one (a window that lost its chat between the
+        // paint and the click) writes nothing to any child.
+        let holder = AppStateHolder::default();
+        let sent = armed(&holder);
+
+        let view = ask_voice(&holder, VoiceMethod::Start);
+
+        assert!(view.foreground_chat.is_none());
+        assert!(
+            lock(&sent).is_empty(),
+            "no chat on screen asks nothing: {:?}",
+            lock(&sent)
+        );
+        assert!(voice_command(None, VoiceMethod::Start).is_none());
     }
 
     #[test]

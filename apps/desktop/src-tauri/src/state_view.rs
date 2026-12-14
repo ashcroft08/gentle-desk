@@ -27,7 +27,8 @@ use crate::contract::{
     PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
     PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
     PhoneView, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView,
-    UserIndexView, ViewState, WelcomeView, WhatsNewView,
+    UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView, VoiceView,
+    WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -277,6 +278,7 @@ pub(crate) fn view_state(
         chat_profile,
         session_mode,
         panel: panel_view(state),
+        voice: voice_view(state),
         auth,
         updates,
         usage,
@@ -540,6 +542,65 @@ fn view_review_source(source: gentle_core::rpc::panel::ReviewSource) -> PanelRev
         gentle_core::rpc::panel::ReviewSource::Global => PanelReviewSource::Global,
         gentle_core::rpc::panel::ReviewSource::Clone => PanelReviewSource::Clone,
         gentle_core::rpc::panel::ReviewSource::Unknown => PanelReviewSource::Unknown,
+    }
+}
+
+/// The child's voice state of the FOREGROUND chat (voice-dictation S2), one to
+/// one from that chat's own state.
+///
+/// `None` for no foreground chat and for a chat whose child answered nothing
+/// about voice: absent is how the composer knows it has no status to draw,
+/// instead of a fabricated "idle, not installed".
+fn voice_view(state: &AppState) -> Option<VoiceView> {
+    let chat = state
+        .chats
+        .foreground()
+        .and_then(|chat| state.chats.state(chat))?;
+    let voice = chat.voice.as_ref()?;
+    Some(VoiceView {
+        installed: voice.status.installed,
+        installing: voice.status.installing,
+        download: voice.status.download.map(|download| VoiceDownloadView {
+            // The wire refuses a 64-bit integer; a byte count is exact in a
+            // double.
+            done_bytes: download.done_bytes as f64,
+            total_bytes: download.total_bytes as f64,
+        }),
+        recording: voice.status.recording,
+        transcribing: voice.status.transcribing,
+        error: voice.status.error.map(view_voice_error),
+        transcript: voice
+            .transcript
+            .as_ref()
+            .map(|transcript| VoiceTranscriptView {
+                text: transcript.text.clone(),
+                truncated: transcript.truncated,
+            }),
+        partial: voice.partial.clone(),
+        // The child's own event sequence, for the same reason: an epoch-sized
+        // integer is exact in a double, and this one is a small counter.
+        seq: voice.seq.map(|seq| seq as f64),
+    })
+}
+
+/// The voice failure code as the contract names it.
+fn view_voice_error(code: gentle_core::rpc::voice::VoiceErrorCode) -> VoiceErrorView {
+    use gentle_core::rpc::voice::VoiceErrorCode::{
+        AlreadyInstalled, AlreadyInstalling, AlreadyRecording, CaptureFailed, DecodeFailed,
+        InstallFailed, NoSpeech, NotInstalled, NotRecording, Unavailable, Unknown,
+    };
+    match code {
+        InstallFailed => VoiceErrorView::InstallFailed,
+        Unavailable => VoiceErrorView::Unavailable,
+        NotInstalled => VoiceErrorView::NotInstalled,
+        AlreadyInstalled => VoiceErrorView::AlreadyInstalled,
+        AlreadyInstalling => VoiceErrorView::AlreadyInstalling,
+        AlreadyRecording => VoiceErrorView::AlreadyRecording,
+        NotRecording => VoiceErrorView::NotRecording,
+        CaptureFailed => VoiceErrorView::CaptureFailed,
+        NoSpeech => VoiceErrorView::NoSpeech,
+        DecodeFailed => VoiceErrorView::DecodeFailed,
+        Unknown => VoiceErrorView::Unknown,
     }
 }
 
@@ -1080,6 +1141,109 @@ mod tests {
                 agents: Some(Vec::new()),
                 ..PanelView::default()
             }
+        );
+    }
+
+    /// One frame of the child's `voice` slice (voice-dictation T1, S2), quoted
+    /// from `lib/desktop-rpc-voice.ts` in the gentle-core fixture.
+    fn voice_frame(name: &str) -> Value {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../crates/gentle-core/tests/fixtures/desktop-rpc-voice.json"
+        ))
+        .expect("the fixture is JSON");
+        fixture
+            .get(name)
+            .unwrap_or_else(|| panic!("the fixture has no {name}"))
+            .clone()
+    }
+
+    #[test]
+    fn the_voice_slice_carries_the_childrens_bytes_the_transcript_and_its_sequence() {
+        // The first read answers the install in flight: the child's own bytes.
+        let (holder, chat) = opened(FIRST, vec![voice_frame("voice_status_installing")]);
+        let installing = holder.view().voice.expect("the status the read carried");
+        assert!(!installing.installed);
+        assert!(installing.installing);
+        let download = installing
+            .download
+            .expect("the bytes of the install in flight");
+        assert_eq!(download.done_bytes, 402_653_184.0);
+        assert_eq!(download.total_bytes, 689_800_000.0);
+        assert!(!installing.recording);
+        assert_eq!(installing.error, None);
+        assert_eq!(installing.transcript, None, "a read carries no transcript");
+        assert_eq!(installing.partial, None);
+        assert_eq!(installing.seq, None, "a read is no event");
+
+        // The live partial and then the transcript arrive in the child's own
+        // events, each with its sequence.
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: widget(voice_frame("voice_update_recording")),
+        });
+        let recording = holder.view().voice.expect("the update's state");
+        assert!(recording.recording);
+        assert_eq!(recording.partial.as_deref(), Some("hola"));
+        assert_eq!(recording.seq, Some(41.0));
+
+        holder.fold_input(Input::ChatEvent {
+            chat,
+            event: widget(voice_frame("voice_update_transcript")),
+        });
+        let finished = holder.view().voice.expect("the state after the stop");
+        assert!(!finished.recording);
+        assert_eq!(
+            finished.transcript,
+            Some(VoiceTranscriptView {
+                text: "dictado largo".to_owned(),
+                truncated: true,
+            })
+        );
+        assert_eq!(finished.partial, None);
+        assert_eq!(finished.seq, Some(42.0));
+    }
+
+    #[test]
+    fn a_voice_failure_travels_as_its_code_and_never_as_a_message() {
+        let (holder, _) = opened(FIRST, vec![voice_frame("voice_update_error")]);
+
+        assert_eq!(
+            holder.view().voice.expect("the update's state").error,
+            Some(VoiceErrorView::NoSpeech)
+        );
+    }
+
+    #[test]
+    fn the_voice_slice_is_the_foreground_chats_own() {
+        let (holder, first) = opened(FIRST, vec![voice_frame("voice_update_recording")]);
+        assert!(holder.view().voice.is_some());
+
+        let second = ChatId::of_session(SECOND);
+        holder.fold_input(Input::Intent(Intent::OpenChat(second.clone())));
+        holder.fold_input(Input::ChatOpened {
+            chat: second.clone(),
+        });
+        assert_eq!(
+            holder.view().voice,
+            None,
+            "a chat whose child said nothing about voice has no slice, never the other chat's"
+        );
+
+        holder.fold_input(Input::Intent(Intent::OpenChat(first)));
+        assert!(
+            holder.view().voice.is_some(),
+            "a chat keeps its own voice state across a switch"
+        );
+    }
+
+    #[test]
+    fn a_chat_whose_child_answered_nothing_about_voice_has_no_slice() {
+        let (holder, _) = opened(FIRST, Vec::new());
+
+        assert_eq!(
+            holder.view().voice,
+            None,
+            "absent is how the composer knows there is no status to draw"
         );
     }
 }

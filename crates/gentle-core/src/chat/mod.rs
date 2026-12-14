@@ -11,6 +11,7 @@ pub mod limits;
 mod panel;
 mod reducer;
 mod state;
+mod voice;
 
 pub use fallback::{
     category_of, chain_for, continue_prompt, effective_profile, failure_of, falls_back, next_step,
@@ -24,3 +25,4 @@ pub use reducer::{reduce_chat, reduce_chat_at};
 pub use state::{
     ChatItem, ChatMessage, ChatRole, ChatState, Dialog, ToolPayload, TOOL_PAYLOAD_MAX_BYTES,
 };
+pub use voice::fold_voice;

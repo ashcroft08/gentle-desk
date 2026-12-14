@@ -2727,6 +2727,81 @@ pub struct PanelView {
     pub agents: Option<Vec<PanelAgentClockView>>,
 }
 
+/// The failure the child's voice slice reported (voice-dictation S2), as its own
+/// fixed CODE.
+///
+/// The codes are the whole vocabulary the child publishes: a raw install failure
+/// carries URLs and paths, and a raw worker failure a device name, so neither
+/// ever crosses. `Unknown` is a code this build does not know yet - the composer
+/// still knows a failure happened, which is what keeps it from drawing a status
+/// that is not the child's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum VoiceErrorView {
+    InstallFailed,
+    Unavailable,
+    NotInstalled,
+    AlreadyInstalled,
+    AlreadyInstalling,
+    AlreadyRecording,
+    NotRecording,
+    CaptureFailed,
+    NoSpeech,
+    DecodeFailed,
+    Unknown,
+}
+
+/// Install progress as the composer's bar draws it (S3): the child's own byte
+/// counts, across runtime and model.
+///
+/// Both are `f64` for the reason [`PanelJobView::started_at`] gives: the
+/// generated bindings refuse a 64-bit integer on the wire, and a byte count well
+/// under 2^53 is exact in a double.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+pub struct VoiceDownloadView {
+    pub done_bytes: f64,
+    pub total_bytes: f64,
+}
+
+/// A finished dictation's transcript (S2, S5), delivered exactly once: the text
+/// the composer puts at the caret, and whether the child cut the recording.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct VoiceTranscriptView {
+    pub text: String,
+    /// The child cut the recording (its own length limit), so the composer says
+    /// so quietly instead of pretending the text is all of it.
+    pub truncated: bool,
+}
+
+/// The child's voice state for the FOREGROUND chat (voice-dictation S2): whether
+/// the local model is installed, an install's progress, whether a dictation is
+/// recording or transcribing, the last failure's code, and the one-shot
+/// transcript and live partial the last update delivered.
+///
+/// `None` is a real answer and the one the composer draws nothing for: the state
+/// exists only once the child answered a status read or pushed an update, so a
+/// child that does not serve voice at all never looks like one that reported
+/// "not installed".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct VoiceView {
+    pub installed: bool,
+    pub installing: bool,
+    /// The bytes of an install in flight, absent when none runs.
+    pub download: Option<VoiceDownloadView>,
+    pub recording: bool,
+    pub transcribing: bool,
+    pub error: Option<VoiceErrorView>,
+    /// The transcript the ONE event that delivered it carried; a later event or
+    /// update replaces it, and a status read does not.
+    pub transcript: Option<VoiceTranscriptView>,
+    /// The live text so far, one-shot per event like the transcript.
+    pub partial: Option<String>,
+    /// The child's own `seq` of the event this state came from, absent for a
+    /// state a status READ answered. It is what tells two updates apart, so the
+    /// one-shot transcript is delivered once per event and not once per push.
+    pub seq: Option<f64>,
+}
+
 /// One item of a helper's thread, drawn the way the chat draws its own kind:
 /// what the helper said, what it thought, a note it left, or one tool call it
 /// ran.
@@ -3224,6 +3299,17 @@ pub struct ViewState {
     /// not serve the panel carries every tab absent.
     #[serde(default)]
     pub panel: PanelView,
+    /// The child's own voice state for the FOREGROUND chat (voice-dictation S2):
+    /// the local model's install state and progress, whether a dictation is
+    /// recording or transcribing, the last failure's fixed code, and the
+    /// one-shot transcript the composer takes (S5).
+    ///
+    /// Like [`panel`](Self::panel) it lives in that chat's own state
+    /// ([`gentle_core::chat::ChatState::voice`]), folded from the
+    /// `gentle-desktop-rpc` widget's answers and `voice_update` events, so it is
+    /// the chat on screen's voice and nobody else's. `None` until that chat's
+    /// child answered anything about voice.
+    pub voice: Option<VoiceView>,
     /// Where the shell's authentication stands (0.1.12, T3): provider names and
     /// their own check, never a key.
     pub auth: AuthView,

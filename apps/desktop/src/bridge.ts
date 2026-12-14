@@ -268,3 +268,58 @@ export async function removeImage(id: string): Promise<void> {
     // The next push carries what the chat really holds.
   }
 }
+
+/**
+ * The composer's microphone (voice-dictation T2, S1, S3): the five actions of one
+ * dictation, each named exactly once.
+ *
+ * Every one of them is a WRITE toward the chat on screen, and none of them returns
+ * the status: the child answers over its own `/gentle:desktop` channel, that answer
+ * is folded into the chat's voice state, and the composer draws it from the push
+ * that follows. A refused action - a closed run, a chat that went away - is silent
+ * here for the same reason: the slice is the truth, and the child's own error code
+ * arrives in it.
+ */
+export async function voiceStatus(): Promise<void> {
+  try {
+    await commands.voiceStatus()
+  } catch {
+    // The next push carries the child's own status, or nothing changed.
+  }
+}
+
+/** Starts the opt-in install the card asked for (S3). */
+export async function voiceInstall(): Promise<void> {
+  try {
+    await commands.voiceInstall()
+  } catch {
+    // The progress arrives as the child's own events, never from this answer.
+  }
+}
+
+/** Starts a recording (S1, S4). The audio never crosses this bridge. */
+export async function voiceStart(): Promise<void> {
+  try {
+    await commands.voiceStart()
+  } catch {
+    // A start that could not run leaves the mic as it was.
+  }
+}
+
+/** Ends a recording (S5): the transcript follows in the child's own event. */
+export async function voiceStop(): Promise<void> {
+  try {
+    await commands.voiceStop()
+  } catch {
+    // Same as above: the state, not this call, says what happened.
+  }
+}
+
+/** Discards a recording (S4): nothing of it becomes text. */
+export async function voiceCancel(): Promise<void> {
+  try {
+    await commands.voiceCancel()
+  } catch {
+    // The next push carries the child's own state.
+  }
+}

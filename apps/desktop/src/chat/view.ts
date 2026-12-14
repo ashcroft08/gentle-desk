@@ -55,11 +55,12 @@ import type {
   SessionModeView_Serialize as SessionModeView,
   ShellView_Serialize as ShellView,
   ViewState_Serialize as ViewState,
+  VoiceView_Serialize as VoiceView,
   WelcomeView_Serialize as WelcomeView,
   WhatsNewView,
 } from '../contract/bindings'
 import { createSessionsStore, type SessionsStore } from '../sessions/store'
-import { NO_SHELL, samePanel, sameShell, sameWelcome } from './same'
+import { NO_SHELL, samePanel, sameShell, sameVoice, sameWelcome } from './same'
 
 /** What the main area can draw around the thread right now. */
 export type ChatViewState = {
@@ -105,6 +106,12 @@ export type ChatViewState = {
   /** The profile view the shell holds for this chat (profiles-editor T2c), or
    * `null` until a read answered and after a chat closes. */
   chatProfile: ChatProfileView | null
+  /** The foreground chat's voice state (voice-dictation T2, S2), as the child
+   * answered and pushed it: whether the local dictation model is installed, an
+   * install's progress, whether it is recording or transcribing, the last failure's
+   * code and the one-shot transcript. `null` for a child that said nothing about
+   * voice - which is not the same as one that said "not installed". */
+  voice: VoiceView | null
   /** The session permission mode of this chat (composer-dock T3c): the mode its
    * own child reported, the refusal of the last attempt that wrote nothing and
    * the count of answered writes. `null` until an exchange answers, which is
@@ -168,6 +175,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
       branch: null,
       chatProfile: null,
       sessionMode: null,
+      voice: null,
       fatal,
       whatsNew,
       shell,
@@ -192,6 +200,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
     branch: view?.foreground_branch ?? null,
     chatProfile: view?.chat_profile ?? null,
     sessionMode: view?.session_mode ?? null,
+    voice: view?.voice ?? null,
     fatal,
     whatsNew,
     shell,
@@ -242,6 +251,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
     branch: null,
     chatProfile: null,
     sessionMode: null,
+    voice: null,
     fatal: null,
     whatsNew: null,
     shell: NO_SHELL,
@@ -275,6 +285,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
       next.branch === state.branch &&
       next.chatProfile === state.chatProfile &&
       sameSessionMode(next.sessionMode, state.sessionMode) &&
+      sameVoice(next.voice, state.voice) &&
       next.fatal === state.fatal &&
       next.whatsNew === state.whatsNew &&
       sameShell(next.shell, state.shell) &&

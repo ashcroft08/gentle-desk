@@ -20,6 +20,7 @@
 // dash the context chip draws and the token detail (`tokens` is the same word in
 // both languages, so it is a format, not copy).
 import type { AttachmentRejectView, LanguageView } from '../contract/bindings'
+import { VOICE_EN, VOICE_ES, type VoiceCopy } from './voice-copy'
 
 /** The composer's own words for one language. */
 export interface ComposerCopy {
@@ -77,6 +78,8 @@ export interface ComposerCopy {
   contextLabel: (percent: number) => string
   /** The chip's name when there is no percentage to read (the dash state). */
   contextHidden: string
+  /** The microphone's own words (voice-dictation T2), in `./voice-copy`. */
+  voice: VoiceCopy
 }
 
 /** English: the words the composer already drew. */
@@ -120,6 +123,7 @@ const ENGLISH: ComposerCopy = {
   modelsUnavailable: 'Models unavailable:',
   contextLabel: (percent) => `Context used: ${percent} percent of the model's window`,
   contextHidden: 'Context usage is not known right now',
+  voice: VOICE_EN,
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -164,6 +168,7 @@ const SPANISH: typeof ENGLISH = {
   modelsUnavailable: 'Modelos no disponibles:',
   contextLabel: (percent) => `Contexto usado: ${percent} por ciento de la ventana del modelo`,
   contextHidden: 'El uso del contexto no se conoce ahora mismo',
+  voice: VOICE_ES,
 }
 
 /** The composer's own words in `language`, the whole dictionary at once (D4). */

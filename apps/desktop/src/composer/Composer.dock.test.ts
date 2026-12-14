@@ -75,14 +75,16 @@ describe('the dock', () => {
     expect(hint.previousElementSibling?.tagName).toBe('FORM')
   })
 
-  it('regroups the row: the clip, the two selects, a hairline, the folder, then Send', () => {
+  it('regroups the row: the clip, the two selects, a hairline, the folder, the mic, then Send', () => {
     const { container } = draw()
     const row = container.querySelector('.composer .row') as HTMLElement
     const parts = Array.from(row.children).map((child) => child.className)
 
     // The row's three acts, each a group with its own tight rhythm: the clip,
     // what the message runs ON, the hairline, where it runs, and Send.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ic fill tip-r'])
+    // The microphone sits between the flexible space and Send (voice-dictation
+    // T2, sheet A): its own quiet button, in the row's normal shape.
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     const clip = row.querySelector('.grp .att')
     expect(clip).not.toBeNull()
     expect(row.querySelector('.grp .chip')).not.toBeNull()
@@ -109,7 +111,9 @@ describe('the dock', () => {
 
     // What the message runs ON, then where it runs - the folder and the branch
     // on it, in that order, inside ONE group - and Send.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ic fill tip-r'])
+    // The microphone sits between the flexible space and Send (voice-dictation
+    // T2, sheet A): its own quiet button, in the row's normal shape.
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     const place = row.querySelectorAll('.grp')[2] as HTMLElement
     expect(place.querySelector('.folder')).not.toBeNull()
     expect(place.querySelector('.branch')).not.toBeNull()
@@ -126,7 +130,9 @@ describe('the dock', () => {
     const row = container.querySelector('.composer .row') as HTMLElement
     const parts = Array.from(row.children).map((child) => child.className)
 
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ic fill tip-r'])
+    // The microphone sits between the flexible space and Send (voice-dictation
+    // T2, sheet A): its own quiet button, in the row's normal shape.
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     expect(row.querySelector('.grp .branch')).toBeNull()
     expect(row.querySelectorAll('.vsep')).toHaveLength(1)
   })
@@ -172,7 +178,9 @@ describe('the dock', () => {
     const row = container.querySelector('.composer .row') as HTMLElement
     const parts = Array.from(row.children).map((child) => child.className)
 
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ic fill tip-r'])
+    // The microphone sits between the flexible space and Send (voice-dictation
+    // T2, sheet A): its own quiet button, in the row's normal shape.
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     expect(container.querySelector('.grp .folder')).toBeNull()
   })
 })
