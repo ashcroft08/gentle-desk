@@ -22,7 +22,7 @@ pub use history::{
 };
 pub use panel::fold_panel;
 pub use reducer::{reduce_chat, reduce_chat_at};
-pub use voice::fold_voice;
 pub use state::{
     ChatItem, ChatMessage, ChatRole, ChatState, Dialog, ToolPayload, TOOL_PAYLOAD_MAX_BYTES,
 };
+pub use voice::fold_voice;

@@ -586,7 +586,7 @@ fn voice_view(state: &AppState) -> Option<VoiceView> {
 /// The voice failure code as the contract names it.
 fn view_voice_error(code: gentle_core::rpc::voice::VoiceErrorCode) -> VoiceErrorView {
     use gentle_core::rpc::voice::VoiceErrorCode::{
-        AlreadyInstalling, AlreadyInstalled, AlreadyRecording, CaptureFailed, DecodeFailed,
+        AlreadyInstalled, AlreadyInstalling, AlreadyRecording, CaptureFailed, DecodeFailed,
         InstallFailed, NoSpeech, NotInstalled, NotRecording, Unavailable, Unknown,
     };
     match code {
@@ -1164,15 +1164,14 @@ mod tests {
         let installing = holder.view().voice.expect("the status the read carried");
         assert!(!installing.installed);
         assert!(installing.installing);
-        let download = installing.download.expect("the bytes of the install in flight");
+        let download = installing
+            .download
+            .expect("the bytes of the install in flight");
         assert_eq!(download.done_bytes, 402_653_184.0);
         assert_eq!(download.total_bytes, 689_800_000.0);
-        assert_eq!(installing.recording, false);
+        assert!(!installing.recording);
         assert_eq!(installing.error, None);
-        assert_eq!(
-            installing.transcript, None,
-            "a read carries no transcript"
-        );
+        assert_eq!(installing.transcript, None, "a read carries no transcript");
         assert_eq!(installing.partial, None);
         assert_eq!(installing.seq, None, "a read is no event");
 

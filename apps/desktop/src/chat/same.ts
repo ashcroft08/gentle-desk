@@ -6,6 +6,7 @@
 import type {
   PanelView_Serialize as PanelView,
   ShellView_Serialize as ShellView,
+  VoiceView_Serialize as VoiceView,
   WelcomeView_Serialize as WelcomeView,
 } from '../contract/bindings'
 
@@ -51,5 +52,15 @@ export function sameWelcome(a: WelcomeView | null, b: WelcomeView | null): boole
  * different object that must be drawn.
  */
 export function samePanel(a: PanelView | null, b: PanelView | null): boolean {
+  return a === null || b === null ? a === b : JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * Whether two pushes say the same about voice (voice-dictation T2, S2). By value
+ * for the reason the other slices are: Rust rebuilds the slice on every push, so
+ * identity would redraw the composer for every text delta, and ignoring it would
+ * never draw the transcript the child delivered once.
+ */
+export function sameVoice(a: VoiceView | null, b: VoiceView | null): boolean {
   return a === null || b === null ? a === b : JSON.stringify(a) === JSON.stringify(b)
 }

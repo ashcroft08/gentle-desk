@@ -3309,7 +3309,8 @@ pub struct ViewState {
     /// `gentle-desktop-rpc` widget's answers and `voice_update` events, so it is
     /// the chat on screen's voice and nobody else's. `None` until that chat's
     /// child answered anything about voice.
-    pub voice: Option<VoiceView>,    /// Where the shell's authentication stands (0.1.12, T3): provider names and
+    pub voice: Option<VoiceView>,
+    /// Where the shell's authentication stands (0.1.12, T3): provider names and
     /// their own check, never a key.
     pub auth: AuthView,
     /// The versions this machine runs and the newer ones published (0.1.12,

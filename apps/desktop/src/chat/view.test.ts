@@ -66,6 +66,9 @@ describe('chatOf', () => {
       chatProfile: null,
       // And nothing answered for its session mode yet (T3c): no control.
       sessionMode: null,
+      // Nor did any child say anything about voice (voice-dictation S2): the
+      // composer draws its mic idle and asks on the first click.
+      voice: null,
       fatal: null,
       whatsNew: null,
       shell: { pi_path: null, choice: null, ask: false, launcher_found: true, install: { type: 'Idle' }, restart_needed: false },
@@ -185,6 +188,7 @@ describe('chatOf', () => {
       branch: null,
       chatProfile: null,
       sessionMode: null,
+      voice: null,
       fatal: null,
       whatsNew: null,
       shell: { pi_path: null, choice: null, ask: false, launcher_found: true, install: { type: 'Idle' }, restart_needed: false },

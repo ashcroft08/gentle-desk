@@ -186,6 +186,7 @@
       contextUsage={chat.contextUsage}
       folder={chat.folder}
       branch={chat.branch}
+      voice={chat.voice}
     />
   </div>
 </div>

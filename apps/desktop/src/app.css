@@ -4729,3 +4729,221 @@ p {
   color: var(--bg);
   font-weight: 600;
 }
+
+/* The composer's microphone (voice-dictation T2, S1, S4): the artboard's quiet
+   32px round button beside Send (design/voice-dictation/01-composer-voice.html,
+   sheet A), red while it records (sheet D) and tinted while its install card is
+   open (sheet B). The mark is the artboard's own #mic symbol. */
+.composer .mic {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.composer .mic:hover:not([aria-disabled='true']) {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.composer .mic[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.composer .mic svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* The card is open: the button says so, in the accent the row already uses. */
+.composer .mic.chosen {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+/* Recording: the artboard's red, breathing mark. */
+.composer .mic.mic-on {
+  background: rgba(255, 133, 133, 0.16);
+  color: var(--danger);
+}
+
+.composer .mic.mic-on svg {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+/* The recording strip (sheet D): what the box holds instead of its text, with the
+   elapsed time read out to a screen reader by the strip's own name. */
+.composer .rec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+}
+
+.composer .rec .dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.composer .rec .time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.composer .rec .wave {
+  flex: 1;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.composer .rec .wave i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--danger);
+  opacity: 0.75;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer .mic.mic-on svg,
+  .composer .rec .dot {
+    animation: none;
+  }
+}
+
+/* The card a dictation draws above the box (sheets B, C, G, H): its own surface,
+   never a modal, so the composer under it keeps working. */
+.voice-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.voice-card h4 {
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.voice-card p {
+  color: var(--muted);
+  margin: 4px 0 0;
+  line-height: 1.5;
+  font-size: 12.5px;
+}
+
+.voice-card .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.voice-card .btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.voice-card .btn:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.voice-card .btn.pri {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.voice-card .prog {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+.voice-card .prog i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.voice-card .meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 12px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The one failure card (sheet G): the warning edge, and nothing else changed. */
+.voice-card.warn {
+  border-color: rgba(231, 180, 85, 0.55);
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.voice-card.warn h4 {
+  color: var(--warning);
+}
+
+/* Sheet E's spinner, in the row, until the transcript arrives. */
+.composer .spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  border-top-color: transparent;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The row's own quiet notes (sheets D, E, F): the recording's hint and what the
+   dictation did. Muted, never a status colour: nothing failed and nothing is
+   reserved. */
+.composer .note {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer .spin {
+    animation: none;
+  }
+}

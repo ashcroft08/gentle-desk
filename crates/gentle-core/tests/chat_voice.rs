@@ -5,7 +5,7 @@
 //! child's `voice_update` events. The event carries the one-shot transcript and
 //! the live partial, and both cross exactly once, in the event that carries them
 //! - so the state replaces them from each event instead of accumulating, and the
-//! event's own `seq` travels beside them so a page can tell two updates apart.
+//!   event's own `seq` travels beside them so a page can tell two updates apart.
 
 use gentle_core::chat::{reduce_chat, ChatState};
 use gentle_core::i18n::Language;
@@ -46,10 +46,7 @@ fn fold(state: ChatState, payload: &Value) -> ChatState {
 fn the_answer_to_the_desks_own_status_read_lands_in_the_voice_state() {
     let state = fold(ChatState::default(), &frame("voice_status_installing"));
 
-    let voice = state
-        .voice
-        .clone()
-        .expect("the status the answer carried");
+    let voice = state.voice.clone().expect("the status the answer carried");
     assert!(!voice.status.installed);
     assert!(voice.status.installing);
     assert_eq!(
@@ -155,7 +152,10 @@ fn an_answer_to_a_request_the_desk_did_not_make_is_no_voice_read() {
 
 #[test]
 fn an_event_or_a_payload_this_contract_does_not_read_changes_nothing() {
-    for name in ["an_event_this_build_does_not_know", "voice_update_foreign_shape"] {
+    for name in [
+        "an_event_this_build_does_not_know",
+        "voice_update_foreign_shape",
+    ] {
         let started = fold(ChatState::default(), &frame("voice_update_recording"));
 
         assert_eq!(

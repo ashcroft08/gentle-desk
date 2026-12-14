@@ -83,6 +83,15 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             commands::settings_snapshot,
             commands::check_packages,
             terminal_commands::open_terminal,
+            // The composer's microphone (voice-dictation T2, S1, S3): the five
+            // actions of one dictation, each its own command because the page
+            // names exactly one. The status read is the mic's first click and
+            // never a chat open, so the pinned open list is untouched.
+            bridge::voice_status,
+            bridge::voice_install,
+            bridge::voice_start,
+            bridge::voice_stop,
+            bridge::voice_cancel,
         ])
         .events(tauri_specta::collect_events![
             contract::StateChanged,

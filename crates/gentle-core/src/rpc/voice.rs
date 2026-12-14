@@ -34,9 +34,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::answer::{
-    as_object, optional_str, required_bool, required_member, AnswerError,
-};
+use super::answer::{as_object, optional_str, required_bool, required_member, AnswerError};
 use super::desktop::{
     DesktopChannel, DesktopClient, DesktopError, DesktopOutcome, NoAnswer, RequestError,
 };
@@ -373,9 +371,7 @@ pub enum VoiceOutcome<T> {
 /// Asks `capabilities` first when the client has none, so a failed connection is
 /// retried on the next read instead of poisoning the chat; support is never
 /// inferred.
-pub fn read_status<C: DesktopChannel>(
-    client: &mut DesktopClient<C>,
-) -> VoiceOutcome<VoiceStatus> {
+pub fn read_status<C: DesktopChannel>(client: &mut DesktopClient<C>) -> VoiceOutcome<VoiceStatus> {
     if client.capabilities().is_none() {
         client.connect();
     }

@@ -61,8 +61,7 @@ impl FakeChannel {
 
 impl DesktopChannel for FakeChannel {
     fn exchange(&self, request: &DesktopRequest) -> ChannelReply {
-        let envelope: Value =
-            serde_json::from_str(&request.json()).expect("the envelope is JSON");
+        let envelope: Value = serde_json::from_str(&request.json()).expect("the envelope is JSON");
         self.written.lock().unwrap().push(envelope);
         self.replies
             .lock()
@@ -192,8 +191,12 @@ fn an_error_code_this_build_does_not_know_is_still_a_code() {
 #[test]
 fn each_command_is_one_typed_round_trip_the_child_accepts() {
     type Call = fn(&mut DesktopClient<Arc<FakeChannel>>) -> VoiceOutcome<()>;
-    let commands: [(fn(&mut DesktopClient<Arc<FakeChannel>>) -> VoiceOutcome<()>, &str, &str); 4] = [
-        (install_voice as Call, "voice_install_accepted", VOICE_INSTALL),
+    let commands: [(Call, &str, &str); 4] = [
+        (
+            install_voice as Call,
+            "voice_install_accepted",
+            VOICE_INSTALL,
+        ),
         (start_voice as Call, "voice_start_accepted", VOICE_START),
         (stop_voice as Call, "voice_stop_accepted", VOICE_STOP),
         (cancel_voice as Call, "voice_cancel_accepted", VOICE_CANCEL),

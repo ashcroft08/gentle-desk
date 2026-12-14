@@ -2,9 +2,7 @@
 
 use gentle_core::chat::{reduce_chat, ChatState};
 use gentle_core::i18n::Language;
-use gentle_core::rpc::voice::{
-    VoiceErrorCode, VoiceMethod, VoiceStatus, VoiceState, VOICE_STATUS,
-};
+use gentle_core::rpc::voice::{VoiceErrorCode, VoiceMethod, VoiceState, VoiceStatus, VOICE_STATUS};
 use gentle_core::rpc::{decode_line, Decoded, PanelMethod, RpcEvent};
 use serde_json::{json, Value};
 
@@ -39,15 +37,27 @@ fn p1_fold_is_all_or_nothing_on_a_malformed_transcript() {
     let started = fold(ChatState::default(), &frame("voice_update_recording"));
     let mut malformed = frame("voice_update_transcript");
     malformed["data"]["transcript"] = json!({ "text": "dictado largo" }); // no truncated
-    assert_eq!(fold(started.clone(), &malformed), started, "missing truncated");
+    assert_eq!(
+        fold(started.clone(), &malformed),
+        started,
+        "missing truncated"
+    );
 
     let mut not_object = frame("voice_update_transcript");
     not_object["data"]["transcript"] = json!("dictado largo");
-    assert_eq!(fold(started.clone(), &not_object), started, "transcript is a string");
+    assert_eq!(
+        fold(started.clone(), &not_object),
+        started,
+        "transcript is a string"
+    );
 
     let mut bad_partial = frame("voice_update_recording");
     bad_partial["data"]["partial"] = json!(5);
-    assert_eq!(fold(started.clone(), &bad_partial), started, "partial is a number");
+    assert_eq!(
+        fold(started.clone(), &bad_partial),
+        started,
+        "partial is a number"
+    );
 }
 
 // P2: all-or-nothing - an update whose status misses a field changes nothing.
@@ -56,11 +66,19 @@ fn p2_fold_is_all_or_nothing_on_a_status_missing_a_field() {
     let started = fold(ChatState::default(), &frame("voice_update_recording"));
     let mut missing = frame("voice_update_recording");
     missing["data"].as_object_mut().unwrap().remove("download");
-    assert_eq!(fold(started.clone(), &missing), started, "no download member");
+    assert_eq!(
+        fold(started.clone(), &missing),
+        started,
+        "no download member"
+    );
 
     let mut bad_bytes = frame("voice_update_recording");
     bad_bytes["data"]["download"] = json!({ "done_bytes": "5", "total_bytes": 20 });
-    assert_eq!(fold(started.clone(), &bad_bytes), started, "done_bytes is a string");
+    assert_eq!(
+        fold(started.clone(), &bad_bytes),
+        started,
+        "done_bytes is a string"
+    );
 }
 
 // P3: the read does not clobber partial/seq either (the transcript's twin case).
@@ -69,9 +87,16 @@ fn p3_a_read_keeps_the_partial_and_the_seq() {
     let state = fold(ChatState::default(), &frame("voice_update_recording"));
     let state = fold(state, &frame("voice_status_answer"));
     let voice = state.voice.expect("the read's state");
-    assert_eq!(voice.partial.as_deref(), Some("hola"), "the live text survives a read");
+    assert_eq!(
+        voice.partial.as_deref(),
+        Some("hola"),
+        "the live text survives a read"
+    );
     assert_eq!(voice.seq, Some(41), "the event's sequence survives a read");
-    assert!(voice.status.installed, "the status fields come from the read");
+    assert!(
+        voice.status.installed,
+        "the status fields come from the read"
+    );
 }
 
 // P4: a LATER valid event replaces the one-shot transcript.
@@ -80,7 +105,10 @@ fn p4_a_later_event_without_a_transcript_revokes_it() {
     let state = fold(ChatState::default(), &frame("voice_update_transcript"));
     let state = fold(state, &frame("voice_update_error"));
     let voice = state.voice.expect("the later event's state");
-    assert_eq!(voice.transcript, None, "an event without a transcript revokes it");
+    assert_eq!(
+        voice.transcript, None,
+        "an event without a transcript revokes it"
+    );
     assert_eq!(voice.status.error, Some(VoiceErrorCode::NoSpeech));
     assert_eq!(voice.seq, Some(43));
 }
@@ -114,7 +142,10 @@ fn p5_request_id_parsing_edges_and_cross_prefix() {
         let id = method.request_id(42);
         assert_eq!(VoiceMethod::of_request_id(&id), Some(method));
     }
-    assert_eq!(VoiceMethod::Status.request_id(1), "desk-voice-voice_status-1");
+    assert_eq!(
+        VoiceMethod::Status.request_id(1),
+        "desk-voice-voice_status-1"
+    );
     assert_eq!(VOICE_STATUS, "voice_status");
 }
 
@@ -122,14 +153,28 @@ fn p5_request_id_parsing_edges_and_cross_prefix() {
 #[test]
 fn p6_error_code_vocabulary_round_trips() {
     let codes = [
-        "install_failed", "voice_unavailable", "not_installed", "already_installed",
-        "already_installing", "already_recording", "not_recording", "capture_failed",
-        "no_speech", "decode_failed",
+        "install_failed",
+        "voice_unavailable",
+        "not_installed",
+        "already_installed",
+        "already_installing",
+        "already_recording",
+        "not_recording",
+        "capture_failed",
+        "no_speech",
+        "decode_failed",
     ];
     for code in codes {
-        assert_eq!(VoiceErrorCode::parse(code).as_str(), code, "{code} round trips");
+        assert_eq!(
+            VoiceErrorCode::parse(code).as_str(),
+            code,
+            "{code} round trips"
+        );
     }
-    assert_eq!(VoiceErrorCode::parse("brand_new_code"), VoiceErrorCode::Unknown);
+    assert_eq!(
+        VoiceErrorCode::parse("brand_new_code"),
+        VoiceErrorCode::Unknown
+    );
     assert_eq!(VoiceErrorCode::Unknown.as_str(), "unknown");
 }
 
@@ -149,12 +194,15 @@ fn p7_model_bytes_parse_and_project_exactly() {
 fn p8_a_read_on_an_untouched_chat_has_no_seq_and_no_one_shot() {
     let state = fold(ChatState::default(), &frame("voice_status_answer"));
     let voice = state.voice.expect("the read's state");
-    assert_eq!(voice, VoiceState::of_status(VoiceStatus {
-        installed: true,
-        installing: false,
-        download: None,
-        recording: false,
-        transcribing: false,
-        error: None,
-    }));
+    assert_eq!(
+        voice,
+        VoiceState::of_status(VoiceStatus {
+            installed: true,
+            installing: false,
+            download: None,
+            recording: false,
+            transcribing: false,
+            error: None,
+        })
+    );
 }

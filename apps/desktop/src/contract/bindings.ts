@@ -187,6 +187,39 @@ export const commands = {
 	 *  meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
+	/**
+	 *  What the composer's mic needs before its first click (voice-dictation T2,
+	 *  S2): the child's own status, asked once, when the button is used and not
+	 *  before.
+	 * 
+	 *  It carries no parameter, and the answer is not this return value: the child's
+	 *  `voice_status` answer is one widget frame that the chat's fold turns into
+	 *  `ViewState.voice`, so the composer draws it from the push that follows.
+	 */
+	voiceStatus: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("voice_status")),
+	/**
+	 *  Starts the opt-in install of the dictation model (voice-dictation T2, S3).
+	 * 
+	 *  Accepted is all this says: the progress arrives as the child's own
+	 *  `voice_update` events, drawn from the bytes they carry.
+	 */
+	voiceInstall: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("voice_install")),
+	/**
+	 *  Starts recording (voice-dictation T2, S1, S4). The audio and the model are the
+	 *  child's own worker process; the desk never holds a byte of it.
+	 */
+	voiceStart: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("voice_start")),
+	/**
+	 *  Ends recording (voice-dictation T2, S5). The transcript does NOT come back
+	 *  here: the child delivers it once in a `voice_update` event, which is what
+	 *  `ViewState.voice` carries to the composer.
+	 */
+	voiceStop: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("voice_stop")),
+	/**
+	 *  Discards a recording (voice-dictation T2, S4): the artboard's Cancel, and
+	 *  nothing of the audio ever becomes text.
+	 */
+	voiceCancel: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("voice_cancel")),
 };
 
 /** Events */
