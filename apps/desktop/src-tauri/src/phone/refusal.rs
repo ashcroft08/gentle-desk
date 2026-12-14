@@ -46,6 +46,13 @@ pub enum Refusal {
     TooManyActions,
     /// The app has not armed what runs actions yet, so nothing was done (T4).
     NotReady,
+    /// The app has not armed what lists and reads the STORED sessions yet, so
+    /// nothing of them is served (phone-sessions S1, S2): an empty list would
+    /// read as "you have no saved sessions".
+    SavedUnavailable,
+    /// The phone is reading as many saved sessions as it allows (phone-sessions
+    /// S2): the request was not queued behind them.
+    ReadBusy,
     /// A body that states no length this server reads.
     LengthRequired,
     /// A body larger than the bound.
@@ -83,6 +90,7 @@ impl Refusal {
             Self::ChatBusy | Self::StaleDialog => 409,
             Self::TooManyActions => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
+            Self::SavedUnavailable | Self::ReadBusy => 503,
         }
     }
 
@@ -113,6 +121,8 @@ impl Refusal {
             Self::WrongAnswer => "the answer does not match the question",
             Self::TooManyActions => "too many actions at once",
             Self::NotReady => "the app is not ready for the phone's actions yet",
+            Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
+            Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,
         }

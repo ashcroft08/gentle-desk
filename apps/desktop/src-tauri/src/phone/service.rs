@@ -27,6 +27,7 @@ use super::access::Access;
 use super::action::Actions;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
+use super::saved::Saved;
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
 use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
@@ -74,6 +75,10 @@ pub struct Service {
     /// What runs the three actions (phone-access S6 P2, T4): one cell per run, so
     /// the bridge arms it once and every server this service starts shares it.
     actions: Arc<Actions>,
+    /// What lists and reads the STORED sessions (phone-sessions S1, S2): one cell
+    /// per run, armed once by the bridge, and shared by every server this service
+    /// starts.
+    saved: Arc<Saved>,
     inner: Mutex<Inner>,
 }
 
@@ -105,6 +110,7 @@ impl Service {
             config,
             live: Arc::new(Live::new()),
             actions: Arc::new(Actions::new()),
+            saved: Arc::new(Saved::new()),
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -126,6 +132,13 @@ impl Service {
         &self.actions
     }
 
+    /// The cell that lists and reads the stored sessions (phone-sessions S1, S2):
+    /// the bridge arms it once with the app's own index and session-file seam, and
+    /// the server shares it across every start and stop.
+    pub fn saved(&self) -> &Arc<Saved> {
+        &self.saved
+    }
+
     /// Open the loopback listeners, if they are not open already.
     ///
     /// Answers `Err` with the reason the user can read when the port is taken or
@@ -145,7 +158,8 @@ impl Service {
                 Arc::clone(&prefix),
                 self.config.limits,
             )
-            .with_actions(Arc::clone(&self.actions)),
+            .with_actions(Arc::clone(&self.actions))
+            .with_saved(Arc::clone(&self.saved)),
         );
         match Server::start(self.config, access) {
             Ok(server) => {

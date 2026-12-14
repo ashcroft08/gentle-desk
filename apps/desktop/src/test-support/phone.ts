@@ -26,12 +26,18 @@ export function chrome(over: Partial<PhoneChromeView> = {}): PhoneChromeView {
   return { language: 'es', theme: 'dark', ...over }
 }
 
+/** The opaque workspace id the fixture's chat belongs to (phone-sessions S8): a
+ *  shaped name, never a path, so a test that filters by it has something real to
+ *  use and nothing of the machine's to leak. */
+export const WORKSPACE_ID = '4f2a9c1e5b7d8a3f6c0e2d4b8a1f9c7e'
+
 /** One chat row, with the artboard's own values unless a test says otherwise. */
 export function chat(id: string, over: Partial<Chat> = {}): Chat {
   return {
     id,
     title: `${id} chat`,
     workspace: 'gentle-desk',
+    workspace_id: WORKSPACE_ID,
     model: 'Claude Sonnet 5.5',
     mark: 'Idle',
     foreground: false,

@@ -32,20 +32,31 @@ use std::sync::Arc;
 
 use gentle_app::{ChatId, Intent};
 use gentle_core::chat::Dialog;
+use gentle_core::i18n::Language;
 use gentle_core::rpc::UiAnswer;
+use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
-use crate::phone::{Action, Actor, Complaint, Outcome, Topic};
+use crate::phone::{
+    workspace, Action, Actor, Complaint, Files, Outcome, SavedFiles, SavedIndex, SavedIndexView,
+    SavedSession, Topic,
+};
 
 /// Installs the phone's projection on the hub this run serves from (phone-access
-/// S4, T2).
+/// S4, T2), and what lists and reads the STORED sessions (phone-sessions S1, S2).
 ///
 /// The hub is handed a Weak handle, exactly as the bridge's other sinks are: the
 /// service that owns it is owned by the holder, so a strong handle here would keep
 /// the run alive for the phone's sake. Nothing is built until a stream asks for a
 /// topic, and what IS built comes from the app's own state
 /// ([`AppStateHolder::phone_snapshot`]).
+///
+/// The saved-session cell is armed in this same step, because it is the same
+/// switch: a phone that lists stored sessions asks two questions of this holder -
+/// which sessions it has, and where one of them is read from - and neither is a
+/// question the phone module can answer alone (the app's index and the run's
+/// session-file seam are both here).
 pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
     let weak = Arc::downgrade(holder);
     holder
@@ -55,6 +66,35 @@ pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
             weak.upgrade()
                 .and_then(|holder| holder.phone_snapshot(topic))
         }));
+    arm_phone_saved(holder);
+}
+
+/// Installs what the phone's saved-session routes read (phone-sessions S1, S2):
+/// the app's own index of stored sessions, and the session-file seam of this run.
+///
+/// Both closures are asked on every request and hold nothing: the index is the
+/// app's state as it is at that moment (a session the desktop opened between two
+/// lists leaves the saved set at once), and the seam is the one the Profile tab
+/// reads through, armed at startup with the store a path must stay inside. A run
+/// that resolved no store arms no reader, and the phone is told so instead of
+/// being served nothing.
+fn arm_phone_saved(holder: &Arc<AppStateHolder>) {
+    let saved = Arc::clone(holder.phone().saved());
+    let weak = Arc::downgrade(holder);
+    saved.arm_index(Arc::new(move || match weak.upgrade() {
+        Some(holder) => holder.phone_saved_index(),
+        // A run whose holder is gone holds no session: the list is empty and every
+        // name it ever issued answers 404.
+        None => SavedIndexView {
+            sessions: Vec::new(),
+            language: Language::En,
+        },
+    }) as SavedIndex);
+    let weak = Arc::downgrade(holder);
+    saved.arm_files(
+        Arc::new(move || weak.upgrade().and_then(|holder| holder.phone_saved_files()))
+            as SavedFiles,
+    );
 }
 
 /// Installs what runs the phone's three actions (phone-access S6 P2, T4) on the
@@ -280,6 +320,74 @@ impl AppStateHolder {
     pub fn phone_snapshot(&self, topic: &Topic) -> Option<String> {
         let app = lock(&self.app);
         crate::phone::snapshot(&app, &self.images, topic)
+    }
+
+    /// The stored sessions the phone may list (phone-sessions S1, S8): the app's
+    /// own session index without the chats it holds OPEN, each placed in the
+    /// workspace the sidebar's own grouping puts it in, and the language this run
+    /// words the phone's chrome in.
+    ///
+    /// A chat is open when the app has a `ChatState` for it, which is the same
+    /// round trip the sidebar's rows and the phone's inbox make
+    /// ([`ChatId::of_session`]): a session listed in the inbox keeps its card
+    /// there and is never listed a second time here.
+    ///
+    /// The grouping, the workspace key and the workspace label are the runtime's
+    /// ([`gentle_runtime::workspaces::build`]), the same rule the sidebar draws
+    /// its headers with, so two folders that share a name are two workspaces here
+    /// exactly when they are two there. The title is cut by the SIDEBAR's own rule
+    /// ([`crate::sessions::view::row_title`]): no path of any kind leaves this
+    /// function, and a workspace travels as its key and its label.
+    fn phone_saved_index(&self) -> SavedIndexView {
+        // The config is read before the app's own lock is taken, as the sidebar's
+        // tree builds it.
+        let config = self.config_snapshot().config.clone();
+        let app = lock(&self.app);
+        let list = workspaces::build(&config, &app.sessions);
+        // Where each session sits, by its index in the app's list: the same order
+        // the workspace list points into.
+        let mut places: Vec<Option<(String, String)>> = vec![None; app.sessions.len()];
+        for space in &list.workspaces {
+            let label = workspace::label(&space.label);
+            for index in &space.sessions {
+                if let Some(slot) = places.get_mut(*index) {
+                    *slot = Some((space.key.clone(), label.clone()));
+                }
+            }
+        }
+        let sessions: Vec<SavedSession> = app
+            .sessions
+            .iter()
+            .enumerate()
+            .filter(|(_index, session)| {
+                app.chats
+                    .state(&ChatId::of_session(&session.path))
+                    .is_none()
+            })
+            .map(|(index, session)| SavedSession {
+                path: session.path.clone(),
+                title: crate::sessions::view::row_title(session),
+                workspace: places[index].as_ref().map(|(_key, label)| label.clone()),
+                workspace_key: places[index].as_ref().map(|(key, _label)| key.clone()),
+                modified_ms: session.modified_ms,
+                message_count: session.message_count,
+            })
+            .collect();
+        SavedIndexView {
+            sessions,
+            language: app.language(),
+        }
+    }
+
+    /// The session-file seam of this run, as the phone's reader takes it (S2): the
+    /// same reader and store the Profile tab's binding half reads through, so a
+    /// stored session is read by one rule and confined by one store.
+    fn phone_saved_files(&self) -> Option<Files> {
+        let armed = lock(&self.session_files).clone()?;
+        Some(Files {
+            read: armed.files,
+            store: armed.store,
+        })
     }
 
     /// Installs what pushes the slice once a phone read answers. Armed with the

@@ -39,6 +39,18 @@
 //!   whichever chat the desktop happens to be on;
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<id>` — one agent's thread.
 //!
+//! And two more read the STORED sessions the app does not have open
+//! (phone-sessions S1, S2, S3), each a `GET` answered in one piece:
+//!
+//! - `GET /<prefix>/api/saved` — the saved sessions that are not open on the
+//!   computer, most recent first, bounded, each behind an opaque id;
+//! - `GET /<prefix>/api/session?id=<opaque>` — the READ-ONLY transcript of one of
+//!   them, read off the request thread and never starting a child.
+//!
+//! Neither of the two ever carries or accepts a filesystem path: the id is
+//! resolved through the app's own session index, and an id that index does not
+//! hold is the same bare 404 an unknown route is ([`saved`]).
+//!
 //! Phase 2's three actions (S6 P2, T4) are the CLOSED allowlist of everything that
 //! can change, and each one is a `POST` that maps to one intent the desktop already
 //! has ([`Action`], [`Actions`]):
@@ -91,10 +103,12 @@ mod prefix;
 mod projection;
 mod refusal;
 mod response;
+mod saved;
 mod serve;
 mod server;
 mod service;
 mod tailnet;
+pub mod workspace;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
@@ -118,6 +132,10 @@ pub use prefix::{
 pub use projection::{snapshot, PREVIEW_CHARS, PREVIEW_SCAN, THREAD_ITEMS};
 pub use refusal::Refusal;
 pub use response::{Response, API_POLICY, PLACEHOLDER_POLICY, SHELL_POLICY};
+pub use saved::{
+    confined, id_shaped, Files, Saved, SavedFiles, SavedIndex, SavedIndexView, SavedSession,
+    ID_HEX_LEN, MAX_CACHED, MAX_IN_FLIGHT, MAX_ITEM_CHARS, READ_DEADLINE,
+};
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
     Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
@@ -125,3 +143,4 @@ pub use server::{
 };
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
+pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};

@@ -38,6 +38,7 @@
 
 use gentle_app::{AppState, ChatId};
 use gentle_core::chat::{ChatItem, ChatState};
+use gentle_runtime::app_config::folder_key;
 use gentle_runtime::clock::now_ms;
 
 use crate::contract::{
@@ -46,7 +47,7 @@ use crate::contract::{
     MAX_PHONE_AGENTS, MAX_PHONE_CHATS,
 };
 use crate::images::Images;
-use crate::phone::{appearance, Topic};
+use crate::phone::{appearance, workspace, Topic};
 use crate::{dialogs, helper_thread, helpers, sessions, state_view, view};
 
 /// How many rows of a chat's thread one snapshot carries: the SAME window the
@@ -138,11 +139,18 @@ fn chrome(state: &AppState) -> PhoneChromeView {
 /// preview and the age are this module's, and both are bounded.
 fn row(state: &AppState, chat: &ChatId) -> PhoneChatView {
     let thread = state.chats.state(chat);
+    // The workspace this chat sits in, by the OPAQUE id of the folder the chip
+    // names (phone-sessions S8). The key is the runtime's own
+    // ([`folder_key`]), so a card and the saved list's chip name one folder one
+    // way - and the path it was computed from stays here.
+    let workspace_id = state_view::folder_of(state, chat)
+        .and_then(|folder| workspace::id_of(&folder_key(&folder.path)));
     PhoneChatView {
         id: chat.as_str().to_owned(),
         title: sessions::view::header_title(state, chat),
         // The LABEL the desktop's folder chip draws; its path stays here.
         workspace: state_view::folder_of(state, chat).map(|folder| folder.name),
+        workspace_id,
         model: state.chats.model(chat).map(|model| model.name.clone()),
         mark: state_view::phone_mark(state.chats.activity(chat).unwrap_or_default()),
         foreground: state.chats.foreground() == Some(chat),
@@ -412,6 +420,6 @@ fn age_ms(state: &AppState, chat: &ChatId) -> Option<f64> {
 
 /// A count the contract carries as `u32`: saturating, never wrapping, so a
 /// clamped count marks a clamp instead of aliasing a small one.
-fn narrow(value: usize) -> u32 {
+pub(crate) fn narrow(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }

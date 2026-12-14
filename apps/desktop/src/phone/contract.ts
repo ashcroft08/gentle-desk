@@ -746,6 +746,13 @@ export type PhoneChatView_Deserialize = {
 	/**  The mark the inbox groups it under. */
 	mark: PhoneMarkView,
 	/**
+	 *  The OPAQUE id of the workspace this chat belongs to (phone-sessions S8):
+	 *  the same id the saved list's chips carry, so the PWA can filter the
+	 *  cards it already draws without a second list and without a path. `None`
+	 *  for a chat with no folder at all.
+	 */
+	workspace_id?: string | null,
+	/**
 	 *  Whether this is the chat the DESKTOP has in front. The phone may open any
 	 *  chat, so this is information, never a gate.
 	 */
@@ -795,6 +802,13 @@ export type PhoneChatView_Serialize = {
 	model: string | null,
 	/**  The mark the inbox groups it under. */
 	mark: PhoneMarkView,
+	/**
+	 *  The OPAQUE id of the workspace this chat belongs to (phone-sessions S8):
+	 *  the same id the saved list's chips carry, so the PWA can filter the
+	 *  cards it already draws without a second list and without a path. `None`
+	 *  for a chat with no folder at all.
+	 */
+	workspace_id: string | null,
 	/**
 	 *  Whether this is the chat the DESKTOP has in front. The phone may open any
 	 *  chat, so this is information, never a gate.

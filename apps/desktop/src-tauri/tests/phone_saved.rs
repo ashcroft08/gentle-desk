@@ -1,0 +1,791 @@
+//! The phone's saved sessions over real loopback sockets (phone-sessions S1, S2,
+//! S3, S8): the list, the READ-ONLY transcript of one stored session, and the
+//! workspace filter.
+//!
+//! Every request here is one a browser on the phone would write, and every
+//! assertion is made where the phone really is: the status code, the JSON body,
+//! and the file the answer was built from. The tailnet is the fake behind its
+//! trait, the prefix lives in a scratch folder outside the worktree, the sessions
+//! live in one too, and each server binds a port the operating system just said
+//! was free.
+//!
+//! The three rules this file exists for. ONE: the phone never sees or sends a
+//! path - a row carries an opaque id, and a path written where an id goes is the
+//! bare 404 an unknown route is. TWO: an id the app's index does not hold is
+//! refused before a file is touched. THREE: what a file answers is bounded and
+//! honest - the tail the open thread draws, a cap that is never guessed past, and
+//! the two states that say why there is nothing.
+
+mod phone_seam;
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use gentle_app::{ChatId, Input, SessionItem};
+use gentle_core::chat::SESSION_FILE_MAX_BYTES;
+use gentle_desk_lib::bridge::{arm_phone_live, AppStateHolder};
+use gentle_desk_lib::config::ConfigSnapshot;
+use gentle_desk_lib::contract::{
+    LanguageView, PhoneChatDetailView, PhoneInboxView, PhoneSavedThreadView, PhoneSavedView,
+    PhoneTranscriptStateView, PhoneWorkspaceView, MAX_PHONE_WORKSPACES, MAX_SAVED,
+};
+use gentle_desk_lib::phone::{
+    workspace, Config, Files, Limits, SavedIndexView, SavedSession, ServeRead, ServeStatus,
+    Service, Tailnet, Topic, ID_HEX_LEN,
+};
+use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+
+/// The header a page load and a fetch of this bridge both send.
+const HEADERS: [(&str, &str); 2] = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+
+/// One running phone bridge over an app that really folds: the holder, the
+/// server the switch would start, the secret, and the scratch store its sessions
+/// live in.
+struct Phone {
+    holder: Arc<AppStateHolder>,
+    service: Arc<Service>,
+    port: u16,
+    prefix: String,
+    dir: tempfile::TempDir,
+}
+
+impl Phone {
+    fn start() -> Self {
+        Self::with(Limits::default())
+    }
+
+    fn with(limits: Limits) -> Self {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let config = dir.path().join("config.json");
+        let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
+            &config,
+        ))));
+        let port = free_port();
+        let service = Arc::new(Service::new(
+            Some(dir.path().join("phone")),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config { port, limits },
+        ));
+        holder.set_phone_service(Arc::clone(&service));
+        // The session-file seam the Profile tab reads through, armed here with the
+        // store this test owns: the phone's reader asks for exactly this.
+        let store = dir.path().join("sessions");
+        std::fs::create_dir_all(&store).expect("the scratch store");
+        holder.arm_session_files(
+            Arc::new(|path: &Path, _language| {
+                std::fs::read_to_string(path)
+                    .map(Some)
+                    .map_err(|error| error.to_string())
+            }),
+            store,
+        );
+        // The projection and the saved-session source the bridge arms at startup.
+        arm_phone_live(&holder);
+        service.start().expect("the server starts");
+        let prefix = service
+            .view(true)
+            .prefix
+            .expect("a running server has a prefix");
+        Self {
+            holder,
+            service,
+            port,
+            prefix,
+            dir,
+        }
+    }
+
+    fn store(&self) -> PathBuf {
+        self.dir.path().join("sessions")
+    }
+
+    /// One session file inside the store, written with `text`.
+    fn write(&self, project: &str, name: &str, text: &str) -> PathBuf {
+        let folder = self.store().join(project);
+        std::fs::create_dir_all(&folder).expect("the project folder");
+        let path = folder.join(name);
+        std::fs::write(&path, text).expect("the session file");
+        path
+    }
+
+    /// The sessions the app lists, as [`Input::SessionsLoaded`] carries them.
+    fn listed(&self, sessions: Vec<SessionItem>) {
+        self.holder.fold_input(Input::SessionsLoaded(sessions));
+    }
+
+    /// Opens one of them on the computer, as the desktop's own intent does.
+    fn open(&self, path: &Path) {
+        let path = path.to_string_lossy().into_owned();
+        self.holder
+            .dispatch(gentle_desk_lib::contract::UiIntent::OpenChat {
+                chat_id: path.clone(),
+            });
+        self.holder.fold_input(Input::ChatOpened {
+            chat: ChatId::of_session(&path),
+        });
+    }
+
+    /// One admitted `GET`, answered whole: the status and the body.
+    fn get(&self, tail: &str) -> (u16, String) {
+        let answer = ask(self.port, &request("GET", &self.path(tail), &HEADERS));
+        (status_of(&answer), body_of(&answer).to_owned())
+    }
+
+    /// The same, into the contract's own shape.
+    fn saved(&self, tail: &str) -> PhoneSavedView {
+        let (status, body) = self.get(tail);
+        assert_eq!(status, 200, "the saved list answers: {body}");
+        serde_json::from_str(&body).expect("the list is the contract's own shape")
+    }
+
+    /// The transcript of one row, into the contract's own shape.
+    fn transcript(&self, id: &str) -> PhoneSavedThreadView {
+        let (status, body) = self.get(&format!("/api/session?id={id}"));
+        assert_eq!(status, 200, "the transcript answers: {body}");
+        serde_json::from_str(&body).expect("the transcript is the contract's own shape")
+    }
+
+    /// The snapshot the phone's inbox stream carries now, built from the app's
+    /// state exactly as the stream builds it.
+    fn inbox(&self) -> PhoneInboxView {
+        let body = self
+            .holder
+            .phone_snapshot(&Topic::Inbox)
+            .expect("the inbox of an app with a chat open");
+        serde_json::from_str(&body).expect("the inbox is the contract's own shape")
+    }
+
+    fn path(&self, tail: &str) -> String {
+        format!("/{}{tail}", self.prefix)
+    }
+
+    /// One admitted `POST`, with the evidence a change must carry (S3): without it
+    /// the same-site layer refuses before any route is reached.
+    fn post(&self, tail: &str, body: &str) -> String {
+        let length = body.len().to_string();
+        ask(
+            self.port,
+            &format!(
+                "{}{body}",
+                request(
+                    "POST",
+                    &self.path(tail),
+                    &[
+                        ("Host", DNS),
+                        ("Tailscale-User-Login", OWNER),
+                        ("Sec-Fetch-Site", "same-origin"),
+                        ("Content-Type", "application/json"),
+                        ("Content-Length", &length),
+                    ],
+                )
+            ),
+        )
+    }
+}
+
+/// The chat id text of one stored session: the round trip the phone's routes make.
+fn id_text(path: &Path) -> String {
+    ChatId::of_session(&path.to_string_lossy())
+        .as_str()
+        .to_owned()
+}
+
+/// One stored session as the app's list holds it: `cwd` is the workspace it
+/// belongs to.
+fn session(path: &Path, title: &str, cwd: &str, modified_ms: u64) -> SessionItem {
+    SessionItem {
+        path: path.to_string_lossy().into_owned(),
+        title: title.to_owned(),
+        cwd: cwd.to_owned(),
+        modified_ms,
+        message_count: 3,
+    }
+}
+
+/// One session-file line, as the session reader projects it.
+fn line(text: &str) -> String {
+    format!(
+        "{{\"type\":\"message\",\"message\":{{\"role\":\"user\",\"content\":{}}}}}\n",
+        serde_json::to_string(text).expect("a JSON string")
+    )
+}
+
+/// A whole path written where an id goes, encoded the way the PWA's
+/// `encodeURIComponent` would.
+fn encoded(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Whether `text` holds any path separator, which nothing the phone carries may.
+fn separated(text: &str) -> bool {
+    text.contains('/') || text.contains('\\')
+}
+
+#[test]
+fn the_saved_list_is_what_is_not_open_and_carries_no_path() {
+    let phone = Phone::start();
+    let first = phone.write("p", "first.jsonl", &line("hola"));
+    let second = phone.write("p", "second.jsonl", &line("chau"));
+    let open = phone.write("p", "open.jsonl", &line("abierta"));
+    phone.listed(vec![
+        session(
+            &first,
+            "Seguimos con gentle-desk",
+            "/home/me/gentle-desk",
+            1_000,
+        ),
+        session(&second, "Revisá la migración", "/home/me/curriculum", 2_000),
+        session(&open, "La que está abierta", "/home/me/gentle-desk", 3_000),
+    ]);
+    phone.open(&open);
+
+    let (status, body) = phone.get("/api/saved");
+    assert_eq!(status, 200);
+    let list: PhoneSavedView = serde_json::from_str(&body).expect("the contract's shape");
+    assert_eq!(list.total, 2, "the open chat is not listed twice");
+    assert_eq!(list.rows.len(), 2);
+    assert_eq!(
+        list.rows[0].title, "Revisá la migración",
+        "most recent first"
+    );
+    assert_eq!(list.rows[1].title, "Seguimos con gentle-desk");
+    assert_eq!(list.chrome.language, LanguageView::En);
+
+    // No path of any kind, in any field, and no file name either.
+    let store = phone.store().to_string_lossy().into_owned();
+    assert!(!body.contains(&store), "the store path never travels");
+    assert!(!body.contains(".jsonl"), "no file name travels");
+    for row in &list.rows {
+        assert_eq!(row.id.len(), ID_HEX_LEN);
+        assert!(!separated(&row.id));
+        assert!(!row.id.contains(".."));
+        assert!(!separated(row.workspace.as_deref().unwrap_or_default()));
+    }
+    assert!(list.rows[0].age_ms.is_some(), "the age is the index's own");
+}
+
+#[test]
+fn a_title_is_cut_as_the_sidebar_cuts_it() {
+    let phone = Phone::start();
+    let path = phone.write("p", "long.jsonl", &line("hola"));
+    let long = "Un título larguísimo que no entra en la columna del sidebar";
+    phone.listed(vec![session(&path, long, "/home/me/gentle-desk", 1_000)]);
+
+    let list = phone.saved("/api/saved");
+    let title = &list.rows[0].title;
+    assert_ne!(title, long, "the row does not carry the whole title");
+    assert_eq!(title.chars().count(), 33, "32 characters and the cut mark");
+    assert!(title.ends_with('…'));
+}
+
+#[test]
+fn the_rows_are_bounded_at_fifty_with_the_real_total() {
+    let phone = Phone::start();
+    let sessions: Vec<SessionItem> = (0..60)
+        .map(|index| {
+            let path = phone.write("p", &format!("s{index}.jsonl"), &line("hola"));
+            session(
+                &path,
+                &format!("Sesión {index}"),
+                "/home/me/gentle-desk",
+                1_000 + index,
+            )
+        })
+        .collect();
+    phone.listed(sessions);
+
+    let list = phone.saved("/api/saved");
+    assert_eq!(list.rows.len(), MAX_SAVED);
+    assert_eq!(list.total, 60);
+    assert_eq!(list.rows[0].title, "Sesión 59", "most recent first");
+}
+
+#[test]
+fn a_saved_session_reads_its_tail_without_starting_anything() {
+    let phone = Phone::start();
+    let mut text = String::new();
+    for index in 0..55 {
+        text.push_str(&line(&format!("mensaje {index}")));
+    }
+    let path = phone.write("p", "thread.jsonl", &text);
+    phone.listed(vec![session(
+        &path,
+        "Hilo guardado",
+        "/home/me/gentle-desk",
+        1_000,
+    )]);
+    let id = phone.saved("/api/saved").rows[0].id.clone();
+
+    let view = phone.transcript(&id);
+    assert_eq!(view.state, PhoneTranscriptStateView::Ready);
+    assert_eq!(
+        view.items.len(),
+        50,
+        "the same window the open thread draws"
+    );
+    assert_eq!(view.dropped, 5, "the rows the window left out");
+    assert_eq!(view.chat.id, id);
+    assert_eq!(view.chat.title, "Hilo guardado");
+    // Nothing was started: the app still holds no chat for that session.
+    assert!(phone.holder.phone_snapshot(&Topic::Chat(id)).is_none());
+}
+
+#[test]
+fn a_file_past_the_cap_and_a_missing_file_each_say_why() {
+    let phone = Phone::start();
+    let huge = phone.write("p", "huge.jsonl", &"x".repeat(SESSION_FILE_MAX_BYTES + 1));
+    let gone = phone.store().join("p").join("gone.jsonl");
+    phone.listed(vec![
+        session(&huge, "Enorme", "/home/me/gentle-desk", 2_000),
+        session(&gone, "Borrada", "/home/me/gentle-desk", 1_000),
+    ]);
+    let list = phone.saved("/api/saved");
+
+    let too_long = phone.transcript(&list.rows[0].id);
+    assert_eq!(too_long.state, PhoneTranscriptStateView::TooLong);
+    assert!(too_long.items.is_empty(), "no partial guess is drawn");
+    let unreadable = phone.transcript(&list.rows[1].id);
+    assert_eq!(unreadable.state, PhoneTranscriptStateView::Unreadable);
+    assert!(unreadable.items.is_empty());
+}
+
+#[test]
+fn an_unknown_id_and_a_path_written_where_an_id_goes_are_both_a_404() {
+    let phone = Phone::start();
+    let path = phone.write("p", "real.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Real", "/home/me/gentle-desk", 1_000)]);
+    let known = phone.saved("/api/saved").rows[0].id.clone();
+
+    // A name of the right shape this run never issued.
+    let unknown = "0".repeat(ID_HEX_LEN);
+    assert_ne!(unknown, known);
+    for value in [
+        unknown.clone(),
+        encoded(&path.to_string_lossy()),
+        encoded(&format!(
+            "{}/../real.jsonl",
+            phone.store().join("p").to_string_lossy()
+        )),
+        encoded(".."),
+        encoded(&phone.store().to_string_lossy()),
+    ] {
+        let (status, body) = phone.get(&format!("/api/session?id={value}"));
+        assert_eq!(status, 404, "`{value}` is not an id");
+        assert_eq!(body, "not found", "the same bare 404 an unknown route is");
+    }
+    // The real one still answers, so the refusals above are about the value.
+    assert_eq!(
+        phone.transcript(&known).state,
+        PhoneTranscriptStateView::Ready
+    );
+}
+
+#[test]
+fn an_unknown_name_is_refused_before_a_file_is_touched() {
+    // The seams are installed here, over the real routes: the index names one
+    // session and the reader counts every file it is asked for, so "nothing was
+    // read" is a number and not a hope.
+    let phone = Phone::start();
+    let path = phone.write("p", "counted.jsonl", &line("hola"));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&reads);
+    let store = phone.store();
+    let index_path = path.to_string_lossy().into_owned();
+    phone
+        .service
+        .saved()
+        .arm_index(Arc::new(move || SavedIndexView {
+            sessions: vec![SavedSession {
+                path: index_path.clone(),
+                title: "Contada".to_owned(),
+                workspace: Some("gentle-desk".to_owned()),
+                workspace_key: Some("home/me/gentle-desk".to_owned()),
+                modified_ms: 1_000,
+                message_count: 1,
+            }],
+            language: gentle_core::i18n::Language::En,
+        }));
+    phone.service.saved().arm_files(Arc::new(move || {
+        let counter = Arc::clone(&counter);
+        let store = store.clone();
+        Some(Files {
+            store,
+            read: Arc::new(move |path: &Path, _language| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                std::fs::read_to_string(path)
+                    .map(Some)
+                    .map_err(|error| error.to_string())
+            }),
+        })
+    }));
+
+    let list = phone.saved("/api/saved");
+    assert_eq!(reads.load(Ordering::SeqCst), 0, "listing reads no file");
+    let unknown = "1".repeat(ID_HEX_LEN);
+    let (status, _body) = phone.get(&format!("/api/session?id={unknown}"));
+    assert_eq!(status, 404);
+    assert_eq!(
+        reads.load(Ordering::SeqCst),
+        0,
+        "an unknown id opens no file at all"
+    );
+    // The name the index does hold reads exactly one file.
+    assert_eq!(
+        phone.transcript(&list.rows[0].id).state,
+        PhoneTranscriptStateView::Ready
+    );
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_session_the_desktop_opens_leaves_the_saved_list_and_its_name_dies() {
+    let phone = Phone::start();
+    let path = phone.write("p", "leaving.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Se va", "/home/me/gentle-desk", 1_000)]);
+    let id = phone.saved("/api/saved").rows[0].id.clone();
+    assert_eq!(phone.transcript(&id).state, PhoneTranscriptStateView::Ready);
+
+    phone.open(&path);
+    let list = phone.saved("/api/saved");
+    assert_eq!(list.total, 0, "the open chat keeps its own card");
+    assert!(list.rows.is_empty());
+    let (status, _body) = phone.get(&format!("/api/session?id={id}"));
+    assert_eq!(status, 404, "the name of a session that left is gone");
+}
+
+#[test]
+fn the_workspace_chips_name_the_saved_sessions_of_each_folder() {
+    let phone = Phone::start();
+    let mut sessions = Vec::new();
+    for index in 0..3 {
+        let path = phone.write("a", &format!("a{index}.jsonl"), &line("hola"));
+        sessions.push(session(
+            &path,
+            &format!("A {index}"),
+            "/home/me/gentle-desk",
+            1_000 + index,
+        ));
+    }
+    for index in 0..2 {
+        let path = phone.write("b", &format!("b{index}.jsonl"), &line("chau"));
+        sessions.push(session(
+            &path,
+            &format!("B {index}"),
+            "/home/me/curriculum",
+            2_000 + index,
+        ));
+    }
+    phone.listed(sessions);
+
+    let list = phone.saved("/api/saved");
+    assert_eq!(list.total, 5);
+    let chips = &list.workspaces;
+    assert_eq!(chips.len(), 2, "one chip per workspace with saved sessions");
+    // Most recent first: `b` moved last.
+    assert_eq!(chips[0].label, "curriculum");
+    assert_eq!(chips[0].count, 2);
+    assert_eq!(chips[1].label, "gentle-desk");
+    assert_eq!(chips[1].count, 3);
+    for chip in chips {
+        assert!(workspace::id_shaped(&chip.id), "an opaque id: {}", chip.id);
+        assert!(!separated(&chip.label));
+    }
+    assert_ne!(chips[0].id, chips[1].id);
+
+    // The filter reaches the server: one workspace's own sessions, its own total.
+    let filtered = phone.saved(&format!("/api/saved?workspace={}", chips[1].id));
+    assert_eq!(filtered.total, 3);
+    assert_eq!(filtered.rows.len(), 3);
+    assert!(filtered
+        .rows
+        .iter()
+        .all(|row| row.workspace.as_deref() == Some("gentle-desk")));
+    assert_eq!(
+        filtered.workspaces, *chips,
+        "a filtered list keeps the chips it answered with"
+    );
+
+    // The other workspace, by its own id.
+    let other = phone.saved(&format!("/api/saved?workspace={}", chips[0].id));
+    assert_eq!(other.total, 2);
+    assert!(other
+        .rows
+        .iter()
+        .all(|row| row.workspace.as_deref() == Some("curriculum")));
+}
+
+#[test]
+fn a_filtered_list_is_still_bounded_and_counted_for_its_workspace() {
+    let phone = Phone::start();
+    let mut sessions = Vec::new();
+    for index in 0..60 {
+        let path = phone.write("a", &format!("a{index}.jsonl"), &line("hola"));
+        sessions.push(session(
+            &path,
+            &format!("A {index}"),
+            "/home/me/gentle-desk",
+            1_000 + index,
+        ));
+    }
+    let elsewhere = phone.write("b", "b.jsonl", &line("chau"));
+    sessions.push(session(&elsewhere, "B", "/home/me/curriculum", 9_000));
+    phone.listed(sessions);
+
+    let chips = phone.saved("/api/saved").workspaces;
+    let a = chips
+        .iter()
+        .find(|chip| chip.label == "gentle-desk")
+        .expect("the workspace of sixty sessions");
+    assert_eq!(a.count, 60, "the chip counts what it filters");
+    let filtered = phone.saved(&format!("/api/saved?workspace={}", a.id));
+    assert_eq!(filtered.rows.len(), MAX_SAVED);
+    assert_eq!(filtered.total, 60, "the real total for that filter");
+}
+
+#[test]
+fn two_workspaces_with_the_same_folder_name_are_two_chips() {
+    let phone = Phone::start();
+    let left = phone.write("l", "left.jsonl", &line("izquierda"));
+    let right = phone.write("r", "right.jsonl", &line("derecha"));
+    phone.listed(vec![
+        session(&left, "Izquierda", "/home/me/work/gentle-desk", 1_000),
+        session(&right, "Derecha", "/home/me/copy/gentle-desk", 2_000),
+    ]);
+
+    let list = phone.saved("/api/saved");
+    assert_eq!(list.workspaces.len(), 2, "same name, two workspaces");
+    let [newer, older] = &list.workspaces[..] else {
+        panic!("two chips");
+    };
+    assert_ne!(newer.id, older.id, "same name, two ids");
+    assert_ne!(
+        newer.label, older.label,
+        "same name, distinguishable labels"
+    );
+    // The app's own rule extends the repeated name with the parent segment, and
+    // the phone writes it without a separator.
+    assert_eq!(newer.label, "copy · gentle-desk");
+    assert_eq!(older.label, "work · gentle-desk");
+    for chip in [newer, older] {
+        assert!(!separated(&chip.label), "`{}` carries no path", chip.label);
+    }
+
+    let filtered = phone.saved(&format!("/api/saved?workspace={}", newer.id));
+    assert_eq!(filtered.total, 1);
+    assert_eq!(filtered.rows[0].title, "Derecha");
+    assert_eq!(
+        filtered.rows[0].workspace.as_deref(),
+        Some("copy · gentle-desk")
+    );
+}
+
+#[test]
+fn an_unknown_workspace_id_answers_an_empty_list_and_a_path_is_refused() {
+    let phone = Phone::start();
+    let path = phone.write("p", "one.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Una", "/home/me/gentle-desk", 1_000)]);
+
+    // A well-shaped id this list does not hold: the truth is that there is
+    // nothing to show, and the chips still come back so the PWA can refresh them.
+    let unknown = "f".repeat(workspace::WORKSPACE_ID_HEX);
+    let empty: PhoneSavedView =
+        serde_json::from_str(&phone.get(&format!("/api/saved?workspace={unknown}")).1)
+            .expect("the contract's shape");
+    assert_eq!(empty.total, 0);
+    assert!(empty.rows.is_empty());
+    assert_eq!(
+        empty.workspaces.len(),
+        1,
+        "the chips are still the real ones"
+    );
+
+    // A value that is not an id at all is the bare 404: no path, no `..`, no empty
+    // value is silently read as "no filter".
+    for value in [
+        encoded("/home/me/gentle-desk"),
+        encoded(".."),
+        encoded(&format!("{}/../p", phone.store().to_string_lossy())),
+        String::new(),
+        "xyz".to_owned(),
+        "0".repeat(workspace::WORKSPACE_ID_HEX + 1),
+    ] {
+        let (status, body) = phone.get(&format!("/api/saved?workspace={value}"));
+        assert_eq!(status, 404, "`{value}` is not a workspace id");
+        assert_eq!(body, "not found");
+    }
+}
+
+#[test]
+fn a_workspace_id_is_never_a_path_or_a_separator() {
+    let phone = Phone::start();
+    let path = phone.write("p", "one.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Una", "/home/me/gentle-desk", 1_000)]);
+    let (status, body) = phone.get("/api/saved");
+    assert_eq!(status, 200);
+    let store = phone.store().to_string_lossy().into_owned();
+    assert!(!body.contains(&store));
+    assert!(!body.contains(".jsonl"));
+    let list: PhoneSavedView = serde_json::from_str(&body).expect("the contract");
+    for chip in &list.workspaces {
+        assert!(!chip.id.contains('/'));
+        assert!(!chip.id.contains('\\'));
+        assert!(!chip.id.contains('.'));
+        assert!(!separated(&chip.label));
+    }
+}
+
+#[test]
+fn an_open_chat_carries_the_same_workspace_id_as_its_chip() {
+    let phone = Phone::start();
+    let two = phone.write("p2", "two.jsonl", &line("dos"));
+    let one = phone.write("p", "one.jsonl", &line("uno"));
+    phone.listed(vec![
+        session(&two, "Dos", "/home/me/curriculum", 2_000),
+        session(&one, "Una", "/home/me/gentle-desk", 1_000),
+    ]);
+    phone.open(&two);
+
+    // The saved list names the folder of the session that is still stored...
+    let list = phone.saved("/api/saved");
+    let chip = list
+        .workspaces
+        .iter()
+        .find(|chip| chip.label == "gentle-desk")
+        .expect("one chip for the not-open session");
+    assert_eq!(chip.count, 1);
+    // ...and the open chat's card names its own folder by the same kind of id, so
+    // the PWA can filter the cards it already draws.
+    let inbox = phone.inbox();
+    let card = inbox
+        .chats
+        .iter()
+        .find(|row| row.title == "Dos")
+        .expect("the open chat");
+    let carried = card.workspace_id.as_deref().expect("an id, not a path");
+    assert!(workspace::id_shaped(carried));
+    assert_ne!(
+        carried, chip.id,
+        "two folders, two ids - the card and the chip are different workspaces"
+    );
+    // The id is the app's own workspace key, hashed: the same one the chip of that
+    // folder would carry.
+    assert_eq!(carried, workspace::id_of("home/me/curriculum").unwrap());
+    assert_eq!(chip.id, workspace::id_of("home/me/gentle-desk").unwrap());
+}
+
+#[test]
+fn the_saved_routes_are_under_the_same_admission() {
+    let phone = Phone::start();
+    let path = phone.write("p", "one.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Una", "/home/me/gentle-desk", 1_000)]);
+
+    // Without the secret in the path: the same bare 404 an unknown route is.
+    let answer = ask(phone.port, &request("GET", "/api/saved", &HEADERS));
+    assert_eq!(status_of(&answer), 404);
+
+    // A `POST` of a reading route: the method, and nothing read.
+    assert_eq!(status_of(&phone.post("/api/saved", "{}")), 405);
+    assert_eq!(status_of(&phone.post("/api/session?id=x", "{}")), 405);
+
+    // An unknown route is still the bare 404, whatever the method.
+    assert_eq!(phone.get("/api/nope").0, 404);
+    assert_eq!(status_of(&phone.post("/api/nope", "{}")), 404);
+    // No id at all is not a session.
+    assert_eq!(phone.get("/api/session").0, 404);
+
+    // Another machine's `Host` never reaches a route, the new ones included.
+    let answer = ask(
+        phone.port,
+        &request(
+            "GET",
+            &phone.path("/api/saved"),
+            &[
+                ("Host", "evil.example.com"),
+                ("Tailscale-User-Login", OWNER),
+            ],
+        ),
+    );
+    assert_eq!(status_of(&answer), 403);
+}
+
+#[test]
+fn the_chips_are_bounded_and_most_recent_first() {
+    let phone = Phone::start();
+    let mut sessions = Vec::new();
+    for index in 0..(MAX_PHONE_WORKSPACES + 4) {
+        let folder = format!("w{index}");
+        let path = phone.write(&folder, "one.jsonl", &line("hola"));
+        sessions.push(session(
+            &path,
+            &format!("Sesión {index}"),
+            &format!("/home/me/{folder}"),
+            1_000 + index as u64,
+        ));
+    }
+    phone.listed(sessions);
+
+    let list: PhoneSavedView = serde_json::from_str(&phone.get("/api/saved").1).expect("shape");
+    assert_eq!(list.workspaces.len(), MAX_PHONE_WORKSPACES);
+    assert_eq!(
+        list.workspaces[0].label,
+        format!("w{}", MAX_PHONE_WORKSPACES + 3),
+        "the newest workspace first"
+    );
+    assert_eq!(
+        list.total,
+        MAX_PHONE_WORKSPACES as u32 + 4,
+        "the rows are not capped"
+    );
+}
+
+/// The chips a detail view of an open chat carries: the PWA filters the cards it
+/// already draws by `workspace_id`, so both routes must name one folder one way.
+#[test]
+fn a_chat_detail_carries_the_workspace_id_of_its_folder() {
+    let phone = Phone::start();
+    let path = phone.write("p", "detail.jsonl", &line("hola"));
+    phone.listed(vec![session(
+        &path,
+        "Detalle",
+        "/home/me/gentle-desk",
+        1_000,
+    )]);
+    phone.open(&path);
+
+    let body = phone
+        .holder
+        .phone_snapshot(&Topic::Chat(id_text(&path)))
+        .expect("the open chat's own snapshot");
+    let detail: PhoneChatDetailView = serde_json::from_str(&body).expect("the contract's shape");
+    assert_eq!(
+        detail.chat.workspace_id.as_deref(),
+        workspace::id_of("home/me/gentle-desk").as_deref(),
+        "the same id the chips carry"
+    );
+    assert_eq!(detail.chat.workspace.as_deref(), Some("gentle-desk"));
+}
+
+/// A chip nobody's workspace answers is not an id: the help the contract carries
+/// is that a workspace id is exactly `WORKSPACE_ID_HEX` hex characters.
+#[test]
+fn a_workspace_chip_is_a_bounded_row_of_the_contract() {
+    let phone = Phone::start();
+    let path = phone.write("p", "one.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Una", "/home/me/gentle-desk", 1_000)]);
+    let list = phone.saved("/api/saved");
+    let rows: &Vec<PhoneWorkspaceView> = &list.workspaces;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].count, 1);
+    assert_eq!(rows[0].id.len(), workspace::WORKSPACE_ID_HEX);
+}
