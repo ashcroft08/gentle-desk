@@ -60,3 +60,25 @@ export function groups(chats: readonly Chat[]): Group[] {
 export function hiddenChats(total: number, shown: number): number {
   return Math.max(0, total - shown)
 }
+
+/**
+ * The chats the workspace filter of `S8` lets through: the ones of the selected
+ * workspace and - always - the ones that need the reader, because a chat waiting
+ * on an answer outranks where it lives (the artboard's rule, screen G1).
+ *
+ * The order is the app's and never the filter's: a list that reorders itself when
+ * a chip is tapped is how a reader taps the wrong chat.
+ */
+export function visible(chats: readonly Chat[], filter: string | null): Chat[] {
+  if (filter === null) return [...chats]
+  return chats.filter((chat) => chat.workspace_id === filter || chat.mark === 'NeedsAttention')
+}
+
+/**
+ * Whether a chat that survived the filter comes from ANOTHER workspace: its row
+ * then says where it is from on its own second line (screen G1), so a chat drawn
+ * outside the chosen workspace never reads as one of its chats.
+ */
+export function foreign(chat: Chat, filter: string | null): boolean {
+  return filter !== null && chat.workspace_id !== filter
+}

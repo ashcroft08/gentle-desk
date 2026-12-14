@@ -150,3 +150,89 @@ describe('a refusal is a typed value, never a thrown error', () => {
     expect(await perform(SEND)).toEqual({ ok: false, failure: 'refused', status: 200 })
   })
 })
+
+// `continue` (phone-sessions S4, T3): one POST naming the opaque id of a saved row,
+// and an answer that carries the chat it opened - which is what write-to-resume
+// sends to next.
+describe('continue', () => {
+  it('posts the opaque id, and reads the chat and which of the two it was', async () => {
+    answering(200, '{"chat":"session:C:\\\\sessions\\\\a.jsonl","state":"opened"}')
+
+    const outcome = await perform({ kind: 'continue', session: 'a1b2c3' })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      chat: 'session:C:\\sessions\\a.jsonl',
+      state: 'opened',
+    })
+    expect(calls[0].url).toBe('api/continue')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"id":"a1b2c3"}')
+  })
+
+  it('reads already-open as its own state, so the screen can say it once', async () => {
+    answering(200, '{"chat":"session:a","state":"already_open"}')
+
+    expect(await perform({ kind: 'continue', session: 'a1b2c3' })).toMatchObject({
+      ok: true,
+      state: 'already_open',
+    })
+  })
+
+  it('reads the live cap as its own failure: a 409 here is not a busy chat', async () => {
+    // The server answers 409 for the cap alone on this route (S5, L9), so the
+    // sentence the screen draws is the cap's - never the chat's.
+    answering(409, 'your computer has no room for another chat right now')
+
+    expect(await perform({ kind: 'continue', session: 'a1b2c3' })).toEqual({
+      ok: false,
+      failure: 'cap',
+      status: 409,
+    })
+  })
+
+  it('reads a 404 as the session that is no longer on the computer', async () => {
+    answering(404, 'not found')
+
+    expect(await perform({ kind: 'continue', session: 'a1b2c3' })).toEqual({
+      ok: false,
+      failure: 'noSession',
+      status: 404,
+    })
+  })
+
+  it('keeps the budget and the busy computer as the failures they are', async () => {
+    answering(429, 'too many actions')
+    expect(await perform({ kind: 'continue', session: 'a' })).toEqual({
+      ok: false,
+      failure: 'tooMany',
+      status: 429,
+    })
+
+    answering(503, 'the app has not finished starting')
+    expect(await perform({ kind: 'continue', session: 'a' })).toEqual({
+      ok: false,
+      failure: 'unavailable',
+      status: 503,
+    })
+  })
+
+  it('never calls a 200 with nothing opened a success', async () => {
+    // A 200 whose body names no chat leaves write-to-resume nowhere to send.
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'continue', session: 'a' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+
+    answering(200, '{"chat":"session:a","state":"elsewhere"}')
+    expect(await perform({ kind: 'continue', session: 'a' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+  })
+})

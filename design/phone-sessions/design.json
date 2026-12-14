@@ -1,0 +1,14 @@
+{
+  "title": "El historial en el celular",
+  "brief": "Una propuesta para la app del celular: el historial como pantalla propia (abierta desde una sola fila al final de la bandeja, con el total real del filtro de proyecto), la fila de chips de proyecto con el punto de quien te necesita, la conversación del historial en solo lectura con el cuadro de escribir dormido («Escribe para retomar» y «Solo abrir»), los rechazos por tope de chats con el texto intacto, y los estados de cargando, vacío, sin conexión, muy larga, ya abierta y ya no está (S1, S2, S4, S5, S8 de odd/tasks/phone-sessions.md).",
+  "feature": "odd/tasks/phone-sessions.md",
+  "artboards": [
+    {
+      "file": "01-saved.html",
+      "title": "Historial: la pantalla, la lectura y escribir para retomar",
+      "tradeoff": "Una propuesta en 17 pantallas más las palabras en inglés de cada hoja: la bandeja con la fila Historial al final y los chips de proyecto, el historial en su pantalla con la misma fila de chips y el tope al pie, los estados (cargando, vacío, sin conexión, filtrado), la conversación en solo lectura con el cuadro dormido, enviando y ya abierta, los rechazos con Reintentar, muy larga, ya no está, los chips desbordados y dos pantallas en claro. El costo: una pantalla más que recorrer antes de ver el historial, una fila fija de chips bajo el encabezado (menos alto para la lista), y que retomar escribiendo obligue a que `continue` conteste el id del chat abierto para poder enviar después.",
+      "width": 1700,
+      "height": 5620
+    }
+  ]
+}

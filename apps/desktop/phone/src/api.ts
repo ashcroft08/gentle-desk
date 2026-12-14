@@ -18,10 +18,15 @@ import type { Route } from './routes'
 /** The inbox's own stream: every chat the app has open. */
 export const INBOX_URL = 'api/inbox'
 
-/** The closed allowlist of what the phone may change (S6 P2): send, stop, answer. */
+/** The closed allowlist of what the phone may change (S6 P2): send, stop, answer, and
+ *  - since phone-sessions S4 - continue (open a stored session as a chat). */
 export const SEND_URL = 'api/send'
 export const STOP_URL = 'api/stop'
 export const ANSWER_URL = 'api/answer'
+export const CONTINUE_URL = 'api/continue'
+
+/** The history's list (phone-sessions S1, S8): one GET, filtered by workspace. */
+export const SAVED_URL = 'api/saved'
 
 /** One chat's stream, by the id the inbox carried. */
 export function chatUrl(chat: string): string {
@@ -33,7 +38,24 @@ export function agentUrl(chat: string, agent: string): string {
   return `api/agent?chat=${encodeURIComponent(chat)}&agent=${encodeURIComponent(agent)}`
 }
 
-/** The one stream the screen `route` names. */
+/**
+ * The saved list, for every workspace or for the one `workspace` names.
+ *
+ * The filter is the OPAQUE workspace id (S8) and never a path: the server filters
+ * its own index by it and answers the real total FOR THAT FILTER, which is why the
+ * phone must not filter the 50 rows it was given.
+ */
+export function savedUrl(workspace: string | null): string {
+  return workspace === null ? SAVED_URL : `${SAVED_URL}?workspace=${encodeURIComponent(workspace)}`
+}
+
+/** One stored session's READ-ONLY transcript (phone-sessions S2), by its opaque id. */
+export function sessionUrl(session: string): string {
+  return `api/session?id=${encodeURIComponent(session)}`
+}
+
+/** The one stream the screen `route` names. The history's two screens do not
+ *  stream: they read once (`savedUrl`, `sessionUrl`, `read.ts`). */
 export function urlOf(route: Route): string {
   switch (route.kind) {
     case 'inbox':
@@ -42,5 +64,9 @@ export function urlOf(route: Route): string {
       return chatUrl(route.chat)
     case 'agent':
       return agentUrl(route.chat, route.agent)
+    case 'history':
+      return SAVED_URL
+    case 'saved':
+      return sessionUrl(route.session)
   }
 }

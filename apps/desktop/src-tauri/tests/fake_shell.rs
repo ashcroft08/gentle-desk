@@ -33,8 +33,8 @@ use gentle_desk_lib::close::{BridgeSteps, CloseFlow, Deadlines};
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigWriter;
 use gentle_desk_lib::contract::{
-    ChatActivityMark, ChatActivityView, MessageRole, MessageView, NoticeLevel, NoticeView,
-    UiIntent, ViewState,
+    ChatActivityMark, ChatActivityView, MessageRole, MessageView, NoticeActionView, NoticeLevel,
+    NoticeView, UiIntent, ViewState,
 };
 use gentle_desk_lib::effects::RuntimeExecutor;
 use gentle_desk_lib::events::{EventPump, Push};
@@ -771,11 +771,13 @@ fn a_workspace_folder_that_is_gone_starts_no_child() {
     let gone = harness.root.join("gone");
     let bridge = Bridge::runtime_executor();
 
-    open_new_chat_in(&bridge, &gone.to_string_lossy());
+    let chat = open_new_chat_in(&bridge, &gone.to_string_lossy());
 
-    // The host's refusal comes back through the failed-open path the reducer
-    // already defines: one error notice naming the chat and its reason, and the
-    // opening phase over.
+    // The host's refusal reaches the reducer as the death of the child this chat
+    // asked for (phone-sessions T2, F2): one error notice naming the chat and the
+    // reason the start failed, and the app's own dead-child mark - its next open
+    // starts a fresh child, and a prompt to it is refused instead of being
+    // appended behind a child that is not there.
     let view = wait_for("the failed open to be reported", || {
         last_where(&bridge.pushed, |view| !view.notices.is_empty())
     });
@@ -786,9 +788,18 @@ fn a_workspace_folder_that_is_gone_starts_no_child() {
         "the reason names the folder, got {:?}",
         view.notices[0].text
     );
-    assert!(
-        view.activity.is_empty(),
-        "a failed open ends the opening phase"
+    assert_eq!(
+        view.activity,
+        vec![ChatActivityView {
+            chat_id: chat.clone(),
+            activity: ChatActivityMark::Ended,
+        }],
+        "a failed open IS a dead child: the chat is ended, never left idle"
+    );
+    assert_eq!(
+        view.notices[0].action,
+        Some(NoticeActionView::RestartChat { chat_id: chat }),
+        "and the notice carries the Restart that starts a fresh child"
     );
 
     // The refusal happens before any child is started, so nothing ran.

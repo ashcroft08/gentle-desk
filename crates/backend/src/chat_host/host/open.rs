@@ -16,6 +16,30 @@ use super::super::{ChatKey, Child, HostError, Opened};
 use super::state::{Slot, Tag};
 use super::ChatHost;
 
+/// Whether one open moves the host's foreground mark to the chat it opens.
+///
+/// The mark is what the host's own protection reads
+/// ([`policy::ChatView::protected`]), so it is the chat the user is WATCHING that
+/// survives the idle reap and the live cap's reaping - never the chat a phone
+/// opened in the background (phone-sessions T2, S4, L3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Foreground {
+    /// The desktop's open: the chat becomes the one the user is on.
+    Take,
+    /// A background open: the mark stays exactly where it was.
+    Stay,
+}
+
+impl Foreground {
+    /// Moves the mark when this open takes the foreground, and leaves it where
+    /// it is when it does not.
+    fn apply(self, mark: &mut Option<ChatKey>, key: &ChatKey) {
+        if self == Self::Take {
+            *mark = Some(key.clone());
+        }
+    }
+}
+
 impl ChatHost {
     /// Opens `key` in the folder of this process, which is what a caller that
     /// names no folder inherits.
@@ -36,6 +60,41 @@ impl ChatHost {
     ///
     /// Reopening a chat whose child died starts a fresh child, in `folder`.
     pub fn open_in(&self, key: ChatKey, folder: Option<PathBuf>) -> Result<Opened, HostError> {
+        self.open_with(key, folder, Foreground::Take)
+    }
+
+    /// [`ChatHost::open_in`] WITHOUT moving the foreground mark: the phone's
+    /// continue, which opens a stored session as a chat in the background
+    /// (phone-sessions T2, S4, L3).
+    ///
+    /// Everything the open itself does is the desktop's: a chat with no child (or
+    /// a dead one) starts a fresh child in `folder`, a chat that is already up is
+    /// only marked as touched, and room is made the same way - by reaping the
+    /// idle children and, at the live cap, the least recently used unprotected
+    /// one.
+    ///
+    /// What does NOT happen is the mark: the chat the user is looking at is the
+    /// one [`policy::ChatView::protected`] protects from the reap, so a phone may
+    /// never move it (L3). A chat opened this way is a chat nobody is watching,
+    /// so the next open may reap it once it is idle - and a send makes it working,
+    /// which protects it like any other.
+    pub fn open_in_background(
+        &self,
+        key: ChatKey,
+        folder: Option<PathBuf>,
+    ) -> Result<Opened, HostError> {
+        self.open_with(key, folder, Foreground::Stay)
+    }
+
+    /// The one open: `foreground` decides whether this call moves the host's
+    /// foreground mark to the chat it opens, and everything else is shared, so
+    /// the two entry points can never drift apart.
+    fn open_with(
+        &self,
+        key: ChatKey,
+        folder: Option<PathBuf>,
+        foreground: Foreground,
+    ) -> Result<Opened, HostError> {
         let now = self.clock.now();
         let mut stops: Vec<Box<dyn Child>> = Vec::new();
         let generation;
@@ -67,7 +126,7 @@ impl ChatHost {
             if let Some(slot) = state.slots.get_mut(&key) {
                 slot.mark(None, now);
                 let starting = slot.is_spawning();
-                state.foreground = Some(key);
+                foreground.apply(&mut state.foreground, &key);
                 // A child still starting is not a live one: a caller that would
                 // write to it has to know the difference (S2, R3-existing-false-promise).
                 return Ok(if starting {
@@ -102,7 +161,7 @@ impl ChatHost {
             state
                 .slots
                 .insert(key.clone(), Slot::spawning(generation, now));
-            state.foreground = Some(key.clone());
+            foreground.apply(&mut state.foreground, &key);
         }
         // Starting and stopping a child take seconds: never under the lock.
         //

@@ -63,7 +63,12 @@ impl Chats {
     /// lazy start fires once, so an ask for a chat this answers `true` for sends
     /// nothing at all. `false` for a chat allocated by an open that has started
     /// nothing, and for a chat the app never heard of.
-    pub(crate) fn is_started(&self, chat: &ChatId) -> bool {
+    ///
+    /// `pub` because a shell outside this crate counts the children a session's
+    /// open would sit beside: the phone's `continue` asks the HOST's live cap
+    /// whether there is room (phone-sessions S5), and a chat that was allocated but
+    /// never started is in the open set with no child behind it.
+    pub fn is_started(&self, chat: &ChatId) -> bool {
         self.entries.get(chat).is_some_and(|entry| entry.started)
     }
 

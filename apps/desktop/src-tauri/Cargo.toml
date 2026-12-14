@@ -87,6 +87,11 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The opaque workspace id of the phone's saved sessions (phone-sessions S8). sha2
+# 0.10.9 is already locked transitively (tauri-codegen, through the build the app
+# already has), so naming it here adds no package; a hand-written digest would be
+# cryptographic code to review and maintain, which one id does not justify.
+sha2 = "0.10"
 specta = { version = "2.0.0-rc.26", features = ["derive"] }
 specta-typescript = "0.0.13"
 tauri-specta = { version = "2.0.0-rc.24", features = ["typescript"] }

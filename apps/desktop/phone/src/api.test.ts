@@ -3,7 +3,7 @@
 // prefix the build cannot know and the user can rotate.
 
 import { describe, expect, it } from 'vitest'
-import { agentUrl, chatUrl, INBOX_URL, urlOf } from './api'
+import { agentUrl, chatUrl, INBOX_URL, savedUrl, SAVED_URL, sessionUrl, urlOf } from './api'
 
 /** Every URL this module can produce. */
 const ALL = [
@@ -12,6 +12,9 @@ const ALL = [
   chatUrl('C:\\sessions\\a b#1.jsonl'),
   agentUrl('chat-one', 'h1'),
   agentUrl('C:\\sessions\\a b#1.jsonl', 'ag/ent'),
+  savedUrl(null),
+  savedUrl('4f2a9c1e5b7d8a3f'),
+  sessionUrl('4f2a9c1e5b7d8a3f'),
 ]
 
 describe("the phone's endpoints", () => {
@@ -46,5 +49,20 @@ describe("the phone's endpoints", () => {
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'chat' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'agents' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
+  })
+
+  // The history's two reads (phone-sessions S1, S2, S8): one GET each, and the
+  // filter is the opaque workspace id, never a path.
+  it('names the saved list, with and without the workspace filter', () => {
+    expect(SAVED_URL).toBe('api/saved')
+    expect(savedUrl(null)).toBe('api/saved')
+    expect(savedUrl('id-a')).toBe('api/saved?workspace=id-a')
+    expect(savedUrl('a b&c')).toBe(`api/saved?workspace=${encodeURIComponent('a b&c')}`)
+  })
+
+  it("names one stored session's transcript by its opaque id", () => {
+    expect(sessionUrl('4f2a')).toBe('api/session?id=4f2a')
+    expect(sessionUrl('a b#1')).toBe(`api/session?id=${encodeURIComponent('a b#1')}`)
+    expect(sessionUrl('a b#1')).not.toContain('#')
   })
 })

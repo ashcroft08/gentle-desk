@@ -118,6 +118,17 @@ pub fn phone_contract_builder() -> Builder<tauri::Wry> {
         .typ::<contract::PhoneInboxView>()
         .typ::<contract::PhoneChatDetailView>()
         .typ::<contract::PhoneAgentThreadView>()
+        // The history's two reads (phone-sessions S1, S2, S4; PWA T3): the list of
+        // the stored sessions, the READ-ONLY transcript of one of them, and the
+        // three types they are built from - the row, the workspace chip the filter
+        // travels as, and the transcript's own state. They are named one by one and
+        // not left to collection: a screen that imports them must fail HERE when
+        // the builder stops exporting them.
+        .typ::<contract::PhoneSavedView>()
+        .typ::<contract::PhoneSavedThreadView>()
+        .typ::<contract::PhoneSavedChatView>()
+        .typ::<contract::PhoneWorkspaceView>()
+        .typ::<contract::PhoneTranscriptStateView>()
 }
 
 /// The exporter the phone's contract is written with, shared by the dev-time

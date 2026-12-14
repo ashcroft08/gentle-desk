@@ -247,6 +247,20 @@ pub const MAX_PHONE_CHATS: usize = 64;
 /// [`PhoneAgentsView::total`] carries the full count.
 pub const MAX_PHONE_AGENTS: usize = 32;
 
+/// How many saved sessions one list snapshot carries at most (phone-sessions
+/// S1): the same pattern [`MAX_PHONE_CHATS`] follows beside the open set.
+///
+/// [`PhoneSavedView::total`] carries how many the app really has saved and not
+/// open, so a phone shown fewer rows than there are can say so instead of
+/// quietly lying.
+pub const MAX_SAVED: usize = 50;
+
+/// How many workspace chips one saved list carries at most (phone-sessions S8).
+/// The chips are the workspaces with saved sessions, most recent first;
+/// [`PhoneSavedView::workspaces`] is bounded while the list's own `total` stays
+/// the real count for whichever filter was asked for.
+pub const MAX_PHONE_WORKSPACES: usize = 32;
+
 /// Which card of the inbox a chat is drawn in (phone-access S4, T2; artboard
 /// `design/phone-access/02-pwa.html`, screen A: Te necesitan / Trabajando /
 /// Respuesta nueva / Abiertos).
@@ -305,6 +319,11 @@ pub struct PhoneChatView {
     pub model: Option<String>,
     /// The mark the inbox groups it under.
     pub mark: PhoneMarkView,
+    /// The OPAQUE id of the workspace this chat belongs to (phone-sessions S8):
+    /// the same id the saved list's chips carry, so the PWA can filter the
+    /// cards it already draws without a second list and without a path. `None`
+    /// for a chat with no folder at all.
+    pub workspace_id: Option<String>,
     /// Whether this is the chat the DESKTOP has in front. The phone may open any
     /// chat, so this is information, never a gate.
     pub foreground: bool,
@@ -448,6 +467,115 @@ pub struct PhoneAgentThreadView {
     /// card's meta - the counts and the child's time - so the header and the card
     /// can never disagree, and no clock is derived a second time here.
     pub agent: PhoneAgentView,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
+}
+
+/// One saved session as the phone's list draws it (phone-sessions S1): a stored
+/// session the app does NOT hold open.
+///
+/// No path travels, in either direction. `id` is an opaque name this run issues
+/// for the session and the only thing the transcript route accepts: a value the
+/// app's own session index does not hold is answered as an unknown topic (404)
+/// before any file is touched (S3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneSavedChatView {
+    /// The opaque id the transcript route takes back. Never a path, never a
+    /// separator, and never anything the phone can turn into one.
+    pub id: String,
+    /// The stored title cut as the sidebar cuts it (the 32-character row rule),
+    /// which the app applies when it hands the row over.
+    pub title: String,
+    /// The workspace LABEL the sidebar's folder chip draws, never its path.
+    pub workspace: Option<String>,
+    /// How many messages the session holds, from the app's own index.
+    pub message_count: u32,
+    /// How long ago the session file last moved, in milliseconds, by THIS
+    /// server's clock (`None` for a row the app has no timestamp for).
+    pub age_ms: Option<f64>,
+}
+
+/// One workspace chip of the saved list (phone-sessions S8): the OPAQUE id the
+/// `workspace` query takes, the label the phone draws, and how many saved
+/// sessions it holds.
+///
+/// The label is the sidebar's own naming rule (a repeated folder name extended
+/// with the parent segments it takes to tell two workspaces apart), written
+/// without a path separator: no chip can ever be read as a path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneWorkspaceView {
+    /// The opaque id: what `GET /<prefix>/api/saved?workspace=<id>` filters by.
+    pub id: String,
+    /// The label the chip draws, never a path and never containing a separator.
+    pub label: String,
+    /// How many SAVED sessions (the ones that are not open) this workspace has.
+    pub count: u32,
+}
+
+/// The saved sessions, as the phone's "Guardadas" list carries them
+/// (phone-sessions S1): the stored sessions that are NOT open on the computer,
+/// most recent first.
+///
+/// [`rows`](Self::rows) is BOUNDED ([`MAX_SAVED`]) and [`total`](Self::total) is
+/// the real count FOR THE FILTER THAT WAS ASKED FOR, so a phone shown fewer rows
+/// than there are can say so.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneSavedView {
+    /// When this snapshot was built, in epoch milliseconds by the server's own
+    /// clock.
+    pub at_ms: f64,
+    /// How many saved sessions match this request: the real count of the list,
+    /// or of the one workspace it filtered by.
+    pub total: u32,
+    /// One row per saved session, most recent first.
+    pub rows: Vec<PhoneSavedChatView>,
+    /// The workspaces that hold saved sessions, most recent first and bounded
+    /// ([`MAX_PHONE_WORKSPACES`]): what the PWA draws its chips from. Carried by
+    /// a filtered list too, so one request keeps the chips and the rows in step.
+    pub workspaces: Vec<PhoneWorkspaceView>,
+    /// The look and the words the phone's chrome draws with (S5).
+    pub chrome: PhoneChromeView,
+}
+
+/// What a saved session's transcript answers (phone-sessions S2): the state the
+/// screen words, and the bounded rows when there are any.
+///
+/// Three states, never a partial guess: a file past the whole-file cap the only
+/// transcript reader already applies is [`TooLong`](Self::TooLong) rather than
+/// the rows its head happened to hold, and a file this run cannot read is
+/// [`Unreadable`](Self::Unreadable) rather than an empty thread that would read
+/// as "this session said nothing".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum PhoneTranscriptStateView {
+    /// The tail is here, in [`PhoneSavedThreadView::items`].
+    Ready,
+    /// The file is past the cap to show it whole: nothing of it is drawn.
+    TooLong,
+    /// The file is gone, unreadable, or outside this run's sessions store.
+    Unreadable,
+}
+
+/// One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
+/// drew for the same session, the bounded tail of what its file holds, and why
+/// there is nothing when there is nothing.
+///
+/// [`items`](Self::items) is the SAME window the open chat's thread draws
+/// (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+/// and every text row is capped, so one stored session can never cost this
+/// server a body that grows with the length of its file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneSavedThreadView {
+    /// When this snapshot was built, by the server's clock.
+    pub at_ms: f64,
+    /// The row the list draws for the same session, so the screen's header and
+    /// its list row can never name it two ways.
+    pub chat: PhoneSavedChatView,
+    /// What the file answered (S2).
+    pub state: PhoneTranscriptStateView,
+    /// The thread's tail, oldest row first: empty unless the state is `Ready`.
+    pub items: Vec<ChatItemView>,
+    /// How many older rows the window left out, `0` when the tail is empty.
+    pub dropped: u32,
     /// The look and the words the phone's chrome draws with (S5).
     pub chrome: PhoneChromeView,
 }

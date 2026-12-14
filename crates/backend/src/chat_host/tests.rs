@@ -48,6 +48,55 @@ fn opening_a_chat_starts_one_child_and_makes_it_foreground() {
     assert_eq!(host.live_keys(), vec![saved("a")]);
 }
 
+/// The phone's continue (phone-sessions T2, S4, L3): the child it needs really
+/// starts, and the mark the host protects the chat the user is WATCHING with
+/// stays where the desktop left it.
+#[test]
+fn a_background_open_starts_the_child_and_leaves_the_foreground_alone() {
+    let spawner = Arc::new(FakeSpawner::new());
+    let host = plain(&spawner);
+    host.open(saved("a")).unwrap();
+
+    assert_eq!(
+        host.open_in_background(saved("b"), None).unwrap(),
+        Opened::Started
+    );
+
+    assert_eq!(
+        spawner.spawn_count(&saved("b")),
+        1,
+        "the child is asked for"
+    );
+    assert!(host.is_alive(&saved("b")));
+    assert_eq!(
+        host.foreground(),
+        Some(saved("a")),
+        "the desktop's chat keeps the host's protection: a background open never demotes it"
+    );
+}
+
+/// The same for a chat whose child is already up: an open that must not take the
+/// foreground does not take it on the `Existing` path either.
+#[test]
+fn a_background_open_of_a_running_chat_leaves_the_foreground_alone() {
+    let spawner = Arc::new(FakeSpawner::new());
+    let host = plain(&spawner);
+    host.open(saved("a")).unwrap();
+    host.open(saved("b")).unwrap();
+
+    assert_eq!(
+        host.open_in_background(saved("a"), None).unwrap(),
+        Opened::Existing
+    );
+
+    assert_eq!(spawner.spawn_count(&saved("a")), 1, "no second child");
+    assert_eq!(
+        host.foreground(),
+        Some(saved("b")),
+        "the chat the user is on is still the one the host protects"
+    );
+}
+
 #[test]
 fn reopening_a_chat_only_makes_it_foreground_again() {
     let spawner = Arc::new(FakeSpawner::new());

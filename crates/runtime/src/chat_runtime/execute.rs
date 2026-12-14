@@ -226,26 +226,13 @@ impl ChatRuntime {
         folder: Option<PathBuf>,
     ) -> Outcome {
         match command {
-            ChatCommand::OpenProcess { chat } => {
-                let outcome = self.open(language, chat.clone(), folder);
-                // The capabilities the chat's desktop client caches (and its
-                // requestId counter) belong to the child that reported them.
-                // Focusing a chat whose child is already up, or on its way,
-                // reaches that SAME child, so its client stays; any other
-                // result (a child started now, one discarded, a failed start)
-                // leaves a different child or none, so the next request asks
-                // again (helper-stop S8, profiles-editor S8).
-                let same_child = matches!(
-                    outcome,
-                    Outcome::Opened {
-                        how: Opened::Existing | Opened::Starting,
-                        ..
-                    }
-                );
-                if !same_child {
-                    self.forget_desktop_client(&chat);
-                }
-                outcome
+            ChatCommand::OpenProcess { chat } => self.opened(language, chat, folder, false),
+            // The same open with the host's foreground left alone (phone-sessions
+            // T2, S4, L3): the child is started exactly as any open starts one,
+            // and the mark that protects the chat the user is watching stays on
+            // that chat.
+            ChatCommand::OpenProcessBackground { chat } => {
+                self.opened(language, chat, folder, true)
             }
             ChatCommand::Send { chat, rpc } => self.send(language, chat, &rpc),
             // The child is stopped here, on the caller's thread: the host's grace
@@ -471,7 +458,44 @@ impl ChatRuntime {
         }
     }
 
-    fn open(&self, language: Language, chat: ChatId, folder: Option<PathBuf>) -> Outcome {
+    /// One chat's open, foreground or background: `background` is the one thing
+    /// that differs, and it is the host's own foreground mark (phone-sessions T2,
+    /// S4, L3).
+    fn opened(
+        &self,
+        language: Language,
+        chat: ChatId,
+        folder: Option<PathBuf>,
+        background: bool,
+    ) -> Outcome {
+        let outcome = self.open(language, chat.clone(), folder, background);
+        // The capabilities the chat's desktop client caches (and its requestId
+        // counter) belong to the child that reported them. Focusing a chat whose
+        // child is already up, or on its way, reaches that SAME child, so its
+        // client stays; any other result (a child started now, one discarded, a
+        // failed start) leaves a different child or none, so the next request
+        // asks again (helper-stop S8, profiles-editor S8). A background open is
+        // no different: it reaches the same child this rule is about.
+        let same_child = matches!(
+            outcome,
+            Outcome::Opened {
+                how: Opened::Existing | Opened::Starting,
+                ..
+            }
+        );
+        if !same_child {
+            self.forget_desktop_client(&chat);
+        }
+        outcome
+    }
+
+    fn open(
+        &self,
+        language: Language,
+        chat: ChatId,
+        folder: Option<PathBuf>,
+        background: bool,
+    ) -> Outcome {
         // The registry lock ends before `open`, which waits for the child.
         let key = {
             let mut keys = self.keys();
@@ -483,7 +507,12 @@ impl ChatRuntime {
                 message: messages::chat_has_no_process_to_open(language).to_owned(),
             };
         };
-        match self.host.open_in(key, folder) {
+        let opened = if background {
+            self.host.open_in_background(key, folder)
+        } else {
+            self.host.open_in(key, folder)
+        };
+        match opened {
             Ok(how) => Outcome::Opened { chat, how },
             Err(error) => Outcome::OpenFailed {
                 chat,

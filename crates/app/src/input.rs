@@ -50,6 +50,24 @@ pub enum Intent {
     /// Make a chat the foreground one. Its child is started if it has none, and
     /// no other chat is stopped.
     OpenChat(ChatId),
+    /// Open a chat's child WITHOUT making it the foreground one (phone-sessions
+    /// S4, L3: «Se abre en segundo plano»).
+    ///
+    /// This is [`Intent::OpenChat`] with the one thing the phone may not cause
+    /// taken out. The child is asked for and the chat is [`ChatActivity::Opening`]
+    /// until it is up, exactly as the desktop's own open does it - and the window
+    /// keeps the chat it was on, with its mark, its finished-unread state and the
+    /// chip's data that belongs to the child the user is looking at.
+    ///
+    /// It is IDEMPOTENT, and by the state rather than by the caller: a chat this
+    /// app already holds with a live child answers NO command at all, so a session
+    /// that is already open (on the desktop, or because a second tap arrived while
+    /// the first one's child was coming up) is never started twice. A chat whose
+    /// child is gone is reopened, like the desktop's own open: the session travels
+    /// on the command line.
+    ///
+    /// [`ChatActivity::Opening`]: crate::ChatActivity::Opening
+    OpenChatInBackground(ChatId),
     /// A chat that did not exist before, with an id of its own.
     OpenNewChat,
     /// Start that chat's child, if this chat never had one started (welcome-screen
@@ -242,6 +260,17 @@ pub struct Effects {
 pub enum ChatCommand {
     /// Start that chat's child, or focus it when it is already up.
     OpenProcess { chat: ChatId },
+    /// Start that chat's child, or leave it running, WITHOUT making it the chat
+    /// the user is on (phone-sessions S4, L3): the phone's `continue`, and the
+    /// reason it is not [`ChatCommand::OpenProcess`].
+    ///
+    /// Everything the open itself does is the desktop's - the child is started
+    /// through its session, a dead one is reopened, and the chat says it is
+    /// `Opening` - but the host's foreground mark does not move, so the chat the
+    /// window is on keeps the protection the reap rules read. The chat opened
+    /// this way is a chat nobody is watching: the next open may reap it once it
+    /// is idle, exactly as it reaps any other background child.
+    OpenProcessBackground { chat: ChatId },
     /// Route one RPC command to that chat's child and no other.
     Send { chat: ChatId, rpc: RpcCommand },
     /// Stop that chat's child and forget it in the host (0.1.14). The chat's
@@ -485,9 +514,10 @@ impl ChatCommand {
     /// The chat this command is for.
     pub fn chat(&self) -> &ChatId {
         match self {
-            Self::OpenProcess { chat } | Self::Send { chat, .. } | Self::CloseProcess { chat } => {
-                chat
-            }
+            Self::OpenProcess { chat }
+            | Self::OpenProcessBackground { chat }
+            | Self::Send { chat, .. }
+            | Self::CloseProcess { chat } => chat,
             Self::StopHelper { chat, .. } => chat,
             Self::ReadChatProfile { chat } => chat,
             Self::SetChatProfileMode { chat, .. } => chat,

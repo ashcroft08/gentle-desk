@@ -5,7 +5,8 @@
 //! answers a typed [`Route`] or the [`Refusal`] that stopped the request, so a
 //! test pins which layer refused what without a socket. [`answer`](Access::answer)
 //! is the same decision as the bytes a client receives, and
-//! [`act`](Access::act) is the same for the three actions of S6's phase 2.
+//! [`act`](Access::act) is the same for the actions of S6's phase 2 and the
+//! history's own `continue` (phone-sessions S4).
 //!
 //! The reading routes, every one of them a `GET`:
 //!
@@ -16,14 +17,28 @@
 //! - `GET /<prefix>/api/chat?id=<chat>` - an event stream of ONE chat, whichever
 //!   chat the desktop is on (S4);
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>` - an event stream of one
-//!   agent's thread (S4).
+//!   agent's thread (S4);
+//! - `GET /<prefix>/api/saved` - the STORED sessions the app does not hold open
+//!   (phone-sessions S1), one JSON body;
+//! - `GET /<prefix>/api/session?id=<opaque>` - the READ-ONLY transcript of one of
+//!   them (phone-sessions S2), one JSON body.
 //!
-//! The three actions, and the CLOSED allowlist of S6 P2 - each one a `POST`, the
+//! The last two are admitted by the very same layers as the first four - they
+//! are reached only after [`Access::check`] has passed in full - and neither of
+//! them takes or answers a path: the id is one this app issued for a session in
+//! its own index, and ANY other value is the bare 404 an unknown route is
+//! ([`super::saved`]).
+//!
+//! The actions, and the CLOSED allowlist of S6 P2 - each one a `POST`, the
 //! whole of what a request may change:
 //!
 //! - `POST /<prefix>/api/send` with `{"chat":"…","text":"…"}`;
 //! - `POST /<prefix>/api/stop` with `{"chat":"…"}`;
-//! - `POST /<prefix>/api/answer` with `{"chat":"…","dialog":"…","answer":{…}}`.
+//! - `POST /<prefix>/api/answer` with `{"chat":"…","dialog":"…","answer":{…}}`;
+//! - `POST /<prefix>/api/continue` with `{"id":"…"}`, the opaque id of a saved
+//!   row (phone-sessions S4): it opens that stored session as a chat on the
+//!   computer in the background, answers its chat id, and is the one action that
+//!   starts a child.
 //!
 //! Nothing else changes anything. A path that names a `GET` route answers `405` to
 //! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
@@ -67,8 +82,10 @@ use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
 use super::refusal::Refusal;
 use super::response::Response;
+use super::saved::{self, Saved};
 use super::server::Limits;
 use super::tailnet::{Tailnet, TailnetFacts};
+use super::workspace;
 
 /// How long the CLI's answer is reused before the next request reads it again:
 /// long enough that a page's few requests cost one spawn, short enough that a
@@ -92,6 +109,13 @@ pub enum Route {
     /// `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>`: one agent's thread
     /// (S4).
     Agent { chat: String, agent: String },
+    /// `GET /<prefix>/api/saved`: the stored sessions the app does not hold open
+    /// (phone-sessions S1), or - with the optional `workspace` filter - only the
+    /// ones of one workspace (S8).
+    Saved(Option<String>),
+    /// `GET /<prefix>/api/session?id=<opaque>`: the READ-ONLY transcript of one
+    /// saved session (phone-sessions S2), by the opaque id the list carries.
+    Session(String),
     /// `POST /<prefix>/api/send`: send a prompt to one open chat (S6 P2, T4).
     Send,
     /// `POST /<prefix>/api/stop`: stop one chat's turn (S6 P2, T4).
@@ -99,6 +123,10 @@ pub enum Route {
     /// `POST /<prefix>/api/answer`: answer one chat's pending question (S6 P2,
     /// T4).
     Answer,
+    /// `POST /<prefix>/api/continue`: open one STORED session as a chat on the
+    /// computer, in the background (phone-sessions S4). The body names the opaque
+    /// id a saved row carried, never a path.
+    Continue,
     /// A path this server knows, asked with a method it does not take: a `POST`
     /// of a reading route, a `GET` of an action (S3, T4). Answered 405.
     Method,
@@ -128,17 +156,20 @@ impl Route {
                 agent: agent.clone(),
             }),
             Self::Ping
+            | Self::Saved(_)
+            | Self::Session(_)
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
             | Self::Send
             | Self::Stop
-            | Self::Answer => None,
+            | Self::Answer
+            | Self::Continue => None,
         }
     }
 
-    /// Whether this route is one of the three actions (S6 P2, T4): the only routes
-    /// that read a body, and the only ones that can change anything.
+    /// Whether this route is one of the actions: the only routes that read a body,
+    /// and the only ones that can change anything.
     pub fn is_action(&self) -> bool {
         self.action().is_some()
     }
@@ -149,6 +180,7 @@ impl Route {
             Self::Send => Some(Kind::Send),
             Self::Stop => Some(Kind::Stop),
             Self::Answer => Some(Kind::Answer),
+            Self::Continue => Some(Kind::Continue),
             _ => None,
         }
     }
@@ -156,7 +188,7 @@ impl Route {
 
 /// Everything one request is judged against: the tailnet seam, the secret prefix,
 /// the bounds, the cached facts, the live hub its stream routes subscribe to, and
-/// what runs the three actions (S6 P2).
+/// what runs the actions (S6 P2).
 pub struct Access {
     tailnet: Arc<dyn Tailnet>,
     prefix: Arc<PrefixStore>,
@@ -167,6 +199,11 @@ pub struct Access {
     /// What runs an action: the bridge's own fold of the intent the desktop uses
     /// (T4). Empty until the app arms it, and every action answers 503 until then.
     actions: Arc<Actions>,
+    /// What lists and reads the STORED sessions (phone-sessions S1, S2): the
+    /// app's own index, the opaque names it issued, the reads in flight and their
+    /// cache. Empty until the bridge arms it, and both routes of it answer 503
+    /// until then.
+    saved: Arc<Saved>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -198,11 +235,20 @@ impl Access {
             cached: Mutex::new(None),
             live,
             actions: Arc::new(Actions::new()),
+            saved: Arc::new(Saved::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
         }
     }
 
-    /// The same admission over the cell that runs the three actions (T4): one cell
+    /// The same admission over the cell that lists and reads the stored sessions
+    /// (phone-sessions S1, S2): one cell per run, so the app arms it once and
+    /// every server it starts shares it.
+    pub fn with_saved(mut self, saved: Arc<Saved>) -> Self {
+        self.saved = saved;
+        self
+    }
+
+    /// The same admission over the cell that runs the actions (T4): one cell
     /// per run, so the app arms it once and every server it starts shares it.
     pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
         self.actions = actions;
@@ -233,9 +279,15 @@ impl Access {
         &self.live
     }
 
-    /// The cell that runs the three actions, so the app can arm it once.
+    /// The cell that runs the actions, so the app can arm it once.
     pub fn actions(&self) -> &Arc<Actions> {
         &self.actions
+    }
+
+    /// The cell that lists and reads the saved sessions (phone-sessions S1, S2),
+    /// so the app can arm it once and every server it starts shares it.
+    pub fn saved(&self) -> &Arc<Saved> {
+        &self.saved
     }
 
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
@@ -269,13 +321,14 @@ impl Access {
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
+            Ok(Route::Saved(workspace)) => json(self.saved.list(workspace.as_deref())),
+            Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
-            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer) => {
-                Response::refusal(&Refusal::Method)
-            }
+            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer)
+            | Ok(Route::Continue) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -286,13 +339,14 @@ impl Access {
         }
     }
 
-    /// What one action answers (S6 P2, T4), from the body the server read.
+    /// What one action answers (S6 P2, T4; phone-sessions S4), from the body the
+    /// server read.
     ///
     /// The whole admission runs again, on the same head: this is one function of
     /// the request, so no path reaches the actor without every layer of S3 passing
     /// first. Only an action route reaches the actor at all - anything else is told
     /// the method it used is not this path's - and only one whose body parsed into
-    /// one of the three shapes.
+    /// one of the four shapes.
     pub fn act(&self, peer: IpAddr, head: &Head, body: &str) -> Response {
         let route = match self.check(peer, head) {
             Ok(route) => route,
@@ -356,11 +410,11 @@ impl Access {
 /// is the only target, and an encoding trick can only fail to match it. The
 /// QUERY is decoded, because it carries the ids the phone asks about.
 ///
-/// The METHOD is the router's other half. The three actions are `POST` and
+/// The METHOD is the router's other half. The actions are `POST` and
 /// nothing else, so `GET` on one of their paths is `405`; the reading routes are
 /// `GET`/`HEAD` and nothing else, so a `POST` of one is `405` too. A path that
 /// names no route is the same bare `404` under either method: the allowlist is
-/// the closed match below, and there is no fifth way in.
+/// the closed match below, and there is no other way in.
 ///
 /// Beyond the API the prefix names the PWA's own files (S5). The prefix is the
 /// only door: a path that does not start with it is a 404 whatever it names, and
@@ -395,7 +449,8 @@ fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
 
 /// One API route, by its name under `/<prefix>/api/`, and the method it takes.
 fn api(rest: &str, query: &str, method: &str) -> Route {
-    // The three actions of S6 P2, and the closed set of what can change anything.
+    // The actions of S6 P2 and `continue`, and the closed set of what can change
+    // anything.
     if let Some(route) = action_route(rest) {
         return if method == "POST" {
             route
@@ -406,7 +461,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     // Every other API route READS, and a reading route is a `GET` (or its `HEAD`).
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
-            "ping" | "inbox" | "chat" | "agent" => Route::Method,
+            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -418,17 +473,49 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
             (Some(chat), Some(agent)) => Route::Agent { chat, agent },
             _ => Route::NotFound,
         },
+        // The list of the stored sessions (phone-sessions S1), optionally filtered
+        // by one workspace's opaque id (S8).
+        "saved" => saved_route(query),
+        // One of them, by an id shaped like the names this app issues (S2, S3): a
+        // raw path, a `..`, or any other shape never reaches the app's index.
+        "session" => match query_value(query, "id") {
+            Some(id) if saved::id_shaped(&id) => Route::Session(id),
+            _ => Route::NotFound,
+        },
         _ => Route::NotFound,
     }
 }
 
-/// The three action paths, spelled once: this is the whole allowlist of what a
-/// request may change (S6 P2, T4).
+/// The saved list's route, with its optional workspace filter (phone-sessions
+/// S8).
+///
+/// No filter lists everything. A filter that is present must be shaped like a
+/// workspace id this app issues, and [`workspace::id_shaped`] is the whole of
+/// what is accepted: a raw path, a `..`, a value of another shape and an empty
+/// `workspace=` are all the same bare 404 an unknown route is - an empty filter
+/// is never read as "no filter", because a client that sent something is told it
+/// was not understood rather than shown the wrong list.
+fn saved_route(query: &str) -> Route {
+    let present = query
+        .split('&')
+        .any(|pair| pair.split_once('=').map_or(pair, |(key, _value)| key) == "workspace");
+    if !present {
+        return Route::Saved(None);
+    }
+    match query_value(query, "workspace") {
+        Some(id) if workspace::id_shaped(&id) => Route::Saved(Some(id)),
+        _ => Route::NotFound,
+    }
+}
+
+/// The four action paths, spelled once: this is the whole allowlist of what a
+/// request may change (S6 P2, T4; `continue` is phone-sessions S4).
 fn action_route(rest: &str) -> Option<Route> {
     match rest {
         "send" => Some(Route::Send),
         "stop" => Some(Route::Stop),
         "answer" => Some(Route::Answer),
+        "continue" => Some(Route::Continue),
         _ => None,
     }
 }
@@ -496,4 +583,14 @@ fn percent_decode(raw: &str) -> Option<String> {
 /// bridge from answering.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// The answer of a saved-session route: its JSON body, or the refusal that
+/// stopped it (the bare 404 of an id the index does not hold, the 503 of a read
+/// bound or an unarmed cell).
+fn json(answer: Result<String, Refusal>) -> Response {
+    match answer {
+        Ok(body) => Response::json(body),
+        Err(refusal) => Response::refusal(&refusal),
+    }
 }
