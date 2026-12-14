@@ -14,8 +14,22 @@ import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindi
 import { setLanguage } from '../i18n/language.svelte'
 import { chatProfile, definition, TEAM } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
-import ProfilePanel from './ProfilePanel.svelte'
 import { profileCopy } from './copy'
+import ProfilePanel from './ProfilePanel.svelte'
+import MODE_SOURCE from './ProfileMode.svelte?raw'
+
+/** ProfileMode's own sheet, without the prose that explains it. */
+const MODE_SHEET = MODE_SOURCE.slice(
+  MODE_SOURCE.indexOf('<style>'),
+  MODE_SOURCE.indexOf('</style>'),
+).replace(/\/\*[\s\S]*?\*\//g, '')
+
+/** The body of the rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = MODE_SHEET.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -186,5 +200,20 @@ describe("the used profile's mode, as a switch", () => {
     await tick()
 
     expect(screen.getByText(spanish.modeNotSaved)).toBeTruthy()
+  })
+})
+
+// THE SWITCH IN THE NARROWEST CARD (the maintainer's horizontal scrollbar in
+// Profile): its two words are drawn side by side in one bordered box, and neither
+// wraps - so with the status panel's 320 px column open on a small window the pair
+// was wider than the card. The pair wraps now, one word over the other, instead of
+// pushing the profile's scroller sideways. The sheet is read as TEXT, as
+// `ProfileTip.test.ts` reads its own: jsdom lays nothing out.
+describe('the switch a narrow card cannot hold side by side', () => {
+  it('wraps its options and never asks for more than the card', () => {
+    const switchRule = rule('.pvseg')
+
+    expect(switchRule).toContain('flex-wrap: wrap')
+    expect(switchRule).toContain('max-width: 100%')
   })
 })

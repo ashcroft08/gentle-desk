@@ -56,9 +56,9 @@ function boxes(entries: Array<[HTMLElement, Box]>): () => void {
 }
 
 /** A bubble's own chrome, drawn as a real button, which is what a user hovers. */
-function draw() {
+function draw(target?: HTMLElement) {
   const children = createRawSnippet(() => ({ render: () => '<button>Control</button>' }))
-  return render(ProfileTip, { props: { text: TEXT, children } })
+  return render(ProfileTip, { props: { text: TEXT, children }, ...(target === undefined ? {} : { target }) })
 }
 
 /** The wrapper and the bubble, at `left`, the bubble 300 px wide. */
@@ -77,7 +77,23 @@ function place(left: number): { wrap: HTMLElement; tip: HTMLElement; box: Box } 
 /** The one control the snippet above drew. */
 const control = (): HTMLElement => screen.getByRole('button', { name: 'Control' })
 
-afterEach(cleanup)
+/** Fixtures this file put around a component, removed whatever a test did. */
+const scratch: HTMLElement[] = []
+
+/** A column that scrolls sideways, as the profile's own body does. */
+function column(left: number, width: number): HTMLElement {
+  const column = document.createElement('div')
+  column.style.overflowX = 'auto'
+  column.getBoundingClientRect = () => new DOMRect(left, 0, width, 800)
+  document.body.appendChild(column)
+  scratch.push(column)
+  return column
+}
+
+afterEach(() => {
+  cleanup()
+  for (const node of scratch.splice(0)) node.remove()
+})
 
 describe('the bubble is as wide as its text', () => {
   it('sets the width from the text and keeps the 320 px cap', () => {
@@ -148,6 +164,50 @@ describe('the window`s right edge', () => {
     await fireEvent.mouseEnter(control())
 
     expect(tip.classList.contains('end')).toBe(true)
+  })
+})
+
+// THE HIDDEN BUBBLE THE SCROLLER USED TO COUNT (the maintainer's report): it was
+// anchored at the control's LEFT edge (`left: 0`), as wide as its text and up to
+// 320 px, and closed only by `visibility` - so the box was still there, still
+// reaching past the card, and the profile's own scroller drew a horizontal bar
+// with nothing visible to scroll to. Closed, it now hangs from the control's
+// RIGHT edge, where an invisible box can only reach back over the card.
+describe('the bubble the scroller cannot see', () => {
+  it('hangs from the control`s right edge while it is closed', () => {
+    const closed = rule('.ptip')
+
+    expect(closed).toContain('right: 0')
+    expect(closed).toContain('left: auto')
+  })
+
+  it('grows from the control`s left edge again while it is open', () => {
+    const open = rule('.ptip.on')
+
+    expect(open).toContain('left: 0')
+    expect(open).toContain('right: auto')
+  })
+
+  // The status panel's 320 px column leaves the profile narrower than the window,
+  // so the edge is the COLUMN's: `place` asked the window and left the bubble
+  // hanging right, past the column, while it was shown.
+  it('flips at the column`s edge even though the bubble fits in the window', async () => {
+    draw(column(0, 500))
+    const { tip } = place(400)
+
+    await fireEvent.mouseEnter(control())
+
+    expect(tip.classList.contains('end')).toBe(true)
+    expect(400 + 300).toBeLessThan(window.innerWidth)
+  })
+
+  it('keeps the control`s left edge while the column has room for the bubble', async () => {
+    draw(column(0, 2000))
+    const { tip } = place(100)
+
+    await fireEvent.mouseEnter(control())
+
+    expect(tip.classList.contains('end')).toBe(false)
   })
 })
 

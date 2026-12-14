@@ -14,7 +14,21 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import type { ModelChoiceView as Model } from '../contract/bindings'
 import type { AgentDraft } from './agent-draft'
 import ProfileAgents from './ProfileAgents.svelte'
+import SOURCE from './ProfileAgents.svelte?raw'
 import { profileCopy } from './copy'
+
+/** The component's own sheet, without the prose that explains it. */
+const SHEET = SOURCE.slice(SOURCE.indexOf('<style>'), SOURCE.indexOf('</style>')).replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+/** The body of the rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = SHEET.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
 
 afterEach(cleanup)
 
@@ -222,5 +236,44 @@ describe('the agents of one profile, editable', () => {
     render(ProfileAgents, { props: { agents: [], copy } })
 
     expect(screen.getByText(copy.noAgents)).toBeTruthy()
+  })
+})
+
+// THE COLUMN THE TABLE GETS (the maintainer's horizontal scrollbar in Profile):
+// the table is four columns of values that never wrap - an agent key, a model id
+// up to ~35 characters, an effort - plus a 90 px effort column, and a table's
+// min-content is a floor it cannot go under. With the status panel's 320 px column
+// open the card is narrower than that floor, so the table ran past the card and
+// the profile's own scroller drew a horizontal bar under everything.
+//
+// The stylesheet is read as TEXT out of the component's own `<style>` block, the
+// way `ProfileTip.test.ts` reads its own: jsdom lays nothing out.
+describe('the width the table asks for', () => {
+  it('wraps its cells instead of holding the column open', () => {
+    expect(rule('.agents th, .agents td')).toContain('overflow-wrap: anywhere')
+  })
+
+  it('stops asking for its min-content when the card is narrow', () => {
+    // `table-layout: fixed` takes the columns from the card, never from the text:
+    // a table that asks for its min-content cannot be narrower than it.
+    const narrow = SHEET.slice(SHEET.indexOf('@container'))
+
+    expect(SHEET).toContain('@container')
+    expect(narrow).toContain('.agents')
+    expect(narrow).toContain('table-layout: fixed')
+  })
+
+  it('measures itself against the box the card gives it, not the window', () => {
+    // A container query answers for the CARD, which is what the panel's column
+    // changes; the window says nothing about it.
+    expect(rule('.agents-box')).toContain('container-type: inline-size')
+  })
+
+  it('draws the table inside that measured box', () => {
+    draw()
+
+    const box = document.querySelector('.agents-box')
+    expect(box).not.toBeNull()
+    expect(box?.querySelector('table.agents')).not.toBeNull()
   })
 })
