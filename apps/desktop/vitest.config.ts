@@ -8,7 +8,7 @@ export default defineConfig({
     // and that includes a `?raw` import: the theme tests read the two stylesheets
     // as text, and an empty one would pass every check they make. Listing only
     // these two keeps every other stylesheet as cheap as before.
-    css: { include: [/\/(theme|app)\.css/] },
+    css: { include: [/\/(theme|app|phone)\.css/] },
     environment: 'jsdom',
     include: ['src/**/*.{test,spec}.{js,ts}', 'phone/src/**/*.{test,spec}.{js,ts}']
   },

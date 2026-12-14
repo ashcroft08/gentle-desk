@@ -6,8 +6,9 @@
 // file cannot see - and says so - is the rendered result: only a phone confirms
 // that no bar is drawn and that nothing is cut.
 //
-// The phone's stylesheet is not in `vitest.config.ts`'s `css.include`, so `?raw`
-// would hand over an empty module here; the file is read from disk instead.
+// The phone's stylesheet comes in as `?raw` text, the way the window's own
+// stylesheet rules are pinned (`chat/chrome-styles.test.ts`, `layout.test.ts`):
+// no Node API is used, so `svelte-check` needs no `@types/node` to read it.
 //
 // The three rules the cases below hold:
 //
@@ -24,14 +25,8 @@
 //   own scrollbar, drawn because its height floor (32px, border-box) was one pixel
 //   shorter than one line plus its padding; the box now keeps it hidden until the
 //   draft passes the box's maximum.
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-
-/** This test file's own folder: the stylesheet sits beside it. */
-const HERE = dirname(fileURLToPath(import.meta.url))
-const PHONE_CSS = readFileSync(resolve(HERE, 'phone.css'), 'utf8')
+import PHONE_CSS from './phone.css?raw'
 
 /** Every body declared for `selector`, so a name declared twice is visible. */
 function bodiesOf(selector: string): string[] {
