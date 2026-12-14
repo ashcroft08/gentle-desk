@@ -6,3 +6,16 @@ members = ["crates/gentle-core", "crates/backend", "crates/term", "crates/app", 
 [workspace.package]
 edition = "2021"
 license = "MIT"
+
+# Dev builds keep only line tables: `target/` stays far smaller and links faster.
+# Panics still name file:line in backtraces; use `--profile debugging` (dev with
+# full debug info) when a debugger needs variables and types.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.debugging]
+inherits = "dev"
+debug = true

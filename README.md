@@ -154,6 +154,9 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+Dev builds carry line tables only, so backtraces still name `file:line` while `target/` stays small.
+Use `cargo build --profile debugging` when a debugger needs full variables and types.
+
 The web side lives in `apps/desktop` (Node and npm required):
 
 ```sh
