@@ -8,8 +8,8 @@ use gentle_core::rpc::{RpcCommand, RpcEvent};
 use super::queue;
 use super::store::Chats;
 use super::ChatId;
-use crate::context;
 use crate::input::{ChatCommand, Command};
+use crate::{chip, context};
 
 impl Chats {
     /// Folds one event into one chat and answers the commands it asks for.
@@ -92,6 +92,22 @@ impl Chats {
                         // is no longer drawn, and no read still in flight may
                         // re-install itself (chat-open-latency T1, S4).
                         entry.history_loaded = true;
+                    }
+                    // The model a chat's own child reports is THAT chat's
+                    // (phone-access T2): the window may be on another chat, and
+                    // the phone still draws this one's context line. A reply
+                    // that carries no model changes nothing, exactly as the
+                    // context reading below it.
+                    ("get_state", Ok(data)) => {
+                        if let Some(model) = chip::model_from_value(data.get("model")) {
+                            self.entries.entry(chat.clone()).or_default().model = Some(model);
+                        }
+                    }
+                    // `set_model` answers with the model it switched to.
+                    ("set_model", Ok(data)) => {
+                        if let Some(model) = chip::model_from_value(Some(data)) {
+                            self.entries.entry(chat.clone()).or_default().model = Some(model);
+                        }
                     }
                     // A reply without a reading (an older child, a failure)
                     // changes nothing: the chip keeps what it knew.
