@@ -1,7 +1,7 @@
 # Voice dictation in the composer
 
-STATUS: PLANNED (queued after odd/tasks/phone-access.md). Reuse gentle-pi's own
-local dictation through its desktop-rpc `voice` domain; the desk implements no
+STATUS: DELIVERED (PR #249). Reuse gentle-pi's own local dictation through its
+desktop-rpc `voice` domain; the desk implements no
 speech model, no microphone capture and no native code.
 
 ## Specs
@@ -36,11 +36,12 @@ speech model, no microphone capture and no native code.
   typed projections, fold of voice_update), contract + bindings. DELIVERED
   in commit 869ae9a (feat/voice-dictation), battery green post-merge b9a1dee;
   PR #249. Independent verifier verdict pending (mxnj30p5-6-lw3y).
-- T2 (S1, S3-S5) Route: gentle-ai-worker: the composer mic button, the install
-  flow and the states; design artboard approved on canvas first (one
-  proposal). Worker running on the approved artboard
-  design/voice-dictation/01-composer-voice.html (mxnj2kc1-5-uer5).
-- Independent verifier on T1 (shared desktop channel, Risk item 3). RUNNING.
+- [x] T2 (S1, S3-S5) Route: gentle-ai-worker: the composer mic button, the
+  install flow and the states; design artboard approved on canvas first (one
+  proposal). DELIVERED in commit d643958 (feat/voice-dictation), PR #249;
+  approved by the maintainer in the real window (L9).
+- Independent verifier on T1 (shared desktop channel, Risk item 3). DONE -
+  verdict MET, see L8.
 
 ## Log
 
@@ -98,3 +99,28 @@ speech model, no microphone capture and no native code.
   crates/gentle-core/tests/verifier_voice_probes.rs (parent spot check:
   8 passed). Scratch caveat recorded: its temp tree was wiped by OS cleanup;
   the file was re-emitted from the session record and re-executed green.
+- L9 (2026-12-14): T2 DELIVERED - commit d643958: the composer mic (click to
+  record, click to stop, transcript inserted once per VoiceView.seq at the
+  remembered caret, never sent), the opt-in install card (offer shows the
+  artboard's ~670 MB approximation because the child publishes no total before
+  an install; progress draws only the child's own bytes), sheets A-H of
+  design/voice-dictation/01-composer-voice.html, one human sentence per error
+  code. Glue: five #[tauri::command] wrappers in bridge.rs
+  (voice_status/install/start/stop/cancel) registered in lib.rs
+  collect_commands!, bindings regenerated through GENTLE_DESK_REGEN_BINDINGS=1;
+  the first voice_status is sent by the mic's first click, the pinned chat-open
+  list unchanged. Judgment calls: `partial` not drawn (no sheet draws live
+  text); on Windows voice_unavailable draws sheet G (Visual C++ Redistributable
+  x64), elsewhere it hides the mic (the child has no dedicated runtime code);
+  the .wave bars are static decoration (the event carries no amplitude); new
+  Spanish copy is neutral per the composer's convention. Same commit also
+  rustfmt-formats and clippy-cleans the T1 voice files (bool_assert_comparison,
+  type_complexity, doc_lazy_continuation) - the parent's earlier batteries had
+  hidden fmt/clippy failures behind `&&`/pipes, and PR #249's CI `check` was red
+  until this. Strict battery green: fmt, clippy workspace, gentle-core 25
+  suites, backend 5, app 106, web lint/check, 2147 web tests. CI #249 green
+  (check, desktop). Slice boundary: 4129 authored lines across 5 commits on the
+  branch.
+- L10 (2026-12-14, maintainer, verbatim): «si funciono bien dale» - the
+  dictation approved in the real window (release build of 49b51b5); PR #249
+  cleared to merge.
