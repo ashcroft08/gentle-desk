@@ -29,6 +29,7 @@ pub mod link_commands;
 pub mod link_opener;
 pub mod new_folder;
 pub mod pending;
+pub mod phone;
 pub mod picker;
 pub mod reaper;
 pub mod release;

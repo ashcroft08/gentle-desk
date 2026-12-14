@@ -1,0 +1,61 @@
+//! Phone access (phone-access S2, S3): the loopback server the phone's PWA talks
+//! to, and the admission every request must pass first.
+//!
+//! The app is the server, and only while the Settings switch is on: there is no
+//! service and no listening socket until [`Server::start`] is called, and `OFF` is
+//! simply the absence of a [`Server`] (S2). It binds `127.0.0.1` and `[::1]` on the
+//! one port of [`PORT`] and never a wildcard: the phone reaches it through
+//! `tailscale serve`, which is the user's own step, so the only peers this server
+//! ever sees are on this machine.
+//!
+//! Admission is layered, and every layer is a pure function of the parsed head
+//! ([`Head`]) and of the facts read from `tailscale status --json`
+//! ([`TailnetFacts`]), so each rule is tested without a socket, a CLI or a window
+//! (S3). In the order [`Access::check`] applies them:
+//!
+//! 1. the peer must be loopback — [`peer`];
+//! 2. `Host` must name a loopback name or this machine's MagicDNS name —
+//!    [`Hosts`], [`host`];
+//! 3. `Tailscale-User-Login` must be the tailnet owner — [`login`];
+//! 4. the path must carry the 64-hex secret, compared in constant time —
+//!    [`prefix_allows`], [`PrefixStore`];
+//! 5. anything that is not a page load must be same-origin — [`samesite`];
+//! 6. a body must be JSON and bounded — [`content_type`], [`body_length`].
+//!
+//! A refusal is a [`Refusal`]: the status code and the one line of plain text the
+//! client is told. No answer carries a CORS header ([`Response`]). A page load is
+//! never gated on `Sec-Fetch-Site`, because L6's real top-level navigation arrived
+//! as `cross-site` — the rule applies to what can change something.
+//!
+//! One route ships with this slice: `GET /<prefix>/api/ping`, the live check the
+//! Settings switch and the PWA's shell make. Everything else is a bare 404, under
+//! the secret or outside it, so no path ever says which of the two was wrong.
+//!
+//! Nothing here is wired to a command yet: the Settings switch is the next step,
+//! and it is what will call [`Server::start`] and [`Server::stop`].
+
+mod access;
+mod admission;
+mod head;
+mod prefix;
+mod refusal;
+mod response;
+mod server;
+mod tailnet;
+
+pub use access::{Access, Route, RE_READ};
+pub use admission::{
+    body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
+};
+pub use head::{parse_head, Head};
+pub use prefix::{
+    constant_time_eq, fresh_prefix, random_bytes, state_dir, PrefixStore, PREFIX_BYTES,
+    PREFIX_FILE, PREFIX_LEN,
+};
+pub use refusal::Refusal;
+pub use response::Response;
+pub use server::{
+    Config, Limits, Server, HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS, MAX_HEADERS,
+    MAX_HEAD_BYTES, PORT,
+};
+pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};

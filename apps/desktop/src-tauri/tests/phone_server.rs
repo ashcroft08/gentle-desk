@@ -1,0 +1,608 @@
+//! The phone bridge over real loopback sockets (phone-access S2, S3): the
+//! listeners, their bounds and their status codes, with the tailnet answered by
+//! a fake so nothing here runs `tailscale` or reaches a network.
+//!
+//! Every test binds a port the operating system just said was free on both
+//! loopback addresses, so the suite never fights over the shipped [`PORT`] and
+//! two tests never fight over each other.
+//!
+//! [`PORT`]: gentle_desk_lib::phone::PORT
+
+mod phone_seam;
+
+use std::io::Write;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gentle_desk_lib::phone::{
+    Access, Config, Limits, Server, Tailnet, HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS,
+    MAX_HEADERS, MAX_HEAD_BYTES, PORT,
+};
+use phone_seam::{
+    ask, ask_v6, body_of, free_port, request, status_of, store, FakeTailnet, DNS, OWNER,
+};
+
+/// One started server, the port and prefix a test addresses it with, and the
+/// scratch folder the secret lives in (kept alive for the whole test).
+struct Running {
+    server: Server,
+    port: u16,
+    prefix: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Running {
+    fn start(limits: Limits, tailnet: Arc<FakeTailnet>) -> Self {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let prefix = store(dir.path());
+        let current = prefix.current();
+        let port = free_port();
+        let access = Arc::new(Access::new(tailnet as Arc<dyn Tailnet>, prefix, limits));
+        let server = Server::start(Config { port, limits }, access).expect("the server starts");
+        Self {
+            server,
+            port,
+            prefix: current,
+            _dir: dir,
+        }
+    }
+
+    fn path(&self, tail: &str) -> String {
+        format!("/{}{tail}", self.prefix)
+    }
+
+    /// The one request S3 admits from a phone.
+    fn ping(&self) -> String {
+        request(
+            "GET",
+            &self.path("/api/ping"),
+            &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+        )
+    }
+}
+
+#[test]
+fn the_phone_bridge_answers_ping_over_the_ipv4_loopback() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask(running.port, &running.ping());
+
+    assert_eq!(status_of(&answer), 200);
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    assert!(
+        answer.contains("Content-Type: application/json\r\n"),
+        "the one route answers JSON"
+    );
+    assert!(answer.contains("Connection: close\r\n"));
+    assert!(
+        !answer.to_ascii_lowercase().contains("access-control-"),
+        "no CORS header ever leaves this server"
+    );
+
+    running.server.stop();
+}
+
+#[test]
+fn the_phone_bridge_answers_the_same_on_the_ipv6_loopback() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask_v6(running.port, &running.ping());
+
+    assert_eq!(status_of(&answer), 200);
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+
+    running.server.stop();
+}
+
+#[test]
+fn nothing_listens_until_the_switch_starts_the_server() {
+    let port = free_port();
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+
+    assert!(
+        TcpStream::connect(at).is_err(),
+        "off means no socket anywhere, not an idle one"
+    );
+
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let prefix = store(dir.path());
+    let current = prefix.current();
+    let limits = Limits::default();
+    let server = Server::start(
+        Config { port, limits },
+        Arc::new(Access::new(
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            prefix,
+            limits,
+        )),
+    )
+    .expect("the switch starts it");
+
+    let answer = ask(
+        port,
+        &request(
+            "GET",
+            &format!("/{current}/api/ping"),
+            &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+        ),
+    );
+    assert_eq!(status_of(&answer), 200);
+
+    server.stop();
+    assert!(
+        TcpStream::connect(at).is_err(),
+        "the switch off leaves no socket behind"
+    );
+}
+
+#[test]
+fn the_server_binds_both_loopback_addresses_and_nothing_else() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let addresses = running.server.addresses();
+    // Whether this machine has an IPv6 loopback at all is the machine's business,
+    // not the bridge's: the IPv4 listener is the one the serve line needs and is
+    // always there, and `[::1]` follows the machine.
+    let has_ipv6 = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).is_ok();
+
+    assert!(!addresses.is_empty(), "the bridge always listens somewhere");
+    assert!(
+        addresses.iter().all(|address| address.ip().is_loopback()),
+        "every listener is loopback: {addresses:?}"
+    );
+    assert!(
+        addresses
+            .iter()
+            .all(|address| !address.ip().is_unspecified()),
+        "0.0.0.0 is never bound: {addresses:?}"
+    );
+    assert!(
+        addresses
+            .iter()
+            .any(|address| address.ip() == IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        "the address `tailscale serve` proxies to is always bound"
+    );
+    assert_eq!(
+        addresses
+            .iter()
+            .any(|address| address.ip() == IpAddr::V6(Ipv6Addr::LOCALHOST)),
+        has_ipv6,
+        "the IPv6 loopback is bound exactly when the machine has one"
+    );
+    assert!(addresses
+        .iter()
+        .all(|address| address.port() == running.port));
+    assert_eq!(running.server.port(), running.port);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_machine_without_ipv6_still_serves_the_ipv4_loopback() {
+    // What a machine with IPv6 switched off looks like from here: `[::1]` cannot
+    // be bound. `tailscale serve` proxies to 127.0.0.1, so the bridge must still
+    // come up, and say which address it did bind.
+    let port = free_port();
+    let held = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).expect("the port is free on ::1");
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let prefix = store(dir.path());
+    let current = prefix.current();
+    let limits = Limits::default();
+
+    let server = Server::start(
+        Config { port, limits },
+        Arc::new(Access::new(
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            prefix,
+            limits,
+        )),
+    )
+    .expect("an unavailable IPv6 does not stop the bridge");
+
+    let addresses = server.addresses();
+    assert_eq!(
+        addresses,
+        vec![SocketAddr::from((Ipv4Addr::LOCALHOST, port))],
+        "the address that could be bound, and only it"
+    );
+    assert!(addresses
+        .iter()
+        .all(|address| !address.ip().is_unspecified()));
+
+    let answer = ask(
+        port,
+        &request(
+            "GET",
+            &format!("/{current}/api/ping"),
+            &[("Host", DNS), ("Tailscale-User-Login", OWNER)],
+        ),
+    );
+    assert_eq!(
+        status_of(&answer),
+        200,
+        "the address the serve line names is served"
+    );
+
+    server.stop();
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("the IPv4 port is free again");
+    drop(held);
+}
+
+#[test]
+fn stopping_closes_the_listeners_and_releases_the_port() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let port = running.port;
+    assert!(TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).is_ok());
+
+    let stopped_at = Instant::now();
+    running.server.stop();
+    let waited = stopped_at.elapsed();
+
+    assert!(
+        waited < Duration::from_secs(2),
+        "stopping takes about a poll, not a deadline: {waited:?}"
+    );
+    assert!(
+        TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).is_err(),
+        "nothing answers after stop"
+    );
+    assert!(
+        TcpStream::connect(SocketAddr::from((Ipv6Addr::LOCALHOST, port))).is_err(),
+        "nor on the other loopback address"
+    );
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("the IPv4 port is free again");
+    TcpListener::bind((Ipv6Addr::LOCALHOST, port)).expect("the IPv6 port is free again");
+}
+
+#[test]
+fn the_shipped_config_is_one_fixed_port_with_the_documented_bounds() {
+    let config = Config::default();
+
+    assert_eq!(PORT, 47480, "the port the serve line in Settings prints");
+    assert_eq!(config.port, PORT);
+    assert_eq!(config.limits, Limits::default());
+    assert_eq!(Limits::default().max_head_bytes, MAX_HEAD_BYTES);
+    assert_eq!(Limits::default().max_headers, MAX_HEADERS);
+    assert_eq!(Limits::default().max_body_bytes, MAX_BODY_BYTES);
+    assert_eq!(Limits::default().max_connections, MAX_CONNECTIONS);
+    assert_eq!(Limits::default().head_deadline, HEAD_DEADLINE);
+    assert_eq!(MAX_HEAD_BYTES, 8 * 1024);
+    assert_eq!(MAX_HEADERS, 64);
+    assert_eq!(MAX_BODY_BYTES, 64 * 1024);
+    assert_eq!(MAX_CONNECTIONS, 16);
+}
+
+#[test]
+fn a_second_server_on_the_same_port_is_refused_with_a_clear_reason() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let limits = Limits::default();
+
+    let refusal = Server::start(
+        Config {
+            port: running.port,
+            limits,
+        },
+        Arc::new(Access::new(
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            store(dir.path()),
+            limits,
+        )),
+    )
+    .expect_err("the port is taken");
+
+    assert!(!refusal.is_empty(), "a refusal says something");
+    assert!(!refusal.contains('\n'), "in one line: {refusal}");
+
+    running.server.stop();
+}
+
+#[test]
+fn a_head_over_the_bound_is_answered_431() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let oversized = request(
+        "GET",
+        &running.path("/api/ping"),
+        &[
+            ("Host", DNS),
+            ("Tailscale-User-Login", OWNER),
+            ("X-Padding", &"a".repeat(MAX_HEAD_BYTES)),
+        ],
+    );
+    assert!(oversized.len() > MAX_HEAD_BYTES);
+
+    let answer = ask(running.port, &oversized);
+
+    assert_eq!(status_of(&answer), 431);
+    assert!(!answer.contains("Host"), "the reason is not an echo");
+
+    running.server.stop();
+}
+
+#[test]
+fn a_head_with_too_many_headers_is_answered_431() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let mut oversized = format!("GET {} HTTP/1.1\r\n", running.path("/api/ping"));
+    oversized.push_str(&format!("Host: {DNS}\r\n"));
+    oversized.push_str(&format!("Tailscale-User-Login: {OWNER}\r\n"));
+    for n in 0..MAX_HEADERS {
+        oversized.push_str(&format!("X-{n}: one\r\n"));
+    }
+    oversized.push_str("\r\n");
+
+    let answer = ask(running.port, &oversized);
+
+    assert_eq!(status_of(&answer), 431);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_client_that_never_finishes_its_head_is_answered_408() {
+    let running = Running::start(
+        Limits {
+            head_deadline: Duration::from_millis(200),
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+
+    // The head stops in the middle: a slow or stalled client, never a whole
+    // request, so the answer can only be the deadline.
+    let answer = ask(running.port, "GET /x HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+
+    assert_eq!(status_of(&answer), 408);
+
+    running.server.stop();
+}
+
+#[test]
+fn more_connections_than_the_bound_are_answered_503() {
+    let running = Running::start(
+        Limits {
+            max_connections: 1,
+            head_deadline: Duration::from_millis(300),
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+
+    // One connection that says nothing holds the only slot allowed.
+    let idle = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, running.port)))
+        .expect("the server listens");
+    std::thread::sleep(Duration::from_millis(100));
+
+    let answer = ask(running.port, &running.ping());
+
+    assert_eq!(status_of(&answer), 503);
+
+    drop(idle);
+    running.server.stop();
+}
+
+#[test]
+fn a_cross_site_page_load_is_served_and_a_cross_site_post_is_refused() {
+    // L6, over a socket: the phone's top-level navigation carried
+    // `sec-fetch-site: cross-site` and was served; the same header on a POST that
+    // could change something is refused.
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let page_load = ask(
+        running.port,
+        &request(
+            "GET",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "cross-site"),
+                ("Sec-Fetch-Mode", "navigate"),
+                ("Sec-Fetch-Dest", "document"),
+            ],
+        ),
+    );
+    assert_eq!(status_of(&page_load), 200);
+
+    let post = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "cross-site"),
+                ("Content-Type", "application/json"),
+                ("Content-Length", "2"),
+            ],
+        ),
+    );
+    assert_eq!(status_of(&post), 403);
+
+    let foreign = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Origin", "https://evil.example"),
+                ("Content-Type", "application/json"),
+                ("Content-Length", "2"),
+            ],
+        ),
+    );
+    assert_eq!(status_of(&foreign), 403);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_request_without_the_secret_is_answered_the_same_404_an_unknown_route_is() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let headers = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+
+    let outside = ask(running.port, &request("GET", "/api/ping", &headers));
+    let inside = ask(
+        running.port,
+        &request("GET", &running.path("/api/pings"), &headers),
+    );
+
+    assert_eq!(status_of(&outside), 404);
+    assert_eq!(
+        outside, inside,
+        "a path outside the secret learns nothing a wrong route inside does not"
+    );
+
+    running.server.stop();
+}
+
+#[test]
+fn a_post_that_is_not_json_is_answered_415() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Content-Type", "text/plain"),
+                ("Content-Length", "2"),
+            ],
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 415);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_post_with_a_body_over_the_bound_is_answered_413() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Content-Type", "application/json"),
+                ("Content-Length", &(MAX_BODY_BYTES + 1).to_string()),
+            ],
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 413);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_post_that_declares_no_length_is_answered_411() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+
+    let answer = ask(
+        running.port,
+        &request(
+            "POST",
+            &running.path("/api/ping"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Content-Type", "application/json"),
+            ],
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 411);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_request_without_host_or_identity_is_forbidden() {
+    let running = Running::start(Limits::default(), FakeTailnet::answering());
+    let path = running.path("/api/ping");
+
+    let no_host = ask(running.port, &request("GET", &path, &[]));
+    assert_eq!(status_of(&no_host), 403);
+
+    let wrong_host = ask(
+        running.port,
+        &request(
+            "GET",
+            &path,
+            &[("Host", "evil.example"), ("Tailscale-User-Login", OWNER)],
+        ),
+    );
+    assert_eq!(status_of(&wrong_host), 403);
+
+    let not_the_owner = ask(
+        running.port,
+        &request(
+            "GET",
+            &path,
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", "someone-else@example.com"),
+            ],
+        ),
+    );
+    assert_eq!(status_of(&not_the_owner), 403);
+
+    running.server.stop();
+}
+
+#[test]
+fn a_tailnet_that_cannot_be_read_answers_503_with_its_reason() {
+    let running = Running::start(
+        Limits::default(),
+        FakeTailnet::failing(
+            "phone access needs Tailscale on this computer: the `tailscale` command could not be run",
+        ),
+    );
+
+    let answer = ask(running.port, &running.ping());
+
+    assert_eq!(status_of(&answer), 503);
+    assert_eq!(
+        body_of(&answer),
+        "phone access needs Tailscale on this computer: the `tailscale` command could not be run"
+    );
+
+    running.server.stop();
+}
+
+#[test]
+fn a_connection_that_says_nothing_and_leaves_closes_by_itself() {
+    // A probe that opens and closes must not leave a thread counting a
+    // connection, so the next request is still served.
+    let running = Running::start(
+        Limits {
+            max_connections: 1,
+            ..Limits::default()
+        },
+        FakeTailnet::answering(),
+    );
+
+    for _ in 0..3 {
+        let mut probe = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, running.port)))
+            .expect("the server listens");
+        probe.write_all(&[]).expect("nothing to write");
+        drop(probe);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let answer = ask(running.port, &running.ping());
+    assert_eq!(status_of(&answer), 200, "the closed probes took no slot");
+
+    running.server.stop();
+}

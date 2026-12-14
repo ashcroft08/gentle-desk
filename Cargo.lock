@@ -1246,6 +1246,8 @@ dependencies = [
  "gentle-backend",
  "gentle-core",
  "gentle-runtime",
+ "getrandom 0.4.3",
+ "httparse",
  "minisign-verify",
  "notify",
  "opener",

@@ -52,6 +52,16 @@ gentle-backend = { path = "../../../crates/backend" }
 # to the contract's names in `view`, and nothing of it leaves this crate.
 gentle-core = { path = "../../../crates/gentle-core" }
 gentle-runtime = { path = "../../../crates/runtime" }
+# The phone bridge's secret path prefix (phone-access S3): 32 bytes from the OS
+# CSPRNG. getrandom 0.4.3 is already in Cargo.lock (through `rand`, `tempfile`,
+# `uuid` and `zip`), so naming it here adds no package; it replaces the std
+# `RandomState` trick, whose SipHash keys are not a cryptographic source.
+getrandom = "0.4"
+# The phone bridge's request head (phone-access S3): httparse 1.10.1 is already
+# in Cargo.lock through the hyper the Tauri stack brings, so naming it here adds
+# no package and no second parser. A hand-written request-line/header split
+# would be the one piece of this server nobody has fuzzed.
+httparse = "1"
 # The native folder picker of "Choose an existing folder" (Q1 option A, W3c):
 # rfd's Win32 IFileDialog. Its `default` features (xdg-portal, wayland) are the
 # Linux backends and its `common-controls-v6` feature is the only one that pulls
