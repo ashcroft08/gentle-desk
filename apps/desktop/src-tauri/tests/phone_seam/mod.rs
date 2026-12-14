@@ -16,7 +16,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gentle_desk_lib::phone::{parse_head, Head, Limits, PrefixStore, Tailnet, TailnetFacts};
+use gentle_desk_lib::phone::{
+    parse_head, parse_serve_status, Head, Limits, PrefixStore, ServeRead, ServeStatus, Tailnet,
+    TailnetFacts,
+};
 
 /// The tailnet owner `tailscale status --json` reports on this machine.
 pub const OWNER: &str = "owner@example.com";
@@ -33,8 +36,12 @@ pub const READ: Duration = Duration::from_secs(5);
 
 /// What `tailscale status --json` would answer, as the trait's seam: a test names
 /// the facts, or the reason the read fails, and the counter proves the cache.
+///
+/// The answer is behind a lock since T1b: a "Volver a comprobar" test changes
+/// what the machine reports between two reads (Tailscale installed, the tailnet
+/// joined), and that is the whole point of reading again.
 pub struct FakeTailnet {
-    answer: Result<TailnetFacts, String>,
+    answer: std::sync::Mutex<Result<TailnetFacts, String>>,
     asked: AtomicUsize,
 }
 
@@ -46,21 +53,29 @@ impl FakeTailnet {
 
     /// The same machine, named and owned as the test says.
     pub fn with(dns_name: &str, login: &str) -> Arc<Self> {
-        Arc::new(Self {
-            answer: Ok(TailnetFacts {
-                dns_name: dns_name.to_owned(),
-                login: login.to_owned(),
-            }),
-            asked: AtomicUsize::new(0),
-        })
+        Self::answering_with(Ok(TailnetFacts {
+            dns_name: dns_name.to_owned(),
+            login: login.to_owned(),
+        }))
     }
 
     /// A machine whose facts cannot be read at all: no CLI, or a tagged node.
     pub fn failing(reason: &str) -> Arc<Self> {
+        Self::answering_with(Err(reason.to_owned()))
+    }
+
+    /// The same fake over any answer, so a test can name the whole result.
+    pub fn answering_with(answer: Result<TailnetFacts, String>) -> Arc<Self> {
         Arc::new(Self {
-            answer: Err(reason.to_owned()),
+            answer: std::sync::Mutex::new(answer),
             asked: AtomicUsize::new(0),
         })
+    }
+
+    /// What the next read answers: the machine as it is NOW, which is what a
+    /// re-read asks about.
+    pub fn answer_now(&self, answer: Result<TailnetFacts, String>) {
+        *self.answer.lock().unwrap() = answer;
     }
 
     /// How many times the facts were asked for.
@@ -72,8 +87,65 @@ impl FakeTailnet {
 impl Tailnet for FakeTailnet {
     fn facts(&self) -> Result<TailnetFacts, String> {
         self.asked.fetch_add(1, Ordering::SeqCst);
-        self.answer.clone()
+        self.answer.lock().unwrap().clone()
     }
+}
+
+/// What `tailscale serve status --json` would answer, as the trait's seam: a
+/// test names what the machine publishes, or the reason the read fails, and the
+/// counter proves a re-read really happened. Nothing here runs `tailscale serve`.
+pub struct FakeServe {
+    answer: std::sync::Mutex<Result<ServeStatus, String>>,
+    asked: AtomicUsize,
+}
+
+impl FakeServe {
+    /// The same fake over any answer.
+    pub fn answering_with(answer: Result<ServeStatus, String>) -> Arc<Self> {
+        Arc::new(Self {
+            answer: std::sync::Mutex::new(answer),
+            asked: AtomicUsize::new(0),
+        })
+    }
+
+    /// A machine that publishes nothing, or one whose CLI cannot answer.
+    pub fn failing(reason: &str) -> Arc<Self> {
+        Self::answering_with(Err(reason.to_owned()))
+    }
+
+    /// What the next read answers: the serve config as it is NOW.
+    pub fn answer_now(&self, answer: Result<ServeStatus, String>) {
+        *self.answer.lock().unwrap() = answer;
+    }
+
+    /// How many times the serve status was asked for.
+    pub fn asked(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+}
+
+impl ServeRead for FakeServe {
+    fn read(&self) -> Result<ServeStatus, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.answer.lock().unwrap().clone()
+    }
+}
+
+/// One serve status that proxies `port` at `prefix`, read through the shipped
+/// parser from a document of the real shape.
+pub fn serving(port: u16, prefix: &str) -> ServeStatus {
+    parse_serve_status(&serve_document(&format!(
+        r#""/{prefix}/": {{"Proxy": "http://127.0.0.1:{port}"}}"#
+    )))
+    .expect("the fixture is a serve status")
+}
+
+/// A whole `tailscale serve status --json` document over `handlers`, in the shape
+/// the installed CLI writes.
+pub fn serve_document(handlers: &str) -> String {
+    format!(
+        r#"{{"TCP":{{"443":{{"HTTPS":true}}}},"Web":{{"{DNS}:443":{{"Handlers":{{{handlers}}}}}}},"AllowFunnel":{{}}}}"#
+    )
 }
 
 /// One request as a browser writes it, header order kept.

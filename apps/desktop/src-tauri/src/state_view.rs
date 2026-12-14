@@ -25,9 +25,9 @@ use crate::contract::{
     ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
     NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
     PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
-    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, SessionModeView,
-    ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView, ViewState,
-    WelcomeView, WhatsNewView,
+    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneView,
+    SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView,
+    ViewState, WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -68,6 +68,9 @@ pub struct ShellParts<'a> {
     pub language: Option<Language>,
     /// When this run notifies the user, as the app config remembers it.
     pub notifications: Notifications,
+    /// The phone section's slice (phone-access T1b): the switch, the loopback
+    /// server that exists only while it is on, and what Tailscale reports.
+    pub phone: PhoneView,
     /// The shell and home this run sees.
     pub shell: ShellView,
     /// The Profile tab's view of one chat (profiles-editor T2b-2, L11), as the
@@ -158,6 +161,7 @@ pub(crate) fn view_state(
         font_size,
         language,
         notifications,
+        phone,
         shell,
         chat_profile,
         session_mode,
@@ -232,6 +236,7 @@ pub(crate) fn view_state(
         font_size,
         language: view_language(language),
         notifications: view_notifications(notifications),
+        phone,
         shell,
         foreground_chat: foreground.clone(),
         foreground_title: state

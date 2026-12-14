@@ -46,6 +46,17 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // And so is the version the user skipped (0.8.0 settings-polish S1): a
         // field of the config, answered by `bridge::settings` the same way.
         UiIntent::SkipUpdate { .. } | UiIntent::UnskipUpdate => return None,
+        // The phone section's switch and its two actions (phone-access T1b) are
+        // the shell's: the switch is a config field whose edit also starts or
+        // stops a loopback server, and the two actions read `tailscale` and
+        // rotate the secret prefix. The reducer knows none of it.
+        UiIntent::SetPhoneAccess { .. }
+        | UiIntent::RotatePhonePrefix
+        | UiIntent::RecheckPhoneAccess => return None,
+        // The clipboard is the shell's own (`clipboard::copy_off_thread`, the
+        // same seam the thread's Copy writes through), so the command layer
+        // answers it before asking this.
+        UiIntent::CopyText { .. } => return None,
         // The relaunch is the bridge's: it needs the window handle.
         UiIntent::RestartApp => return None,
         // So are the install and the look for the launcher.

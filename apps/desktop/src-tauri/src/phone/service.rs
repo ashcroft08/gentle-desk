@@ -1,0 +1,262 @@
+//! The switch's own machinery (phone-access S2, S3, T1b): the loopback server
+//! that exists only while the Settings switch is on, the secret prefix it
+//! compares, and what the last read of Tailscale said.
+//!
+//! One lock, and nothing slow under it. The server's own start and stop are the
+//! only writes it holds, and both are short (a bind, then the accept threads
+//! joined); a `tailscale` read NEVER runs under it, because those reads are
+//! processes that may take their whole deadline. [`refresh`](Service::refresh)
+//! does exactly that: it reads first, with no lock held, and stores the answer
+//! afterwards.
+//!
+//! `OFF` is the absence of a server, not a stopped one: [`stop`](Service::stop)
+//! takes the running server out and drops it, which closes both listeners and
+//! joins the accept threads before it returns - so the port is free the moment
+//! the switch is off, and a machine with the switch off opens no port at all
+//! (S2).
+//!
+//! The tailnet and serve reads are the two seams of this type, so every test
+//! answers for a machine without a tailnet and without a CLI:
+//! [`Tailnet`](super::Tailnet) for the MagicDNS name and the owner,
+//! [`ServeRead`](super::ServeRead) for what `tailscale serve` publishes.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use super::access::Access;
+use super::prefix::{state_dir, PrefixStore};
+use super::serve::{CliServe, ServeRead, ServeStatus};
+use super::server::{Config, Server};
+use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
+use crate::contract::{PhoneTailnetView, PhoneView};
+
+/// The last read of this machine: the tailnet facts and what Tailscale serves,
+/// `None` until the first read answers.
+#[derive(Debug, Clone, Default)]
+struct Status {
+    facts: Option<Result<TailnetFacts, String>>,
+    serve: Option<Result<ServeStatus, String>>,
+}
+
+/// Everything the phone section owns, behind one lock.
+#[derive(Default)]
+struct Inner {
+    /// The secret prefix of this run, opened the first time the switch is on.
+    /// Kept across a stop, so turning the switch off and on again keeps the
+    /// address the phone already has on its home screen.
+    prefix: Option<Arc<PrefixStore>>,
+    /// The running server, `None` while the switch is off.
+    running: Option<Server>,
+    /// What the last read answered.
+    status: Status,
+    /// Why the last start failed, cleared by the next one that works.
+    notice: Option<String>,
+}
+
+/// The phone access service of one app run.
+pub struct Service {
+    /// Where the secret prefix is kept, resolved once from the environment.
+    /// `None` when this machine has no roaming app data folder: then the secret
+    /// cannot be stored and the switch says so instead of opening a server with
+    /// a prefix nothing knows.
+    dir: Option<PathBuf>,
+    /// Where `tailscale status --json` is read from.
+    tailnet: Arc<dyn Tailnet>,
+    /// Where `tailscale serve status --json` is read from.
+    serve: Arc<dyn ServeRead>,
+    /// The port and the bounds of the server.
+    config: Config,
+    inner: Mutex<Inner>,
+}
+
+impl Service {
+    /// The service of this app run: the roaming app data folder
+    /// (`<roaming app data>/gentle-desk/phone`, where the app config already
+    /// lives) and the real CLIs.
+    pub fn live() -> Self {
+        Self::new(
+            state_dir(std::env::var_os("APPDATA").as_deref()),
+            Arc::new(CliTailnet::new()),
+            Arc::new(CliServe::new()),
+            Config::default(),
+        )
+    }
+
+    /// The same service over the pieces a test names: the folder the prefix is
+    /// kept in, the two reads and the server's bounds.
+    pub fn new(
+        dir: Option<PathBuf>,
+        tailnet: Arc<dyn Tailnet>,
+        serve: Arc<dyn ServeRead>,
+        config: Config,
+    ) -> Self {
+        Self {
+            dir,
+            tailnet,
+            serve,
+            config,
+            inner: Mutex::new(Inner::default()),
+        }
+    }
+
+    /// Open the loopback listeners, if they are not open already.
+    ///
+    /// Answers `Err` with the reason the user can read when the port is taken or
+    /// the secret cannot be kept: the failure is the section's own line
+    /// ([`PhoneView::notice`]), never a crashed app. A start of a server that is
+    /// already running is a no-op, so the switch can be asked twice.
+    pub fn start(&self) -> Result<(), String> {
+        let prefix = self.prefix()?;
+        let mut inner = lock(&self.inner);
+        if inner.running.is_some() {
+            return Ok(());
+        }
+        let access = Arc::new(Access::new(
+            Arc::clone(&self.tailnet),
+            Arc::clone(&prefix),
+            self.config.limits,
+        ));
+        match Server::start(self.config, access) {
+            Ok(server) => {
+                inner.running = Some(server);
+                inner.notice = None;
+                Ok(())
+            }
+            Err(error) => {
+                inner.notice = Some(error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    /// Close the listeners, if any are open. The port is free when this returns.
+    pub fn stop(&self) {
+        // Taken out under the lock and dropped with none held: dropping the
+        // server joins its accept threads, which is not work to do under a lock.
+        let running = lock(&self.inner).running.take();
+        if let Some(running) = running {
+            running.stop();
+        }
+    }
+
+    /// Whether the server is listening right now.
+    pub fn running(&self) -> bool {
+        lock(&self.inner).running.is_some()
+    }
+
+    /// Give the phone a new secret, answering the fresh value. The running
+    /// server compares it from its next request on, because the store is shared.
+    pub fn rotate(&self) -> Result<String, String> {
+        self.prefix()?.rotate()
+    }
+
+    /// Read `tailscale status --json` and `tailscale serve status --json`, now,
+    /// and keep what they answered.
+    ///
+    /// No lock is held while a CLI runs: both reads are processes with a deadline
+    /// of their own, and a section asking for a re-read must never hold the
+    /// server's own state for the seconds a hung `tailscaled` takes.
+    pub fn refresh(&self) {
+        let facts = self.tailnet.facts();
+        let serve = self.serve.read();
+        lock(&self.inner).status = Status {
+            facts: Some(facts),
+            serve: Some(serve),
+        };
+    }
+
+    /// The section's whole slice (T1b): the switch as the config holds it, what
+    /// the server is doing, the two copyable lines and the tailnet facts.
+    pub fn view(&self, on: bool) -> PhoneView {
+        let inner = lock(&self.inner);
+        let prefix = inner
+            .running
+            .as_ref()
+            .and_then(|_server| inner.prefix.as_ref())
+            .map(|store| store.current());
+        let port = match inner.running.as_ref() {
+            Some(server) => server.port(),
+            None => self.config.port,
+        };
+        let listening: Vec<String> = inner
+            .running
+            .as_ref()
+            .map(|server| server.addresses().iter().map(ToString::to_string).collect())
+            .unwrap_or_default();
+        let tailnet = match &inner.status.facts {
+            None => PhoneTailnetView::Unread,
+            Some(Ok(facts)) => PhoneTailnetView::Ready {
+                machine: facts.dns_name.clone(),
+                owner_verified: true,
+            },
+            Some(Err(reason)) => PhoneTailnetView::Unavailable {
+                reason: reason.clone(),
+            },
+        };
+        // The access is published only while this server is there to answer:
+        // a serve entry of a stopped server publishes nothing to open.
+        let published = match (&inner.status.serve, prefix.as_deref()) {
+            (Some(Ok(serve)), Some(prefix)) => serve.publishes(port, prefix),
+            _ => false,
+        };
+        let (command, address) = match prefix.as_deref() {
+            Some(prefix) => {
+                let command = format!("tailscale serve --bg http://127.0.0.1:{port}/{prefix}");
+                let address = match &tailnet {
+                    PhoneTailnetView::Ready { machine, .. } => {
+                        Some(format!("https://{machine}/{prefix}/"))
+                    }
+                    _ => None,
+                };
+                (Some(command), address)
+            }
+            None => (None, None),
+        };
+        PhoneView {
+            on,
+            running: inner.running.is_some(),
+            port,
+            prefix,
+            command,
+            address,
+            listening,
+            tailnet,
+            published,
+            notice: inner.notice.clone(),
+        }
+    }
+
+    /// The secret store of this run, opened the first time it is asked for.
+    ///
+    /// Outside the lock when it opens a file, and installed under it afterwards,
+    /// so a rotation and a start can never end up with two stores.
+    fn prefix(&self) -> Result<Arc<PrefixStore>, String> {
+        if let Some(prefix) = lock(&self.inner).prefix.clone() {
+            return Ok(prefix);
+        }
+        let dir = self.dir.as_deref().ok_or_else(no_folder)?;
+        let opened = Arc::new(PrefixStore::open(dir)?);
+        let mut inner = lock(&self.inner);
+        Ok(Arc::clone(inner.prefix.get_or_insert(opened)))
+    }
+}
+
+impl Default for Service {
+    fn default() -> Self {
+        Self::live()
+    }
+}
+
+/// Why nothing can be served when this machine has no folder to keep the secret
+/// in: S3's prefix is what makes the bridge private to this user's phone, so a
+/// run that cannot store one serves none.
+fn no_folder() -> String {
+    "phone access needs a folder for its secret, and this computer's settings folder was not found"
+        .to_owned()
+}
+
+/// A lock that survives a poisoned mutex: a thread that died must not stop the
+/// switch from working.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}

@@ -31,8 +31,11 @@
 //! Settings switch and the PWA's shell make. Everything else is a bare 404, under
 //! the secret or outside it, so no path ever says which of the two was wrong.
 //!
-//! Nothing here is wired to a command yet: the Settings switch is the next step,
-//! and it is what will call [`Server::start`] and [`Server::stop`].
+//! The switch is [`Service`] (T1b): it opens the listeners when the Settings
+//! switch goes on, closes them when it goes off, keeps the secret prefix, and
+//! holds what the last read of the machine answered. [`serve`] is that read's
+//! other half: `tailscale serve status --json`, which is how the section knows
+//! the access is already published (L7) and never a command this app runs.
 
 mod access;
 mod admission;
@@ -40,7 +43,9 @@ mod head;
 mod prefix;
 mod refusal;
 mod response;
+mod serve;
 mod server;
+mod service;
 mod tailnet;
 
 pub use access::{Access, Route, RE_READ};
@@ -54,8 +59,10 @@ pub use prefix::{
 };
 pub use refusal::Refusal;
 pub use response::Response;
+pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
     Config, Limits, Server, HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS, MAX_HEADERS,
     MAX_HEAD_BYTES, PORT,
 };
+pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
