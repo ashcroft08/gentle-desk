@@ -13,8 +13,8 @@
 //! which the shell reads and the reducer never sees (`bridge::images`), the
 //! version this run runs as, and the notes it follows (`bridge::whats_new`).
 
-use gentle_app::{AppState, ModelsStatus};
-use gentle_core::chat::ChatMessage;
+use gentle_app::{AppState, ChatActivity, ModelsStatus};
+use gentle_core::chat::{ChatMessage, ChatState};
 use gentle_core::i18n::Language;
 use gentle_runtime::app_config::{Notifications, Theme};
 use gentle_runtime::badge::{Badge, BadgeMark};
@@ -25,9 +25,9 @@ use crate::contract::{
     ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
     NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
     PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
-    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneView,
-    SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView, UserIndexView,
-    ViewState, WelcomeView, WhatsNewView,
+    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
+    PhoneView, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView,
+    UserIndexView, ViewState, WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -355,7 +355,21 @@ fn drawn(
 /// (`bridge::AppStateHolder::branch_view`): one lookup, so the branch chip and the
 /// folder chip can never name two different folders.
 pub(crate) fn foreground_folder(state: &AppState) -> Option<FolderView> {
-    let chat = state.chats.foreground()?;
+    folder_of(state, state.chats.foreground()?)
+}
+
+/// The folder ONE chat runs in, read from the session row its title also reads
+/// (phone-access T2):
+///
+/// The name is `SessionItem::project`, the very rule a sidebar row applies, so a
+/// composer chip, a row and the phone's context line can never name the same
+/// folder differently; the whole directory travels beside it, for the hover
+/// only. The phone's projection takes the NAME and never the path: the phone
+/// draws what the desktop draws and nothing more.
+///
+/// A chat whose session file is not listed yet (one started a moment ago) has no
+/// folder to name, so it has none - absent, never a placeholder (R3's rule).
+pub(crate) fn folder_of(state: &AppState, chat: &gentle_app::ChatId) -> Option<FolderView> {
     let session = state
         .sessions
         .iter()
@@ -461,18 +475,27 @@ fn panel_view(state: &AppState) -> PanelView {
         }),
         // One clock per card the Agentes tab draws, from the child's OWN frame
         // (status-panel S10): no time of this app's is ever drawn as an agent's.
-        agents: Some(
-            chat.helpers
-                .tasks
-                .iter()
-                .map(|task| PanelAgentClockView {
-                    id: task.id.clone(),
-                    started_at: task.started_at_ms.map(|ms| ms as f64),
-                    ended_at: task.ended_at_ms.map(|ms| ms as f64),
-                })
-                .collect(),
-        ),
+        agents: Some(agent_clocks(chat)),
     }
+}
+
+/// One clock per agent card of ONE chat, in the order the cards are drawn, from
+/// the child's own activity frame (status-panel S10, phone-access T2).
+///
+/// The panel asks this for the chat on screen and the phone asks it for any open
+/// chat: one rule, so a card's clock is the same on both screens and neither ever
+/// draws a time of this app's as an agent's.
+pub(crate) fn agent_clocks(chat_state: &ChatState) -> Vec<PanelAgentClockView> {
+    chat_state
+        .helpers
+        .tasks
+        .iter()
+        .map(|task| PanelAgentClockView {
+            id: task.id.clone(),
+            started_at: task.started_at_ms.map(|ms| ms as f64),
+            ended_at: task.ended_at_ms.map(|ms| ms as f64),
+        })
+        .collect()
 }
 
 /// The task mark as the contract names it.
@@ -619,13 +642,27 @@ fn activity_view(state: &AppState) -> Vec<ChatActivityView> {
         .ids()
         .into_iter()
         .filter_map(|chat| {
-            let badge = Badge::on(state.chats.activity(chat)?)?;
             Some(ChatActivityView {
                 chat_id: chat.as_str().to_owned(),
-                activity: view_mark(badge.mark),
+                activity: mark_of(state.chats.activity(chat)?)?,
             })
         })
         .collect()
+}
+
+/// One chat's activity as the mark the contract names, `None` for idle: the rule
+/// is `crates/runtime`'s (`Badge::on`), so the desktop's badge list and the
+/// phone's inbox draw the same mark for the same state (phone-access T2).
+pub(crate) fn mark_of(activity: ChatActivity) -> Option<ChatActivityMark> {
+    Badge::on(activity).map(|badge| view_mark(badge.mark))
+}
+
+/// One chat's activity as the phone's inbox draws it (phone-access S4, T2): the
+/// same rule as [`mark_of`], with idle as a value of its own - the phone lists
+/// every open chat, so the quiet ones need a mark too, and drawing nothing is not
+/// one of them.
+pub(crate) fn phone_mark(activity: ChatActivity) -> PhoneMarkView {
+    mark_of(activity).map_or(PhoneMarkView::Idle, PhoneMarkView::of)
 }
 
 /// The badge mark as the contract names it: the two enums carry the same six

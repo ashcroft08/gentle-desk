@@ -10,6 +10,7 @@
 //! every event of the chat.
 
 use gentle_app::AppState;
+use gentle_core::chat::ChatState;
 use gentle_core::helpers::{HelperStatus, HelpersActivity};
 use gentle_core::i18n::Language;
 use gentle_runtime::helper_text::{status_label, summary_line, task_title};
@@ -22,10 +23,19 @@ use crate::contract::{HelperRowView, HelperStatusView, HelpersView};
 pub(crate) fn helpers(state: &AppState) -> Option<HelpersView> {
     let chat = state.chats.foreground()?;
     let language = state.language();
-    state
-        .chats
-        .state(chat)
-        .map(|chat| view(&chat.helpers, language))
+    state.chats.state(chat).map(|chat| view_of(chat, language))
+}
+
+/// One chat's helpers as the panel shows it, in `language`, from that chat's own
+/// [`ChatState`] (phone-access T2).
+///
+/// The chat on screen is one caller of the ONE rule; the phone's projection is
+/// the other, and it asks about a chat the desktop may not be showing. Both go
+/// through this function into [`view`], so a card reads the same wherever it is
+/// drawn - and a row's title and status text stay the rules'
+/// (`gentle_runtime::helper_text`), never re-spelled by a second caller.
+pub(crate) fn view_of(chat: &ChatState, language: Language) -> HelpersView {
+    view(&chat.helpers, language)
 }
 
 /// One chat's activity as the panel shows it, in `language`.

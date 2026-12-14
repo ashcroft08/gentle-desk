@@ -23,8 +23,40 @@ use std::sync::Arc;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
+use crate::phone::Topic;
+
+/// Installs the phone's projection on the hub this run serves from (phone-access
+/// S4, T2).
+///
+/// The hub is handed a Weak handle, exactly as the bridge's other sinks are: the
+/// service that owns it is owned by the holder, so a strong handle here would keep
+/// the run alive for the phone's sake. Nothing is built until a stream asks for a
+/// topic, and what IS built comes from the app's own state
+/// ([`AppStateHolder::phone_snapshot`]).
+pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
+    let weak = Arc::downgrade(holder);
+    holder
+        .phone()
+        .live_hub()
+        .arm(Arc::new(move |topic: &Topic| {
+            weak.upgrade()
+                .and_then(|holder| holder.phone_snapshot(topic))
+        }));
+}
 
 impl AppStateHolder {
+    /// The snapshot one phone topic carries right now (phone-access S4, T2).
+    ///
+    /// Built from the app's FULL state - every chat it has open, not the one the
+    /// window shows - under the state's own lock, on whatever thread asked (the
+    /// phone's publisher, or the thread of a stream that just opened). `None` for
+    /// a topic the app does not hold: an unknown chat id, an agent that is not in
+    /// that chat's list.
+    pub fn phone_snapshot(&self, topic: &Topic) -> Option<String> {
+        let app = lock(&self.app);
+        crate::phone::snapshot(&app, &self.images, topic)
+    }
+
     /// Installs what pushes the slice once a phone read answers. Armed with the
     /// window's emit step; before it exists the read still lands in the service's
     /// cache and the next push carries it.

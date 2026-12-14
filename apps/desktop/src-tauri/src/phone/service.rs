@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::access::Access;
+use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
@@ -66,6 +67,9 @@ pub struct Service {
     serve: Arc<dyn ServeRead>,
     /// The port and the bounds of the server.
     config: Config,
+    /// The live hub of this run (phone-access S4): one per run, kept across a
+    /// stop and a start, so the bridge feeds ONE hub whatever the switch does.
+    live: Arc<Live>,
     inner: Mutex<Inner>,
 }
 
@@ -95,8 +99,19 @@ impl Service {
             tailnet,
             serve,
             config,
+            live: Arc::new(Live::new()),
             inner: Mutex::new(Inner::default()),
         }
+    }
+
+    /// The live hub this run's phone server serves from (phone-access S4).
+    ///
+    /// The bridge arms it with what builds a topic's snapshot and signals it on
+    /// every push; the server subscribes to it for each open stream. It lives as
+    /// long as the run, so a server that is stopped and started again does not
+    /// lose what the app feeds it.
+    pub fn live_hub(&self) -> &Arc<Live> {
+        &self.live
     }
 
     /// Open the loopback listeners, if they are not open already.
@@ -111,7 +126,8 @@ impl Service {
         if inner.running.is_some() {
             return Ok(());
         }
-        let access = Arc::new(Access::new(
+        let access = Arc::new(Access::with_live(
+            Arc::clone(&self.live),
             Arc::clone(&self.tailnet),
             Arc::clone(&prefix),
             self.config.limits,

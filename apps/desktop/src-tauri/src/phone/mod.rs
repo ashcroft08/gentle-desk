@@ -1,5 +1,6 @@
-//! Phone access (phone-access S2, S3): the loopback server the phone's PWA talks
-//! to, and the admission every request must pass first.
+//! Phone access (phone-access S2, S3, S4): the loopback server the phone's PWA
+//! talks to, the admission every request must pass first, and the live snapshots
+//! its streams carry.
 //!
 //! The app is the server, and only while the Settings switch is on: there is no
 //! service and no listening socket until [`Server::start`] is called, and `OFF` is
@@ -29,9 +30,28 @@
 //! as `cross-site` — the rule applies to what can change something, which must name
 //! this page in `Sec-Fetch-Site` or `Origin` (L9's F3).
 //!
-//! One route ships with this slice: `GET /<prefix>/api/ping`, the live check the
-//! Settings switch and the PWA's shell make. Everything else is a bare 404, under
-//! the secret or outside it, so no path ever says which of the two was wrong.
+//! Four routes ship, and every one of them is a `GET` that reads:
+//!
+//! - `GET /<prefix>/api/ping` — the live check the Settings switch and the PWA's
+//!   shell make;
+//! - `GET /<prefix>/api/inbox` — an event stream of EVERY chat the app has open;
+//! - `GET /<prefix>/api/chat?id=<chat>` — an event stream of one of them,
+//!   whichever chat the desktop happens to be on;
+//! - `GET /<prefix>/api/agent?chat=<chat>&agent=<id>` — one agent's thread.
+//!
+//! Everything else is a bare 404, under the secret or outside it, so no path ever
+//! says which of the two was wrong — and neither does an unknown chat id.
+//!
+//! The three streams are S4, and their protocol is one rule set: a full snapshot
+//! on connect, a full snapshot whenever the app changes (coalesced to at most four
+//! a second by [`COALESCE`]), a keep-alive comment while nothing happens
+//! ([`KEEP_ALIVE`]), and a close on anything that cannot be served — a stream that
+//! fell behind (`STREAM_SLOTS`), a topic that stopped existing (a chat that was
+//! closed), a server that is being stopped. **A closed stream is recovered by
+//! RECONNECTING, and a reconnect is a fresh snapshot**: nothing is replayed, and
+//! nothing is buffered on the phone's behalf. The snapshots themselves are built
+//! from the app's FULL state, off its own thread, by [`projection`] — never from
+//! `ViewState`, which carries the foreground chat alone.
 //!
 //! The switch is [`Service`] (T1b): it opens the listeners when the Settings
 //! switch goes on, closes them when it goes off, keeps the secret prefix, and
@@ -42,7 +62,9 @@
 mod access;
 mod admission;
 mod head;
+mod live;
 mod prefix;
+mod projection;
 mod refusal;
 mod response;
 mod serve;
@@ -50,21 +72,23 @@ mod server;
 mod service;
 mod tailnet;
 
-pub use access::{Access, Route, RE_READ};
+pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
 };
 pub use head::{parse_head, Head};
+pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{
     constant_time_eq, fresh_prefix, random_bytes, state_dir, PrefixStore, PREFIX_BYTES,
     PREFIX_FILE, PREFIX_LEN,
 };
+pub use projection::{snapshot, PREVIEW_CHARS, PREVIEW_SCAN, THREAD_ITEMS};
 pub use refusal::Refusal;
 pub use response::Response;
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
-    Config, Limits, Server, HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS, MAX_HEADERS,
-    MAX_HEAD_BYTES, PORT,
+    Config, Limits, Server, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES, MAX_CONNECTIONS,
+    MAX_HEADERS, MAX_HEAD_BYTES, PORT, STREAM_POLL,
 };
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};

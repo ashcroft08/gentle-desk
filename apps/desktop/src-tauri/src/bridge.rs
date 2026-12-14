@@ -53,6 +53,7 @@ use crate::workspace;
 mod chat_profile;
 
 pub use chat_profile::ChatWork;
+pub use phone::arm_phone_live;
 pub use transcript::{SessionRead, SessionRows, TranscriptPush};
 mod config;
 mod fatal;
@@ -1144,6 +1145,12 @@ impl AppStateHolder {
         if moved {
             self.forget_thread_window();
         }
+        // The phone's one change signal (phone-access S4, T2): every push of this
+        // bridge is exactly one fold, so this is the cheap "something changed" the
+        // phone's own thread reads - a counter and a wake-up, with no snapshot
+        // built here and no lock of the app state held (the fold's own lock is
+        // released above).
+        self.phone().live_hub().signal();
         // The panel's refresh rides the same per-chat command path every other
         // read of one chat's child rides: the caller runs it off this thread.
         let mut chat_commands = chat_commands;

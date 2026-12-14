@@ -1,4 +1,4 @@
-//! The loopback server itself (phone-access S2): `127.0.0.1` on one port, and
+//! The loopback server itself (phone-access S2, S4): `127.0.0.1` on one port, and
 //! `[::1]` on the same port when this machine has an IPv6 loopback — plain std
 //! sockets and one thread per connection, and bounds on everything a client can
 //! make it hold.
@@ -10,10 +10,10 @@
 //! step (S2), so every peer the accept loop sees is on this machine.
 //!
 //! Stopping is prompt and observable: the accept threads poll a flag every
-//! [`ACCEPT_POLL`] and exit, dropping their listeners, and [`Server::stop`] joins
-//! both before it returns — so when it returns the port is free and a test can bind
-//! it again. A connection already accepted finishes on its own, bounded by the
-//! deadline it was given.
+//! [`ACCEPT_POLL`] and exit, dropping their listeners, the publisher thread and
+//! every live stream poll the same flag and end within [`STREAM_POLL`], and
+//! [`Server::stop`] waits for all of them before it returns — so when it returns
+//! the port is free, every stream is closed, and a test can bind it again.
 //!
 //! Requests never share a connection: the server answers one head and closes. That
 //! is one more bound (no keep-alive state) and one less thing to get wrong. The
@@ -29,20 +29,24 @@
 //! read and the polite close compute what is LEFT of their budget before each read
 //! and stop when it is spent.
 //!
-//! Nothing of this slice READS a body: `api/ping` is answered from the head alone,
-//! so a body is bounded before anything would ever allocate one (411, 413) and
-//! then discarded by the close. The one read deadline is the head's; the brief
-//! read after an answer is the polite close, not a body read.
+//! A live stream is the one connection that outlives its head (S4), and the budget
+//! stays what it was: [`HEAD_DEADLINE`] covers the HEAD and nothing else. What
+//! bounds a stream instead is its own write deadline — a client that stops reading
+//! is closed, never buffered — the hub's one-slot queue (a stream that falls behind
+//! is closed, `live::STREAM_SLOTS`), the connection cap it occupies like any other
+//! connection, and its [`KEEP_ALIVE`] comment, which tells a silent connection
+//! from a dead one.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use super::access::Access;
+use super::access::{Access, Route};
 use super::head::{parse_head, Head};
+use super::live::{Live, Next, Published};
 use super::refusal::Refusal;
 use super::response::Response;
 
@@ -61,12 +65,29 @@ pub const MAX_HEADERS: usize = 64;
 /// allocate one day.
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 
-/// How many connections may be open at once.
+/// How many connections may be open at once. A live stream holds one of these for
+/// as long as it lives (S4): the cap is what keeps a phone from costing the bridge
+/// more than a handful of threads.
 pub const MAX_CONNECTIONS: usize = 16;
 
 /// How long a client has to finish sending its head, counted from the moment the
-/// connection was accepted: ONE budget for the whole head, not one per read.
+/// connection was accepted: ONE budget for the whole head, not one per read. A
+/// stream's lifetime is not part of it (S4).
 pub const HEAD_DEADLINE: Duration = Duration::from_secs(10);
+
+/// How often an idle stream writes its keep-alive comment (S4): often enough that
+/// a phone which lost the connection learns the stream is dead from the browser,
+/// seldom enough to cost nothing.
+pub const KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+/// How often a stream looks at the server's stop flag between two snapshots, so
+/// turning the switch off closes every stream promptly.
+pub const STREAM_POLL: Duration = Duration::from_millis(100);
+
+/// How long stopping waits for one stream to finish after the flag is set. A
+/// stream blocked writing to a client that stopped reading is closed by its own
+/// write deadline, and the switch does not wait for that.
+const STOP_BUDGET: Duration = Duration::from_millis(500);
 
 /// How often an accept thread looks at the stop flag. Small enough that turning
 /// the switch off closes the port at once, large enough to cost nothing while on.
@@ -75,7 +96,9 @@ const ACCEPT_POLL: Duration = Duration::from_millis(10);
 /// One read of a request.
 const READ_CHUNK: usize = 1024;
 
-/// How long one response write may take before the client is given up on.
+/// How long one response write may take before the client is given up on. It
+/// bounds a stream's writes too: a client that cannot take one snapshot inside it
+/// is one that stopped reading, and its connection is closed (S4).
 const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 
 /// How long a connection whose answer is already written is given to finish
@@ -101,6 +124,11 @@ pub struct Limits {
     pub max_connections: usize,
     /// See [`HEAD_DEADLINE`].
     pub head_deadline: Duration,
+    /// How long a burst of app changes collapses into one snapshot (S4): at most
+    /// one publication per window, per topic.
+    pub coalesce: Duration,
+    /// How often an idle stream writes its keep-alive comment (S4).
+    pub keep_alive: Duration,
 }
 
 impl Default for Limits {
@@ -111,6 +139,8 @@ impl Default for Limits {
             max_body_bytes: MAX_BODY_BYTES,
             max_connections: MAX_CONNECTIONS,
             head_deadline: HEAD_DEADLINE,
+            coalesce: super::live::COALESCE,
+            keep_alive: KEEP_ALIVE,
         }
     }
 }
@@ -135,7 +165,12 @@ impl Default for Config {
     }
 }
 
-/// One running bridge: the two listeners' threads, and what they share.
+/// The live stream threads of one server, so stopping joins them and no stream
+/// outlives the switch that turned it on.
+type Streams = Arc<Mutex<Vec<JoinHandle<()>>>>;
+
+/// One running bridge: the two listeners' threads, the phone's publisher, and
+/// what they share.
 ///
 /// Dropping it stops it exactly as [`stop`](Server::stop) does, so a start that
 /// fails later in its caller can never leave a port open.
@@ -145,6 +180,11 @@ pub struct Server {
     addresses: Vec<SocketAddr>,
     stop: Arc<AtomicBool>,
     accept: Vec<JoinHandle<()>>,
+    /// The phone's own thread (S4): the one that builds what the streams carry,
+    /// so the app's folding thread never does.
+    publisher: Option<JoinHandle<()>>,
+    streams: Streams,
+    live: Arc<Live>,
 }
 
 impl Server {
@@ -169,6 +209,8 @@ impl Server {
 
         let stop = Arc::new(AtomicBool::new(false));
         let active = Arc::new(AtomicUsize::new(0));
+        let streams: Streams = Arc::new(Mutex::new(Vec::new()));
+        let live = Arc::clone(access.live());
         let mut addresses = Vec::with_capacity(listeners.len());
         let mut accept = Vec::with_capacity(listeners.len());
 
@@ -179,16 +221,29 @@ impl Server {
             let access = Arc::clone(&access);
             let stop = Arc::clone(&stop);
             let active = Arc::clone(&active);
+            let streams = Arc::clone(&streams);
             accept.push(thread::spawn(move || {
-                accept_loop(listener, &access, &stop, &active)
+                accept_loop(listener, &access, &stop, &active, &streams)
             }));
         }
+
+        // The phone's publisher (S4): the thread that builds snapshots off the
+        // app's own push, rate-limited, and never the folding thread.
+        let publisher = {
+            let live = Arc::clone(&live);
+            let stop = Arc::clone(&stop);
+            let coalesce = config.limits.coalesce;
+            thread::spawn(move || live.publish_loop(&stop, coalesce))
+        };
 
         Ok(Self {
             port: config.port,
             addresses,
             stop,
             accept,
+            publisher: Some(publisher),
+            streams,
+            live,
         })
     }
 
@@ -204,17 +259,32 @@ impl Server {
         self.addresses.clone()
     }
 
-    /// Turn the switch off: stop accepting, close both listeners, and return once
-    /// the port is free again.
+    /// The live hub this server's streams subscribe to (S4).
+    pub fn live(&self) -> &Arc<Live> {
+        &self.live
+    }
+
+    /// Turn the switch off: stop accepting, close both listeners, close every
+    /// live stream, and return once the port is free again.
     pub fn stop(mut self) {
         self.shutdown();
     }
 
-    /// Signal the accept threads and wait for them to drop their listeners.
+    /// Signal the accept threads and the streams, and wait for them to end.
     fn shutdown(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        // The publisher sleeps on the hub's condvar; this is what makes it see
+        // the flag instead of the next signal.
+        self.live.wake();
         for handle in self.accept.drain(..) {
             let _ = handle.join();
+        }
+        let streams = std::mem::take(&mut *lock(&self.streams));
+        for handle in streams {
+            join_within(handle, STOP_BUDGET);
+        }
+        if let Some(publisher) = self.publisher.take() {
+            let _ = publisher.join();
         }
     }
 }
@@ -235,6 +305,7 @@ fn accept_loop(
     access: &Arc<Access>,
     stop: &Arc<AtomicBool>,
     active: &Arc<AtomicUsize>,
+    streams: &Streams,
 ) {
     if listener.set_nonblocking(true).is_err() {
         return;
@@ -260,10 +331,12 @@ fn accept_loop(
                     continue;
                 }
                 let access = Arc::clone(access);
+                let stop = Arc::clone(stop);
                 let active = Arc::clone(active);
+                let streams = Arc::clone(streams);
                 thread::spawn(move || {
-                    let _slot = Slot(active);
-                    serve(stream, peer.ip(), &access);
+                    let slot = Slot(active);
+                    serve(stream, peer.ip(), &access, &stop, &streams, slot);
                 });
             }
             Err(error) if error.kind() == ErrorKind::WouldBlock => thread::sleep(ACCEPT_POLL),
@@ -275,20 +348,130 @@ fn accept_loop(
     }
 }
 
-/// Answer one connection: read its head, judge it, write the answer, close.
-fn serve(mut stream: TcpStream, peer: IpAddr, access: &Access) {
+/// Answer one connection: read its head, judge it, and either answer it in one
+/// write or hand it to a stream.
+///
+/// The connection's slot is `slot`: the one-write answers release it when this
+/// function returns, and a stream carries it into the thread that streams, so the
+/// cap counts a live stream exactly like any other connection (S4).
+fn serve(
+    mut stream: TcpStream,
+    peer: IpAddr,
+    access: &Arc<Access>,
+    stop: &Arc<AtomicBool>,
+    streams: &Streams,
+    slot: Slot,
+) {
     let limits = access.limits();
     // The head's one budget, fixed now and never re-armed: every read below waits
     // only what is left of it.
     let head_until = Instant::now() + limits.head_deadline;
     let _ = stream.set_write_timeout(Some(WRITE_DEADLINE));
 
-    let answer = match read_head(&mut stream, &limits, head_until) {
-        Ok(head) => access.answer(peer, &head),
-        Err(refusal) => Response::refusal(&refusal),
+    let head = match read_head(&mut stream, &limits, head_until) {
+        Ok(head) => head,
+        Err(refusal) => {
+            respond(&mut stream, &Response::refusal(&refusal).bytes(), LINGER);
+            return;
+        }
     };
 
-    respond(&mut stream, &answer.bytes(), LINGER);
+    match access.check(peer, &head) {
+        Ok(route) if route.is_stream() => {
+            let access = Arc::clone(access);
+            let stop = Arc::clone(stop);
+            let handle = thread::spawn(move || {
+                let _slot = slot;
+                stream_live(stream, &head, route, &access, &stop);
+            });
+            let mut open = lock(streams);
+            // A stream that already ended leaves nothing to wait for, and its
+            // handle must not pile up over a phone's many reconnects.
+            open.retain(|handle| !handle.is_finished());
+            open.push(handle);
+        }
+        _ => respond(&mut stream, &access.answer(peer, &head).bytes(), LINGER),
+    }
+}
+
+/// Serve one admitted stream (phone-access S4): the head, the snapshot of this
+/// moment, then every change until the stream closes.
+///
+/// The close is always a close, never a pause: a stream that fell behind
+/// (`Next::Closed`), or whose client stopped reading (`WRITE_DEADLINE`), is closed
+/// and the client reconnects for a fresh snapshot. A topic that stops existing - a
+/// chat that was closed - ends its stream the same way, so the reconnect gets the
+/// 404 that says the chat is gone.
+fn stream_live(
+    mut socket: TcpStream,
+    head: &Head,
+    route: Route,
+    access: &Access,
+    stop: &AtomicBool,
+) {
+    let Some(topic) = route.topic() else {
+        return;
+    };
+    let _ = socket.set_write_timeout(Some(WRITE_DEADLINE));
+    let opened = access.live().open(&topic);
+    let Some(initial) = opened.initial else {
+        // Nothing by that id: the same 404 an unknown route is answered with.
+        respond(&mut socket, &Response::not_found().bytes(), LINGER);
+        return;
+    };
+    if socket
+        .write_all(&Response::event_stream().head_bytes())
+        .is_err()
+    {
+        return;
+    }
+    // A `HEAD` asks for the head alone, exactly as it does on every other route.
+    if head.method() == "HEAD" {
+        let _ = socket.shutdown(Shutdown::Write);
+        consume(&mut socket, LINGER);
+        return;
+    }
+    if write_event(&mut socket, &initial).is_err() {
+        return;
+    }
+
+    let mut stream = opened.stream;
+    let mut keep_alive_at = Instant::now() + access.limits().keep_alive;
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let wait = STREAM_POLL.min(remaining_until(keep_alive_at));
+        match stream.next(wait) {
+            Next::Snapshot(published) => {
+                if write_event(&mut socket, &published).is_err() {
+                    return;
+                }
+            }
+            // Nothing changed: the keep-alive below is the only thing written.
+            Next::Idle => {}
+            Next::Closed => break,
+        }
+        if Instant::now() >= keep_alive_at {
+            if socket.write_all(b": keep-alive\n\n").is_err() {
+                return;
+            }
+            keep_alive_at = Instant::now() + access.limits().keep_alive;
+        }
+    }
+    let _ = socket.flush();
+    let _ = socket.shutdown(Shutdown::Both);
+}
+
+/// One SSE event: the snapshot's JSON on one `data:` line.
+///
+/// One line is not a guess: serde escapes every newline a string holds, so a
+/// serialized snapshot can contain none of its own, and the framing stays a
+/// prefix and a terminator.
+fn write_event(socket: &mut TcpStream, published: &Published) -> std::io::Result<()> {
+    socket.write_all(b"data: ")?;
+    socket.write_all(published.body.as_bytes())?;
+    socket.write_all(b"\n\n")
 }
 
 /// Write one answer and close the connection the polite way: the sending side is
@@ -299,8 +482,13 @@ fn respond(stream: &mut TcpStream, answer: &[u8], budget: Duration) {
     let _ = stream.write_all(answer);
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Write);
-    // One budget for the whole close: a client that keeps dribbling bytes must not
-    // keep the slot it no longer needs, so each read waits only what is left.
+    consume(stream, budget);
+}
+
+/// Discard whatever the client is still sending, for `budget` at most: one budget
+/// for the whole close, because a client that keeps dribbling bytes must not keep
+/// the slot it no longer needs.
+fn consume(stream: &mut TcpStream, budget: Duration) {
     let until = Instant::now() + budget;
     let mut sink = [0u8; READ_CHUNK];
     let mut left = LINGER_BYTES;
@@ -361,6 +549,21 @@ fn is_timeout(error: &std::io::Error) -> bool {
     matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
+/// Wait for a stream thread to end, up to `budget`. A stream that is blocked
+/// writing to a client which stopped reading is closed by its OWN write deadline,
+/// and the switch that is stopping must not wait for that: the handle is dropped,
+/// which detaches the thread, and it ends at its next deadline.
+fn join_within(handle: JoinHandle<()>, budget: Duration) {
+    let until = Instant::now() + budget;
+    while !handle.is_finished() {
+        if Instant::now() >= until {
+            return;
+        }
+        thread::sleep(ACCEPT_POLL);
+    }
+    let _ = handle.join();
+}
+
 /// One occupied connection slot, released when the connection's thread ends,
 /// however it ends.
 struct Slot(Arc<AtomicUsize>);
@@ -369,4 +572,10 @@ impl Drop for Slot {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// A lock that survives a poisoned mutex: a thread that died must not stop the
+/// switch from working.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }

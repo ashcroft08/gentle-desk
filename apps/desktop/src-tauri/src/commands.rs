@@ -228,6 +228,11 @@ impl Bridge {
                 .holder
                 .arm_session_files(Arc::clone(&bridge.settings.files), store);
         }
+        // What the phone's streams carry (phone-access T2, S4) is armed HERE, and
+        // not with the window's seams in `arm_events`: the projection needs no
+        // window, and a run whose switch is already on opens the server below -
+        // a stream that arrives in the first milliseconds must find its builder.
+        crate::bridge::arm_phone_live(&bridge.holder);
         // The phone's switch of the LAST run (phone-access S2, T1b): a run whose
         // config says on opens the server now, exactly as the switch does, and
         // starts the read that words the section. A start that fails is the

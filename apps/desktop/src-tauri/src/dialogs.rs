@@ -24,7 +24,10 @@ pub(crate) fn dialog(state: &AppState) -> Option<DialogView> {
 
 /// One `gentle_core` dialog as the contract names it. The two enums carry the
 /// same four kinds and the same fields.
-fn view_dialog(dialog: &Dialog) -> DialogView {
+///
+/// `pub(crate)` since phone-access T2: the phone's projection draws the pending
+/// dialog of ANY open chat, and a dialog must read the same on both screens.
+pub(crate) fn view_dialog(dialog: &Dialog) -> DialogView {
     match dialog {
         Dialog::Confirm { id, title, message } => DialogView::Confirm {
             id: id.clone(),

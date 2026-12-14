@@ -1,10 +1,30 @@
-//! The whole admission pipeline, in the order S3 lists it, and the one route this
-//! slice ships (phone-access S2, S3).
+//! The whole admission pipeline, in the order S3 lists it, and the routes this
+//! slice ships (phone-access S2, S3, S4).
 //!
 //! [`check`](Access::check) is the single place the layers are applied, and it
-//! answers a typed [`Route`] or the [`Refusal`] that stopped the request, so a test
-//! pins which layer refused what without a socket. [`answer`](Access::answer) is
-//! the same decision as the bytes a client receives.
+//! answers a typed [`Route`] or the [`Refusal`] that stopped the request, so a
+//! test pins which layer refused what without a socket. [`answer`](Access::answer)
+//! is the same decision as the bytes a client receives.
+//!
+//! Four routes, and every one of them a `GET`:
+//!
+//! - `GET /<prefix>/api/ping` - the live check the Settings switch and the PWA's
+//!   shell both make;
+//! - `GET /<prefix>/api/inbox` - an event stream of every chat the app has open
+//!   (S4);
+//! - `GET /<prefix>/api/chat?id=<chat>` - an event stream of ONE chat, whichever
+//!   chat the desktop is on (S4);
+//! - `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>` - an event stream of one
+//!   agent's thread (S4).
+//!
+//! Nothing here can change anything: no route reads a body, and no method but
+//! `GET` (or a `HEAD` of the same resource) reaches one. Phase 2's actions are
+//! their own tasks, their own routes and their own verifier (S6).
+//!
+//! A query value is percent-decoded (`encodeURIComponent`, the encoding the PWA
+//! uses) and bounded; an id this side cannot read is an unknown topic, which is
+//! the same 404 an unknown route is answered with - so a scanner learns nothing
+//! about which of the two was wrong.
 //!
 //! The tailnet facts are read through the seam and cached for
 //! [`re_read`](Access::re_read_every): `tailscale status --json` is a process
@@ -24,6 +44,7 @@ use std::time::{Duration, Instant};
 
 use super::admission::{self, Hosts};
 use super::head::Head;
+use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
 use super::refusal::Refusal;
 use super::response::Response;
@@ -35,36 +56,84 @@ use super::tailnet::{Tailnet, TailnetFacts};
 /// machine that joins a tailnet is usable a minute later without a restart.
 pub const RE_READ: Duration = Duration::from_secs(60);
 
+/// How long one id in a query string may be, in bytes. A session path is the
+/// longest id this bridge takes, and no path is a kilobyte.
+pub const MAX_QUERY_VALUE_BYTES: usize = 1024;
+
 /// What one admitted request is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     /// `GET /<prefix>/api/ping`: the live check the Settings switch and the PWA's
     /// shell both make.
     Ping,
+    /// `GET /<prefix>/api/inbox`: the event stream of every open chat (S4).
+    Inbox,
+    /// `GET /<prefix>/api/chat?id=<chat>`: the event stream of one chat (S4).
+    Chat(String),
+    /// `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>`: one agent's thread
+    /// (S4).
+    Agent { chat: String, agent: String },
     /// Any other path: answered as a bare 404, inside the secret or outside it.
     NotFound,
 }
 
+impl Route {
+    /// Whether this route answers with an event stream: the three GET routes of
+    /// S4, and nothing else.
+    pub fn is_stream(&self) -> bool {
+        matches!(self, Self::Inbox | Self::Chat(_) | Self::Agent { .. })
+    }
+
+    /// What this route streams, `None` for the routes that are not streams.
+    pub fn topic(&self) -> Option<Topic> {
+        match self {
+            Self::Inbox => Some(Topic::Inbox),
+            Self::Chat(id) => Some(Topic::Chat(id.clone())),
+            Self::Agent { chat, agent } => Some(Topic::Agent {
+                chat: chat.clone(),
+                agent: agent.clone(),
+            }),
+            Self::Ping | Self::NotFound => None,
+        }
+    }
+}
+
 /// Everything one request is judged against: the tailnet seam, the secret prefix,
-/// the bounds, and the cached facts.
+/// the bounds, the cached facts, and the live hub its stream routes subscribe to.
 pub struct Access {
     tailnet: Arc<dyn Tailnet>,
     prefix: Arc<PrefixStore>,
     limits: Limits,
     re_read: Duration,
     cached: Mutex<Option<(Instant, Result<TailnetFacts, String>)>>,
+    live: Arc<Live>,
 }
 
 impl Access {
     /// The admission state of one server: where the facts come from, the secret it
-    /// compares, and the bounds it enforces.
+    /// compares, and the bounds it enforces. The hub is the server's own, since
+    /// nothing else can be serving a phone without one.
     pub fn new(tailnet: Arc<dyn Tailnet>, prefix: Arc<PrefixStore>, limits: Limits) -> Self {
+        Self::with_live(Arc::new(Live::new()), tailnet, prefix, limits)
+    }
+
+    /// The same, over the hub a run shares with the bridge that feeds it (S4):
+    /// the switch's service keeps ONE [`Live`] for the whole run, so a stream
+    /// survives a server that is stopped and started again only as a topic -
+    /// which is exactly what the client's reconnect rule assumes.
+    pub fn with_live(
+        live: Arc<Live>,
+        tailnet: Arc<dyn Tailnet>,
+        prefix: Arc<PrefixStore>,
+        limits: Limits,
+    ) -> Self {
         Self {
             tailnet,
             prefix,
             limits,
             re_read: RE_READ,
             cached: Mutex::new(None),
+            live,
         }
     }
 
@@ -87,6 +156,11 @@ impl Access {
         &self.prefix
     }
 
+    /// The live hub the streams subscribe to.
+    pub fn live(&self) -> &Arc<Live> {
+        &self.live
+    }
+
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
     /// (which the `Host` allowlist and the owner check both come from), then
     /// `Host`, then the owner, then the secret, then the same-site rule, then the
@@ -107,14 +181,19 @@ impl Access {
         admission::content_type(head)?;
         admission::body_length(head, &self.limits)?;
 
-        Ok(route(head.method(), head.path(), &prefix))
+        Ok(route(head.method(), head.path(), query_of(head), &prefix))
     }
 
-    /// The bytes a client receives for `head` from `peer`.
+    /// The bytes a client receives for `head` from `peer`, for the routes that are
+    /// answered in one write.
+    ///
+    /// A stream route answers its HEAD alone here: the events are written by the
+    /// server for as long as the stream lives (see `server::stream_live`).
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
-            Ok(Route::NotFound) => Response::not_found(),
+            Ok(route) if route.is_stream() => Response::event_stream(),
+            Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
         if head.method() == "HEAD" {
@@ -151,19 +230,87 @@ impl Access {
     }
 }
 
-/// What the one route of this slice answers with, from an admitted request.
+/// What the routes of this slice answer with, from an admitted request.
 ///
-/// The path is compared as it arrived, never percent-decoded: `/<secret>/api/ping`
-/// is the only target, and an encoding trick can only fail to match it.
-fn route(method: &str, path: &str, prefix: &str) -> Route {
+/// The path is compared as it arrived, never percent-decoded: `/<secret>/api/...`
+/// is the only target, and an encoding trick can only fail to match it. The
+/// QUERY is decoded, because it carries the ids the phone asks about.
+fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return Route::NotFound;
     }
-    if path == format!("/{prefix}/api/ping") {
-        Route::Ping
-    } else {
-        Route::NotFound
+    let Some(rest) = path.strip_prefix(&format!("/{prefix}/api/")) else {
+        return Route::NotFound;
+    };
+    match rest {
+        "ping" => Route::Ping,
+        "inbox" => Route::Inbox,
+        "chat" => query_value(query, "id").map_or(Route::NotFound, Route::Chat),
+        "agent" => match (query_value(query, "chat"), query_value(query, "agent")) {
+            (Some(chat), Some(agent)) => Route::Agent { chat, agent },
+            _ => Route::NotFound,
+        },
+        _ => Route::NotFound,
     }
+}
+
+/// The query string of a request, without its `?`: the one thing the router takes
+/// from the target besides the path.
+fn query_of(head: &Head) -> &str {
+    head.target()
+        .split_once('?')
+        .map(|(_path, query)| query)
+        .unwrap_or_default()
+}
+
+/// The value of `name` in `query`, percent-decoded, or `None` when it is absent,
+/// repeated, empty, or longer than [`MAX_QUERY_VALUE_BYTES`].
+///
+/// A repeated name is refused rather than picked from, for the reason
+/// [`admission::unique`] refuses a repeated header: which of two ids a request
+/// means is not a guess the router makes.
+fn query_value(query: &str, name: &str) -> Option<String> {
+    let mut found: Option<&str> = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key != name {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(value);
+    }
+    let decoded = percent_decode(found?)?;
+    let decoded = decoded.trim().to_owned();
+    (!decoded.is_empty() && decoded.len() <= MAX_QUERY_VALUE_BYTES).then_some(decoded)
+}
+
+/// Percent-decode one query value: the encoding `encodeURIComponent` produces,
+/// which is what the PWA writes. `+` stays a literal plus, because that is what
+/// the same encoder leaves it as.
+///
+/// A malformed escape, or bytes that are not UTF-8, answer `None`: an id this side
+/// cannot read is a topic that does not exist.
+fn percent_decode(raw: &str) -> Option<String> {
+    if !raw.contains('%') {
+        return Some(raw.to_owned());
+    }
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = bytes.get(index + 1..index + 3)?;
+            let hex = std::str::from_utf8(hex).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// A lock that survives a poisoned mutex: a thread that died must not stop the

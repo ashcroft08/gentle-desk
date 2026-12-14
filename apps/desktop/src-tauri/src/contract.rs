@@ -220,6 +220,196 @@ impl Default for PhoneView {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The phone's own contract (phone-access S4, T2): the snapshots the three GET
+// streams carry to the PWA. Nothing of them is drawn by the window, and nothing
+// of `ViewState` is reused whole: these are the slices a phone needs, built from
+// the app's FULL state so a chat the desktop is not showing is still drivable to
+// the last row.
+// ---------------------------------------------------------------------------
+
+/// How many chats one inbox snapshot carries at most.
+///
+/// The app's open set is small (a handful of chats with children), but a bound is
+/// a bound: the tail of a huge set is dropped and
+/// [`PhoneInboxView::total`] says how many there really are, so nothing is
+/// silently mislaid.
+pub const MAX_PHONE_CHATS: usize = 64;
+
+/// How many agent cards one chat's agents slice carries at most, in the child's
+/// own order (running first, then the finished ones - the panel's merge rule).
+/// [`PhoneAgentsView::total`] carries the full count.
+pub const MAX_PHONE_AGENTS: usize = 32;
+
+/// Which card of the inbox a chat is drawn in (phone-access S4, T2; artboard
+/// `design/phone-access/02-pwa.html`, screen A: Te necesitan / Trabajando /
+/// Respuesta nueva / Abiertos).
+///
+/// The six marked states are exactly [`ChatActivityMark`]'s, chosen by the same
+/// rule (`gentle_runtime::badge::Badge::on`), and `Idle` is the seventh the
+/// phone needs and the window's badge list does not: the inbox lists EVERY open
+/// chat, so the quiet ones carry a mark of their own instead of being absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum PhoneMarkView {
+    /// Nothing running and nothing waiting to be read.
+    Idle,
+    Working,
+    Queued,
+    Opening,
+    NewReply,
+    NeedsAttention,
+    Ended,
+}
+
+impl PhoneMarkView {
+    /// The phone's name for a mark the window draws: the same meaning, spelled
+    /// once more so the reading side has one closed set. `Idle` has no window
+    /// counterpart and never comes from here.
+    pub(crate) fn of(mark: ChatActivityMark) -> Self {
+        match mark {
+            ChatActivityMark::Working => Self::Working,
+            ChatActivityMark::Queued => Self::Queued,
+            ChatActivityMark::Opening => Self::Opening,
+            ChatActivityMark::NewReply => Self::NewReply,
+            ChatActivityMark::NeedsAttention => Self::NeedsAttention,
+            ChatActivityMark::Ended => Self::Ended,
+        }
+    }
+}
+
+/// One chat as the phone's inbox lists it (phone-access S4, T2): what a card of
+/// screen A draws, and nothing a stranger could use.
+///
+/// No path travels: `workspace` is the LABEL the desktop's folder chip draws
+/// (`SessionItem::project`, the last segment of the chat's folder), never the
+/// directory. The title is the header's own (`sessions::view::header_title`), so
+/// the phone and the window name the same chat the same way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneChatView {
+    /// The id the other two routes take back: the very text
+    /// `ViewState::foreground_chat` carries.
+    pub id: String,
+    pub title: String,
+    /// The chat's folder, by name: the label the window draws, `None` for a chat
+    /// whose session row does not exist yet.
+    pub workspace: Option<String>,
+    /// The model this chat's own child reported, by name, `None` until that
+    /// child answers `get_state` (the app remembers it per chat,
+    /// `Chats::model`).
+    pub model: Option<String>,
+    /// The mark the inbox groups it under.
+    pub mark: PhoneMarkView,
+    /// Whether this is the chat the DESKTOP has in front. The phone may open any
+    /// chat, so this is information, never a gate.
+    pub foreground: bool,
+    /// One line of what is happening there: the pending question, the last step
+    /// an agent ran, or the last thing the chat said (bounded).
+    pub preview: Option<String>,
+    /// How long ago the chat's session file last moved, in milliseconds, read
+    /// with THIS server's clock so a phone whose clock is off still reads it
+    /// right (`None` for a chat with no session row).
+    pub age_ms: Option<f64>,
+    /// The agents of this chat and how many of them are running.
+    pub agents: u32,
+    pub agents_running: u32,
+}
+
+/// The inbox as one snapshot carries it (phone-access S4, T2): every chat this
+/// app has open, and when the snapshot was built.
+///
+/// The chats are BOUNDED ([`MAX_PHONE_CHATS`]):
+/// `total` is how many the app really has open, so a phone that is shown less
+/// than the whole set can say so instead of quietly lying.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneInboxView {
+    /// When this snapshot was built, in epoch milliseconds by the server's own
+    /// clock.
+    pub at_ms: f64,
+    /// How many chats the app has open.
+    pub total: u32,
+    /// One row per chat the app has open, in the app's own id order.
+    pub chats: Vec<PhoneChatView>,
+}
+
+/// One of a chat's agents as screen C of the artboard draws a card: the panel's
+/// own row ([`HelperRowView`]) plus the child's OWN clock for that card
+/// (status-panel S10), so the phone states a time only where the child did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentView {
+    /// The id the agent route takes back.
+    pub id: String,
+    pub title: String,
+    pub agent: String,
+    pub status: HelperStatusView,
+    pub status_label: String,
+    pub turns: u32,
+    pub tool_calls: u32,
+    /// The step the agent is on or was last on, when it reported one.
+    pub last_step: Option<String>,
+    pub error: Option<String>,
+    pub started_at: Option<f64>,
+    pub ended_at: Option<f64>,
+}
+
+/// A chat's agents as one snapshot carries them (phone-access S4, T2): the
+/// panel's counters line and counts, the chat's total clock, and the cards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentsView {
+    /// The counters line the desktop panel draws, from the runtime's own rule.
+    pub summary_line: String,
+    pub running: u32,
+    pub queued: u32,
+    pub waiting: u32,
+    pub finished: u32,
+    /// How many agents this chat has: the app's own count, even when
+    /// [`rows`](Self::rows) carries fewer ([`MAX_PHONE_AGENTS`]).
+    pub total: u32,
+    /// The earliest start the children reported, and the latest end - `None`
+    /// while any agent still runs. Both are the children's own times: the phone
+    /// derives the elapsed total from them and never from a clock of this app's.
+    pub started_at: Option<f64>,
+    pub ended_at: Option<f64>,
+    pub rows: Vec<PhoneAgentView>,
+}
+
+/// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
+/// screens B and C): the same row the inbox lists, its live thread window, the
+/// question it waits on, and its agents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneChatDetailView {
+    /// When this snapshot was built, by the server's clock.
+    pub at_ms: f64,
+    /// The row the inbox draws for the same chat, so one chat reads the same
+    /// wherever it is shown.
+    pub chat: PhoneChatView,
+    /// Whether that chat's child is running a turn right now.
+    pub working: bool,
+    /// The thread's tail, oldest row first and newest last, in the window's own
+    /// shapes ([`ChatItemView`]): the phone draws a message, a reasoning row and
+    /// a tool card with the components the window uses.
+    pub items: Vec<ChatItemView>,
+    /// How many older rows the window left out.
+    pub dropped: u32,
+    /// The first question the chat waits on, in the shape the window answers.
+    pub dialog: Option<DialogView>,
+    pub agents: PhoneAgentsView,
+}
+
+/// One agent's thread as screen D draws it (phone-access S4, T2): the panel's
+/// own thread slice, plus the chat it belongs to.
+///
+/// [`HelperThreadView`] is reused whole: the items are the panel's (`Said`,
+/// `Thinking`, `Note`, `Tool` with the chat's own payload bounds), so the phone
+/// cannot draw a step the window would draw differently.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneAgentThreadView {
+    /// When this snapshot was built, by the server's clock.
+    pub at_ms: f64,
+    /// The chat the agent belongs to.
+    pub chat_id: String,
+    pub thread: HelperThreadView,
+}
+
 /// The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),
 /// spelled the way the app config stores them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
