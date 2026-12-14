@@ -133,6 +133,12 @@ impl Live {
 
     /// How many publications this hub has made, for the coalescing bound: the
     /// count is the number of snapshot passes, not of signals.
+    ///
+    /// A pass is counted once it has OFFERED its snapshots, so a count of N means
+    /// every subscriber has already been offered pass N - a stream that was not
+    /// reading has been closed by it. Counting a pass when it starts building
+    /// instead lets a lagging stream take its waiting snapshot out of the one slot
+    /// between the count and the offer, and be served again rather than closed.
     pub fn publishes(&self) -> u64 {
         self.publishes.load(Ordering::SeqCst)
     }
@@ -222,6 +228,13 @@ impl Live {
 
     /// One publication pass: every subscriber gets the state of its own topic,
     /// built ONCE per distinct topic.
+    ///
+    /// The pass is counted at its END, after every subscriber has been offered its
+    /// snapshot, because [`Live::publishes`] is what says "that pass has already
+    /// served (or closed) the streams". Counting at the start would leave the
+    /// offered-and-closed part of the pass invisible to that count, so a client
+    /// that drained its one slot in between would be served again instead of
+    /// closed.
     fn publish(&self) {
         let (build, subscribers) = {
             let inner = lock(&self.inner);
@@ -238,7 +251,6 @@ impl Live {
                 .collect();
             (build, subscribers)
         };
-        self.publishes.fetch_add(1, Ordering::SeqCst);
         let mut built: HashMap<Topic, Option<Arc<Published>>> = HashMap::new();
         for (id, topic, tx) in subscribers {
             let published = built
@@ -260,6 +272,7 @@ impl Live {
                 }
             }
         }
+        self.publishes.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Build one topic's snapshot, stamped with a fresh generation.

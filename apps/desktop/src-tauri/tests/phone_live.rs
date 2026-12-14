@@ -95,6 +95,67 @@ fn draining(live: &Arc<Live>, topic: &Topic) -> (Arc<AtomicBool>, JoinHandle<u64
     (stop, handle)
 }
 
+/// A builder a test can HOLD inside one publication pass: while it is held the
+/// pass has built nothing, so it has offered its snapshots to nobody yet.
+struct Hold {
+    /// How many times the builder has been asked, so the snapshot on connect (the
+    /// first ask, made by [`Live::open`]) answers at once instead of waiting.
+    asked: AtomicU64,
+    /// Whether a pass that reaches the builder waits there.
+    held: AtomicBool,
+    /// How many passes have stopped inside the builder, so a test can tell the
+    /// pass it is looking at from the one before it.
+    entered: AtomicU64,
+}
+
+impl Hold {
+    fn new() -> Self {
+        Self {
+            asked: AtomicU64::new(0),
+            held: AtomicBool::new(false),
+            entered: AtomicU64::new(0),
+        }
+    }
+
+    /// The builder's own body: the first ask answers at once, every later one
+    /// waits while the test holds it (bounded, so a failing test still ends).
+    fn wait(&self) {
+        if self.asked.fetch_add(1, Ordering::SeqCst) == 0 {
+            return;
+        }
+        self.entered.fetch_add(1, Ordering::SeqCst);
+        let until = Instant::now() + PATIENCE;
+        while self.held.load(Ordering::SeqCst) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn hold(&self) {
+        self.held.store(true, Ordering::SeqCst);
+    }
+
+    fn release(&self) {
+        self.held.store(false, Ordering::SeqCst);
+    }
+
+    /// How many passes have reached the builder so far.
+    fn entered(&self) -> u64 {
+        self.entered.load(Ordering::SeqCst)
+    }
+}
+
+/// A hub whose publication pass can be held inside its builder.
+fn holdable() -> (Arc<Live>, Arc<Hold>) {
+    let live = Arc::new(Live::new());
+    let hold = Arc::new(Hold::new());
+    let builder = Arc::clone(&hold);
+    live.arm(Arc::new(move |_topic: &Topic| {
+        builder.wait();
+        Some("{\"held\":true}".to_owned())
+    }));
+    (live, hold)
+}
+
 /// Wait until `condition` holds, or fail with `what`: a thread that is publishing
 /// is not this test's to poll deterministically, and a bound is a bound.
 fn wait_for(what: &str, condition: impl Fn() -> bool) {
@@ -219,6 +280,48 @@ fn a_stream_that_falls_behind_is_closed_instead_of_buffered() {
     assert!(
         matches!(stream.next(Duration::from_secs(1)), Next::Closed),
         "and then the stream is CLOSED: a client that does not read is not served forever"
+    );
+    assert!(live.dropped() >= 1, "the close is counted");
+}
+
+#[test]
+fn a_counted_pass_has_already_offered_its_snapshot_to_the_stream() {
+    let (live, hold) = holdable();
+    let _publisher = Publisher::start(&live, Duration::from_millis(10));
+    // This phone opens the stream and STOPS reading, the way the test above does.
+    let mut stream = live.open(&Topic::Inbox).stream;
+
+    live.signal();
+    wait_for("the first snapshot", || live.publishes() >= 1);
+
+    // From now on a pass stops inside its builder: it has offered nothing yet, so
+    // a stream that already drew its snapshot cannot have been served again.
+    let before = hold.entered();
+    hold.hold();
+    live.signal();
+    wait_for("the next pass to reach its builder", || {
+        hold.entered() > before
+    });
+    assert_eq!(
+        live.publishes(),
+        1,
+        "a pass is counted once its snapshot has been offered, not while it is being built"
+    );
+    assert_eq!(live.dropped(), 0, "and nothing has been closed yet");
+
+    hold.release();
+
+    // The stream never read, so the pass that was held finds its one slot full and
+    // closes it. That close is the wait: it is the observable this test needs, and
+    // a pass still offering cannot be mistaken for one that has.
+    wait_for("the stream to be closed", || live.dropped() >= 1);
+    assert!(
+        matches!(stream.next(Duration::from_secs(1)), Next::Snapshot(_)),
+        "the snapshot that was waiting is still worth writing"
+    );
+    assert!(
+        matches!(stream.next(Duration::from_secs(1)), Next::Closed),
+        "a stream that cannot take the next snapshot is closed"
     );
     assert!(live.dropped() >= 1, "the close is counted");
 }
