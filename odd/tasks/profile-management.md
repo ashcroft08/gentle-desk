@@ -388,3 +388,12 @@ feature stands on):
   save-then-apply have code-level verification (builders, runtime tests over the scripted child, the seam
   suites) but no real-child observation; create and delete are observed (L5, L12). The redesign's T6a-c are
   delivered; no open task remains in this document.
+- L31 (2026-12-14, the maintainer, verbatim): "si lo probe y funciona" - asked
+  about the real-child observations still owed by L13 and L30 (rename,
+  duplicate, the default choice/apply and the unbind, against a real gentle-pi
+  child), the maintainer reports having tested them in the real app and that
+  they work. The gap those entries recorded is closed by the maintainer's own
+  observation, as create (L5) and delete (L12) already were. The unbind L13
+  owed left the tab in T6c (L29), so nothing of it is left to observe; L30's
+  own wording also lists the save-then-apply, which this answer does not name
+  and remains owed as observation.
