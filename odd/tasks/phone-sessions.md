@@ -15,7 +15,8 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   carries the title cut as the sidebar cuts it (32 chars,
   apps/desktop/src-tauri/src/sessions/view.rs:18), the workspace LABEL and never
   a path, the message count and the age. A session whose chat the app holds open
-  keeps its existing card and is never listed twice.
+  keeps its existing card and is never listed twice. The workspace filter of S8
+  narrows this list and the open cards together.
 - S2 Read: tapping a saved row shows a READ-ONLY transcript on the phone WITHOUT
   starting a chat or a child process: a bounded tail (THREAD_ITEMS, the same
   window the open-chat thread draws, phone/projection.rs:55), read by a worker
@@ -63,6 +64,22 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   list, read and continue saved sessions; the limits stand (it needs the app open
   on this computer) and continuing counts against the 6-live cap. Release notes at
   release time.
+- S8 (L6 verbatim: «Chips de proyecto») Workspace filter: the inbox draws a
+  row of chips under its header - `Todos` (EN "All") plus one per workspace that
+  has an open chat or a saved session, written with the workspace LABEL and never
+  a path. The filter narrows the four open cards and Guardadas together, and the
+  one thing it never hides is "Te necesitan": a chat that needs the user is drawn
+  even when another workspace is selected, saying its own workspace label on the
+  row, while that workspace's chip carries a small dot. The choice is remembered
+  on the phone across visits, and turning a filter on or off never reorders a list
+  under a thumb. Guardadas filters at the SERVER with an opaque workspace id:
+  MAX_SAVED stays 50 rows PLUS the real `total` FOR THAT FILTER, because filtering
+  the 50 most recent rows on the phone would silently hide the older sessions of
+  the very workspace being looked for. Two workspaces that share a folder name are
+  told apart by their opaque ids and by labels that differ, and an open chat
+  carries an additive opaque `workspace_id` beside its label. A workspace id that
+  the session index does not hold is refused the same way any unknown id is
+  (S3).
 
 ## Tasks
 
@@ -72,18 +89,21 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   Continuar button, the refusal sentence, and these states: loading, empty,
   too-long, refused-by-cap, already-open. The worker route for the artboard starts
   after this document lands.
-- T1 (S1, S2, S3, S6) Route: gentle-ai-worker, Rust: the saved-list projection
-  (bounded, opaque ids) + a read-only transcript reader off the request thread +
-  the two new GET routes in the allowlist, tests-first. Risk: item 2 (a new read
-  surface over the tailnet exposing stored transcripts; path confinement) -
+- T1 (S1, S2, S3, S6, S8) Route: gentle-ai-worker, Rust: the saved-list
+  projection (bounded, opaque ids) + a read-only transcript reader off the
+  request thread + the two new GET routes in the allowlist, the workspace filter
+  param on the saved route with its `workspaces` list in the response, and the
+  additive opaque `workspace_id` on open chats, tests-first. Risk: item 2 (a new
+  read surface over the tailnet exposing stored transcripts; path confinement) -
   independent security verifier required.
 - T2 (S4, S5, S6) Route: gentle-ai-worker, Rust, AFTER T1 (same phone module
   files): the `continue` action + the background-open variant + typed complaints
   through the existing action budget and admission. Risk: item 2 (a new route that
   spawns a process from the phone) - independent security verifier required; item
   4 considered (the live/working caps) and covered by S5's tests.
-- T3 (S1, S2, S4, S5) Route: gentle-ai-worker, web (apps/desktop/phone), AFTER
-  T1 + T2 and the approved artboard: the PWA's Guardadas section, the read-only
+- T3 (S1, S2, S4, S5, S8) Route: gentle-ai-worker, web (apps/desktop/phone), AFTER
+  T1 + T2 and the approved artboard: the PWA's workspace chips row (from the
+  artboard, remembered on the phone), the Guardadas section, the read-only
   screen, Continuar, the refusal sentences; i18n in both languages.
 - T4 (S7) Route: gentle-ai-worker: docs and the Settings limits text, with T3.
 - Commits: one per task (T1 and T2 each their own commit so native/independent
@@ -138,3 +158,19 @@ starting anything, and lets it CONTINUE one as a background chat on the computer
   S5's quoted example («compu», «cerrá uno»): the phone's own copy is neutral
   Spanish and says «computadora» (apps/desktop/phone/src/copy.ts), and the line
   under Continuar follows it.
+- L6 (2026-12-14, maintainer, verbatim): «hay algo que me tiene pensando en la
+  computadora trabajamos con workspace mas que todo para hacer que los chats
+  pertenezcan a un espacio de trabajo y no tener todo mezclado en cambio en el
+  celular tenemos todo mezclado, que me aconsejas», and, choosing from the
+  options given, «Chips de proyecto (recomendado)». The recommendation behind
+  that choice: (1) the inbox stays state-first - Te necesitan / Trabajando /
+  Respuesta nueva / Abiertos come before any project grouping, because what needs
+  the user outranks where it lives; (2) the answer is a filter, not a tree: one
+  chip row narrows the same four cards instead of nesting chats under projects,
+  so nothing moves under a thumb and no chat is reachable only by opening the
+  right project first; (3) the filter has to reach the server: the saved list is
+  capped at the 50 most recent overall, so filtering those 50 on the phone would
+  hide the older sessions of the workspace that is exactly the one being looked
+  for - the server filters by an opaque workspace id and returns the real total
+  for that workspace. Drawn in design/phone-sessions/01-saved.html (frames G1-G3)
+  and specified as S8.

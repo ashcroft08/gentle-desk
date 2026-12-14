@@ -46,6 +46,23 @@
   .scroll { flex: 1; overflow: auto; }
   .end { height: 16px; }
 
+  /* The workspace filter (S8): one row under the header, fixed while the list
+     scrolls. It narrows the four cards and Guardadas together and never hides
+     "Te necesitan". The same pill shape as the Chat | Agentes control, at 44 px. */
+  .chipwrap { position: relative; border-bottom: 1px solid var(--border); }
+  .chips { display: flex; align-items: center; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13.5px; font-weight: 600; }
+  .chip:hover { border-color: var(--accent); }
+  .chip[aria-pressed='true'] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+  .chip .cd { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); flex: none; }
+  .fade { position: absolute; top: 0; bottom: 0; width: 22px; pointer-events: none; }
+  .fade.r { right: 0; background: linear-gradient(to right, transparent, var(--bg)); }
+  .fade.l { left: 0; background: linear-gradient(to left, transparent, var(--bg)); }
+  /* A row that comes from another workspace says so on its own second line. */
+  .ws { color: var(--muted); }
+  .bare { border-bottom: 0; }
+
   /* The inbox's four cards, the approved ones, unchanged (02-pwa.html screen A). */
   .box { margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
   .box.need { border-color: rgba(231,180,85,0.55); box-shadow: inset 3px 0 0 var(--warning); }
@@ -162,6 +179,15 @@
         <div class="phone" role="group" aria-label="Bandeja de chats con la sección Guardadas">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box need" aria-label="Te necesitan"><div class="bh">Te necesitan<span class="c">1</span></div>
               <button class="chat"><span class="mk"><span class="warn">!</span></span><span class="body"><div class="t">Revisá la migración del perfil</div><div class="s">Pregunta: ¿marco Sí o No en QA Tester RU?</div></span><span class="ago">2 min</span></button>
@@ -190,6 +216,15 @@
         <div class="phone" role="group" aria-label="La sección Guardadas">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">2</span></div>
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
@@ -216,6 +251,15 @@
         <div class="phone" role="group" aria-label="Guardadas cargando">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">2</span></div>
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Ayudame con el cv y armá…</div><div class="s">Curriculum</div></span><span class="ago">9 d</span></button>
@@ -238,6 +282,15 @@
         <div class="phone" role="group" aria-label="Sin sesiones guardadas">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">1</span></div>
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
@@ -267,6 +320,15 @@
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
           <div class="reconn" role="status"><span class="spin"></span>Reconectando… lo último que llegó se sigue viendo</div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box" aria-label="Guardadas">
               <div class="bh">Guardadas<span class="c">50</span></div>
@@ -487,6 +549,15 @@
         <div class="phone" data-theme="light" role="group" aria-label="Guardadas en tema claro">
           <div class="sb"><span>21:42</span><span>●●● 5G</span></div>
           <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="true">Todos</button>
+              <button class="chip" aria-pressed="false">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
           <div class="scroll">
             <section class="box" aria-label="Abiertos"><div class="bh">Abiertos<span class="c">1</span></div>
               <button class="chat"><span class="mk"><span class="idle"></span></span><span class="body"><div class="t">Quiero hacer la pagina…</div><div class="s">kuska_soft_web</div></span><span class="ago">1 d</span></button>
@@ -525,15 +596,133 @@
         </div>
       </section>
 
+    </div>
+
+    <div class="row">
+      <section>
+        <div class="lbl">G1 · Filtrada a gentle-desk: Te necesitan no se esconde (ese chat viene de Curriculum)</div>
+        <div class="phone" role="group" aria-label="Bandeja filtrada al proyecto gentle-desk">
+          <div class="sb"><span>21:47</span><span>●●● 5G</span></div>
+          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="false">Todos</button>
+              <button class="chip" aria-pressed="true">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
+          <div class="scroll">
+            <section class="box need" aria-label="Te necesitan"><div class="bh">Te necesitan<span class="c">1</span></div>
+              <button class="chat"><span class="mk"><span class="warn">!</span></span><span class="body"><div class="t">Revisá la migración del perfil</div><div class="s"><span class="ws">Curriculum</span> · Pregunta: ¿marco Sí o No en QA Tester RU?</div></span><span class="ago">2 min</span></button>
+            </section>
+            <section class="box" aria-label="Trabajando"><div class="bh">Trabajando<span class="c">1</span></div>
+              <button class="chat"><span class="mk"><span class="spin"></span></span><span class="body"><div class="t">Seguimos con gentle-desk (Tauri…</div><div class="s">bash · cargo test -p gentle-core</div></span><span class="ago">ahora</span></button>
+            </section>
+            <section class="box" aria-label="Guardadas">
+              <div class="bh">Guardadas<span class="c">50</span></div>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Typing lag in the composer</div><div class="s">gentle-desk · 31 mensajes</div></span><span class="ago">24 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Windows build takes 9 minutes</div><div class="s">gentle-desk · 44 mensajes</div></span><span class="ago">30 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">The tailnet keeps dropping</div><div class="s">gentle-desk · 26 mensajes</div></span><span class="ago">34 d</span></button>
+            </section>
+            <div class="end"></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="lbl">G2 · Guardadas filtrada: el pie dice el total de ese proyecto, no el global</div>
+        <div class="phone" role="group" aria-label="Guardadas filtradas al proyecto gentle-desk">
+          <div class="sb"><span>21:48</span><span>●●● 5G</span></div>
+          <div class="top"><h1>Chats</h1><span class="live" role="status" aria-label="En vivo" title="En vivo"><i></i></span></div>
+          <div class="chipwrap">
+            <div class="chips" role="group" aria-label="Filtrar por proyecto">
+              <button class="chip" aria-pressed="false">Todos</button>
+              <button class="chip" aria-pressed="true">gentle-desk</button>
+              <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+              <button class="chip" aria-pressed="false">kuska_soft_web</button>
+            </div>
+            <div class="fade r" aria-hidden="true"></div>
+          </div>
+          <div class="scroll">
+            <section class="box" aria-label="Guardadas">
+              <div class="bh">Guardadas<span class="c">50</span></div>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Fix the sidebar mark</div><div class="s">gentle-desk · 41 mensajes</div></span><span class="ago">3 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Refactor the phone projection module</div><div class="s">gentle-desk · 58 mensajes</div></span><span class="ago">5 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Arreglar el panel de agentes…</div><div class="s">gentle-desk · 64 mensajes</div></span><span class="ago">8 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Port the dock to the phone</div><div class="s">gentle-desk · 56 mensajes</div></span><span class="ago">14 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Ship 0.9.4 release notes</div><div class="s">gentle-desk · 15 mensajes</div></span><span class="ago">19 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Typing lag in the composer</div><div class="s">gentle-desk · 31 mensajes</div></span><span class="ago">24 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">Windows build takes 9 minutes</div><div class="s">gentle-desk · 44 mensajes</div></span><span class="ago">30 d</span></button>
+              <button class="chat saved"><span class="mk"><svg width="20" height="20" aria-hidden="true"><use href="#bookmark"/></svg></span><span class="body"><div class="t">The tailnet keeps dropping</div><div class="s">gentle-desk · 26 mensajes</div></span><span class="ago">34 d</span></button>
+              <div class="foot">50 de 64, las más recientes de gentle-desk</div>
+            </section>
+            <div class="end"></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="lbl">G3 · Muchos proyectos: la fila se desliza y los bordes se desvanecen</div>
+        <div class="variants">
+          <div class="vcard">
+            <div class="cap">Al principio de la fila</div>
+            <div class="chipwrap bare">
+              <div class="chips">
+                <button class="chip" aria-pressed="true">Todos</button>
+                <button class="chip" aria-pressed="false">gentle-desk</button>
+                <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+                <button class="chip" aria-pressed="false">kuska_soft_web</button>
+                <button class="chip" aria-pressed="false">notas-app</button>
+                <button class="chip" aria-pressed="false">cv-2026</button>
+              </div>
+              <div class="fade r" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="vcard">
+            <div class="cap">Deslizada: otro chip entra por la izquierda</div>
+            <div class="chipwrap bare">
+              <div class="chips" style="padding-left:0;margin-left:-34px">
+                <button class="chip" aria-pressed="true">Todos</button>
+                <button class="chip" aria-pressed="false">gentle-desk</button>
+                <button class="chip" aria-pressed="false">Curriculum<span class="cd" aria-hidden="true"></span><span class="vh">, 1 chat te necesita</span></button>
+                <button class="chip" aria-pressed="false">kuska_soft_web</button>
+                <button class="chip" aria-pressed="false">notas-app</button>
+                <button class="chip" aria-pressed="false">cv-2026</button>
+              </div>
+              <div class="fade l" aria-hidden="true"></div>
+              <div class="fade r" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <aside class="notes">
         <p><b>Guardadas vive abajo de las cuatro tarjetas</b> y nunca las reemplaza: un chat que la computadora tiene abierto sigue en su tarjeta y no se lista dos veces. Cada fila es un solo toque de 60 px: título cortado a ~32 caracteres, la etiqueta del proyecto y los mensajes (nunca una ruta), y la edad con la misma regla que las tarjetas de arriba (<b>3 d</b>, <b>2 min</b>).</p>
         <p><b>El tope se dice, no se esconde:</b> el pie <b>50 de 187, las más recientes</b> aclara que hay más y que lo que se ve son las últimas. Por eso no hay un «Ver las 187 guardadas»: no hay una segunda página que mostrar.</p>
+        <p><b>Los chips son un filtro, no un árbol:</b> el estado sigue primero (Te necesitan, Trabajando, Respuesta nueva, Abiertos) y el proyecto angosta esa misma lista; nada se anida debajo de un proyecto ni se mueve bajo el pulgar. <b>Te necesitan no se esconde nunca:</b> si el chat que te espera es de otro proyecto, se dibuja igual, dice de dónde es en su segunda línea y el chip de ese proyecto queda con el punto. La elección se recuerda en el celular.</p>
+        <p><b>El filtro llega al servidor:</b> el tope de 50 es sobre el total guardado, así que filtrar del lado del celular escondería las sesiones viejas del proyecto que se está buscando. El servidor filtra por un id opaco del proyecto y devuelve el total real de ESE filtro: de ahí <b>50 de 64, las más recientes de gentle-desk</b>.</p>
         <p><b>Leer no abre nada:</b> la pantalla B dibuja la cola del hilo (la misma ventana que un chat abierto), con un solo aviso arriba de que lo anterior no se muestra. El marco <b>Guardada · solo lectura</b> y la flecha vuelven un nivel; no hay barra inferior, como en el resto del celular.</p>
         <p><b>Continuar es la única acción</b> y ocupa el lugar del cuadro de escribir, con su frase abajo (qué hace, dónde). Mientras abre, el botón se apaga y dice qué está pasando; con movimiento reducido el aro queda quieto y la palabra sigue diciendo lo mismo.</p>
         <p><b>Los rechazos son una frase, en español neutro</b> (la app no usa voseo en sus propios textos): qué pasó y qué puede hacer, más un <b>Reintentar</b> que sigue activo porque el tope puede bajar mientras la pantalla está abierta. Ver un rechazo nunca borra el hilo que se está leyendo.</p>
         <p><b>Claro y oscuro:</b> el mismo mecanismo que los artboards aprobados (<b>data-theme</b> con los tokens de <b>theme.css</b>). En claro, la letra más chica sube de <b>--faint</b> a <b>--muted</b>: #6b7686 sobre #f2f4f7 da 4.2:1 y no llega a AA.</p>
-        <p><b>A 360 px no se rompe nada:</b> el título de una fila se corta con puntos suspensivos, la frase del rechazo y la nota bajo Continuar envuelven, el botón crece en alto y ninguna zona tocable baja de 44 px.</p>
+        <p><b>A 360 px no se rompe nada:</b> el título de una fila se corta con puntos suspensivos, la fila de chips se desliza, la frase del rechazo y la nota bajo Continuar envuelven, el botón crece en alto y ninguna zona tocable baja de 44 px.</p>
       </aside>
+    </div>
+
+    <div class="words">
+      <div class="wp"><span class="k">El chip que no filtra</span><span class="es">Todos</span><span class="en" lang="en">EN · All</span></div>
+      <div class="wp"><span class="k">Cada proyecto es su etiqueta, jamás una ruta</span><span class="es">gentle-desk · Curriculum · kuska_soft_web</span><span class="en" lang="en">EN · the workspace's own label, drawn as the app draws it</span></div>
+      <div class="wp"><span class="k">El nombre accesible de la fila</span><span class="es">Filtrar por proyecto</span><span class="en" lang="en">EN · Filter by workspace</span></div>
+      <div class="wp"><span class="k">El punto: ese proyecto te necesita</span><span class="es">Curriculum, 1 chat te necesita</span><span class="en" lang="en">EN · Curriculum, 1 chat needs you</span></div>
+      <div class="wp"><span class="k">Una fila de otro proyecto dice de dónde es</span><span class="es">Curriculum · Pregunta: ¿marco Sí o No en QA Tester RU?</span><span class="en" lang="en">EN · Curriculum · Question: should I tick Yes or No on QA Tester RU?</span></div>
+      <div class="wp"><span class="k">El pie filtrado: el total de ESE proyecto</span><span class="es">50 de 64, las más recientes de gentle-desk</span><span class="en" lang="en">EN · 50 of 64, the most recent in gentle-desk</span></div>
     </div>
   </div>
 </body>
