@@ -24,6 +24,28 @@ pub enum Refusal {
     Origin,
     /// A body that is not JSON.
     ContentType,
+    /// A method this path does not take: every route of this server answers its
+    /// own methods and no other (S3, T4).
+    Method,
+    /// A body that is not what the action it was sent to takes: not JSON, an
+    /// unknown or missing field, a value of the wrong type, a blank or too long
+    /// prompt, bytes that are not UTF-8 (T4).
+    Body,
+    /// A chat the app does not have open. Answered as the same bare 404 an unknown
+    /// route is, so a scanner learns nothing about which chats exist.
+    Chat,
+    /// A chat that cannot take a prompt right now: working, already waiting for a
+    /// slot, coming up, or gone (T4).
+    ChatBusy,
+    /// A question that chat is not waiting on: answered already, or another chat's
+    /// (T4).
+    StaleDialog,
+    /// An answer whose shape is not the one that question takes (T4).
+    WrongAnswer,
+    /// More actions at once than the phone may spend (T4).
+    TooManyActions,
+    /// The app has not armed what runs actions yet, so nothing was done (T4).
+    NotReady,
     /// A body that states no length this server reads.
     LengthRequired,
     /// A body larger than the bound.
@@ -48,13 +70,19 @@ impl Refusal {
         match self {
             Self::Peer | Self::Host | Self::Login | Self::SameSite | Self::Origin => 403,
             Self::Prefix => 404,
+            Self::Chat => 404,
             Self::ContentType => 415,
             Self::LengthRequired => 411,
             Self::BodyTooLarge => 413,
             Self::HeadTooLarge => 431,
             Self::Timeout => 408,
             Self::Malformed => 400,
-            Self::Busy | Self::Tailnet(_) => 503,
+            Self::Method => 405,
+            Self::Body => 400,
+            Self::WrongAnswer => 400,
+            Self::ChatBusy | Self::StaleDialog => 409,
+            Self::TooManyActions => 429,
+            Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
         }
     }
 
@@ -76,6 +104,15 @@ impl Refusal {
             Self::HeadTooLarge => "the request is larger than this bridge accepts",
             Self::Timeout => "the request did not arrive in time",
             Self::Malformed => "this is not an HTTP request",
+            Self::Method => "this path does not take that method",
+            Self::Body => "the body is not what this action takes",
+            // The same words an unknown route is told, for the same reason.
+            Self::Chat => "not found",
+            Self::ChatBusy => "this chat cannot take a prompt right now",
+            Self::StaleDialog => "that question is no longer waiting",
+            Self::WrongAnswer => "the answer does not match the question",
+            Self::TooManyActions => "too many actions at once",
+            Self::NotReady => "the app is not ready for the phone's actions yet",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,
         }

@@ -65,6 +65,14 @@ impl Response {
         Self::new(200, "application/json", br#"{"ok":true}"#.to_vec())
     }
 
+    /// One action's answer (phone-access S6 P2, T4): a small JSON object saying
+    /// what happened and never the prompt that was sent. The body is one of the
+    /// fixed strings of [`Outcome::json`](super::action::Outcome::json), so no text
+    /// of the phone's ever comes back out of this server.
+    pub fn action(body: &'static str) -> Self {
+        Self::new(200, "application/json", body.as_bytes().to_vec())
+    }
+
     /// The head of an event stream (phone-access S4): `text/event-stream`, no
     /// length, nothing cacheable. The events themselves are written by the
     /// server, one `data:` line per snapshot, for as long as the stream lives.
@@ -163,10 +171,13 @@ fn phrase(status: u16) -> &'static str {
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
         408 => "Request Timeout",
+        409 => "Conflict",
         411 => "Length Required",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         503 => "Service Unavailable",
         _ => "Error",

@@ -18,12 +18,25 @@
 //! kept) is the section's own line ([`PhoneView::notice`]), never an error: the
 //! app keeps running, the switch stays as the user left it, and the section says
 //! why nothing is listening.
+//!
+//! It also holds what the phone's three actions run (phone-access S6 P2, T4):
+//! [`arm_phone_actions`] installs one actor, and
+//! [`phone_action`](AppStateHolder::phone_action) is that actor. An action is the
+//! reducer intent the desktop's own composer, Stop and dialog answer produce,
+//! folded through the SAME path - so the phone can never do more than the desktop
+//! can - plus the two things the phone needs: it names its chat (the desktop's
+//! intents act on the foreground one, and the window may not move because the
+//! phone acted), and it answers what happened instead of a slice.
 
 use std::sync::Arc;
 
+use gentle_app::{ChatId, Intent};
+use gentle_core::chat::Dialog;
+use gentle_core::rpc::UiAnswer;
+
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
-use crate::phone::Topic;
+use crate::phone::{Action, Actor, Complaint, Outcome, Topic};
 
 /// Installs the phone's projection on the hub this run serves from (phone-access
 /// S4, T2).
@@ -44,7 +57,206 @@ pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
         }));
 }
 
+/// Installs what runs the phone's three actions (phone-access S6 P2, T4) on the
+/// run's phone service.
+///
+/// The actor is the holder and nothing else: an action is a reducer intent folded
+/// through the same path the window's own intents take
+/// ([`AppStateHolder::phone_action`]), so the phone can reach exactly what the
+/// desktop can, and every refusal the app already has stays where it is. Armed
+/// weak, like the bridge's other sinks: the holder owns the service this cell
+/// lives in.
+pub fn arm_phone_actions(holder: &Arc<AppStateHolder>) {
+    let weak = Arc::downgrade(holder);
+    let actor: Actor = Arc::new(move |action: Action| match weak.upgrade() {
+        Some(holder) => holder.phone_action(action),
+        None => Err(Complaint::NotReady),
+    });
+    holder.phone().actions().arm(actor);
+}
+
+/// What an action answers when the fold answers no command of its own, decided
+/// from the state the action was planned against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fallback {
+    /// The prompt waited for a working slot: the S7 queue took it.
+    Queued,
+    /// The chat had something to stop, and stopping it is the whole effect.
+    Stopped,
+    /// There was nothing to stop.
+    Idle,
+    /// The answer should have produced a command: if it did not, the question
+    /// stopped waiting between the check and the fold.
+    Stale,
+}
+
 impl AppStateHolder {
+    /// One action of the phone, folded through the app's own rules (phone-access
+    /// S6 P2, T4).
+    ///
+    /// The three of them name ONE intent each, the very ones the desktop produces:
+    /// the composer's prompt (with the `S7` queue), the Stop button's abort (and the
+    /// queued prompt a stop cancels), and the answer to a question. What the phone
+    /// adds is the chat, named in the request and never taken from the foreground:
+    /// the desktop does not switch chats because the phone acted (T4).
+    ///
+    /// The checks are the app's own, read from the state and answered as status
+    /// codes, and each one is made BEFORE anything is folded: an action that cannot
+    /// happen changes nothing at all - no user message, no queue entry, no dialog
+    /// dropped. Once it can happen, the slice the fold produced is pushed (so the
+    /// window shows the phone's prompt as it shows its own) and the fold's per-chat
+    /// commands go to the armed runner, which starts a worker per command: this
+    /// thread never waits on a child's pipe.
+    pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
+        let (chat, intent, fallback) = self.plan_action(action)?;
+        // The slice this fold answers is not what the phone receives (its answer is
+        // one small object saying what happened); what the WINDOW draws is the push
+        // below, the same one a phone read pushes with.
+        let (_slice, commands) = self.apply(gentle_app::Input::Intent(intent));
+        // Show first, then run: the order the window's own intent path keeps.
+        self.push_phone();
+        let outcome = self.outcome_of(&chat, &commands, fallback)?;
+        self.deliver_chat_commands(commands);
+        Ok(outcome)
+    }
+
+    /// What one action is about to do, or why it cannot: the chat's own id, the
+    /// reducer intent it maps to, and what to answer if the fold answers no
+    /// command of its own.
+    fn plan_action(&self, action: Action) -> Result<(ChatId, Intent, Fallback), Complaint> {
+        match action {
+            Action::Send { chat, text } => {
+                let chat = self.phone_chat(&chat)?;
+                // The composer's own rule, read before the fold so a refused prompt
+                // leaves the state exactly as it was: one turn at a time, a child
+                // that is still coming up, and a child that is gone take nothing.
+                let busy = {
+                    let app = lock(&self.app);
+                    app.chats.is_working(&chat)
+                        || app.chats.is_queued(&chat)
+                        || app.chats.is_opening(&chat)
+                        || app.chats.is_ended(&chat)
+                };
+                if busy {
+                    return Err(Complaint::Busy);
+                }
+                Ok((
+                    chat.clone(),
+                    Intent::SendPromptTo { chat, text },
+                    Fallback::Queued,
+                ))
+            }
+            Action::Stop { chat } => {
+                let chat = self.phone_chat(&chat)?;
+                // A chat that only waits for a slot is stopped by cancelling its
+                // queued prompt, which answers no command (the composer's own Stop
+                // on a Queued chat, S7), so the answer is decided here.
+                let stopping = {
+                    let app = lock(&self.app);
+                    if app.chats.is_queued(&chat) || app.chats.is_working(&chat) {
+                        Fallback::Stopped
+                    } else {
+                        Fallback::Idle
+                    }
+                };
+                Ok((chat.clone(), Intent::AbortChat(chat), stopping))
+            }
+            Action::Answer {
+                chat,
+                dialog,
+                answer,
+            } => {
+                let chat = self.phone_chat(&chat)?;
+                // The question must be the FIRST one that chat waits on, and the
+                // answer's shape must be the one its kind takes: a stale id, another
+                // chat's id, or a Yes/No asked of a select are refused before
+                // anything is folded (T4).
+                let asked = {
+                    let app = lock(&self.app);
+                    app.chats.dialogs(&chat).first().cloned()
+                };
+                let Some(asked) = asked else {
+                    return Err(Complaint::StaleDialog);
+                };
+                if dialog_id(&asked) != dialog {
+                    return Err(Complaint::StaleDialog);
+                }
+                if !takes(&asked, &answer) {
+                    return Err(Complaint::WrongAnswer);
+                }
+                Ok((
+                    chat.clone(),
+                    Intent::AnswerDialogOf {
+                        chat,
+                        id: dialog,
+                        answer,
+                    },
+                    Fallback::Stale,
+                ))
+            }
+        }
+    }
+
+    /// The chat one id TEXT names, if the app has it OPEN: the same round trip the
+    /// phone's snapshots use, so a chat the phone could read is a chat it can act
+    /// on, and one it could not is the bare 404 everything unknown is.
+    fn phone_chat(&self, id: &str) -> Result<ChatId, Complaint> {
+        let chat = ChatId::of_text(id).ok_or(Complaint::NoChat)?;
+        let app = lock(&self.app);
+        app.chats.state(&chat).ok_or(Complaint::NoChat)?;
+        Ok(chat)
+    }
+
+    /// What the fold really did, read from the ONE chat's commands and from the
+    /// state it produced - never from what was asked for.
+    fn outcome_of(
+        &self,
+        chat: &ChatId,
+        commands: &[gentle_app::ChatCommand],
+        fallback: Fallback,
+    ) -> Result<Outcome, Complaint> {
+        for command in commands {
+            match command {
+                gentle_app::ChatCommand::Send { chat: named, rpc }
+                    if named == chat && rpc.prompt_text().is_some() =>
+                {
+                    return Ok(Outcome::Sent);
+                }
+                gentle_app::ChatCommand::Send {
+                    chat: named,
+                    rpc: gentle_core::rpc::RpcCommand::UiResponse { .. },
+                } if named == chat => return Ok(Outcome::Answered),
+                _ => {}
+            }
+        }
+        match fallback {
+            // A prompt no command carries is a prompt the queue took, and the chat
+            // says so; anything else means the reducer refused a prompt these
+            // checks said it could take.
+            Fallback::Queued => {
+                let app = lock(&self.app);
+                if app.chats.is_queued(chat) {
+                    Ok(Outcome::Queued)
+                } else {
+                    Err(Complaint::Busy)
+                }
+            }
+            Fallback::Stopped => Ok(Outcome::Stopped),
+            Fallback::Idle => Ok(Outcome::Idle),
+            Fallback::Stale => Err(Complaint::StaleDialog),
+        }
+    }
+
+    /// Pushes the slice after one of the phone's actions, exactly as the phone's
+    /// own reads push theirs (`PhonePush`). Nothing is pushed before it is armed,
+    /// which is a run with no window.
+    fn push_phone(&self) {
+        let push = lock(&self.phone_push).clone();
+        if let Some(push) = push {
+            push();
+        }
+    }
+
     /// The snapshot one phone topic carries right now (phone-access S4, T2).
     ///
     /// Built from the app's FULL state - every chat it has open, not the one the
@@ -149,4 +361,33 @@ impl AppStateHolder {
             }
         });
     }
+}
+
+/// The id of one pending question, read the way `crates/app` reads it: the four
+/// kinds carry the id the child gave them, and `crates/app` keeps that one rule.
+fn dialog_id(dialog: &Dialog) -> &str {
+    match dialog {
+        Dialog::Select { id, .. }
+        | Dialog::Confirm { id, .. }
+        | Dialog::Input { id, .. }
+        | Dialog::Editor { id, .. } => id,
+    }
+}
+
+/// Whether `answer` is the shape the question `asked` takes (phone-access T4).
+///
+/// Yes/No is a confirm's answer, and a value is what a select option, a typed line
+/// and an edited text answer. `Cancelled` is taken by every kind, because every
+/// dialog of the desktop has a way out - Escape, Cancel, the dialog's own close -
+/// and the extension decides what that means.
+fn takes(asked: &Dialog, answer: &UiAnswer) -> bool {
+    matches!(
+        (asked, answer),
+        (Dialog::Confirm { .. }, UiAnswer::Confirmed(_))
+            | (
+                Dialog::Select { .. } | Dialog::Input { .. } | Dialog::Editor { .. },
+                UiAnswer::Value(_)
+            )
+            | (_, UiAnswer::Cancelled)
+    )
 }

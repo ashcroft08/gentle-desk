@@ -1,0 +1,858 @@
+//! The phone's three actions over real loopback sockets (phone-access S6 P2, T4):
+//! sending a prompt, stopping a turn, and answering a pending question.
+//!
+//! Every request here is one a browser on the phone would write, and every
+//! assertion is made where the app really is: on the per-chat commands the fold
+//! answered (the runner the bridge arms at startup records them instead of writing
+//! to a child) and on the state the holder holds. The tailnet is the fake behind
+//! its trait, so nothing runs `tailscale` and nothing reaches a network, and each
+//! server binds a port the operating system just said was free.
+//!
+//! The slice's two rules are the spine of this file. ONE: each action reaches the
+//! chat it names and nothing else - the desktop keeps the chat it was on, because
+//! the phone never moves it. TWO: the allowlist is closed - three paths, `POST`
+//! only, and every other path and method is refused before anything is read.
+
+mod phone_seam;
+
+use std::sync::{Arc, Mutex};
+
+use gentle_app::{ChatCommand, ChatId, Input};
+use gentle_core::rpc::{RpcCommand, RpcEvent, UiRequest};
+use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::config::ConfigSnapshot;
+use gentle_desk_lib::contract::UiIntent;
+use gentle_desk_lib::phone::{
+    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_BODY_BYTES, MAX_TEXT_CHARS,
+};
+use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+
+/// The session files of the two chats every test has open. `A` is the one the
+/// desktop is on; `B` is the one the phone acts on, and never the other way round.
+const A: &str = "C:/dev/gentle/a.json";
+const B: &str = "C:/dev/gentle/b.json";
+
+/// Every wait of these tests: a fold, a recorder, a socket read.
+use std::time::Duration;
+const READ: Duration = Duration::from_secs(5);
+
+/// One running phone bridge over an app that really folds: the holder, the server
+/// the switch would start, the secret, and what the per-chat commands answered.
+struct Phone {
+    holder: Arc<AppStateHolder>,
+    service: Arc<Service>,
+    port: u16,
+    prefix: String,
+    /// Every command the fold answered, in order, exactly as the runner the bridge
+    /// arms at startup would have received them.
+    commands: Arc<Mutex<Vec<ChatCommand>>>,
+    /// Kept alive for the whole test: the scratch folder the secret lives in.
+    _dir: tempfile::TempDir,
+}
+
+impl Phone {
+    /// The phone of a test that never changed a bound.
+    fn start() -> Self {
+        Self::with(Limits::default())
+    }
+
+    fn with(limits: Limits) -> Self {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let config = dir.path().join("config.json");
+        let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
+            &config,
+        ))));
+        let port = free_port();
+        let service = Arc::new(Service::new(
+            Some(dir.path().join("phone")),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config { port, limits },
+        ));
+        holder.set_phone_service(Arc::clone(&service));
+        // The runner the bridge installs at startup (`Bridge::arm_events`), with a
+        // recorder in place of the child's pipe: what an action answers is exactly
+        // what would have been written.
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&commands);
+        holder.arm_chat_commands(Arc::new(move |batch: Vec<ChatCommand>| {
+            sink.lock().expect("the recorder").extend(batch);
+        }));
+        // The actor the app arms: the holder's own fold of the three intents.
+        gentle_desk_lib::bridge::arm_phone_actions(&holder);
+        service.start().expect("the server starts");
+        let prefix = service
+            .view(true)
+            .prefix
+            .expect("a running server has a prefix");
+        let phone = Self {
+            holder,
+            service,
+            port,
+            prefix,
+            commands,
+            _dir: dir,
+        };
+        phone.open_chats();
+        phone
+    }
+
+    /// Two chats open, `A` in front: the shape every test needs, because the act
+    /// must reach `B` while the window stays on `A`.
+    fn open_chats(&self) {
+        for path in [B, A] {
+            let chat = ChatId::of_session(path);
+            self.holder.dispatch(UiIntent::OpenChat {
+                chat_id: path.to_owned(),
+            });
+            self.holder.fold_input(Input::ChatOpened { chat });
+        }
+    }
+
+    /// `name`'s chat starts a turn, as its child's `agent_start` would.
+    fn working(&self, path: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::AgentStart,
+        });
+    }
+
+    /// `name`'s chat asks a question, as its child's `ui_request` would.
+    fn asking(&self, path: &str, dialog: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::UiRequest(UiRequest::Select {
+                id: dialog.to_owned(),
+                title: "¿Marco Sí o No?".to_owned(),
+                options: vec!["Sí".to_owned(), "No".to_owned()],
+                timeout: None,
+            }),
+        });
+    }
+
+    /// The phone's id of one session's chat, as its snapshots name it.
+    fn id(path: &str) -> String {
+        ChatId::of_session(path).as_str().to_owned()
+    }
+
+    fn path(&self, tail: &str) -> String {
+        format!("/{}{tail}", self.prefix)
+    }
+
+    /// One POST of an action, written the way the PWA writes it.
+    fn post(&self, tail: &str, body: &str) -> String {
+        self.post_with(tail, body, &[], &[])
+    }
+
+    /// The same, with the headers a test adds or leaves out: the admission layers
+    /// of every other route are asked of an action too.
+    fn post_with(&self, tail: &str, body: &str, extra: &[(&str, &str)], omit: &[&str]) -> String {
+        let headers = self.headers(extra, omit, body);
+        let pairs: Vec<(&str, &str)> = headers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        self.ask(&format!(
+            "{}{body}",
+            request("POST", &self.path(tail), &pairs)
+        ))
+    }
+
+    /// The headers one admitted POST carries: what the phone's browser sends, minus
+    /// what a test leaves out, plus what it adds or replaces.
+    fn headers(&self, extra: &[(&str, &str)], omit: &[&str], body: &str) -> Vec<(String, String)> {
+        let mut headers: Vec<(String, String)> = Vec::new();
+        let named = |name: &str| extra.iter().any(|(added, _)| *added == name);
+        // The headers the phone's own browser sends: the MagicDNS name, the
+        // tailnet owner `tailscale serve` vouches for, and the same-origin evidence
+        // F3 requires of a change.
+        for (name, value) in [
+            ("Host", DNS),
+            ("Tailscale-User-Login", OWNER),
+            ("Sec-Fetch-Site", "same-origin"),
+        ] {
+            if omit.contains(&name) || named(name) {
+                continue;
+            }
+            headers.push((name.to_owned(), value.to_owned()));
+        }
+        if !omit.contains(&"Content-Type") && !named("Content-Type") {
+            headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
+        }
+        if !omit.contains(&"Content-Length") && !named("Content-Length") {
+            headers.push(("Content-Length".to_owned(), body.len().to_string()));
+        }
+        for (name, value) in extra {
+            headers.push(((*name).to_owned(), (*value).to_owned()));
+        }
+        headers
+    }
+
+    /// One whole request over a fresh loopback connection, answered to EOF.
+    fn ask(&self, written: &str) -> String {
+        ask(self.port, written)
+    }
+
+    /// What the fold answered since the last call, taken and cleared.
+    fn taken(&self) -> Vec<ChatCommand> {
+        std::mem::take(&mut *self.commands.lock().expect("the recorder"))
+    }
+
+    /// One chat's snapshot, as the phone's own stream would carry it: the thread
+    /// the chat really holds, read through the projection the PWA draws.
+    fn snapshot(&self, path: &str) -> serde_json::Value {
+        let json = self
+            .holder
+            .phone_snapshot(&Topic::Chat(Phone::id(path)))
+            .expect("the app has that chat open");
+        serde_json::from_str(&json).expect("a snapshot is one JSON document")
+    }
+
+    /// The inbox snapshot: the chats the app has open, in its own order.
+    fn open_ids(&self) -> Vec<String> {
+        let json = self
+            .holder
+            .phone_snapshot(&Topic::Inbox)
+            .expect("the inbox is always a topic");
+        let inbox: serde_json::Value =
+            serde_json::from_str(&json).expect("a snapshot is one JSON document");
+        inbox["chats"]
+            .as_array()
+            .expect("the inbox carries a list of chats")
+            .iter()
+            .map(|row| {
+                row["id"]
+                    .as_str()
+                    .expect("every row names its chat")
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    /// Every text row of one chat's thread, oldest first.
+    fn said(&self, path: &str) -> Vec<String> {
+        self.rows(path, "Message")
+    }
+
+    /// The text of every row of one kind the projection carries.
+    fn rows(&self, path: &str, kind: &str) -> Vec<String> {
+        let snapshot = self.snapshot(path);
+        snapshot["items"]
+            .as_array()
+            .expect("a chat snapshot carries its rows")
+            .iter()
+            .filter(|row| row["kind"].as_str() == Some(kind))
+            .map(|row| {
+                row["data"]["text"]
+                    .as_str()
+                    .expect("a text row carries its text")
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    /// How many questions that chat still waits on. The snapshot carries the FIRST
+    /// one, which is the one an answer must name (T4).
+    fn dialog(&self, path: &str) -> Option<String> {
+        self.snapshot(path)["dialog"]["id"]
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    /// The chat the desktop is on.
+    fn foreground(&self) -> Option<String> {
+        self.holder.view().foreground_chat.clone()
+    }
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        self.service.stop();
+    }
+}
+
+// ------------------------------------------------------------------- sending
+
+#[test]
+fn a_send_post_reaches_the_chat_it_names_and_never_echoes_the_prompt() {
+    let phone = Phone::start();
+    let prompt = "corré los tests del core y decime cuántos pasaron";
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"{prompt}"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":false}"#);
+    assert!(
+        !answer.contains(prompt),
+        "the answer never echoes what was sent: `{answer}`"
+    );
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::Prompt {
+                message: prompt.to_owned()
+            },
+        }],
+        "the prompt goes to the chat the phone named, as its composer's own send"
+    );
+    assert_eq!(
+        phone.said(B),
+        vec![prompt.to_owned()],
+        "and the user message is in that chat's thread"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the desktop did not switch chats because the phone acted"
+    );
+}
+
+#[test]
+fn a_send_that_waits_for_a_working_slot_says_so() {
+    // S7: over the cap nothing is lost and nothing is refused. The phone reaches
+    // the app's own queue, so its answer says the prompt waits.
+    let phone = Phone::start();
+    phone.holder.fold_input(Input::SetWorkingCap(1));
+    phone.working(A);
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"esperá tu turno"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":true}"#);
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "the slot is taken, so nothing goes out yet"
+    );
+    assert_eq!(phone.said(B), vec!["esperá tu turno".to_owned()]);
+}
+
+#[test]
+fn a_send_to_a_chat_that_is_working_is_refused_and_changes_nothing() {
+    let phone = Phone::start();
+    phone.working(B);
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"otra cosa"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 409, "`{answer}`");
+    assert_eq!(body_of(&answer), "this chat cannot take a prompt right now");
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(
+        phone.said(B),
+        Vec::<String>::new(),
+        "nothing was written into a chat that took nothing"
+    );
+}
+
+// ------------------------------------------------------------------- stopping
+
+#[test]
+fn a_stop_post_stops_the_chat_it_names() {
+    let phone = Phone::start();
+    phone.working(B);
+
+    let answer = phone.post("/api/stop", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::Abort,
+        }],
+        "the one command the desktop's Stop sends"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_stop_of_a_chat_that_is_not_working_is_a_clear_no_op() {
+    let phone = Phone::start();
+
+    let answer = phone.post("/api/stop", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+
+    assert_eq!(
+        status_of(&answer),
+        200,
+        "a no-op is not an error: `{answer}`"
+    );
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":false}"#);
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+// ------------------------------------------------------------------ answering
+
+#[test]
+fn an_answer_post_resolves_that_chats_question() {
+    let phone = Phone::start();
+    phone.asking(B, "ask-1");
+    assert_eq!(phone.dialog(B).as_deref(), Some("ask-1"));
+
+    let answer = phone.post(
+        "/api/answer",
+        &format!(
+            r#"{{"chat":"{}","dialog":"ask-1","answer":{{"type":"Value","data":{{"value":"Sí"}}}}}}"#,
+            Phone::id(B)
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::UiResponse {
+                id: "ask-1".to_owned(),
+                answer: gentle_core::rpc::UiAnswer::Value("Sí".to_owned()),
+            },
+        }],
+        "the child that asked is answered"
+    );
+    assert_eq!(phone.dialog(B), None, "and the question is dropped");
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window is still where it was"
+    );
+}
+
+#[test]
+fn a_question_that_is_not_that_chats_first_pending_one_is_refused_with_409() {
+    let phone = Phone::start();
+    phone.asking(B, "ask-1");
+
+    // A dialog of another chat, a dialog answered already, and the second of two:
+    // only the FIRST pending one of the named chat can be answered.
+    for dialog in ["ask-2", "ask-0"] {
+        let answer = phone.post(
+            "/api/answer",
+            &format!(
+                r#"{{"chat":"{}","dialog":"{dialog}","answer":{{"type":"Cancelled"}}}}"#,
+                Phone::id(B)
+            ),
+        );
+        assert_eq!(status_of(&answer), 409, "`{answer}`");
+        assert_eq!(body_of(&answer), "that question is no longer waiting");
+        assert_eq!(
+            phone.dialog(B).as_deref(),
+            Some("ask-1"),
+            "the waiting question is untouched"
+        );
+    }
+
+    // And the id that IS pending, asked of the chat that never raised it.
+    let foreign = phone.post(
+        "/api/answer",
+        &format!(
+            r#"{{"chat":"{}","dialog":"ask-1","answer":{{"type":"Cancelled"}}}}"#,
+            Phone::id(A)
+        ),
+    );
+    assert_eq!(status_of(&foreign), 409, "`{foreign}`");
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(phone.dialog(B).as_deref(), Some("ask-1"));
+}
+
+#[test]
+fn an_answer_of_the_wrong_shape_for_that_question_is_refused_with_400() {
+    let phone = Phone::start();
+    phone.asking(B, "ask-1");
+
+    let answer = phone.post(
+        "/api/answer",
+        &format!(
+            r#"{{"chat":"{}","dialog":"ask-1","answer":{{"type":"Confirmed","data":{{"confirmed":true}}}}}}"#,
+            Phone::id(B)
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 400, "`{answer}`");
+    assert_eq!(body_of(&answer), "the answer does not match the question");
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(
+        phone.dialog(B).as_deref(),
+        Some("ask-1"),
+        "the question still waits"
+    );
+
+    // The kind's own shape, and a cancel, both answer it.
+    let cancelled = phone.post(
+        "/api/answer",
+        &format!(
+            r#"{{"chat":"{}","dialog":"ask-1","answer":{{"type":"Cancelled"}}}}"#,
+            Phone::id(B)
+        ),
+    );
+    assert_eq!(status_of(&cancelled), 200, "`{cancelled}`");
+}
+
+// --------------------------------------------------------------- the chat ids
+
+#[test]
+fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
+    let phone = Phone::start();
+    let missing = Phone::id("C:/dev/gentle/nope.json");
+
+    for (tail, body) in [
+        (
+            "/api/send",
+            format!(r#"{{"chat":"{missing}","text":"hola"}}"#),
+        ),
+        ("/api/stop", format!(r#"{{"chat":"{missing}"}}"#)),
+        (
+            "/api/answer",
+            format!(r#"{{"chat":"{missing}","dialog":"ask-1","answer":{{"type":"Cancelled"}}}}"#),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+    let mut opened = phone.open_ids();
+    opened.sort();
+    let mut expected = vec![Phone::id(A), Phone::id(B)];
+    expected.sort();
+    assert_eq!(
+        opened, expected,
+        "a chat the app does not hold is never invented by an action"
+    );
+}
+
+// ------------------------------------------------------------- the closed set
+
+#[test]
+fn a_get_of_an_action_path_is_refused_with_405() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+
+    for tail in ["/api/send", "/api/stop", "/api/answer"] {
+        let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
+        assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "this path does not take that method");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn a_post_of_a_reading_route_is_refused_with_405_and_a_post_of_nothing_is_404() {
+    let phone = Phone::start();
+
+    for tail in ["/api/ping", "/api/inbox", "/api/chat", "/api/agent"] {
+        let answer = phone.post(tail, "{}");
+        assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
+    }
+    for tail in ["/api/settings", "/api/intent", "/api/config", "/index.html"] {
+        let answer = phone.post(tail, "{}");
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+    }
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "no other path changes anything, and none of them runs an action"
+    );
+}
+
+#[test]
+fn an_action_outside_the_secret_is_the_same_404_as_every_other_path() {
+    let phone = Phone::start();
+    let body = format!(r#"{{"chat":"{}","text":"hola"}}"#, Phone::id(B));
+    let headers = phone.headers(&[], &[], &body);
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+
+    // Everything of an admitted action but the secret, which is the one layer the
+    // phone's address carries.
+    let answer = phone.ask(&format!("{}{body}", request("POST", "/api/send", &pairs)));
+
+    assert_eq!(status_of(&answer), 404, "`{answer}`");
+    assert_eq!(body_of(&answer), "not found");
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn an_action_on_a_run_that_armed_nothing_is_refused_and_does_nothing() {
+    // The cell is armed by the setup step, once the runner for the commands a fold
+    // answers exists (T4): a server that is already listening but has nothing to run
+    // an action with says so instead of appending a message no child would receive.
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let port = free_port();
+    let service = Service::new(
+        Some(dir.path().join("phone")),
+        FakeTailnet::answering() as Arc<dyn Tailnet>,
+        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+        Config {
+            port,
+            limits: Limits::default(),
+        },
+    );
+    service.start().expect("the server starts");
+    let prefix = service
+        .view(true)
+        .prefix
+        .expect("a running server has a prefix");
+
+    let body = r#"{"chat":"session:C:/dev/gentle/b.json","text":"hola"}"#;
+    let written = format!(
+        "{}{body}",
+        request(
+            "POST",
+            &format!("/{prefix}/api/send"),
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
+                ("Content-Type", "application/json"),
+                ("Content-Length", &body.len().to_string()),
+            ],
+        )
+    );
+
+    let answer = ask(port, &written);
+
+    assert_eq!(status_of(&answer), 503, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "the app is not ready for the phone's actions yet"
+    );
+    service.stop();
+}
+
+// ------------------------------------------------------------- the body rules
+
+#[test]
+fn the_body_is_read_strictly() {
+    // The rate bound has its own test: this one spends more bodies than a burst and
+    // is about what each of them is told.
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    let long = "á".repeat(MAX_TEXT_CHARS + 1);
+
+    let cases: Vec<(&str, String)> = vec![
+        (
+            "/api/send",
+            format!(r#"{{"chat":"{chat}","text":"hola","extra":1}}"#),
+        ),
+        ("/api/send", r#"{"chat":1,"text":"hola"}"#.to_owned()),
+        ("/api/send", format!(r#"{{"chat":"{chat}"}}"#)),
+        ("/api/send", format!(r#"{{"chat":"{chat}","text":"   "}}"#)),
+        (
+            "/api/send",
+            format!(r#"{{"chat":"{chat}","text":"{long}"}}"#),
+        ),
+        ("/api/send", "no es json".to_owned()),
+        (
+            "/api/stop",
+            format!(r#"{{"chat":"{chat}","text":"sobra"}}"#),
+        ),
+        (
+            "/api/answer",
+            format!(r#"{{"chat":"{chat}","dialog":"ask-1"}}"#),
+        ),
+        (
+            "/api/answer",
+            format!(r#"{{"chat":"{chat}","dialog":"ask-1","answer":"yes"}}"#),
+        ),
+    ];
+
+    for (tail, body) in cases {
+        let answer = phone.post(tail, &body);
+        assert_eq!(
+            status_of(&answer),
+            400,
+            "`{tail}` with `{body}`: `{answer}`"
+        );
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(phone.said(B), Vec::<String>::new());
+
+    // Bytes that are not UTF-8 are refused the same way, not read as text.
+    let invalid = phone.post_raw("/api/send", &[0xff, 0xfe, 0x00]);
+    assert_eq!(status_of(&invalid), 400, "`{invalid}`");
+}
+
+#[test]
+fn the_admission_of_every_other_route_gates_an_action_too() {
+    let phone = Phone::start();
+    let body = format!(r#"{{"chat":"{}","text":"hola"}}"#, Phone::id(B));
+
+    // The same-site rule (F3): a change carries same-origin evidence or nothing.
+    let no_evidence = phone.post_with("/api/send", &body, &[], &["Sec-Fetch-Site"]);
+    assert_eq!(status_of(&no_evidence), 403, "`{no_evidence}`");
+
+    let cross_site = phone.post_with("/api/send", &body, &[("Sec-Fetch-Site", "cross-site")], &[]);
+    assert_eq!(status_of(&cross_site), 403, "`{cross_site}`");
+
+    let other_origin = phone.post_with(
+        "/api/send",
+        &body,
+        &[("Origin", "https://evil.example")],
+        &["Sec-Fetch-Site"],
+    );
+    assert_eq!(status_of(&other_origin), 403, "`{other_origin}`");
+
+    // The body's declared type and length, exactly as the other routes ask them.
+    let no_type = phone.post_with("/api/send", &body, &[], &["Content-Type"]);
+    assert_eq!(status_of(&no_type), 415, "`{no_type}`");
+
+    let not_json = phone.post_with("/api/send", &body, &[("Content-Type", "text/plain")], &[]);
+    assert_eq!(status_of(&not_json), 415, "`{not_json}`");
+
+    let no_length = phone.post_with("/api/send", &body, &[], &["Content-Length"]);
+    assert_eq!(status_of(&no_length), 411, "`{no_length}`");
+
+    // The identity an action needs is the one every other route needs, and the
+    // host's allowlist is the same one.
+    let not_the_owner = phone.post_with(
+        "/api/send",
+        &body,
+        &[("Tailscale-User-Login", "someone-else@example.com")],
+        &[],
+    );
+    assert_eq!(status_of(&not_the_owner), 403, "`{not_the_owner}`");
+
+    let another_host = phone.post_with("/api/send", &body, &[("Host", "evil.example")], &[]);
+    assert_eq!(status_of(&another_host), 403, "`{another_host}`");
+
+    let no_login = phone.post_with("/api/send", &body, &[], &["Tailscale-User-Login"]);
+    assert_eq!(status_of(&no_login), 403, "`{no_login}`");
+
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "not one refused request reached the app"
+    );
+    assert_eq!(phone.said(B), Vec::<String>::new());
+}
+
+#[test]
+fn a_body_over_the_bound_is_refused_with_413_before_it_is_read() {
+    let phone = Phone::start();
+    let answer = phone.post_with(
+        "/api/send",
+        "",
+        &[("Content-Length", &(MAX_BODY_BYTES + 1).to_string())],
+        &[],
+    );
+
+    assert_eq!(status_of(&answer), 413, "`{answer}`");
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(MAX_BODY_BYTES, 16 * 1024, "the small bound of S6's actions");
+}
+
+#[test]
+fn a_body_that_does_not_arrive_inside_the_budget_is_answered_408() {
+    let phone = Phone::with(Limits {
+        body_deadline: Duration::from_millis(300),
+        ..Limits::default()
+    });
+    let headers = phone.headers(&[("Content-Length", "40")], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    // The head promises forty bytes and the body stops after a few.
+    let written = format!(
+        "{}{}",
+        request("POST", &phone.path("/api/send"), &pairs),
+        r#"{"chat":"#,
+    );
+
+    let started = std::time::Instant::now();
+    let answer = phone.ask(&written);
+
+    assert_eq!(status_of(&answer), 408, "`{answer}`");
+    assert!(
+        started.elapsed() < READ * 2,
+        "the budget ends it, not a wait: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a half-sent body never runs an action"
+    );
+    assert_eq!(phone.said(B), Vec::<String>::new());
+}
+
+#[test]
+fn a_flood_of_actions_is_bounded_and_the_refused_ones_change_nothing() {
+    // A buggy client must not be able to hammer a chat: two actions, then 429.
+    let phone = Phone::with(Limits {
+        action_burst: 2,
+        action_refill: Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    let body = format!(r#"{{"chat":"{}"}}"#, Phone::id(B));
+
+    for _ in 0..2 {
+        let answer = phone.post("/api/stop", &body);
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+    }
+    phone.taken();
+
+    let refused = phone.post("/api/stop", &body);
+
+    assert_eq!(status_of(&refused), 429, "`{refused}`");
+    assert_eq!(body_of(&refused), "too many actions at once");
+    assert_eq!(phone.taken(), Vec::new(), "and it ran nothing");
+}
+
+impl Phone {
+    /// One POST whose body is bytes rather than text, so a test can send what is
+    /// not UTF-8.
+    fn post_raw(&self, tail: &str, body: &[u8]) -> String {
+        let pairs_owned = self.headers(&[], &[], "");
+        let mut pairs: Vec<(&str, &str)> = pairs_owned
+            .iter()
+            .filter(|(name, _)| name != "Content-Length")
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let length = body.len().to_string();
+        pairs.push(("Content-Length", length.as_str()));
+        let mut written = request("POST", &self.path(tail), &pairs).into_bytes();
+        written.extend_from_slice(body);
+        String::from_utf8_lossy(&ask_bytes(self.port, &written)).into_owned()
+    }
+}
+
+/// One request over a fresh connection, answered to EOF, whose body is bytes.
+fn ask_bytes(port: u16, written: &[u8]) -> Vec<u8> {
+    use std::io::{Read, Write};
+    use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+    let mut stream = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        .expect("the server listens");
+    stream.set_read_timeout(Some(READ)).expect("a timeout");
+    stream.write_all(written).expect("the request is writable");
+    let mut answer = Vec::new();
+    stream
+        .read_to_end(&mut answer)
+        .expect("the answer is readable to its end");
+    answer
+}

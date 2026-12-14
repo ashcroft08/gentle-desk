@@ -39,6 +39,21 @@
 //!   whichever chat the desktop happens to be on;
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<id>` — one agent's thread.
 //!
+//! Phase 2's three actions (S6 P2, T4) are the CLOSED allowlist of everything that
+//! can change, and each one is a `POST` that maps to one intent the desktop already
+//! has ([`Action`], [`Actions`]):
+//!
+//! - `POST /<prefix>/api/send` — send a prompt to one open chat;
+//! - `POST /<prefix>/api/stop` — stop one chat's turn;
+//! - `POST /<prefix>/api/answer` — answer one chat's pending question.
+//!
+//! Nothing else is reachable: no generic intent, no command name in a body, and no
+//! route that touches the config, a profile, a credential, a file, a terminal, the
+//! switch or the prefix. Each body is bounded, strict JSON, and read inside the
+//! connection's own budget; each action names the chat it acts on, so the desktop
+//! never switches chats because the phone acted; and the answer says what happened,
+//! never what was sent.
+//!
 //! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
 //! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
 //! and answered from `assets`. A build that carries no bundle answers the one
@@ -66,6 +81,7 @@
 //! the access is already published (L7) and never a command this app runs.
 
 mod access;
+mod action;
 mod admission;
 mod appearance;
 mod assets;
@@ -81,6 +97,10 @@ mod service;
 mod tailnet;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
+pub use action::{
+    Action, Actions, Actor, Budget, Complaint, Kind, Outcome, ACTION_BURST, ACTION_REFILL,
+    MAX_TEXT_CHARS,
+};
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
 };
@@ -100,8 +120,8 @@ pub use refusal::Refusal;
 pub use response::Response;
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
-    Config, Limits, Server, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES, MAX_CONNECTIONS,
-    MAX_HEADERS, MAX_HEAD_BYTES, PORT, STREAM_POLL,
+    Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
+    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, PORT, STREAM_POLL,
 };
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};

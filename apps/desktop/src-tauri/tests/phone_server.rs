@@ -16,8 +16,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gentle_desk_lib::phone::{
-    Access, Config, Limits, Server, Tailnet, HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS,
-    MAX_HEADERS, MAX_HEAD_BYTES, PORT,
+    Access, Config, Limits, Server, Tailnet, ACTION_BURST, ACTION_REFILL, BODY_DEADLINE,
+    HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, PORT,
 };
 use phone_seam::{
     ask, ask_v6, body_of, free_port, request, status_of, store, FakeTailnet, DNS, OWNER, READ,
@@ -267,15 +267,28 @@ fn the_shipped_config_is_one_fixed_port_with_the_documented_bounds() {
     assert_eq!(Limits::default().max_body_bytes, MAX_BODY_BYTES);
     assert_eq!(Limits::default().max_connections, MAX_CONNECTIONS);
     assert_eq!(Limits::default().head_deadline, HEAD_DEADLINE);
+    assert_eq!(Limits::default().body_deadline, BODY_DEADLINE);
+    assert_eq!(Limits::default().action_burst, ACTION_BURST);
+    assert_eq!(Limits::default().action_refill, ACTION_REFILL);
     assert_eq!(MAX_HEAD_BYTES, 8 * 1024);
     assert_eq!(MAX_HEADERS, 64);
-    assert_eq!(MAX_BODY_BYTES, 64 * 1024);
+    // The three actions of S6 P2 are the only routes that read a body (T4), and
+    // their bodies are one chat id, one prompt and an answer: the bound went down
+    // from 64 KiB to a size that cannot be abused.
+    assert_eq!(MAX_BODY_BYTES, 16 * 1024);
     assert_eq!(MAX_CONNECTIONS, 16);
     assert_eq!(
         HEAD_DEADLINE,
         Duration::from_secs(10),
-        "the one budget a connection has, which a test shortens so it stays fast"
+        "the one budget a head has, which a test shortens so it stays fast"
     );
+    assert_eq!(
+        BODY_DEADLINE,
+        Duration::from_secs(10),
+        "the one budget a body has, counted from the head's end"
+    );
+    assert_eq!(ACTION_BURST, 8, "a handful of actions at once, then a wait");
+    assert_eq!(ACTION_REFILL, Duration::from_millis(200));
 }
 
 #[test]

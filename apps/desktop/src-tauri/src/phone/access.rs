@@ -1,12 +1,13 @@
 //! The whole admission pipeline, in the order S3 lists it, and the routes this
-//! slice ships (phone-access S2, S3, S4).
+//! slice ships (phone-access S2, S3, S4, S6 P2).
 //!
 //! [`check`](Access::check) is the single place the layers are applied, and it
 //! answers a typed [`Route`] or the [`Refusal`] that stopped the request, so a
 //! test pins which layer refused what without a socket. [`answer`](Access::answer)
-//! is the same decision as the bytes a client receives.
+//! is the same decision as the bytes a client receives, and
+//! [`act`](Access::act) is the same for the three actions of S6's phase 2.
 //!
-//! Four routes, and every one of them a `GET`:
+//! The reading routes, every one of them a `GET`:
 //!
 //! - `GET /<prefix>/api/ping` - the live check the Settings switch and the PWA's
 //!   shell both make;
@@ -17,15 +18,25 @@
 //! - `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>` - an event stream of one
 //!   agent's thread (S4).
 //!
-//! And the PWA's own shell (S5), which is not an API: every other path UNDER the
-//! secret prefix is one file of the built phone bundle ([`Route::Asset`]), served
-//! from the binary by `assets`. Static or not, it is the same admission - a route
-//! is only ever reached after every layer of S3 passed, and the router answers
-//! `GET`/`HEAD` and nothing else, so no request can change anything.
+//! The three actions, and the CLOSED allowlist of S6 P2 - each one a `POST`, the
+//! whole of what a request may change:
 //!
-//! Nothing here can change anything: no route reads a body, and no method but
-//! `GET` (or a `HEAD` of the same resource) reaches one. Phase 2's actions are
-//! their own tasks, their own routes and their own verifier (S6).
+//! - `POST /<prefix>/api/send` with `{"chat":"…","text":"…"}`;
+//! - `POST /<prefix>/api/stop` with `{"chat":"…"}`;
+//! - `POST /<prefix>/api/answer` with `{"chat":"…","dialog":"…","answer":{…}}`.
+//!
+//! Nothing else changes anything. A path that names a `GET` route answers `405` to
+//! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
+//! that names no route at all is the same bare `404` whatever the method. There is
+//! no generic intent route, no command name in any body, and no route that reads a
+//! body except these three: the mapping from a path to an intent is the closed
+//! match in [`route`], never a lookup a client can reach.
+//!
+//! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
+//! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
+//! and answered from `assets`. A build that carries no bundle answers the one
+//! placeholder page instead of failing, and neither a static file nor an API route
+//! is ever reached without the whole admission of S3 passing first.
 //!
 //! A query value is percent-decoded (`encodeURIComponent`, the encoding the PWA
 //! uses) and bounded; an id this side cannot read is an unknown topic, which is
@@ -48,6 +59,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use super::action::{Actions, Budget, Kind};
 use super::admission::{self, Hosts};
 use super::assets::page;
 use super::head::Head;
@@ -80,6 +92,16 @@ pub enum Route {
     /// `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>`: one agent's thread
     /// (S4).
     Agent { chat: String, agent: String },
+    /// `POST /<prefix>/api/send`: send a prompt to one open chat (S6 P2, T4).
+    Send,
+    /// `POST /<prefix>/api/stop`: stop one chat's turn (S6 P2, T4).
+    Stop,
+    /// `POST /<prefix>/api/answer`: answer one chat's pending question (S6 P2,
+    /// T4).
+    Answer,
+    /// A path this server knows, asked with a method it does not take: a `POST`
+    /// of a reading route, a `GET` of an action (S3, T4). Answered 405.
+    Method,
     /// `GET /<prefix>/<path>`: one file of the PWA's shell (S5), `path` being the
     /// part after the prefix (empty for the prefix itself, which is the shell's
     /// entry point). It is looked up in the embedded table and never resolved:
@@ -105,13 +127,36 @@ impl Route {
                 chat: chat.clone(),
                 agent: agent.clone(),
             }),
-            Self::Ping | Self::Asset(_) | Self::NotFound => None,
+            Self::Ping
+            | Self::Asset(_)
+            | Self::NotFound
+            | Self::Method
+            | Self::Send
+            | Self::Stop
+            | Self::Answer => None,
+        }
+    }
+
+    /// Whether this route is one of the three actions (S6 P2, T4): the only routes
+    /// that read a body, and the only ones that can change anything.
+    pub fn is_action(&self) -> bool {
+        self.action().is_some()
+    }
+
+    /// Which action this route is, `None` for every reading route.
+    pub fn action(&self) -> Option<Kind> {
+        match self {
+            Self::Send => Some(Kind::Send),
+            Self::Stop => Some(Kind::Stop),
+            Self::Answer => Some(Kind::Answer),
+            _ => None,
         }
     }
 }
 
 /// Everything one request is judged against: the tailnet seam, the secret prefix,
-/// the bounds, the cached facts, and the live hub its stream routes subscribe to.
+/// the bounds, the cached facts, the live hub its stream routes subscribe to, and
+/// what runs the three actions (S6 P2).
 pub struct Access {
     tailnet: Arc<dyn Tailnet>,
     prefix: Arc<PrefixStore>,
@@ -119,6 +164,12 @@ pub struct Access {
     re_read: Duration,
     cached: Mutex<Option<(Instant, Result<TailnetFacts, String>)>>,
     live: Arc<Live>,
+    /// What runs an action: the bridge's own fold of the intent the desktop uses
+    /// (T4). Empty until the app arms it, and every action answers 503 until then.
+    actions: Arc<Actions>,
+    /// How many actions this server has left to spend (T4's rate bound). One
+    /// budget for the server, because the phone is one client.
+    budget: Mutex<Budget>,
 }
 
 impl Access {
@@ -146,7 +197,16 @@ impl Access {
             re_read: RE_READ,
             cached: Mutex::new(None),
             live,
+            actions: Arc::new(Actions::new()),
+            budget: Mutex::new(Budget::new(limits.action_burst)),
         }
+    }
+
+    /// The same admission over the cell that runs the three actions (T4): one cell
+    /// per run, so the app arms it once and every server it starts shares it.
+    pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
+        self.actions = actions;
+        self
     }
 
     /// How long the tailnet facts are reused. Nothing ships with anything but
@@ -171,6 +231,11 @@ impl Access {
     /// The live hub the streams subscribe to.
     pub fn live(&self) -> &Arc<Live> {
         &self.live
+    }
+
+    /// The cell that runs the three actions, so the app can arm it once.
+    pub fn actions(&self) -> &Arc<Actions> {
+        &self.actions
     }
 
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
@@ -206,6 +271,11 @@ impl Access {
             Ok(Route::Ping) => Response::ping(),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
+            // An action answered here is an action whose body was never read, which
+            // the server never does: the route's own method is what it is told.
+            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer) => {
+                Response::refusal(&Refusal::Method)
+            }
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -214,6 +284,43 @@ impl Access {
         } else {
             response
         }
+    }
+
+    /// What one action answers (S6 P2, T4), from the body the server read.
+    ///
+    /// The whole admission runs again, on the same head: this is one function of
+    /// the request, so no path reaches the actor without every layer of S3 passing
+    /// first. Only an action route reaches the actor at all - anything else is told
+    /// the method it used is not this path's - and only one whose body parsed into
+    /// one of the three shapes.
+    pub fn act(&self, peer: IpAddr, head: &Head, body: &str) -> Response {
+        let route = match self.check(peer, head) {
+            Ok(route) => route,
+            Err(refusal) => return Response::refusal(&refusal),
+        };
+        let Some(kind) = route.action() else {
+            return Response::refusal(&Refusal::Method);
+        };
+        let action = match kind.parse(body) {
+            Ok(action) => action,
+            Err(refusal) => return Response::refusal(&refusal),
+        };
+        match self.actions.run(action) {
+            Ok(outcome) => Response::action(outcome.json()),
+            Err(complaint) => Response::refusal(&complaint.refusal()),
+        }
+    }
+
+    /// Spend one action of this server's budget, answering whether it was there.
+    ///
+    /// It is taken AFTER the whole admission passed, so a stranger who cannot get
+    /// past the secret cannot spend the phone's own allowance, and BEFORE the body
+    /// is read, so a flood of half-sent bodies is bounded too.
+    pub fn spend_action(&self) -> bool {
+        let limits = self.limits;
+        let now = Instant::now();
+        let mut budget = lock(&self.budget);
+        budget.take(limits.action_burst, limits.action_refill, now)
     }
 
     /// The facts of this machine, or the cached answer while it is still fresh.
@@ -249,14 +356,17 @@ impl Access {
 /// is the only target, and an encoding trick can only fail to match it. The
 /// QUERY is decoded, because it carries the ids the phone asks about.
 ///
+/// The METHOD is the router's other half. The three actions are `POST` and
+/// nothing else, so `GET` on one of their paths is `405`; the reading routes are
+/// `GET`/`HEAD` and nothing else, so a `POST` of one is `405` too. A path that
+/// names no route is the same bare `404` under either method: the allowlist is
+/// the closed match below, and there is no fifth way in.
+///
 /// Beyond the API the prefix names the PWA's own files (S5). The prefix is the
 /// only door: a path that does not start with it is a 404 whatever it names, and
 /// what it names after the prefix is a LOOKUP in the embedded table (`assets`),
 /// so `..` and an absolute path resolve to nothing rather than to a file.
 fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
-    if !matches!(method, "GET" | "HEAD") {
-        return Route::NotFound;
-    }
     let under = format!("/{prefix}");
     // The whole `api` subtree belongs to the API, and never to a file the bundle
     // could be built with: a name under it that is no route is the same bare 404,
@@ -265,7 +375,12 @@ fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
         return Route::NotFound;
     }
     if let Some(rest) = path.strip_prefix(&format!("{under}/api/")) {
-        return api(rest, query);
+        return api(rest, query, method);
+    }
+    // The shell's own files are a page load, and only a page load: nothing can be
+    // changed by fetching one.
+    if !matches!(method, "GET" | "HEAD") {
+        return Route::NotFound;
     }
     // The prefix itself is the shell's entry point, spelled either way a client
     // arrives at it: `/prefix` (what a copied address may be) and `/prefix/`.
@@ -278,8 +393,23 @@ fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
     }
 }
 
-/// One API route, by its name under `/<prefix>/api/`.
-fn api(rest: &str, query: &str) -> Route {
+/// One API route, by its name under `/<prefix>/api/`, and the method it takes.
+fn api(rest: &str, query: &str, method: &str) -> Route {
+    // The three actions of S6 P2, and the closed set of what can change anything.
+    if let Some(route) = action_route(rest) {
+        return if method == "POST" {
+            route
+        } else {
+            Route::Method
+        };
+    }
+    // Every other API route READS, and a reading route is a `GET` (or its `HEAD`).
+    if !matches!(method, "GET" | "HEAD") {
+        return match rest {
+            "ping" | "inbox" | "chat" | "agent" => Route::Method,
+            _ => Route::NotFound,
+        };
+    }
     match rest {
         "ping" => Route::Ping,
         "inbox" => Route::Inbox,
@@ -289,6 +419,17 @@ fn api(rest: &str, query: &str) -> Route {
             _ => Route::NotFound,
         },
         _ => Route::NotFound,
+    }
+}
+
+/// The three action paths, spelled once: this is the whole allowlist of what a
+/// request may change (S6 P2, T4).
+fn action_route(rest: &str) -> Option<Route> {
+    match rest {
+        "send" => Some(Route::Send),
+        "stop" => Some(Route::Stop),
+        "answer" => Some(Route::Answer),
+        _ => None,
     }
 }
 

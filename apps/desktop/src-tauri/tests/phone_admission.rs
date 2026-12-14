@@ -739,14 +739,8 @@ fn anything_of_the_api_that_is_not_a_route_is_a_404() {
         ("GET", format!("/{prefix}/api/pings")),
         ("GET", format!("/{prefix}/api/ping/")),
         ("GET", format!("/{prefix}/api")),
-        ("POST", format!("/{prefix}/api/ping")),
     ] {
-        let mut headers = vec![("Host", DNS), ("Tailscale-User-Login", OWNER)];
-        if method == "POST" {
-            headers.push(("Content-Type", "application/json"));
-            headers.push(("Content-Length", "2"));
-            headers.push(("Sec-Fetch-Site", "same-origin"));
-        }
+        let headers = vec![("Host", DNS), ("Tailscale-User-Login", OWNER)];
         let head = head_of(&request(method, &path, &headers));
         assert_eq!(
             access.check(loopback(), &head),
@@ -755,6 +749,24 @@ fn anything_of_the_api_that_is_not_a_route_is_a_404() {
         );
         assert_eq!(access.answer(loopback(), &head).status(), 404);
     }
+
+    // A path that names a READING route, asked with a method that changes
+    // something, is not a 404 any more (phone-access T4): it is `405`, the same
+    // answer an action path gives a `GET`, and the route it names is never reached.
+    // The closed allowlist of S6 P2 is what made that distinction worth stating.
+    let head = head_of(&request(
+        "POST",
+        &format!("/{prefix}/api/ping"),
+        &[
+            ("Host", DNS),
+            ("Tailscale-User-Login", OWNER),
+            ("Content-Type", "application/json"),
+            ("Content-Length", "2"),
+            ("Sec-Fetch-Site", "same-origin"),
+        ],
+    ));
+    assert_eq!(access.check(loopback(), &head), Ok(Route::Method));
+    assert_eq!(access.answer(loopback(), &head).status(), 405);
 }
 
 #[test]

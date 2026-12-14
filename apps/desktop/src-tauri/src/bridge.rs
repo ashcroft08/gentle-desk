@@ -53,7 +53,7 @@ use crate::workspace;
 mod chat_profile;
 
 pub use chat_profile::ChatWork;
-pub use phone::arm_phone_live;
+pub use phone::{arm_phone_actions, arm_phone_live};
 pub use transcript::{SessionRead, SessionRows, TranscriptPush};
 mod config;
 mod fatal;

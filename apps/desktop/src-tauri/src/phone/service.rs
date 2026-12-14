@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::access::Access;
+use super::action::Actions;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::serve::{CliServe, ServeRead, ServeStatus};
@@ -70,6 +71,9 @@ pub struct Service {
     /// The live hub of this run (phone-access S4): one per run, kept across a
     /// stop and a start, so the bridge feeds ONE hub whatever the switch does.
     live: Arc<Live>,
+    /// What runs the three actions (phone-access S6 P2, T4): one cell per run, so
+    /// the bridge arms it once and every server this service starts shares it.
+    actions: Arc<Actions>,
     inner: Mutex<Inner>,
 }
 
@@ -100,6 +104,7 @@ impl Service {
             serve,
             config,
             live: Arc::new(Live::new()),
+            actions: Arc::new(Actions::new()),
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -114,6 +119,13 @@ impl Service {
         &self.live
     }
 
+    /// The cell that runs the three actions (phone-access S6 P2, T4): the bridge
+    /// arms it once with the handler of its own, and the server shares it across
+    /// every start and stop.
+    pub fn actions(&self) -> &Arc<Actions> {
+        &self.actions
+    }
+
     /// Open the loopback listeners, if they are not open already.
     ///
     /// Answers `Err` with the reason the user can read when the port is taken or
@@ -126,12 +138,15 @@ impl Service {
         if inner.running.is_some() {
             return Ok(());
         }
-        let access = Arc::new(Access::with_live(
-            Arc::clone(&self.live),
-            Arc::clone(&self.tailnet),
-            Arc::clone(&prefix),
-            self.config.limits,
-        ));
+        let access = Arc::new(
+            Access::with_live(
+                Arc::clone(&self.live),
+                Arc::clone(&self.tailnet),
+                Arc::clone(&prefix),
+                self.config.limits,
+            )
+            .with_actions(Arc::clone(&self.actions)),
+        );
         match Server::start(self.config, access) {
             Ok(server) => {
                 inner.running = Some(server);

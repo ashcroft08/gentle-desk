@@ -18,16 +18,20 @@
 //! Requests never share a connection: the server answers one head and closes. That
 //! is one more bound (no keep-alive state) and one less thing to get wrong. The
 //! status codes of the bounds are [`Refusal`]'s: 431 for a head over the bound or
-//! too many headers, 408 for a head that does not finish inside the deadline, 411
-//! and 413 for a body's length, 415 for a body that is not JSON, 400 for bytes that
-//! are not HTTP, and 503 when every connection slot is taken.
+//! too many headers, 408 for a head or a body that does not finish inside the
+//! deadline, 411 and 413 for a body's length, 415 for a body that is not JSON, 400
+//! for bytes that are not HTTP, 405 for a method a route does not take, 409 for a
+//! chat that cannot take the action, 429 for more actions than the phone may spend,
+//! and 503 when every connection slot is taken.
 //!
-//! Every deadline here is a budget for the WHOLE connection, counted from the
-//! moment it was accepted, never one timeout per read: a client that sends one byte
-//! just inside each read's timeout would otherwise keep its slot for as long as it
-//! liked, and sixteen of them would deny the phone (L9's slowloris). Both the head's
-//! read and the polite close compute what is LEFT of their budget before each read
-//! and stop when it is spent.
+//! Every deadline here is a budget for the WHOLE of what it covers, never one
+//! timeout per read: the head has [`HEAD_DEADLINE`] counted from the moment the
+//! connection was accepted and the body has [`BODY_DEADLINE`] counted from the
+//! moment the head was read - a client that sends one byte just inside each read's
+//! timeout would otherwise keep its slot for as long as it liked, and sixteen of
+//! them would deny the phone (L9's slowloris). Both the head's read and the polite
+//! close compute what is LEFT of their budget before each read and stop when it is
+//! spent.
 //!
 //! A live stream is the one connection that outlives its head (S4), and the budget
 //! stays what it was: [`HEAD_DEADLINE`] covers the HEAD and nothing else. What
@@ -60,10 +64,12 @@ pub const MAX_HEAD_BYTES: usize = 8 * 1024;
 /// How many headers one request may carry.
 pub const MAX_HEADERS: usize = 64;
 
-/// How large a declared body may be. Nothing of this slice reads a body; the bound
-/// is what keeps a `Content-Length` from naming a buffer this app would have to
-/// allocate one day.
-pub const MAX_BODY_BYTES: usize = 64 * 1024;
+/// How large a declared body may be. The three actions of S6 P2 are the only
+/// routes that read one (T4), and their bodies are one chat id, one prompt and an
+/// answer: [`MAX_TEXT_CHARS`](super::action::MAX_TEXT_CHARS) characters of prompt
+/// fit with room to spare, so this is what keeps a `Content-Length` from naming a
+/// buffer this app would have to allocate at all.
+pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
 /// How many connections may be open at once. A live stream holds one of these for
 /// as long as it lives (S4): the cap is what keeps a phone from costing the bridge
@@ -74,6 +80,12 @@ pub const MAX_CONNECTIONS: usize = 16;
 /// connection was accepted: ONE budget for the whole head, not one per read. A
 /// stream's lifetime is not part of it (S4).
 pub const HEAD_DEADLINE: Duration = Duration::from_secs(10);
+
+/// How long a client has to send the body it declared, counted from the moment the
+/// head was read: the second half of the connection's ONE total budget, and one
+/// budget for the whole body rather than one per read, for the reason
+/// [`HEAD_DEADLINE`] is (L9's slowloris). A stream's lifetime is not part of it.
+pub const BODY_DEADLINE: Duration = Duration::from_secs(10);
 
 /// How often an idle stream writes its keep-alive comment (S4): often enough that
 /// a phone which lost the connection learns the stream is dead from the browser,
@@ -124,6 +136,13 @@ pub struct Limits {
     pub max_connections: usize,
     /// See [`HEAD_DEADLINE`].
     pub head_deadline: Duration,
+    /// See [`BODY_DEADLINE`].
+    pub body_deadline: Duration,
+    /// How many actions one client may spend in a burst before the refill catches
+    /// up (S6 P2, T4): `0` is no bound.
+    pub action_burst: u32,
+    /// How long one spent action takes to come back.
+    pub action_refill: Duration,
     /// How long a burst of app changes collapses into one snapshot (S4): at most
     /// one publication per window, per topic.
     pub coalesce: Duration,
@@ -139,6 +158,9 @@ impl Default for Limits {
             max_body_bytes: MAX_BODY_BYTES,
             max_connections: MAX_CONNECTIONS,
             head_deadline: HEAD_DEADLINE,
+            body_deadline: BODY_DEADLINE,
+            action_burst: super::action::ACTION_BURST,
+            action_refill: super::action::ACTION_REFILL,
             coalesce: super::live::COALESCE,
             keep_alive: KEEP_ALIVE,
         }
@@ -369,12 +391,13 @@ fn serve(
     let _ = stream.set_write_timeout(Some(WRITE_DEADLINE));
 
     let head = match read_head(&mut stream, &limits, head_until) {
-        Ok(head) => head,
+        Ok(read) => read,
         Err(refusal) => {
             respond(&mut stream, &Response::refusal(&refusal).bytes(), LINGER);
             return;
         }
     };
+    let (head, leftover) = head;
 
     match access.check(peer, &head) {
         Ok(route) if route.is_stream() => {
@@ -390,8 +413,89 @@ fn serve(
             open.retain(|handle| !handle.is_finished());
             open.push(handle);
         }
+        // The three actions of S6 P2 (T4) are the only routes that read a body,
+        // and the only ones whose answer is something other than a fixed page.
+        Ok(route) if route.is_action() => {
+            let answer = action_answer(&mut stream, access, peer, &head, &leftover);
+            respond(&mut stream, &answer.bytes(), LINGER);
+        }
         _ => respond(&mut stream, &access.answer(peer, &head).bytes(), LINGER),
     }
+}
+
+/// Answer one action (S6 P2, T4): the budget, then the body it declared, then the
+/// action itself.
+///
+/// The order is the whole of the bound: the action is SPENT first, so a flood of
+/// half-sent bodies costs the flooder rather than the phone; the body's own budget
+/// is fixed here and never re-armed, so a body that trickles one byte at a time
+/// ends when the budget ends; and nothing reaches the app until the bytes are the
+/// ones the client declared, in UTF-8. A body that never arrives in full is never a
+/// half-run action.
+fn action_answer(
+    stream: &mut TcpStream,
+    access: &Arc<Access>,
+    peer: IpAddr,
+    head: &Head,
+    leftover: &[u8],
+) -> Response {
+    if !access.spend_action() {
+        return Response::refusal(&Refusal::TooManyActions);
+    }
+    let limits = access.limits();
+    let declared = match super::admission::body_length(head, &limits) {
+        Ok(declared) => declared,
+        Err(refusal) => return Response::refusal(&refusal),
+    };
+    // The body's own one budget, counted from the moment the head was read.
+    let until = Instant::now() + limits.body_deadline;
+    let body = match read_body(stream, leftover, declared, until) {
+        Ok(body) => body,
+        Err(refusal) => return Response::refusal(&refusal),
+    };
+    let Ok(body) = String::from_utf8(body) else {
+        // The only bytes this server reads are JSON, which is UTF-8 by definition.
+        return Response::refusal(&Refusal::Body);
+    };
+    access.act(peer, head, &body)
+}
+
+/// Read exactly `declared` bytes of body, bounded by the ONE deadline `until`.
+///
+/// `leftover` is what the head's own read already took out of the socket: a client
+/// that writes its head and its body in one go must not lose the body to a second
+/// read. A stream that ends before the declared length is [`Refusal::Malformed`]
+/// (400) and never a half body; a stream that stops arriving is
+/// [`Refusal::Timeout`] (408).
+fn read_body(
+    stream: &mut TcpStream,
+    leftover: &[u8],
+    declared: usize,
+    until: Instant,
+) -> Result<Vec<u8>, Refusal> {
+    let mut body = Vec::with_capacity(declared);
+    let taken = leftover.len().min(declared);
+    body.extend_from_slice(&leftover[..taken]);
+    let mut chunk = [0u8; READ_CHUNK];
+
+    while body.len() < declared {
+        let remaining = remaining_until(until);
+        if remaining.is_zero() {
+            return Err(Refusal::Timeout);
+        }
+        if stream.set_read_timeout(Some(remaining)).is_err() {
+            return Err(Refusal::Malformed);
+        }
+        let room = (declared - body.len()).min(chunk.len());
+        match stream.read(&mut chunk[..room]) {
+            Ok(0) => return Err(Refusal::Malformed),
+            Ok(read) => body.extend_from_slice(&chunk[..read]),
+            Err(error) if is_timeout(&error) => return Err(Refusal::Timeout),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return Err(Refusal::Malformed),
+        }
+    }
+    Ok(body)
 }
 
 /// Serve one admitted stream (phone-access S4): the head, the snapshot of this
@@ -507,13 +611,21 @@ fn consume(stream: &mut TcpStream, budget: Duration) {
 /// Read one whole request head out of `stream`, bounded by
 /// [`Limits::max_head_bytes`] and by the ONE deadline `until` that the whole
 /// connection shares.
-fn read_head(stream: &mut TcpStream, limits: &Limits, until: Instant) -> Result<Head, Refusal> {
+fn read_head(
+    stream: &mut TcpStream,
+    limits: &Limits,
+    until: Instant,
+) -> Result<(Head, Vec<u8>), Refusal> {
     let mut head = Vec::with_capacity(READ_CHUNK.min(limits.max_head_bytes));
     let mut chunk = [0u8; READ_CHUNK];
 
     loop {
-        if let Some((parsed, _used)) = parse_head(&head, limits)? {
-            return Ok(parsed);
+        if let Some((parsed, used)) = parse_head(&head, limits)? {
+            // Whatever the client sent after its head is the beginning of its body
+            // and is handed on rather than read again (T4: one request, one
+            // connection, and the body arrives in the same write as often as not).
+            let rest = head.split_off(used);
+            return Ok((parsed, rest));
         }
         if head.len() >= limits.max_head_bytes {
             return Err(Refusal::HeadTooLarge);

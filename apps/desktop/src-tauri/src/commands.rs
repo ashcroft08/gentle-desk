@@ -371,6 +371,13 @@ impl Bridge {
         // pump's own thread. Armed before the pump's push, because arming the
         // push is what may start it.
         self.arm_chat_commands(&emit);
+        // The phone's three actions (phone-access S6 P2, T4) run the reducer intents
+        // the composer, the Stop button and the dialog answer produce, and their
+        // per-chat commands go through the runner armed just above: the actor is
+        // installed HERE, with it, because an action whose command no one runs would
+        // append a message that never reaches its child. Before this step the cell is
+        // empty and every action answers 503 instead.
+        crate::bridge::arm_phone_actions(&self.holder);
         // The branch chip's read runs off the window (design/composer-dock S2,
         // R3, R4), so what it answers reaches the web the way every other late
         // answer does: a push from the thread that read it. The holder is held
