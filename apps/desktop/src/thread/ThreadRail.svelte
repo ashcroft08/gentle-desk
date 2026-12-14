@@ -109,7 +109,9 @@
     if (next === null) return
     event.preventDefault()
     active = next
-    nodes[next]?.focus()
+    // The tick is inside the lane the thread already positioned: the focus must
+    // not scroll anything to reach it, the window's frame included.
+    nodes[next]?.focus({ preventScroll: true })
   }
 
   /** The wheel over the lane scrolls the thread: 18 px of edge are not a wall. */

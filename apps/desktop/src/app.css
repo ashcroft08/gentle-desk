@@ -17,6 +17,12 @@ html,
 body {
   height: 100%;
   margin: 0;
+  /* The window is the frame's, so it never scrolls - and `clip`, not `hidden`:
+     a `hidden` box is still a scroll container the browser will scroll for a
+     `scrollIntoView` or a focus, which is how a rail jump carried the whole
+     window up (thread-navigation T3). A clipped box has no scroll position to
+     move and no scrollbar to draw. */
+  overflow: clip;
 }
 
 /* The update line: one row above everything, quiet until there is something to
@@ -71,6 +77,9 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* One of the frame's containers: clipped, never scrollable (the comment on
+     `html, body` above says why). */
+  overflow: clip;
 }
 
 body {
@@ -83,7 +92,6 @@ body {
     'Helvetica Neue',
     Arial,
     sans-serif;
-  overflow: hidden;
 }
 
 button,
@@ -129,6 +137,9 @@ p {
      chat past the window's right edge. */
   grid-template-columns: 280px minmax(0, 1fr);
   position: relative;
+  /* The frame's own box: clipped, never scrollable, so no jump and no focus can
+     move the grid (thread-navigation T3). */
+  overflow: clip;
 }
 
 /* Collapsed (responsive-sidebar S4): the sidebar leaves the layout, so the main
@@ -210,6 +221,10 @@ p {
   min-height: 0;
   min-width: 0;
   background: var(--bg);
+  /* The chat's column is not a scroll box: what does not fit is clipped (the
+     thread has its own, and the panel has its own), and nothing scrolls the
+     frame (thread-navigation T3). */
+  overflow: clip;
 }
 
 /* The thread takes what the header, the notices (drawn only when there is a
