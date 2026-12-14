@@ -42,6 +42,9 @@ export type Section =
   | 'language'
   // The tone and the toast (notifications T4): after Language and before About.
   | 'notifications'
+  // The phone's access to this app (phone-access T1b, S2): the next section that
+  // touches how the app can be reached, right after the one about being told.
+  | 'phone'
   | 'about'
 
 /** One rail entry: the section it draws, its glyph and its search words. */
@@ -134,6 +137,19 @@ export const SECTIONS: SectionEntry[] = [
       'toast', 'probar', 'try',
     ],
   },
+  // The phone's access (phone-access T1b, S2, S7, S8): the one place the loopback
+  // server is turned on, and where the serve line and the phone's address are
+  // copied from. Its glyph is Lucide's `smartphone`, the handset the section is
+  // about (`icons/shapes.ts`).
+  {
+    id: 'phone',
+    icon: 'smartphone',
+    keywords: [
+      'phone', 'celular', 'movil', 'móvil', 'mobile', 'tailscale', 'tailnet', 'serve', 'pwa',
+      'remote', 'remoto', 'acceso', 'access', 'direccion', 'dirección', 'address', 'secreta',
+      'secret', 'copiar', 'copy', 'escanear', 'qr', 'puerto', 'port', 'red', 'network',
+    ],
+  },
   {
     id: 'about',
     icon: 'info',
@@ -157,6 +173,7 @@ export const TAB_IDS: Record<Section, string> = {
   usage: 'settings-tab-usage',
   language: 'settings-tab-language',
   notifications: 'settings-tab-notifications',
+  phone: 'settings-tab-phone',
   about: 'settings-tab-about',
 }
 

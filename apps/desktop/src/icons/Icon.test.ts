@@ -36,6 +36,9 @@ const NAMES: IconName[] = [
   // The chat header's Perfil button (status-panel S11): Lucide's `user`, the head
   // and the shoulders the approved artboard `02-header-icons.html` draws.
   'user',
+  // The Settings rail's Celular entry (phone-access T1b, S2): Lucide's
+  // `smartphone`, the handset the section is about.
+  'smartphone',
 ]
 
 describe('Icon', () => {

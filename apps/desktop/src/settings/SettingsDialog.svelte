@@ -47,6 +47,7 @@
   import type {
     AuthView_Serialize as AuthView,
     NotificationsMode,
+    PhoneView_Serialize as PhoneView,
     ShellView_Serialize as ShellView,
     UpdatesView_Serialize as UpdatesView,
     UsageView_Serialize as UsageView,
@@ -61,6 +62,8 @@
   import GeneralPane from './GeneralPane.svelte'
   import LanguagePane from './LanguagePane.svelte'
   import NotificationsPane from './NotificationsPane.svelte'
+  import PhonePane from './PhonePane.svelte'
+  import { OFF_PHONE } from './phone-slice'
   import RailDot from './RailDot.svelte'
   import ThemeCards from './ThemeCards.svelte'
   import UpdatesPane from './UpdatesPane.svelte'
@@ -76,6 +79,7 @@
     appearance,
     shell,
     notifications,
+    phone = null,
     version = null, auth = null,
     updates = null, usage = null,
     openChats = 0, workingChats = 0,
@@ -97,6 +101,13 @@
      * theme does and never the one read of the open.
      */
     notifications: NotificationsMode
+    /**
+     * The phone's access (phone-access T1b), from the live push like the
+     * notifications above: the user switches it from inside this card, so the
+     * section follows what the app HOLDS - the running server included - and
+     * never what the click hoped. Null until the first push arrives.
+     */
+    phone?: PhoneView | null
     /** The version this run runs as (S5), or null while the bridge named none. */
     version?: string | null
     /** The Account pane's names, until the one read of this open answers. */
@@ -217,16 +228,14 @@
 <Dialog.Root bind:open>
   <Dialog.Portal>
     <Dialog.Overlay class="ovl" />
-    <!-- A press on the backdrop does NOT close the dialog: closing is the Close
-     button's job (and Escape's, which the primitive keeps for the keyboard).
-     A mis-click outside must not throw away what the user was reading. -->
+    <!-- A press on the backdrop does NOT close the dialog: closing is the Close button's job (and Escape's,
+     which the primitive keeps for the keyboard). A mis-click outside must not throw away what the user was reading. -->
     <Dialog.Content class="dlg settings" interactOutsideBehavior="ignore" onOpenAutoFocus={opened}>
       <Dialog.Title class="dt">{copy.settings}</Dialog.Title>
 
       <div class="settings-body">
-        <!-- The rail (L4) and the field above it: the field NARROWS the rail to
-             the entries a query reaches and changes nothing else, so the pane
-             below keeps the section the user opened. -->
+        <!-- The rail (L4) and the field above it: the field NARROWS the rail to the entries a query reaches
+             and changes nothing else, so the pane below keeps the section the user opened. -->
         <div class="settings-side">
           <div class="settings-find">
             <Icon name="search" size={14} />
@@ -239,9 +248,8 @@
             />
           </div>
           {#if drawn.length > 0}
-            <!-- One entry per section the query reaches, the selected one
-                 highlighted. The entry's word is its name; the glyph is
-                 decoration. -->
+            <!-- One entry per section the query reaches, the selected one highlighted. The entry's word is
+                 its name; the glyph is decoration. -->
             <div
               class="settings-rail"
               role="tablist"
@@ -269,18 +277,15 @@
             </div>
             <span class="settings-rail-note" id={RAIL_NOTE_ID}>{copy.updateWaiting}</span>
           {:else}
-            <!-- One quiet line instead of an empty rail: the pane keeps the
-                 section the user opened, and searching never moves it. -->
+            <!-- One quiet line instead of an empty rail: the pane keeps the section the user opened. -->
             <p class="settings-none">{copy.noMatches}</p>
           {/if}
         </div>
 
-        <!-- The pane: the selected section only. Its hint is also the dialog's
-             description, so the card is described by what it is showing. -->
+        <!-- The pane: the selected section only. Its hint is also the dialog's description. -->
         <div class="settings-pane" role="tabpanel" id={PANEL_ID} aria-labelledby={TAB_IDS[selected]}>
-          <!-- Keyed on the section, so the body fades in on each switch: the
-               swap is a calm step, never a jump. That fade is all the wrapper
-               does - the section's content is the same component as before. -->
+          <!-- Keyed on the section, so the body fades in on each switch: the swap is a calm step, never a
+               jump. That fade is all the wrapper does - the section's content is the same component as before. -->
           {#key selected}
             <div class="pane-body">
               <h3>{title}</h3>
@@ -295,8 +300,7 @@
                   <HomeSetting {shell} />
                 {/if}
               {:else if selected === 'updates'}
-                <!-- The live push's home decides which command each action runs
-                     (updates-by-home S4), so the pane draws it under every button. -->
+                <!-- The live push's home decides which command each action runs (updates-by-home S4). -->
                 <UpdatesPane updates={updatesView} {openChats} {workingChats} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'account'}
@@ -304,22 +308,22 @@
               {:else if selected === 'usage'}
                 <UsagePane usage={usageView} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'language'}
-                <!-- The app's own words (0.2.0, S2): the two languages, each named
-                     in its own language, and the current one marked. -->
+                <!-- The app's own words (0.2.0, S2): the two languages, each named in its own language. -->
                 <LanguagePane />
               {:else if selected === 'notifications'}
-                <!-- The tone and the toast (notifications S4, S5): the one setting,
-                     which follows the live push, and the Try it action. -->
+                <!-- The tone and the toast (notifications S4, S5): the one setting, and the Try it action. -->
                 <NotificationsPane {notifications} />
+              {:else if selected === 'phone'}
+                <!-- The phone's access (phone-access T1b, S2, S3, S7, S8): the switch, the serve line and
+                     the phone's address, and what Tailscale reports. The slice arrives on the live push. -->
+                <PhonePane phone={phone ?? OFF_PHONE} />
               {:else}
-                <!-- About (S5; settings-redesign S9): the app and its version, the
-                     two installed versions and the moment of the read the Updates
-                     slice in this same dialog already carries, the repository, and
-                     the what's-new button that asks T5's read for the notes of the
-                     version this run runs as. The pane owns that click and draws
-                     the one quiet line of a read that had nothing to show; when
-                     the notes are shown they arrive in `ViewState.whats_new` and
-                     the app's own modal opens over this card. -->
+                <!-- About (S5; settings-redesign S9): the app and its version, the two installed versions,
+                     the moment of the read the Updates slice already carries, the repository, and the
+                     what's-new button that asks T5's read for the notes of the version this run runs as.
+                     The pane owns that click and draws the one quiet line of a read that had nothing to
+                     show; when the notes are shown they arrive in `ViewState.whats_new` and the app's own
+                     modal opens over this card. -->
                 <AboutPane version={version} updates={updatesView} onShown={() => (open = false)} />
               {/if}
             </div>

@@ -98,6 +98,21 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     usage: { status: { type: 'Unknown' }, providers: [] },
     fatal: null,
     config_notice: null,
+    // The phone's access off, nothing read: the state of a run that never
+    // turned the switch on (phone-access S2, T1b), and what the section draws
+    // until the push says otherwise.
+    phone: {
+      on: false,
+      running: false,
+      port: 47480,
+      prefix: null,
+      command: null,
+      address: null,
+      listening: [],
+      tailnet: { type: 'Unread' },
+      published: false,
+      notice: null,
+    },
     workspace_notice: null,
     sessions_notice: null,
     whats_new: null,

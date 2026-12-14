@@ -34,7 +34,18 @@ const ABOUT = 'About'
 /** The rail's nine entries, in the order the dialog draws them (0.9.0 general S1
  * put General first; 0.1.12; 0.2.0; T2d dropped Profiles; notifications T4 added
  * Notifications after Language). */
-const RAIL = [GENERAL, APPEARANCE, HOME, UPDATES, ACCOUNT, USAGE, 'Language', 'Notifications', ABOUT]
+const RAIL = [
+  GENERAL,
+  APPEARANCE,
+  HOME,
+  UPDATES,
+  ACCOUNT,
+  USAGE,
+  'Language',
+  'Notifications',
+  'Phone',
+  ABOUT,
+]
 /** The General pane's own hint, verbatim from the approved artboard's G4 table. */
 const GENERAL_HINT = 'What this app needs on the machine, and how to fix what is missing.'
 const APPEARANCE_HINT = 'The look of this window.'
@@ -45,6 +56,8 @@ const USAGE_HINT = "What each subscription has used, as the shell's own sources 
 const ABOUT_HINT = 'Which build this is.'
 /** The Notifications section's own line (notifications T4, the approved artboard). */
 const NOTIFICATIONS = 'Notifications'
+/** The phone's section (phone-access T1b): its word in the rail. */
+const PHONE = 'Phone'
 const NOTIFICATIONS_HINT = 'A tone and a system notification while the window is not in front.'
 /** The generic line the stacked dialog drew under its title: it is gone now. */
 const OLD_HINT = 'The look of this window, and the home gentle shell runs on.'
@@ -122,14 +135,25 @@ beforeEach(() => {
 })
 
 describe('the Settings dialog', () => {
-  it('opens from the footer gear with the nine sections in its rail and General first', async () => {
+  it('opens from the footer gear with the ten sections in its rail and General first', async () => {
     const dialog = await openSettings()
 
     expect(within(dialog).getByRole('heading', { level: 2, name: TITLE })).toBeTruthy()
     expect(rail(dialog).map((entry) => entry.textContent?.trim())).toEqual(RAIL)
     expect(
       rail(dialog).map((entry) => entry.getAttribute('aria-selected')),
-    ).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false', 'false', 'false'])
+    ).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+    ])
     expect(within(dialog).getAllByRole('tabpanel')).toHaveLength(1)
     expect(within(dialog).getByRole('tabpanel', { name: GENERAL })).toBeTruthy()
     expect(within(pane(dialog)).getByText(GENERAL_HINT)).toBeTruthy()
@@ -164,7 +188,7 @@ describe('the Settings dialog', () => {
   it('no longer offers a Profiles section: profiles live in the chat', async () => {
     const dialog = await openSettings()
 
-    expect(rail(dialog)).toHaveLength(9)
+    expect(rail(dialog)).toHaveLength(10)
     expect(within(dialog).queryByRole('tab', { name: 'Profiles' })).toBeNull()
     expect(within(dialog).queryByText('Your agent profiles, as the terminal keeps them.')).toBeNull()
     // The pane's read is gone with it: no intent left the dialog.
@@ -294,6 +318,47 @@ describe('the Settings dialog', () => {
         .map((choice) => choice.getAttribute('aria-checked')),
     ).toEqual(['true', 'false'])
     expect(tryIt().getAttribute('aria-disabled')).toBe('false')
+  })
+
+  // phone-access T1b (S2, S7): the section draws the slice the PUSH carries -
+  // the switch and what the server is doing are the app's own state, so a start
+  // that failed, or an access already published, arrives without a reopen.
+  it('draws the phone section the push carries, and follows it', async () => {
+    const off = viewState({ shell: shell(), total_sessions: 1 })
+    const dialog = await openSettings({}, VERSION, { phone: off.phone })
+
+    await pick(dialog, PHONE)
+    const phoneSwitch = () => within(pane(dialog)).getByRole('switch')
+
+    expect(phoneSwitch().getAttribute('aria-checked')).toBe('false')
+    expect(within(pane(dialog)).getByText(/no port is opened/)).toBeTruthy()
+
+    // One push, no reopen: the switch is on, listening on this computer only.
+    pushEvent(
+      'state-changed',
+      viewState({
+        shell: shell(),
+        total_sessions: 1,
+        phone: {
+          on: true,
+          running: true,
+          port: 47480,
+          prefix: 'abc',
+          command: 'tailscale serve --bg http://127.0.0.1:47480/abc',
+          address: null,
+          listening: ['127.0.0.1:47480'],
+          tailnet: { type: 'Unread' },
+          published: false,
+          notice: null,
+        },
+      }),
+    )
+    await tick()
+
+    expect(phoneSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(
+      within(pane(dialog)).getByText('Listening on this computer only (127.0.0.1:47480).'),
+    ).toBeTruthy()
   })
 
   it('draws the pushed usage, which no open chat can hold back', async () => {
