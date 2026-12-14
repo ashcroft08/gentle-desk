@@ -36,8 +36,6 @@ export interface PhoneCopy {
   /** The pill that returns to the last row, with how many arrived below. */
   newMessages: (count: number) => string
   jumpLatest: (count: number) => string
-  /** The phase-1 note under the thread: watching only, for now. */
-  phaseOne: string
   /** What a screen says when the snapshot has nothing in it. */
   emptyInbox: string
   emptyThread: string
@@ -73,8 +71,6 @@ const ENGLISH: PhoneCopy = {
   newMessages: (count) => `↓ ${count} new`,
   jumpLatest: (count) =>
     count === 1 ? 'Go to the latest, 1 new message' : `Go to the latest, ${count} new messages`,
-  phaseOne:
-    'Phase 1: watching only. To write, stop or answer, use the app on the computer (phase 2).',
   emptyInbox: 'No chat is open on the computer',
   emptyThread: 'This chat has nothing to show yet',
   emptyAgents: 'This chat has no agents',
@@ -106,8 +102,6 @@ const SPANISH: typeof ENGLISH = {
     count === 1
       ? 'Ir a lo último, 1 mensaje nuevo'
       : `Ir a lo último, ${count} mensajes nuevos`,
-  phaseOne:
-    'Fase 1: solo mirar. Para escribir, detener o responder, usa la app de la computadora (fase 2).',
   emptyInbox: 'No hay ningún chat abierto en la computadora',
   emptyThread: 'Este chat todavía no tiene nada que mostrar',
   emptyAgents: 'Este chat no tiene agentes',

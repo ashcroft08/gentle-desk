@@ -8,12 +8,20 @@
 //
 // The three shapes are T2's routes: the whole inbox, one chat, one agent's
 // thread. Every one of them is an event stream whose first event is a full
-// snapshot (S4), so the client never asks for anything twice.
+// snapshot (S4), so the client never asks for anything twice. The three ACTIONS
+// of phase 2 (S6 P2) are the other half: `POST` routes with a JSON body, named
+// here for the same reason - relative, and resolved against the prefix the phone
+// was opened at.
 
 import type { Route } from './routes'
 
 /** The inbox's own stream: every chat the app has open. */
 export const INBOX_URL = 'api/inbox'
+
+/** The closed allowlist of what the phone may change (S6 P2): send, stop, answer. */
+export const SEND_URL = 'api/send'
+export const STOP_URL = 'api/stop'
+export const ANSWER_URL = 'api/answer'
 
 /** One chat's stream, by the id the inbox carried. */
 export function chatUrl(chat: string): string {

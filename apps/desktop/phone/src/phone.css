@@ -337,6 +337,16 @@ body {
 
 /* --------------------------------------------------------------- the thread */
 
+/* The thread and the pill that floats over it: the wrapper is what the pill is
+   placed in, so the dock under it is never covered (S6 P2). */
+.pwa-thread-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .pwa-scroll {
   flex: 1;
   min-height: 0;
@@ -381,15 +391,8 @@ body {
 }
 
 /* The phase-1 note: one dashed card at the end of the thread, never a control. */
-.pwa-ro {
-  margin: 0 16px 20px;
-  padding: 10px 12px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  color: var(--faint);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
+/* The phase-1 note is gone (S6 P2): the phone acts now, so the dock or the
+   question that waits takes this zone. */
 
 .pwa-drop,
 .pwa-sub {
@@ -415,7 +418,7 @@ body {
 .pwa-pill {
   position: absolute;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: 12px;
   transform: translateX(-50%);
   min-height: 44px;
   padding: 0 18px;
@@ -428,6 +431,310 @@ body {
   font-weight: 700;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+}
+
+/* ------------------------------------------------------------- the composer
+   E and F of the phase-2 artboard: the box grows with what is typed, one button
+   that is Send or Stop - never both - and one quiet line under it. Every target
+   is 44px tall or taller: on a phone a target is a thumb. */
+.pwa-dock {
+  flex: none;
+  padding: 10px 12px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.pwa-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg);
+}
+
+.pwa-box:focus-within {
+  border-color: var(--accent);
+}
+
+.pwa-ta {
+  flex: 1;
+  min-height: 32px;
+  max-height: 132px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: auto;
+}
+
+.pwa-ta:focus-visible {
+  outline: none;
+}
+
+.pwa-ta::placeholder {
+  color: var(--faint);
+}
+
+.pwa-sendb,
+.pwa-stopb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.pwa-sendb {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.pwa-sendb:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pwa-sendb svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pwa-stopb {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
+.pwa-stopb:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pwa-stopb i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--danger);
+}
+
+.pwa-hint,
+.pwa-note {
+  margin: 6px 4px 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* The one line a refusal is: quiet, and never the only place the state lives. */
+.pwa-note {
+  color: var(--warning);
+}
+
+/* --------------------------------------------------------- the question zone
+   G and G2: the same place as the dock, in the warning colour, one question at
+   a time. The buttons are the window's own answers, at the phone's own size. */
+.pwa-ask {
+  flex: none;
+  padding: 12px 14px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
+  background: var(--surface);
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.pwa-ask-k {
+  margin: 0;
+  color: var(--warning);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pwa-ask-q {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pwa-ask-m {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.pwa-opts,
+.pwa-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pwa-row {
+  flex-direction: row;
+}
+
+.pwa-row .pwa-opt {
+  flex: 1;
+  text-align: center;
+}
+
+.pwa-opt {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-opt:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pwa-opt.pwa-pri {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.pwa-opt.pwa-dan {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.pwa-field {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+/* ------------------------------------------------------------- the Stop sheet
+   H: the scrim covers the screen, the sheet sits on the bottom edge, and both
+   choices are a full-width 44px target. */
+.pwa-scrim {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.pwa-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+}
+
+.pwa-sheet:focus-visible {
+  outline: none;
+}
+
+.pwa-grip {
+  width: 40px;
+  height: 4px;
+  margin: -6px auto 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.pwa-sheet-t {
+  margin: 0;
+  font-size: 17px;
+}
+
+.pwa-sheet-p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pwa-sheet .pwa-opt {
+  width: 100%;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ the editor
+   G2's Editar: the text at the size a phone can write in. */
+.pwa-full {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.pwa-full-h {
+  flex: none;
+}
+
+.pwa-full-t {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pwa-full-a {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+}
+
+.pwa-full-a:focus-visible {
+  border-color: var(--accent);
+}
+
+.pwa-full-b {
+  flex: none;
+  margin-top: 0;
 }
 
 /* --------------------------------------------------------------- the agents */

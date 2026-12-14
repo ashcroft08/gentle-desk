@@ -42,6 +42,13 @@
   let live = $state(false)
   /** The one clock every running agent card is drawn at, and nothing else. */
   let now = $state(Date.now())
+  /**
+   * How many times the open screen has been read again. A stale answer (a 409) is
+   * the app telling the phone its snapshot moved, so bumping this closes the
+   * stream and opens the same one again - and the first event of a stream is a
+   * whole snapshot (S4). Nothing else of the page changes: a re-read is quiet.
+   */
+  let reread = $state(0)
 
   /** The look and the words the screen's own snapshot carried. */
   const chrome = $derived<PhoneChromeView | null>(
@@ -71,11 +78,14 @@
   })
 
   // One stream per screen: the snapshot of the route that was left is dropped, so
-  // a chat's rows can never be drawn under another chat's title.
+  // a chat's rows can never be drawn under another chat's title. A re-read is the
+  // same stream opened again (`reread`): the address did not change, only the
+  // snapshot the page trusts.
+  const stream = $derived({ url: urlOf(route), reread })
   $effect(() => {
     const kind = route.kind
     const opened = createStream(
-      urlOf(route),
+      stream.url,
       {
         onSnapshot: (data) => accept(kind, data),
         onLive: (next) => (live = next),
@@ -128,6 +138,11 @@
   /** One level up, which is the arrow's whole rule. */
   function goBack(): void {
     move(parentOf(route), true)
+  }
+
+  /** Reads the open screen again: what an answer the app refused as stale asks. */
+  function reload(): void {
+    reread += 1
   }
 
   /** Opens one agent's thread, from its chat's own list. */
@@ -209,7 +224,7 @@
     {#if chat === null}
       <p class="pwa-empty">{copy.emptyThread}</p>
     {:else}
-      <ChatScreen detail={chat} {copy} />
+      <ChatScreen detail={chat} {copy} onReload={reload} />
     {/if}
   {:else if agent === null}
     <p class="pwa-empty">{copy.agentGone}</p>

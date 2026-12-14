@@ -1,0 +1,111 @@
+// The phone's words for acting (phone-access S6 P2, artboard
+// design/phone-access/03-pwa-actions.html): the composer, the Stop confirmation
+// and the one line a refusal is shown as.
+//
+// One dictionary per language and a builder that answers the whole object, the
+// convention every dictionary of this repo follows (0.2.0, S3/D4). What does NOT
+// live here: the dialog's own three buttons (Sí/No/Cancelar), which are
+// `src/dialogs/copy.ts`'s because the window draws them, and the child's own
+// content (a question's title, its options, its hint), drawn exactly as it
+// arrives (D7).
+import type { LanguageView } from '../../../src/phone/contract'
+import type { Failure } from '../act'
+
+/** The phone's words for one language. */
+export interface ComposerCopy {
+  /** The two buttons one action is asked with, and what they say while it runs. */
+  send: string
+  stop: string
+  sending: string
+  stopping: string
+  answering: string
+  /** What the box says while it is empty, and the hint under it. */
+  placeholder: string
+  hint: string
+  workingHint: string
+  /** The question zone: its own label, its field's hint, and its actions. */
+  needsYou: string
+  answerPlaceholder: string
+  respond: string
+  edit: string
+  save: string
+  /** The Stop confirmation sheet (artboard H): the second tap of two. */
+  stopTitle: string
+  stopBody: string
+  stopConfirm: string
+  stopKeep: string
+  stopCancel: string
+  /** One quiet line per refusal: what happened, and nothing a user cannot act on. */
+  refusals: Record<Failure, string>
+}
+
+/** English: the artboard's words, in the app's own voice. */
+const ENGLISH: ComposerCopy = {
+  send: 'Send',
+  stop: 'Stop',
+  sending: 'Sending…',
+  stopping: 'Stopping…',
+  answering: 'Answering…',
+  placeholder: 'Write a message…',
+  hint: 'It goes to this chat, as if you typed it on the computer.',
+  workingHint: 'The agent is working. Send comes back when the turn ends.',
+  needsYou: 'Needs you',
+  answerPlaceholder: 'Write your answer',
+  respond: 'Answer',
+  edit: 'Edit',
+  save: 'Save',
+  stopTitle: 'Stop the run?',
+  stopBody: 'The agent stops what it is doing on the computer. What it already did stays as it is.',
+  stopConfirm: 'Stop',
+  stopKeep: 'Keep working',
+  stopCancel: 'Cancel',
+  refusals: {
+    forbidden: 'The phone is not allowed to do this.',
+    gone: 'That chat is no longer open on the computer.',
+    busy: 'This chat cannot take the message right now.',
+    stale: 'That question is no longer waiting.',
+    tooLong: 'The text is longer than this phone can send.',
+    tooMany: 'Too many actions in a row. Wait a moment.',
+    unavailable: 'The computer is not ready for the phone yet.',
+    refused: 'The computer did not take the action.',
+    network: 'Could not reach the computer. Check the connection.',
+  },
+}
+
+/** Neutral Spanish: no voseo, no regionalisms, accents kept. */
+const SPANISH: typeof ENGLISH = {
+  send: 'Enviar',
+  stop: 'Detener',
+  sending: 'Enviando…',
+  stopping: 'Deteniendo…',
+  answering: 'Respondiendo…',
+  placeholder: 'Escribe un mensaje…',
+  hint: 'Se envía a este chat, como si escribieras en la computadora.',
+  workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
+  needsYou: 'Te necesita',
+  answerPlaceholder: 'Escribe tu respuesta',
+  respond: 'Responder',
+  edit: 'Editar',
+  save: 'Guardar',
+  stopTitle: '¿Detener la ejecución?',
+  stopBody: 'El agente corta lo que está haciendo en la computadora. Lo que ya hizo queda como está.',
+  stopConfirm: 'Detener',
+  stopKeep: 'Seguir trabajando',
+  stopCancel: 'Cancelar',
+  refusals: {
+    forbidden: 'El teléfono no tiene permiso para hacer esto.',
+    gone: 'Ese chat ya no está abierto en la computadora.',
+    busy: 'Este chat no puede recibir el mensaje ahora.',
+    stale: 'Esa pregunta ya no espera respuesta.',
+    tooLong: 'El texto es más largo de lo que el teléfono puede enviar.',
+    tooMany: 'Demasiadas acciones seguidas. Espera un momento.',
+    unavailable: 'La computadora todavía no está lista para el teléfono.',
+    refused: 'La computadora no aceptó la acción.',
+    network: 'No se pudo llegar a la computadora. Revisa la conexión.',
+  },
+}
+
+/** The phone's words for acting, in `language`, the whole dictionary at once (D4). */
+export function composerCopy(language: LanguageView): ComposerCopy {
+  return language === 'es' ? SPANISH : ENGLISH
+}

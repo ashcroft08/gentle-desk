@@ -9,6 +9,7 @@
 
 import type {
   ChatItemView_Serialize as ChatItem,
+  DialogView_Serialize,
   HelperThreadItemView_Serialize as HelperItem,
   PhoneAgentThreadView_Serialize,
   PhoneAgentView_Serialize as Agent,
@@ -154,6 +155,65 @@ export function agentThread(
       items,
     },
     chrome: chrome(),
+    ...over,
+  }
+}
+
+// ------------------------------------------------------- the pending questions
+//
+// The four shapes the chat snapshot's `dialog` carries (phone-access S6 P2,
+// artboard design/phone-access/03-pwa-actions.html: G and G2). The values are the
+// artboard's own, and each factory answers ONE variant, so a test of one kind
+// cannot accidentally read another.
+
+/** A select: one button per option, in the extension's own order. */
+export function selectDialog(
+  over: Partial<Extract<DialogView_Serialize, { kind: 'Select' }>> = {},
+): Extract<DialogView_Serialize, { kind: 'Select' }> {
+  return {
+    kind: 'Select',
+    id: 'dlg-select',
+    title: '¿Marco Sí o No en QA Tester RU?',
+    options: ['Sí, por las pruebas de la tesis', 'No, lo estricto'],
+    ...over,
+  }
+}
+
+/** A confirm: the question, its message, and iced's Yes / No. */
+export function confirmDialog(
+  over: Partial<Extract<DialogView_Serialize, { kind: 'Confirm' }>> = {},
+): Extract<DialogView_Serialize, { kind: 'Confirm' }> {
+  return {
+    kind: 'Confirm',
+    id: 'dlg-confirm',
+    title: '¿Borro los 3 borradores viejos?',
+    message: 'No se puede deshacer.',
+    ...over,
+  }
+}
+
+/** An input: one line of text, with the hint an empty field shows. */
+export function inputDialog(
+  over: Partial<Extract<DialogView_Serialize, { kind: 'Input' }>> = {},
+): Extract<DialogView_Serialize, { kind: 'Input' }> {
+  return {
+    kind: 'Input',
+    id: 'dlg-input',
+    title: 'Nombre del nuevo perfil',
+    placeholder: 'mi-perfil-rapido',
+    ...over,
+  }
+}
+
+/** An editor: a long text, prefilled with what the extension proposes. */
+export function editorDialog(
+  over: Partial<Extract<DialogView_Serialize, { kind: 'Editor' }>> = {},
+): Extract<DialogView_Serialize, { kind: 'Editor' }> {
+  return {
+    kind: 'Editor',
+    id: 'dlg-editor',
+    title: 'Revisá el mensaje del commit',
+    prefill: 'fix(phone): the composer sends\n\nIt goes to this chat.',
     ...over,
   }
 }
