@@ -34,12 +34,20 @@ export interface PanelCopy {
   dash: string
   /** The line above the agent cards: how many there are, how many run (S2). */
   agentsSummary: (total: number, running: number) => string
-  /** One card's counts line: the status the child sent and what it did (S2). */
-  agentMeta: (status: string, turns: number, toolCalls: number) => string
-  /** A running agent's clock (S10): the maintainer's «corre · 1m 28s». */
-  agentRunning: (duration: string) => string
-  /** A finished agent's total (S10): the maintainer's «terminó · 3m 02s». */
-  agentEnded: (duration: string) => string
+  /**
+   * One card's counts line: what the agent did (S2). The status word is NOT in it
+   * since S12 - the spinning ring, the check or the cross already says it, and the
+   * card would only repeat what its mark draws.
+   */
+  agentMeta: (turns: number, toolCalls: number) => string
+  /**
+   * The card's line for an agent the DESK stopped (S12): gentle-pi's own
+   * `cancelled: stopped from desktop` is the desk's doing, so it is said in the
+   * app's words instead of the child's.
+   */
+  agentStopped: string
+  /** The card's line for a bare cancel the child recorded with no reason (S12). */
+  agentCancelled: string
   /** "N of M", the Tareas line (S4). */
   taskCount: (done: number, total: number) => string
   /** The word before the title of the task in progress (S4). */
@@ -75,10 +83,13 @@ const ENGLISH: PanelCopy = {
   dash: '\u2014',
   agentsSummary: (total, running) =>
     `${total} ${total === 1 ? 'agent' : 'agents'} ${DOT} ${running} running`,
-  agentMeta: (status, turns, toolCalls) =>
-    `${status} ${DOT} ${turns} turns ${DOT} ${toolCalls} tool calls`,
-  agentRunning: (duration) => `running ${DOT} ${duration}`,
-  agentEnded: (duration) => `ended ${DOT} ${duration}`,
+  agentMeta: (turns, toolCalls) =>
+    [
+      `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
+      `${toolCalls} ${toolCalls === 1 ? 'tool call' : 'tool calls'}`,
+    ].join(` ${DOT} `),
+  agentStopped: 'Stopped from the app',
+  agentCancelled: 'Cancelled',
   taskCount: (done, total) => `${done} of ${total}`,
   currentLabel: 'Now',
   todoMarks: {
@@ -126,10 +137,13 @@ const SPANISH: typeof ENGLISH = {
   dash: '\u2014',
   agentsSummary: (total, running) =>
     `${total} ${total === 1 ? 'agente' : 'agentes'} ${DOT} ${running} en marcha`,
-  agentMeta: (status, turns, toolCalls) =>
-    `${status} ${DOT} ${turns} turnos ${DOT} ${toolCalls} llamadas`,
-  agentRunning: (duration) => `corre ${DOT} ${duration}`,
-  agentEnded: (duration) => `terminó ${DOT} ${duration}`,
+  agentMeta: (turns, toolCalls) =>
+    [
+      `${turns} ${turns === 1 ? 'turno' : 'turnos'}`,
+      `${toolCalls} ${toolCalls === 1 ? 'llamada' : 'llamadas'}`,
+    ].join(` ${DOT} `),
+  agentStopped: 'Detenido desde la app',
+  agentCancelled: 'Cancelado',
   taskCount: (done, total) => `${done} de ${total}`,
   currentLabel: 'Ahora',
   todoMarks: {

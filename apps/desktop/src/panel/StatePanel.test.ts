@@ -24,6 +24,8 @@ import {
   todoView,
 } from '../test-support/panel'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
+import { setLanguage } from '../i18n/language.svelte'
+import { tick } from 'svelte'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -214,17 +216,20 @@ describe('the panel tablist (S1)', () => {
 })
 
 describe('the Agentes tab (S2)', () => {
-  it('draws one card per agent, with its status, its counts and a two line summary', () => {
+  it('draws one card per agent, with its status, its counts and its one note', () => {
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
 
     const cards = within(body()).getAllByRole('button')
     expect(cards).toHaveLength(3)
     expect(cards[0].textContent).toContain('gentle-ai-verify')
-    expect(cards[0].textContent).toContain(copy.agentMeta('running', 4, 12))
+    expect(cards[0].textContent).toContain(copy.agentMeta(4, 12))
     expect(cards[0].textContent).toContain('verifying the T6a suite')
-    // A done agent still says what it did, and a failed one says why it failed.
-    expect(cards[1].textContent).toContain(copy.agentMeta('done', 9, 24))
-    expect(cards[1].textContent).toContain('implement the paste of captures')
+    // A done agent with no step of its own says nothing more: its title is the
+    // THREAD's line, not a step, so it is no summary here (S12).
+    expect(cards[1].textContent).toContain(copy.agentMeta(9, 24))
+    expect(cards[1].querySelector('.sp-agent-snip')).toBeNull()
+    expect(cards[1].textContent).not.toContain('implement the paste of captures')
+    // A failed one says why it failed.
     expect(cards[2].textContent).toContain('the provider ran out of quota')
     // The whole card is the button: the artboard's "Abrir hilo" label is gone.
     expect(within(body()).queryByText(/open thread/i)).toBeNull()
@@ -237,15 +242,15 @@ describe('the Agentes tab (S2)', () => {
   })
 
   it('opens that agent thread where the chat is when a card is clicked', async () => {
-    const onOpenThread = vi.fn()
-    render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onOpenThread } })
+    const onShowChat = vi.fn()
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onShowChat } })
 
     await fireEvent.click(within(body()).getAllByRole('button')[2])
 
     // The existing Agents-tab selection path, then the shell's switch to the view
     // that draws the thread (no new intent is invented).
     expect(intents()).toEqual([{ type: 'SelectHelper', data: { helper_id: 'h3' } }])
-    expect(onOpenThread).toHaveBeenCalledTimes(1)
+    expect(onShowChat).toHaveBeenCalledTimes(1)
   })
 
   it('says a chat has no agents with one line', () => {
@@ -378,15 +383,15 @@ describe('the clocks the cards and the rows draw (S10)', () => {
     })
 
     const card = () => within(body()).getAllByRole('button')[0]
-    expect(card().textContent).toContain(copy.agentRunning('1m 28s'))
+    expect(card().textContent).toContain('1m 28s')
 
     // One second later the same card says one second more: one shared clock,
     // read by the label, never a counter of its own.
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(card().textContent).toContain(copy.agentRunning('1m 29s'))
+    expect(card().textContent).toContain('1m 29s')
 
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(card().textContent).toContain(copy.agentRunning('1m 31s'))
+    expect(card().textContent).toContain('1m 31s')
   })
 
   it('draws a finished agent total from its own two moments, and never grows', async () => {
@@ -398,10 +403,10 @@ describe('the clocks the cards and the rows draw (S10)', () => {
     })
 
     const card = () => within(body()).getAllByRole('button')[1]
-    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+    expect(card().textContent).toContain('3m 02s')
 
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(card().textContent).toContain(copy.agentEnded('3m 02s'))
+    expect(card().textContent).toContain('3m 02s')
   })
 
   it('draws no time for an agent that has not started', () => {
@@ -417,7 +422,7 @@ describe('the clocks the cards and the rows draw (S10)', () => {
     const meta = within(body())
       .getAllByRole('button')[2]
       .querySelector('.sp-agent-meta')
-    expect(meta?.textContent?.trim()).toBe(copy.agentMeta('failed', 2, 1))
+    expect(meta?.textContent?.trim()).toBe(copy.agentMeta(2, 1))
   })
 
   it('lets a running job row tick its elapsed time, and a finished one its total', async () => {
@@ -523,8 +528,156 @@ describe('the running ring (S2)', () => {
   })
 })
 
-describe('the card words', () => {
-  it('writes a card meta the way the dictionary spells it', () => {
-    expect(copy.agentMeta('running', 4, 12)).toBe(`running ${DOT} 4 turns ${DOT} 12 tool calls`)
+describe('the card lines the maintainer read in the rebuilt window (S12)', () => {
+  /** The two agents of their screenshot: a running one with no step, a done one. */
+  function twoAgents() {
+    return helpersPanel(
+      [
+        helperRow('h1', {
+          agent: 'gentle-ai-verify',
+          status: 'Running',
+          status_label: 'en ejecución',
+          turns: 0,
+          tool_calls: 0,
+          title: 'basic environment check',
+        }),
+        helperRow('h2', {
+          agent: 'gentle-ai-worker',
+          status: 'Done',
+          status_label: 'terminado',
+          turns: 12,
+          tool_calls: 45,
+        }),
+        helperRow('h3', {
+          agent: 'gentle-ai-worker',
+          status: 'Cancelled',
+          status_label: 'cancelado',
+          error: 'cancelled: stopped from desktop',
+        }),
+      ],
+      { running: 1, finished: 2 },
+    )
+  }
+
+  const NOW = 1_765_000_028_000
+  const RUNNING = { started_at: NOW - 11_000, ended_at: null }
+  const ENDED = { started_at: NOW - 531_000, ended_at: NOW }
+
+  /** The body of the open section, whatever this language calls the panel. */
+  function shownBody(): HTMLElement {
+    return within(screen.getByRole('complementary')).getByRole('tabpanel')
+  }
+
+  /** The meta line of one card, exactly as it is drawn. */
+  function meta(index: number): string {
+    const card = within(shownBody()).getAllByRole('button')[index]
+    return card?.querySelector('.sp-agent-meta')?.textContent?.trim() ?? ''
+  }
+
+  afterEach(() => setLanguage('en'))
+
+  it('draws the counts and the time, with no running or ended word in Spanish', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    try {
+      setLanguage('es')
+      render(StatePanel, {
+        props: {
+          panel: panelView({
+            agents: [agentClock('h1', RUNNING), agentClock('h2', ENDED)],
+          }),
+          helpers: twoAgents(),
+        },
+      })
+      await tick()
+
+      // The maintainer's two lines, word for word: «0 turnos · 0 llamadas · 11s»
+      // and «12 turnos · 45 llamadas · 8m 51s». The spinner says it is running and
+      // the check says it ended, so the time is the time alone.
+      expect(meta(0)).toBe(`0 turnos ${DOT} 0 llamadas ${DOT} 11s`)
+      expect(meta(1)).toBe(`12 turnos ${DOT} 45 llamadas ${DOT} 8m 51s`)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('draws no second line for an agent that has run nothing yet', () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: twoAgents() } })
+
+    const cards = within(body()).getAllByRole('button')
+    // No step of its own means no line: the card does not fall back to the task
+    // title, which the thread shows at the top.
+    expect(cards[0].querySelector('.sp-agent-snip')).toBeNull()
+    expect(cards[0].textContent).not.toContain('basic environment check')
+  })
+
+  it('reads the stop the desk asked for in the panel own words, in both languages', async () => {
+    render(StatePanel, { props: { panel: panelView(), helpers: twoAgents() } })
+
+    const snip = () => within(shownBody()).getAllByRole('button')[2].querySelector('.sp-agent-snip')
+    // gentle-pi's own phrase for the desk's cancel is not the agent's failure.
+    expect(snip()?.textContent).toBe(copy.agentStopped)
+
+    setLanguage('es')
+    await tick()
+
+    expect(snip()?.textContent).toBe('Detenido desde la app')
+  })
+
+  it('reads a bare cancel as cancelled, and keeps a real failure as the child wrote it', () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView(),
+        helpers: helpersPanel([
+          helperRow('h1', { status: 'Cancelled', error: 'cancelled' }),
+          helperRow('h2', { status: 'Cancelled', error: 'cancelled: stopped from desktop before start' }),
+          helperRow('h3', { status: 'Failed', error: 'model quota exceeded' }),
+        ]),
+      },
+    })
+
+    const snip = (index: number) =>
+      within(shownBody()).getAllByRole('button')[index].querySelector('.sp-agent-snip')?.textContent
+    expect(snip(0)).toBe(copy.agentCancelled)
+    expect(snip(1)).toBe(copy.agentStopped)
+    expect(snip(2)).toBe('model quota exceeded')
+  })
+})
+
+describe('the card that toggles its thread (S12)', () => {
+  it('presses the card whose thread is open, and only that one', () => {
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: 'h1' },
+    })
+
+    const cards = within(body()).getAllByRole('button')
+    expect(cards[0].getAttribute('aria-pressed')).toBe('true')
+    expect(cards[1].getAttribute('aria-pressed')).toBe('false')
+    expect(cards[2].getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('returns to the chat with a second click on the open card', async () => {
+    const onShowChat = vi.fn()
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: 'h1', onShowChat },
+    })
+
+    await fireEvent.click(within(body()).getAllByRole('button')[0])
+
+    // The existing way back - iced's CloseHelper - and no new intent is invented.
+    expect(intents()).toEqual([{ type: 'CloseHelper' }])
+    expect(onShowChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the status word off the meta line and on the mark own name', () => {
+    render(StatePanel, {
+      props: { panel: filled(), helpers: threeAgents(), selected: null },
+    })
+
+    const card = within(body()).getAllByRole('button')[0]
+    // The spinner already says it, so the card does not repeat the word (S12) -
+    // and the state is still text, as the mark's own accessible name.
+    expect(card.querySelector('.sp-agent-meta')?.textContent?.trim()).toBe(copy.agentMeta(4, 12))
+    expect(within(card).getByRole('img', { name: 'running' })).toBeTruthy()
   })
 })

@@ -19,15 +19,14 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 /** The thread's own words, as it drew them before 0.2.0 (English). */
 const copy = helpersCopy('en')
 
-/** Draws one thread and answers its region plus the Back and Stop spies. */
+/** Draws one thread and answers its region plus the Stop spy. */
 function draw(thread: HelperThreadModel = helperThread()) {
-  const onBack = vi.fn()
   const onStop = vi.fn()
-  render(HelperThread, { props: { thread, onBack, onStop } })
+  render(HelperThread, { props: { thread, onStop } })
   const region = screen.getByRole('region', { name: copy.threadLabel })
   /** The bar's controls, in the order the bar draws them. */
   const controls = within(region.querySelector('.bar') as HTMLElement).getAllByRole('button')
-  return { onBack, onStop, region, controls }
+  return { onStop, region, controls }
 }
 
 afterEach(cleanup)
@@ -43,12 +42,12 @@ describe("the thread bar's stop square", () => {
     const thread = helperThread({ agent: 'explore', title: 'Inventory of sidebar modules' })
     const { controls } = draw(thread)
 
-    expect(controls).toHaveLength(2)
-    expect(controls[0].getAttribute('aria-label')).toBe(copy.back)
-    expect(controls[1].getAttribute('aria-label')).toBe(
+    // ONE control in the bar since S12: the way back is the card in the panel.
+    expect(controls).toHaveLength(1)
+    expect(controls[0].getAttribute('aria-label')).toBe(
       copy.stopNamed(threadHeading(thread.agent, thread.title)),
     )
-    expect(controls[1].getAttribute('data-tip')).toBe(copy.stop)
+    expect(controls[0].getAttribute('data-tip')).toBe(copy.stop)
   })
 
   it('is enabled while the helper is running, and stops it once when pressed', async () => {
@@ -85,7 +84,7 @@ describe("the thread bar's stop square", () => {
   it('reaches the keyboard as an ordinary button in the tab order', () => {
     const { controls } = draw()
 
-    const stop = controls[1] as HTMLButtonElement
+    const stop = controls[0] as HTMLButtonElement
     expect(stop.tagName).toBe('BUTTON')
     expect(stop.getAttribute('tabindex')).toBeNull()
     stop.focus()

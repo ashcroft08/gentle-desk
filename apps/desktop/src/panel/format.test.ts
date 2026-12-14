@@ -10,6 +10,7 @@ import {
   TODO_GLYPHS,
   clockOf,
   elapsed,
+  noteOf,
   shares,
   span,
   tabCount,
@@ -138,5 +139,32 @@ describe('the marks the panel writes', () => {
     )
     expect(TODO_GLYPHS.done).not.toBe(TODO_GLYPHS.pending)
     expect(TODO_GLYPHS).toHaveProperty('in-progress')
+  })
+})
+
+describe('what an agent card says under its counts (S12)', () => {
+  it.each([
+    ['cancelled: stopped from desktop', 'stopped'],
+    ['cancelled: stopped from desktop before start', 'stopped'],
+    ['Cancelled: stopped from desktop', 'stopped'],
+    ['cancelled', 'cancelled'],
+    ['canceled', 'cancelled'],
+    ['  Cancelled  ', 'cancelled'],
+  ])('reads %s as the desk own outcome', (error, kind) => {
+    // gentle-pi writes this phrase itself when the desk sends cancel_subagent
+    // (`extensions/gentle-agents.ts` runner.cancel(id, "cancelled: stopped from
+    // desktop")), so it is the desk's own doing, never the agent's failure.
+    expect(noteOf(error)).toEqual({ kind, text: error })
+  })
+
+  it('keeps another failure exactly as the child wrote it', () => {
+    const said = 'model quota exceeded: try again in 4m 12s'
+
+    expect(noteOf(said)).toEqual({ kind: 'error', text: said })
+  })
+
+  it('has nothing to say about an agent that reported no failure', () => {
+    expect(noteOf(null)).toBeNull()
+    expect(noteOf('   ')).toBeNull()
   })
 })

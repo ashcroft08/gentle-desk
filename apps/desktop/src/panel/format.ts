@@ -112,3 +112,42 @@ export function clockOf(ms: number, language: LanguageView): string {
     hour12: false,
   }).format(new Date(ms))
 }
+
+/**
+ * The phrase gentle-pi writes when the DESK asks it to cancel one agent
+ * (status-panel S12): `cancel_subagent` reaches its runner as
+ * `cancel(id, "cancelled: stopped from desktop")` (`extensions/gentle-agents.ts`),
+ * which lands on the task's `error` - with ` before start` for a queued task
+ * (`lib/agents-runner.ts`). It is the desk's own doing, not the agent's failure.
+ */
+export const STOPPED_FROM_DESK = 'cancelled: stopped from desktop'
+
+/** A cancel the child recorded with no reason at all. */
+const BARE_CANCELS = ['cancelled', 'canceled']
+
+/** What an agent card's second line has to say, before it is put in words. */
+export interface AgentNote {
+  /** The desk stopped it, the child cancelled it bare, or the child failed. */
+  kind: 'stopped' | 'cancelled' | 'error'
+  /** The child's own text, drawn verbatim for `error`. */
+  text: string
+}
+
+/**
+ * The note an agent's card draws under its counts (S12), from the failure the
+ * child reported, or `null` when it reported none.
+ *
+ * Two phrases are the DESK's own outcomes and are read in the app's words by the
+ * card's dictionary: the cancel the desk asked for (`STOPPED_FROM_DESK`, matched
+ * by prefix so a queued task's ` before start` suffix is the same outcome) and a
+ * bare cancel. Everything else is the child's explanation of what failed and is
+ * carried exactly as written, never re-spelled here (D7).
+ */
+export function noteOf(error: string | null): AgentNote | null {
+  if (error === null) return null
+  const probe = error.trim().toLowerCase()
+  if (probe === '') return null
+  if (probe.startsWith(STOPPED_FROM_DESK)) return { kind: 'stopped', text: error }
+  if (BARE_CANCELS.includes(probe)) return { kind: 'cancelled', text: error }
+  return { kind: 'error', text: error }
+}

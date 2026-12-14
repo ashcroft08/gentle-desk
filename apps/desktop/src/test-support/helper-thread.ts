@@ -22,6 +22,7 @@ export function helperThread(
     status: 'Running',
     status_label: 'running',
     prompt: 'List what the bridge must expose.',
+    prompt_cut: false,
     dropped: 0,
     items: [],
     ...over,

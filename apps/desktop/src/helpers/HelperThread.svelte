@@ -1,7 +1,7 @@
 <script lang="ts">
-  // One helper's thread (T7b-2): what it said, thought and ran. The header is
-  // 01b's bar - the Back control, the helper's name and task, its status mark -
-  // plus the status text and the prompt iced echoes above the items.
+  // One helper's thread (T7b-2): what it was asked, what it said, thought and ran.
+  // The bar holds the helper's name and task, its status mark and the stop square;
+  // the prompt is the first row of the reading column, and the items follow.
   //
   // Two parts of this view are decisions the design does not draw: the Follow
   // live toggle and the Show tool details toggle are NOT here (iced always
@@ -15,10 +15,16 @@
   // and stays a real, disabled button afterwards, with the tip saying so.
   //
   // Since status-panel S11 the thread takes the CHAT's place when it is opened
-  // from an agent card in the status panel, so its Back control returns to the
-  // chat (`helpers/copy.ts` `back`): the agents list it used to return to lives in
-  // the panel now. It still takes no focus when it appears - the reader chose the
-  // card, and the dialog-like jump would only move the caret.
+  // from an agent card in the status panel. Since S12 it carries NO way back of
+  // its own: the card that opened it is the switch (a second click returns to the
+  // chat, `panel/AgentsTab.svelte`), Escape closes it and hiding the panel closes
+  // it too - all three owned by the shell, which is the side that knows what is on
+  // screen. It still takes no focus when it appears - the reader chose the card,
+  // and the dialog-like jump would only move the caret.
+  //
+  // The prompt is read in its own box (`./HelperPrompt.svelte`, S12), and the
+  // working line shows the AGENT's total rather than a turn timer of this view's
+  // (`startedAt`, the child's own start that the panel's card reads too).
   import type {
     HelperThreadItemView_Serialize as Item,
     HelperThreadView as HelperThread,
@@ -28,19 +34,20 @@
   import { createMarkdownCache } from '../thread/markdown'
   import { nearBottom, nextScrollTop } from '../thread/scroll'
   import { language } from '../i18n/language.svelte'
+  import HelperPrompt from './HelperPrompt.svelte'
   import HelperThreadItem from './HelperThreadItem.svelte'
   import HelperWorkingLine from './HelperWorkingLine.svelte'
   import { helpersCopy, markOfStatus, threadHeading } from './copy'
 
   let {
     thread,
-    onBack,
+    startedAt = null,
     onStop,
   }: {
     /** The selected helper's thread, as Rust pushed it. */
     thread: HelperThread
-    /** Back to the chat the thread replaced: the shell sends CloseHelper. */
-    onBack: () => void
+    /** The child's own start of this agent (S12), the card's own clock. */
+    startedAt?: number | null
     /** Stop this helper: the shell sends StopHelper with the thread's own id. */
     onStop: (id: string) => void
   } = $props()
@@ -102,32 +109,37 @@
 </script>
 
 <section class="ht" aria-label={copy.threadLabel}>
-  <div class="bar">
-    <button
-      class="back"
-      type="button"
-      aria-label={copy.back}
-      title={copy.back}
-      onclick={onBack}
-    >
-      <Icon name="back" />
-    </button>
-    <h2 class="name">{heading}</h2>
-    <Mark kind={markOfStatus(thread.status)} label={thread.status_label} />
-    <button
-      class="ic danger tip-r stop"
-      type="button"
-      data-tip={running ? copy.stop : copy.stopped}
-      aria-label={running ? copy.stopNamed(heading) : copy.alreadyStopped(heading)}
-      disabled={!running}
-      onclick={() => onStop(thread.id)}
-    >
-      <Icon name="stop" size={14} />
-    </button>
+  <!-- The column's head (03-agent-thread.html's `.th`, inside `.col` since S12):
+       the row that names the agent lives in the SAME capped, centred column as the
+       prompt and the items, so the name sits on their left edge and the stop
+       square on their right - never pinned to the window's two edges. Its hairline
+       is the column's own, as the artboard draws it. -->
+  <div class="ht-head">
+    <div class="ht-col">
+      <div class="bar">
+        <h2 class="name">{heading}</h2>
+        <Mark kind={markOfStatus(thread.status)} label={thread.status_label} />
+        <button
+          class="ic danger tip-r stop"
+          type="button"
+          data-tip={running ? copy.stop : copy.stopped}
+          aria-label={running ? copy.stopNamed(heading) : copy.alreadyStopped(heading)}
+          disabled={!running}
+          onclick={() => onStop(thread.id)}
+        >
+          <Icon name="stop" size={14} />
+        </button>
+      </div>
+    </div>
   </div>
-  <p class="prompt">{thread.prompt}</p>
   <div class="body" bind:this={box} onscroll={onScroll}>
     <div class="ht-col">
+      <!-- What the agent was asked (S12): the prompt as markdown, three lines of
+           it in a quiet box, with the rest one press away. Keyed by the thread,
+           so another agent's prompt starts folded again. -->
+      {#key thread.id}
+        <HelperPrompt prompt={thread.prompt} id={thread.id} cut={thread.prompt_cut} />
+      {/key}
       {#if thread.dropped > 0}
         <p class="dropped">{copy.droppedLine(thread.dropped)}</p>
       {/if}
@@ -140,7 +152,7 @@
       <!-- The chat's working look, driven by the helper's own status (S3): the
            spinner and the running clock, with no session-mode control. -->
       {#if running}
-        <HelperWorkingLine />
+        <HelperWorkingLine {startedAt} />
       {/if}
     </div>
   </div>
@@ -154,33 +166,22 @@
     height: 100%;
   }
 
+  /* The head takes the body's own horizontal padding, so the column inside it
+     lands on the same two edges as the column the items are read in (S12). */
+  .ht-head {
+    flex: none;
+    padding: 0 24px;
+  }
+
+  /* The title row itself: the helper's name, its mark and its stop square, and
+     the hairline under them INSIDE the column - no width and no padding of its
+     own, because the column places it. */
   .bar {
     display: flex;
     align-items: center;
     gap: 8px;
     height: 48px;
-    padding: 0 12px;
     border-bottom: 1px solid var(--border);
-  }
-
-  .back {
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-
-  .back:hover {
-    background: var(--surface2);
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--border);
   }
 
   /* The bar's stop square (01b's `.ht-bar .stop`): 32x32, the danger colour,
@@ -225,16 +226,6 @@
     text-overflow: ellipsis;
   }
 
-  /* The prompt reads in the SAME column as the items (S5): the chat's own width,
-     centred, never a line across the whole panel. The bar above stays full width. */
-  .prompt {
-    margin: 0 auto;
-    padding: 8px 16px 0;
-    max-width: var(--chat-max);
-    color: var(--muted);
-    font-size: 12px;
-  }
-
   .body {
     flex: 1;
     min-height: 0;
@@ -243,9 +234,8 @@
   }
 
   /* The reading column (S5): the chat's own width, centred in the panel, so a
-     helper's lines hold the same ~75 characters the chat's do. The bar above
-     stays full width - only this scrolling column is capped - and the padding
-     around it is the same the body always had. */
+     helper's lines hold the same ~75 characters the chat's do. Both columns - the
+     head's and the scrolling one - are this rule: one width, one centring (S12). */
   .ht-col {
     display: flex;
     flex-direction: column;

@@ -96,7 +96,6 @@ describe('the published agent thread', () => {
           prompt: 'Read-only independent verification in the repository',
           items: PUSHED_ITEMS,
         }),
-        onBack: () => {},
         onStop: () => {},
       },
     })
@@ -130,7 +129,6 @@ describe('the published agent thread', () => {
     render(HelperThread, {
       props: {
         thread: helperThread({ id: 'mxkpu7re', status: 'Failed', status_label: 'failed' }),
-        onBack: () => {},
         onStop: () => {},
       },
     })

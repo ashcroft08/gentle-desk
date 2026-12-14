@@ -22,7 +22,7 @@ use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
     HelperStatusView, HelperThreadItemView, ThinkingItemView, ToolCallItemView, UiIntent, ViewState,
 };
-use gentle_desk_lib::helper_thread::THREAD_ITEMS_PUSHED;
+use gentle_desk_lib::helper_thread::{PROMPT_CHARS, THREAD_ITEMS_PUSHED};
 use gentle_runtime::helper_text::status_label;
 use gentle_runtime::text::truncate;
 use serde_json::{json, Value};
@@ -600,17 +600,72 @@ fn a_helper_with_no_activity_has_an_empty_thread() {
     assert_eq!(open.dropped, 0);
 }
 
-#[test]
-fn a_long_prompt_is_truncated_as_iced_echoes_it() {
-    let prompt = "y".repeat(400);
+/// The same chat with a helper whose PROMPT is the test's own: the field the
+/// child bounds and the desk echoes (S12 follow-up).
+fn with_prompt(prompt: &str) -> (AppStateHolder, ChatId) {
     let (holder, chat) = open_stored();
-    let mut with_prompt = task("r", "running", thread(0, vec![said("hi")]));
-    with_prompt["summary"]["prompt"] = json!(prompt);
-    fold(&holder, &chat, widget(json!([with_prompt])));
+    let mut only = task("r", "running", thread(0, vec![said("hi")]));
+    only["summary"]["prompt"] = json!(prompt);
+    fold(&holder, &chat, widget(json!([only])));
+    (holder, chat)
+}
 
-    let open = select(&holder, "r").helper_thread.expect("a thread");
+/// The prompt one task's thread carries, and whether the desk flagged it cut.
+fn prompt_of(holder: &AppStateHolder) -> (String, bool) {
+    let open = select(holder, "r").helper_thread.expect("a thread");
+    (open.prompt, open.prompt_cut)
+}
 
-    assert_eq!(open.prompt, truncate(&prompt, 300));
+#[test]
+fn a_prompt_past_the_echo_the_iced_window_used_reaches_the_view_whole() {
+    // The window used to echo the first 300 characters. A prompt longer than that
+    // is what the reader's «Ver más» must reveal WHOLE: the desk's own bound is the
+    // longest prompt the desk itself can send (`send_prompt`, 1-4000), so nothing
+    // the child could forward is cut here.
+    let whole = "y".repeat(400);
+
+    let (prompt, cut) = prompt_of(&with_prompt(&whole).0);
+
+    assert_eq!(prompt, whole, "the whole prompt reaches the view");
+    assert!(!cut, "and it is not flagged as cut");
+}
+
+#[test]
+fn a_prompt_the_child_cut_keeps_the_child_own_ellipsis_and_is_flagged() {
+    // gentle-pi's publication bounds this field itself (`PROMPT_LIMIT`: 200
+    // characters, `truncate` writes 199 and a trailing …), so a 200-character
+    // prompt ending in an ellipsis is the child's cut, not the person's own
+    // punctuation: the desk carries it as it arrived and says it is not whole.
+    let cut_by_child = format!("{}\u{2026}", "y".repeat(199));
+    assert_eq!(cut_by_child.encode_utf16().count(), 200);
+
+    let (prompt, cut) = prompt_of(&with_prompt(&cut_by_child).0);
+
+    assert_eq!(prompt, cut_by_child, "the child's own text, never re-cut");
+    assert!(cut, "and the view says it is not the whole request");
+}
+
+#[test]
+fn a_prompt_past_the_desks_own_bound_is_cut_and_flagged() {
+    // The bound stays: a stand-in (or a child that stopped bounding this field)
+    // cannot push an unbounded prompt on every event of its chat.
+    let long = "z".repeat(PROMPT_CHARS + 500);
+
+    let (prompt, cut) = prompt_of(&with_prompt(&long).0);
+
+    assert_eq!(prompt, truncate(&long, PROMPT_CHARS));
+    assert!(cut, "the desk cut it, and the view says so");
+}
+
+#[test]
+fn an_ellipsis_the_person_typed_is_not_a_cut() {
+    // A short prompt that ends in … is the person's own punctuation: no note.
+    let typed = format!("{}\u{2026}", "y".repeat(149));
+
+    let (prompt, cut) = prompt_of(&with_prompt(&typed).0);
+
+    assert_eq!(prompt, typed);
+    assert!(!cut, "nothing was cut, so nothing is claimed to be");
 }
 
 #[test]

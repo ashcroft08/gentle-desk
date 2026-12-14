@@ -35,7 +35,10 @@ const MARKS: [HelperStatusView, MarkKind][] = [
 /** The English dictionary, exactly as the thread drew it before 0.2.0. */
 const ENGLISH = {
   threadLabel: 'Agent thread',
-  back: 'Back to chat',
+  promptLabel: 'What it was asked',
+  showMore: 'Show more',
+  showLess: 'Show less',
+  promptCut: '(cut by the agent)',
   noActivity: 'No activity yet',
   stop: 'Stop',
   stopped: 'Stopped',
@@ -44,14 +47,26 @@ const ENGLISH = {
 /** The Spanish dictionary: neutral Spanish, no voseo and no regionalisms. */
 const SPANISH = {
   threadLabel: 'Hilo del agente',
-  back: 'Volver al chat',
+  promptLabel: 'Lo que se le pidió',
+  showMore: 'Ver más',
+  showLess: 'Ver menos',
+  promptCut: '(cortado por el agente)',
   noActivity: 'Todavía no hay actividad',
   stop: 'Detener',
   stopped: 'Detenido',
 }
 
 /** The words of one language, as the thread draws them. */
-const WORDS = ['threadLabel', 'back', 'noActivity', 'stop', 'stopped'] as const
+const WORDS = [
+  'threadLabel',
+  'promptLabel',
+  'showMore',
+  'showLess',
+  'promptCut',
+  'noActivity',
+  'stop',
+  'stopped',
+] as const
 
 // The testing library only cleans up on its own with vitest globals on.
 afterEach(cleanup)
@@ -142,7 +157,7 @@ describe('a drawn thread', () => {
   function draw(language: 'en' | 'es'): void {
     setLanguage(language)
     render(HelperThread, {
-      props: { thread: helperThread(), onBack: () => {}, onStop: () => {} },
+      props: { thread: helperThread(), onStop: () => {} },
     })
   }
 
@@ -159,17 +174,15 @@ describe('a drawn thread', () => {
     setLanguage('en')
   })
 
-  it('names its Back control in the language of the thread (S11)', async () => {
+  it('labels the box the prompt is read in, in the language of the thread (S12)', async () => {
     setLanguage('en')
-    render(HelperThread, {
-      props: { thread: helperThread(), onBack: () => {}, onStop: () => {} },
-    })
-    expect(screen.getByRole('button', { name: 'Back to chat' })).toBeTruthy()
+    render(HelperThread, { props: { thread: helperThread(), onStop: () => {} } })
+    expect(screen.getByText('What it was asked')).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByRole('button', { name: 'Volver al chat' })).toBeTruthy()
+    expect(screen.getByText('Lo que se le pidió')).toBeTruthy()
     setLanguage('en')
   })
 })
