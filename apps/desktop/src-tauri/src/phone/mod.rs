@@ -51,13 +51,15 @@
 //! resolved through the app's own session index, and an id that index does not
 //! hold is the same bare 404 an unknown route is ([`saved`]).
 //!
-//! Phase 2's three actions (S6 P2, T4) are the CLOSED allowlist of everything that
-//! can change, and each one is a `POST` that maps to one intent the desktop already
-//! has ([`Action`], [`Actions`]):
+//! Phase 2's actions (S6 P2, T4) and the history's own (phone-sessions S4) are the
+//! CLOSED allowlist of everything that can change, and each one is a `POST` that
+//! maps to one intent the desktop already has ([`Action`], [`Actions`]):
 //!
 //! - `POST /<prefix>/api/send` — send a prompt to one open chat;
 //! - `POST /<prefix>/api/stop` — stop one chat's turn;
-//! - `POST /<prefix>/api/answer` — answer one chat's pending question.
+//! - `POST /<prefix>/api/answer` — answer one chat's pending question;
+//! - `POST /<prefix>/api/continue` — open one saved session as a chat on the
+//!   computer, in the background, and answer the chat's id (phone-sessions S4).
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the
@@ -112,7 +114,7 @@ pub mod workspace;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, Outcome, ACTION_BURST, ACTION_REFILL,
+    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, ACTION_BURST, ACTION_REFILL,
     MAX_TEXT_CHARS,
 };
 pub use admission::{

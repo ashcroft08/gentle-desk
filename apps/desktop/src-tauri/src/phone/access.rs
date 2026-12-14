@@ -5,7 +5,8 @@
 //! answers a typed [`Route`] or the [`Refusal`] that stopped the request, so a
 //! test pins which layer refused what without a socket. [`answer`](Access::answer)
 //! is the same decision as the bytes a client receives, and
-//! [`act`](Access::act) is the same for the three actions of S6's phase 2.
+//! [`act`](Access::act) is the same for the actions of S6's phase 2 and the
+//! history's own `continue` (phone-sessions S4).
 //!
 //! The reading routes, every one of them a `GET`:
 //!
@@ -28,12 +29,16 @@
 //! its own index, and ANY other value is the bare 404 an unknown route is
 //! ([`super::saved`]).
 //!
-//! The three actions, and the CLOSED allowlist of S6 P2 - each one a `POST`, the
+//! The actions, and the CLOSED allowlist of S6 P2 - each one a `POST`, the
 //! whole of what a request may change:
 //!
 //! - `POST /<prefix>/api/send` with `{"chat":"…","text":"…"}`;
 //! - `POST /<prefix>/api/stop` with `{"chat":"…"}`;
-//! - `POST /<prefix>/api/answer` with `{"chat":"…","dialog":"…","answer":{…}}`.
+//! - `POST /<prefix>/api/answer` with `{"chat":"…","dialog":"…","answer":{…}}`;
+//! - `POST /<prefix>/api/continue` with `{"id":"…"}`, the opaque id of a saved
+//!   row (phone-sessions S4): it opens that stored session as a chat on the
+//!   computer in the background, answers its chat id, and is the one action that
+//!   starts a child.
 //!
 //! Nothing else changes anything. A path that names a `GET` route answers `405` to
 //! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
@@ -118,6 +123,10 @@ pub enum Route {
     /// `POST /<prefix>/api/answer`: answer one chat's pending question (S6 P2,
     /// T4).
     Answer,
+    /// `POST /<prefix>/api/continue`: open one STORED session as a chat on the
+    /// computer, in the background (phone-sessions S4). The body names the opaque
+    /// id a saved row carried, never a path.
+    Continue,
     /// A path this server knows, asked with a method it does not take: a `POST`
     /// of a reading route, a `GET` of an action (S3, T4). Answered 405.
     Method,
@@ -154,12 +163,13 @@ impl Route {
             | Self::Method
             | Self::Send
             | Self::Stop
-            | Self::Answer => None,
+            | Self::Answer
+            | Self::Continue => None,
         }
     }
 
-    /// Whether this route is one of the three actions (S6 P2, T4): the only routes
-    /// that read a body, and the only ones that can change anything.
+    /// Whether this route is one of the actions: the only routes that read a body,
+    /// and the only ones that can change anything.
     pub fn is_action(&self) -> bool {
         self.action().is_some()
     }
@@ -170,6 +180,7 @@ impl Route {
             Self::Send => Some(Kind::Send),
             Self::Stop => Some(Kind::Stop),
             Self::Answer => Some(Kind::Answer),
+            Self::Continue => Some(Kind::Continue),
             _ => None,
         }
     }
@@ -177,7 +188,7 @@ impl Route {
 
 /// Everything one request is judged against: the tailnet seam, the secret prefix,
 /// the bounds, the cached facts, the live hub its stream routes subscribe to, and
-/// what runs the three actions (S6 P2).
+/// what runs the actions (S6 P2).
 pub struct Access {
     tailnet: Arc<dyn Tailnet>,
     prefix: Arc<PrefixStore>,
@@ -237,7 +248,7 @@ impl Access {
         self
     }
 
-    /// The same admission over the cell that runs the three actions (T4): one cell
+    /// The same admission over the cell that runs the actions (T4): one cell
     /// per run, so the app arms it once and every server it starts shares it.
     pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
         self.actions = actions;
@@ -268,7 +279,7 @@ impl Access {
         &self.live
     }
 
-    /// The cell that runs the three actions, so the app can arm it once.
+    /// The cell that runs the actions, so the app can arm it once.
     pub fn actions(&self) -> &Arc<Actions> {
         &self.actions
     }
@@ -316,9 +327,8 @@ impl Access {
             Ok(route) if route.is_stream() => Response::event_stream(),
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
-            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer) => {
-                Response::refusal(&Refusal::Method)
-            }
+            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer)
+            | Ok(Route::Continue) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -329,13 +339,14 @@ impl Access {
         }
     }
 
-    /// What one action answers (S6 P2, T4), from the body the server read.
+    /// What one action answers (S6 P2, T4; phone-sessions S4), from the body the
+    /// server read.
     ///
     /// The whole admission runs again, on the same head: this is one function of
     /// the request, so no path reaches the actor without every layer of S3 passing
     /// first. Only an action route reaches the actor at all - anything else is told
     /// the method it used is not this path's - and only one whose body parsed into
-    /// one of the three shapes.
+    /// one of the four shapes.
     pub fn act(&self, peer: IpAddr, head: &Head, body: &str) -> Response {
         let route = match self.check(peer, head) {
             Ok(route) => route,
@@ -399,11 +410,11 @@ impl Access {
 /// is the only target, and an encoding trick can only fail to match it. The
 /// QUERY is decoded, because it carries the ids the phone asks about.
 ///
-/// The METHOD is the router's other half. The three actions are `POST` and
+/// The METHOD is the router's other half. The actions are `POST` and
 /// nothing else, so `GET` on one of their paths is `405`; the reading routes are
 /// `GET`/`HEAD` and nothing else, so a `POST` of one is `405` too. A path that
 /// names no route is the same bare `404` under either method: the allowlist is
-/// the closed match below, and there is no fifth way in.
+/// the closed match below, and there is no other way in.
 ///
 /// Beyond the API the prefix names the PWA's own files (S5). The prefix is the
 /// only door: a path that does not start with it is a 404 whatever it names, and
@@ -438,7 +449,8 @@ fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
 
 /// One API route, by its name under `/<prefix>/api/`, and the method it takes.
 fn api(rest: &str, query: &str, method: &str) -> Route {
-    // The three actions of S6 P2, and the closed set of what can change anything.
+    // The actions of S6 P2 and `continue`, and the closed set of what can change
+    // anything.
     if let Some(route) = action_route(rest) {
         return if method == "POST" {
             route
@@ -496,13 +508,14 @@ fn saved_route(query: &str) -> Route {
     }
 }
 
-/// The three action paths, spelled once: this is the whole allowlist of what a
-/// request may change (S6 P2, T4).
+/// The four action paths, spelled once: this is the whole allowlist of what a
+/// request may change (S6 P2, T4; `continue` is phone-sessions S4).
 fn action_route(rest: &str) -> Option<Route> {
     match rest {
         "send" => Some(Route::Send),
         "stop" => Some(Route::Stop),
         "answer" => Some(Route::Answer),
+        "continue" => Some(Route::Continue),
         _ => None,
     }
 }

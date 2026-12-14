@@ -29,6 +29,24 @@ impl Chats {
         &mut entry.state
     }
 
+    /// The same clearing and marking as [`Chats::open`], WITHOUT the foreground
+    /// (phone-sessions S4, L3): the chat comes into the open set, a death and the
+    /// stderr of an old child go, and the finished-unread mark is refreshed against
+    /// whether the chat already IS the foreground one - but nothing becomes the
+    /// foreground chat, and the chat that is in front is not re-read.
+    ///
+    /// Opening a chat this run closed takes the id off the closed set, exactly as
+    /// the desktop's open does: its next child is a new one.
+    pub fn open_in_background(&mut self, chat: ChatId) -> &mut ChatState {
+        self.closed.remove(&chat);
+        let foreground = self.foreground.as_ref() == Some(&chat);
+        let entry = self.entries.entry(chat).or_default();
+        entry.ended = false;
+        entry.stderr.clear();
+        entry.refresh(foreground);
+        &mut entry.state
+    }
+
     /// Marks that a child is being started for `chat` right now: the chat asked
     /// for one and the start takes seconds. Cleared when the chat's own first
     /// event proves its child is alive, when the child is confirmed up (for a

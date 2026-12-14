@@ -72,7 +72,7 @@ pub struct Service {
     /// The live hub of this run (phone-access S4): one per run, kept across a
     /// stop and a start, so the bridge feeds ONE hub whatever the switch does.
     live: Arc<Live>,
-    /// What runs the three actions (phone-access S6 P2, T4): one cell per run, so
+    /// What runs the actions (phone-access S6 P2, T4): one cell per run, so
     /// the bridge arms it once and every server this service starts shares it.
     actions: Arc<Actions>,
     /// What lists and reads the STORED sessions (phone-sessions S1, S2): one cell
@@ -125,7 +125,7 @@ impl Service {
         &self.live
     }
 
-    /// The cell that runs the three actions (phone-access S6 P2, T4): the bridge
+    /// The cell that runs the actions (phone-access S6 P2, T4): the bridge
     /// arms it once with the handler of its own, and the server shares it across
     /// every start and stop.
     pub fn actions(&self) -> &Arc<Actions> {

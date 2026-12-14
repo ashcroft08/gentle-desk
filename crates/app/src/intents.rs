@@ -147,6 +147,7 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
         }
         // Handled by the per-chat pass above, which this one runs after.
         Intent::OpenChat(_)
+        | Intent::OpenChatInBackground(_)
         | Intent::OpenNewChat
         | Intent::EnsureStarted(_)
         | Intent::RestartChat(_)

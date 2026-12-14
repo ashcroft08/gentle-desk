@@ -1,8 +1,9 @@
-//! The three actions of phase 2 (phone-access S6 P2, T4): send a prompt, stop a
-//! turn, answer a question - and the closed set is the whole of what the phone may
-//! change.
+//! The actions of phase 2 (phone-access S6 P2, T4) and of the history
+//! (phone-sessions S4): send a prompt, stop a turn, answer a question, and open a
+//! STORED session as a chat on the computer - and the closed set is the whole of
+//! what the phone may change.
 //!
-//! An action is not an RPC. Each of the three names ONE reducer intent the desktop
+//! An action is not an RPC. Each of the four names ONE reducer intent the desktop
 //! already uses, through [`Actor`], and nothing of the child's protocol travels to
 //! the phone: there is no route here that says a command name, no field that
 //! carries one, and no path that could reach the config, a profile, a credential, a
@@ -11,26 +12,29 @@
 //!
 //! What each of them MEANS is the app's own answer, never a copy of it: the actor
 //! is the bridge (`bridge::phone`), which folds the same intent the composer, the
-//! Stop button and the dialog answer produce - the `S7` queue included - and answers
-//! what happened from the state it produced. So the phone cannot make a chat do
-//! anything the desktop could not, and an action that the app refuses (an unknown
-//! chat, a chat mid-turn, a question that is no longer waiting) changes nothing and
-//! says why in its own status code.
+//! Stop button, the dialog answer and the sidebar's own row produce - the `S7`
+//! queue included - and answers what happened from the state it produced. So the
+//! phone cannot make a chat do anything the desktop could not, and an action that
+//! the app refuses (an unknown chat, a chat mid-turn, a question that is no longer
+//! waiting, a session the index does not hold, a cap with no room in it) changes
+//! nothing and says why in its own status code.
 //!
-//! The body is small, strict and UTF-8, and its shape is one of three:
+//! The body is small, strict and UTF-8, and its shape is one of four:
 //!
 //! - `{"chat":"…","text":"…"}` - at most [`MAX_TEXT_CHARS`] characters, and a text
 //!   that is only spaces is refused;
 //! - `{"chat":"…"}`;
 //! - `{"chat":"…","dialog":"…","answer":{…}}`, where the answer is the desktop's
 //!   own [`DialogAnswer`](crate::contract::DialogAnswer) shape and must match the
-//!   kind of the question it answers.
+//!   kind of the question it answers;
+//! - `{"id":"…"}` - the OPAQUE id a saved-session row carries (phone-sessions
+//!   S1), and nothing else: a path written where an id goes is not refused here but
+//!   by the app's own index, as the bare 404 it is for every unknown id.
 //!
 //! An unknown field, a missing one, a value of the wrong type and a field written
 //! TWICE are all refused (400): the parse is `serde`'s with `deny_unknown_fields`,
 //! which reads a second occurrence of a key as a field it has already taken - so
-//! `{"chat":"a","chat":"b"}` is never one of the two.
-//!
+//! `{"chat":"a","chat":"b"}` is never one of the two.//!
 //! The text is a composer's message, so it carries no control byte: a C0 control
 //! other than `\n`, `\r` and `\t`, DEL and the C1 range are refused, because a NUL
 //! that reached a chat's thread would be a byte no renderer draws and no reader can
@@ -38,8 +42,10 @@
 //!
 //! The answer to an action says what happened and nothing else - never the prompt,
 //! never a chat's text: `{"ok":true,"queued":false}`, `{"ok":true,"stopped":true}`,
-//! `{"ok":true}`. A refusal is the same one line of plain text every other refusal
-//! of this server is.
+//! `{"ok":true}`, and for `continue` the chat it opened and which of the two it
+//! was, `{"chat":"…","state":"opened"}` (phone-sessions S4: the phone needs an id
+//! to send to afterwards). A refusal is the same one line of plain text every other
+//! refusal of this server is.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -73,7 +79,7 @@ pub const ACTION_BURST: u32 = 8;
 /// How long one spent action takes to come back.
 pub const ACTION_REFILL: Duration = Duration::from_millis(200);
 
-/// Which of the three actions a route is. The route names it; the body never does.
+/// Which of the four actions a route is. The route names it; the body never does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// `POST /<prefix>/api/send`.
@@ -82,10 +88,12 @@ pub enum Kind {
     Stop,
     /// `POST /<prefix>/api/answer`.
     Answer,
+    /// `POST /<prefix>/api/continue` (phone-sessions S4).
+    Continue,
 }
 
-/// One action the phone asked for, already parsed: the three shapes of S6 P2 and
-/// no other.
+/// One action the phone asked for, already parsed: the four shapes this module
+/// documents and no other.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     /// Send `text` to the chat `chat` names, as its composer would.
@@ -99,10 +107,15 @@ pub enum Action {
         dialog: String,
         answer: UiAnswer,
     },
+    /// Open the stored session the OPAQUE id `session` names as a chat on the
+    /// computer, in the BACKGROUND (phone-sessions S4). The id is one a saved row
+    /// carried; the session itself is resolved by the app's own index, and an id
+    /// it does not hold answers the same bare 404 an unknown route does.
+    Continue { session: String },
 }
 
 /// What an action did, as the answer says it. Never a value the phone sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// The prompt went to that chat's child.
     Sent,
@@ -114,6 +127,31 @@ pub enum Outcome {
     Idle,
     /// The answer went to the child that asked.
     Answered,
+    /// A stored session is a chat on the computer: `chat` is its id, and `open`
+    /// says whether this action opened it or found it open already
+    /// (phone-sessions S4). The phone needs the id so write-to-resume can send to
+    /// it afterwards.
+    Continued { chat: String, open: Open },
+}
+
+/// Whether a `continue` opened the chat or found it open (phone-sessions S4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Open {
+    /// The child was asked for now.
+    Opened,
+    /// The app already held that session as a chat with a live child: no second
+    /// child was started, which is what makes two taps one chat.
+    AlreadyOpen,
+}
+
+impl Open {
+    /// The word the answer carries for it: what the PWA draws the screen from.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Opened => "opened",
+            Self::AlreadyOpen => "already_open",
+        }
+    }
 }
 
 /// Why an action did not happen. Each one is a status code and one line, and none
@@ -131,6 +169,20 @@ pub enum Complaint {
     StaleDialog,
     /// The answer's shape is not the one that question takes.
     WrongAnswer,
+    /// The id names no session of this app's own index - it was never issued, or
+    /// that session left the index (it was deleted on the computer). Answered as
+    /// the same bare 404 an unknown route is, so a scanner learns nothing about
+    /// which sessions exist (phone-sessions S3).
+    NoSession,
+    /// The live cap has no room for another chat: every live child is protected
+    /// (foreground, running a turn, or still starting), which is the only state in
+    /// which `policy::admit` refuses (phone-sessions S5). Answered 409, the code
+    /// the PWA draws the cap's one sentence from.
+    ChatCap,
+    /// The app cannot start a child at all - the launcher is not on this machine -
+    /// so the session could not be opened. Answered 502, a failure of its own: it
+    /// is neither the cap (the computer has room) nor a missing session.
+    OpenFailed,
     /// Nothing is armed to run actions: the app has not finished starting.
     NotReady,
 }
@@ -281,20 +333,34 @@ impl Kind {
                     answer,
                 })
             }
+            // The id is NOT validated here: whether it names a session is the
+            // app's index's answer (phone-sessions S3), and the actor refuses every
+            // shape that index does not hold as the bare 404 an unknown route is -
+            // a path written where an id goes included.
+            Self::Continue => Ok(Action::Continue {
+                session: parse::<ContinueBody>(body)?.id,
+            }),
         }
     }
 }
 
 impl Outcome {
     /// The answer's body: what happened, in one small object. The prompt is never
-    /// echoed, and neither is any text of the chat's.
-    pub fn json(self) -> &'static str {
+    /// echoed, and neither is any text of the chat's. `continue` is the one answer
+    /// that names a chat, because that is what the phone has to send to next
+    /// (phone-sessions S4).
+    pub fn json(self) -> String {
         match self {
-            Self::Sent => r#"{"ok":true,"queued":false}"#,
-            Self::Queued => r#"{"ok":true,"queued":true}"#,
-            Self::Stopped => r#"{"ok":true,"stopped":true}"#,
-            Self::Idle => r#"{"ok":true,"stopped":false}"#,
-            Self::Answered => r#"{"ok":true}"#,
+            Self::Sent => r#"{"ok":true,"queued":false}"#.to_owned(),
+            Self::Queued => r#"{"ok":true,"queued":true}"#.to_owned(),
+            Self::Stopped => r#"{"ok":true,"stopped":true}"#.to_owned(),
+            Self::Idle => r#"{"ok":true,"stopped":false}"#.to_owned(),
+            Self::Answered => r#"{"ok":true}"#.to_owned(),
+            Self::Continued { chat, open } => {
+                // Built by the JSON writer so the chat's id is escaped like any
+                // other string: a path is not a place this module writes by hand.
+                serde_json::json!({ "chat": chat, "state": open.name() }).to_string()
+            }
         }
     }
 }
@@ -308,6 +374,9 @@ impl Complaint {
             Self::Busy => Refusal::ChatBusy,
             Self::StaleDialog => Refusal::StaleDialog,
             Self::WrongAnswer => Refusal::WrongAnswer,
+            Self::NoSession => Refusal::Chat,
+            Self::ChatCap => Refusal::ChatCap,
+            Self::OpenFailed => Refusal::OpenFailed,
             Self::NotReady => Refusal::NotReady,
         }
     }
@@ -337,6 +406,14 @@ struct AnswerBody {
     chat: String,
     dialog: String,
     answer: DialogAnswer,
+}
+
+/// One `api/continue` body (phone-sessions S4): the opaque id a saved-session row
+/// carried, and nothing else.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContinueBody {
+    id: String,
 }
 
 /// The contract's answer shape as the child's protocol takes it, one to one: the
@@ -387,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_bodies_parse_into_the_three_actions() {
+    fn the_four_bodies_parse_into_the_four_actions() {
         assert_eq!(
             answer_kind(Kind::Send, r#"{"chat":"c","text":"hola"}"#),
             Ok(Action::Send {
@@ -410,6 +487,77 @@ mod tests {
                 answer: UiAnswer::Confirmed(true),
             })
         );
+        // The opaque id of a saved row, and nothing else (phone-sessions S4). The
+        // SHAPE of the id is not this parse's business: whether it names a session
+        // is the app's index's answer, and every state of "no" is the same bare 404.
+        assert_eq!(
+            answer_kind(Kind::Continue, r#"{"id":"0123456789abcdef"}"#),
+            Ok(Action::Continue {
+                session: "0123456789abcdef".into()
+            })
+        );
+        for body in [
+            r#"{"id":""}"#,
+            r#"{"id":"../../etc/passwd"}"#,
+            r#"{"id":"C:\\dev\\a.jsonl"}"#,
+        ] {
+            let parsed = answer_kind(Kind::Continue, body);
+            assert!(
+                matches!(parsed, Ok(Action::Continue { .. })),
+                "`{body}` is a body `continue` takes: which id it names is the index's answer"
+            );
+        }
+    }
+
+    #[test]
+    fn a_continue_answer_carries_the_chat_and_which_of_the_two_it_was() {
+        assert_eq!(
+            Outcome::Continued {
+                chat: "session:C:\\dev\\a.jsonl".into(),
+                open: Open::Opened,
+            }
+            .json(),
+            r#"{"chat":"session:C:\\dev\\a.jsonl","state":"opened"}"#,
+            "the chat's id, JSON-escaped by the writer, and the state's own word"
+        );
+        assert_eq!(
+            Outcome::Continued {
+                chat: "session:/s/a.jsonl".into(),
+                open: Open::AlreadyOpen,
+            }
+            .json(),
+            r#"{"chat":"session:/s/a.jsonl","state":"already_open"}"#
+        );
+    }
+
+    #[test]
+    fn the_three_old_answers_are_the_bytes_they_always_were() {
+        // S6: the 0.9.4 actions answer what they answered, byte for byte.
+        assert_eq!(Outcome::Sent.json(), r#"{"ok":true,"queued":false}"#);
+        assert_eq!(Outcome::Queued.json(), r#"{"ok":true,"queued":true}"#);
+        assert_eq!(Outcome::Stopped.json(), r#"{"ok":true,"stopped":true}"#);
+        assert_eq!(Outcome::Idle.json(), r#"{"ok":true,"stopped":false}"#);
+        assert_eq!(Outcome::Answered.json(), r#"{"ok":true}"#);
+    }
+
+    #[test]
+    fn the_two_new_complaints_are_the_codes_the_pwa_names() {
+        // phone-sessions S5: the cap is a 409 the PWA draws its one sentence from,
+        // and a failed spawn is a failure of its own - never the 404 of a session
+        // that is not there, and never a 200 with nothing opened.
+        assert_eq!(Complaint::ChatCap.refusal().status(), 409);
+        assert_eq!(
+            Complaint::ChatCap.refusal().reason(),
+            "your computer has no room for another chat right now"
+        );
+        assert_eq!(Complaint::OpenFailed.refusal().status(), 502);
+        assert_eq!(
+            Complaint::OpenFailed.refusal().reason(),
+            "the chat could not be started on the computer"
+        );
+        // An id the index does not hold is the SAME bare 404 an unknown route is.
+        assert_eq!(Complaint::NoSession.refusal().status(), 404);
+        assert_eq!(Complaint::NoSession.refusal().reason(), "not found");
     }
 
     #[test]
@@ -424,6 +572,10 @@ mod tests {
             (Kind::Stop, r#"{"chat":"c","text":"sobra"}"#),
             (Kind::Answer, r#"{"chat":"c","dialog":"d"}"#),
             (Kind::Answer, r#"{"chat":"c","dialog":"d","answer":"yes"}"#),
+            (Kind::Continue, r#"{"id":"a","extra":1}"#),
+            (Kind::Continue, r#"{}"#),
+            (Kind::Continue, r#"{"id":1}"#),
+            (Kind::Continue, r#"{"chat":"c"}"#),
         ] {
             assert_eq!(
                 answer_kind(kind, body),
@@ -465,7 +617,7 @@ mod tests {
             Err(Refusal::Body)
         );
 
-        // A key written twice, at every depth the three shapes have.
+        // A key written twice, at every depth these shapes have.
         for (kind, body) in [
             (Kind::Send, r#"{"chat":"c","text":"hola","text":"chau"}"#),
             (Kind::Send, r#"{"chat":"c","chat":"c","text":"hola"}"#),
@@ -474,6 +626,7 @@ mod tests {
                 Kind::Answer,
                 r#"{"chat":"c","dialog":"d","answer":{"type":"Cancelled","type":"Cancelled"}}"#,
             ),
+            (Kind::Continue, r#"{"id":"a","id":"b"}"#),
         ] {
             assert_eq!(
                 answer_kind(kind, body),

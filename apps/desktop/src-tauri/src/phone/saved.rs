@@ -429,6 +429,28 @@ impl Saved {
         self.in_flight.load(Ordering::SeqCst)
     }
 
+    /// The session path behind one opaque id this run issued, for the caller that
+    /// OPENS it (phone-sessions S4): `continue` resolves the id here and then asks
+    /// the app's own index whether that session is still the list's.
+    ///
+    /// A name of the wrong shape and a name this run never issued are the same bare
+    /// 404 ([`Refusal::Chat`]) an unknown route is, and nothing is touched to answer
+    /// it: no `stat`, no open, no read. The path never leaves the app - it is the
+    /// key the app's own session list is matched on, and the phone receives the chat
+    /// id it opened and nothing else.
+    ///
+    /// This one does NOT consult the saved list the way [`Saved::transcript`] does,
+    /// and the difference is the point: a session that was opened on the computer is
+    /// no longer in that list, and a `continue` of it must answer "already open"
+    /// rather than not found (S4's idempotence). Whether the index still holds it is
+    /// the bridge's check, against the very list the sidebar draws.
+    pub fn session_of(&self, id: &str) -> Result<String, Refusal> {
+        if !id_shaped(id) {
+            return Err(Refusal::Chat);
+        }
+        lock(&self.ids).by_id.get(id).cloned().ok_or(Refusal::Chat)
+    }
+
     /// The app's answer as it is right now, or [`Refusal::SavedUnavailable`] for
     /// a run that armed no index.
     fn index_view(&self) -> Result<SavedIndexView, Refusal> {

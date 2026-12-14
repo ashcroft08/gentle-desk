@@ -21,6 +21,10 @@ use crate::state::{push_user_message, AppState, ModelsStatus, NoticeLevel};
 pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
     match intent {
         Intent::OpenChat(chat) => Some(for_chat(open(state, chat.clone()))),
+        // The same open with the foreground left alone (phone-sessions S4, L3).
+        Intent::OpenChatInBackground(chat) => {
+            Some(for_chat(open_in_background(state, chat.clone())))
+        }
         Intent::OpenNewChat => Some(for_chat(allocate(state, ChatId::fresh()))),
         Intent::EnsureStarted(chat) => Some(for_chat(ensure_started(state, chat))),
         Intent::RestartChat(chat) => Some(for_chat(open(state, chat.clone()))),
@@ -190,6 +194,32 @@ fn present(state: &mut AppState, chat: &ChatId) {
 fn open(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
     present(state, &chat);
     // The ask is made here, so this chat's one start is behind it.
+    state.chats.mark_started(&chat);
+    vec![ChatCommand::OpenProcess { chat }]
+}
+
+/// Asks for `chat`'s child and leaves the window where it is (phone-sessions S4,
+/// L3): the phone's `continue`, and the reason it is not [`Intent::OpenChat`].
+///
+/// Two things are the desktop's own and one is not:
+///
+/// - a chat this app already holds with a live child answers NO command, which is
+///   what makes the open idempotent by the state: the session path IS the chat, so
+///   a second tap - or a tap on a session the desktop just opened - finds the chat
+///   and starts nothing;
+/// - a chat whose child is gone is reopened exactly as the desktop's open reopens
+///   it (the session travels on the command line), and the death and the stderr of
+///   the old child are cleared, because the fresh one owns them from now on;
+/// - what does NOT happen is [`present`]: the foreground mark, the helper panel's
+///   selection and the chip's data belong to the chat the user is looking at, and a
+///   phone may never move them (L3). The chat is `Opening` all the same, so the
+///   composer of that chat and the phone both know a child is coming up.
+fn open_in_background(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
+    if state.chats.state(&chat).is_some() && !state.chats.is_ended(&chat) {
+        return Vec::new();
+    }
+    drop_restart_notice(state, &chat);
+    state.chats.open_in_background(chat.clone());
     state.chats.mark_started(&chat);
     vec![ChatCommand::OpenProcess { chat }]
 }

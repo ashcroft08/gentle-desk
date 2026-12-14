@@ -19,7 +19,8 @@
 //! app keeps running, the switch stays as the user left it, and the section says
 //! why nothing is listening.
 //!
-//! It also holds what the phone's three actions run (phone-access S6 P2, T4):
+//! It also holds what the phone's actions run (phone-access S6 P2, T4; the
+//! history's own `continue` beside them, phone-sessions S4):
 //! [`arm_phone_actions`] installs one actor, and
 //! [`phone_action`](AppStateHolder::phone_action) is that actor. An action is the
 //! reducer intent the desktop's own composer, Stop and dialog answer produce,
@@ -29,8 +30,11 @@
 //! phone acted), and it answers what happened instead of a slice.
 
 use std::sync::Arc;
+use std::time::Instant;
 
-use gentle_app::{ChatId, Intent};
+use gentle_app::{AppState, ChatId, Intent};
+use gentle_backend::chat_host::policy::{self, ChatView};
+use gentle_backend::chat_host::{ChatKey, Limits as HostLimits};
 use gentle_core::chat::Dialog;
 use gentle_core::i18n::Language;
 use gentle_core::rpc::UiAnswer;
@@ -39,8 +43,8 @@ use gentle_runtime::workspaces;
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, Files, Outcome, SavedFiles, SavedIndex, SavedIndexView,
-    SavedSession, Topic,
+    workspace, Action, Actor, Complaint, Files, Open, Outcome, SavedFiles, SavedIndex,
+    SavedIndexView, SavedSession, Topic,
 };
 
 /// Installs the phone's projection on the hub this run serves from (phone-access
@@ -97,7 +101,7 @@ fn arm_phone_saved(holder: &Arc<AppStateHolder>) {
     );
 }
 
-/// Installs what runs the phone's three actions (phone-access S6 P2, T4) on the
+/// Installs what runs the phone's actions (phone-access S6 P2, T4) on the
 /// run's phone service.
 ///
 /// The actor is the holder and nothing else: an action is a reducer intent folded
@@ -128,13 +132,32 @@ enum Fallback {
     /// The answer should have produced a command: if it did not, the question
     /// stopped waiting between the check and the fold.
     Stale,
+    /// A saved session's open (phone-sessions S4): the one command it can answer
+    /// is `OpenProcess`, and its absence IS the idempotent "already open".
+    Continue,
+}
+
+/// What one action is about to do, or what it answers without touching anything.
+///
+/// The second arm exists because `continue` has one answer that needs no fold: a
+/// session the app already holds with a live child is `already_open`, which is a
+/// fact about the state and never a command (phones-sessions S4's idempotence).
+enum Plan {
+    /// Fold this intent, then answer from the state and the commands it produced.
+    Act {
+        chat: ChatId,
+        intent: Intent,
+        fallback: Fallback,
+    },
+    /// Nothing is folded, because the action is already answered.
+    Done(Outcome),
 }
 
 impl AppStateHolder {
     /// One action of the phone, folded through the app's own rules (phone-access
     /// S6 P2, T4).
     ///
-    /// The three of them name ONE intent each, the very ones the desktop produces:
+    /// Each of them names ONE intent, the very ones the desktop produces:
     /// the composer's prompt (with the `S7` queue), the Stop button's abort (and the
     /// queued prompt a stop cancels), and the answer to a question. What the phone
     /// adds is the chat, named in the request and never taken from the foreground:
@@ -148,7 +171,14 @@ impl AppStateHolder {
     /// commands go to the armed runner, which starts a worker per command: this
     /// thread never waits on a child's pipe.
     pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
-        let (chat, intent, fallback) = self.plan_action(action)?;
+        let (chat, intent, fallback) = match self.plan_action(action)? {
+            Plan::Done(outcome) => return Ok(outcome),
+            Plan::Act {
+                chat,
+                intent,
+                fallback,
+            } => (chat, intent, fallback),
+        };
         // The slice this fold answers is not what the phone receives (its answer is
         // one small object saying what happened); what the WINDOW draws is the push
         // below, the same one a phone read pushes with.
@@ -163,7 +193,7 @@ impl AppStateHolder {
     /// What one action is about to do, or why it cannot: the chat's own id, the
     /// reducer intent it maps to, and what to answer if the fold answers no
     /// command of its own.
-    fn plan_action(&self, action: Action) -> Result<(ChatId, Intent, Fallback), Complaint> {
+    fn plan_action(&self, action: Action) -> Result<Plan, Complaint> {
         match action {
             Action::Send { chat, text } => {
                 let chat = self.phone_chat(&chat)?;
@@ -180,11 +210,11 @@ impl AppStateHolder {
                 if busy {
                     return Err(Complaint::Busy);
                 }
-                Ok((
-                    chat.clone(),
-                    Intent::SendPromptTo { chat, text },
-                    Fallback::Queued,
-                ))
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::SendPromptTo { chat, text },
+                    fallback: Fallback::Queued,
+                })
             }
             Action::Stop { chat } => {
                 let chat = self.phone_chat(&chat)?;
@@ -199,7 +229,11 @@ impl AppStateHolder {
                         Fallback::Idle
                     }
                 };
-                Ok((chat.clone(), Intent::AbortChat(chat), stopping))
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::AbortChat(chat),
+                    fallback: stopping,
+                })
             }
             Action::Answer {
                 chat,
@@ -224,17 +258,135 @@ impl AppStateHolder {
                 if !takes(&asked, &answer) {
                     return Err(Complaint::WrongAnswer);
                 }
-                Ok((
-                    chat.clone(),
-                    Intent::AnswerDialogOf {
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::AnswerDialogOf {
                         chat,
                         id: dialog,
                         answer,
                     },
-                    Fallback::Stale,
-                ))
+                    fallback: Fallback::Stale,
+                })
             }
+            // A stored session opened as a chat on the computer, in the background
+            // (phone-sessions S4, L3). Every refusal it can answer is decided HERE,
+            // before anything is folded, so a refused continue changes nothing at
+            // all.
+            Action::Continue { session } => self.plan_continue(&session),
         }
+    }
+
+    /// `continue`: which chat one opaque id names, and whether there is room for
+    /// it (phone-sessions S4, S5).
+    ///
+    /// The id is resolved through the app's OWN index, exactly as the saved list
+    /// and the transcript resolve theirs: the opaque name this run issued, then the
+    /// session the app's session list holds, and anything else is the bare 404 an
+    /// unknown route is - nothing of the filesystem is touched to answer it
+    /// (S3). The chat is `ChatId::of_session` of that path, which is why the same
+    /// id is the same chat and why two taps can only ever start one child.
+    ///
+    /// Then the states the answer is made of, in the order that makes them true:
+    ///
+    /// 1. a chat the app already holds with a live child is `already_open`, and it
+    ///    needs no room: the cap is never consulted for it;
+    /// 2. a run that cannot start a child at all (no launcher, or a run whose
+    ///    commands nothing runs) is a failed spawn - 502 - because the session is
+    ///    there and the computer is the problem;
+    /// 3. the HOST's live cap (S5): `policy::admit` over the chats this app holds
+    ///    with a child behind them, so 409 is the host's own answer and not a
+    ///    second rule invented here.
+    fn plan_continue(&self, session: &str) -> Result<Plan, Complaint> {
+        let path = self
+            .phone()
+            .saved()
+            .session_of(session)
+            .map_err(|_refusal| Complaint::NoSession)?;
+        let chat = ChatId::of_session(&path);
+        let app = lock(&self.app);
+        // The session must still be the list's: an id whose session was deleted on
+        // the computer names nothing, exactly as it does for the transcript's read.
+        if !app.sessions.iter().any(|listed| listed.path == path) {
+            return Err(Complaint::NoSession);
+        }
+        let already = app.chats.state(&chat).is_some() && !app.chats.is_ended(&chat);
+        let room = !self.live_cap_refuses(&app);
+        drop(app);
+        if already {
+            return Ok(Plan::Done(Outcome::Continued {
+                chat: chat.as_str().to_owned(),
+                open: Open::AlreadyOpen,
+            }));
+        }
+        if self.cannot_spawn() {
+            return Err(Complaint::OpenFailed);
+        }
+        if !room {
+            return Err(Complaint::ChatCap);
+        }
+        Ok(Plan::Act {
+            chat: chat.clone(),
+            intent: Intent::OpenChatInBackground(chat),
+            fallback: Fallback::Continue,
+        })
+    }
+
+    /// Whether this run could not start a child even if it asked: the launcher is
+    /// not on this machine (the run's one fatal), or nothing would run the command
+    /// the fold answers (a run whose setup step never armed the runner).
+    ///
+    /// Both are a FAILED SPAWN and not a cap: the computer has room and the session
+    /// is there, and the phone is told the one thing that is true - the chat could
+    /// not be started (phone-sessions S5).
+    fn cannot_spawn(&self) -> bool {
+        self.launcher_missing
+            .load(std::sync::atomic::Ordering::SeqCst)
+            || self.fatal().is_some()
+            || lock(&self.chat_commands).is_none()
+    }
+
+    /// Whether the live cap would refuse one more child right now (phone-sessions
+    /// S5), asked of the HOST's own rule rather than of a copy of it.
+    ///
+    /// `policy::admit` refuses only when the live count is at the cap AND every
+    /// live child is protected - the foreground one, one running a turn, one still
+    /// starting - so a refusal is exactly the state the S5 sentence describes from
+    /// the phone's side: every chat busy. A chat that may be reaped is no refusal,
+    /// because the host makes room for the continue the way it does for the
+    /// desktop's own open.
+    ///
+    /// The WORKING cap (3) is not asked here, and that is a finding of T2, not an
+    /// omission: `policy::admit` gates OPENING on the live cap alone, and
+    /// `working_full` only gates STARTING A MODEL CALL - a decision the app's own
+    /// reducer makes by QUEUEING the prompt (chat-concurrency-limits S4), never by
+    /// refusing anything. So no open can be refused by the working cap, only the
+    /// live cap has a complaint on this route, and the artboard's working-cap
+    /// refusal frame is retired with it (phone-sessions S5, T2).
+    ///
+    /// The views are the app's replica of the host's slots: a chat this app holds,
+    /// whose child was asked for (`is_started`) and is not gone (`is_ended`). It is
+    /// a replica and not the host's map - a child the host reaped behind an
+    /// expected close is still counted here - which can only make this check
+    /// STRICTER, never laxer: a reaped child is idle, so it is unprotected, so the
+    /// cap admits. What it can never do is answer 200 for an open the host then
+    /// refuses, because every protected chat of this replica is one whose child is
+    /// live in the host too.
+    fn live_cap_refuses(&self, app: &AppState) -> bool {
+        let now = Instant::now();
+        let views: Vec<ChatView> = app
+            .chats
+            .ids()
+            .into_iter()
+            .filter(|chat| app.chats.is_started(chat) && !app.chats.is_ended(chat))
+            .map(|chat| ChatView {
+                key: key_of(chat),
+                working: app.chats.is_working(chat),
+                foreground: app.chats.foreground() == Some(chat),
+                pending: app.chats.is_opening(chat),
+                last_active: now,
+            })
+            .collect();
+        policy::admit(&HostLimits::default(), &views).is_err()
     }
 
     /// The chat one id TEXT names, if the app has it OPEN: the same round trip the
@@ -254,8 +406,8 @@ impl AppStateHolder {
     /// section (`AppStateHolder::apply`), so the two can disagree: a chat that
     /// closed in between answers no command at all, and its absence is invisible in
     /// the commands themselves. The state the fold produced is what settles it, and
-    /// a chat that is gone there is the bare 404 an unknown chat is - for all three
-    /// actions, never a `stopped:true` that stopped nothing and never a 409 about a
+    /// a chat that is gone there is the bare 404 an unknown chat is - for every
+    /// action, never a `stopped:true` that stopped nothing and never a 409 about a
     /// chat that no longer exists (L13's verifier).
     fn outcome_of(
         &self,
@@ -297,6 +449,26 @@ impl AppStateHolder {
             Fallback::Stopped => Ok(Outcome::Stopped),
             Fallback::Idle => Ok(Outcome::Idle),
             Fallback::Stale => Err(Complaint::StaleDialog),
+            // A continue IS its open command (phone-sessions S4): the fold answers
+            // `OpenProcess` when the chat had to be started, and nothing at all when
+            // the app already held it with a live child. That absence is the answer,
+            // never a failure - it is the idempotence the phone's two taps rest on.
+            Fallback::Continue => {
+                let started = commands.iter().any(|command| {
+                    matches!(
+                        command,
+                        gentle_app::ChatCommand::OpenProcess { chat: named } if named == chat
+                    )
+                });
+                Ok(Outcome::Continued {
+                    chat: chat.as_str().to_owned(),
+                    open: if started {
+                        Open::Opened
+                    } else {
+                        Open::AlreadyOpen
+                    },
+                })
+            }
         }
     }
 
@@ -494,6 +666,17 @@ impl AppStateHolder {
     }
 }
 
+/// The host key of one chat, as `gentle_runtime::chat_keys` builds it: a stored
+/// chat's key is its session file, which is the only key this side needs (a chat
+/// with no session yet answers no session path, and the live cap's decision does
+/// not depend on which key a victim has).
+fn key_of(chat: &ChatId) -> ChatKey {
+    match chat.session_path() {
+        Some(path) => ChatKey::Saved(std::path::PathBuf::from(path)),
+        None => ChatKey::new_chat(),
+    }
+}
+
 /// The id of one pending question, read the way `crates/app` reads it: the four
 /// kinds carry the id the child gave them, and `crates/app` keeps that one rule.
 fn dialog_id(dialog: &Dialog) -> &str {
@@ -532,7 +715,7 @@ mod tests {
     //! lock, so the two can disagree: a chat that closed in between answers no
     //! command at all, exactly like a chat that had something to cancel. The answer
     //! is therefore read from the fold's OWN state, and a chat that is gone there is
-    //! the bare 404 an unknown chat is - for all three actions, never a
+    //! the bare 404 an unknown chat is - for every chat action, never a
     //! `stopped:true` that stopped nothing and never a 409 about a chat that does
     //! not exist.
 

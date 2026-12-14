@@ -50,6 +50,24 @@ pub enum Intent {
     /// Make a chat the foreground one. Its child is started if it has none, and
     /// no other chat is stopped.
     OpenChat(ChatId),
+    /// Open a chat's child WITHOUT making it the foreground one (phone-sessions
+    /// S4, L3: «Se abre en segundo plano»).
+    ///
+    /// This is [`Intent::OpenChat`] with the one thing the phone may not cause
+    /// taken out. The child is asked for and the chat is [`ChatActivity::Opening`]
+    /// until it is up, exactly as the desktop's own open does it - and the window
+    /// keeps the chat it was on, with its mark, its finished-unread state and the
+    /// chip's data that belongs to the child the user is looking at.
+    ///
+    /// It is IDEMPOTENT, and by the state rather than by the caller: a chat this
+    /// app already holds with a live child answers NO command at all, so a session
+    /// that is already open (on the desktop, or because a second tap arrived while
+    /// the first one's child was coming up) is never started twice. A chat whose
+    /// child is gone is reopened, like the desktop's own open: the session travels
+    /// on the command line.
+    ///
+    /// [`ChatActivity::Opening`]: crate::ChatActivity::Opening
+    OpenChatInBackground(ChatId),
     /// A chat that did not exist before, with an id of its own.
     OpenNewChat,
     /// Start that chat's child, if this chat never had one started (welcome-screen
