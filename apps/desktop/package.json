@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:phone && vite build",
-    "build:phone": "vite build --config phone/vite.config.ts",
+    "build:phone": "vite build --config phone/vite.config.ts && vite build --config phone/vite.sw.config.ts && node phone/scripts/check-sw.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",

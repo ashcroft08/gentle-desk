@@ -15,10 +15,11 @@
 // to the one cached document, because every route of this app is a hash of the
 // same document.
 //
-// The worker imports its rules and nothing else, so the build emits it as ONE
-// self-contained file under its own fixed name (`sw.js`), and the server serves
-// it `no-store`: a browser compares the bytes it installed with the bytes it
-// fetches, and a cached copy would pin the old worker for ever.
+// The worker is compiled by its own Vite pass (`vite.sw.config.ts`) as ONE
+// self-contained classic script under its own fixed name (`sw.js`), so whatever
+// it imports is inlined and no shared chunk is ever referenced, and the server
+// serves it `no-store`: a browser compares the bytes it installed with the bytes
+// it fetches, and a cached copy would pin the old worker for ever.
 
 import {
   CACHE,
