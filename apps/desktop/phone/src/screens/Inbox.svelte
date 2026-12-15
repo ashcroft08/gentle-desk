@@ -24,7 +24,6 @@
   import { agoIn, SEP } from '../format'
   import { foreign, groups, hiddenChats, visible } from '../inbox'
   import type { PhoneCopy } from '../copy'
-  import PushOffer from '../push/PushOffer.svelte'
 
   let {
     chats,
@@ -33,7 +32,6 @@
     savedTotal = 0,
     language,
     copy,
-    push = false,
     onOpen,
     onHistory = () => {},
   }: {
@@ -48,8 +46,6 @@
     /** The language of the app: the mark names and the ages read it. */
     language: LanguageView
     copy: PhoneCopy
-    /** Whether the notification offer card is drawn above the cards (T5). */
-    push?: boolean
     onOpen: (chat: Chat) => void
     /** The history row: one level down, on a screen of its own. */
     onHistory?: () => void
@@ -74,9 +70,6 @@
 </script>
 
 <div class="pwa-list">
-  {#if push}
-    <PushOffer {copy} />
-  {/if}
   {#if cards.length === 0}
     <p class="pwa-empty">{copy.emptyInbox}</p>
   {:else}

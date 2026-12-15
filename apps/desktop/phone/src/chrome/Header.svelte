@@ -7,6 +7,7 @@
   // is open: the artboard's rule for the phone. When it is not, the band below the
   // header says so (chrome/Band.svelte), so the state is never carried by a colour
   // alone - the dot's own name travels for a screen reader either way.
+  import type { Snippet } from 'svelte'
   import type { PhoneCopy } from '../copy'
 
   let {
@@ -15,6 +16,7 @@
     back = null,
     onBack = null,
     live = false,
+    actions = undefined,
     copy,
   }: {
     /** The screen's own title: a chat's, an agent's, or the inbox's word. */
@@ -26,6 +28,8 @@
     onBack?: (() => void) | null
     /** Whether the stream is open right now. */
     live?: boolean
+    /** Optional trailing controls (the inbox's notification bell). */
+    actions?: Snippet
     copy: PhoneCopy
   } = $props()
 </script>
@@ -44,6 +48,9 @@
       <p class="pwa-ctx">{subtitle}</p>
     {/if}
   </div>
+  {#if actions}
+    {@render actions()}
+  {/if}
   {#if live}
     <span class="pwa-live">
       <i aria-hidden="true"></i>

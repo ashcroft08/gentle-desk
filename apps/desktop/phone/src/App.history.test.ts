@@ -172,6 +172,30 @@ describe('the inbox and its one row', () => {
   })
 })
 
+describe('the notifications bell in the shell (T9)', () => {
+  it('draws no notifications card in Chats', async () => {
+    const stream = (await mountInbox())[0]
+    stream.handlers.onSnapshot(JSON.stringify(inbox([chat('one')])))
+    await settle()
+
+    expect(document.querySelector('.pwa-offer')).toBeNull()
+    expect(screen.queryByText('Avisos con la app cerrada')).toBeNull()
+  })
+
+  it('draws the bell on the inbox route and nowhere else', async () => {
+    const stream = (await mountInbox())[0]
+    stream.handlers.onSnapshot(JSON.stringify(inbox([chat('one')])))
+    await settle()
+    expect(screen.getByRole('button', { name: 'Avisos: apagados' })).toBeTruthy()
+
+    cleanup()
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    expect(screen.queryByRole('button', { name: /^(Avisos|Notifications):/ })).toBeNull()
+  })
+})
+
 describe('coming back from a session', () => {
   it('keeps the chip, the position and the focus on the row that was opened', async () => {
     wire.answers.set('api/session?id=9c1e', savedThread(ROWS[1]))

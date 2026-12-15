@@ -6,6 +6,7 @@ import '../../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { phoneCopy } from '../copy'
+import PushBell from './PushBell.svelte'
 import PushOffer from './PushOffer.svelte'
 
 const ES = phoneCopy('es')
@@ -174,5 +175,113 @@ describe('state F: active or permission denied', () => {
     await fireEvent.click(retry)
     await waitFor(() => expect(b.requestPermission).toHaveBeenCalledTimes(1))
     expect(screen.getByText(ES.pushDeniedTitle)).toBeTruthy()
+  })
+})
+
+describe('the header bell and its bottom sheet (T9)', () => {
+  it('labels the bell off and shows the install steps inside the sheet', async () => {
+    fakeBrowser({ standalone: false, controller: false })
+    render(PushBell, { copy: ES })
+
+    const bell = await waitFor(() => screen.getByRole('button', { name: ES.pushBellOff }))
+    expect(bell.querySelector('.pwa-bell-dot')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await fireEvent.click(bell)
+
+    const sheet = await waitFor(() => screen.getByRole('dialog'))
+    expect(sheet.getAttribute('aria-modal')).toBe('true')
+    await waitFor(() => expect(screen.getByText(ES.pushInstallTitle)).toBeTruthy())
+    expect(screen.getByText(ES.pushInstallBody)).toBeTruthy()
+    for (const step of ES.pushInstallSteps) expect(screen.getByText(step)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: ES.pushActivate })).toBeNull()
+  })
+
+  it('labels the bell active with a green dot and opens the active sheet', async () => {
+    fakeBrowser({ permission: 'granted', subscribed: subOf('https://fcm.googleapis.com/one') })
+    render(PushBell, { copy: ES })
+
+    const bell = await waitFor(() => screen.getByRole('button', { name: ES.pushBellOn }))
+    expect(bell.querySelector('.pwa-bell-dot')).toBeTruthy()
+
+    await fireEvent.click(bell)
+
+    await waitFor(() => expect(screen.getByText(ES.pushActiveTitle)).toBeTruthy())
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText(ES.pushActiveBody)).toBeTruthy()
+    expect(screen.getByText(ES.pushActiveNote)).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.pushDeactivate })).toBeTruthy()
+  })
+
+  it('opens the offer sheet from the bell and activates through the same push calls', async () => {
+    const b = fakeBrowser({ permission: 'default', asked: 'granted' })
+    render(PushBell, { copy: EN })
+
+    const bell = await waitFor(() => screen.getByRole('button', { name: EN.pushBellOff }))
+    expect(bell.querySelector('.pwa-bell-dot')).toBeNull()
+
+    await fireEvent.click(bell)
+    const activate = await waitFor(() => screen.getByRole('button', { name: EN.pushActivate }))
+    expect(screen.getByText(EN.pushOfferBody)).toBeTruthy()
+    expect(screen.getByText(EN.pushOfferNote)).toBeTruthy()
+
+    await fireEvent.click(activate)
+
+    await waitFor(() => expect(screen.getByText(EN.pushActiveTitle)).toBeTruthy())
+    expect(b.requestPermission).toHaveBeenCalled()
+    expect(b.subscribe).toHaveBeenCalledTimes(1)
+    expect(b.fetchCalls.map((call) => call.url)).toEqual(['api/push/key', 'api/push/subscribe'])
+    expect(screen.getByRole('button', { name: EN.pushBellOn })).toBeTruthy()
+  })
+
+  it('deactivates from the active sheet through pushManager and the server, and updates the bell', async () => {
+    const sub = subOf('https://fcm.googleapis.com/one')
+    const b = fakeBrowser({ permission: 'granted', subscribed: sub })
+    render(PushBell, { copy: ES })
+
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: ES.pushBellOn })))
+    const off = await waitFor(() => screen.getByRole('button', { name: ES.pushDeactivate }))
+    await fireEvent.click(off)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: ES.pushActivate })).toBeTruthy())
+    expect(sub.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(b.fetchCalls.at(-1)?.url).toBe('api/push/unsubscribe')
+    expect(screen.getByRole('button', { name: ES.pushBellOff })).toBeTruthy()
+  })
+
+  it('shows the denied state in the sheet and retries permission from its button', async () => {
+    const b = fakeBrowser({ permission: 'denied' })
+    render(PushBell, { copy: ES })
+
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: ES.pushBellOff })))
+    const retry = await waitFor(() => screen.getByRole('button', { name: ES.pushRetry }))
+    expect(screen.getByText(ES.pushDeniedTitle)).toBeTruthy()
+    expect(screen.getByText(ES.pushDeniedBody)).toBeTruthy()
+
+    await fireEvent.click(retry)
+    await waitFor(() => expect(b.requestPermission).toHaveBeenCalledTimes(1))
+    expect(screen.getByText(ES.pushDeniedTitle)).toBeTruthy()
+  })
+
+  it('moves focus into the sheet, closes on Escape and the scrim, and returns focus to the bell', async () => {
+    fakeBrowser({ permission: 'granted' })
+    render(PushBell, { copy: ES })
+
+    const bell = await waitFor(() => screen.getByRole('button', { name: ES.pushBellOff }))
+    bell.focus()
+    await fireEvent.click(bell)
+
+    const sheet = await waitFor(() => screen.getByRole('dialog'))
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true))
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(bell))
+
+    await fireEvent.click(bell)
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    await fireEvent.click(document.querySelector('.pwa-scrim') as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(bell))
   })
 })

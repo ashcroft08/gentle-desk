@@ -25,6 +25,7 @@
   import { headOf } from './head'
   import { createLanding } from './landing.svelte'
   import { createLook } from './look.svelte'
+  import PushBell from './push/PushBell.svelte'
   import { createReads } from './reads.svelte'
   import { HISTORY, isStream } from './routes'
   import AgentScreen from './screens/Agent.svelte'
@@ -100,6 +101,10 @@
   const band = $derived(isStream(route) ? shell.live : !reads.failed)
 </script>
 
+{#snippet inboxBell()}
+  <PushBell {copy} />
+{/snippet}
+
 <div class="pwa-app">
   <Header
     title={head.title}
@@ -107,6 +112,7 @@
     back={head.back}
     onBack={head.back === null ? null : shell.goBack}
     live={shell.live}
+    actions={route.kind === 'inbox' ? inboxBell : undefined}
     {copy}
   />
   <Band live={band} silent={shell.silent} {copy} />
@@ -128,7 +134,6 @@
       savedTotal={reads.total}
       {language}
       {copy}
-      push={true}
       onOpen={(row) => shell.move({ kind: 'chat', chat: row.id, view: 'chat' }, true)}
       onHistory={() => shell.move(HISTORY, true)}
     />
