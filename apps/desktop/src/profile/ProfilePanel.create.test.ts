@@ -16,6 +16,7 @@ import { setLanguage } from '../i18n/language.svelte'
 import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
+import HEADER_SOURCE from './ProfilesHeader.svelte?raw'
 import { profileCopy } from './copy'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -80,6 +81,32 @@ describe('the create action beside the profile name', () => {
     expect(heading).toBeTruthy()
     expect(screen.getByText(copy.profilesLabel)).toBeTruthy()
     expect(action().disabled).toBe(false)
+  })
+
+  // The maintainer's «esto de nuevo perfil no se ve como boton parece mas texto»:
+  // the action reuses the house secondary `.btn` (border, surface fill, focus
+  // ring) and carries the app's plus icon instead of drawing as muted text.
+  it('wears the house secondary button class and the plus icon, and is still a button', () => {
+    draw()
+
+    const button = action()
+    expect(button.tagName).toBe('BUTTON')
+    expect(button.classList.contains('btn')).toBe(true)
+    const icon = button.querySelector('svg')
+    expect(icon).not.toBeNull()
+    expect(icon?.getAttribute('aria-hidden')).toBe('true')
+    expect(button.textContent).toContain(copy.create.newProfile)
+
+    // Its own rule positions the control and must not cancel `.btn`'s border,
+    // fill and text colour with a transparent, muted text look.
+    const sheet = HEADER_SOURCE.slice(
+      HEADER_SOURCE.indexOf('<style>'),
+      HEADER_SOURCE.indexOf('</style>'),
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const local = sheet.match(/\.pvnew\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(local).toContain('margin-left: auto')
+    expect(local).not.toContain('transparent')
+    expect(local).not.toContain('color: var(--muted)')
   })
 
   it('is drawn disabled while a write is in flight, and writes nothing', async () => {

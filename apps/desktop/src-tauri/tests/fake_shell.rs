@@ -28,7 +28,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use gentle_app::ChatActivity;
+use gentle_backend::session_rename::DiskFiles;
 use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::chat_rename::{self, Renamed};
 use gentle_desk_lib::close::{BridgeSteps, CloseFlow, Deadlines};
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigWriter;
@@ -50,6 +53,7 @@ fn messages(view: &ViewState) -> Vec<MessageView> {
 use gentle_desk_lib::effects::RuntimeExecutor;
 use gentle_desk_lib::events::EventPump;
 use gentle_desk_lib::pending::PendingFolders;
+use gentle_desk_lib::workspace_remove::ShellClose;
 
 /// The stand-in child, relative to the repository root.
 const FAKE: &str = "tools/fake-gentle-shell/fake.mjs";
@@ -223,6 +227,40 @@ impl Bridge {
     /// close flow runs before the caches: the host here is the run's real one.
     fn stop_children(&self) {
         self.app.executor.shutdown();
+    }
+
+    /// The rename a sidebar row's inline editor sends, through the very module
+    /// the `rename_session` command calls: the real disk seam, the holder's own
+    /// activity rule, and the app's own Close chat as the close it hands over
+    /// (the shell's `Bridge::close_first`, assembled here from the same public
+    /// pieces so a windowless test runs the real close).
+    fn rename(&self, chat: &str, name: &str) -> Renamed {
+        let executor = Arc::clone(&self.app.executor);
+        let folding = Arc::clone(&self.holder);
+        let run: Arc<dyn Fn(Vec<gentle_app::ChatCommand>) + Send + Sync> =
+            Arc::new(move |commands| {
+                for command in commands {
+                    let ran = gentle_desk_lib::effects::run_one(command, executor.as_ref());
+                    for input in ran.inputs {
+                        folding.fold_input(input);
+                    }
+                }
+            });
+        let close = ShellClose::new(Arc::clone(&self.holder), run);
+        chat_rename::rename(
+            &self.holder,
+            &DiskFiles,
+            self.holder.as_ref(),
+            &close,
+            chat,
+            name,
+        )
+    }
+
+    /// The pass the rename command asks for once the append landed: the session
+    /// list re-reads the files and pushes the name back.
+    fn refresh_sessions(&self) {
+        self.app.sessions.request();
     }
 
     fn pushed(&self) -> Vec<ViewState> {
@@ -854,4 +892,266 @@ fn an_unresolvable_launcher_is_the_runs_global_banner() {
         start_pids(harness.log()).is_empty(),
         "a launcher that is not there starts no child"
     );
+}
+
+/// The two rows one settled `hello` turn leaves in the thread: the user's own
+/// line and the stand-in's echo.
+/// The thread's text rows of one slice, read from `items` (the rows travel there
+/// once; the duplicated `messages` list was dropped by the push trim).
+fn messages_of(view: &ViewState) -> Vec<MessageView> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn hello_turn() -> Vec<MessageView> {
+    vec![
+        MessageView {
+            id: "msg-0".to_owned(),
+            role: MessageRole::User,
+            text: "hello".to_owned(),
+            streaming: false,
+            error: None,
+            images: Vec::new(),
+        },
+        MessageView {
+            id: "msg-1".to_owned(),
+            role: MessageRole::Assistant,
+            text: "echo: hello".to_owned(),
+            streaming: false,
+            error: None,
+            images: Vec::new(),
+        },
+    ]
+}
+
+/// Opens a NEW chat, sends `hello` and waits for the turn to settle, answering
+/// the stored id the chat took and the slice the settled turn pushed.
+fn chat_with_a_turn(bridge: &Bridge) -> (String, ViewState) {
+    open_new_chat(bridge);
+    wait_for("the chat's child to answer its first request", || {
+        (bridge.holder.view().activity.is_empty()).then_some(())
+    });
+    let stored = stored_id(bridge, "new-1");
+    bridge.dispatch(UiIntent::SendPrompt {
+        text: "hello".to_owned(),
+    });
+    let settled = wait_for("the hello turn to settle", || {
+        last_where(&bridge.pushed, |view| {
+            messages_of(view) == hello_turn() && view.activity.is_empty()
+        })
+    });
+    (stored, settled)
+}
+
+#[test]
+fn renaming_a_chat_keeps_its_thread_on_screen() {
+    // The report: «cuando renombro un chat todo su contenido se borra». The
+    // rename is one `session_info` line appended to the session file, so the
+    // chat's id, its thread and its working state must not move at all.
+    let Some(_harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, settled) = chat_with_a_turn(&bridge);
+    // The row and the header send the chat id the slice carries.
+    let session = stored
+        .strip_prefix("session:")
+        .expect("a stored chat names its session file");
+
+    let before = bridge.pushed().len();
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+    assert!(renamed.written, "the append landed");
+    assert_eq!(
+        messages_of(&renamed.view),
+        hello_turn(),
+        "the rename's own slice erased the thread it renamed"
+    );
+
+    // The pass the command asks for reads the name back: the title moves, and
+    // nothing else does. It folds into the holder, so the answer is read there.
+    bridge.refresh_sessions();
+    let view = wait_for("the renamed chat's title to arrive", || {
+        let view = bridge.holder.view();
+        (view.foreground_title.as_deref() == Some("Ejemplo 1")).then_some(view)
+    });
+    assert_eq!(
+        view.foreground_chat.as_deref(),
+        Some(stored.as_str()),
+        "the title moved and the chat did not"
+    );
+    assert_eq!(
+        messages_of(&view),
+        hello_turn(),
+        "the pass that read the new name erased the thread: {session}"
+    );
+    assert_eq!(
+        view.items.len(),
+        settled.items.len(),
+        "every drawn row of the thread survived the rename"
+    );
+    // No push of the chat may ever carry fewer rows than the thread had: the
+    // user's thread is one thing the rename cannot touch, in any order the
+    // append and the pass land in.
+    let after = bridge.pushed();
+    for view in after.iter().skip(before) {
+        if view.foreground_chat.as_deref() == Some(stored.as_str()) {
+            assert!(
+                messages_of(view).len() >= hello_turn().len(),
+                "a push of the renamed chat lost its rows: {:?}",
+                messages_of(view)
+            );
+        }
+    }
+}
+
+#[test]
+fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
+    // The screenshot: a chat named by hand whose thread is empty while its
+    // progress row still counts. A working chat is never renamed (the rule
+    // `chat_rename` shares with delete), so neither its thread nor its working
+    // mark can be lost to the append.
+    let Some(_harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, _settled) = chat_with_a_turn(&bridge);
+
+    // Only the pushes this turn causes count: the turn before it left a
+    // `Working` mark of its own in the recorder.
+    let before = bridge.pushed().len();
+    bridge.dispatch(UiIntent::SendPrompt {
+        text: "slow".to_owned(),
+    });
+    wait_for("the slow turn's first rows", || {
+        let pushed = bridge.pushed();
+        pushed
+            .iter()
+            .skip(before)
+            .rev()
+            .find(|view| {
+                messages_of(view).len() == 3
+                    && view
+                        .activity
+                        .iter()
+                        .any(|mark| mark.activity == ChatActivityMark::Working)
+            })
+            .cloned()
+    });
+    let working = bridge.holder.view();
+    assert_eq!(
+        messages_of(&working).len(),
+        4,
+        "the running turn's rows are on screen, the streaming one included"
+    );
+
+    let session = stored.strip_prefix("session:").expect("stored");
+    assert_eq!(
+        bridge.holder.session_activity(session),
+        ChatActivity::Working,
+        "the activity the rule reads is the mark the row draws"
+    );
+
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+    assert!(!renamed.written, "a working chat is refused");
+    // The refusal's own slice is the thread as it stands: the rows it had, the
+    // streaming row included, and the working mark the progress row counts from.
+    assert_eq!(
+        messages_of(&renamed.view)
+            .iter()
+            .map(|message| message.id.clone())
+            .collect::<Vec<_>>(),
+        messages_of(&working)
+            .iter()
+            .map(|message| message.id.clone())
+            .collect::<Vec<_>>(),
+        "the refusal took the thread with it"
+    );
+    assert_eq!(
+        renamed.view.activity, working.activity,
+        "and the working mark the progress row counts from"
+    );
+}
+
+#[test]
+fn renaming_a_chat_the_old_build_detached_heals_it_and_stops_its_child_once() {
+    // The maintainer's "Ejemplo 1": a chat the buggy build already renamed, whose
+    // child is live and holding the broken chain. The repair writes an entry that
+    // attaches to the last real one, and the child that loaded the broken chain is
+    // closed through the app's own Close chat - an EXPECTED close, so no death
+    // notice - and the next use starts a fresh child over the healed file.
+    let Some(harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, _settled) = chat_with_a_turn(&bridge);
+    let session = stored
+        .strip_prefix("session:")
+        .expect("a stored chat names its session file");
+    let file = Path::new(session);
+    let mut broken = std::fs::read_to_string(file).expect("the stand-in's session file");
+    if !broken.ends_with('\n') {
+        broken.push('\n');
+    }
+    // The line the buggy rename left: no id, no parent.
+    broken.push_str("{\"type\":\"session_info\",\"name\":\"Old buggy name\"}\n");
+    std::fs::write(file, &broken).expect("the session file the bug leaves behind");
+    let first_pid = start_pids(harness.log())[0];
+
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+
+    assert!(renamed.written, "the append landed");
+    assert!(renamed.healed, "the rename repaired the detached file");
+    assert_eq!(
+        renamed.view.foreground_chat, None,
+        "the healed chat's child was closed, so it left the open set"
+    );
+    wait_for("the healed chat's child to stop", || {
+        exited(harness.log(), first_pid).then_some(())
+    });
+    let view = wait_for("the expected close to be folded", || {
+        let view = bridge.holder.view();
+        (view.open_chats == 0).then_some(view)
+    });
+    assert!(
+        view.notices.is_empty(),
+        "an expected close is not a death: {:?}",
+        view.notices
+    );
+    // The repair itself: the broken line is kept, and a node with an id follows it.
+    let healed = std::fs::read_to_string(file).expect("the session file");
+    assert!(
+        healed.starts_with(&broken),
+        "no existing byte was rewritten"
+    );
+    let appended: serde_json::Value =
+        serde_json::from_str(healed.lines().last().expect("the appended line"))
+            .expect("the appended line is JSON");
+    assert_eq!(
+        appended.get("type").and_then(|kind| kind.as_str()),
+        Some("session_info")
+    );
+    assert_eq!(
+        appended.get("name").and_then(|value| value.as_str()),
+        Some("Ejemplo 1")
+    );
+    assert!(
+        appended
+            .get("id")
+            .and_then(|id| id.as_str())
+            .is_some_and(|id| !id.is_empty()),
+        "the repaired entry is a node: {appended}"
+    );
+
+    // The next use: the chat is opened again and a FRESH child reads the healed file.
+    bridge.dispatch(UiIntent::OpenChat {
+        chat_id: stored.clone(),
+    });
+    wait_for("a fresh child for the repaired chat", || {
+        (start_pids(harness.log()).len() == 2).then_some(())
+    });
 }
