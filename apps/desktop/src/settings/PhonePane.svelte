@@ -57,8 +57,11 @@
     void dispatchIntent({ type: 'SetPhonePush', data: { on: !phone.push } })
   }
 
-  function removeDevice(index: number): void {
-    void dispatchIntent({ type: 'RemovePhonePushDevice', data: { index } })
+  function removeDevice(device: PhoneView['push_devices'][number]): void {
+    void dispatchIntent({
+      type: 'RemovePhonePushDevice',
+      data: { label: device.label, created_at: device.created_at },
+    })
   }
 
   function testPush(): void {

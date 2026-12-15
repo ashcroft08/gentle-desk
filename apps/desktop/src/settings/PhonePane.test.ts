@@ -255,15 +255,16 @@ describe('the Phone pane', () => {
   })
 })
 
+const CREATED = Date.UTC(2026, 11, 15, 2, 40)
+
 /** The same run with notifications on and one subscribed phone (web-push T5). */
 function pushOn(overrides: Partial<PhoneView> = {}): PhoneView {
-  const created = Date.UTC(2026, 11, 15, 2, 40)
-  const last = created + 3 * 60 * 1000
+  const last = CREATED + 3 * 60 * 1000
   return {
     ...on(),
     push: true,
     push_devices: [
-      { label: 'Android \u00b7 Chrome', created_at: created, last_push_at: last },
+      { label: 'Android \u00b7 Chrome', created_at: CREATED, last_push_at: last },
     ],
     ...overrides,
   }
@@ -313,13 +314,47 @@ describe('the notification card (web-push T5)', () => {
 
     await fireEvent.click(button(panel, EN.removeDevice))
     await tick()
-    expect(sent()).toEqual([{ type: 'RemovePhonePushDevice', data: { index: 0 } }])
+    expect(sent()).toEqual([
+      {
+        type: 'RemovePhonePushDevice',
+        data: { label: 'Android \u00b7 Chrome', created_at: CREATED },
+      },
+    ])
 
     await fireEvent.click(button(panel, EN.sendTest))
     await tick()
     expect(sent()).toEqual([
-      { type: 'RemovePhonePushDevice', data: { index: 0 } },
+      {
+        type: 'RemovePhonePushDevice',
+        data: { label: 'Android \u00b7 Chrome', created_at: CREATED },
+      },
       { type: 'TestPhonePush' },
+    ])
+  })
+
+  it('removes the device clicked by its stable key, not its position', async () => {
+    const second = CREATED + 60_000
+    const panel = pane(
+      pushOn({
+        push_devices: [
+          { label: 'Android \u00b7 Chrome', created_at: CREATED, last_push_at: null },
+          { label: 'iOS \u00b7 Safari', created_at: second, last_push_at: null },
+        ],
+      }),
+    )
+    const removes = within(panel)
+      .getAllByRole('button')
+      .filter((element) => element.textContent?.trim() === EN.removeDevice)
+    expect(removes).toHaveLength(2)
+
+    await fireEvent.click(removes[1])
+    await tick()
+
+    expect(sent()).toEqual([
+      {
+        type: 'RemovePhonePushDevice',
+        data: { label: 'iOS \u00b7 Safari', created_at: second },
+      },
     ])
   })
 

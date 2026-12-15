@@ -688,11 +688,17 @@ impl AppStateHolder {
 
     /// Remove one stored push subscription from the Settings devices list
     /// (web-push T5): the store removes it directly, so no HTTP route is needed.
-    /// The index is the position in [`PhoneView::push_devices`].
-    pub fn remove_phone_push_device(&self, index: u32) -> ViewState {
+    /// The device is matched by its stable key, the fixed-vocabulary `label` and
+    /// `created_at` that [`PhoneView::push_devices`] exposes - never by position,
+    /// which a re-subscribe at the cap can shift between render and click. A key
+    /// that matches no entry removes nothing and is not an error.
+    pub fn remove_phone_push_device(&self, label: &str, created_at: f64) -> ViewState {
         if let Ok(store) = self.phone().push_store() {
             if let Ok(subscriptions) = store.subscriptions() {
-                if let Some(entry) = subscriptions.get(index as usize) {
+                if let Some(entry) = subscriptions
+                    .iter()
+                    .find(|entry| entry.label == label && entry.created_at as f64 == created_at)
+                {
                     let _ = store.unsubscribe(&entry.endpoint);
                 }
             }

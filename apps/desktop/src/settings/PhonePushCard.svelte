@@ -18,7 +18,7 @@
     phone: PhoneView
     copy: PhoneCopy
     onToggle: () => void
-    onRemoveDevice: (index: number) => void
+    onRemoveDevice: (device: PhoneView['push_devices'][number]) => void
     onTest: () => void
   } = $props()
 
@@ -93,14 +93,14 @@
       </div>
 
       <div class="ph-devs" aria-label={copy.pushDevicesLabel}>
-        {#each phone.push_devices as device, index (index)}
+        {#each phone.push_devices as device (device.label + ' ' + device.created_at)}
           <div class="ph-dev">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.8" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg>
             <div class="ph-grow">
               <span class="ph-nm">{device.label}</span>
               <div class="ph-sub">{deviceLine(device)}</div>
             </div>
-            <button class="btn" type="button" onclick={() => onRemoveDevice(index)}>{copy.removeDevice}</button>
+            <button class="btn" type="button" onclick={() => onRemoveDevice(device)}>{copy.removeDevice}</button>
           </div>
         {/each}
       </div>

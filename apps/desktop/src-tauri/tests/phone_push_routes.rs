@@ -15,16 +15,19 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use ring::rand::SystemRandom;
 
+use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::config::ConfigSnapshot;
+use gentle_desk_lib::contract::UiIntent;
 use gentle_desk_lib::phone::{
     Config, Limits, PushStore, Refusal, ServeRead, ServeStatus, Service, Subscription, Tailnet,
-    PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
+    MAX_SUBSCRIPTIONS, PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
 };
 use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
 
 /// One running phone service over a scratch folder, with push either enabled or
 /// left off exactly as the config flag would leave it.
 struct Phone {
-    service: Service,
+    service: Arc<Service>,
     port: u16,
     prefix: String,
     /// The phone folder itself (`.../phone`), where the prefix and push files live.
@@ -41,12 +44,12 @@ impl Phone {
         let tmp = tempfile::tempdir().expect("a temp dir outside the worktree");
         let dir = tmp.path().join("phone");
         let port = free_port();
-        let service = Service::new(
+        let service = Arc::new(Service::new(
             Some(dir.clone()),
             FakeTailnet::answering() as Arc<dyn Tailnet>,
             FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
             Config { port, limits },
-        );
+        ));
         service.set_push(push_on);
         service.start().expect("the server starts");
         let prefix = service
@@ -130,6 +133,16 @@ impl Phone {
             .expect("the push store is open")
             .subscriptions()
             .expect("the store is readable")
+    }
+
+    /// The Settings bridge over this service, with Web Push switched on.
+    fn holder(&self) -> AppStateHolder {
+        let holder = AppStateHolder::with_config(ConfigSnapshot::at(Some(
+            &self._tmp.path().join("config.json"),
+        )));
+        holder.set_phone_service(Arc::clone(&self.service));
+        holder.set_phone_push(true);
+        holder
     }
 }
 
@@ -447,4 +460,128 @@ fn the_push_routes_go_through_the_whole_admission_pipeline() {
     let read_path = phone.path("/api/push/key");
     let post_read = phone.post_at(&read_path, "{}", None, (&[], &[]));
     assert_eq!(status_of(&post_read), 405);
+}
+
+// ------------------------------------------------------ device removal key
+
+/// A User-Agent per subscription that maps to a distinct closed-vocabulary
+/// label, so a device key names exactly one row even when timestamps tie.
+fn distinct_ua(index: u32) -> &'static str {
+    match index {
+        0 => "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        1 => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1 Safari/605.1",
+        2 => "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+        3 => "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Edg/120.0",
+        4 => "Mozilla/5.0 (X11; CrOS x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        5 => "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+        6 => "Mozilla/5.0 (Linux; Android 14; Mobile; rv:121.0) Gecko/121.0 Firefox/121.0",
+        7 => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1 CriOS/120.0",
+        8 => "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        9 => "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0; rv:121.0) Gecko/20100101 Firefox/121.0",
+        _ => "Other",
+    }
+}
+
+fn intent_json(label: &str, created_at: f64) -> serde_json::Value {
+    serde_json::json!({
+        "type": "RemovePhonePushDevice",
+        "data": { "label": label, "created_at": created_at }
+    })
+}
+
+#[test]
+fn removing_a_push_device_matches_label_and_created_at_after_the_list_shifts() {
+    let phone = Phone::start(true);
+    let holder = phone.holder();
+    let (p256dh, auth) = valid_keys();
+    let store = phone.service.push_store().expect("the push store is open");
+
+    // Fill the cap through the store directly so the route's write budget is
+    // still available for the re-subscribe that evicts the oldest device.
+    for n in 0..MAX_SUBSCRIPTIONS as u32 {
+        store
+            .subscribe(&endpoint(n + 1), &p256dh, &auth, Some(distinct_ua(n)))
+            .expect("a valid subscription");
+    }
+    let before = holder.phone_view();
+    assert_eq!(before.push_devices.len(), MAX_SUBSCRIPTIONS);
+    let oldest = before.push_devices[0].clone();
+    let target = before.push_devices[1].clone();
+    assert_eq!(oldest.label, "Android \u{b7} Chrome");
+    assert_eq!(target.label, "iOS \u{b7} Safari");
+
+    // A re-subscribe at the cap evicts the oldest: the device that was rendered
+    // at position 1 is now at position 0, and the old position names another row.
+    let evicting = phone.post(
+        "/api/push/subscribe",
+        &subscribe_body(&endpoint(MAX_SUBSCRIPTIONS as u32 + 1), &p256dh, &auth),
+        Some(distinct_ua(MAX_SUBSCRIPTIONS as u32)),
+    );
+    assert_eq!(status_of(&evicting), 200);
+    let shifted = holder.phone_view();
+    assert_eq!(shifted.push_devices.len(), MAX_SUBSCRIPTIONS);
+    assert!(
+        shifted.push_devices.iter().all(|d| d.label != oldest.label),
+        "the oldest device was evicted at the cap"
+    );
+    assert_eq!(shifted.push_devices[0].label, target.label);
+    assert_eq!(shifted.push_devices[0].created_at, target.created_at);
+
+    let intent: UiIntent = serde_json::from_value(intent_json(&target.label, target.created_at))
+        .expect("the removal intent carries the stable key, never an index");
+    let after = holder.dispatch(intent);
+    assert_eq!(after.phone.push_devices.len(), MAX_SUBSCRIPTIONS - 1);
+    assert!(
+        after
+            .phone
+            .push_devices
+            .iter()
+            .all(|d| d.label != target.label),
+        "the exact device the view showed was removed"
+    );
+    let labels: Vec<String> = phone
+        .subscriptions()
+        .into_iter()
+        .map(|entry| entry.label)
+        .collect();
+    assert!(!labels.contains(&target.label));
+    assert!(
+        labels.iter().any(|label| label == "macOS \u{b7} Edge"),
+        "the device that moved into the old position was left alone"
+    );
+
+    // No entry matches: the stale key removed nothing and is not an error.
+    let stable: Vec<String> = labels.clone();
+    let stale: UiIntent = serde_json::from_value(intent_json(&target.label, target.created_at))
+        .expect("a stale key still deserializes");
+    let unchanged = holder.dispatch(stale);
+    assert_eq!(unchanged.phone.push_devices.len(), stable.len());
+    let after_stale: Vec<String> = phone
+        .subscriptions()
+        .into_iter()
+        .map(|entry| entry.label)
+        .collect();
+    assert_eq!(after_stale, stable, "a missing entry changes nothing");
+
+    // Wrong timestamp on an existing label also matches nothing.
+    let survivor = after_stale[0].clone();
+    let present = phone
+        .subscriptions()
+        .into_iter()
+        .find(|entry| entry.label == survivor)
+        .expect("the surviving entry");
+    let wrong_time: UiIntent =
+        serde_json::from_value(intent_json(&present.label, present.created_at as f64 + 1.0))
+            .expect("a mismatched timestamp deserializes");
+    let after_wrong_time = holder.dispatch(wrong_time);
+    assert_eq!(after_wrong_time.phone.push_devices.len(), stable.len());
+    let after_wrong: Vec<String> = phone
+        .subscriptions()
+        .into_iter()
+        .map(|entry| entry.label)
+        .collect();
+    assert_eq!(
+        after_wrong, stable,
+        "a mismatched timestamp changes nothing"
+    );
 }

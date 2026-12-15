@@ -1189,10 +1189,15 @@ pub enum UiIntent {
         on: bool,
     },
     /// Remove one stored push subscription from the devices list (web-push T5),
-    /// by its index in [`PhoneView::push_devices`]; the bridge removes it from
-    /// the store directly, with no HTTP route.
+    /// by its stable key as [`PhoneView::push_devices`] exposes it: the fixed
+    /// vocabulary label and `created_at` (an `f64` like the view's, for the same
+    /// generated-bindings reason). The endpoint and browser keys never reach
+    /// this wire; the bridge removes only the exact matching entry from the
+    /// store directly, with no HTTP route, and a key that matches nothing changes
+    /// nothing.
     RemovePhonePushDevice {
-        index: u32,
+        label: String,
+        created_at: f64,
     },
     /// Send one test notification now (web-push T5): the sender is called
     /// directly with kind `done` and the chat title `gentle-desk`.

@@ -4472,11 +4472,16 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 } } | 
 /**
  *  Remove one stored push subscription from the devices list (web-push T5),
- *  by its index in [`PhoneView::push_devices`]; the bridge removes it from
- *  the store directly, with no HTTP route.
+ *  by its stable key as [`PhoneView::push_devices`] exposes it: the fixed
+ *  vocabulary label and `created_at` (an `f64` like the view's, for the same
+ *  generated-bindings reason). The endpoint and browser keys never reach
+ *  this wire; the bridge removes only the exact matching entry from the
+ *  store directly, with no HTTP route, and a key that matches nothing changes
+ *  nothing.
  */
 { type: "RemovePhonePushDevice"; data: {
-	index: number,
+	label: string,
+	created_at: number | null,
 } } | 
 /**
  *  Send one test notification now (web-push T5): the sender is called
@@ -5152,11 +5157,16 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 } } | 
 /**
  *  Remove one stored push subscription from the devices list (web-push T5),
- *  by its index in [`PhoneView::push_devices`]; the bridge removes it from
- *  the store directly, with no HTTP route.
+ *  by its stable key as [`PhoneView::push_devices`] exposes it: the fixed
+ *  vocabulary label and `created_at` (an `f64` like the view's, for the same
+ *  generated-bindings reason). The endpoint and browser keys never reach
+ *  this wire; the bridge removes only the exact matching entry from the
+ *  store directly, with no HTTP route, and a key that matches nothing changes
+ *  nothing.
  */
 { type: "RemovePhonePushDevice"; data: {
-	index: number,
+	label: string,
+	created_at: number | null,
 } } | 
 /**
  *  Send one test notification now (web-push T5): the sender is called

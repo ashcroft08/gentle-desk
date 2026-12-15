@@ -154,6 +154,7 @@ describe('state F: active or permission denied', () => {
     const off = await waitFor(() => screen.getByRole('button', { name: EN.pushDeactivate }))
     expect(screen.getByText(EN.pushActiveTitle)).toBeTruthy()
     expect(screen.getByText(EN.pushActiveBody)).toBeTruthy()
+    expect(screen.getByText(EN.pushActiveNote)).toBeTruthy()
 
     await fireEvent.click(off)
 
