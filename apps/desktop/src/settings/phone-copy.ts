@@ -92,6 +92,11 @@ export interface PhoneCopy {
   pushDevicesLabel: string
   subscribedAt: (when: string) => string
   lastPush: (age: string) => string
+  lastResultOk: (age: string) => string
+  lastResultFailed: (reason: string, age: string) => string
+  networkTimeout: string
+  networkConnect: string
+  networkOther: string
   noPushYet: string
   removeDevice: string
   /** The one test action. */
@@ -149,6 +154,11 @@ const ENGLISH: PhoneCopy = {
   pushDevicesLabel: 'Subscribed phones',
   subscribedAt: (when) => `Subscribed ${when}`,
   lastPush: (age) => `last notification ${age} ago`,
+  lastResultOk: (age) => `Last notification: sent ${age} ago`,
+  lastResultFailed: (reason, age) => `Last notification: failed (${reason}) ${age} ago`,
+  networkTimeout: 'timed out',
+  networkConnect: 'no connection',
+  networkOther: 'network error',
   noPushYet: 'no notifications yet',
   removeDevice: 'Remove',
   sendTest: 'Send a test notification',
@@ -206,6 +216,11 @@ const SPANISH: typeof ENGLISH = {
   pushDevicesLabel: 'Celulares suscriptos',
   subscribedAt: (when) => `Suscripto ${when}`,
   lastPush: (age) => `último aviso hace ${age}`,
+  lastResultOk: (age) => `Último aviso: salió hace ${age}`,
+  lastResultFailed: (reason, age) => `Último aviso: no salió (${reason}) hace ${age}`,
+  networkTimeout: 'sin conexión',
+  networkConnect: 'sin conexión al servidor',
+  networkOther: 'error de red',
   noPushYet: 'todavía sin avisos',
   removeDevice: 'Quitar',
   sendTest: 'Mandar un aviso de prueba',

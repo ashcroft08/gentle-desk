@@ -17,10 +17,10 @@ use ring::rand::SystemRandom;
 
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
-use gentle_desk_lib::contract::UiIntent;
+use gentle_desk_lib::contract::{PhonePushOutcomeView, UiIntent};
 use gentle_desk_lib::phone::{
-    Config, Limits, PushStore, Refusal, ServeRead, ServeStatus, Service, Subscription, Tailnet,
-    MAX_SUBSCRIPTIONS, PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
+    Config, Limits, PushOutcome, PushStore, Refusal, ServeRead, ServeStatus, Service, Subscription,
+    Tailnet, MAX_SUBSCRIPTIONS, PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
 };
 use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
 
@@ -254,6 +254,42 @@ fn the_phone_view_lists_subscribed_devices_with_label_and_times() {
     let off_view = off.service.view(true);
     assert!(!off_view.push);
     assert!(off_view.push_devices.is_empty());
+}
+
+#[test]
+fn the_phone_view_exposes_the_last_send_attempt_outcome_without_keys() {
+    let phone = Phone::start(true);
+    let (p256dh, auth) = valid_keys();
+    let answer = phone.post(
+        "/api/push/subscribe",
+        &subscribe_body(&endpoint(1), &p256dh, &auth),
+        Some("Android Chrome"),
+    );
+    assert_eq!(status_of(&answer), 200);
+    let store = phone.service.push_store().expect("the push store opens");
+    let when = 1_700_000_000_000u64;
+    store
+        .record_result(&endpoint(1), when, PushOutcome::Refused { status: 403 })
+        .expect("the attempt is stored");
+
+    let view = phone.service.view(true);
+    let device = &view.push_devices[0];
+    assert_eq!(device.last_push_at, None);
+    let last = device
+        .last_result
+        .as_ref()
+        .expect("the last attempt travels");
+    assert_eq!(last.outcome, PhonePushOutcomeView::Refused);
+    assert_eq!(last.status, Some(403));
+    assert_eq!(last.network, None);
+    assert_eq!(last.at_ms, when as f64);
+    let json = serde_json::to_string(&view).expect("the view serializes");
+    assert!(
+        !json.contains(&p256dh),
+        "the browser public key never travels"
+    );
+    assert!(!json.contains(&auth), "the auth secret never travels");
+    assert!(!json.contains(&endpoint(1)), "the endpoint never travels");
 }
 
 // ------------------------------------------------------------------ rotation

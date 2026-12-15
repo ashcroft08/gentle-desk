@@ -62,9 +62,12 @@ pub(crate) use moments::{dialog_kinds, event_signal, EventMoment, FoldMoments};
 pub use moments::{Moment, MomentKind};
 pub use send::{
     HttpTransport, PushPost, PushSender, PushTransport, MAX_PUSH_TITLE_CHARS,
-    PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE, PUSH_TTL_SECS, RATE_LIMIT_BACKOFF,
+    PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE, PUSH_TTL_SECS, PUSH_URGENCY_HIGH,
+    PUSH_URGENCY_NORMAL, RATE_LIMIT_BACKOFF,
 };
-pub use subscriptions::{device_label, Subscription, SubscriptionKeys};
+pub use subscriptions::{
+    device_label, NetworkErrorKind, PushAttempt, PushOutcome, Subscription, SubscriptionKeys,
+};
 pub use vapid::{VAPID_EXPIRY_SECS, VAPID_SUBJECT};
 
 /// The file the VAPID PKCS#8 key pair is kept in, inside the phone folder.
@@ -234,8 +237,18 @@ impl PushStore {
         vapid::authorization(self, endpoint, now_secs)
     }
 
-    /// Record a successful (`201`) delivery on one stored subscription. A gone
-    /// endpoint is a no-op; only the sender of T4 calls this.
+    /// Record the outcome of the last send attempt for one subscription. A
+    /// gone endpoint is a no-op; only the sender calls this.
+    pub fn record_result(
+        &self,
+        endpoint: &str,
+        at_ms: u64,
+        outcome: PushOutcome,
+    ) -> Result<(), PushError> {
+        subscriptions::record_result(self, endpoint, at_ms, outcome)
+    }
+
+    /// Record a successful (`201`) delivery on one stored subscription.
     pub fn record_delivery(&self, endpoint: &str, when_ms: u64) -> Result<(), PushError> {
         subscriptions::record_delivery(self, endpoint, when_ms)
     }

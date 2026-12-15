@@ -30,13 +30,17 @@ use super::action::Actions;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::push::{
-    FoldMoments, HttpTransport, MomentKind, PushError, PushSender, PushStore, PushTransport,
+    FoldMoments, HttpTransport, MomentKind, NetworkErrorKind, PushError, PushOutcome, PushSender,
+    PushStore, PushTransport,
 };
 use super::saved::Saved;
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
 use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
-use crate::contract::{PhonePushDeviceView, PhoneTailnetView, PhoneView};
+use crate::contract::{
+    PhonePushDeviceView, PhonePushLastResultView, PhonePushNetworkView, PhonePushOutcomeView,
+    PhoneTailnetView, PhoneView,
+};
 
 /// The last read of this machine: the tailnet facts and what Tailscale serves,
 /// `None` until the first read answers.
@@ -201,8 +205,11 @@ impl Service {
     /// - the done latch is updated for every fold regardless of the flag, so
     ///   nothing is later replayed as a stale moment;
     /// - a done moment pushes once per (chat, kind) until a new turn starts;
-    /// - nothing fires while the phone is actively viewing that chat (an open
-    ///   `Topic::Chat`/`Topic::Agent` stream on the live hub);
+    /// - a finished reply does not fire while the phone is actively viewing
+    ///   that chat (an open `Topic::Chat`/`Topic::Agent` stream on the live hub).
+    ///   Dialog moments are never suppressed: a backgrounded PWA can keep its
+    ///   chat stream open for minutes and the server cannot see page visibility,
+    ///   so a duplicate notice is safer than a missing question;
     /// - nothing fires while `phone_push` is OFF or there is no subscription.
     pub(crate) fn notify_fold(&self, signals: FoldMoments) {
         let mut to_send = Vec::new();
@@ -215,7 +222,7 @@ impl Service {
                 if moment.kind == MomentKind::Done && !done.insert(moment.chat_id.clone()) {
                     continue;
                 }
-                if self.live.is_viewing_chat(&moment.chat_id) {
+                if moment.kind == MomentKind::Done && self.live.is_viewing_chat(&moment.chat_id) {
                     continue;
                 }
                 to_send.push(moment);
@@ -240,6 +247,30 @@ impl Service {
                 }
                 // One subscription's refusal never stops the others and never
                 // logs; `send_moment` handles every response rule itself.
+                let _ = sender.send_moment(&store, &moment);
+            }
+        });
+    }
+
+    /// Send the Settings test notification (kind `done`, chat title
+    /// `gentle-desk`) through the service's own sender on a worker thread, so it
+    /// shares the configured transport and records its outcome in the store.
+    pub(crate) fn send_test_push(&self) {
+        if !self.push_enabled() {
+            return;
+        }
+        let Ok(store) = self.push_store() else {
+            return;
+        };
+        let sender = lock(&self.push_sender).clone();
+        let enabled = Arc::clone(&self.push_enabled);
+        std::thread::spawn(move || {
+            if enabled.load(Ordering::SeqCst) {
+                let moment = super::push::Moment {
+                    kind: MomentKind::Done,
+                    chat_id: "gentle-desk".to_owned(),
+                    title: "gentle-desk".to_owned(),
+                };
                 let _ = sender.send_moment(&store, &moment);
             }
         });
@@ -406,6 +437,7 @@ impl Service {
                     label: entry.label,
                     created_at: entry.created_at as f64,
                     last_push_at: entry.last_push_at.map(|at| at as f64),
+                    last_result: entry.last_result.map(push_last_result_view),
                 })
                 .collect()
         } else {
@@ -474,6 +506,31 @@ impl Service {
 impl Default for Service {
     fn default() -> Self {
         Self::live()
+    }
+}
+
+/// Map one stored attempt into the closed view Settings draws; the endpoint,
+/// keys and any transport text never cross.
+fn push_last_result_view(attempt: super::push::PushAttempt) -> PhonePushLastResultView {
+    let (outcome, status, network) = match attempt.outcome {
+        PushOutcome::Ok => (PhonePushOutcomeView::Ok, None, None),
+        PushOutcome::Gone { status } => (PhonePushOutcomeView::Gone, Some(status), None),
+        PushOutcome::Throttled => (PhonePushOutcomeView::Throttled, None, None),
+        PushOutcome::Refused { status } => (PhonePushOutcomeView::Refused, Some(status), None),
+        PushOutcome::Network { kind } => {
+            let kind = match kind {
+                NetworkErrorKind::Timeout => PhonePushNetworkView::Timeout,
+                NetworkErrorKind::Connect => PhonePushNetworkView::Connect,
+                NetworkErrorKind::Other => PhonePushNetworkView::Other,
+            };
+            (PhonePushOutcomeView::Network, None, Some(kind))
+        }
+    };
+    PhonePushLastResultView {
+        outcome,
+        status,
+        network,
+        at_ms: attempt.at_ms as f64,
     }
 }
 

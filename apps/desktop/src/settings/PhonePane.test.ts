@@ -264,7 +264,12 @@ function pushOn(overrides: Partial<PhoneView> = {}): PhoneView {
     ...on(),
     push: true,
     push_devices: [
-      { label: 'Android \u00b7 Chrome', created_at: CREATED, last_push_at: last },
+      {
+        label: 'Android \u00b7 Chrome',
+        created_at: CREATED,
+        last_push_at: last,
+        last_result: null,
+      },
     ],
     ...overrides,
   }
@@ -337,8 +342,13 @@ describe('the notification card (web-push T5)', () => {
     const panel = pane(
       pushOn({
         push_devices: [
-          { label: 'Android \u00b7 Chrome', created_at: CREATED, last_push_at: null },
-          { label: 'iOS \u00b7 Safari', created_at: second, last_push_at: null },
+          {
+            label: 'Android \u00b7 Chrome',
+            created_at: CREATED,
+            last_push_at: null,
+            last_result: null,
+          },
+          { label: 'iOS \u00b7 Safari', created_at: second, last_push_at: null, last_result: null },
         ],
       }),
     )
@@ -356,6 +366,50 @@ describe('the notification card (web-push T5)', () => {
         data: { label: 'iOS \u00b7 Safari', created_at: second },
       },
     ])
+  })
+
+  it('shows the outcome of the last send attempt on the device line', () => {
+    type LastResult = NonNullable<PhoneView['push_devices'][number]['last_result']>
+    const base = pushOn()
+    const device = base.push_devices[0]!
+    const at = CREATED + 2 * 60 * 1000
+    const cases: [LastResult, string, string][] = [
+      [
+        { outcome: 'ok', status: null, network: null, at_ms: at },
+        'Last notification: sent',
+        'Último aviso: salió',
+      ],
+      [
+        { outcome: 'gone', status: 410, network: null, at_ms: at },
+        'Last notification: failed (HTTP 410)',
+        'Último aviso: no salió (HTTP 410)',
+      ],
+      [
+        { outcome: 'throttled', status: null, network: null, at_ms: at },
+        'Last notification: failed (HTTP 429)',
+        'Último aviso: no salió (HTTP 429)',
+      ],
+      [
+        { outcome: 'refused', status: 403, network: null, at_ms: at },
+        'Last notification: failed (HTTP 403)',
+        'Último aviso: no salió (HTTP 403)',
+      ],
+      [
+        { outcome: 'network', status: null, network: 'timeout', at_ms: at },
+        EN.networkTimeout,
+        ES.networkTimeout,
+      ],
+    ]
+    for (const [last_result, english, spanish] of cases) {
+      setLanguage('en')
+      const panel = pane({ ...base, push_devices: [{ ...device, last_result }] })
+      expect(panel.textContent).toContain(english)
+      cleanup()
+      setLanguage('es')
+      const spanishPanel = pane({ ...base, push_devices: [{ ...device, last_result }] })
+      expect(spanishPanel.textContent).toContain(spanish)
+      cleanup()
+    }
   })
 
   it('turns notifications off with one intent', async () => {

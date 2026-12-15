@@ -17,13 +17,14 @@ use std::time::{Duration, Instant};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use gentle_app::{ChatId, Input, Intent, SessionItem};
-use gentle_core::rpc::{RpcEvent, UiAnswer, UiRequest};
+use gentle_core::rpc::{decode_line, Decoded, RpcEvent, UiAnswer, UiRequest};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::phone::{
-    encrypt_aes128gcm, Config, HttpTransport, Limits, Moment, MomentKind, PushError, PushPost,
-    PushSender, PushStore, PushTransport, ServeRead, ServeStatus, Service, Subscription, Tailnet,
-    Topic, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS, VAPID_KEY_FILE, VAPID_SUBJECT,
+    encrypt_aes128gcm, Config, HttpTransport, Limits, Moment, MomentKind, NetworkErrorKind,
+    PushError, PushOutcome, PushPost, PushSender, PushStore, PushTransport, ServeRead, ServeStatus,
+    Service, Subscription, Tailnet, Topic, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS,
+    PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, VAPID_KEY_FILE, VAPID_SUBJECT,
 };
 use phone_seam::{FakeServe, FakeTailnet};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
@@ -207,6 +208,35 @@ impl PushTransport for FakeTransport {
         state.posts.push(post.clone());
         self.changed.notify_all();
         Ok(status)
+    }
+}
+
+/// A transport that always fails with `error`, recording each posted frame.
+struct ErrorTransport {
+    error: String,
+    posts: Mutex<Vec<PushPost>>,
+}
+
+impl ErrorTransport {
+    fn new(error: &str) -> Arc<Self> {
+        Arc::new(Self {
+            error: error.to_owned(),
+            posts: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn posts(&self) -> Vec<PushPost> {
+        self.posts.lock().expect("error transport lock").clone()
+    }
+}
+
+impl PushTransport for ErrorTransport {
+    fn post(&self, post: &PushPost) -> Result<u16, String> {
+        self.posts
+            .lock()
+            .expect("error transport lock")
+            .push(post.clone());
+        Err(self.error.clone())
     }
 }
 
@@ -508,6 +538,141 @@ fn sender_keeps_the_subscription_and_does_not_record_on_other_refusals() {
         let stored = store.subscriptions().expect("readable");
         assert_eq!(stored.len(), 1, "{status} keeps the subscription");
         assert_eq!(stored[0].last_push_at, None, "{status} is not success");
+    }
+}
+
+#[test]
+fn sender_records_each_last_attempt_outcome_in_the_store() {
+    let cases: [(u16, PushOutcome); 4] = [
+        (201, PushOutcome::Ok),
+        (429, PushOutcome::Throttled),
+        (403, PushOutcome::Refused { status: 403 }),
+        (500, PushOutcome::Refused { status: 500 }),
+    ];
+    for (status, expected) in cases {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let dir = tmp.path().join("phone");
+        let store = fresh_store(&dir);
+        store.public_key().expect("key generated");
+        let receiver = make_receiver();
+        let endpoint = "https://fcm.googleapis.com/fcm/send/attempt";
+        subscribe(&store, endpoint, &receiver);
+        let transport = FakeTransport::always(status);
+        let sender = PushSender::new(transport.clone());
+        let moment = Moment {
+            kind: MomentKind::Question,
+            chat_id: "session:C:/x".to_owned(),
+            title: "Pregunta".to_owned(),
+        };
+
+        sender.send_moment(&store, &moment).expect("send loop");
+        let stored = store.subscriptions().expect("readable");
+        assert_eq!(stored.len(), 1, "{status} keeps the subscription");
+        let attempt = stored[0]
+            .last_result
+            .as_ref()
+            .unwrap_or_else(|| panic!("{status} records the last attempt"));
+        assert_eq!(attempt.outcome, expected, "status {status}");
+        assert!(attempt.at_ms > 0, "the attempt carries its time");
+        if status == 201 {
+            assert_eq!(
+                stored[0].last_push_at,
+                Some(attempt.at_ms),
+                "201 records delivery and the attempt at the same time"
+            );
+        } else {
+            assert_eq!(stored[0].last_push_at, None, "{status} is not a success");
+        }
+        let persisted = attempt.clone();
+        drop(store);
+        let reopened = PushStore::open(&dir).expect("reopen");
+        let stored = reopened.subscriptions().expect("readable");
+        assert_eq!(
+            stored[0].last_result.as_ref(),
+            Some(&persisted),
+            "{status} persists the last attempt"
+        );
+    }
+}
+
+#[test]
+fn sender_records_the_network_error_kind_without_persisting_the_error_text() {
+    let marker = "HOSTILE-NETWORK-ERROR-payload-body";
+    let cases = [
+        ("timeout", NetworkErrorKind::Timeout),
+        ("connect", NetworkErrorKind::Connect),
+        (marker, NetworkErrorKind::Other),
+    ];
+    for (error, expected) in cases {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let dir = tmp.path().join("phone");
+        let store = fresh_store(&dir);
+        store.public_key().expect("key generated");
+        let receiver = make_receiver();
+        subscribe(
+            &store,
+            "https://fcm.googleapis.com/fcm/send/network",
+            &receiver,
+        );
+        let transport = ErrorTransport::new(error);
+        let sender = PushSender::new(transport.clone());
+        let moment = Moment {
+            kind: MomentKind::NeedsYou,
+            chat_id: "session:C:/x".to_owned(),
+            title: "Mi chat".to_owned(),
+        };
+
+        sender.send_moment(&store, &moment).expect("send loop");
+        assert_eq!(transport.posts().len(), 1, "one attempt, no retry loop");
+        let stored = store.subscriptions().expect("readable");
+        assert_eq!(stored.len(), 1, "a network error keeps the subscription");
+        assert_eq!(stored[0].last_push_at, None);
+        let attempt = stored[0]
+            .last_result
+            .as_ref()
+            .expect("the last attempt is recorded");
+        assert_eq!(
+            attempt.outcome,
+            PushOutcome::Network { kind: expected },
+            "error {error:?}"
+        );
+        let persisted = std::fs::read_to_string(dir.join(PUSH_SUBSCRIPTIONS_FILE))
+            .expect("the subscription file");
+        assert!(
+            !persisted.contains(marker),
+            "the transport error text never reaches the store"
+        );
+    }
+}
+
+#[test]
+fn sender_sets_high_urgency_for_dialog_moments_and_normal_for_done() {
+    let cases = [
+        (MomentKind::NeedsYou, PUSH_URGENCY_HIGH),
+        (MomentKind::Question, PUSH_URGENCY_HIGH),
+        (MomentKind::Done, PUSH_URGENCY_NORMAL),
+    ];
+    for (kind, expected) in cases {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let store = fresh_store(&tmp.path().join("phone"));
+        store.public_key().expect("key generated");
+        let receiver = make_receiver();
+        subscribe(
+            &store,
+            "https://fcm.googleapis.com/fcm/send/urgency",
+            &receiver,
+        );
+        let transport = FakeTransport::always(201);
+        let sender = PushSender::new(transport.clone());
+        let moment = Moment {
+            kind,
+            chat_id: "session:C:/x".to_owned(),
+            title: "Mi chat".to_owned(),
+        };
+        sender.send_moment(&store, &moment).expect("send loop");
+        let posts = transport.posts();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].urgency, expected, "{kind:?} urgency");
     }
 }
 
@@ -887,27 +1052,157 @@ fn no_push_while_the_flag_is_off_or_without_subscriptions() {
 }
 
 #[test]
-fn no_push_while_the_phone_is_viewing_that_chat() {
+fn done_waits_while_the_phone_views_the_chat_and_questions_are_never_suppressed() {
     let bridge = Bridge::start(true);
-    let _receiver = bridge.subscribe();
+    let mut receiver = bridge.subscribe();
     let chat = bridge.open_chat(CHAT, "Mi chat");
     let viewing = bridge
         .service
         .live_hub()
         .open(&Topic::Chat(chat.as_str().to_owned()));
 
+    // A blocking dialog is the one thing the user must not miss: an open chat
+    // stream (which a backgrounded PWA can keep alive for minutes) never
+    // suppresses it. A duplicate notice is safer than a missing question.
     bridge.dialog(&chat, confirm("viewed", "¿Sí?", "¿Seguimos?"));
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "needs-you");
+    bridge.answer(&chat, "viewed");
+    let mut receiver = bridge.subscribe();
+    bridge.dialog(&chat, select("question", "¿Ahora?"));
+    let posts = bridge.transport.wait_for(2);
+    let payload = decode_json(&receiver.decrypt(&posts[1].body));
+    assert_eq!(payload["kind"], "question");
+
+    // "Terminó una respuesta" stays suppressed while the phone is looking at
+    // that chat, and the done latch is not replayed after leaving.
+    bridge.event(&chat, RpcEvent::AgentStart);
+    bridge.event(
+        &chat,
+        RpcEvent::AgentEnd {
+            will_retry: Some(false),
+        },
+    );
     quiet_pause();
-    assert!(
-        bridge.transport.posts().is_empty(),
-        "a chat the phone is actively viewing gets no push"
+    assert_eq!(
+        bridge.transport.posts().len(),
+        2,
+        "a viewed chat gets no done push"
     );
 
     drop(viewing);
-    bridge.answer(&chat, "viewed");
-    bridge.dialog(&chat, select("after", "¿Ahora?"));
-    bridge.transport.wait_for(1);
-    assert_eq!(bridge.transport.posts().len(), 1);
+    quiet_pause();
+    assert_eq!(
+        bridge.transport.posts().len(),
+        2,
+        "the suppressed done is not replayed after leaving"
+    );
+    let mut receiver = bridge.subscribe();
+    bridge.event(&chat, RpcEvent::AgentStart);
+    bridge.event(
+        &chat,
+        RpcEvent::AgentEnd {
+            will_retry: Some(false),
+        },
+    );
+    let posts = bridge.transport.wait_for(3);
+    let payload = decode_json(&receiver.decrypt(&posts[2].body));
+    assert_eq!(payload["kind"], "done");
+}
+
+#[test]
+fn an_open_inbox_stream_is_not_viewing_any_chat() {
+    let bridge = Bridge::start(true);
+    let mut receiver = bridge.subscribe();
+    let chat = bridge.open_chat(CHAT, "Mi chat");
+    let inbox = bridge.service.live_hub().open(&Topic::Inbox);
+
+    bridge.dialog(&chat, select("inbox", "¿Elegir?"));
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "question");
+    drop(inbox);
+}
+
+#[test]
+fn raw_pi_ask_user_dialog_events_become_question_moments() {
+    let lines = [
+        r#"{"type":"extension_ui_request","id":"ask-1","method":"select","title":"Question","options":["A","B","Type your answer"]}"#,
+        r#"{"type":"extension_ui_request","id":"ask-2","method":"input","title":"Question","placeholder":"Type your answer"}"#,
+    ];
+    for line in lines {
+        let bridge = Bridge::start(true);
+        let mut receiver = bridge.subscribe();
+        let chat = bridge.open_chat(CHAT, "Mi chat");
+        let Decoded::Event(event) = decode_line(line) else {
+            panic!("the fixture line decodes as one event: {line}");
+        };
+        bridge.event(&chat, event);
+        let posts = bridge.transport.wait_for(1);
+        let payload = decode_json(&receiver.decrypt(&posts[0].body));
+        assert_eq!(payload["kind"], "question");
+        assert_eq!(payload["chatId"], chat.as_str());
+    }
+}
+
+#[test]
+fn dialog_moments_fire_for_session_and_fresh_new_chat_ids() {
+    // History opens a stored chat as `session:<path>`.
+    let bridge = Bridge::start(true);
+    let mut receiver = bridge.subscribe();
+    let session_chat = bridge.open_chat(CHAT, "Historial");
+    assert!(
+        session_chat.as_str().starts_with("session:"),
+        "a stored chat carries the session: prefix"
+    );
+    bridge.dialog(&session_chat, select("s1", "¿Elegir?"));
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "question");
+    assert_eq!(payload["chatId"], session_chat.as_str());
+
+    // A brand-new chat carries `new-N`.
+    let bridge = Bridge::start(true);
+    let mut receiver = bridge.subscribe();
+    let fresh = ChatId::fresh();
+    assert!(fresh.as_str().starts_with("new-"));
+    bridge
+        .holder
+        .fold_input(Input::Intent(Intent::OpenChat(fresh.clone())));
+    bridge.holder.fold_input(Input::ChatOpened {
+        chat: fresh.clone(),
+    });
+    bridge.dialog(&fresh, select("n1", "¿Elegir?"));
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "question");
+    assert_eq!(payload["chatId"], fresh.as_str());
+}
+
+#[test]
+fn test_button_uses_the_services_sender_and_records_the_attempt() {
+    let bridge = Bridge::start(true);
+    let mut receiver = bridge.subscribe();
+    let _ = bridge.holder.test_phone_push();
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "done");
+    assert_eq!(payload["chat"], "gentle-desk");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let stored = bridge.store().subscriptions().expect("readable");
+        if let Some(attempt) = stored[0].last_result.as_ref() {
+            assert_eq!(attempt.outcome, PushOutcome::Ok);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the test push records its last attempt"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 // Keep the default transport import exercised so its public constructor stays
