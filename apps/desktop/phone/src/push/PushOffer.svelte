@@ -8,7 +8,7 @@
   // The browser facts come from `push.ts`; every word comes from the app's own
   // dictionary, in the desktop's language, so both languages draw the same states.
   import { onMount } from 'svelte'
-  import type { PhoneCopy } from '../copy'
+  import type { PushCopy } from './copy'
   import {
     currentPermission,
     isInstalled,
@@ -20,7 +20,7 @@
     type PushPermission,
   } from './push'
 
-  let { copy }: { copy: PhoneCopy } = $props()
+  let { copy }: { copy: PushCopy } = $props()
 
   type View = 'loading' | 'install' | 'offer' | 'active' | 'denied'
 

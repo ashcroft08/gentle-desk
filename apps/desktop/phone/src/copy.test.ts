@@ -2,12 +2,12 @@
 // artboard's states and keep the machine's labels in their own language.
 
 import { describe, expect, it } from 'vitest'
-import { phoneCopy } from './copy'
+import { pushCopy } from './push/copy'
 
 describe('the push offer copy', () => {
   it('has the artboard labels in Spanish and English', () => {
-    const es = phoneCopy('es')
-    const en = phoneCopy('en')
+    const es = pushCopy('es')
+    const en = pushCopy('en')
 
     expect(es.pushActivate).toBe('Activar avisos')
     expect(es.pushDeactivate).toBe('Desactivar avisos')
@@ -20,8 +20,8 @@ describe('the push offer copy', () => {
   })
 
   it('fills every push word in both languages with nothing left from the other', () => {
-    const es = phoneCopy('es')
-    const en = phoneCopy('en')
+    const es = pushCopy('es')
+    const en = pushCopy('en')
     const words = [
       'pushInstallTitle',
       'pushInstallBody',

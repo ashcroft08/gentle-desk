@@ -9,6 +9,9 @@
 // URL of it is RELATIVE to the worker's own scope, which is the tailnet's root:
 // the phone opens `https://<machine>/` and Tailscale adds the server's secret
 // path itself. Nothing here builds an absolute URL: the scope is the page's.
+import type { NotificationKind } from './push/copy'
+
+export { notificationCopy } from './push/copy'
 
 /** Every file the worker keeps, relative to its scope. */
 export const SHELL: readonly string[] = [
@@ -84,7 +87,7 @@ export function shellUrl(scope: string, path: string): string {
 }
 
 /** The three S2 moments, named exactly as the encrypted payload carries them. */
-export type PushKind = 'needs-you' | 'question' | 'done'
+export type PushKind = NotificationKind
 
 /** One decrypted push payload: only the kind, the chat title and its id. */
 export interface PushPayload {
@@ -101,37 +104,6 @@ export function parsePushPayload(raw: unknown): PushPayload | null {
   if (typeof value.chat !== 'string' || value.chat === '') return null
   if (typeof value.chatId !== 'string' || value.chatId === '') return null
   return { kind: value.kind, chat: value.chat, chatId: value.chatId }
-}
-
-/** The notification words of one moment, per language (artboard G). */
-export function notificationCopy(
-  kind: PushKind,
-  language: 'es' | 'en',
-): { titlePrefix: string; body: string } {
-  const words = COPY[language][kind]
-  return { titlePrefix: words.label, body: words.body }
-}
-
-const COPY: Record<'es' | 'en', Record<PushKind, { label: string; body: string }>> = {
-  es: {
-    'needs-you': { label: 'Te necesita', body: 'Un agente espera que confirmes algo.' },
-    question: {
-      label: 'Pregunta pendiente',
-      body: 'Hay una pregunta esperando tu respuesta.',
-    },
-    done: { label: 'Terminó', body: 'Terminó una respuesta.' },
-  },
-  en: {
-    'needs-you': {
-      label: 'Needs you',
-      body: 'An agent is waiting for you to confirm something.',
-    },
-    question: {
-      label: 'Question pending',
-      body: 'There is a question waiting for your answer.',
-    },
-    done: { label: 'Done', body: 'A reply finished.' },
-  },
 }
 
 /** The PWA's real chat route is a hash deep link (`#/chat/<encoded id>`). */
