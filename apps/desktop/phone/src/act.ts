@@ -17,7 +17,7 @@
 //   caller has one shape to handle and the typed text is never lost to a reject.
 
 import type { DialogAnswer } from '../../src/contract/bindings'
-import { ANSWER_URL, CONTINUE_URL, SEND_URL, STOP_URL } from './api'
+import { ANSWER_URL, CLOSE_URL, CONTINUE_URL, NEW_URL, SEND_URL, STOP_URL } from './api'
 
 /** One action, with everything it needs: the four shapes and no other. */
 export type ActRequest =
@@ -27,6 +27,11 @@ export type ActRequest =
   /** Open one STORED session as a chat on the computer, in the background
    *  (phone-sessions S4): the opaque id a saved row carried, never a path. */
   | { kind: 'continue'; session: string }
+  /** Start a new chat in a known workspace (phone-new-chat S1, S2, T3): the
+   *  opaque workspace id and the first message, never a path. */
+  | { kind: 'new'; workspace: string; text: string }
+  /** Close one open chat (phone-new-chat S5, T3): `force` is the confirm's yes. */
+  | { kind: 'close'; chat: string; force: boolean }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
@@ -43,6 +48,7 @@ export type Failure =
   | 'stale'
   | 'cap'
   | 'noSession'
+  | 'noWorkspace'
   | 'tooLong'
   | 'tooMany'
   | 'unavailable'
@@ -62,10 +68,10 @@ export type ActOutcome =
       ok: true
       queued: boolean
       stopped: boolean
-      /** The chat a `continue` opened, or the one already open. */
+      /** The chat a `continue` / `new` opened, or the `close` closed. */
       chat?: string
-      /** Which of the two that `continue` was. */
-      state?: 'opened' | 'already_open'
+      /** Which of the three that action was. */
+      state?: 'opened' | 'already_open' | 'closed'
     }
   | { ok: false; failure: Failure; status: number | null }
 
@@ -112,6 +118,10 @@ function urlOf(request: ActRequest): string {
       return ANSWER_URL
     case 'continue':
       return CONTINUE_URL
+    case 'new':
+      return NEW_URL
+    case 'close':
+      return CLOSE_URL
   }
 }
 
@@ -126,6 +136,10 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, dialog: request.dialog, answer: request.answer }
     case 'continue':
       return { id: request.session }
+    case 'new':
+      return { workspace: request.workspace, text: request.text }
+    case 'close':
+      return { chat: request.chat, force: request.force }
   }
 }
 
@@ -140,12 +154,14 @@ function failureOf(status: number, kind: ActRequest['kind']): Failure {
     case 403:
       return 'forbidden'
     case 404:
-      // The history's own 404 is the session that left the index (S3): the same
-      // code as an unknown chat, and a different sentence to say.
-      return kind === 'continue' ? 'noSession' : 'gone'
+      // Each route's own 404: a session that left the index, an unknown
+      // workspace, or an unknown chat, each with its own sentence.
+      if (kind === 'continue') return 'noSession'
+      if (kind === 'new') return 'noWorkspace'
+      return 'gone'
     case 409:
       if (kind === 'answer') return 'stale'
-      return kind === 'continue' ? 'cap' : 'busy'
+      return kind === 'continue' || kind === 'new' ? 'cap' : 'busy'
     case 413:
       return 'tooLong'
     case 429:
@@ -185,6 +201,16 @@ async function readAnswer(response: Response, kind: ActRequest['kind']): Promise
       chat: body.chat,
       state: body.state,
     }
+  }
+  if (kind === 'new') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'opened') return refused
+    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'opened' }
+  }
+  if (kind === 'close') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'closed') return refused
+    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'closed' }
   }
   if (body.ok !== true) return refused
   return {

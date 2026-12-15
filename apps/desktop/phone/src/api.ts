@@ -25,6 +25,13 @@ export const STOP_URL = 'api/stop'
 export const ANSWER_URL = 'api/answer'
 export const CONTINUE_URL = 'api/continue'
 
+/** New chat and close chat (phone-new-chat S1, S5, T3): the known workspaces
+ *  read, the action that starts a chat in one of them, and the one that closes a
+ *  chat. Relative like every other URL of this build. */
+export const WORKSPACES_URL = 'api/workspaces'
+export const NEW_URL = 'api/new'
+export const CLOSE_URL = 'api/close'
+
 /** The history's list (phone-sessions S1, S8): one GET, filtered by workspace. */
 export const SAVED_URL = 'api/saved'
 

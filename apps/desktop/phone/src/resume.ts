@@ -60,6 +60,9 @@ export async function resume(
     return { ok: false, failure: 'refused', stage: 'continue' }
   }
   const chat = opened.chat
+  if (opened.state === 'closed') {
+    return { ok: false, failure: 'refused', stage: 'continue' }
+  }
   const state = opened.state ?? 'opened'
   const said = (text ?? '').trim()
   if (said === '') return { ok: true, chat, state, sent: false }
