@@ -1,7 +1,7 @@
 <script lang="ts">
   // The inbox's notification bell (web-push T9, design/phone-new-chat state A/G):
   // a 44px header target whose accessible name says whether notifications are
-  // active, with a green dot when they are. Tapping it opens the PushOffer bottom
+  // active, with a green dot when they are. It opens the PushOffer bottom
   // sheet; the sheet stays mounted so its subscription state keeps the bell
   // honest even while it is closed.
   import type { PushCopy } from './copy'
