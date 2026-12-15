@@ -193,6 +193,14 @@ impl PushSender {
         Ok(())
     }
 
+    /// Drop the 429 backoff of an endpoint that left the store (web-push T4,
+    /// F-3), so a later subscription of the same endpoint starts unblocked.
+    pub fn forget(&self, endpoint: &str) {
+        if let Ok(mut backoff) = self.backoff.lock() {
+            backoff.remove(endpoint);
+        }
+    }
+
     fn is_backed_off(&self, endpoint: &str) -> bool {
         let Ok(mut backoff) = self.backoff.lock() else {
             return false;

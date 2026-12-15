@@ -129,6 +129,8 @@ pub(super) fn unsubscribe(store: &PushStore, endpoint: &str) -> Result<(), PushE
     }
     persist_subscriptions(&store.subscriptions_path, &next).map_err(PushError::Storage)?;
     state.subscriptions = Some(next);
+    drop(state);
+    store.notify_removed(std::slice::from_ref(&endpoint));
     Ok(())
 }
 

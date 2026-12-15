@@ -50,7 +50,7 @@ mod subscriptions;
 mod vapid;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -126,6 +126,10 @@ pub enum PushError {
     Storage(String),
 }
 
+/// Callback invoked with each endpoint that leaves the store (unsubscribe or
+/// key rotation), so the sender can drop its 429 backoff (F-3).
+type RemovedHook = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// What is loaded lazily for one store. Nothing is read or written until a push
 /// route runs while the flag is ON, so an OFF switch leaves no push file behind.
 #[derive(Default)]
@@ -141,6 +145,9 @@ pub struct PushStore {
     key_path: PathBuf,
     subscriptions_path: PathBuf,
     state: Mutex<State>,
+    /// Callbacks run when an endpoint leaves the store (unsubscribe or key
+    /// rotation), so the sender can drop its per-endpoint 429 backoff (F-3).
+    removed: Mutex<Vec<RemovedHook>>,
 }
 
 impl PushStore {
@@ -152,7 +159,27 @@ impl PushStore {
             key_path: dir.join(VAPID_KEY_FILE),
             subscriptions_path: dir.join(PUSH_SUBSCRIPTIONS_FILE),
             state: Mutex::new(State::default()),
+            removed: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Register a callback for endpoints removed from the store. It runs after
+    /// the subscription change is persisted and without the state lock held.
+    pub fn on_removed(&self, hook: RemovedHook) {
+        lock(&self.removed).push(hook);
+    }
+
+    /// Report endpoints that just left the store (subscriber hook, F-3).
+    pub(super) fn notify_removed(&self, endpoints: &[String]) {
+        if endpoints.is_empty() {
+            return;
+        }
+        let hooks: Vec<_> = lock(&self.removed).clone();
+        for hook in &hooks {
+            for endpoint in endpoints {
+                hook(endpoint);
+            }
+        }
     }
 
     /// The VAPID public key as the browser's `applicationServerKey`: the

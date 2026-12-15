@@ -23,7 +23,7 @@ use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::phone::{
     encrypt_aes128gcm, Config, HttpTransport, Limits, Moment, MomentKind, PushError, PushPost,
     PushSender, PushStore, PushTransport, ServeRead, ServeStatus, Service, Subscription, Tailnet,
-    Topic, PUSH_TTL_SECS, VAPID_KEY_FILE, VAPID_SUBJECT,
+    Topic, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS, VAPID_KEY_FILE, VAPID_SUBJECT,
 };
 use phone_seam::{FakeServe, FakeTailnet};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
@@ -175,6 +175,13 @@ impl FakeTransport {
             .expect("fake transport lock")
             .posts
             .clone()
+    }
+
+    fn set_default(&self, status: u16) {
+        self.state
+            .lock()
+            .expect("fake transport lock")
+            .default_status = status;
     }
 
     fn wait_for(&self, count: usize) -> Vec<PushPost> {
@@ -778,6 +785,83 @@ fn a_dialog_payload_carries_no_dialog_text_and_stays_small() {
         3,
         "only kind, chat and chatId travel"
     );
+}
+
+#[test]
+fn start_prewarms_the_push_store_subscriptions_when_the_flag_is_on() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let dir = tmp.path().join("phone");
+    let receiver = make_receiver();
+    {
+        let seed = PushStore::open(&dir).expect("seed store");
+        subscribe(&seed, "https://fcm.googleapis.com/fcm/send/warm", &receiver);
+    }
+    let service = Service::new(
+        Some(dir.clone()),
+        FakeTailnet::answering() as Arc<dyn Tailnet>,
+        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+        Config {
+            port: phone_seam::free_port(),
+            limits: Limits::default(),
+        },
+    );
+    service.set_push(true);
+    service.start().expect("the server starts");
+    assert!(
+        service.push_store().is_ok(),
+        "the push store is open after start"
+    );
+    // Delete the file after start: a warmed store answers from memory, so the
+    // fold path's subscriptions() check never does a cold disk read.
+    std::fs::remove_file(dir.join(PUSH_SUBSCRIPTIONS_FILE)).expect("remove subscriptions file");
+    let store = service.push_store().expect("the store opens");
+    assert_eq!(
+        store.subscriptions().expect("readable").len(),
+        1,
+        "start warmed the subscription cache while the flag is on"
+    );
+    service.stop();
+}
+
+#[test]
+fn unsubscribing_an_endpoint_drops_its_429_backoff() {
+    let bridge = Bridge::start(true);
+    let store = bridge.store();
+    let endpoint = "https://fcm.googleapis.com/fcm/send/token-1";
+    let receiver = make_receiver();
+    subscribe(&store, endpoint, &receiver);
+    let chat = bridge.open_chat(CHAT, "Mi chat");
+
+    bridge.transport.set_default(429);
+    bridge.dialog(&chat, confirm("c1", "¿Sí?", "¿Seguimos?"));
+    bridge.transport.wait_for(1);
+    // Let the sender thread record the 429 in its backoff map before the next
+    // moment proves the endpoint is skipped.
+    std::thread::sleep(Duration::from_millis(300));
+    bridge.answer(&chat, "c1");
+    bridge.dialog(&chat, confirm("c2", "¿Sí?", "¿Seguimos?"));
+    quiet_pause();
+    assert_eq!(
+        bridge.transport.posts().len(),
+        1,
+        "429 backs the endpoint off"
+    );
+
+    // Unsubscribing removes the endpoint's backoff, so the same endpoint can
+    // post again immediately after it is subscribed again.
+    store.unsubscribe(endpoint).expect("unsubscribe");
+    let receiver = make_receiver();
+    subscribe(&store, endpoint, &receiver);
+    bridge.answer(&chat, "c2");
+    bridge.transport.set_default(201);
+    bridge.dialog(&chat, confirm("c3", "¿Sí?", "¿Seguimos?"));
+    let posts = bridge.transport.wait_for(2);
+    assert_eq!(
+        posts.len(),
+        2,
+        "the unsubscribed endpoint's backoff was pruned"
+    );
+    assert_eq!(posts[1].endpoint, endpoint);
 }
 
 #[test]

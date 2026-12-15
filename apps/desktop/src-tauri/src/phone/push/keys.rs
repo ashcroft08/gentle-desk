@@ -7,7 +7,7 @@ use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 
 use super::super::prefix::write_atomic;
-use super::subscriptions::persist_subscriptions;
+use super::subscriptions::{ensure_subscriptions, persist_subscriptions};
 use super::{lock, PushError, PushStore, State, P256_POINT_BYTES, P256_UNCOMPRESSED};
 
 /// One already-loaded signing key and its uncompressed public point. No `Debug`
@@ -30,10 +30,18 @@ pub(super) fn rotate_key(store: &PushStore) -> Result<(), PushError> {
         PushError::Storage("the generated push signing key could not be read".to_owned())
     })?;
     let mut state = lock(&store.state);
+    ensure_subscriptions(store, &mut state);
+    let removed: Vec<String> = state
+        .subscriptions
+        .as_ref()
+        .map(|list| list.iter().map(|entry| entry.endpoint.clone()).collect())
+        .unwrap_or_default();
     persist_subscriptions(&store.subscriptions_path, &[]).map_err(PushError::Storage)?;
     state.subscriptions = Some(Vec::new());
     write_atomic(&store.key_path, &document, "push signing key").map_err(PushError::Storage)?;
     state.key = Some(material);
+    drop(state);
+    store.notify_removed(&removed);
     Ok(())
 }
 

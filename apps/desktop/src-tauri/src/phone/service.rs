@@ -94,7 +94,9 @@ pub struct Service {
     push_enabled: Arc<AtomicBool>,
     /// The sender of T4 (transport + per-endpoint 429 backoff). Replaced only by
     /// [`Service::set_push_transport`] (tests); the default is [`HttpTransport`].
-    push_sender: Mutex<Arc<PushSender>>,
+    /// Shared through an `Arc` with the push store's removal hook, so an
+    /// unsubscribe always prunes the sender that is current at that moment.
+    push_sender: Arc<Mutex<Arc<PushSender>>>,
     /// Per-chat done latch for the S2 dedupe (chat id -> already pushed for the
     /// current finished turn). Cleared when a turn starts or retries, set when
     /// the done moment fired, so AgentEnd + AgentSettled push once.
@@ -132,7 +134,9 @@ impl Service {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             push_enabled: Arc::new(AtomicBool::new(false)),
-            push_sender: Mutex::new(Arc::new(PushSender::new(Arc::new(HttpTransport::new())))),
+            push_sender: Arc::new(Mutex::new(Arc::new(PushSender::new(Arc::new(
+                HttpTransport::new(),
+            ))))),
             push_done: Mutex::new(HashSet::new()),
             inner: Mutex::new(Inner::default()),
         }
@@ -167,6 +171,14 @@ impl Service {
     /// nothing. The shared flag is read by every running server of this service.
     pub fn set_push(&self, on: bool) {
         self.push_enabled.store(on, Ordering::SeqCst);
+        if on {
+            // Runtime toggle ON: warm the already-opened store so the fold
+            // thread never does a cold subscription read on a pending moment.
+            let opened = { lock(&self.inner).push.clone() };
+            if let Some(store) = opened {
+                let _ = store.subscriptions();
+            }
+        }
     }
 
     /// Whether the `phone_push` flag is ON right now (web-push T4): the fold
@@ -243,6 +255,10 @@ impl Service {
         }
         let dir = self.dir.as_deref().ok_or_else(no_folder)?;
         let opened = Arc::new(PushStore::open(dir)?);
+        let sender = Arc::clone(&self.push_sender);
+        opened.on_removed(Arc::new(move |endpoint: &str| {
+            lock(&sender).forget(endpoint);
+        }));
         let mut inner = lock(&self.inner);
         Ok(Arc::clone(inner.push.get_or_insert(opened)))
     }
@@ -256,6 +272,12 @@ impl Service {
     pub fn start(&self) -> Result<(), String> {
         let prefix = self.prefix()?;
         let push = self.push_store()?;
+        // Prewarm the subscription cache while the flag is ON: notify_fold then
+        // sees an already-loaded list and never does first-touch disk I/O on
+        // the folding thread when a moment is pending (web-push T4, F-2).
+        if self.push_enabled() {
+            let _ = push.subscriptions();
+        }
         let mut inner = lock(&self.inner);
         if inner.running.is_some() {
             return Ok(());
