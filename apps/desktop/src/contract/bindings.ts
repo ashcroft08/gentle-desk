@@ -2753,15 +2753,17 @@ export type PanelView_Serialize = {
 
 /**
  *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
- *  T5): the fixed-vocabulary device label and the two times the store records.
- *  The endpoint and the browser keys never leave the store through this view.
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
  */
 export type PhonePushDeviceView = PhonePushDeviceView_Serialize | PhonePushDeviceView_Deserialize;
 
 /**
  *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
- *  T5): the fixed-vocabulary device label and the two times the store records.
- *  The endpoint and the browser keys never leave the store through this view.
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
  */
 export type PhonePushDeviceView_Deserialize = {
 	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
@@ -2774,12 +2776,15 @@ export type PhonePushDeviceView_Deserialize = {
 	created_at: number | null,
 	/**  When a push last succeeded, `None` until one does. */
 	last_push_at?: number | null,
+	/**  The outcome of the last send attempt, `None` until one runs. */
+	last_result?: PhonePushLastResultView_Deserialize | null,
 };
 
 /**
  *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
- *  T5): the fixed-vocabulary device label and the two times the store records.
- *  The endpoint and the browser keys never leave the store through this view.
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
  */
 export type PhonePushDeviceView_Serialize = {
 	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
@@ -2792,7 +2797,67 @@ export type PhonePushDeviceView_Serialize = {
 	created_at: number | null,
 	/**  When a push last succeeded, `None` until one does. */
 	last_push_at: number | null,
+	/**  The outcome of the last send attempt, `None` until one runs. */
+	last_result: PhonePushLastResultView_Serialize | null,
 };
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView = PhonePushLastResultView_Serialize | PhonePushLastResultView_Deserialize;
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView_Deserialize = {
+	/**  Which kind of outcome the last attempt had. */
+	outcome: PhonePushOutcomeView,
+	/**  The HTTP status for gone/refused outcomes, `None` otherwise. */
+	status?: number | null,
+	/**  The closed network failure kind for network outcomes, `None` otherwise. */
+	network?: PhonePushNetworkView | null,
+	/**  Epoch milliseconds of the attempt. */
+	at_ms: number | null,
+};
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView_Serialize = {
+	/**  Which kind of outcome the last attempt had. */
+	outcome: PhonePushOutcomeView,
+	/**  The HTTP status for gone/refused outcomes, `None` otherwise. */
+	status: number | null,
+	/**  The closed network failure kind for network outcomes, `None` otherwise. */
+	network: PhonePushNetworkView | null,
+	/**  Epoch milliseconds of the attempt. */
+	at_ms: number | null,
+};
+
+/**  The closed vocabulary of network failures a device line may show. */
+export type PhonePushNetworkView = 
+/**  The request ran out of its timeout budget. */
+"timeout" | 
+/**  The connection could not be established. */
+"connect" | 
+/**  Any other transport failure. */
+"other";
+
+/**  The closed outcome of the last send attempt, as Settings draws it. */
+export type PhonePushOutcomeView = 
+/**  The push service accepted it. */
+"ok" | 
+/**  The subscription is gone (404/410). */
+"gone" | 
+/**  The push service throttled it (429). */
+"throttled" | 
+/**  Any other HTTP status refused it. */
+"refused" | 
+/**  The request failed before an HTTP response. */
+"network";
 
 /**
  *  Where Tailscale stands for the phone section (phone-access T1b, S3, S7): the

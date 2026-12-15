@@ -39,13 +39,34 @@
     return `${day} ${clock}`
   }
 
+  type LastResult = NonNullable<PhoneView['push_devices'][number]['last_result']>
+
+  /** The last send attempt's own line: outcome and when it happened. */
+  function resultLine(result: LastResult): string {
+    const age = ago(language.current, Date.now(), result.at_ms ?? 0)
+    if (result.outcome === 'ok') return copy.lastResultOk(age)
+    if (result.outcome === 'throttled') return copy.lastResultFailed('HTTP 429', age)
+    if (result.outcome === 'gone' || result.outcome === 'refused') {
+      return copy.lastResultFailed(`HTTP ${result.status ?? '?'}`, age)
+    }
+    const reason =
+      result.network === 'timeout'
+        ? copy.networkTimeout
+        : result.network === 'connect'
+          ? copy.networkConnect
+          : copy.networkOther
+    return copy.lastResultFailed(reason, age)
+  }
+
   function deviceLine(device: PhoneView['push_devices'][number]): string {
     const when =
       device.created_at === null ? null : copy.subscribedAt(whenText(device.created_at))
     const last =
-      device.last_push_at === null
-        ? copy.noPushYet
-        : copy.lastPush(ago(language.current, Date.now(), device.last_push_at))
+      device.last_result !== null
+        ? resultLine(device.last_result)
+        : device.last_push_at === null
+          ? copy.noPushYet
+          : copy.lastPush(ago(language.current, Date.now(), device.last_push_at))
     return when === null ? last : `${when} \u00b7 ${last}`
   }
 </script>

@@ -52,6 +52,9 @@ const WORDS = [
   'sendTest',
   'pushSecurityLabel',
   'pushSecurityBody',
+  'networkTimeout',
+  'networkConnect',
+  'networkOther',
 ] as const
 
 /** The two entries that carry a fact the shell sends. */
@@ -62,6 +65,8 @@ const FACTS = [
   'howBody',
   'subscribedAt',
   'lastPush',
+  'lastResultOk',
+  'lastResultFailed',
 ] as const
 
 describe('the phone copy', () => {
@@ -133,6 +138,17 @@ describe('the phone copy', () => {
     expect(phoneCopy('en').pushSwitchLabel).toBe('Notify the phone')
     expect(phoneCopy('en').removeDevice).toBe('Remove')
     expect(phoneCopy('en').sendTest).toBe('Send a test notification')
+  })
+
+  it('words the last send attempt line in both columns', () => {
+    expect(phoneCopy('es').lastResultOk('2m')).toBe('Último aviso: salió hace 2m')
+    expect(phoneCopy('es').lastResultFailed('HTTP 403', '2m')).toBe(
+      'Último aviso: no salió (HTTP 403) hace 2m',
+    )
+    expect(phoneCopy('en').lastResultOk('2m')).toBe('Last notification: sent 2m ago')
+    expect(phoneCopy('en').lastResultFailed('HTTP 403', '2m')).toBe(
+      'Last notification: failed (HTTP 403) 2m ago',
+    )
   })
 
   it('names every fact of the slice once', () => {

@@ -29,6 +29,69 @@ pub struct SubscriptionKeys {
     pub auth: String,
 }
 
+/// The closed set of network error kinds stored for a failed push attempt.
+/// Only these tokens ever reach the subscription file: a transport's own error
+/// text is never persisted, because it could carry the endpoint or payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkErrorKind {
+    /// The request ran out of its timeout budget.
+    Timeout,
+    /// The connection could not be established (DNS, TCP or TLS).
+    Connect,
+    /// Any other transport failure, kept as the closed `other` kind.
+    Other,
+}
+
+impl NetworkErrorKind {
+    /// The stable token a transport uses to name a kind of failure.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Timeout => "timeout",
+            Self::Connect => "connect",
+            Self::Other => "other",
+        }
+    }
+
+    /// Read a transport failure into the closed vocabulary. Anything that is
+    /// not one of the two known tokens is `Other`, so raw error text can never
+    /// be stored or shown.
+    pub fn from_transport_error(error: &str) -> Self {
+        match error {
+            "timeout" => Self::Timeout,
+            "connect" => Self::Connect,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// The outcome of one send attempt, never carrying the endpoint, payload or
+/// response body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data")]
+pub enum PushOutcome {
+    /// The push service accepted the notification (`201`).
+    Ok,
+    /// The subscription is gone (`404` or `410`).
+    Gone { status: u16 },
+    /// The push service throttled this endpoint (`429`).
+    Throttled,
+    /// Any other HTTP status refused the attempt.
+    Refused { status: u16 },
+    /// The request failed before an HTTP response arrived.
+    Network { kind: NetworkErrorKind },
+}
+
+/// One recorded send attempt: when it happened and what it answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PushAttempt {
+    /// Epoch milliseconds of the attempt.
+    pub at_ms: u64,
+    /// The closed outcome of that attempt.
+    pub outcome: PushOutcome,
+}
+
 /// One stored push subscription.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +107,10 @@ pub struct Subscription {
     /// When a push last succeeded, `None` until T4 records one; serialized as null.
     #[serde(default)]
     pub last_push_at: Option<u64>,
+    /// The outcome of the LAST send attempt for this subscription, `None`
+    /// until the sender runs one. Only the closed outcome and its time travel.
+    #[serde(default)]
+    pub last_result: Option<PushAttempt>,
 }
 
 /// The whole persisted subscription document.
@@ -78,6 +145,7 @@ pub(super) fn subscribe(
         label: device_label(user_agent),
         created_at: now_ms(),
         last_push_at: None,
+        last_result: None,
     };
 
     let mut state = lock(&store.state);
@@ -134,13 +202,15 @@ pub(super) fn unsubscribe(store: &PushStore, endpoint: &str) -> Result<(), PushE
     Ok(())
 }
 
-/// Record a successful delivery (`201`) on one stored subscription. A gone
-/// endpoint is a no-op; nothing is created, and the same atomic writer the
-/// rest of the store uses persists the change.
-pub(super) fn record_delivery(
+/// Record the outcome of the last send attempt for one stored subscription.
+/// A gone endpoint is a no-op; nothing is created, and the same atomic writer
+/// the rest of the store uses persists the change. `Ok` also records
+/// `last_push_at`, and only `Ok` does.
+pub(super) fn record_result(
     store: &PushStore,
     endpoint: &str,
-    when_ms: u64,
+    at_ms: u64,
+    outcome: PushOutcome,
 ) -> Result<(), PushError> {
     let endpoint = validate_endpoint(endpoint).ok_or(PushError::Invalid)?;
     let mut state = lock(&store.state);
@@ -153,13 +223,31 @@ pub(super) fn record_delivery(
     let Some(slot) = next.iter_mut().find(|stored| stored.endpoint == endpoint) else {
         return Ok(());
     };
-    if slot.last_push_at == Some(when_ms) {
+    let mut changed = false;
+    if outcome == PushOutcome::Ok && slot.last_push_at != Some(at_ms) {
+        slot.last_push_at = Some(at_ms);
+        changed = true;
+    }
+    let attempt = PushAttempt { at_ms, outcome };
+    if slot.last_result.as_ref() != Some(&attempt) {
+        slot.last_result = Some(attempt);
+        changed = true;
+    }
+    if !changed {
         return Ok(());
     }
-    slot.last_push_at = Some(when_ms);
     persist_subscriptions(&store.subscriptions_path, &next).map_err(PushError::Storage)?;
     state.subscriptions = Some(next);
     Ok(())
+}
+
+/// Record a successful delivery (`201`) on one stored subscription.
+pub(super) fn record_delivery(
+    store: &PushStore,
+    endpoint: &str,
+    when_ms: u64,
+) -> Result<(), PushError> {
+    record_result(store, endpoint, when_ms, PushOutcome::Ok)
 }
 
 /// Load the subscription file once; a missing or damaged file is an empty
@@ -343,9 +431,29 @@ fn load_subscriptions(path: &Path) -> Vec<Subscription> {
         if !known_label(&entry.label) {
             entry.label = device_label(None);
         }
+        entry.last_result = entry.last_result.and_then(valid_attempt);
         loaded.push(entry);
     }
     loaded
+}
+
+/// Keep a stored attempt only when its closed outcome has a valid shape; a
+/// damaged value is dropped without discarding the subscription itself.
+fn valid_attempt(attempt: PushAttempt) -> Option<PushAttempt> {
+    let outcome = match attempt.outcome {
+        PushOutcome::Ok => PushOutcome::Ok,
+        PushOutcome::Gone { status } if matches!(status, 404 | 410) => PushOutcome::Gone { status },
+        PushOutcome::Throttled => PushOutcome::Throttled,
+        PushOutcome::Refused { status } if (100..=599).contains(&status) => {
+            PushOutcome::Refused { status }
+        }
+        PushOutcome::Network { kind } => PushOutcome::Network { kind },
+        _ => return None,
+    };
+    Some(PushAttempt {
+        at_ms: attempt.at_ms,
+        outcome,
+    })
 }
 
 /// Persist the whole subscription list atomically and owner-only.

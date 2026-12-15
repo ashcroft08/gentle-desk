@@ -10,7 +10,12 @@
 //! - `429` backs that endpoint off for [`RATE_LIMIT_BACKOFF`]; there is no
 //!   retry loop, and `last_push_at` is not recorded;
 //! - every other 4xx/5xx is a silent refusal: the subscription stays, nothing
-//!   is recorded and no log line names the endpoint, the payload or the status.
+//!   is recorded as delivered and no log line names the endpoint, the payload
+//!   or the status;
+//! - every attempt records its closed outcome (status or network kind, never
+//!   the endpoint, payload or response body) as the subscription's last result;
+//! - needs-you and question pushes carry `Urgency: high` so Android Doze does
+//!   not defer them; a finished reply uses `normal`.
 //!
 //! The real transport pins redirects to `none`: the SSRF endpoint allowlist
 //! already admits only known push-service https origins, and a redirect could
@@ -26,7 +31,8 @@ use serde::Serialize;
 
 use super::encrypt::encrypt_aes128gcm;
 use super::moments::Moment;
-use super::{PushError, PushStore};
+use super::subscriptions::PushOutcome;
+use super::{MomentKind, NetworkErrorKind, PushError, PushStore};
 
 /// How long a push service should keep an undelivered notification (12 h).
 pub const PUSH_TTL_SECS: u32 = 43_200;
@@ -34,6 +40,11 @@ pub const PUSH_TTL_SECS: u32 = 43_200;
 /// The RFC 8188 content coding and the generic binary body type.
 pub const PUSH_CONTENT_TYPE: &str = "application/octet-stream";
 pub const PUSH_CONTENT_ENCODING: &str = "aes128gcm";
+
+/// RFC 8030 `Urgency` values this sender uses. Dialog moments are `high` so
+/// Android Doze does not hold them back; a finished reply keeps the default.
+pub const PUSH_URGENCY_HIGH: &str = "high";
+pub const PUSH_URGENCY_NORMAL: &str = "normal";
 
 /// How much of a chat title may enter the small push payload. The title is
 /// bounded by characters (never bytes, so UTF-8 is never cut in mid-scalar).
@@ -56,6 +67,7 @@ pub struct PushPost {
     pub content_type: &'static str,
     pub content_encoding: &'static str,
     pub ttl: u32,
+    pub urgency: &'static str,
     pub authorization: String,
     pub body: Vec<u8>,
 }
@@ -93,16 +105,17 @@ impl PushTransport for HttpTransport {
             // enforced before the request and a redirect could bypass it.
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|_error| "push transport unavailable".to_owned())?;
+            .map_err(|_error| NetworkErrorKind::Other.as_str().to_owned())?;
         let response = client
             .post(&post.endpoint)
             .header(reqwest::header::CONTENT_TYPE, post.content_type)
             .header(reqwest::header::CONTENT_ENCODING, post.content_encoding)
             .header("TTL", post.ttl.to_string())
+            .header("Urgency", post.urgency)
             .header(reqwest::header::AUTHORIZATION, &post.authorization)
             .body(post.body.clone())
             .send()
-            .map_err(|_error| "push request failed".to_owned())?;
+            .map_err(|error| network_error_token(&error))?;
         // The status alone decides; the body is never read or echoed.
         Ok(response.status().as_u16())
     }
@@ -154,30 +167,40 @@ impl PushSender {
                 Ok(authorization) => authorization,
                 Err(_) => continue,
             };
+            let urgency = match moment.kind {
+                MomentKind::NeedsYou | MomentKind::Question => PUSH_URGENCY_HIGH,
+                MomentKind::Done => PUSH_URGENCY_NORMAL,
+            };
             let post = PushPost {
                 endpoint: subscription.endpoint.clone(),
                 content_type: PUSH_CONTENT_TYPE,
                 content_encoding: PUSH_CONTENT_ENCODING,
                 ttl: PUSH_TTL_SECS,
+                urgency,
                 authorization,
                 body: record,
             };
-            let status = match self.transport.post(&post) {
-                Ok(status) => status,
-                // A transport error is a silent refusal: no log, no retry loop.
-                Err(_) => continue,
+            let outcome = match self.transport.post(&post) {
+                Ok(201) => PushOutcome::Ok,
+                Ok(404) => PushOutcome::Gone { status: 404 },
+                Ok(410) => PushOutcome::Gone { status: 410 },
+                Ok(429) => PushOutcome::Throttled,
+                Ok(status) => PushOutcome::Refused { status },
+                Err(error) => PushOutcome::Network {
+                    kind: NetworkErrorKind::from_transport_error(&error),
+                },
             };
-            match status {
-                201 => {
-                    // Record delivery only on the one success status.
-                    let _ = store.record_delivery(&subscription.endpoint, now);
-                }
-                404 | 410 => {
+            // Record the closed outcome of this attempt; the transport's own
+            // error text never reaches the store.
+            let _ = store.record_result(&subscription.endpoint, now, outcome);
+            match outcome {
+                PushOutcome::Ok => {}
+                PushOutcome::Gone { .. } => {
                     // Gone permanently: remove the subscription through the
                     // store's own unsubscribe (memory + atomic disk write).
                     let _ = store.unsubscribe(&subscription.endpoint);
                 }
-                429 => {
+                PushOutcome::Throttled => {
                     if let Ok(mut backoff) = self.backoff.lock() {
                         backoff.insert(
                             subscription.endpoint.clone(),
@@ -185,9 +208,9 @@ impl PushSender {
                         );
                     }
                 }
-                // Every other 4xx/5xx: silent refusal, keep subscription, no
-                // last_push_at, no retry, no log line.
-                _ => {}
+                // Every other refusal or network error: silent, keep the
+                // subscription, no retry loop and no log line.
+                PushOutcome::Refused { .. } | PushOutcome::Network { .. } => {}
             }
         }
         Ok(())
@@ -214,6 +237,19 @@ impl PushSender {
         }
         false
     }
+}
+
+/// Map a reqwest failure to the closed network kind vocabulary without ever
+/// reading or storing its message text.
+fn network_error_token(error: &reqwest::Error) -> String {
+    let kind = if error.is_timeout() {
+        NetworkErrorKind::Timeout
+    } else if error.is_connect() {
+        NetworkErrorKind::Connect
+    } else {
+        NetworkErrorKind::Other
+    };
+    kind.as_str().to_owned()
 }
 
 /// The payload is deliberately only three fields: kind, chat title and chat

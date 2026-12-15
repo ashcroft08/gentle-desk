@@ -158,9 +158,52 @@ pub enum PhoneTailnetView {
     Unavailable { reason: String },
 }
 
+/// The closed outcome of the last send attempt, as Settings draws it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PhonePushOutcomeView {
+    /// The push service accepted it.
+    Ok,
+    /// The subscription is gone (404/410).
+    Gone,
+    /// The push service throttled it (429).
+    Throttled,
+    /// Any other HTTP status refused it.
+    Refused,
+    /// The request failed before an HTTP response.
+    Network,
+}
+
+/// The closed vocabulary of network failures a device line may show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PhonePushNetworkView {
+    /// The request ran out of its timeout budget.
+    Timeout,
+    /// The connection could not be established.
+    Connect,
+    /// Any other transport failure.
+    Other,
+}
+
+/// One recorded send attempt: its closed outcome and time, never the endpoint,
+/// payload or response body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhonePushLastResultView {
+    /// Which kind of outcome the last attempt had.
+    pub outcome: PhonePushOutcomeView,
+    /// The HTTP status for gone/refused outcomes, `None` otherwise.
+    pub status: Option<u16>,
+    /// The closed network failure kind for network outcomes, `None` otherwise.
+    pub network: Option<PhonePushNetworkView>,
+    /// Epoch milliseconds of the attempt.
+    pub at_ms: f64,
+}
+
 /// One stored Web Push subscription as Settings › Phone draws it (web-push S3,
-/// T5): the fixed-vocabulary device label and the two times the store records.
-/// The endpoint and the browser keys never leave the store through this view.
+/// T5): the fixed-vocabulary device label, the two times the store records and
+/// the outcome of its last send attempt. The endpoint and the browser keys never
+/// leave the store through this view.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct PhonePushDeviceView {
     /// The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`).
@@ -171,6 +214,8 @@ pub struct PhonePushDeviceView {
     pub created_at: f64,
     /// When a push last succeeded, `None` until one does.
     pub last_push_at: Option<f64>,
+    /// The outcome of the last send attempt, `None` until one runs.
+    pub last_result: Option<PhonePushLastResultView>,
 }
 
 /// The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
