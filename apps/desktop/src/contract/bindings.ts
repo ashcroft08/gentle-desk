@@ -2752,6 +2752,49 @@ export type PanelView_Serialize = {
 };
 
 /**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label and the two times the store records.
+ *  The endpoint and the browser keys never leave the store through this view.
+ */
+export type PhonePushDeviceView = PhonePushDeviceView_Serialize | PhonePushDeviceView_Deserialize;
+
+/**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label and the two times the store records.
+ *  The endpoint and the browser keys never leave the store through this view.
+ */
+export type PhonePushDeviceView_Deserialize = {
+	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
+	label: string,
+	/**
+	 *  When the subscription was created or replaced, epoch milliseconds. An
+	 *  `f64` like every other millisecond timestamp on this wire (the generated
+	 *  bindings refuse a 64-bit integer).
+	 */
+	created_at: number | null,
+	/**  When a push last succeeded, `None` until one does. */
+	last_push_at?: number | null,
+};
+
+/**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label and the two times the store records.
+ *  The endpoint and the browser keys never leave the store through this view.
+ */
+export type PhonePushDeviceView_Serialize = {
+	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
+	label: string,
+	/**
+	 *  When the subscription was created or replaced, epoch milliseconds. An
+	 *  `f64` like every other millisecond timestamp on this wire (the generated
+	 *  bindings refuse a 64-bit integer).
+	 */
+	created_at: number | null,
+	/**  When a push last succeeded, `None` until one does. */
+	last_push_at: number | null,
+};
+
+/**
  *  Where Tailscale stands for the phone section (phone-access T1b, S3, S7): the
  *  facts read from `tailscale status --json`, or the reason they could not be
  *  read.
@@ -2856,6 +2899,16 @@ export type PhoneView_Deserialize = {
 	 *  switch is off.
 	 */
 	notice?: string | null,
+	/**
+	 *  Whether Web Push notifications are on, as the app config remembers it
+	 *  (web-push S1, S3, T5). OFF stores no subscription and sends nothing.
+	 */
+	push: boolean,
+	/**
+	 *  The devices currently subscribed, as the push store holds them. Empty
+	 *  while notifications are off or no device has subscribed yet.
+	 */
+	push_devices: PhonePushDeviceView_Deserialize[],
 };
 
 /**
@@ -2920,6 +2973,16 @@ export type PhoneView_Serialize = {
 	 *  switch is off.
 	 */
 	notice: string | null,
+	/**
+	 *  Whether Web Push notifications are on, as the app config remembers it
+	 *  (web-push S1, S3, T5). OFF stores no subscription and sends nothing.
+	 */
+	push: boolean,
+	/**
+	 *  The devices currently subscribed, as the push store holds them. Empty
+	 *  while notifications are off or no device has subscribed yet.
+	 */
+	push_devices: PhonePushDeviceView_Serialize[],
 };
 
 /**  How one provider's `auth check` stands: the four states the shell reports. */
@@ -4400,6 +4463,27 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  */
 { type: "RecheckPhoneAccess" } | 
 /**
+ *  Turn phone Web Push notifications on or off (web-push S1, S3, T5): the
+ *  config flag and the running service's push routes move together, and OFF
+ *  stores no subscription and sends nothing.
+ */
+{ type: "SetPhonePush"; data: {
+	on: boolean,
+} } | 
+/**
+ *  Remove one stored push subscription from the devices list (web-push T5),
+ *  by its index in [`PhoneView::push_devices`]; the bridge removes it from
+ *  the store directly, with no HTTP route.
+ */
+{ type: "RemovePhonePushDevice"; data: {
+	index: number,
+} } | 
+/**
+ *  Send one test notification now (web-push T5): the sender is called
+ *  directly with kind `done` and the chat title `gentle-desk`.
+ */
+{ type: "TestPhonePush" } | 
+/**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone
  *  opens.
@@ -5058,6 +5142,27 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  written and nothing is served differently: this only READS (L7).
  */
 { type: "RecheckPhoneAccess" } | 
+/**
+ *  Turn phone Web Push notifications on or off (web-push S1, S3, T5): the
+ *  config flag and the running service's push routes move together, and OFF
+ *  stores no subscription and sends nothing.
+ */
+{ type: "SetPhonePush"; data: {
+	on: boolean,
+} } | 
+/**
+ *  Remove one stored push subscription from the devices list (web-push T5),
+ *  by its index in [`PhoneView::push_devices`]; the bridge removes it from
+ *  the store directly, with no HTTP route.
+ */
+{ type: "RemovePhonePushDevice"; data: {
+	index: number,
+} } | 
+/**
+ *  Send one test notification now (web-push T5): the sender is called
+ *  directly with kind `done` and the chat title `gentle-desk`.
+ */
+{ type: "TestPhonePush" } | 
 /**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone

@@ -158,6 +158,21 @@ pub enum PhoneTailnetView {
     Unavailable { reason: String },
 }
 
+/// One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+/// T5): the fixed-vocabulary device label and the two times the store records.
+/// The endpoint and the browser keys never leave the store through this view.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhonePushDeviceView {
+    /// The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`).
+    pub label: String,
+    /// When the subscription was created or replaced, epoch milliseconds. An
+    /// `f64` like every other millisecond timestamp on this wire (the generated
+    /// bindings refuse a 64-bit integer).
+    pub created_at: f64,
+    /// When a push last succeeded, `None` until one does.
+    pub last_push_at: Option<f64>,
+}
+
 /// The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
 /// switch, what the server is listening on, the facts Tailscale reports, whether
 /// the access is already published, and the copyable lines.
@@ -166,7 +181,7 @@ pub enum PhoneTailnetView {
 /// page: the serve line, the address and the loopback addresses are the server's
 /// own facts, so the pane cannot print an address the server is not serving. The
 /// words are the copy module's (`settings/phone-copy.ts`), in both languages.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct PhoneView {
     /// Whether the switch is on, as the app config remembers it (S2).
     pub on: bool,
@@ -205,6 +220,12 @@ pub struct PhoneView {
     /// could not be kept), as one plain line. `None` while it runs or while the
     /// switch is off.
     pub notice: Option<String>,
+    /// Whether Web Push notifications are on, as the app config remembers it
+    /// (web-push S1, S3, T5). OFF stores no subscription and sends nothing.
+    pub push: bool,
+    /// The devices currently subscribed, as the push store holds them. Empty
+    /// while notifications are off or no device has subscribed yet.
+    pub push_devices: Vec<PhonePushDeviceView>,
 }
 
 impl Default for PhoneView {
@@ -222,6 +243,8 @@ impl Default for PhoneView {
             tailnet: PhoneTailnetView::Unread,
             published: false,
             notice: None,
+            push: false,
+            push_devices: Vec::new(),
         }
     }
 }
@@ -1159,6 +1182,21 @@ pub enum UiIntent {
     /// own, and the slice that carries their answer is pushed. Nothing is
     /// written and nothing is served differently: this only READS (L7).
     RecheckPhoneAccess,
+    /// Turn phone Web Push notifications on or off (web-push S1, S3, T5): the
+    /// config flag and the running service's push routes move together, and OFF
+    /// stores no subscription and sends nothing.
+    SetPhonePush {
+        on: bool,
+    },
+    /// Remove one stored push subscription from the devices list (web-push T5),
+    /// by its index in [`PhoneView::push_devices`]; the bridge removes it from
+    /// the store directly, with no HTTP route.
+    RemovePhonePushDevice {
+        index: u32,
+    },
+    /// Send one test notification now (web-push T5): the sender is called
+    /// directly with kind `done` and the chat title `gentle-desk`.
+    TestPhonePush,
     /// Put one exact string on the system clipboard (T1b): what the phone
     /// section's Copy buttons send - the serve line, and the address the phone
     /// opens.

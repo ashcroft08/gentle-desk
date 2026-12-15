@@ -12,9 +12,10 @@
 // window draws it with.
 import type { LanguageView } from '../../src/phone/contract'
 import type { GroupKey } from './inbox'
+import { pushCopy, type PushCopy } from './push/copy'
 
 /** The phone's words for one language. */
-export interface PhoneCopy {
+export interface PhoneCopy extends PushCopy {
   /** The inbox's own title, and the page's one `h1` there. */
   chats: string
   /** The inbox's four card headings, in the artboard's order. */
@@ -113,8 +114,11 @@ export interface PhoneCopy {
   needsYouHere: (label: string) => string
 }
 
+/** The phone's words without the push block composed by `pushCopy`. */
+type BaseCopy = Omit<PhoneCopy, keyof PushCopy>
+
 /** English: the artboard's words, in the app's own voice. */
-const ENGLISH: PhoneCopy = {
+const ENGLISH: BaseCopy = {
   chats: 'Chats',
   groups: { need: 'Needs you', working: 'Working', new: 'New reply', open: 'Open' },
   idle: 'Quiet',
@@ -237,5 +241,8 @@ const SPANISH: typeof ENGLISH = {
 
 /** The phone's own words in `language`, the whole dictionary at once (D4). */
 export function phoneCopy(language: LanguageView): PhoneCopy {
-  return language === 'es' ? SPANISH : ENGLISH
+  return {
+    ...(language === 'es' ? SPANISH : ENGLISH),
+    ...pushCopy(language),
+  }
 }

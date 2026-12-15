@@ -29,10 +29,40 @@ const WORDS = [
   'revoke',
   'rotateWarns',
   'guide',
+  'pushTitle',
+  'pushHint',
+  'pushSwitchLabel',
+  'pushOffSub',
+  'pushOnSub',
+  'pushMomentsLabel',
+  'momentNeedsTitle',
+  'momentNeedsHint',
+  'momentQuestionTitle',
+  'momentQuestionHint',
+  'momentDoneTitle',
+  'momentDoneHint',
+  'preconditionsLabel',
+  'preconditionAppTitle',
+  'preconditionAppHint',
+  'preconditionPwaTitle',
+  'preconditionPwaHint',
+  'pushDevicesLabel',
+  'noPushYet',
+  'removeDevice',
+  'sendTest',
+  'pushSecurityLabel',
+  'pushSecurityBody',
 ] as const
 
 /** The two entries that carry a fact the shell sends. */
-const FACTS = ['listening', 'startFailed', 'ready', 'howBody'] as const
+const FACTS = [
+  'listening',
+  'startFailed',
+  'ready',
+  'howBody',
+  'subscribedAt',
+  'lastPush',
+] as const
 
 describe('the phone copy', () => {
   it('words the Spanish column in Spanish', () => {
@@ -93,6 +123,16 @@ describe('the phone copy', () => {
   it('points the guide at the page the docs task writes, in one constant', () => {
     expect(GUIDE_URL).toBe('https://github.com/ashcroft08/gentle-desk/blob/main/docs/phone-access.md')
     expect(REVOKE_COMMAND).toBe('tailscale serve --https=443 off')
+  })
+
+  it('quotes the notification card labels of the approved artboard', () => {
+    expect(phoneCopy('es').pushSwitchLabel).toBe('Avisar al celular')
+    expect(phoneCopy('es').pushTitle).toBe('Avisos en el celular')
+    expect(phoneCopy('es').removeDevice).toBe('Quitar')
+    expect(phoneCopy('es').sendTest).toBe('Mandar un aviso de prueba')
+    expect(phoneCopy('en').pushSwitchLabel).toBe('Notify the phone')
+    expect(phoneCopy('en').removeDevice).toBe('Remove')
+    expect(phoneCopy('en').sendTest).toBe('Send a test notification')
   })
 
   it('names every fact of the slice once', () => {

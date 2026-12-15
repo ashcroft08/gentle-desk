@@ -3,7 +3,18 @@
 // prefix the build cannot know and the user can rotate.
 
 import { describe, expect, it } from 'vitest'
-import { agentUrl, chatUrl, INBOX_URL, savedUrl, SAVED_URL, sessionUrl, urlOf } from './api'
+import {
+  agentUrl,
+  chatUrl,
+  INBOX_URL,
+  PUSH_KEY_URL,
+  PUSH_SUBSCRIBE_URL,
+  PUSH_UNSUBSCRIBE_URL,
+  savedUrl,
+  SAVED_URL,
+  sessionUrl,
+  urlOf,
+} from './api'
 
 /** Every URL this module can produce. */
 const ALL = [
@@ -15,6 +26,9 @@ const ALL = [
   savedUrl(null),
   savedUrl('4f2a9c1e5b7d8a3f'),
   sessionUrl('4f2a9c1e5b7d8a3f'),
+  PUSH_KEY_URL,
+  PUSH_SUBSCRIBE_URL,
+  PUSH_UNSUBSCRIBE_URL,
 ]
 
 describe("the phone's endpoints", () => {
@@ -64,5 +78,12 @@ describe("the phone's endpoints", () => {
     expect(sessionUrl('4f2a')).toBe('api/session?id=4f2a')
     expect(sessionUrl('a b#1')).toBe(`api/session?id=${encodeURIComponent('a b#1')}`)
     expect(sessionUrl('a b#1')).not.toContain('#')
+  })
+
+  // Web Push's three routes (web-push T5): the key read and the two writes.
+  it('names the push key and the two subscription writes, relatively', () => {
+    expect(PUSH_KEY_URL).toBe('api/push/key')
+    expect(PUSH_SUBSCRIBE_URL).toBe('api/push/subscribe')
+    expect(PUSH_UNSUBSCRIBE_URL).toBe('api/push/unsubscribe')
   })
 })

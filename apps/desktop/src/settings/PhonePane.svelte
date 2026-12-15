@@ -26,6 +26,7 @@
   import { language } from '../i18n/language.svelte'
   import { forwardableHref } from '../thread/links'
   import { GUIDE_URL, REVOKE_COMMAND, phoneCopy } from './phone-copy'
+  import PhonePushCard from './PhonePushCard.svelte'
 
   let { phone }: { phone: PhoneView } = $props()
 
@@ -49,6 +50,19 @@
 
   function rotate(): void {
     void dispatchIntent({ type: 'RotatePhonePrefix' })
+  }
+
+  /** Web Push's switch and its two actions (web-push T5). */
+  function togglePush(): void {
+    void dispatchIntent({ type: 'SetPhonePush', data: { on: !phone.push } })
+  }
+
+  function removeDevice(index: number): void {
+    void dispatchIntent({ type: 'RemovePhonePushDevice', data: { index } })
+  }
+
+  function testPush(): void {
+    void dispatchIntent({ type: 'TestPhonePush' })
   }
 
   /** The guide opens in the system browser, like every other link of the app. */
@@ -149,6 +163,15 @@
     </div>
   {/if}
 </div>
+
+{#if phone.on}
+  <PhonePushCard
+    {phone}
+    {copy}
+    onToggle={togglePush}
+    onRemoveDevice={removeDevice}
+    onTest={testPush} />
+{/if}
 
 <p class="ph-limits">
   {copy.limits}

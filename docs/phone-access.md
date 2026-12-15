@@ -64,7 +64,31 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 
 - **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no new chat, no model change: four actions exist, and no other request is reachable.
 - **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
-- **No notifications in this release.** The phone shows what is live while you look at it; it does not ring you when an agent needs you.
+- **Notifications only for the three moments below.** The phone shows what is live while you look at it, and can also notify you with the app closed — see **Notifications (Avisos)**.
+
+## Notifications (Avisos)
+
+The phone can notify you even when the app is closed. Only three moments ever trigger one, and each sends only the chat title and the kind — never any message, dialog or model text.
+
+| Moment | What triggers it |
+| --- | --- |
+| **Te necesita** (Needs you) | A confirmation dialog (yes / no) appears in a chat or agent. |
+| **Pregunta pendiente** (Question pending) | A dialog asks you to choose from a list or type an answer. |
+| **Terminó** (Done) | The agent finishes its turn and is not going to retry. |
+
+For them to arrive:
+
+- The desktop app must be **open on the computer, with internet access**.
+- The phone app must be **installed on the home screen**, with permission to notify: open it, tap **Activar avisos** (Turn on notifications), and accept the browser's permission prompt.
+- In Settings > **Phone** (or **Celular**), with access from the phone on, switch on **Avisar al celular** (Notify the phone). The card lists the subscribed devices and offers **Mandar un aviso de prueba** (Send a test notification).
+
+The computer signs each notification with its own VAPID key and encrypts it for the phone; the push service (Google or Apple) only sees that a notification exists.
+
+To turn them off:
+
+- On the phone, tap **Desactivar avisos** (Turn off notifications).
+- On the computer, tap **Quitar** (Remove) beside a device, or switch **Avisar al celular** off — off stores no subscription and sends nothing.
+- Changing the secret key (**Cambiar la clave secreta**) also deletes every subscription and the notification key.
 
 ### Limits of the history
 
@@ -116,3 +140,5 @@ Residual risks, stated plainly:
 | A 404 on `https://<machine>.<tailnet>.ts.net/<prefix>/` | The address to open is the root: the secret path belongs to Serve and is added to every request, so a path typed into the browser arrives doubled and names nothing. | Open `https://<machine>.<tailnet>.ts.net/` instead, with the trailing slash and no path. |
 | Tailscale prints a link about enabling Serve/HTTPS | Serve and HTTPS are not enabled on your tailnet yet. | Open the link, accept, and run the line again. |
 | The page opens but shows nothing | The shell came from the phone's own cache, so the page can open while nothing answers on the computer: the app is closed, or the switch is off. | Open the desktop app and turn the switch on. If the app is open with no chat, the inbox says **No chat is open on the computer**. |
+| **Avisos** is not offered on the phone, only install steps | The app is open in the browser, not installed, or has no controlling service worker. | Install it on the home screen and open it from that icon; the install steps are the card's own guide. |
+| Notifications stop arriving | The computer app is closed, has no internet access, or tray notifications were turned off on either side. | Open the desktop app with internet, check **Avisar al celular** is on, and **Activar avisos** on the phone. |

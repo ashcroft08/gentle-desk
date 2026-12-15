@@ -43,8 +43,8 @@ use gentle_runtime::workspaces;
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, Files, Open, Outcome, SavedFiles, SavedIndex,
-    SavedIndexView, SavedSession, Topic,
+    workspace, Action, Actor, Complaint, Files, HttpTransport, Moment, MomentKind, Open, Outcome,
+    PushSender, SavedFiles, SavedIndex, SavedIndexView, SavedSession, Topic,
 };
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -686,6 +686,40 @@ impl AppStateHolder {
         self.push_view()
     }
 
+    /// Remove one stored push subscription from the Settings devices list
+    /// (web-push T5): the store removes it directly, so no HTTP route is needed.
+    /// The index is the position in [`PhoneView::push_devices`].
+    pub fn remove_phone_push_device(&self, index: u32) -> ViewState {
+        if let Ok(store) = self.phone().push_store() {
+            if let Ok(subscriptions) = store.subscriptions() {
+                if let Some(entry) = subscriptions.get(index as usize) {
+                    let _ = store.unsubscribe(&entry.endpoint);
+                }
+            }
+        }
+        self.push_view()
+    }
+
+    /// Send one test notification through the push sender (web-push T5): kind
+    /// `done` and the chat title `gentle-desk`, on a thread of its own so the
+    /// window never waits on the network.
+    pub fn test_phone_push(&self) -> ViewState {
+        if self.config_snapshot().config.phone_push {
+            if let Ok(store) = self.phone().push_store() {
+                let sender = PushSender::new(Arc::new(HttpTransport::new()));
+                let moment = Moment {
+                    kind: MomentKind::Done,
+                    chat_id: "gentle-desk".to_owned(),
+                    title: "gentle-desk".to_owned(),
+                };
+                std::thread::spawn(move || {
+                    let _ = sender.send_moment(&store, &moment);
+                });
+            }
+        }
+        self.push_view()
+    }
+
     /// Read the machine again, now (T1b): the facts and the serve status, on a
     /// thread of their own. The slice this answers is the one the state already
     /// holds; what the read finds arrives as the push that carries it.
@@ -718,7 +752,10 @@ impl AppStateHolder {
     /// service is doing.
     pub fn phone_view(&self) -> PhoneView {
         let on = self.config_snapshot().config.phone_access;
-        self.phone().view(on)
+        let push = self.config_snapshot().config.phone_push;
+        let mut view = self.phone().view(on);
+        view.push = push;
+        view
     }
 
     /// Start or stop the server to match the saved switch, and start the read

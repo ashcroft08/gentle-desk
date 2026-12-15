@@ -52,7 +52,10 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // rotate the secret prefix. The reducer knows none of it.
         UiIntent::SetPhoneAccess { .. }
         | UiIntent::RotatePhonePrefix
-        | UiIntent::RecheckPhoneAccess => return None,
+        | UiIntent::RecheckPhoneAccess
+        | UiIntent::SetPhonePush { .. }
+        | UiIntent::RemovePhonePushDevice { .. }
+        | UiIntent::TestPhonePush => return None,
         // The clipboard is the shell's own (`clipboard::copy_off_thread`, the
         // same seam the thread's Copy writes through), so the command layer
         // answers it before asking this.

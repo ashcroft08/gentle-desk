@@ -21,12 +21,18 @@
 // fetches, and a cached copy would pin the old worker for ever.
 
 import {
+  BADGE_DATA_URI,
   CACHE,
   CACHE_PREFIX,
   NETWORK_TIMEOUT_MS,
   SHELL,
+  chatDeepLink,
+  chatIdFrom,
   handlable,
+  languageOf,
+  notificationCopy,
   originOf,
+  parsePushPayload,
   shellEntry,
   shellUrl,
 } from './sw-rules'
@@ -37,12 +43,35 @@ type Fetch = Keep & {
   request: Request
   respondWith(answer: Promise<Response> | Response): void
 }
+type Push = Keep & {
+  data: { json(): unknown } | null
+}
+type ClickNotification = { close(): void; data?: unknown }
+type NotificationClick = Keep & { notification: ClickNotification }
+type WindowClient = {
+  url: string
+  focus(): Promise<WindowClient>
+  navigate?: (url: string) => Promise<WindowClient | null>
+}
 type Worker = {
   addEventListener(type: 'install' | 'activate', handler: (event: Keep) => void): void
   addEventListener(type: 'fetch', handler: (event: Fetch) => void): void
+  addEventListener(type: 'push', handler: (event: Push) => void): void
+  addEventListener(
+    type: 'notificationclick',
+    handler: (event: NotificationClick) => void,
+  ): void
+  navigator?: { language?: string }
   skipWaiting(): Promise<void>
-  clients: { claim(): Promise<void> }
-  registration: { scope: string }
+  clients: {
+    claim(): Promise<void>
+    matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<WindowClient[]>
+    openWindow(url: string): Promise<WindowClient | null>
+  }
+  registration: {
+    scope: string
+    showNotification(title: string, options: Record<string, unknown>): Promise<void>
+  }
 }
 
 const worker = globalThis as unknown as Worker
@@ -82,6 +111,66 @@ worker.addEventListener('fetch', (event) => {
   if (!handlable(request, originOf(scope()))) return
   event.respondWith(networkFirst(request))
 })
+
+// Web Push (web-push S2, T5): the browser has already decrypted the payload, so
+// this worker reads the three fields the server sent - kind, chat title and id -
+// and draws the system notification the artboard approved (state G). The tag is
+// the chat id, so a newer notice of the same chat replaces the previous one.
+worker.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      if (event.data === null) return
+      let raw: unknown
+      try {
+        raw = event.data.json()
+      } catch {
+        return
+      }
+      const payload = parsePushPayload(raw)
+      if (payload === null) return
+      const base = scope()
+      const language = languageOf(worker.navigator?.language ?? 'en')
+      const copy = notificationCopy(payload.kind, language)
+      await worker.registration.showNotification(`${copy.titlePrefix} \u00b7 ${payload.chat}`, {
+        body: copy.body,
+        icon: shellUrl(base, './icons/icon-256.png'),
+        badge: BADGE_DATA_URI,
+        tag: payload.chatId,
+        requireInteraction: false,
+        data: { chatId: payload.chatId },
+      })
+    })(),
+  )
+})
+
+// Tapping a notification closes it and opens the PWA's real hash deep link to
+// that chat (`#/chat/<id>`): an existing window in this worker's scope is focused
+// and navigated, otherwise a new one is opened.
+worker.addEventListener('notificationclick', (event) => {
+  const chatId = chatIdFrom(event.notification.data)
+  event.notification.close()
+  if (chatId === null) return
+  event.waitUntil(openChat(chatId))
+})
+
+async function openChat(chatId: string): Promise<void> {
+  const base = scope()
+  const url = chatDeepLink(base, chatId)
+  const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const existing = windows.find((client) => client.url.startsWith(base))
+  if (existing !== undefined) {
+    const focused = await existing.focus()
+    if (typeof focused.navigate === 'function') {
+      try {
+        await focused.navigate(url)
+      } catch {
+        // The window is focused; a navigation the browser refuses changes nothing.
+      }
+    }
+    return
+  }
+  await worker.clients.openWindow(url)
+}
 
 /** The network while it answers within the budget, else the shell from the cache. */
 async function networkFirst(request: Request): Promise<Response> {

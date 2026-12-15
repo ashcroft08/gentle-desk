@@ -1348,3 +1348,94 @@ body {
     animation: none;
   }
 }
+
+/* ------------------------------------------- the notification offer (D/E/F) */
+
+.pwa-offer {
+  margin: 12px 14px 0;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.pwa-offer.on {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+}
+
+.pwa-offer.warn {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+
+.pwa-offer-h {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.pwa-offer-h svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.pwa-offer-t {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.pwa-offer-p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.pwa-offer .pwa-act {
+  margin-top: 12px;
+}
+
+.pwa-offer-err {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pwa-steps {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: pwa-step;
+}
+
+.pwa-steps li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.pwa-steps li::before {
+  counter-increment: pwa-step;
+  content: counter(pwa-step);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pwa-tiny {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
+}

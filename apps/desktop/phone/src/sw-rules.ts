@@ -9,6 +9,9 @@
 // URL of it is RELATIVE to the worker's own scope, which is the tailnet's root:
 // the phone opens `https://<machine>/` and Tailscale adds the server's secret
 // path itself. Nothing here builds an absolute URL: the scope is the page's.
+import type { NotificationKind } from './push/copy'
+
+export { notificationCopy } from './push/copy'
 
 /** Every file the worker keeps, relative to its scope. */
 export const SHELL: readonly string[] = [
@@ -30,7 +33,7 @@ export const API_MARK = '/api/'
 export const NETWORK_TIMEOUT_MS = 3000
 
 /** The cache's own name, versioned so an update can drop the one before it. */
-export const CACHE = 'gentle-phone-shell-v1'
+export const CACHE = 'gentle-phone-shell-v2'
 
 /** The prefix every cache of this worker starts with, so nothing else is dropped. */
 export const CACHE_PREFIX = 'gentle-phone-shell-'
@@ -81,4 +84,50 @@ export function shellEntry(scope: string): string {
 /** One of the shell's files, in `scope`. */
 export function shellUrl(scope: string, path: string): string {
   return new URL(path, scope).toString()
+}
+
+/** The three S2 moments, named exactly as the encrypted payload carries them. */
+export type PushKind = NotificationKind
+
+/** One decrypted push payload: only the kind, the chat title and its id. */
+export interface PushPayload {
+  kind: PushKind
+  chat: string
+  chatId: string
+}
+
+/** Read one decrypted payload, refusing anything this build does not know. */
+export function parsePushPayload(raw: unknown): PushPayload | null {
+  if (raw === null || typeof raw !== 'object') return null
+  const value = raw as { kind?: unknown; chat?: unknown; chatId?: unknown }
+  if (value.kind !== 'needs-you' && value.kind !== 'question' && value.kind !== 'done') return null
+  if (typeof value.chat !== 'string' || value.chat === '') return null
+  if (typeof value.chatId !== 'string' || value.chatId === '') return null
+  return { kind: value.kind, chat: value.chat, chatId: value.chatId }
+}
+
+/** The PWA's real chat route is a hash deep link (`#/chat/<encoded id>`). */
+export function chatDeepLink(scope: string, chatId: string): string {
+  const url = new URL('./', scope)
+  url.hash = `#/chat/${encodeURIComponent(chatId)}`
+  return url.toString()
+}
+
+/** The chat id a notification carries, or `null` when it carries none. */
+export function chatIdFrom(data: unknown): string | null {
+  if (data === null || typeof data !== 'object') return null
+  const chatId = (data as { chatId?: unknown }).chatId
+  return typeof chatId === 'string' && chatId !== '' ? chatId : null
+}
+
+/** A monochrome badge glyph for the status bar, as an inline SVG data URI. */
+export const BADGE_DATA_URI =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path fill="#ffffff" d="M48 12c-13.3 0-24 10.7-24 24v16.6L16 64.6V72h64v-7.4L72 52.6V36c0-13.3-10.7-24-24-24zm0 76a12 12 0 0 0 12-12H36a12 12 0 0 0 12 12z"/></svg>',
+  )
+
+/** The worker's language tag, mapped to the two languages the app speaks. */
+export function languageOf(tag: string): 'es' | 'en' {
+  return tag.toLowerCase().startsWith('es') ? 'es' : 'en'
 }

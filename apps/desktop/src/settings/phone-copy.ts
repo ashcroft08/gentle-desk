@@ -65,6 +65,40 @@ export interface PhoneCopy {
   revoke: string
   rotateWarns: string
   guide: string
+
+  // ---------------------------------------- phone notifications (web-push T5)
+  /** The card's heading and hint, shown only while phone access is on. */
+  pushTitle: string
+  pushHint: string
+  /** The toggle and the two lines under it (artboards A and B). */
+  pushSwitchLabel: string
+  pushOffSub: string
+  pushOnSub: string
+  /** The three fixed S2 moments, title and one-line explanation. */
+  pushMomentsLabel: string
+  momentNeedsTitle: string
+  momentNeedsHint: string
+  momentQuestionTitle: string
+  momentQuestionHint: string
+  momentDoneTitle: string
+  momentDoneHint: string
+  /** The S3 preconditions: desktop app open with internet, PWA installed. */
+  preconditionsLabel: string
+  preconditionAppTitle: string
+  preconditionAppHint: string
+  preconditionPwaTitle: string
+  preconditionPwaHint: string
+  /** The subscribed devices list, their times and the remove action. */
+  pushDevicesLabel: string
+  subscribedAt: (when: string) => string
+  lastPush: (age: string) => string
+  noPushYet: string
+  removeDevice: string
+  /** The one test action. */
+  sendTest: string
+  /** The security paragraph under the card (artboard B). */
+  pushSecurityLabel: string
+  pushSecurityBody: string
 }
 
 /** English. */
@@ -94,6 +128,33 @@ const ENGLISH: PhoneCopy = {
   revoke: 'To take it off your network:',
   rotateWarns: 'Changing the secret key invalidates the previous one: the setup steps come back.',
   guide: 'See the guide',
+
+  pushTitle: 'Phone notifications',
+  pushHint: 'Notifies you even when the phone app is closed. Only the important things.',
+  pushSwitchLabel: 'Notify the phone',
+  pushOffSub: 'Off: no subscription is stored and nothing goes out to the internet.',
+  pushOnSub: 'Turn it on on the phone too, from the installed app.',
+  pushMomentsLabel: 'When it notifies',
+  momentNeedsTitle: 'An agent needs you',
+  momentNeedsHint: 'waiting for you to confirm something.',
+  momentQuestionTitle: 'A question is pending',
+  momentQuestionHint: 'asks you to choose or type.',
+  momentDoneTitle: 'A reply finished',
+  momentDoneHint: 'the agent stopped working.',
+  preconditionsLabel: 'For them to arrive',
+  preconditionAppTitle: 'This app open',
+  preconditionAppHint: 'on the computer, with internet access.',
+  preconditionPwaTitle: 'The phone app installed',
+  preconditionPwaHint: 'on the home screen, with permission to notify.',
+  pushDevicesLabel: 'Subscribed phones',
+  subscribedAt: (when) => `Subscribed ${when}`,
+  lastPush: (age) => `last notification ${age} ago`,
+  noPushYet: 'no notifications yet',
+  removeDevice: 'Remove',
+  sendTest: 'Send a test notification',
+  pushSecurityLabel: 'Security:',
+  pushSecurityBody:
+    'the computer signs every notification with its own key (VAPID) and encrypts it for your phone. The phone\'s notification service (Google or Apple) carries it sealed: it only sees that there is a notification. The notification says the chat name and the kind, never the message text. Changing the secret key also deletes the subscriptions and the notification key.',
 }
 
 /** Neutral Spanish: the artboard's words, no voseo, no regionalisms. */
@@ -124,6 +185,33 @@ const SPANISH: typeof ENGLISH = {
   rotateWarns:
     'Cambiar la clave secreta invalida la anterior en el celular: vuelven a aparecer los pasos para publicarla.',
   guide: 'Ver la guía',
+
+  pushTitle: 'Avisos en el celular',
+  pushHint: 'Te avisa aunque la app del celular esté cerrada. Solo lo importante.',
+  pushSwitchLabel: 'Avisar al celular',
+  pushOffSub: 'Apagado: no se guarda ninguna suscripción ni sale nada a internet.',
+  pushOnSub: 'Actívalo también en el celular, desde la app instalada.',
+  pushMomentsLabel: 'Cuándo avisa',
+  momentNeedsTitle: 'Un agente te necesita',
+  momentNeedsHint: 'espera que confirmes algo.',
+  momentQuestionTitle: 'Hay una pregunta pendiente',
+  momentQuestionHint: 'te pide elegir o escribir.',
+  momentDoneTitle: 'Terminó una respuesta',
+  momentDoneHint: 'el agente dejó de trabajar.',
+  preconditionsLabel: 'Para que lleguen',
+  preconditionAppTitle: 'Esta app abierta',
+  preconditionAppHint: 'en la computadora, con salida a internet.',
+  preconditionPwaTitle: 'La app del celular instalada',
+  preconditionPwaHint: 'en la pantalla de inicio, con permiso para notificar.',
+  pushDevicesLabel: 'Celulares suscriptos',
+  subscribedAt: (when) => `Suscripto ${when}`,
+  lastPush: (age) => `último aviso hace ${age}`,
+  noPushYet: 'todavía sin avisos',
+  removeDevice: 'Quitar',
+  sendTest: 'Mandar un aviso de prueba',
+  pushSecurityLabel: 'Seguridad:',
+  pushSecurityBody:
+    'la computadora firma cada aviso con su propia clave (VAPID) y lo cifra para tu celular. El servicio de avisos del celular (Google o Apple) lo lleva cerrado: solo ve que hay un aviso. El aviso dice el nombre del chat y el tipo, nunca el texto del mensaje. Cambiar la clave secreta también borra las suscripciones y la clave de avisos.',
 }
 
 /** The section's own words in `language`, the whole dictionary at once (D4). */
