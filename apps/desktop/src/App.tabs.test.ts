@@ -177,8 +177,11 @@ describe('the chat, the profile and an agent thread (S11)', () => {
   it('keeps the composer draft and the thread place across a trip to the profile', async () => {
     serveSidebar({
       view: open({
-        messages: [
-          { id: 'm1', role: 'Assistant', text: 'a long answer', streaming: false, error: null, images: [] },
+        items: [
+          {
+            kind: 'Message',
+            data: { id: 'm1', role: 'Assistant', text: 'a long answer', streaming: false, error: null, images: [] },
+          },
         ],
       }),
     })

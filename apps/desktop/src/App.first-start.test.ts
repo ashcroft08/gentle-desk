@@ -22,7 +22,7 @@ beforeEach(() => {
 
 describe('the first-start screens', () => {
   it('keeps the No chat open placeholder while no chat is foreground', async () => {
-    serveSidebar({ view: viewState({ foreground_chat: null, messages: [] }) })
+    serveSidebar({ view: viewState({ foreground_chat: null }) })
     render(App)
 
     expect(await screen.findByText('No chat open')).toBeTruthy()

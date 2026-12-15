@@ -32,7 +32,7 @@ impl AppStateHolder {
     /// the one writer. Answers the slice to push.
     pub fn set_shell_home(&self, choice: HomeChoiceView) -> ViewState {
         self.update_config(|config| config.set_shell_home(home_choice(choice)));
-        self.view()
+        self.push_view()
     }
 
     /// Records the home choice this run started with, the one its children and
@@ -51,7 +51,7 @@ impl AppStateHolder {
     /// screen still says how the install went.
     pub fn recheck_launcher(&self, probe: &dyn Fn() -> bool) -> ViewState {
         self.set_launcher_found(probe());
-        self.view()
+        self.push_view()
     }
 
     /// Marks an install as started. `true` when the caller must run it: the

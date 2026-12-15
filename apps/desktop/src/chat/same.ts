@@ -4,6 +4,8 @@
 // would never draw its answer. They live here, beside the view that asks for them,
 // because `./view` sits at the house lint's line cap and these are plain rules.
 import type {
+  ImageView,
+  NoticeView,
   PanelView_Serialize as PanelView,
   ShellView_Serialize as ShellView,
   VoiceView_Serialize as VoiceView,
@@ -63,4 +65,52 @@ export function samePanel(a: PanelView | null, b: PanelView | null): boolean {
  */
 export function sameVoice(a: VoiceView | null, b: VoiceView | null): boolean {
   return a === null || b === null ? a === b : JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * Whether two pushes say the same about any rebuilt slice: by value, for the
+ * slices Rust rebuilds on every push (stream-perf S7). Objects here are small
+ * plain views, so a structural compare is cheaper than a redraw.
+ */
+export function sameSlice<T>(a: T | null, b: T | null): boolean {
+  if (a === b) return true
+  if (a === null || b === null) return false
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Whether two pushes carry the same notices, in order, action included. */
+export function sameNotices(a: NoticeView[], b: NoticeView[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i]
+    const right = b[i]
+    if (left === right) continue
+    if (left.id !== right.id || left.text !== right.text || left.level !== right.level) return false
+    const leftAction = left.action ?? null
+    const rightAction = right.action ?? null
+    if (leftAction === rightAction) continue
+    if (leftAction === null || rightAction === null) return false
+    if (leftAction.type !== rightAction.type) return false
+    if (JSON.stringify(leftAction.data) !== JSON.stringify(rightAction.data)) return false
+  }
+  return true
+}
+
+/** Whether two pushes carry the same pending images, in order. */
+export function sameImages(a: ImageView[], b: ImageView[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i]
+    const right = b[i]
+    if (
+      left.id !== right.id ||
+      left.name !== right.name ||
+      left.preview_url !== right.preview_url
+    ) {
+      return false
+    }
+  }
+  return true
 }

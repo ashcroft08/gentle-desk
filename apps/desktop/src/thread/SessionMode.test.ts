@@ -375,7 +375,7 @@ describe('the session mode control', () => {
 
 describe('the mode read', () => {
   it('asks the chat for its mode once, however many pushes arrive', async () => {
-    const props = { messages: [], foregroundChat: 'chat-1', mark: 'Working' as const }
+    const props = { items: [], foregroundChat: 'chat-1', mark: 'Working' as const }
     const drawn = render(Thread, { props })
 
     expect(reads()).toEqual([{ type: 'ReadSessionMode', data: { chat_id: 'chat-1' } }])
@@ -387,17 +387,17 @@ describe('the mode read', () => {
 
   it('reads a chat the first time its mark is live, never while it is opening', async () => {
     const drawn = render(Thread, {
-      props: { messages: [], foregroundChat: 'chat-1', mark: 'Opening' as const },
+      props: { items: [], foregroundChat: 'chat-1', mark: 'Opening' as const },
     })
     expect(reads()).toEqual([])
 
-    await drawn.rerender({ messages: [], foregroundChat: 'chat-1', mark: 'Working' as const })
+    await drawn.rerender({ items: [], foregroundChat: 'chat-1', mark: 'Working' as const })
     expect(reads()).toHaveLength(1)
 
     // A second chat is its own question, and a return to the first one is not.
-    await drawn.rerender({ messages: [], foregroundChat: 'chat-2', mark: 'Working' as const })
+    await drawn.rerender({ items: [], foregroundChat: 'chat-2', mark: 'Working' as const })
     expect(reads()).toHaveLength(2)
-    await drawn.rerender({ messages: [], foregroundChat: 'chat-1', mark: 'Working' as const })
+    await drawn.rerender({ items: [], foregroundChat: 'chat-1', mark: 'Working' as const })
     expect(reads()).toHaveLength(2)
   })
 })

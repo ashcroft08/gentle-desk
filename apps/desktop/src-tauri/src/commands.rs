@@ -30,6 +30,7 @@ use tauri_specta::Event;
 use crate::bridge::{AppStateHolder, ChatWork, CommandSink};
 use crate::clipboard::{self, Clipboard, SystemClipboard};
 use crate::close::{self, BridgeSteps, CloseFlow};
+use crate::coalesce::EmitGate;
 use crate::config::{ConfigSnapshot, ConfigWriter};
 use crate::contract::{
     AttachmentView, HomeChoiceView, PackagesView, SettingsFilesChanged, SettingsFilesChangedView,
@@ -113,9 +114,18 @@ pub struct Bridge {
     /// What installs gentle-shell, once the user asked for it (shell-choice S4).
     installer: Arc<dyn Installer>,
     /// The one push of the bridge, as the running app installed it (`arm_emit`)
-    /// or as a test gave it ([`Bridge::with_emit`]). Before it is installed
-    /// nothing is shown, which is a run with no window.
-    emit: Mutex<Emit>,
+    /// or as a test gave it ([`Bridge::with_emit`]): the gate every immediate
+    /// push goes through and the child-event pump's slices are coalesced by
+    /// (stream-perf S1). Before the emit is installed the gate shows nothing,
+    /// which is a run with no window.
+    ///
+    /// Public because the pump is armed with the SAME gate wherever the app is
+    /// assembled: `arm_events` does it at startup, and a windowless test that
+    /// drives the real pump does it with [`EventPump::arm`]. The three commands
+    /// that fold outside `Bridge::dispatch` (`chat_delete`, `chat_rename`,
+    /// `workspace_remove`) push their slice through it too, so every state push
+    /// of a run leaves the one serialized seam.
+    pub gate: Arc<EmitGate>,
     /// Whether the `gentle-shell` launcher resolves (shell-choice S1-S2): the
     /// real probe unless a test gave one ([`Bridge::with_launcher`]).
     launcher: LauncherProbe,
@@ -195,7 +205,7 @@ impl Bridge {
             installer: Arc::new(CommandInstaller::npm()),
             // Nothing to push to until the window exists: the setup step
             // installs the real emit, exactly as it arms the pump.
-            emit: Mutex::new(Arc::new(|_view: &ViewState| Ok(()))),
+            gate: EmitGate::new(),
             launcher: Arc::new(launcher_resolves),
             // The Settings pane's seams read the environment once, here: the
             // files it reads and the flags the shell runs with.
@@ -238,6 +248,15 @@ impl Bridge {
         // starts the read that words the section. A start that fails is the
         // section's own line, so nothing here is fatal.
         bridge.holder.start_phone_at_launch();
+        // A failed emit of a slice carrying the user index must not leave the
+        // thread's tracker believing the web received it (stream-perf S3): the
+        // gate resets it so the next push carries the index again.
+        let weak_holder = Arc::downgrade(&bridge.holder);
+        bridge.gate.on_failure(Arc::new(move || {
+            if let Some(holder) = weak_holder.upgrade() {
+                holder.forget_user_index_sent();
+            }
+        }));
         bridge
     }
 
@@ -247,13 +266,14 @@ impl Bridge {
     /// ([`Bridge::arm_events`]), because they push the same payload.
     pub fn arm_emit(&self, app: &AppHandle<tauri::Wry>) {
         let app = app.clone();
-        *lock(&self.emit) = Arc::new(move |view: &ViewState| emit_state(&app, view));
+        self.gate
+            .install(Arc::new(move |view: &ViewState| emit_state(&app, view)));
     }
 
     /// The same seam, given outright instead of built from a window: a recorder
     /// in a test that runs the real dispatch windowless.
-    pub fn with_emit(mut self, emit: Emit) -> Self {
-        self.emit = Mutex::new(emit);
+    pub fn with_emit(self, emit: Emit) -> Self {
+        self.gate.install(emit);
         self
     }
 
@@ -327,9 +347,11 @@ impl Bridge {
     }
 
     /// The emit seam as it stands, cloned out so no lock is held while a push
-    /// runs. `Send + Sync`, so a worker thread can push with it too.
+    /// runs. `Send + Sync`, so a worker thread can push with it too. It is the
+    /// gate's IMMEDIATE path (stream-perf S1): every push the bridge's own paths
+    /// take is shown at once and never waits on the pump's window.
     fn emitter(&self) -> Emit {
-        lock(&self.emit).clone()
+        self.gate.immediate_emit()
     }
 
     /// The browser opener, as the `open_link` command takes it: cloned out of
@@ -387,7 +409,7 @@ impl Bridge {
         let branch_emit = Arc::clone(&emit);
         self.holder.arm_branch_push(Arc::new(move || {
             if let Some(holder) = branch_holder.upgrade() {
-                let view = holder.view();
+                let view = holder.push_view();
                 push(&branch_emit, view);
             }
         }));
@@ -413,11 +435,11 @@ impl Bridge {
         let phone_emit = Arc::clone(&emit);
         self.holder.arm_phone_push(Arc::new(move || {
             if let Some(holder) = phone_holder.upgrade() {
-                let view = holder.view();
+                let view = holder.push_view();
                 push(&phone_emit, view);
             }
         }));
-        self.pump.arm(push_via(emit.clone()));
+        self.pump.arm(Arc::clone(&self.gate));
         // The run's automatic extensions check (packages-status T4, S7, T7) is
         // armed in this same step, before the pump starts delivering: a chat's own
         // first event is what proves its child is alive (`EventPump::pump` calls
@@ -663,7 +685,7 @@ impl Bridge {
                     self.holder.finish_install(Err(failure.to_owned()));
                 }
             }
-            let view = self.holder.view();
+            let view = self.holder.push_view();
             emit_view(&emit, &view)?;
             return Ok(view);
         }
@@ -680,7 +702,7 @@ impl Bridge {
             if !text.is_empty() {
                 clipboard::copy_off_thread(Arc::clone(&self.clipboard), text.clone());
             }
-            let view = self.holder.view();
+            let view = self.holder.push_view();
             emit_view(&emit, &view)?;
             return Ok(view);
         }
@@ -1253,7 +1275,7 @@ pub fn after_install(
     if installed {
         holder.recheck_launcher(probe);
     }
-    holder.view()
+    holder.push_view()
 }
 
 /// What follows the fetch: the notes to push, or this run's version stored and the

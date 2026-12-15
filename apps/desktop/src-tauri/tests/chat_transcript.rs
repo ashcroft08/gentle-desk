@@ -139,9 +139,14 @@ fn the_open_of_a_stored_chat_claims_one_read_and_the_file_paints_the_thread() {
     );
     assert_eq!(
         drawn
-            .messages
+            .items
             .iter()
-            .map(|message| (message.role, message.text.as_str()))
+            .map(|item| match item {
+                gentle_desk_lib::contract::ChatItemView::Message(message) => {
+                    (message.role, message.text.as_str())
+                }
+                _ => panic!("the file only holds text rows"),
+            })
             .collect::<Vec<_>>(),
         [
             (gentle_desk_lib::contract::MessageRole::User, "a pregunta"),
@@ -150,7 +155,7 @@ fn the_open_of_a_stored_chat_claims_one_read_and_the_file_paints_the_thread() {
                 "a resposta"
             ),
         ],
-        "both lists carry the same rows, as every push does"
+        "the items carry the file's rows, as every push does"
     );
     assert_eq!(
         *lock(&asked),
@@ -162,6 +167,32 @@ fn the_open_of_a_stored_chat_claims_one_read_and_the_file_paints_the_thread() {
         holder.claim_transcript().is_none(),
         "one open asks for one read, and only one"
     );
+}
+
+#[test]
+fn provisional_rows_never_carry_the_user_index_and_the_childs_answer_restores_it() {
+    let (holder, _asked) = opened_with(Ok(Some(file())));
+    let read = holder.claim_transcript().expect("the one read");
+    let drawn = holder
+        .note_transcript(&read.read())
+        .expect("the read's rows are pushed");
+
+    assert!(
+        drawn.transcript_provisional,
+        "precondition: the file's provisional rows are drawn"
+    );
+    assert!(
+        drawn.user_index.is_none(),
+        "the index is absent while the drawn rows are the file's provisional ones"
+    );
+
+    let answered = folded(&holder, &stored(), history("a pregunta"));
+    assert!(!answered.transcript_provisional);
+    let index = answered
+        .user_index
+        .expect("the child's answer restores the index");
+    assert_eq!(index.entries.len(), 1);
+    assert_eq!(index.entries[0].first_line, "a pregunta");
 }
 
 #[test]

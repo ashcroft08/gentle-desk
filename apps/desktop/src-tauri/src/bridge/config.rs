@@ -79,7 +79,7 @@ impl AppStateHolder {
             let mut snapshot = lock(&self.config);
             Arc::make_mut(&mut snapshot).notice = Some(message);
         }
-        self.view()
+        self.push_view()
     }
 
     /// The config snapshot of this run, taken off the lock.

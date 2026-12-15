@@ -36,7 +36,7 @@ use tauri::AppHandle;
 
 use crate::bridge::AppStateHolder;
 use crate::chat_rename::WorkingChats;
-use crate::commands::{emit_state, Bridge};
+use crate::commands::Bridge;
 use crate::contract::ViewState;
 
 /// The one line a user reads when they asked to delete a chat that is mid-turn.
@@ -76,7 +76,7 @@ pub fn delete(
 ) -> Deleted {
     if !confirmed {
         return Deleted {
-            view: holder.view(),
+            view: holder.push_view(),
             removed: false,
         };
     }
@@ -97,7 +97,7 @@ pub fn delete(
                 holder.note_workspace_problem(workspace_gone(holder.language(), &label));
             }
             Deleted {
-                view: holder.view(),
+                view: holder.push_view(),
                 removed: true,
             }
         }
@@ -121,7 +121,11 @@ pub async fn delete_session(
     session_id: String,
     confirmed: bool,
     bridge: tauri::State<'_, Bridge>,
-    app: AppHandle<tauri::Wry>,
+    // Kept although the push now goes through the bridge's gate (`Bridge::gate`,
+    // stream-perf S1): the web side's binding for this command is generated from
+    // what it serializes, and the handle is one of Tauri's own arguments, never a
+    // payload field.
+    _app: AppHandle<tauri::Wry>,
 ) -> Result<ViewState, String> {
     bridge.accepting_work()?;
     let language = bridge.holder.language();
@@ -137,7 +141,7 @@ pub async fn delete_session(
     })
     .await
     .map_err(|error| messages::delete_failed(language, &error.to_string()))?;
-    emit_state(&app, &deleted.view)?;
+    bridge.gate.immediate(&deleted.view)?;
     if deleted.removed {
         bridge.sessions.request();
     }

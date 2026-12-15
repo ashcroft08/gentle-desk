@@ -26,8 +26,8 @@ import { sanitizeHtml } from './sanitize'
 /** Turns one top-level block's raw markdown into html. Injected by the tests. */
 export type BlockRender = (raw: string) => string
 
-/** What the cache did: block renders, and fresh renders after a resync. */
-export type MarkdownCacheStats = { renders: number; resyncs: number }
+/** What the cache did: block renders, fresh renders after a resync, and html joins. */
+export type MarkdownCacheStats = { renders: number; resyncs: number; joins: number }
 
 export type MarkdownCache = {
   /** The html of `text`, rendered incrementally for the message `id`. */
@@ -48,6 +48,8 @@ type Entry = {
   done: string[]
   /** The block that is still growing, already sanitized. */
   open: string
+  /** The joined html of this entry, kept so an unchanged row never re-joins. */
+  html: string
 }
 
 /** The lexer and parser of this cache: one instance, never the global singleton. */
@@ -79,7 +81,7 @@ function firstRender(text: string, render: (raw: string) => string): Entry {
       open = render(token.raw)
     }
   })
-  return { raw: text, cut, done, open }
+  return { raw: text, cut, done, open, html: '' }
 }
 
 /** Renders the tail after the last finished block, keeping the finished ones. */
@@ -96,7 +98,7 @@ function extend(entry: Entry, text: string, render: (raw: string) => string): En
       open = render(token.raw)
     }
   })
-  return { raw: text, cut, done, open }
+  return { raw: text, cut, done, open, html: '' }
 }
 
 /**
@@ -105,7 +107,7 @@ function extend(entry: Entry, text: string, render: (raw: string) => string): En
  */
 export function createMarkdownCache(render: BlockRender = renderBlock): MarkdownCache {
   const entries = new Map<string, Entry>()
-  const stats: MarkdownCacheStats = { renders: 0, resyncs: 0 }
+  const stats: MarkdownCacheStats = { renders: 0, resyncs: 0, joins: 0 }
 
   function counted(raw: string): string {
     stats.renders += 1
@@ -114,15 +116,19 @@ export function createMarkdownCache(render: BlockRender = renderBlock): Markdown
 
   function htmlFor(id: string, text: string): string {
     const held = entries.get(id)
+    // The same raw text is already rendered and joined: no render, no join.
+    if (held !== undefined && text === held.raw) return held.html
     let entry: Entry
     if (held !== undefined && text.startsWith(held.raw)) {
-      entry = text === held.raw ? held : extend(held, text, counted)
+      entry = extend(held, text, counted)
     } else {
       if (held !== undefined) stats.resyncs += 1
       entry = firstRender(text, counted)
     }
+    stats.joins += 1
+    entry.html = entry.done.join('') + entry.open
     entries.set(id, entry)
-    return entry.done.join('') + entry.open
+    return entry.html
   }
 
   function retain(ids: readonly string[]): void {

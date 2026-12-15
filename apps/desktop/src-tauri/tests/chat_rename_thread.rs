@@ -18,7 +18,7 @@ use gentle_backend::session_rename::DiskFiles;
 use gentle_core::rpc::{decode_line, Decoded, RpcEvent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::chat_rename;
-use gentle_desk_lib::contract::{MessageRole, ViewState};
+use gentle_desk_lib::contract::{ChatItemView, MessageRole, ViewState};
 use gentle_desk_lib::workspace_remove::CloseFirst;
 
 /// A scratch directory of the system temp directory, never inside the worktree.
@@ -112,9 +112,12 @@ fn opened(holder: &AppStateHolder, path: &str) -> ChatId {
 
 /// The drawn rows as (role, text): what the thread would have drawn.
 fn rows(view: &ViewState) -> Vec<(MessageRole, String)> {
-    view.messages
+    view.items
         .iter()
-        .map(|message| (message.role, message.text.clone()))
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some((message.role, message.text.clone())),
+            _ => None,
+        })
         .collect()
 }
 

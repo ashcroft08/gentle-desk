@@ -60,7 +60,7 @@ import type {
   WhatsNewView,
 } from '../contract/bindings'
 import { createSessionsStore, type SessionsStore } from '../sessions/store'
-import { NO_SHELL, samePanel, sameShell, sameVoice, sameWelcome } from './same'
+import { NO_SHELL, sameImages, sameNotices, samePanel, sameShell, sameSlice, sameVoice, sameWelcome } from './same'
 
 /** What the main area can draw around the thread right now. */
 export type ChatViewState = {
@@ -266,28 +266,30 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
 
   const stop = store.subscribe((view) => {
     const next = chatOf(view)
-    // A push that moves none of these slices changes nothing here, and the
-    // arrays are the ones Rust sent, so identity is the cheapest answer.
+    // A push that moves none of these slices changes nothing here. Rust rebuilds
+    // the slices on every push, so the lists and small views compare by value
+    // (stream-perf S7): a delta that leaves the chrome alone emits nothing.
     if (
       next.chat === state.chat &&
       next.title === state.title &&
       next.mark === state.mark &&
-      next.notices === state.notices &&
-      next.helpers === state.helpers &&
+      sameNotices(next.notices, state.notices) &&
+      sameSlice(next.helpers, state.helpers) &&
       next.selectedHelper === state.selectedHelper &&
-      next.helperThread === state.helperThread &&
+      sameSlice(next.helperThread, state.helperThread) &&
       samePanel(next.panel, state.panel) &&
-      next.dialog === state.dialog &&
-      next.images === state.images &&
+      sameSlice(next.dialog, state.dialog) &&
+      sameImages(next.images, state.images) &&
       next.imagesNotice === state.imagesNotice &&
-      next.contextUsage === state.contextUsage &&
-      next.folder === state.folder &&
-      next.branch === state.branch &&
-      next.chatProfile === state.chatProfile &&
+      sameSlice(next.modelChip, state.modelChip) &&
+      sameSlice(next.contextUsage, state.contextUsage) &&
+      sameSlice(next.folder, state.folder) &&
+      sameSlice(next.branch, state.branch) &&
+      sameSlice(next.chatProfile, state.chatProfile) &&
       sameSessionMode(next.sessionMode, state.sessionMode) &&
       sameVoice(next.voice, state.voice) &&
       next.fatal === state.fatal &&
-      next.whatsNew === state.whatsNew &&
+      sameSlice(next.whatsNew, state.whatsNew) &&
       sameShell(next.shell, state.shell) &&
       sameWelcome(next.welcome, state.welcome)
     ) {

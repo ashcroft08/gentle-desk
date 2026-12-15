@@ -13,12 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type {
+  ChatItemView_Serialize as ChatItem,
   MessageView_Serialize as MessageView,
   UserIndexEntryView,
   UserIndexView,
 } from '../contract/bindings'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Thread from './Thread.svelte'
+import { threadOf } from './view'
 import THREAD_SOURCE from './Thread.svelte?raw'
 import LANE_SOURCE from './ThreadLane.svelte?raw'
 
@@ -31,6 +33,11 @@ function user(id: string, text = `the ${id} message`): MessageView {
   return { id, role: 'User', text, streaming: false, error: null, images: [] }
 }
 
+/** The transcript rows of those messages, as `items` carries them. */
+function items(...messages: MessageView[]): ChatItem[] {
+  return messages.map((message) => ({ kind: 'Message' as const, data: message }))
+}
+
 /** One index entry: the id the jump takes back, its first line and its row. */
 function entry(id: string, row: number): UserIndexEntryView {
   return { id, first_line: `the ${id} message`, row }
@@ -38,7 +45,7 @@ function entry(id: string, row: number): UserIndexEntryView {
 
 /** The index of a session of `rows` rows over those entries. */
 function index(entries: UserIndexEntryView[], rows: number): UserIndexView {
-  return { entries, rows }
+  return { entries, rows, revision: 1 }
 }
 
 /** The scroller, by the name it carries. */
@@ -94,13 +101,13 @@ afterEach(cleanup)
 
 describe('the jump-to-latest arrow (S1)', () => {
   it('is not drawn while the reader follows the bottom', () => {
-    render(Thread, { props: { messages: [user('m1')], foregroundChat: 'chat-1' } })
+    render(Thread, { props: { items: items(user('m1')), foregroundChat: 'chat-1' } })
 
     expect(arrow()).toBeNull()
   })
 
   it('appears once the reader has scrolled away, and goes again at the bottom', async () => {
-    render(Thread, { props: { messages: [user('m1')], foregroundChat: 'chat-1' } })
+    render(Thread, { props: { items: items(user('m1')), foregroundChat: 'chat-1' } })
     const box = thread()
     sized(box, 1000, 200)
 
@@ -116,13 +123,13 @@ describe('the jump-to-latest arrow (S1)', () => {
 
   it('counts the rows that arrive below while it shows', async () => {
     const { rerender } = render(Thread, {
-      props: { messages: [user('m1')], foregroundChat: 'chat-1' },
+      props: { items: items(user('m1')), foregroundChat: 'chat-1' },
     })
     sized(thread(), 1000, 200)
     scrollAway(thread())
 
     await rerender({
-      messages: [user('m1'), user('m2'), user('m3'), user('m4')],
+      items: items(user('m1'), user('m2'), user('m3'), user('m4')),
       foregroundChat: 'chat-1',
     })
 
@@ -131,19 +138,19 @@ describe('the jump-to-latest arrow (S1)', () => {
 
   it('counts nothing while the reader is at the bottom', async () => {
     const { rerender } = render(Thread, {
-      props: { messages: [user('m1')], foregroundChat: 'chat-1' },
+      props: { items: items(user('m1')), foregroundChat: 'chat-1' },
     })
     sized(thread(), 1000, 200)
     thread().scrollTop = 800
     fireEvent.scroll(thread())
 
-    await rerender({ messages: [user('m1'), user('m2')], foregroundChat: 'chat-1' })
+    await rerender({ items: items(user('m1'), user('m2')), foregroundChat: 'chat-1' })
 
     expect(arrow()).toBeNull()
   })
 
   it('goes to the bottom and follows again, asking for no window without one', async () => {
-    render(Thread, { props: { messages: [user('m1')], foregroundChat: 'chat-1' } })
+    render(Thread, { props: { items: items(user('m1')), foregroundChat: 'chat-1' } })
     const box = thread()
     sized(box, 1000, 200)
     scrollAway(box)
@@ -159,7 +166,7 @@ describe('the jump-to-latest arrow (S1)', () => {
   it('asks for the tail first when a history window is drawn (S4)', async () => {
     render(Thread, {
       props: {
-        messages: [user('m1')],
+        items: items(user('m1')),
         foregroundChat: 'chat-1',
         userIndex: index([entry('m1', 0)], 1),
         threadWindow: { at: 'm1', first_row: 0, last_row: 0 },
@@ -179,7 +186,7 @@ describe('the jump-to-latest arrow (S1)', () => {
 describe('the rail (S2, S3, S4)', () => {
   it('is not drawn, and reserves nothing, while the thread has no index', () => {
     const { container } = render(Thread, {
-      props: { messages: [user('m1')], foregroundChat: 'chat-1' },
+      props: { items: items(user('m1')), foregroundChat: 'chat-1' },
     })
 
     expect(rail()).toBeNull()
@@ -190,7 +197,7 @@ describe('the rail (S2, S3, S4)', () => {
   it('draws one tick per message the user sent in the whole session', () => {
     render(Thread, {
       props: {
-        messages: [user('m1'), user('m2')],
+        items: items(user('m1'), user('m2')),
         foregroundChat: 'chat-1',
         userIndex: index([entry('m1', 0), entry('m2', 8), entry('m3', 20)], 21),
       },
@@ -213,7 +220,7 @@ describe('the rail (S2, S3, S4)', () => {
     try {
       render(Thread, {
         props: {
-          messages: [user('m1'), user('m2'), user('m3')],
+          items: items(user('m1'), user('m2'), user('m3')),
           foregroundChat: 'chat-1',
           userIndex: index([entry('m1', 0), entry('m2', 8), entry('m3', 20)], 21),
         },
@@ -231,7 +238,7 @@ describe('the rail (S2, S3, S4)', () => {
   it('gives each message article the id the index names', () => {
     render(Thread, {
       props: {
-        messages: [user('m1'), user('m2')],
+        items: items(user('m1'), user('m2')),
         foregroundChat: 'chat-1',
         userIndex: index([entry('m1', 0)], 2),
       },
@@ -254,7 +261,7 @@ describe('the rail (S2, S3, S4)', () => {
     try {
       render(Thread, {
         props: {
-          messages: [user('m1'), user('m2')],
+          items: items(user('m1'), user('m2')),
           foregroundChat: 'chat-1',
           userIndex: index([entry('m1', 0), entry('m2', 1)], 2),
         },
@@ -287,7 +294,7 @@ describe('the rail (S2, S3, S4)', () => {
     try {
       render(Thread, {
         props: {
-          messages: [user('m40')],
+          items: items(user('m40')),
           foregroundChat: 'chat-1',
           userIndex: index([entry('m3', 20), entry('m40', 40)], 41),
         },
@@ -309,22 +316,68 @@ describe('the rail (S2, S3, S4)', () => {
     }
   })
 
+  it('keeps the held index across an index-less push, and drops it on a chat switch', async () => {
+    const held = index([entry('m1', 0)], 1)
+    const first = threadOf(
+      viewState({
+        foreground_chat: 'chat-1',
+        items: [{ kind: 'Message', data: user('m1') }],
+        user_index: held,
+      }),
+    )
+    const drawn = render(Thread, {
+      props: { items: first.items, foregroundChat: first.chat, userIndex: first.index },
+    })
+    await tick()
+    expect(ticks()).toHaveLength(1)
+
+    // A push of the same chat that omits the unchanged index keeps the rail.
+    const next = threadOf(
+      viewState({
+        foreground_chat: 'chat-1',
+        items: [{ kind: 'Message', data: user('m1') }, { kind: 'Message', data: user('m2') }],
+        user_index: null,
+      }),
+      first,
+    )
+    expect(next.index).toEqual(held)
+    await drawn.rerender({
+      items: next.items,
+      foregroundChat: next.chat,
+      userIndex: next.index,
+    })
+    expect(ticks()).toHaveLength(1)
+
+    // A chat switch with no index in its slice drops the old chat's rail.
+    const switched = threadOf(
+      viewState({ foreground_chat: 'chat-2', items: [], user_index: null }),
+      next,
+    )
+    expect(switched.index).toBeNull()
+    await drawn.rerender({
+      items: switched.items,
+      foregroundChat: switched.chat,
+      userIndex: switched.index,
+    })
+    expect(rail()).toBeNull()
+  })
+
   it('forgets a wait in a chat it left', async () => {
     const drawn = index([entry('m3', 20), entry('m40', 40)], 41)
     const { rerender } = render(Thread, {
-      props: { messages: [user('m40')], foregroundChat: 'chat-1', userIndex: drawn },
+      props: { items: items(user('m40')), foregroundChat: 'chat-1', userIndex: drawn },
     })
     await fireEvent.click(ticks()[0])
     expect(screen.getByText('Loading…')).toBeTruthy()
 
     await rerender({
-      messages: [user('n1')],
+      items: items(user('n1')),
       foregroundChat: 'chat-2',
       userIndex: index([entry('n1', 0)], 1),
     })
     // Back to the chat that asked: its window was answered while the reader was
     // away, so the line it drew is not still waiting for one.
-    await rerender({ messages: [user('m40')], foregroundChat: 'chat-1', userIndex: drawn })
+    await rerender({ items: items(user('m40')), foregroundChat: 'chat-1', userIndex: drawn })
 
     expect(screen.queryByText('Loading…')).toBeNull()
   })
@@ -345,7 +398,7 @@ describe('the rail (S2, S3, S4)', () => {
     try {
       const drawn = index([entry('m3', 20), entry('m40', 40)], 41)
       const { rerender } = render(Thread, {
-        props: { messages: [user('m40')], foregroundChat: 'chat-1', userIndex: drawn },
+        props: { items: items(user('m40')), foregroundChat: 'chat-1', userIndex: drawn },
       })
       const box = thread()
       sized(box, 2000, 500)
@@ -355,7 +408,7 @@ describe('the rail (S2, S3, S4)', () => {
 
       const answer = [user('m3'), user('m4')]
       await rerender({
-        messages: answer,
+        items: items(...answer),
         foregroundChat: 'chat-1',
         userIndex: index([entry('m3', 20), entry('m40', 40)], 41),
         threadWindow: { at: 'm3', first_row: 20, last_row: 60 },
@@ -411,7 +464,7 @@ describe('the lane the artboard places (L2, L3)', () => {
 describe('what the thread already did (S6)', () => {
   it('follows a growing tail while the reader is at the bottom', async () => {
     const { rerender } = render(Thread, {
-      props: { messages: [user('m1')], foregroundChat: 'chat-1' },
+      props: { items: items(user('m1')), foregroundChat: 'chat-1' },
     })
     const box = thread()
     sized(box, 1000, 200)
@@ -419,7 +472,7 @@ describe('what the thread already did (S6)', () => {
     fireEvent.scroll(box)
 
     sized(box, 1400, 200)
-    await rerender({ messages: [user('m1'), user('m2')], foregroundChat: 'chat-1' })
+    await rerender({ items: items(user('m1'), user('m2')), foregroundChat: 'chat-1' })
 
     expect(box.scrollTop).toBe(1200)
     expect(arrow()).toBeNull()
@@ -427,13 +480,13 @@ describe('what the thread already did (S6)', () => {
 
   it('starts another chat at the bottom, with no arrow', async () => {
     const { rerender } = render(Thread, {
-      props: { messages: [user('m1')], foregroundChat: 'chat-1' },
+      props: { items: items(user('m1')), foregroundChat: 'chat-1' },
     })
     const box = thread()
     sized(box, 1000, 200)
     scrollAway(box)
 
-    await rerender({ messages: [user('m2')], foregroundChat: 'chat-2' })
+    await rerender({ items: items(user('m2')), foregroundChat: 'chat-2' })
 
     expect(box.scrollTop).toBe(800)
     expect(arrow()).toBeNull()

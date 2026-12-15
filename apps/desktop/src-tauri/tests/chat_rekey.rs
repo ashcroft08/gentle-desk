@@ -90,12 +90,20 @@ fn a_new_chat_that_reports_its_session_file_takes_the_id_its_row_carries() {
     assert_eq!(view.activity, working(stored.as_str()));
     assert_eq!(view.open_chats, 1, "one chat, never two");
     // The thread the user watched is still there, under the new name.
+    let messages: Vec<&gentle_desk_lib::contract::MessageView> = view
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            gentle_desk_lib::contract::ChatItemView::Message(message) => Some(message),
+            _ => None,
+        })
+        .collect();
     assert!(
-        view.messages.iter().any(
+        messages.iter().any(
             |message| message.role == MessageRole::Assistant && message.text == "working on it"
         ),
         "the rekey keeps the chat's thread: {:?}",
-        view.messages
+        messages
     );
     // And the folder its composer names travelled with it (composer-dock L12).
     assert_eq!(

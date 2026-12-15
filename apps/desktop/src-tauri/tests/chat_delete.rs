@@ -159,7 +159,16 @@ fn without_the_confirmation_the_command_does_nothing_at_all() {
         deleted.view.sessions_notice, None,
         "a dialog the user never confirmed is not a refusal to report"
     );
-    assert_eq!(deleted.view, before, "the slice is the one it already had");
+    assert_eq!(
+        deleted.view,
+        holder.push_view(),
+        "the slice is the one a push of the unchanged state carries"
+    );
+    assert_eq!(
+        holder.view().sessions_notice,
+        before.sessions_notice,
+        "and the fresh read is still the one it already had"
+    );
 }
 
 #[test]

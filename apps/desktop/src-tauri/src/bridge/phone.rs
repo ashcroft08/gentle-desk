@@ -604,7 +604,7 @@ impl AppStateHolder {
         // moved: a switch that is already on must still recover from a start
         // that failed the last time.
         self.apply_phone_switch();
-        self.view()
+        self.push_view()
     }
 
     /// Read the machine again, now (T1b): the facts and the serve status, on a
@@ -614,7 +614,7 @@ impl AppStateHolder {
         // A server that failed to start gets its second chance here too: the
         // user may have closed whatever held the port.
         self.apply_phone_switch();
-        self.view()
+        self.push_view()
     }
 
     /// Give the phone a new secret (S3, L7). Nothing is read: the serve entries
@@ -624,7 +624,7 @@ impl AppStateHolder {
         // The failure is the service's own: a secret that cannot be written
         // leaves the old one working and the section says nothing new.
         let _ = self.phone().rotate();
-        self.view()
+        self.push_view()
     }
 
     /// The first thing a run does with the switch (S2): when the config says on,

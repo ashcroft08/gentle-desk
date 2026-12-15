@@ -17,7 +17,7 @@ function entry(id: string, row: number): UserIndexEntryView {
 
 /** An index of the given entries, in a session of `rows` rows. */
 function index(entries: UserIndexEntryView[], rows: number): UserIndexView {
-  return { entries, rows }
+  return { entries, rows, revision: 1 }
 }
 
 /** Hands `element` the box at `top` it would have on screen. */

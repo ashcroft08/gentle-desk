@@ -23,7 +23,7 @@ impl AppStateHolder {
     /// the one writer. Answers the slice to push.
     pub fn set_notifications(&self, mode: NotificationsMode) -> ViewState {
         self.update_config(|config| config.set_notifications(config_notifications(mode)));
-        self.view()
+        self.push_view()
     }
 }
 

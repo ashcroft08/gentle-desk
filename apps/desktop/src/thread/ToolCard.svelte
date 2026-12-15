@@ -20,18 +20,22 @@
   import { language } from '../i18n/language.svelte'
   import ToolIcon from './ToolIcon.svelte'
   import { threadCopy } from './copy'
-  import { FOLD_LINES, foldLines, formatDuration, kindChip, toolBody, toolKind, toolSubject } from './card'
+  import { FOLD_LINES } from './card'
+  import { createToolCardMemo } from './card-memo'
 
   let { tool }: { tool: ToolCall } = $props()
 
   /** The card's own words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(threadCopy(language.current))
 
-  const kind = $derived(toolKind(tool.tool_name))
-  const chip = $derived(kindChip(tool.tool_name))
-  const subject = $derived(toolSubject(tool))
-  const body = $derived(toolBody(tool))
-  const elapsed = $derived(formatDuration(tool.duration_ms))
+  /** This card's memo: a rebuilt equal tool keeps its derivation (stream-perf T4). */
+  const memo = createToolCardMemo()
+  const card = $derived(memo.of(tool))
+  const kind = $derived(card.kind)
+  const chip = $derived(card.chip)
+  const subject = $derived(card.subject)
+  const body = $derived(card.body)
+  const elapsed = $derived(card.elapsed)
   const stateWord = $derived(
     tool.running ? copy.toolRunning : tool.is_error ? copy.toolFailed : copy.toolDone,
   )
@@ -41,7 +45,7 @@
   /** Whether the reader asked for the whole body instead of its tail. */
   let open = $state(false)
 
-  const fold = $derived(foldLines(body.lines, open))
+  const fold = $derived(memo.foldOf(body, open))
   /** The body's own id, so the chevron can name what it folds. */
   const detailId = $derived(`tool-body-${tool.id}`)
 </script>

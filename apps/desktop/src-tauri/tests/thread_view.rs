@@ -31,6 +31,18 @@ fn fold_turn(holder: &AppStateHolder, turn: Vec<Converted>) -> ViewState {
     view
 }
 
+/// Every text row of the transcript window, in order: what the push carries
+/// since stream-perf S3 dropped the duplicate `messages` list.
+fn messages(view: &ViewState) -> Vec<MessageView> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
+        })
+        .collect()
+}
+
 /// The id any row of the transcript is keyed by, whichever shape it has.
 fn id_of(item: &ChatItemView) -> &str {
     match item {
@@ -104,7 +116,7 @@ fn an_open_assistant_message_reaches_the_view_streaming_with_its_id() {
     let view = fold_turn(&holder, assistant_message(&chat, "hello"));
 
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![MessageView {
             id: "msg-0".to_owned(),
             role: MessageRole::Assistant,
@@ -126,7 +138,7 @@ fn the_message_stops_streaming_when_the_child_ends_it() {
     let view = fold_turn(&holder, assistant_turn(&chat, "hello"));
 
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![closed("msg-0", MessageRole::Assistant, "hello", None)],
         "the closed message is the same message, no longer streaming"
     );
@@ -142,7 +154,7 @@ fn a_provider_failure_carries_its_error_text_and_is_not_streaming() {
     );
 
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![closed(
             "msg-0",
             MessageRole::Assistant,
@@ -160,7 +172,7 @@ fn a_user_turn_carries_its_own_id_and_never_streams() {
     let view = holder.fold_input(Input::Intent(Intent::SendPrompt("hello".to_owned())));
 
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![closed("msg-0", MessageRole::User, "hello", None)],
         "the user's own turn is a finished message with an id of its own"
     );
@@ -176,7 +188,7 @@ fn a_turn_after_the_users_gets_the_next_id() {
     let view = fold_turn(&holder, assistant_turn(&chat, "hi"));
 
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![
             closed("msg-0", MessageRole::User, "hello", None),
             closed("msg-1", MessageRole::Assistant, "hi", None),
@@ -303,12 +315,12 @@ fn the_transcript_reaches_the_view_as_ordered_items_with_their_ids() {
         "the rows arrive in the child's own order, each with its own id"
     );
 
-    // The face the web reads today, for that same thread: the text row and
-    // nothing else, exactly as it was before the transcript kept the rest.
+    // The transcript carries the text row and nothing else of the old duplicate
+    // list: every text row is an item (stream-perf S3).
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![closed("msg-0", MessageRole::Assistant, "done", None)],
-        "the messages field is still the text projection"
+        "the text row travels in the transcript list"
     );
 }
 
@@ -651,10 +663,9 @@ fn a_thinking_row_with_a_clock_reports_its_duration_once_it_closes() {
 }
 
 /// The push stays bounded: the ordered list is the tail of the transcript, of
-/// any kind, and a text row the two lists share is the SAME row - the one
-/// `messages` carries and the one `items` carries out of one builder.
+/// any kind, and every text row travels in that one list (stream-perf S3).
 #[test]
-fn a_long_thread_pushes_the_same_tail_to_both_lists() {
+fn a_long_thread_pushes_its_one_bounded_transcript_tail() {
     let (holder, chat) = open_stored();
     // Two more prompts than a window holds, then a turn that adds three rows of
     // its own: the transcript is longer than either window, and its tail is a
@@ -687,28 +698,13 @@ fn a_long_thread_pushes_the_same_tail_to_both_lists() {
         "the tail keeps every kind of row, in order"
     );
 
-    // The text window is the last 50 TEXT rows, which reaches further back than
-    // the item window does: 53 text rows, of which msg-0..msg-2 are cut away.
-    assert_eq!(view.messages.len(), MESSAGES_PUSHED);
-    assert_eq!(
-        view.messages.first().map(|message| message.id.as_str()),
-        Some("msg-3"),
-        "messages is the last 50 text rows, as it always was"
-    );
-
-    // Where the two windows overlap they agree row for row: one builder, not two.
-    let shared: Vec<MessageView> = view
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            ChatItemView::Message(message) => Some(message.clone()),
-            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
-        })
-        .collect();
+    // Every text row of the window is an item of the one list the push carries
+    // (stream-perf S3 dropped the duplicate `messages` window).
+    let shared = messages(&view);
     assert_eq!(shared.len(), MESSAGES_PUSHED - 2, "two rows are not text");
     assert_eq!(
-        &view.messages[view.messages.len() - shared.len()..],
-        shared.as_slice(),
-        "every shared text row is the same row in both lists"
+        shared.last().map(|message| message.id.as_str()),
+        Some("msg-52"),
+        "the last text row of the window is the answer"
     );
 }

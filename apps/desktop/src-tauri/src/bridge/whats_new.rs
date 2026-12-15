@@ -101,7 +101,7 @@ impl AppStateHolder {
     /// Records the notes and where they came from, answering the slice to push.
     fn note(&self, view: WhatsNewView, origin: Origin) -> ViewState {
         *lock(&self.whats_new) = Some(Notes { view, origin });
-        self.view()
+        self.push_view()
     }
 
     /// The dismissal of whatever the slice holds (S5, T5): the update run's notes
@@ -114,7 +114,7 @@ impl AppStateHolder {
             .is_some_and(|notes| notes.origin == Origin::OnDemand);
         if on_demand {
             self.clear_whats_new();
-            return Some(self.view());
+            return Some(self.push_view());
         }
         self.store_last_run_version()
     }
@@ -131,7 +131,7 @@ impl AppStateHolder {
         let version = self.app_version()?;
         self.update_config(|config| config.set_last_run_version(&version));
         self.clear_whats_new();
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Clears the notes: the dismiss that stored the version has nothing left to

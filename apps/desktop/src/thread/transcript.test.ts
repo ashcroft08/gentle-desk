@@ -1,8 +1,7 @@
-// The transcript a chat now pushes is a list of ROWS, not only messages
-// (chat-transcript T2a, L4): a text row, a reasoning row and a tool row, in the
-// order the child produced them. This file pins the thread drawing all three -
-// and keeps the old shape working, because the shell still hands it `messages`
-// alone while the switch is completed.
+// The transcript a chat pushes is a list of ROWS (chat-transcript T2a, L4):
+// a text row, a reasoning row and a tool row, in the order the child produced
+// them. It is the ONE list the push carries for text rows too (stream-perf S3);
+// this file pins the thread drawing all three.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import type {
@@ -109,10 +108,13 @@ describe('the transcript', () => {
     expect(within(region).getByRole('button', { name: 'Copy' })).toBeTruthy()
   })
 
-  it('still draws the messages it is handed when no row list arrives', () => {
+  it('draws a text-only row list as plain messages, as it always did', () => {
     const region = (() => {
       render(Thread, {
-        props: { messages: [user('m1', 'a question'), assistant('m2', 'an answer')], foregroundChat: 'chat-1' },
+        props: {
+          items: [message(user('m1', 'a question')), message(assistant('m2', 'an answer'))],
+          foregroundChat: 'chat-1',
+        },
       })
       return screen.getByRole('region', { name: THREAD })
     })()
@@ -198,7 +200,6 @@ describe('the first frame read from the session file (chat-open-latency T1, T2)'
     const { rerender } = render(Thread, {
       props: {
         items: fromFile(),
-        messages: fromFile().map((row) => row.data as MessageView),
         foregroundChat: 'chat-1',
         mark: 'Opening',
         provisional: true,
@@ -208,7 +209,6 @@ describe('the first frame read from the session file (chat-open-latency T1, T2)'
 
     await rerender({
       items: fromChild(),
-      messages: fromChild().map((row) => row.data as MessageView),
       foregroundChat: 'chat-1',
       mark: 'Working',
       provisional: false,
@@ -224,7 +224,7 @@ describe('the first frame read from the session file (chat-open-latency T1, T2)'
     // A fresh chat and an unreadable file are the same slice: no row, no
     // provisional flag, and the Opening line alone.
     render(Thread, {
-      props: { items: [], messages: [], foregroundChat: 'chat-1', mark: 'Opening', provisional: false },
+      props: { items: [], foregroundChat: 'chat-1', mark: 'Opening', provisional: false },
     })
     const region = screen.getByRole('region', { name: THREAD })
 

@@ -36,11 +36,22 @@ use gentle_desk_lib::close::{BridgeSteps, CloseFlow, Deadlines};
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigWriter;
 use gentle_desk_lib::contract::{
-    ChatActivityMark, ChatActivityView, MessageRole, MessageView, NoticeActionView, NoticeLevel,
-    NoticeView, UiIntent, ViewState,
+    ChatActivityMark, ChatActivityView, ChatItemView, MessageRole, MessageView, NoticeActionView,
+    NoticeLevel, NoticeView, UiIntent, ViewState,
 };
+
+/// Every text row of the transcript window, in order.
+fn messages(view: &ViewState) -> Vec<MessageView> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
+        })
+        .collect()
+}
 use gentle_desk_lib::effects::RuntimeExecutor;
-use gentle_desk_lib::events::{EventPump, Push};
+use gentle_desk_lib::events::EventPump;
 use gentle_desk_lib::pending::PendingFolders;
 use gentle_desk_lib::workspace_remove::ShellClose;
 
@@ -186,9 +197,10 @@ impl Bridge {
             Ok(())
         });
         let app = AppBridge::new().with_emit(emit);
-        // The child's events come back through the pump, so its emit step is
-        // armed with the same recorder: a test reads both halves of the app.
-        arm(&app.pump, Arc::clone(&pushed));
+        // The child's events come back through the pump, so it is armed with
+        // the SAME gate the emit step is installed in (stream-perf S1), exactly
+        // as the setup step arms both: a test reads both halves of the app.
+        app.pump.arm(Arc::clone(&app.gate));
         Self {
             holder: Arc::clone(&app.holder),
             folders: app.folders(),
@@ -254,12 +266,6 @@ impl Bridge {
     fn pushed(&self) -> Vec<ViewState> {
         lock(&self.pushed).clone()
     }
-}
-
-/// The pump's emit step, recording instead of emitting.
-fn arm(pump: &EventPump, pushed: Arc<Mutex<Vec<ViewState>>>) {
-    let push: Push = Box::new(move |view| record(&pushed, view));
-    pump.arm(push);
 }
 
 fn record(pushed: &Mutex<Vec<ViewState>>, view: ViewState) {
@@ -432,7 +438,8 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     };
     let view = wait_for("the echo to be pushed and the turn to settle", || {
         last_where(&bridge.pushed, |view| {
-            view.messages.contains(&echo) && view.messages.len() == 2 && view.activity.is_empty()
+            let carried = messages(view);
+            carried.contains(&echo) && carried.len() == 2 && view.activity.is_empty()
         })
     });
 
@@ -446,7 +453,7 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     };
     assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![user, echo],
         "the pushed slice carries the turn, oldest first"
     );
@@ -521,12 +528,12 @@ fn an_error_turn_ends_in_the_state_the_reducer_defines() {
     ];
     let view = wait_for("the failed turn to settle", || {
         last_where(&bridge.pushed, |view| {
-            view.messages == expected && view.activity.is_empty()
+            messages(view) == expected && view.activity.is_empty()
         })
     });
 
     assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
-    assert_eq!(view.messages, expected);
+    assert_eq!(messages(&view), expected);
     assert_eq!(
         view.notices.len(),
         1,
@@ -889,6 +896,18 @@ fn an_unresolvable_launcher_is_the_runs_global_banner() {
 
 /// The two rows one settled `hello` turn leaves in the thread: the user's own
 /// line and the stand-in's echo.
+/// The thread's text rows of one slice, read from `items` (the rows travel there
+/// once; the duplicated `messages` list was dropped by the push trim).
+fn messages_of(view: &ViewState) -> Vec<MessageView> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn hello_turn() -> Vec<MessageView> {
     vec![
         MessageView {
@@ -923,7 +942,7 @@ fn chat_with_a_turn(bridge: &Bridge) -> (String, ViewState) {
     });
     let settled = wait_for("the hello turn to settle", || {
         last_where(&bridge.pushed, |view| {
-            view.messages == hello_turn() && view.activity.is_empty()
+            messages_of(view) == hello_turn() && view.activity.is_empty()
         })
     });
     (stored, settled)
@@ -948,7 +967,7 @@ fn renaming_a_chat_keeps_its_thread_on_screen() {
     let renamed = bridge.rename(&stored, "Ejemplo 1");
     assert!(renamed.written, "the append landed");
     assert_eq!(
-        renamed.view.messages,
+        messages_of(&renamed.view),
         hello_turn(),
         "the rename's own slice erased the thread it renamed"
     );
@@ -966,7 +985,7 @@ fn renaming_a_chat_keeps_its_thread_on_screen() {
         "the title moved and the chat did not"
     );
     assert_eq!(
-        view.messages,
+        messages_of(&view),
         hello_turn(),
         "the pass that read the new name erased the thread: {session}"
     );
@@ -982,9 +1001,9 @@ fn renaming_a_chat_keeps_its_thread_on_screen() {
     for view in after.iter().skip(before) {
         if view.foreground_chat.as_deref() == Some(stored.as_str()) {
             assert!(
-                view.messages.len() >= hello_turn().len(),
+                messages_of(view).len() >= hello_turn().len(),
                 "a push of the renamed chat lost its rows: {:?}",
-                view.messages
+                messages_of(view)
             );
         }
     }
@@ -1015,7 +1034,7 @@ fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
             .skip(before)
             .rev()
             .find(|view| {
-                view.messages.len() == 3
+                messages_of(view).len() == 3
                     && view
                         .activity
                         .iter()
@@ -1025,7 +1044,7 @@ fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
     });
     let working = bridge.holder.view();
     assert_eq!(
-        working.messages.len(),
+        messages_of(&working).len(),
         4,
         "the running turn's rows are on screen, the streaming one included"
     );
@@ -1042,14 +1061,11 @@ fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
     // The refusal's own slice is the thread as it stands: the rows it had, the
     // streaming row included, and the working mark the progress row counts from.
     assert_eq!(
-        renamed
-            .view
-            .messages
+        messages_of(&renamed.view)
             .iter()
             .map(|message| message.id.clone())
             .collect::<Vec<_>>(),
-        working
-            .messages
+        messages_of(&working)
             .iter()
             .map(|message| message.id.clone())
             .collect::<Vec<_>>(),

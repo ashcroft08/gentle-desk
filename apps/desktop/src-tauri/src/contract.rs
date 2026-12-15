@@ -2421,9 +2421,9 @@ pub struct MessageView {
 ///
 /// It is a list of rows and not a tree, and every variant carries the id a keyed
 /// view keys the row by. The text variant carries exactly the [`MessageView`]
-/// this same push puts in [`ViewState::messages`], built by the same rule, so the
-/// field the web reads today and the ordered list can never disagree about a row
-/// they both carry while T2 moves the web from one to the other.
+/// built by the one `message_view` rule, and [`ViewState::items`] is the one list
+/// the push carries for text rows too: the separate `messages` duplicate was
+/// dropped by stream-perf S3.
 ///
 /// A tool's arguments and output stay the child's own untyped JSON: each tool's
 /// shape is its own, and how to show a command or an output is the card's
@@ -3166,12 +3166,14 @@ pub struct UserIndexEntryView {
 /// The index of ONE chat's thread: every message the USER sent in that session,
 /// oldest first, and the session's total row count (thread-navigation T1, S2).
 ///
-/// It is pushed with the state that already travels, and it is complete where the
-/// thread is not: [`ViewState::messages`] and [`ViewState::items`] hold the tail,
-/// this holds every user message of the session, whatever the tail draws. That is
-/// what the rail of `design/thread-navigation/01-thread-navigation.html` (notes L2,
-/// L3) is drawn from, and why it carries `row`/`rows` beyond the spec's id and
-/// first line.
+/// It travels only when it CHANGES (stream-perf S3): its [`revision`](Self::revision)
+/// is compared by the web side, which keeps the last index it received for the
+/// chat on screen, and a push that leaves the index alone omits it (`None`) instead
+/// of cloning it. It is complete where the thread is not: [`ViewState::items`]
+/// holds the tail, this holds every user message of the session, whatever the tail
+/// draws. That is what the rail of
+/// `design/thread-navigation/01-thread-navigation.html` (notes L2, L3) is drawn
+/// from, and why it carries `row`/`rows` beyond the spec's id and first line.
 ///
 /// A chat whose rows are still being read from its session FILE - the provisional
 /// paint while its child starts - carries NO index (`None`): the session's full row
@@ -3185,17 +3187,22 @@ pub struct UserIndexView {
     /// How many rows the session's transcript holds, of any kind: the scale the
     /// rail places its ticks and its visible band in.
     pub rows: u32,
+    /// Bumped whenever anything in this index changes - a user message is added,
+    /// removed or edited, or the session's row scale moves - so the web side can
+    /// tell a fresh index from the one it already holds. The push omits the index
+    /// entirely while the chat and this revision match the last index sent.
+    pub revision: u32,
 }
 
 /// Where the rows a thread draws come from when they are NOT the tail
 /// (thread-navigation T1, S4).
 ///
 /// Thread history is loaded around one message the user sent; the rows that
-/// travel in [`ViewState::messages`] and [`ViewState::items`] are then the session's
-/// rows `first_row..=last_row`, frozen at the moment the jump was made, and this
-/// says so - so the web side knows the drawn rows are history, not the tail, and
-/// where they sit in the session's scale. `None` is the tail, which is what every
-/// push without a jump carries and what a chat change goes back to.
+/// travel in [`ViewState::items`] are then the session's rows
+/// `first_row..=last_row`, frozen at the moment the jump was made, and this says
+/// so - so the web side knows the drawn rows are history, not the tail, and where
+/// they sit in the session's scale. `None` is the tail, which is what every push
+/// without a jump carries and what a chat change goes back to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ThreadWindowView {
     /// The message the window was opened at, the one the thread rings.
@@ -3291,26 +3298,19 @@ pub struct ViewState {
     /// the update would land under, so the rule counts them all rather than the
     /// foreground one alone.
     pub open_chats: u32,
-    /// The foreground chat's messages, oldest first. Message text is the model's
-    /// whole markdown reply, so the slice carries the last
-    /// [`MESSAGES_PUSHED`](crate::view::MESSAGES_PUSHED) of them and never a
-    /// whole long session.
-    pub messages: Vec<MessageView>,
     /// The foreground chat's transcript, oldest row first: every row the chat
     /// keeps - the text messages, the reasoning blocks and the tool calls - in
     /// the order the child produced them (chat-transcript T2a, L4).
     ///
-    /// It is the tail, and the SAME limit [`messages`](Self::messages) uses:
-    /// the last [`MESSAGES_PUSHED`](crate::view::MESSAGES_PUSHED) rows of ANY
-    /// kind, so a chat of hundreds of tool calls pushes a bounded list and the
-    /// payloads the core keeps cannot turn one refresh into megabytes. A text
-    /// row that both lists carry is the same row: `messages` is this list's text
-    /// rows out of one builder, which is what lets the web move from the one to
-    /// the other without the two disagreeing on the way.
+    /// It is the tail: the last [`MESSAGES_PUSHED`](crate::view::MESSAGES_PUSHED)
+    /// rows of ANY kind, so a chat of hundreds of tool calls pushes a bounded list
+    /// and the payloads the core keeps cannot turn one refresh into megabytes. Every
+    /// text row the thread draws is here, built by the one `message_view` rule; the
+    /// separate `messages` duplicate was dropped by stream-perf S3.
     pub items: Vec<ChatItemView>,
-    /// Whether [`items`](Self::items) and [`messages`](Self::messages) are the
-    /// PROVISIONAL rows read from the chat's own session FILE, painted while its
-    /// child is still starting (`chat-open-latency.md` T1, T2).
+    /// Whether [`items`](Self::items) are the PROVISIONAL rows read from the
+    /// chat's own session FILE, painted while its child is still starting
+    /// (`chat-open-latency.md` T1, T2).
     ///
     /// True only while the thread draws those rows, and those rows are drawn only
     /// for the foreground chat, only while its child has answered nothing and its
@@ -3329,18 +3329,19 @@ pub struct ViewState {
     ///
     /// The chat's own, like every per-chat slice here: a cache built for a chat the
     /// user has left is never drawn on the one they are looking at. `None` when no
-    /// chat is foreground, and while the drawn rows are the PROVISIONAL ones read
-    /// from a session file (`transcript_provisional`): the session's row sequence is
-    /// not in memory yet, and a rail of a scale nobody knows would be a lie.
+    /// chat is foreground, while the drawn rows are the PROVISIONAL ones read from a
+    /// session file (`transcript_provisional`), or when the chat and revision still
+    /// match the last index pushed (stream-perf S3): the web side keeps the index it
+    /// already holds across a push that omits it, and drops it on a chat switch.
     pub user_index: Option<UserIndexView>,
     /// The history window the thread is drawing, `None` while it draws the tail
     /// (thread-navigation T1, S4).
     ///
-    /// While it is set, [`messages`](Self::messages) and [`items`](Self::items) are
-    /// the session's rows around [`ThreadWindowView::at`] - a frozen slice, so a
-    /// reply that streams meanwhile is NOT drawn into them - and the web side knows
-    /// the drawn rows are not the tail. `ShowThreadLatest` and a chat change clear
-    /// it, and the thread is the tail again.
+    /// While it is set, [`items`](Self::items) are the session's rows around
+    /// [`ThreadWindowView::at`] - a frozen slice, so a reply that streams meanwhile
+    /// is NOT drawn into them - and the web side knows the drawn rows are not the
+    /// tail. `ShowThreadLatest` and a chat change clear it, and the thread is the
+    /// tail again.
     pub thread_window: Option<ThreadWindowView>,
     pub notices: Vec<NoticeView>,
     /// The foreground chat's first pending blocking dialog, if an extension is

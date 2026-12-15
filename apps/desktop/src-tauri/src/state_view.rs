@@ -21,8 +21,8 @@ use gentle_runtime::badge::{Badge, BadgeMark};
 
 use crate::contract::{
     AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatItemView, ChatProfileView,
-    ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, MessageView,
-    ModelChipView, ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
+    ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, ModelChipView,
+    ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
     NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
     PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
     PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
@@ -129,12 +129,16 @@ pub(crate) struct ThreadParts<'a> {
     pub user_index: Option<(&'a str, &'a UserIndexView)>,
     /// The open history window, with the chat it was opened for.
     pub window: Option<&'a ThreadWindow>,
+    /// When this slice is a PUSH, the `(chat, revision)` of the last index a push
+    /// carried: the index travels only when this chat or revision differs, and
+    /// the tracker advances when it does. `None` for a fresh read (a webview's
+    /// `get_view_state`), which always carries the index.
+    pub sent: Option<&'a mut Option<(String, u32)>>,
 }
 
-/// What a thread slice draws: the two lists, whether they are the provisional
-/// ones, and the window that owns them when one is open.
+/// What a thread slice draws: the transcript rows, whether they are the
+/// provisional ones, and the window that owns them when one is open.
 struct Drawn {
-    messages: Vec<MessageView>,
     items: Vec<ChatItemView>,
     provisional: bool,
     window: Option<ThreadWindowView>,
@@ -208,23 +212,42 @@ pub(crate) fn view_state(
         }
     });
     let foreground_branch = branch_of(foreground_folder.as_ref(), branch);
+    let ThreadParts {
+        user_index: index_parts,
+        window,
+        sent,
+    } = thread;
     // The rows read from the chat's session file are the thread only while that
     // chat's child has answered nothing and the reducer holds no row of its own:
     // the child's answer always wins (S4, chat-open-latency T1).
     let provisional = provisional_rows(state, transcript);
-    let drawn = drawn(
-        state,
-        images,
-        provisional,
-        thread.window,
-        foreground.as_deref(),
-    );
+    let drawn = drawn(state, images, provisional, window, foreground.as_deref());
     // The rail's index is the foreground chat's and nobody else's (the same rule
     // the chat profile and the session mode follow), and it is ABSENT while the
     // drawn rows are the file's provisional tail: the session's own row sequence is
     // not in memory yet, so neither `row` nor `rows` could be true.
-    let user_index = match (thread.user_index, foreground.as_deref()) {
-        (Some((chat, index)), Some(fg)) if chat == fg && !drawn.provisional => Some(index.clone()),
+    //
+    // On a push it is also ABSENT when this chat and revision are the ones the
+    // last push already sent (stream-perf S3): the web side keeps the index it
+    // holds, and a chat switch (a different chat) or a changed revision sends it
+    // again. A fresh read (`sent` None) always carries it.
+    let user_index = match (index_parts, foreground.as_deref()) {
+        (Some((chat, index)), Some(fg)) if chat == fg && !drawn.provisional => {
+            let already_sent = match sent.as_ref() {
+                Some(last) => last.as_ref().is_some_and(|(sent_chat, sent_revision)| {
+                    sent_chat == chat && *sent_revision == index.revision
+                }),
+                None => false,
+            };
+            if already_sent {
+                None
+            } else {
+                if let Some(last) = sent {
+                    *last = Some((chat.to_owned(), index.revision));
+                }
+                Some(index.clone())
+            }
+        }
         _ => None,
     };
     // View A is the screen of NO foreground chat and of no other state
@@ -252,7 +275,6 @@ pub(crate) fn view_state(
         // Every chat whose child this run started, idle ones included: the
         // Updates pane's chats-closed gate reads exactly this (0.1.12, S4).
         open_chats: u32::try_from(state.chats.len()).unwrap_or(u32::MAX),
-        messages: drawn.messages,
         items: drawn.items,
         transcript_provisional: drawn.provisional,
         user_index,
@@ -317,27 +339,18 @@ fn drawn(
         _ => None,
     };
     if let Some(window) = window {
-        let (messages, items) = view::window_rows(&window.chat, window.rows(), images);
+        let items = view::window_rows(&window.chat, window.rows(), images);
         return Drawn {
-            messages,
             items,
             provisional: false,
             window: Some(window.view()),
         };
     }
-    let (messages, items, provisional) = match provisional {
-        Some(rows) => {
-            let (messages, items) = view::provisional(&rows);
-            (messages, items, true)
-        }
-        None => (
-            view::messages(state, images),
-            view::items(state, images),
-            false,
-        ),
+    let (items, provisional) = match provisional {
+        Some(rows) => (view::provisional(&rows), true),
+        None => (view::items(state, images), false),
     };
     Drawn {
-        messages,
         items,
         provisional,
         window: None,
@@ -697,7 +710,7 @@ fn view_notifications(notifications: Notifications) -> NotificationsMode {
 /// turns a chat's activity into a mark is `crates/runtime`'s (`Badge::on`), so
 /// an idle chat is simply absent and this list stays as small as the chats that
 /// are working, waiting or failed.
-fn activity_view(state: &AppState) -> Vec<ChatActivityView> {
+pub(crate) fn activity_view(state: &AppState) -> Vec<ChatActivityView> {
     state
         .chats
         .ids()

@@ -198,7 +198,7 @@ fn a_layer_string_that_names_no_layer_asks_for_nothing() {
         );
         assert_eq!(
             view,
-            holder.view(),
+            holder.push_view(),
             "{source:?}: and the slice answers as it stands"
         );
     }

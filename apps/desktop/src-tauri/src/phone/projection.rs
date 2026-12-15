@@ -198,7 +198,7 @@ fn window_rows(
     let dropped = narrow(thread.items.len().saturating_sub(rows.len()));
     // The window's OWN builder: the message, reasoning and tool rows of the chat
     // the window opened, with that chat's sent images.
-    let (_messages, items) = view::window_rows(chat.as_str(), &rows, images);
+    let items = view::window_rows(chat.as_str(), &rows, images);
     (items, dropped)
 }
 

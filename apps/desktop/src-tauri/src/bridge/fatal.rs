@@ -19,7 +19,7 @@ impl AppStateHolder {
     /// revision does not move: no list changed.
     pub fn note_fatal(&self, message: String) -> ViewState {
         *lock(&self.fatal) = Some(message);
-        self.view()
+        self.push_view()
     }
 
     /// The fatal reason as the view state carries it.

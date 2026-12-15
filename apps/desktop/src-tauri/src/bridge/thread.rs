@@ -30,11 +30,15 @@ use crate::view::user_index::UserIndex;
 use crate::view::window::ThreadWindow;
 
 /// What the shell keeps for the thread, one value inside one lock: the index of
-/// the chat on screen and the one window that may be open.
+/// the chat on screen, the one window that may be open, and the index the last
+/// PUSH sent (stream-perf S3), so an unchanged index is omitted instead of cloned.
 #[derive(Debug, Default)]
 pub(crate) struct ThreadState {
     index: UserIndex,
     window: Option<ThreadWindow>,
+    /// The `(chat, revision)` of the last index a push carried. `None` before
+    /// any push sent one, so the first push always carries the index.
+    sent: Option<(String, u32)>,
 }
 
 impl ThreadState {
@@ -43,33 +47,59 @@ impl ThreadState {
     /// The index is kept up to date here rather than in a fold: it is derived from
     /// a transcript the reducer owns, and the one thing a cache needs is the
     /// transcript the push is about to carry.
+    ///
+    /// `push` decides whether the slice is a state-changed push (it dedupes the
+    /// index by chat and revision and advances the tracker) or a fresh read
+    /// (`get_view_state`, a reload): a fresh read ALWAYS carries the index and
+    /// leaves the push tracker alone, so a webview that reloaded can never miss
+    /// it.
     pub(crate) fn parts<'a>(
         &'a mut self,
         chat: Option<&'a str>,
         thread: Option<&ChatState>,
+        push: bool,
     ) -> ThreadParts<'a> {
         if let (Some(chat), Some(thread)) = (chat, thread) {
             self.index.refresh(chat, thread);
         }
+        let Self {
+            index,
+            window,
+            sent,
+        } = self;
         ThreadParts {
-            user_index: chat.and_then(|chat| self.index.view().map(|index| (chat, index))),
-            window: self.window.as_ref(),
+            user_index: chat.and_then(|chat| index.view_for(chat).map(|index| (chat, index))),
+            window: window.as_ref(),
+            sent: push.then_some(sent),
         }
     }
 }
 
 /// The thread parts of one push: `thread` is the holder's cache, lent out for the
 /// length of the slice (the index is borrowed, never cloned twice) and brought up
-/// to date with `state`.
-pub(super) fn parts<'a>(thread: &'a mut ThreadState, state: &'a AppState) -> ThreadParts<'a> {
+/// to date with `state`. `push` is true for a state-changed push and false for a
+/// fresh read.
+pub(super) fn parts<'a>(
+    thread: &'a mut ThreadState,
+    state: &'a AppState,
+    push: bool,
+) -> ThreadParts<'a> {
     let chat = state.chats.foreground();
     thread.parts(
         chat.map(|chat| chat.as_str()),
         chat.and_then(|chat| state.chats.state(chat)),
+        push,
     )
 }
 
 impl AppStateHolder {
+    /// Forgets the `(chat, revision)` of the last index a push carried: called
+    /// when that slice failed to emit, so the next push carries the index again
+    /// (stream-perf S3).
+    pub(crate) fn forget_user_index_sent(&self) {
+        lock(&self.thread).sent = None;
+    }
+
     /// Draws the session's rows around one message the user sent (S4).
     ///
     /// `None` - and no window, exactly as before - for a chat that is not the

@@ -46,7 +46,7 @@
   } = $props()
 
   /** View B is this chat with no row at all yet (welcome-screen T3). */
-  const fresh = $derived(isNewSession(chat.chat, thread.messages, thread.items))
+  const fresh = $derived(isNewSession(chat.chat, thread.items))
 
   /**
    * The chats whose child this pane already asked Rust to start (welcome-screen
@@ -161,7 +161,6 @@
   {/if}
   <div class="chat-pane-body">
     <Thread
-      messages={thread.messages}
       items={thread.items}
       foregroundChat={thread.chat}
       mark={chat.mark}

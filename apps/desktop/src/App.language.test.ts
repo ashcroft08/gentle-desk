@@ -64,7 +64,7 @@ describe("the app's own words", () => {
         language: 'es',
         foreground_chat: 'chat-1',
         foreground_title: TITLE,
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
       }),
     })
     await startLanguage()

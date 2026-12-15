@@ -8,9 +8,8 @@
   // chat-transcript T2b: the transcript is the ITEMS the contract pushes - text,
   // reasoning and tool calls, in the child's own order - so this list is keyed by
   // the id each row carries. A tool row and a reasoning row draw no markdown and
-  // keep no cache entry. `messages` is still read while the shell finishes moving
-  // to the list: when no row list arrives, the text rows it carries are the only
-  // rows there are, drawn exactly as they were before.
+  // keep no cache entry. Every text row is an item too since stream-perf S3
+  // dropped the duplicate `messages` list.
   //
   // Nothing here measures a row: the window is Rust's (`last_items`), the fold of
   // a body is a slice, so a chat of 400 tool calls stays a bounded list of bounded
@@ -27,9 +26,7 @@
     ChatItemView_Serialize as ChatItem,
     MessageView,
     SessionModeView_Serialize as SessionModeView,
-    ThinkingItemView_Serialize as ThinkingItem,
     ThreadWindowView,
-    ToolCallItemView_Serialize as ToolItem,
     UserIndexView,
   } from '../contract/bindings'
   import { dispatchIntent } from '../bridge'
@@ -42,10 +39,10 @@
   import WorkingLine from './WorkingLine.svelte'
   import { threadCopy } from './copy'
   import { createMarkdownCache } from './markdown'
+  import { createRowMemo, type Row } from './rows'
   import { nearBottom, nextScrollTop } from './scroll'
 
   let {
-    messages = [],
     items = [],
     foregroundChat = null,
     visible = true,
@@ -56,8 +53,6 @@
     userIndex = null,
     threadWindow = null,
   }: {
-    /** The foreground chat's messages, oldest first, as Rust pushed them. */
-    messages?: MessageView[]
     /** The same chat's whole transcript: text, reasoning and tool rows. */
     items?: ChatItem[]
     /** The foreground chat id: a change means the reader starts at the bottom. */
@@ -91,15 +86,6 @@
   /** The thread's own words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(threadCopy(language.current))
 
-  /**
-   * One drawn row: the id it is keyed by and the row itself, told apart by `kind`
-   * so the template draws each one with its own component.
-   */
-  type Row =
-    | { kind: 'message'; id: string; message: MessageView; html: string }
-    | { kind: 'thinking'; id: string; thinking: ThinkingItem }
-    | { kind: 'tool'; id: string; tool: ToolItem }
-
   /** The one cache of this thread: per message id, only the growing tail renders. */
   const cache = createMarkdownCache()
 
@@ -127,8 +113,16 @@
   let stick = $state(true)
   /** The chat the box was last laid out for. */
   let shown: string | null = null
+  /** What the scroll follow last measured for: only a real change measures again. */
+  let layoutKey: { chat: string | null; ids: string; mark: ChatActivityMark | null; following: boolean } | null = null
   /** Whether the Chat view was the one on screen last time this ran. */
   let shownVisible: boolean | null = null
+  /**
+   * Bumped once per animation frame when the content box resized, so the lane
+   * re-reads its band after an image loaded, a tool card folded or a font size
+   * changed - coalesced, never once per streamed delta (T2).
+   */
+  let contentTick = $state(0)
 
   /** A reply draws markdown; a user message and a model error draw none. */
   function htmlOf(message: MessageView): string {
@@ -137,28 +131,13 @@
       : ''
   }
 
-  /** One pushed transcript row, as this thread draws it. */
-  function rowOf(item: ChatItem): Row {
-    if (item.kind === 'Message') {
-      return { kind: 'message', id: item.data.id, message: item.data, html: htmlOf(item.data) }
-    }
-    if (item.kind === 'Thinking') return { kind: 'thinking', id: item.data.id, thinking: item.data }
-    return { kind: 'tool', id: item.data.id, tool: item.data }
-  }
+  /** One memo of this thread's rows: unchanged rows keep their object and html. */
+  const memo = createRowMemo(htmlOf)
 
-  /**
-   * Every row with its html: the pushed transcript when there is one, and the
-   * text rows alone while the shell still hands this thread `messages`.
-   */
-  const rows = $derived.by<Row[]>(() => {
-    if (items.length > 0) return items.map(rowOf)
-    return messages.map((message) => ({
-      kind: 'message',
-      id: message.id,
-      message,
-      html: htmlOf(message),
-    }))
-  })
+  /** Every pushed transcript row with its html, plus its stable id list. */
+  const drawn = $derived.by(() => memo(items))
+  const rows = $derived<Row[]>(drawn.rows)
+  const rowIds = $derived<string[]>(drawn.ids)
 
   const streaming = $derived(
     rows.some((row) => row.kind === 'message' && row.message.streaming),
@@ -168,29 +147,64 @@
   const hasRail = $derived(userIndex !== null && userIndex.entries.length > 0)
 
   // The cache follows the window Rust pushes: a message that left the last fifty
-  // keeps nothing, so a long session does not keep a render cache per turn.
-  $effect(() => {
-    cache.retain(rows.filter((row) => row.kind === 'message').map((row) => row.id))
-  })
+  // keeps nothing, so a long session does not keep a render cache per turn. Keyed
+  // on the row ids, so a text delta inside a drawn row does not run it.
+  $effect(() => cache.retain(rowIds))
 
   $effect(() => {
-    // Reading these is what makes the effect follow a push: the foreground chat
-    // and the whole drawn list, whose height changes on any delta.
+    // The layout is measured only when the drawn rows, the chat, the activity line
+    // or the follow flag change - never on a streamed delta inside a drawn row.
     const chat = foregroundChat
-    const list = rows
+    const ids = rowIds
     const busy = mark
+    const following = stick
     const moved = chat !== shown
     if (moved) {
       shown = chat
       // A new chat starts at the bottom, whatever the previous one was scrolled to.
       stick = true
     }
-    if (box === null || (list.length === 0 && busy === null)) return
-    const top = nextScrollTop(
-      { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight },
-      stick || moved,
-    )
+    if (box === null || (ids.length === 0 && busy === null)) return
+    const key = ids.join('\u0000')
+    const changed =
+      layoutKey === null || layoutKey.chat !== chat || layoutKey.ids !== key ||
+      layoutKey.mark !== busy || layoutKey.following !== following
+    layoutKey = { chat, ids: key, mark: busy, following }
+    if (!changed || (!following && !moved)) return
+    const state = { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight }
+    const top = nextScrollTop(state, following || moved)
     if (top !== null) box.scrollTop = top
+  })
+
+  // A growing row resizes the content, not the row set: the observer follows the
+  // content size after layout instead of forcing a layout read on every push.
+  $effect(() => {
+    const node = box
+    if (node === null || typeof ResizeObserver !== 'function') return
+    const content = node.querySelector<HTMLElement>('.thread-in')
+    if (content === null) return
+    let frame: number | null = null
+    const observer = new ResizeObserver(() => {
+      if (stick) {
+        const top = nextScrollTop(
+          { scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight },
+          true,
+        )
+        if (top !== null && node.scrollTop !== top) node.scrollTop = top
+      }
+      // The band's content-height changes coalesce to ONE read per frame: a
+      // burst of streamed deltas never forces a measure per delta (T2).
+      frame ??= requestAnimationFrame(() => {
+        frame = null
+        contentTick += 1
+      })
+    })
+    observer.observe(content)
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
   })
 
   // The Helpers view covers the thread instead of replacing it: coming back puts
@@ -201,10 +215,7 @@
     const returned = shownVisible === false && onScreen
     shownVisible = onScreen
     if (!returned || box === null) return
-    const top = nextScrollTop(
-      { scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight },
-      stick,
-    )
+    const top = nextScrollTop({ scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight }, stick)
     box.scrollTop = top ?? scrollTop
   })
 
@@ -253,8 +264,10 @@
     {box}
     index={userIndex}
     drawn={rows.length}
+    drawnIds={rowIds}
     chat={foregroundChat}
     {threadWindow}
+    {contentTick}
     bind:following={stick}
   />
 </div>

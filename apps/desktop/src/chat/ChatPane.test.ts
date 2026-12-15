@@ -127,7 +127,7 @@ describe('the hero of a new session', () => {
 
   it('draws no hero for a fresh chat that already has a row', () => {
     const { container } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1', messages: [MESSAGE], items: ITEMS }),
+      props: slices({ foreground_chat: 'new-1', items: ITEMS }),
     })
 
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
@@ -235,7 +235,6 @@ describe('the composer that moves', () => {
       slices({
         foreground_chat: 'new-1',
         foreground_folder: FOLDER,
-        messages: [MESSAGE],
         items: ITEMS,
       }),
     )
@@ -261,7 +260,7 @@ describe('the move to the bottom', () => {
     // again once it is gone.
     dock.getBoundingClientRect = () => rect(pane.classList.contains('is-fresh') ? 200 : 440)
 
-    await rerender(slices({ foreground_chat: 'new-1', messages: [MESSAGE], items: ITEMS }))
+    await rerender(slices({ foreground_chat: 'new-1', items: ITEMS }))
 
     // The inverse of the distance it just fell: it starts at the old place.
     expect(dock.style.transform).toBe('translateY(-240px)')
@@ -283,7 +282,7 @@ describe('the move to the bottom', () => {
     const dock = container.querySelector('.chat-pane-dock') as HTMLElement
     dock.getBoundingClientRect = () => rect(pane.classList.contains('is-fresh') ? 200 : 440)
 
-    await rerender(slices({ foreground_chat: 'new-1', messages: [MESSAGE], items: ITEMS }))
+    await rerender(slices({ foreground_chat: 'new-1', items: ITEMS }))
     await frame()
 
     // Instant: the composer is simply where it belongs.
@@ -347,7 +346,7 @@ describe('the pane’s geometry', () => {
 
   it('leaves the dock’s own width alone once the chat has rows', () => {
     // PRESERVE: the narrower column is view B's. With rows the box keeps the rule it
-    // always had, so it still lines up with the thread's messages.
+    // always had, so it still lines up with the thread's rows.
     expect(rule('.composer-dock')).toContain('width: min(var(--chat-max), calc(100% - 48px))')
   })
 

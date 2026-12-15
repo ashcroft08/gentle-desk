@@ -12,6 +12,7 @@ pub mod chat_delete;
 pub mod chat_rename;
 pub mod clipboard;
 pub mod close;
+pub mod coalesce;
 pub mod commands;
 pub mod config;
 pub mod contract;
