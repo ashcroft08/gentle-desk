@@ -1,5 +1,6 @@
-//! The one persisted phone access switch (phone-access S2, T1b): whether the
-//! app opens its loopback server for the phone, and only while the app runs.
+//! The persisted boolean phone switches (phone-access S2, T1b; web-push S3,
+//! T3): whether the app opens its loopback server for the phone, and whether
+//! the phone's Web Push routes and subscription store are enabled.
 //!
 //! A BOOLEAN, not a mode enum, because there are exactly two states and the
 //! off one is the absence of a server rather than a behavior: nothing listens,

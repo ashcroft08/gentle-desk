@@ -24,7 +24,10 @@
 //! written while it IS the default. The phone access switch
 //! ([`AppConfig::phone_access`]) is additive too: absent, or a value that is not
 //! a JSON flag, is OFF - the port is closed - and the key is written only while
-//! the switch is on (phone-access S2, T1b).
+//! the switch is on (phone-access S2, T1b). The Web Push switch
+//! ([`AppConfig::phone_push`]) is additive the same way: absent, or a value that
+//! is not a JSON flag, is OFF - the push routes refuse and nothing is stored
+//! (web-push S3, T3) - and the key is written only while it is on.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -101,6 +104,15 @@ pub struct AppConfig {
     /// own.
     #[serde(default, deserialize_with = "phone::or_default")]
     pub phone_access: bool,
+    /// Whether the phone's Web Push routes and subscription store are enabled
+    /// (web-push S3, T3): OFF until the user turns it on from Settings (T5),
+    /// and while OFF the three push routes refuse and nothing is stored. An
+    /// ADDITIVE field like `phone_access`, read leniently: an absent value or
+    /// one that is not a JSON flag (`"on"`, `1`, a list, an object) is `false`,
+    /// never a damaged file. `store::document` writes the key only while it is
+    /// ON, so this field carries no `skip_serializing_if` of its own.
+    #[serde(default, deserialize_with = "phone::or_default")]
+    pub phone_push: bool,
     /// Which home the user chose on the welcome screen, `None` until they do.
     /// An ADDITIVE field like the theme, read leniently: a value this version
     /// does not know is `None`, never a damaged file.
@@ -150,6 +162,7 @@ impl Default for AppConfig {
             language: None,
             notifications: Notifications::default(),
             phone_access: false,
+            phone_push: false,
             shell_home: None,
             window: None,
             last_run_version: None,
@@ -275,6 +288,19 @@ impl AppConfig {
             return false;
         }
         self.phone_access = on;
+        true
+    }
+
+    /// Turns the phone's Web Push routing and subscription store on or off
+    /// (web-push S3, T3). Answers whether it changed: the same switch again
+    /// changes nothing, so nothing is saved and no revision moves. There is no
+    /// UI here (that is T5); while the flag is OFF the push routes refuse and
+    /// nothing is stored.
+    pub fn set_phone_push(&mut self, on: bool) -> bool {
+        if self.phone_push == on {
+            return false;
+        }
+        self.phone_push = on;
         true
     }
 

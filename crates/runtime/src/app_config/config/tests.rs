@@ -500,3 +500,19 @@ fn choosing_the_same_phone_access_switch_again_changes_nothing() {
     assert!(config.set_phone_access(false));
     assert!(!config.phone_access);
 }
+
+#[test]
+fn choosing_the_same_phone_push_switch_again_changes_nothing() {
+    // Web push is its own additive flag (web-push T3): off by default, and the
+    // setter answers whether it moved exactly like the phone access switch.
+    let mut config = AppConfig::default();
+    assert!(!config.phone_push, "off is the default");
+    assert!(config.set_phone_push(true));
+    assert!(config.phone_push);
+    assert!(
+        !config.set_phone_push(true),
+        "the same switch again is not a change"
+    );
+    assert!(config.set_phone_push(false));
+    assert!(!config.phone_push);
+}
