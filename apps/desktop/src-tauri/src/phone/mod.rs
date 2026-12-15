@@ -22,7 +22,8 @@
 //!    [`prefix_allows`], [`PrefixStore`];
 //! 5. anything that is not a page load must carry same-origin evidence —
 //!    [`samesite`];
-//! 6. a body must be JSON and bounded — [`content_type`], [`body_length`].
+//! 6. a body must be JSON and bounded by its route — [`content_type`],
+//!    [`route_body_length`].
 //!
 //! A refusal is a [`Refusal`]: the status code and the one line of plain text the
 //! client is told. No answer carries a CORS header ([`Response`]). A page load is
@@ -60,6 +61,12 @@
 //! - `POST /<prefix>/api/answer` — answer one chat's pending question;
 //! - `POST /<prefix>/api/continue` — open one saved session as a chat on the
 //!   computer, in the background, and answer the chat's id (phone-sessions S4).
+//! - `POST /<prefix>/api/upload` — attach one validated PNG, JPEG or WebP image
+//!   (S3; T2) or one validated PDF/txt/md/csv/json/docx/xlsx document into the
+//!   app-owned folder (S4; T3) to a chat's pending attachments, the one route
+//!   with `MAX_UPLOAD_BODY_BYTES`.
+//! - `POST /<prefix>/api/upload/remove` — take one pending image or document
+//!   back off that chat (S3, S4; T2, T3).
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the
@@ -110,6 +117,7 @@ mod admission;
 mod alias;
 mod appearance;
 mod assets;
+mod attachments;
 mod head;
 mod live;
 mod prefix;
@@ -122,22 +130,27 @@ mod serve;
 mod server;
 mod service;
 mod tailnet;
+mod upload;
 pub mod workspace;
 mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, ACTION_BURST, ACTION_REFILL,
-    MAX_TEXT_CHARS,
+    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, UploadKind, ACTION_BURST,
+    ACTION_REFILL, MAX_TEXT_CHARS,
 };
 pub use admission::{
-    body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
+    body_length, content_type, host, login, peer, prefix_allows, route_body_length, samesite,
+    unique, Hosts,
 };
 pub use alias::{Aliases, MAX_REKEY_ALIASES};
 pub use appearance::{chrome, theme, view_language, view_theme, watch_theme, ThemeSource};
 pub use assets::{
     all, built, cache_of, get, is_hashed, mime_of, page, page_of, Embedded, INDEX, PLACEHOLDER,
     SERVICE_WORKER,
+};
+pub use attachments::{
+    AttachmentError, Attachments, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES, MAX_ATTACHMENT_TOTAL,
 };
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
@@ -165,9 +178,10 @@ pub use saved::{
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
     Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
-    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, PORT, STREAM_POLL,
+    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, MAX_UPLOAD_BODY_BYTES, PORT, STREAM_POLL,
 };
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
+pub use upload::MAX_DOCUMENT_BYTES;
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};
 pub use workspaces::{KnownWorkspace, WorkspaceIndex, Workspaces};
