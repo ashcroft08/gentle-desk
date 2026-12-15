@@ -72,6 +72,12 @@ pub const MAX_HEADERS: usize = 64;
 /// buffer this app would have to allocate at all.
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
+/// How large a declared body may be on the ONE phone route that carries an image:
+/// `POST api/upload` (phone-attachments S5, T2). 12 MiB leaves room for one 8 MiB
+/// decoded image's base64 and the JSON fields around it, and every other route -
+/// `api/upload/remove` included - keeps [`MAX_BODY_BYTES`].
+pub const MAX_UPLOAD_BODY_BYTES: usize = 12 * 1024 * 1024;
+
 /// How many connections may be open at once. A live stream holds one of these for
 /// as long as it lives (S4): the cap is what keeps a phone from costing the bridge
 /// more than a handful of threads.
@@ -440,11 +446,27 @@ fn serve(
         // read a bounded body (same length, deadline and connection bounds) but
         // are not app actions, so they do not consume the four actions' burst.
         Ok(route) if route.is_action() => {
-            let answer = action_answer(&mut stream, access, peer, &head, &leftover, Spend::Actions);
+            let answer = action_answer(
+                &mut stream,
+                access,
+                peer,
+                &head,
+                &leftover,
+                &route,
+                Spend::Actions,
+            );
             respond(&mut stream, &answer.bytes(), LINGER);
         }
         Ok(route) if route.is_push_write() => {
-            let answer = action_answer(&mut stream, access, peer, &head, &leftover, Spend::Push);
+            let answer = action_answer(
+                &mut stream,
+                access,
+                peer,
+                &head,
+                &leftover,
+                &route,
+                Spend::Push,
+            );
             respond(&mut stream, &answer.bytes(), LINGER);
         }
         _ => respond(&mut stream, &access.answer(peer, &head).bytes(), LINGER),
@@ -476,6 +498,7 @@ fn action_answer(
     peer: IpAddr,
     head: &Head,
     leftover: &[u8],
+    route: &Route,
     spend: Spend,
 ) -> Response {
     let spent = match spend {
@@ -487,7 +510,7 @@ fn action_answer(
         return Response::refusal(&refusal);
     }
     let limits = access.limits();
-    let declared = match super::admission::body_length(head, &limits) {
+    let declared = match super::admission::route_body_length(head, route, &limits) {
         Ok(declared) => declared,
         Err(refusal) => return Response::refusal(&refusal),
     };

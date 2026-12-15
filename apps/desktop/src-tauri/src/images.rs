@@ -115,6 +115,20 @@ pub struct ImageRef {
     pub preview_url: String,
 }
 
+/// Why a byte attachment could not be added to its chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachError {
+    /// The chat already holds [`MAX_IMAGES`] pending images.
+    Count,
+    /// The image would take the chat past [`MAX_TOTAL`].
+    Weight,
+}
+
+/// How many characters and bytes a display name from outside (the phone's
+/// upload) may keep: the name is only ever drawn, never used as a path.
+const MAX_DISPLAY_NAME_CHARS: usize = 120;
+const MAX_DISPLAY_NAME_BYTES: usize = 160;
+
 /// The images of one run, per chat.
 #[derive(Debug, Default)]
 pub struct Images {
@@ -218,43 +232,39 @@ impl Images {
         let mut inner = self.inner();
         let (id, number) = inner.next_image();
         let name = format!("pasted image {number}.png");
-        let held = inner.pending.get(chat).map_or(0, Vec::len);
-        let bytes: u64 = inner
-            .pending
-            .get(chat)
-            .map_or(0, |held| held.iter().map(|image| image.size).sum());
-        let weight = png.len() as u64;
-        let refusal = if held >= MAX_IMAGES {
-            Some(messages::image_count(language, &name, MAX_IMAGES))
-        } else if weight > MAX_TOTAL || bytes.saturating_add(weight) > MAX_TOTAL {
-            Some(messages::image_weight(
-                language,
-                &name,
-                MAX_TOTAL / (1024 * 1024),
-            ))
-        } else {
-            None
-        };
-        if let Some(refusal) = refusal {
-            inner.notice = Some(refusal);
-            return;
+        match inner.place_bytes(chat, id, &name, Mime::Png, png) {
+            Ok(()) => inner.notice = None,
+            Err(error) => inner.notice = Some(attach_notice(language, &name, error)),
         }
-        let data = Arc::new(png);
-        let attachment = Attachment {
-            id: id.clone(),
-            name,
-            path: None,
-            mime: Mime::Png,
-            size: weight,
-            data: base64::encode(&data),
-        };
-        inner.serve(&id, Mime::Png, Source::Held(Arc::clone(&data)));
-        inner
-            .pending
-            .entry(chat.to_owned())
-            .or_default()
-            .push(attachment);
-        inner.notice = None;
+    }
+
+    /// Attaches one image whose bytes came from a file-less source (a pasted
+    /// screenshot, or the phone's validated upload) to `chat`, carrying its real
+    /// [`Mime`] and a sanitized display `name` that is never used as a path.
+    ///
+    /// The cap is the message's, exactly as it is for a drop: a refusal attaches
+    /// nothing and says which cap stopped it. The answer is the attachment's id.
+    pub fn attach_bytes_named(
+        &self,
+        language: Language,
+        chat: &str,
+        name: &str,
+        mime: Mime,
+        bytes: Vec<u8>,
+    ) -> Result<String, AttachError> {
+        let mut inner = self.inner();
+        let name = display_name(name, mime);
+        let (id, _number) = inner.next_image();
+        match inner.place_bytes(chat, id.clone(), &name, mime, bytes) {
+            Ok(()) => {
+                inner.notice = None;
+                Ok(id)
+            }
+            Err(error) => {
+                inner.notice = Some(attach_notice(language, &name, error));
+                Err(error)
+            }
+        }
     }
 
     /// Takes every image `chat` holds, for the send that is running now.
@@ -344,6 +354,21 @@ impl Images {
         false
     }
 
+    /// Takes one pending image of `chat` away by id, leaving every other chat's
+    /// attachments untouched. Answers whether `id` named one of that chat's
+    /// waiting images.
+    pub fn remove_from(&self, chat: &str, id: &str) -> bool {
+        let mut inner = self.inner();
+        let Some(held) = inner.pending.get_mut(chat) else {
+            return false;
+        };
+        let Some(at) = held.iter().position(|image| image.id == id) else {
+            return false;
+        };
+        held.remove(at);
+        true
+    }
+
     /// Why the last attach refused something, as one line.
     pub fn notice(&self) -> Option<String> {
         self.inner().notice.clone()
@@ -385,6 +410,46 @@ impl From<ImageRef> for ImageView {
 }
 
 impl Inner {
+    /// Places one file-less image in `chat` under the message's caps, holding the
+    /// bytes in memory and serving them from there: no path exists to write or
+    /// read.
+    fn place_bytes(
+        &mut self,
+        chat: &str,
+        id: String,
+        name: &str,
+        mime: Mime,
+        bytes: Vec<u8>,
+    ) -> Result<(), AttachError> {
+        let held = self.pending.get(chat).map_or(0, Vec::len);
+        let total: u64 = self
+            .pending
+            .get(chat)
+            .map_or(0, |held| held.iter().map(|image| image.size).sum());
+        let weight = bytes.len() as u64;
+        if held >= MAX_IMAGES {
+            return Err(AttachError::Count);
+        }
+        if weight > MAX_TOTAL || total.saturating_add(weight) > MAX_TOTAL {
+            return Err(AttachError::Weight);
+        }
+        let data = Arc::new(bytes);
+        let attachment = Attachment {
+            id: id.clone(),
+            name: name.to_owned(),
+            path: None,
+            mime,
+            size: weight,
+            data: base64::encode(&data),
+        };
+        self.serve(&id, mime, Source::Held(Arc::clone(&data)));
+        self.pending
+            .entry(chat.to_owned())
+            .or_default()
+            .push(attachment);
+        Ok(())
+    }
+
     /// The id and the number the next image takes, minted even for one that is
     /// refused, so an id never names two images. A pasted image has no file name
     /// of its own, so its number is what names it.
@@ -407,6 +472,50 @@ impl Inner {
         }
         self.order.push_back(id.to_owned());
         self.served.insert(id.to_owned(), Served { source, mime });
+    }
+}
+
+/// The plain sentence a refused byte attachment carries in the notice, exactly
+/// as the drop's own refusals do.
+fn attach_notice(language: Language, name: &str, error: AttachError) -> String {
+    match error {
+        AttachError::Count => messages::image_count(language, name, MAX_IMAGES),
+        AttachError::Weight => messages::image_weight(language, name, MAX_TOTAL / (1024 * 1024)),
+    }
+}
+
+/// One attachment's display name with any path, control character and excess
+/// length removed. A name that leaves nothing usable falls back to one made from
+/// the image's own MIME type. The result is only ever drawn and named in the
+/// prompt: it is never a filesystem path.
+fn display_name(raw: &str, mime: Mime) -> String {
+    let segment = raw
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or_default();
+    let filtered: String = segment
+        .chars()
+        .filter(|glyph| !glyph.is_control())
+        .collect();
+    let mut name = String::new();
+    for (chars, glyph) in filtered.trim().chars().enumerate() {
+        if chars >= MAX_DISPLAY_NAME_CHARS || name.len() + glyph.len_utf8() > MAX_DISPLAY_NAME_BYTES
+        {
+            break;
+        }
+        name.push(glyph);
+    }
+    let name = name.trim_end();
+    if name.is_empty() || name == "." || name == ".." {
+        let extension = match mime {
+            Mime::Png => "png",
+            Mime::Jpeg => "jpg",
+            Mime::Webp => "webp",
+            Mime::Gif => "gif",
+        };
+        format!("image.{extension}")
+    } else {
+        name.to_owned()
     }
 }
 

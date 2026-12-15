@@ -26,6 +26,7 @@
 
 use std::net::IpAddr;
 
+use super::access::Route;
 use super::head::Head;
 use super::prefix::constant_time_eq;
 use super::refusal::Refusal;
@@ -161,6 +162,18 @@ pub fn content_type(head: &Head) -> Result<(), Refusal> {
 /// to check. The `Content-Length` a safe method declares is ignored — a page load
 /// has no body this server reads.
 pub fn body_length(head: &Head, limits: &Limits) -> Result<usize, Refusal> {
+    body_length_with_cap(head, limits.max_body_bytes)
+}
+
+/// The same rule with the bound one ROUTE gets (phone-attachments S5, T2):
+/// `POST api/upload` alone accepts [`Route::body_limit`] bytes, and every other
+/// route keeps [`Limits::max_body_bytes`]. The `Content-Length` is still
+/// required and still checked before a byte of the body is read.
+pub fn route_body_length(head: &Head, route: &Route, limits: &Limits) -> Result<usize, Refusal> {
+    body_length_with_cap(head, route.body_limit(limits))
+}
+
+fn body_length_with_cap(head: &Head, max_body_bytes: usize) -> Result<usize, Refusal> {
     if !changes_something(head.method()) {
         return Ok(0);
     }
@@ -174,7 +187,7 @@ pub fn body_length(head: &Head, limits: &Limits) -> Result<usize, Refusal> {
         .trim()
         .parse()
         .map_err(|_error| Refusal::LengthRequired)?;
-    if declared > limits.max_body_bytes {
+    if declared > max_body_bytes {
         return Err(Refusal::BodyTooLarge);
     }
     Ok(declared)
