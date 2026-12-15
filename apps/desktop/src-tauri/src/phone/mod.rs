@@ -150,7 +150,8 @@ pub use assets::{
     SERVICE_WORKER,
 };
 pub use attachments::{
-    AttachmentError, Attachments, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES, MAX_ATTACHMENT_TOTAL,
+    AttachmentError, Attachments, StoreOutcome, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES,
+    MAX_ATTACHMENT_TOTAL,
 };
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
@@ -180,7 +181,7 @@ pub use server::{
     Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
     MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, MAX_UPLOAD_BODY_BYTES, PORT, STREAM_POLL,
 };
-pub use service::Service;
+pub use service::{PruneSink, Service};
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
 pub use upload::MAX_DOCUMENT_BYTES;
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};

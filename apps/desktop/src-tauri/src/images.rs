@@ -486,6 +486,41 @@ impl Images {
         Some(held.remove(at))
     }
 
+    /// Drops every pending or served attachment whose file is one of `paths`,
+    /// across every chat (phone-attachments T5 F1): called after retention
+    /// deletes old phone documents so a later send names only existing files.
+    /// Image attachments have no path and are never touched.
+    pub fn drop_missing(&self, paths: &[PathBuf]) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut inner = self.inner();
+        for held in inner.pending.values_mut() {
+            held.retain(|attachment| {
+                attachment
+                    .path
+                    .as_ref()
+                    .is_none_or(|path| !paths.iter().any(|gone| gone == path))
+            });
+        }
+        inner.pending.retain(|_, held| !held.is_empty());
+        let gone_ids: Vec<String> = inner
+            .served
+            .iter()
+            .filter(|(_id, served)| match &served.source {
+                Source::File(path) => paths.iter().any(|gone| gone == path),
+                Source::Held(_) => false,
+            })
+            .map(|(id, _served)| id.clone())
+            .collect();
+        for id in &gone_ids {
+            inner.served.remove(id);
+        }
+        if !gone_ids.is_empty() {
+            inner.order.retain(|id| !gone_ids.contains(id));
+        }
+    }
+
     /// Why the last attach refused something, as one line.
     pub fn notice(&self) -> Option<String> {
         self.inner().notice.clone()

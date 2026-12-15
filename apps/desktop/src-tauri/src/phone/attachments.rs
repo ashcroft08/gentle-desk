@@ -15,9 +15,11 @@
 //!   [`MAX_ATTACHMENT_TOTAL`] bytes together. A full folder is refused (507),
 //!   never evicted: a pending attachment of another message may still name it.
 //! - Retention: files whose mtime is older than [`RETENTION`] (7 days) are
-//!   deleted on server start and with each accepted document upload. The folder
-//!   is capped at 32 files, so one scan is tiny and no background thread (and
-//!   no stop hook) is needed; every upload also sees retention fresh.
+//!   deleted on server start and with each accepted document upload. The prune
+//!   answers the paths it deleted so the caller can drop any pending reference
+//!   to them (T5 F1). The folder is capped at 32 files, so one scan is tiny and
+//!   no background thread (and no stop hook) is needed; every upload also sees
+//!   retention fresh.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -36,6 +38,18 @@ pub const MAX_ATTACHMENT_FILES: usize = 32;
 
 /// The most bytes the folder may hold together: 200 MiB (phone-attachments S4).
 pub const MAX_ATTACHMENT_TOTAL: u64 = 200 * 1024 * 1024;
+
+/// What one document store attempt did: the new file it kept (or why it
+/// refused), plus the old files retention deleted on the way in
+/// (phone-attachments T5 F1) so the caller can drop pending references even
+/// when the new upload is refused.
+#[derive(Debug)]
+pub struct StoreOutcome {
+    /// The new document's file inside the owned folder, or the refusal.
+    pub result: Result<PathBuf, AttachmentError>,
+    /// The old files the retention deleted before this attempt.
+    pub pruned: Vec<PathBuf>,
+}
 
 /// Why the folder refused a document or could not keep it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,12 +84,24 @@ impl Attachments {
     }
 
     /// Store one already-validated document atomically under a random UUID name.
-    /// The folder is created here, only after the policy check passed.
-    pub fn store(&self, document: DocumentType, bytes: &[u8]) -> Result<PathBuf, AttachmentError> {
+    /// The folder is created here, only after the policy check passed. Answers
+    /// the new path (or refusal) and the old paths retention deleted on the way
+    /// in.
+    pub fn store(&self, document: DocumentType, bytes: &[u8]) -> StoreOutcome {
         let _guard = lock(&self.lock);
         let now = SystemTime::now();
         // Retention runs with each accepted document upload (see module docs).
-        let _ = self.prune_locked(now);
+        let pruned = self.prune_locked(now).unwrap_or_default();
+        let result = self.store_locked(document, bytes);
+        StoreOutcome { result, pruned }
+    }
+
+    /// The write half of [`Self::store`], with the lock already held.
+    fn store_locked(
+        &self,
+        document: DocumentType,
+        bytes: &[u8],
+    ) -> Result<PathBuf, AttachmentError> {
         let weight = bytes.len() as u64;
         let (count, total) = self.usage_locked()?;
         if count >= MAX_ATTACHMENT_FILES || total.saturating_add(weight) > MAX_ATTACHMENT_TOTAL {
@@ -96,9 +122,9 @@ impl Attachments {
     }
 
     /// Delete every regular file in the folder whose mtime is older than
-    /// [`RETENTION`], answering how many were removed. A missing folder is an
+    /// [`RETENTION`], answering the paths it removed. A missing folder is an
     /// empty folder and creates nothing.
-    pub fn prune(&self, now: SystemTime) -> Result<usize, AttachmentError> {
+    pub fn prune(&self, now: SystemTime) -> Result<Vec<PathBuf>, AttachmentError> {
         let _guard = lock(&self.lock);
         self.prune_locked(now)
     }
@@ -126,13 +152,13 @@ impl Attachments {
                 .is_some_and(|name| !name.is_empty() && !name.contains(['/', '\\']))
     }
 
-    fn prune_locked(&self, now: SystemTime) -> Result<usize, AttachmentError> {
+    fn prune_locked(&self, now: SystemTime) -> Result<Vec<PathBuf>, AttachmentError> {
         let entries = match std::fs::read_dir(&self.dir) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(_) => return Err(AttachmentError::Unavailable),
         };
-        let mut removed = 0;
+        let mut removed = Vec::new();
         for entry in entries.flatten() {
             // Never follow a symlink or recurse: only regular files this store
             // could have written are candidates.
@@ -151,8 +177,9 @@ impl Attachments {
             let old = now
                 .duration_since(modified)
                 .is_ok_and(|age| age > RETENTION);
-            if old && std::fs::remove_file(entry.path()).is_ok() {
-                removed += 1;
+            let path = entry.path();
+            if old && std::fs::remove_file(&path).is_ok() {
+                removed.push(path);
             }
         }
         Ok(removed)

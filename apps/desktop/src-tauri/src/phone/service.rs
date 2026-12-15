@@ -44,6 +44,11 @@ use crate::contract::{
     PhoneTailnetView, PhoneView,
 };
 
+/// What the service tells when retention deletes stored documents, so the
+/// desktop's attachment store drops pending references to them
+/// (phone-attachments T5 F1).
+pub type PruneSink = Arc<dyn Fn(&[PathBuf]) + Send + Sync>;
+
 /// The last read of this machine: the tailnet facts and what Tailscale serves,
 /// `None` until the first read answers.
 #[derive(Debug, Clone, Default)]
@@ -106,6 +111,8 @@ pub struct Service {
     /// every `Access` this service builds, so changing it applies to the running
     /// server without a restart. OFF is the default and refuses every push route.
     push_enabled: Arc<AtomicBool>,
+    /// Told the paths retention deleted on start (phone-attachments T5 F1).
+    prune_sink: Mutex<Option<PruneSink>>,
     /// The sender of T4 (transport + per-endpoint 429 backoff). Replaced only by
     /// [`Service::set_push_transport`] (tests); the default is [`HttpTransport`].
     /// Shared through an `Arc` with the push store's removal hook, so an
@@ -153,6 +160,7 @@ impl Service {
             saved: Arc::new(Saved::new()),
             workspaces: Arc::new(Workspaces::new()),
             push_enabled: Arc::new(AtomicBool::new(false)),
+            prune_sink: Mutex::new(None),
             push_sender: Arc::new(Mutex::new(Arc::new(PushSender::new(Arc::new(
                 HttpTransport::new(),
             ))))),
@@ -195,6 +203,23 @@ impl Service {
     /// the first accepted document arrives.
     pub fn attachments(&self) -> Option<Arc<Attachments>> {
         self.attachments.clone()
+    }
+
+    /// Install what is told every stored document path retention deleted
+    /// (phone-attachments T5 F1): the bridge drops pending references to them.
+    pub fn arm_prune_sink(&self, sink: PruneSink) {
+        *lock(&self.prune_sink) = Some(sink);
+    }
+
+    /// Tells the armed sink about deleted paths, if any were deleted.
+    fn note_pruned(&self, paths: &[PathBuf]) {
+        if paths.is_empty() {
+            return;
+        }
+        let sink = lock(&self.prune_sink).clone();
+        if let Some(sink) = sink {
+            sink(paths);
+        }
     }
 
     /// Set whether Web Push's routes are enabled (web-push S3, T3). OFF is the
@@ -326,7 +351,9 @@ impl Service {
         // Retention on server start (S4; T3): delete files older than 7 days,
         // without creating the folder when it does not exist.
         if let Some(store) = &self.attachments {
-            let _ = store.prune(std::time::SystemTime::now());
+            if let Ok(pruned) = store.prune(std::time::SystemTime::now()) {
+                self.note_pruned(&pruned);
+            }
         }
         let prefix = self.prefix()?;
         let push = self.push_store()?;

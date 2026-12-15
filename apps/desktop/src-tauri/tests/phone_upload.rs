@@ -1132,6 +1132,28 @@ fn attachments_older_than_seven_days_are_pruned_on_start_and_on_upload() {
 }
 
 #[test]
+fn pruning_on_server_start_drops_pending_references_to_deleted_files() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    let accepted = phone.upload_document(&chat, "old.pdf", &pdf_bytes(32));
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    assert_eq!(phone.pending(B), 1);
+    let file = phone
+        .attachments_dir()
+        .join(&files_under(&phone.attachments_dir())[0]);
+    set_age(&file, Duration::from_secs(8 * 24 * 60 * 60));
+
+    phone.service.stop();
+    phone.service.start().expect("the server restarts");
+    assert!(!file.exists(), "the old file is pruned on server start");
+    assert_eq!(
+        phone.pending(B),
+        0,
+        "the pending reference to the pruned file is dropped too"
+    );
+}
+
+#[test]
 fn removing_a_pending_document_deletes_its_file_from_disk() {
     let phone = Phone::start();
     let chat = Phone::id(B);

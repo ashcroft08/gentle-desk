@@ -29,6 +29,7 @@
 //! intents act on the foreground one, and the window may not move because the
 //! phone acted), and it answers what happened instead of a slice.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -45,7 +46,7 @@ use crate::contract::{PhoneView, ViewState};
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime};
 use crate::phone::{
     workspace, Action, Actor, Complaint, Files, KnownWorkspace, Open, Outcome, SavedFiles,
-    SavedIndex, SavedIndexView, SavedSession, Topic, UploadKind, WorkspaceIndex,
+    SavedIndex, SavedIndexView, SavedSession, StoreOutcome, Topic, UploadKind, WorkspaceIndex,
 };
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -200,6 +201,14 @@ pub fn arm_phone_actions(holder: &Arc<AppStateHolder>) {
         None => Err(Complaint::NotReady),
     });
     holder.phone().actions().arm(actor);
+    let prune_holder = Arc::downgrade(holder);
+    holder
+        .phone()
+        .arm_prune_sink(Arc::new(move |paths: &[PathBuf]| {
+            if let Some(holder) = prune_holder.upgrade() {
+                holder.images.drop_missing(paths);
+            }
+        }));
 }
 
 /// What an action answers when the fold answers no command of its own, decided
@@ -323,7 +332,20 @@ impl AppStateHolder {
                     .phone()
                     .attachments()
                     .ok_or(Complaint::StorageUnavailable)?;
-                let path = store.store(document, &bytes).map_err(store_complaint)?;
+                let StoreOutcome { result, pruned } = store.store(document, &bytes);
+                // Retention deleted these old files: drop every pending reference
+                // to them (in any chat) before attaching the new document, even
+                // when the new upload itself is refused.
+                self.images.drop_missing(&pruned);
+                let path = match result {
+                    Ok(path) => path,
+                    Err(error) => {
+                        if !pruned.is_empty() {
+                            self.push_phone();
+                        }
+                        return Err(store_complaint(error));
+                    }
+                };
                 match self.images.attach_document(
                     self.language(),
                     chat.as_str(),
@@ -343,6 +365,9 @@ impl AppStateHolder {
                         // A concurrent send/remove filled the last slot between
                         // the check and the attach: remove the file we just wrote.
                         let _ = store.remove(&path);
+                        if !pruned.is_empty() {
+                            self.push_phone();
+                        }
                         return Err(attach_complaint(error));
                     }
                 }
