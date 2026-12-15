@@ -234,6 +234,33 @@ impl Phone {
         self.rows(path, "Message")
     }
 
+    /// Every text row of one chat's thread by raw id text, oldest first.
+    fn said_by_id(&self, id: &str) -> Vec<String> {
+        self.rows_by_id(id, "Message")
+    }
+
+    /// The text of every row of one kind by raw id text.
+    fn rows_by_id(&self, id: &str, kind: &str) -> Vec<String> {
+        let json = self
+            .holder
+            .phone_snapshot(&Topic::Chat(id.to_owned()))
+            .expect("the app has that chat open");
+        let snapshot: serde_json::Value =
+            serde_json::from_str(&json).expect("a snapshot is one JSON document");
+        snapshot["items"]
+            .as_array()
+            .expect("a chat snapshot carries its rows")
+            .iter()
+            .filter(|row| row["kind"].as_str() == Some(kind))
+            .map(|row| {
+                row["data"]["text"]
+                    .as_str()
+                    .expect("a text row carries its text")
+                    .to_owned()
+            })
+            .collect()
+    }
+
     /// The text of every row of one kind the projection carries.
     fn rows(&self, path: &str, kind: &str) -> Vec<String> {
         let snapshot = self.snapshot(path);
@@ -269,6 +296,58 @@ impl Drop for Phone {
     fn drop(&mut self) {
         self.service.stop();
     }
+}
+
+#[test]
+fn an_action_on_the_pre_rekey_id_reaches_the_rekeyed_chat() {
+    let phone = Phone::start();
+    let fresh_text = phone
+        .holder
+        .fold_input(Input::Intent(gentle_app::Intent::OpenNewChat))
+        .foreground_chat
+        .expect("a new chat is in front");
+    let fresh = ChatId::of_text(&fresh_text).expect("a fresh chat id");
+    let stored = ChatId::of_session("C:/dev/gentle/rekeyed.jsonl");
+    phone.holder.fold_input(Input::ChatRekeyed {
+        from: fresh,
+        to: stored.clone(),
+    });
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: stored.clone(),
+    });
+    // The desktop is back on A, so the action's own effect can be told apart from
+    // the new-chat allocation having moved the foreground.
+    phone.holder.dispatch(UiIntent::OpenChat {
+        chat_id: A.to_owned(),
+    });
+    phone.taken();
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(
+            r#"{{"chat":"{}","text":"borrador escrito en la ruta vieja"}}"#,
+            fresh_text
+        ),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":false}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: stored.clone(),
+            rpc: RpcCommand::Prompt {
+                message: "borrador escrito en la ruta vieja".to_owned(),
+            },
+        }],
+        "an action on the old id acts on the rekeyed chat"
+    );
+    assert_eq!(
+        phone.said_by_id(&fresh_text),
+        vec!["borrador escrito en la ruta vieja".to_owned()],
+        "the old id's snapshot resolves to the rekeyed chat's thread"
+    );
+    assert_eq!(phone.foreground().as_deref(), Some(Phone::id(A).as_str()));
 }
 
 // ------------------------------------------------------------------- sending

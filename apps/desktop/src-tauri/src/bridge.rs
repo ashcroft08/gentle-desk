@@ -307,6 +307,11 @@ pub struct AppStateHolder {
     /// once, removed before the fold, so no duplicate completion can send it twice.
     /// It follows the chat across a rekey and is dropped if the chat closes.
     phone_new_prompts: Mutex<std::collections::BTreeMap<ChatId, String>>,
+    /// Old chat ids left behind by a rekey (`new-N` -> `session:<path>`), bounded
+    /// and oldest-evicted (phone-new-chat S1, L7): the phone may still be streaming
+    /// the old id or hold a draft on the old route, so snapshots and actions
+    /// resolve it to the chat's current id.
+    chat_aliases: Mutex<crate::phone::Aliases>,
 }
 
 /// What one fold answers: the slice when one was asked for, whether the fold
@@ -1272,6 +1277,13 @@ impl AppStateHolder {
             let previous = app.clone();
             let full = revision::folds_the_list(&input);
             let (mut state, effects) = gentle_app::update_chats(previous.clone(), input);
+            // A rekey that really moved the chat is remembered for the phone's old
+            // topic and old-route actions (phone-new-chat S1, L7).
+            if let Some((from, to)) = &rekey {
+                if state.chats.state(to).is_some() && state.chats.state(from).is_none() {
+                    lock(&self.chat_aliases).record(from.as_str(), to.as_str());
+                }
+            }
             // A queued phone first message whose chat just left Opening goes out
             // through the reducer's own send rule before the slice is taken, so
             // the pushed slice already carries the user message.

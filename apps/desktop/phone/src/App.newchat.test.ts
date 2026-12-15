@@ -6,7 +6,7 @@ import '../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chat, inbox, savedView } from '../../src/test-support/phone'
+import { chat, detail, inbox, message, savedView } from '../../src/test-support/phone'
 import App from './App.svelte'
 
 const streams = vi.hoisted(
@@ -193,5 +193,36 @@ describe('closing a chat from its row options', () => {
     expect(actions.seen).toEqual([{ kind: 'close', chat: working.id, force: true }])
     expect(screen.queryByText(working.title)).toBeNull()
     expect(screen.getByText('Chat cerrado')).toBeTruthy()
+  })
+})
+
+describe('following a chat that was rekeyed', () => {
+  it('moves the route to the stored id without a new history entry and clears the band', async () => {
+    window.location.hash = '#/chat/new-1'
+    const entries = window.history.length
+    render(App)
+    await settle()
+    const stream = streams.at(-1)
+    expect(stream).toBeDefined()
+    const opened = streams.length
+    stream?.handlers.onLive(true)
+    await settle()
+    expect(document.querySelector('.pwa-band')).toBeNull()
+
+    const stored = 'session:/sessions/fresh.jsonl'
+    stream?.handlers.onSnapshot(
+      JSON.stringify(
+        detail(chat(stored, { title: 'Chat nuevo' }), {
+          items: [message('m1', 'User', 'hola'), message('m2', 'Assistant', 'listo')],
+        }),
+      ),
+    )
+    await settle()
+
+    expect(window.location.hash).toBe(`#/chat/${encodeURIComponent(stored)}`)
+    expect(window.history.length).toBe(entries)
+    expect(streams.length).toBe(opened)
+    expect(document.querySelector('.pwa-band')).toBeNull()
+    expect(screen.getByText('listo')).toBeTruthy()
   })
 })

@@ -28,6 +28,9 @@ import { INBOX, isStream, parentOf, parseRoute, routeHash, type Route } from './
 
 export function createShell() {
   let route = $state<Route>(INBOX)
+  /** The screen the open stream was opened for: a chat id follow leaves it alone,
+   *  because the server resolves the old id to the chat's current one. */
+  let streamRoute = $state<Route>(INBOX)
   let inbox = $state<InboxView | null>(null)
   let chat = $state<Chat | null>(null)
   let agent = $state<AgentThread | null>(null)
@@ -62,10 +65,11 @@ export function createShell() {
   // change, only the snapshot the page trusts.
   $effect(() => {
     void reread
-    if (!isStream(route)) return
-    const kind = route.kind
+    const streaming = streamRoute
+    if (!isStream(streaming)) return
+    const kind = streaming.kind
     const opened = createStream(
-      urlOf(route),
+      urlOf(streaming),
       {
         onSnapshot: (data) => accept(kind, data),
         onLive: (next) => (live = next),
@@ -79,6 +83,7 @@ export function createShell() {
 
   onMount(() => {
     route = parseRoute(window.location.hash)
+    streamRoute = route
     ready = true
     const onHash = () => move(parseRoute(window.location.hash), false)
     window.addEventListener('hashchange', onHash)
@@ -98,8 +103,35 @@ export function createShell() {
     }
     if (parsed === null || typeof parsed !== 'object') return
     if (kind === 'inbox') inbox = parsed as InboxView
-    else if (kind === 'chat') chat = parsed as Chat
-    else if (kind === 'agent') agent = parsed as AgentThread
+    else if (kind === 'chat') {
+      const next = parsed as Chat
+      chat = next
+      if (typeof next.chat?.id === 'string') follow(next.chat.id)
+    } else if (kind === 'agent') {
+      const next = parsed as AgentThread
+      agent = next
+      if (typeof next.chat_id === 'string') follow(next.chat_id)
+    }
+  }
+
+  /**
+   * The chat snapshot named a different id than the route (a new chat rekeyed to
+   * its stored session): replace the address in place without a history entry and
+   * keep the open stream. The stream's old topic already resolves to the chat's
+   * current id on the server, so nothing is stopped, reloaded or reconnected.
+   */
+  function follow(chat: string): void {
+    if (route.kind !== 'chat' && route.kind !== 'agent') return
+    if (route.chat === chat) return
+    const next: Route =
+      route.kind === 'chat'
+        ? { kind: 'chat', chat, view: route.view }
+        : { kind: 'agent', chat, agent: route.agent }
+    const hash = routeHash(next)
+    if (window.location.hash !== hash) {
+      window.history.replaceState(window.history.state, '', hash)
+    }
+    route = next
   }
 
   /** Adopts `next` as the screen, dropping the snapshots of the one before it. */
@@ -109,6 +141,7 @@ export function createShell() {
     if (push && window.location.hash !== hash) window.location.hash = hash
     drop()
     route = next
+    streamRoute = next
   }
 
   /** Drops the snapshots of the screen that was left, and says so to their owner. */
