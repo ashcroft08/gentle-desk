@@ -47,6 +47,74 @@ use crate::phone::{
     SavedIndexView, SavedSession, Topic,
 };
 
+/// The S2 moments one fold detects, computed under the app-state lock while
+/// both the previous and the folded state are in hand (web-push T4).
+///
+/// Dialogs are detected as APPEARENCES: a kind present after the fold that was
+/// absent before it. That is the per-(chat, kind) dedupe for dialogs - a second
+/// Confirm while a Confirm already waits is the same moment - while answering
+/// and later asking again is a new appearance and fires once more. A done
+/// finish is event-driven (`AgentEnd` without retry / `AgentSettled`) and its
+/// latch lives in the notifier, reset here for every chat whose turn is working
+/// or whose event retries.
+///
+/// Only a kind, the chat id and the chat title travel: no dialog, message or
+/// model text is even passed to this function.
+pub(super) fn fold_push_moments(
+    previous: &AppState,
+    state: &AppState,
+    event: Option<&(ChatId, crate::phone::EventMoment)>,
+) -> crate::phone::FoldMoments {
+    use crate::phone::{dialog_kinds, EventMoment, FoldMoments, Moment, MomentKind};
+
+    let mut signals = FoldMoments::default();
+    // Every chat working after the fold forgets its previous done latch; a
+    // retrying end and an explicit start do the same.
+    for chat in state.chats.ids() {
+        if state.chats.is_working(chat) {
+            signals.reset_done.push(chat.as_str().to_owned());
+        }
+    }
+    if let Some((chat, EventMoment::Retry | EventMoment::Started)) = event {
+        signals.reset_done.push(chat.as_str().to_owned());
+    }
+
+    // Dialog appearances: compare only the kind presence of the pending lists.
+    for chat in state.chats.ids() {
+        let new_kinds = dialog_kinds(state.chats.dialogs(chat));
+        if new_kinds.is_empty() {
+            continue;
+        }
+        let old_kinds = dialog_kinds(previous.chats.dialogs(chat));
+        let appeared: Vec<MomentKind> = new_kinds
+            .into_iter()
+            .filter(|kind| !old_kinds.contains(kind))
+            .collect();
+        if appeared.is_empty() {
+            continue;
+        }
+        let title = crate::sessions::view::header_title(state, chat);
+        for kind in appeared {
+            signals.moments.push(Moment {
+                kind,
+                chat_id: chat.as_str().to_owned(),
+                title: title.clone(),
+            });
+        }
+    }
+
+    if let Some((chat, EventMoment::Done)) = event {
+        if state.chats.state(chat).is_some() {
+            signals.moments.push(Moment {
+                kind: MomentKind::Done,
+                chat_id: chat.as_str().to_owned(),
+                title: crate::sessions::view::header_title(state, chat),
+            });
+        }
+    }
+    signals
+}
+
 /// Installs the phone's projection on the hub this run serves from (phone-access
 /// S4, T2), and what lists and reads the STORED sessions (phone-sessions S1, S2).
 ///

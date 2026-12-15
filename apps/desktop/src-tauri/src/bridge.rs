@@ -1149,6 +1149,15 @@ impl AppStateHolder {
         // Which panel refresh this fold asks for (status-panel S8), classified
         // before the fold takes the input.
         let requested = panel_refresh(&input);
+        // Web Push T4: the moment role of this input's child event (if any),
+        // read before the reducer consumes `input`.
+        let push_event = match &input {
+            gentle_app::Input::ChatEvent { chat, event }
+            | gentle_app::Input::ChatEventAt { chat, event, .. } => {
+                crate::phone::event_signal(event).map(|signal| (chat.clone(), signal))
+            }
+            _ => None,
+        };
         let closing = match &input {
             gentle_app::Input::Intent(gentle_app::Intent::CloseChat(chat)) => vec![chat.clone()],
             gentle_app::Input::Intent(gentle_app::Intent::CloseAllChats) => {
@@ -1201,7 +1210,7 @@ impl AppStateHolder {
             Some(shell) => shell.language,
             None => self.language_value(),
         };
-        let (view, mark_moved, chat_commands, commands, moved, refetched) = {
+        let (view, mark_moved, chat_commands, commands, moved, refetched, push_signals) = {
             let mut app = lock(&self.app);
             speak(&mut app, language);
             let previous = app.clone();
@@ -1232,6 +1241,10 @@ impl AppStateHolder {
             // already holds, and only when the coalesced pump asks.
             let mark_moved =
                 slice == Slice::Watched && activity_view(&previous) != activity_view(&state);
+            // Web Push T4: detect the S2 moments from the same before/after
+            // pair, still under the state lock; the notifier runs after it is
+            // released and only spawns the network worker.
+            let push_signals = phone::fold_push_moments(&previous, &state, push_event.as_ref());
             *app = state;
             let view = shell.map(|shell| {
                 let mut held = lock(&self.thread);
@@ -1245,6 +1258,7 @@ impl AppStateHolder {
                 effects.commands,
                 moved,
                 refetched,
+                push_signals,
             )
         };
         if moved {
@@ -1256,6 +1270,7 @@ impl AppStateHolder {
         // built here and no lock of the app state held (the fold's own lock is
         // released above).
         self.phone().live_hub().signal();
+        self.phone().notify_fold(push_signals);
         // The panel's refresh rides the same per-chat command path every other
         // read of one chat's child rides: the caller runs it off this thread.
         let mut chat_commands = chat_commands;

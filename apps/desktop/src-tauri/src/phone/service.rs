@@ -20,6 +20,7 @@
 //! [`Tailnet`](super::Tailnet) for the MagicDNS name and the owner,
 //! [`ServeRead`](super::ServeRead) for what `tailscale serve` publishes.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -28,7 +29,9 @@ use super::access::Access;
 use super::action::Actions;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
-use super::push::{PushError, PushStore};
+use super::push::{
+    FoldMoments, HttpTransport, MomentKind, PushError, PushSender, PushStore, PushTransport,
+};
 use super::saved::Saved;
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
@@ -89,6 +92,15 @@ pub struct Service {
     /// every `Access` this service builds, so changing it applies to the running
     /// server without a restart. OFF is the default and refuses every push route.
     push_enabled: Arc<AtomicBool>,
+    /// The sender of T4 (transport + per-endpoint 429 backoff). Replaced only by
+    /// [`Service::set_push_transport`] (tests); the default is [`HttpTransport`].
+    /// Shared through an `Arc` with the push store's removal hook, so an
+    /// unsubscribe always prunes the sender that is current at that moment.
+    push_sender: Arc<Mutex<Arc<PushSender>>>,
+    /// Per-chat done latch for the S2 dedupe (chat id -> already pushed for the
+    /// current finished turn). Cleared when a turn starts or retries, set when
+    /// the done moment fired, so AgentEnd + AgentSettled push once.
+    push_done: Mutex<HashSet<String>>,
     inner: Mutex<Inner>,
 }
 
@@ -122,6 +134,10 @@ impl Service {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             push_enabled: Arc::new(AtomicBool::new(false)),
+            push_sender: Arc::new(Mutex::new(Arc::new(PushSender::new(Arc::new(
+                HttpTransport::new(),
+            ))))),
+            push_done: Mutex::new(HashSet::new()),
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -155,6 +171,78 @@ impl Service {
     /// nothing. The shared flag is read by every running server of this service.
     pub fn set_push(&self, on: bool) {
         self.push_enabled.store(on, Ordering::SeqCst);
+        if on {
+            // Runtime toggle ON: warm the already-opened store so the fold
+            // thread never does a cold subscription read on a pending moment.
+            let opened = { lock(&self.inner).push.clone() };
+            if let Some(store) = opened {
+                let _ = store.subscriptions();
+            }
+        }
+    }
+
+    /// Whether the `phone_push` flag is ON right now (web-push T4): the fold
+    /// hook reads it before touching the store or spawning a send.
+    pub fn push_enabled(&self) -> bool {
+        self.push_enabled.load(Ordering::SeqCst)
+    }
+
+    /// Replace the transport the push sender uses (tests). The production
+    /// default is [`HttpTransport`]; replacing it resets the 429 backoff map.
+    pub fn set_push_transport(&self, transport: Arc<dyn PushTransport>) {
+        *lock(&self.push_sender) = Arc::new(PushSender::new(transport));
+    }
+
+    /// Apply the S2 moments one fold detected (web-push T4). Runs on the
+    /// folding thread and never waits for the network: the store check is a
+    /// cached read, and the actual POSTs run on a worker thread.
+    ///
+    /// Rules kept here, in order:
+    /// - the done latch is updated for every fold regardless of the flag, so
+    ///   nothing is later replayed as a stale moment;
+    /// - a done moment pushes once per (chat, kind) until a new turn starts;
+    /// - nothing fires while the phone is actively viewing that chat (an open
+    ///   `Topic::Chat`/`Topic::Agent` stream on the live hub);
+    /// - nothing fires while `phone_push` is OFF or there is no subscription.
+    pub(crate) fn notify_fold(&self, signals: FoldMoments) {
+        let mut to_send = Vec::new();
+        {
+            let mut done = lock(&self.push_done);
+            for chat_id in &signals.reset_done {
+                done.remove(chat_id);
+            }
+            for moment in signals.moments {
+                if moment.kind == MomentKind::Done && !done.insert(moment.chat_id.clone()) {
+                    continue;
+                }
+                if self.live.is_viewing_chat(&moment.chat_id) {
+                    continue;
+                }
+                to_send.push(moment);
+            }
+        }
+        if to_send.is_empty() || !self.push_enabled() {
+            return;
+        }
+        let Ok(store) = self.push_store() else {
+            return;
+        };
+        match store.subscriptions() {
+            Ok(subscriptions) if !subscriptions.is_empty() => {}
+            _ => return,
+        }
+        let sender = lock(&self.push_sender).clone();
+        let enabled = Arc::clone(&self.push_enabled);
+        std::thread::spawn(move || {
+            for moment in to_send {
+                if !enabled.load(Ordering::SeqCst) {
+                    continue;
+                }
+                // One subscription's refusal never stops the others and never
+                // logs; `send_moment` handles every response rule itself.
+                let _ = sender.send_moment(&store, &moment);
+            }
+        });
     }
 
     /// The Web Push key/subscription store of this run, opened the first time
@@ -167,6 +255,10 @@ impl Service {
         }
         let dir = self.dir.as_deref().ok_or_else(no_folder)?;
         let opened = Arc::new(PushStore::open(dir)?);
+        let sender = Arc::clone(&self.push_sender);
+        opened.on_removed(Arc::new(move |endpoint: &str| {
+            lock(&sender).forget(endpoint);
+        }));
         let mut inner = lock(&self.inner);
         Ok(Arc::clone(inner.push.get_or_insert(opened)))
     }
@@ -180,6 +272,12 @@ impl Service {
     pub fn start(&self) -> Result<(), String> {
         let prefix = self.prefix()?;
         let push = self.push_store()?;
+        // Prewarm the subscription cache while the flag is ON: notify_fold then
+        // sees an already-loaded list and never does first-touch disk I/O on
+        // the folding thread when a moment is pending (web-push T4, F-2).
+        if self.push_enabled() {
+            let _ = push.subscriptions();
+        }
         let mut inner = lock(&self.inner);
         if inner.running.is_some() {
             return Ok(());

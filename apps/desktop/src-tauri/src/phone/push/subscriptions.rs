@@ -129,6 +129,36 @@ pub(super) fn unsubscribe(store: &PushStore, endpoint: &str) -> Result<(), PushE
     }
     persist_subscriptions(&store.subscriptions_path, &next).map_err(PushError::Storage)?;
     state.subscriptions = Some(next);
+    drop(state);
+    store.notify_removed(std::slice::from_ref(&endpoint));
+    Ok(())
+}
+
+/// Record a successful delivery (`201`) on one stored subscription. A gone
+/// endpoint is a no-op; nothing is created, and the same atomic writer the
+/// rest of the store uses persists the change.
+pub(super) fn record_delivery(
+    store: &PushStore,
+    endpoint: &str,
+    when_ms: u64,
+) -> Result<(), PushError> {
+    let endpoint = validate_endpoint(endpoint).ok_or(PushError::Invalid)?;
+    let mut state = lock(&store.state);
+    ensure_subscriptions(store, &mut state);
+    let current = state
+        .subscriptions
+        .as_ref()
+        .expect("ensure_subscriptions loaded the list");
+    let mut next = current.clone();
+    let Some(slot) = next.iter_mut().find(|stored| stored.endpoint == endpoint) else {
+        return Ok(());
+    };
+    if slot.last_push_at == Some(when_ms) {
+        return Ok(());
+    }
+    slot.last_push_at = Some(when_ms);
+    persist_subscriptions(&store.subscriptions_path, &next).map_err(PushError::Storage)?;
+    state.subscriptions = Some(next);
     Ok(())
 }
 
@@ -184,7 +214,7 @@ pub fn device_label(user_agent: Option<&str>) -> String {
 /// The scheme is `https`, userinfo / a non-443 port / a fragment are refused,
 /// and the host must be one of the known push services. This is the SSRF guard
 /// for T4: no request can turn the desktop into a client for an arbitrary URL.
-fn validate_endpoint(raw: &str) -> Option<String> {
+pub(super) fn validate_endpoint(raw: &str) -> Option<String> {
     if raw.is_empty()
         || raw.len() > MAX_ENDPOINT_BYTES
         || raw
@@ -233,7 +263,7 @@ fn is_subdomain(host: &str, domain: &str) -> bool {
 
 /// Decode one base64url value with a bounded input. Padding is accepted on the
 /// way in; the store always rewrites the canonical unpadded encoding.
-fn decode_base64url(value: &str) -> Option<Vec<u8>> {
+pub(super) fn decode_base64url(value: &str) -> Option<Vec<u8>> {
     if value.is_empty() || value.len() > MAX_KEY_CHARS {
         return None;
     }
