@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-composer-voice.html",
+  "handoffs": {
+    "01-composer-voice.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-14T15:04:33.934Z",
+      "startedAt": "2026-12-14T15:04:41.533Z",
+      "implementedAt": "2026-12-14T19:13:54.376Z",
+      "feature": "odd/tasks/voice-dictation.md",
+      "note": "Delivered in PR #249 (commit d643958); approved by the maintainer in the real window."
+    }
+  }
+}
