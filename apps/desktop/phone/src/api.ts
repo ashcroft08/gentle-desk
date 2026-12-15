@@ -32,6 +32,11 @@ export const WORKSPACES_URL = 'api/workspaces'
 export const NEW_URL = 'api/new'
 export const CLOSE_URL = 'api/close'
 
+/** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
+ *  larger body bound, and the remove route that takes one pending item back off. */
+export const UPLOAD_URL = 'api/upload'
+export const UPLOAD_REMOVE_URL = 'api/upload/remove'
+
 /** The history's list (phone-sessions S1, S8): one GET, filtered by workspace. */
 export const SAVED_URL = 'api/saved'
 

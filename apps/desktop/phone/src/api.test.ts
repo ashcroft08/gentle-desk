@@ -15,6 +15,8 @@ import {
   savedUrl,
   SAVED_URL,
   sessionUrl,
+  UPLOAD_REMOVE_URL,
+  UPLOAD_URL,
   urlOf,
   WORKSPACES_URL,
 } from './api'
@@ -35,6 +37,8 @@ const ALL = [
   WORKSPACES_URL,
   NEW_URL,
   CLOSE_URL,
+  UPLOAD_URL,
+  UPLOAD_REMOVE_URL,
 ]
 
 describe("the phone's endpoints", () => {
@@ -98,5 +102,11 @@ describe("the phone's endpoints", () => {
     expect(WORKSPACES_URL).toBe('api/workspaces')
     expect(NEW_URL).toBe('api/new')
     expect(CLOSE_URL).toBe('api/close')
+  })
+
+  // Phone attachments (phone-attachments T4): the two upload routes.
+  it('names upload and upload/remove, relatively', () => {
+    expect(UPLOAD_URL).toBe('api/upload')
+    expect(UPLOAD_REMOVE_URL).toBe('api/upload/remove')
   })
 })
