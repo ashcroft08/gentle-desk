@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>Dictado por voz en el compositor</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0a0c10; color: var(--text); font-size: 13px; padding: 28px; display: grid; grid-template-columns: repeat(2, 640px); gap: 26px 28px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .stage { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-height: 210px; justify-content: flex-end; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+  .box:focus-within { border-color: var(--accent); }
+  .ta { min-height: 40px; color: var(--text); line-height: 1.5; }
+  .ta.ph { color: var(--faint); }
+  .ta mark { background: var(--tint); color: var(--text); border-radius: 4px; padding: 0 2px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 12.5px; }
+  .bar .grow { flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; }
+  .ib { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+  .ib:hover { background: var(--surface2); color: var(--text); }
+  .ib svg { width: 17px; height: 17px; }
+  .send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; }
+  .send[aria-disabled='true'] { opacity: 0.45; }
+  .mic-on { background: rgba(255,133,133,0.16); color: var(--danger); }
+  .mic-on svg { animation: breathe 1.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+  .rec { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: breathe 1.4s ease-in-out infinite; }
+  .wave { flex: 1; height: 24px; display: flex; align-items: center; gap: 3px; }
+  .wave i { width: 3px; border-radius: 2px; background: var(--danger); opacity: 0.75; }
+  .time { font-variant-numeric: tabular-nums; color: var(--text); }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); }
+  .btn:hover { background: var(--surface2); color: var(--text); }
+  .btn.pri { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .btn.stop { border-color: rgba(255,133,133,0.55); color: var(--danger); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .card h4 { font-size: 13.5px; }
+  .card p { color: var(--muted); margin-top: 4px; line-height: 1.5; font-size: 12.5px; }
+  .card .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .prog { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 10px; }
+  .prog i { display: block; height: 100%; width: 38%; background: var(--accent); }
+  .meta { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .note { color: var(--faint); font-size: 12px; }
+  .warn { border-color: rgba(231,180,85,0.55); box-shadow: inset 3px 0 0 var(--warning); }
+  .warn h4 { color: var(--warning); }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: spin 900ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface2); border-radius: 4px; padding: 1px 5px; }
+  .notes { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 1300px; }
+  .notes b { color: var(--text); }
+  @media (prefers-reduced-motion: reduce) { .mic-on svg, .dot, .spin { animation: none; } }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="clip" viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="sq" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
+  </svg>
+
+  <section>
+    <div class="lbl">A · Listo: el micrófono al lado de Enviar</div>
+    <div class="stage">
+      <div class="box">
+        <div class="ta ph">Contale a Gentle lo que necesitás…</div>
+        <div class="bar"><button class="ib" aria-label="Adjuntar"><svg><use href="#clip"/></svg></button><span class="chip">✦ Claude Sonnet 5.5 ▾</span><span class="chip">medium ▾</span><span class="chip">📁 gentle-desk</span><span class="grow"></span><button class="ib" aria-label="Dictar (Ctrl+Shift+M)" title="Dictar"><svg><use href="#mic"/></svg></button><button class="send" aria-disabled="true" aria-label="Enviar"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">B · Primera vez: instalar el dictado (opcional, se avisa el tamaño)</div>
+    <div class="stage">
+      <div class="card" role="dialog" aria-label="Instalar el dictado por voz">
+        <h4>Dictado por voz, sin internet</h4>
+        <p>Hablás y el texto aparece en el cuadro para que lo revises; nunca se envía solo. Necesita descargar un modelo de <b>unos 670 MB</b> una sola vez. El audio no sale de tu computadora.</p>
+        <div class="acts"><button class="btn pri">Descargar e instalar</button><button class="btn">Ahora no</button></div>
+      </div>
+      <div class="box">
+        <div class="ta ph">Contale a Gentle lo que necesitás…</div>
+        <div class="bar"><button class="ib"><svg><use href="#clip"/></svg></button><span class="chip">✦ Claude Sonnet 5.5 ▾</span><span class="grow"></span><button class="ib" aria-pressed="true" style="background:var(--tint);color:var(--accent)" aria-label="Dictar"><svg><use href="#mic"/></svg></button><button class="send" aria-disabled="true"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">C · Instalando (se puede cancelar y seguir escribiendo)</div>
+    <div class="stage">
+      <div class="card" role="status" aria-label="Instalando el dictado">
+        <h4>Instalando el dictado por voz…</h4>
+        <div class="prog" aria-hidden="true"><i></i></div>
+        <div class="meta"><span>254 MB de 670 MB</span><span>38 %</span></div>
+        <div class="acts"><button class="btn">Cancelar</button></div>
+      </div>
+      <div class="box">
+        <div class="ta">Mientras tanto podés seguir escribiendo…</div>
+        <div class="bar"><button class="ib"><svg><use href="#clip"/></svg></button><span class="grow"></span><button class="ib" aria-disabled="true" style="opacity:.45" aria-label="Dictar (instalando)"><svg><use href="#mic"/></svg></button><button class="send"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">D · Grabando: el cuadro muestra que escucha</div>
+    <div class="stage">
+      <div class="box" style="border-color:rgba(255,133,133,0.55)">
+        <div class="rec" role="status" aria-label="Grabando, 0:07"><span class="dot" aria-hidden="true"></span><span class="time">0:07</span>
+          <span class="wave" aria-hidden="true"><i style="height:8px"></i><i style="height:16px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:6px"></i><i style="height:17px"></i><i style="height:11px"></i><i style="height:21px"></i></span>
+          <button class="btn">Cancelar</button><button class="btn stop">Listo</button></div>
+        <div class="bar"><span class="note">Hablá; tocá <b>Listo</b> o el micrófono para terminar. Escape cancela.</span><span class="grow"></span><button class="ib mic-on" aria-pressed="true" aria-label="Terminar de dictar"><svg><use href="#mic"/></svg></button><button class="send" aria-disabled="true"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">E · Transcribiendo (unos segundos, en tu computadora)</div>
+    <div class="stage">
+      <div class="box">
+        <div class="ta">Revisá también </div>
+        <div class="bar"><span class="spin" aria-hidden="true"></span><span class="note" role="status">Pasando tu voz a texto…</span><span class="grow"></span><button class="ib" aria-disabled="true" style="opacity:.45"><svg><use href="#mic"/></svg></button><button class="send" aria-disabled="true"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">F · El texto llega donde estaba el cursor, sin borrar nada; nunca se envía solo</div>
+    <div class="stage">
+      <div class="box">
+        <div class="ta">Revisá también <mark>los tests del panel de estado y decime si alguno quedó lento</mark>|</div>
+        <div class="bar"><span class="note">Dictado agregado — revisalo antes de enviar.</span><span class="grow"></span><button class="ib" aria-label="Dictar"><svg><use href="#mic"/></svg></button><button class="send" aria-label="Enviar"><svg width="18" height="18"><use href="#up"/></svg></button></div>
+      </div>
+      <p class="note">Si el dictado fue muy largo y se cortó: «El dictado se cortó al final; revisá la última parte.»</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">G · Algo falló: una frase clara y cómo arreglarlo</div>
+    <div class="stage">
+      <div class="card warn" role="alert">
+        <h4>Falta un componente de Windows</h4>
+        <p>El dictado necesita el <b>Microsoft Visual C++ Redistributable</b> (x64). Instalalo desde la página de Microsoft y volvé a probar.</p>
+        <div class="acts"><button class="btn pri">Abrir la descarga</button><button class="btn">Volver a probar</button></div>
+      </div>
+      <div class="box"><div class="ta ph">Contale a Gentle lo que necesitás…</div><div class="bar"><span class="grow"></span><button class="ib"><svg><use href="#mic"/></svg></button><button class="send" aria-disabled="true"><svg width="18" height="18"><use href="#up"/></svg></button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lbl">H · Otros errores (micrófono, permiso, sin audio)</div>
+    <div class="stage">
+      <div class="card warn" role="alert">
+        <h4>No encontramos el micrófono</h4>
+        <p>Conectá uno o revisá en Windows que la app tenga permiso de micrófono (Configuración › Privacidad › Micrófono).</p>
+        <div class="acts"><button class="btn pri">Volver a probar</button></div>
+      </div>
+      <p class="note">Una frase por cada código de error del agente (sin micrófono, permiso negado, no se escuchó nada, la instalación falló, …); el texto crudo nunca se muestra.</p>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <b>Cómo funciona:</b> el micrófono vive al lado de Enviar. La primera vez ofrece instalar el modelo (≈670 MB, una vez, sin internet después) y se puede cancelar. Tocás el micrófono: el cuadro muestra que escucha (tiempo y onda); tocás <b>Listo</b> o el micrófono otra vez y el texto aparece donde estaba el cursor, resaltado un instante, sin borrar lo que escribiste. <b>Nunca se envía solo.</b> Escape cancela la grabación. Todo corre en tu computadora: el audio no sale de ella.<br>
+    Si la plataforma no soporta el dictado, el botón no aparece.
+  </aside>
+</body>
+</html>

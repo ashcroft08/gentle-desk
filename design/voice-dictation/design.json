@@ -1,0 +1,8 @@
+{
+  "title": "Dictado por voz en el compositor",
+  "brief": "El botón de micrófono del compositor reusa el dictado local de gentle-pi (voice_status/install/start/stop/cancel + voice_update): instalar opcional (~670 MB), grabar, transcribir, el texto entra donde está el cursor sin enviarse solo, y errores con una frase clara (S1-S6 de odd/tasks/voice-dictation.md).",
+  "feature": "odd/tasks/voice-dictation.md",
+  "artboards": [
+    { "file": "01-composer-voice.html", "title": "El micrófono del compositor", "tradeoff": "Una propuesta en ocho estados: listo, primera vez (instalar con el tamaño), instalando, grabando, transcribiendo, el texto agregado, y dos clases de error con su arreglo", "width": 1380, "height": 1150 }
+  ]
+}
