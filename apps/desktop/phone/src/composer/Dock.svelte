@@ -22,6 +22,16 @@
   import { fittedHeight, shouldSend } from '../../../src/composer/keys'
   import type { LanguageView } from '../../../src/phone/contract'
   import { perform, type Act, type Failure } from '../act'
+  import AttachSheet from '../attachments/AttachSheet.svelte'
+  import AttachStrip from '../attachments/AttachStrip.svelte'
+  import { attachmentCopy } from '../attachments/copy'
+  import { createAttachments } from '../attachments/queue.svelte'
+  import {
+    removeAttachment,
+    uploadAttachment,
+    type RemoveFn,
+    type UploadFn,
+  } from '../attachments/upload'
   import { composerCopy } from './copy'
   import StopSheet from './StopSheet.svelte'
 
@@ -30,6 +40,8 @@
     working,
     language,
     act = perform,
+    upload,
+    remove,
   }: {
     /** The chat this dock sends to: the one the snapshot is about. */
     chat: string
@@ -37,10 +49,23 @@
     working: boolean
     language: LanguageView
     act?: Act
+    /** The upload client; tests inject their own. */
+    upload?: UploadFn
+    /** The remove client; tests inject their own. */
+    remove?: RemoveFn
   } = $props()
 
   /** The words, in the language the desktop's config says (D4). */
   const copy = $derived(composerCopy(language))
+  const attachCopy = $derived(attachmentCopy(language))
+  const attachments = createAttachments({
+    chat: () => chat,
+    upload: (task, onProgress) =>
+      upload === undefined ? uploadAttachment(task, onProgress) : upload(task, onProgress),
+    remove: (chatId, id) =>
+      remove === undefined ? removeAttachment(chatId, id) : remove(chatId, id),
+  })
+  let sheetOpen = $state(false)
 
   /** What is typed, kept here and nowhere else: nothing of it is ever pushed. */
   let draft = $state('')
@@ -55,7 +80,9 @@
   let area = $state<HTMLTextAreaElement | null>(null)
 
   const filled = $derived(draft.trim() !== '')
-  const canSend = $derived(filled && !working && busy === null)
+  const canSend = $derived(
+    filled && !working && busy === null && attachments.ready,
+  )
 
   /**
    * Grows the box with what was typed, up to the window's own maximum.
@@ -99,6 +126,8 @@
     }
     // What landed is what this dock sent; anything typed while it flew stays.
     if (draft.trim() === text) draft = ''
+    // The server attached the pending uploads to the sent message: the strip is done.
+    attachments.clear()
   }
 
   /** Asks for the second tap, and only then stops the turn. */
@@ -120,7 +149,22 @@
 </script>
 
 <div class="pwa-dock">
+  {#if attachments.items.length > 0}
+    <AttachStrip items={attachments.items} copy={attachCopy} onRemove={attachments.remove} />
+  {/if}
   <div class="pwa-entry">
+    <button
+      class="pwa-clip"
+      type="button"
+      aria-label={attachCopy.clip}
+      onclick={() => (sheetOpen = true)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"
+        />
+      </svg>
+    </button>
     <textarea
       class="pwa-ta"
       class:pwa-ta-full={full}
@@ -153,11 +197,30 @@
       </button>
     {/if}
   </div>
-  <p class="pwa-hint">{working ? copy.workingHint : copy.hint}</p>
+  {#if attachments.uploading > 0}
+    <p class="pwa-hint" role="status">
+      {attachCopy.uploading(attachments.uploading, attachments.items.length)}
+    </p>
+  {:else}
+    <p class="pwa-hint">{working ? copy.workingHint : copy.hint}</p>
+  {/if}
   {#if failure !== null}
     <p class="pwa-note" role="status">{copy.refusals[failure]}</p>
   {/if}
+  {#if attachments.warning !== null}
+    <p class="pwa-note-warn" role="alert">
+      <span aria-hidden="true">!</span>{attachCopy.warnings[attachments.warning]}
+    </p>
+  {/if}
 </div>
+
+{#if sheetOpen}
+  <AttachSheet
+    copy={attachCopy}
+    onPick={(kind, files) => attachments.add(kind, files)}
+    onClose={() => (sheetOpen = false)}
+  />
+{/if}
 
 {#if asking}
   <StopSheet

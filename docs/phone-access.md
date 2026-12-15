@@ -55,7 +55,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 
 | Action | How it works |
 | --- | --- |
-| **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. |
+| **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. To send images or documents with it, pick them with the clip first — see **Attach** below. |
 | **Stop** | The button asks first — **Stop the run?** with **Stop**, **Keep working** and **Cancel**. Stopping ends what the agent is doing; what it already did stays. |
 | **Answer** | When the agent asks, the question takes the composer's place: one question at a time, in the shape it came in (confirm, choose, type or edit). Answer, or **Edit** a free-text one first. |
 | **New chat** | Press **+** beside the bell in **Chats**, pick one of the folders the app already knows, write the first message and press **Start the chat**. The chat opens on the computer with that message sent, just as the desktop's own **+** opens one, and the phone lands on it. |
@@ -67,6 +67,13 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 - **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no model change: those are the actions, and no other request is reachable. A new chat only picks one of the workspaces the app already knows; the phone never writes a folder path.
 - **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
 - **Notifications only for the three moments below.** The phone shows what is live while you look at it, and can also notify you with the app closed — see **Notifications (Avisos)**.
+
+## Attach (Adjuntar)
+
+- **Pick.** The clip beside the text box opens three tiles: **Fotos**, **Cámara** and **Documento**. They use the phone's own pickers — no new permissions.
+- **Limits.** Up to 8 attachments per message, images and documents together. Documents must be PDF, txt, md, csv, json, docx or xlsx and at most 10 MB; photos are downscaled on the phone to at most 1600 px and re-encoded as JPEG before they travel.
+- **Strip.** Each chosen item uploads right away: images show a `foto N` thumbnail and documents their name and size, each with its own progress bar and an **✕** to remove it. Send waits until every upload has finished and no refused item remains; a refusal says why under the composer and keeps the rest.
+- **Send.** Once uploads finish, **Send** attaches the pending items to the message. If the send is refused, the text and the strip stay where they were. Documents live only in the app's own folder on the computer (`%APPDATA%\gentle-desk\phone\attachments`) and each one is deleted after 7 days.
 
 ## New chat and close chat (Nuevo chat y cerrar chat)
 

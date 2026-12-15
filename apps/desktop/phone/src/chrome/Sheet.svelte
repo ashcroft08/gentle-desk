@@ -6,13 +6,16 @@
   import { onMount, type Snippet } from 'svelte'
 
   let {
-    labelledby,
+    labelledby = undefined,
+    label = undefined,
     onClose,
     returnFocus = null,
     children,
   }: {
     /** The id of the heading that names the dialog. */
-    labelledby: string
+    labelledby?: string
+    /** The dialog's accessible name when it has no heading (the attachment sheet, L6). */
+    label?: string
     onClose: () => void
     /** Where focus returns (the button that opened the sheet). */
     returnFocus?: HTMLElement | null
@@ -64,6 +67,7 @@
   role="dialog"
   aria-modal="true"
   aria-labelledby={labelledby}
+  aria-label={label}
   tabindex="-1"
   bind:this={panel}
 >

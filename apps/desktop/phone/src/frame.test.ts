@@ -122,6 +122,14 @@ describe('the new chat and options targets (phone-new-chat T3)', () => {
   })
 })
 
+describe('the attachment clip (phone-attachments A)', () => {
+  it('is a 44px target left of the composer box', () => {
+    const clip = rule('.pwa-clip')
+    expect(clip).toContain('width: 44px')
+    expect(clip).toContain('height: 44px')
+  })
+})
+
 describe('the composer box (E/F)', () => {
   // The maintainer's screenshot: a small grey bar at the right edge INSIDE the
   // empty box. It is the textarea's own scrollbar (`*::-webkit-scrollbar`, 10px),
