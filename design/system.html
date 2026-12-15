@@ -18,8 +18,27 @@
   [data-theme='light'] { color-scheme: light; }
   [data-theme='system'] { color-scheme: light dark; }
 
-  /* apps/desktop/src/app.css :root */
-  :root { --chat-max: 880px; }
+  /* apps/desktop/src/app.css :root and component-scoped tokens */
+  :root {
+    --chat-max: 880px;
+    --fresh-max: 720px;
+    --chrome-row-h: 52px;
+    --settings-chrome: 180px;
+  }
+  @media (max-width: 900px) { :root { --chrome-row-h: 48px; } }
+  .usecs { --ucols: 96px minmax(0, 1fr) 46px 112px; }
+
+  /* apps/desktop/phone/src/phone.css : the phone's two safe-area tokens */
+  :root {
+    --pwa-top: 4px;
+    --pwa-bottom: 20px;
+  }
+  @supports (padding: env(safe-area-inset-bottom)) {
+    :root {
+      --pwa-top: max(env(safe-area-inset-top, 0px), 4px);
+      --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 20px);
+    }
+  }
 
   * { box-sizing: border-box; }
   html, body { width: 1440px; margin: 0; }
@@ -28,10 +47,11 @@
     color: var(--text);
     font: 14px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   }
-  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3, h4, p { margin: 0; }
   button, input, textarea { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+  .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
   .board { width: 1440px; }
   .theme-bar {
@@ -50,6 +70,7 @@
 
   main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 24px 28px 48px; }
   main > section.wide { grid-column: span 2; }
+  main > section.full { grid-column: 1 / -1; }
   section {
     border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
     padding: 16px 18px 18px; min-width: 0;
@@ -61,6 +82,7 @@
   section > .src { color: var(--faint); font-size: 11.5px; margin: 0 0 12px; }
   .label { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
   .hint { color: var(--muted); font-size: 12px; }
+  .hint code, .src code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: var(--muted); }
 
   /* colors */
   .swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
@@ -72,6 +94,7 @@
   /* typography */
   .type p { margin: 0 0 8px; }
   .t26 { font-size: 26px; font-weight: 600; }
+  .t20 { font-size: 20px; font-weight: 600; }
   .t18 { font-size: 18px; font-weight: 600; }
   .t16 { font-size: 16px; font-weight: 600; }
   .t15 { font-size: 15px; font-weight: 600; }
@@ -81,6 +104,7 @@
   .t12 { font-size: 12px; color: var(--muted); }
   .t115 { font-size: 11.5px; color: var(--faint); }
   .t11 { font-size: 11px; font-weight: 600; color: var(--faint); letter-spacing: 0.05em; text-transform: uppercase; }
+  .t10 { font-size: 10px; font-weight: 600; color: var(--faint); }
 
   /* spacing, radius, elevation */
   .spacing { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
@@ -89,23 +113,33 @@
   .radii { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
   .radii code { display: block; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--faint); margin-top: 4px; text-align: center; }
   .radii i { display: block; width: 52px; height: 36px; background: var(--surface2); border: 1px solid var(--border); }
-  .r4 { border-radius: 4px; } .r6 { border-radius: 6px; } .r8 { border-radius: 8px; }
+  .r3 { border-radius: 3px; } .r4 { border-radius: 4px; } .r6 { border-radius: 6px; } .r8 { border-radius: 8px; }
   .r10 { border-radius: 10px; } .r12 { border-radius: 12px; } .r14 { border-radius: 14px; }
-  .r16 { border-radius: 16px; } .r18 { border-radius: 18px; } .r999 { border-radius: 999px; }
+  .r16 { border-radius: 16px; } .r18 { border-radius: 18px; } .r22 { border-radius: 22px 22px 0 0; } .r999 { border-radius: 999px; }
   .elev { height: 44px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); box-shadow: var(--shadow); }
   .rowh { height: var(--row-h); display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .tokenrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .tokenrow code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: var(--text); }
 
   /* buttons */
   .rowbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .btn { border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; transition: border-color 120ms ease; }
+  .btn { border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .btn.primary { border-color: var(--accent); }
   .btn.accent { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+  .btn.accent:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.08); }
   .btn.d { border-color: var(--danger); background: var(--danger); color: var(--bg); }
-  .ic { position: relative; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: 8px; padding: 0; cursor: pointer; }
+  .btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+  .btn[aria-disabled='true']:hover { border-color: var(--border); }
+  .ic { position: relative; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: 8px; padding: 0; cursor: pointer; flex: none; }
   .ic:hover { background: var(--surface2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
   .ic[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
+  .ic[aria-disabled='true']:hover { background: transparent; color: var(--muted); box-shadow: none; }
+  .ic[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); font-size: 12px; line-height: 1; padding: 6px 8px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 20; }
+  .ic[data-tip]:hover::after, .ic[data-tip]:focus-visible::after { opacity: 1; }
+  .ic.tip-r::after { left: auto; right: 0; transform: none; }
+  .ic.tip-side::after { left: auto; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
   .ic.fill { width: 36px; height: 36px; border-radius: 999px; background: var(--accent); color: var(--bg); }
   .ic.fill:hover { background: var(--accent); color: var(--bg); box-shadow: none; filter: brightness(1.1); }
   .ic.danger { color: var(--danger); }
@@ -123,20 +157,15 @@
   .demo-dlg .why b { color: var(--text); font-weight: 600; }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
-  /* menu + theme list */
-  .menu { min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px 0; }
+  /* menu */
+  .menu { min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px 0; overflow: hidden; z-index: 15; }
   .menu [role='menuitem'] { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 7px 12px; font-size: 13px; line-height: 1.4; white-space: nowrap; cursor: pointer; }
   .menu [role='menuitem']:hover, .menu [role='menuitem'][data-highlighted] { background: var(--tint); }
   .menu [role='menuitem'].d { color: var(--danger); }
-  .tpl { list-style: none; margin: 0; padding: 4px; min-width: 180px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
-  .tpl li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
-  .tpl li:hover { background: var(--surface2); box-shadow: inset 0 0 0 1px var(--border); }
-  .tpl li[aria-selected='true'] { background: var(--tint); color: var(--accent); }
-  .tpl .swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--swatch, var(--accent)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 
   /* rows */
   .rows { display: flex; flex-direction: column; gap: 2px; }
-  .row { display: flex; align-items: center; gap: 8px; height: var(--row-h); padding: 0 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .row { display: flex; align-items: center; gap: 8px; height: var(--row-h); padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
   .row:hover { background: var(--surface2); box-shadow: inset 0 0 0 1px var(--border); }
   .row[aria-selected='true'] { background: var(--tint); }
   .row[aria-selected='true']:hover { box-shadow: inset 0 0 0 1px var(--border); }
@@ -153,14 +182,14 @@
   .notice.info { box-shadow: inset 3px 0 0 var(--accent); }
   .notice .m { flex: 1; }
   .tags { display: flex; gap: 8px; flex-wrap: wrap; }
-  .tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
+  .tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
   .tag.ok { color: var(--success); } .tag.warn { color: var(--warning); }
   .tag.quiet { color: var(--muted); } .tag.bad { color: var(--danger); }
   .gate { padding: 8px 12px; border-radius: 10px; background: var(--tint); color: var(--muted); font-size: 12px; line-height: 1.5; }
 
   /* tabs */
   .rail { display: flex; flex-direction: column; gap: 2px; width: 184px; padding-right: 14px; border-right: 1px solid var(--border); }
-  [role='tab'] { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-size: 13px; text-align: left; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+  [role='tab'] { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-size: 13px; text-align: left; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
   [role='tab']:hover { background: var(--surface2); color: var(--text); }
   [role='tab'][aria-selected='true'] { background: var(--tint); color: var(--accent); }
   [role='tab']:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
@@ -174,53 +203,124 @@
   .seg [role='radio']:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
   .split { display: flex; gap: 18px; align-items: flex-start; }
 
-  /* settings: the search field, the rail, the theme cards and the flat rows
+  /* settings: search field, rail, theme cards, flat rows
      (apps/desktop/src/app.css, .settings-find / .settings-rail / .tc-* / .urows) */
-  .settings-side { display: flex; flex-direction: column; gap: 12px; width: 184px; padding: 2px 14px 0 0; border-right: 1px solid var(--border); }
+  .settings-side { display: flex; flex-direction: column; gap: 14px; width: 184px; padding: 2px 14px 0 0; border-right: 1px solid var(--border); }
   .find { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--faint); }
   .find:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -1px; }
   .find svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .find input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 12.5px; outline: none; }
   .find input::placeholder { color: var(--faint); }
   .rail.flat { width: auto; padding-right: 0; border-right: 0; }
-  .tc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .tc { display: flex; flex-direction: column; gap: 6px; padding: 7px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); text-align: left; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
+  .tc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tc { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); text-align: left; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
   .tc:hover { background: var(--surface2); }
   .tc[aria-pressed='true'] { border-color: var(--accent); background: var(--tint); color: var(--text); }
-  .tc-shot { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 9px; line-height: 1.4; overflow: hidden; }
+  .tc:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .tc-shot { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 10px; line-height: 1.4; overflow: hidden; }
   .tc-line { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
   .tc-prompt { color: var(--accent); } .tc-ok { color: var(--success); } .tc-path { color: var(--muted); }
   .tc-dots { display: flex; gap: 4px; }
   .tc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
   .tc-meta { display: flex; align-items: center; gap: 5px; padding: 0 2px; }
-  .tc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
-  .urows { list-style: none; margin: 0; padding: 4px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
-  .urow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 0; }
-  .urow + .urow { border-top: 1px dashed var(--border); }
+  .tc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .tc-check { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .urows { list-style: none; margin: 4px 0 0; padding: 0; }
+  .urow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 0; }
+  .urow + .urow { border-top: 1px solid var(--border); }
   .urows .headline { font-size: 13px; font-weight: 600; }
   .urows .mono { font-size: 12px; color: var(--muted); }
   .urows .reason { flex-basis: 100%; color: var(--faint); font-size: 12px; line-height: 1.5; }
-  .versions { margin: 8px 0 0; color: var(--faint); font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+  .versions { margin: 12px 0 0; color: var(--faint); font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+  .providers { list-style: none; width: 100%; margin: 0; padding: 0; }
+  .provider { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 0; }
+  .provider + .provider { border-top: 1px solid var(--border); }
+  .provider-name { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; color: var(--text); }
+  .provider .reason { flex-basis: 100%; color: var(--faint); font-size: 12px; line-height: 1.5; }
+
+  /* appearance typography + status tab counts + voice dictation */
+  .fnt-field { margin: 16px 0 0; }
+  .pane-label { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .fnt-pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; border: 0; background: transparent; border-radius: 10px; padding: 3px 6px; color: var(--faint); font-size: 12px; cursor: pointer; }
+  .fnt-pill:hover { background: var(--surface2); }
+  .fnt-pill .fnt-val { color: var(--text); font-weight: 600; }
+  .fnt-list { width: 300px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+  .fnt-opt { display: grid; grid-template-columns: 26px minmax(0, 1fr) 14px; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; text-align: left; cursor: pointer; }
+  .fnt-opt:hover, .fnt-opt.active { background: var(--surface2); }
+  .fnt-opt[aria-selected='true'] .fnt-opt-name { font-weight: 600; }
+  .fnt-opt-aa { color: var(--muted); font-size: 15px; line-height: 1; }
+  .fnt-opt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fnt-tick { width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+  .fnt-opt[aria-selected='true'] .fnt-tick { visibility: visible; }
+  .fnt-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .fnt-seg [role='radio'] { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 74px; height: 52px; padding: 6px 4px 7px; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+  .fnt-seg [role='radio']:hover { background: var(--surface2); color: var(--text); }
+  .fnt-seg [role='radio'] + [role='radio'] { border-left: 1px solid var(--border); }
+  .fnt-seg [role='radio'][aria-checked='true'] { background: var(--accent); color: var(--bg); font-weight: 600; }
+  .fnt-seg [role='radio']:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
+  .fnt-step-aa { line-height: 1.1; }
+  .fnt-pv { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
+  .fnt-pv-p { color: var(--text); line-height: 1.5; }
+  .fnt-pv-sep { height: 1px; margin: 10px 0; background: var(--border); }
+  .fnt-pv-mono { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fnt-pv-prompt { color: var(--accent); }
+  .sp-demo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sp-tab { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; position: relative; }
+  .sp-tab[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  .sp-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; transition: color 120ms ease, background 120ms ease; }
+  .sp-tab-count-on { background: var(--accent); color: var(--bg); font-weight: 700; }
+  .sp-tab-tip { position: absolute; z-index: 5; top: calc(100% + 6px); left: 50%; display: none; transform: translateX(-50%); width: max-content; max-width: 320px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); box-shadow: var(--shadow); color: var(--text); font-size: 11.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+  .sp-tab:hover .sp-tab-tip, .sp-tab:focus-visible .sp-tab-tip { display: block; }
+  .composer .mic { width: 32px; height: 32px; display: inline-grid; place-items: center; flex: none; border: 0; padding: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+  .composer .mic:hover:not([aria-disabled='true']) { background: var(--surface2); color: var(--text); }
+  .composer .mic.chosen { background: var(--tint); color: var(--accent); }
+  .composer .mic.mic-on { background: rgba(255, 133, 133, 0.16); color: var(--danger); }
+  .composer .mic.mic-on svg { animation: breathe 1.4s ease-in-out infinite; }
+  .voice-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .voice-card h4 { font-size: 13.5px; margin: 0; }
+  .voice-card p { color: var(--muted); margin: 4px 0 0; line-height: 1.5; font-size: 12.5px; }
+  .voice-card .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .voice-card .btn { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); background: none; cursor: pointer; }
+  .voice-card .btn:hover { background: var(--surface2); color: var(--text); }
+  .voice-card .btn.pri { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .voice-card.warn { border-color: rgba(231, 180, 85, 0.55); box-shadow: inset 3px 0 0 var(--warning); }
+  .voice-card.warn h4 { color: var(--warning); }
+  @keyframes breathe { 50% { opacity: 0.45; } }
 
   /* composer */
-  .composer { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); padding: 10px 10px 10px 16px; width: min(var(--chat-max), 100%); }
+  .composer { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); padding: 10px 12px 8px 16px; width: min(var(--chat-max), 100%); }
   .composer:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .composer .cm-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .composer .cm-row .grow { flex: 1; min-width: 6px; }
   .composer .ph { flex: 1; min-height: 24px; padding: 4px 0; color: var(--faint); line-height: 1.5; }
   .composer-dock { width: min(var(--chat-max), 100%); }
+  .composer-dock .ctx-rail { margin: 0 10px 10px; }
+  .composer-dock .ctx-rail .lab { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .composer-dock .ctx-rail .rail-track { height: 2px; border-radius: 1px; background: var(--border); overflow: hidden; }
+  .composer-dock .ctx-rail .rail-track i { display: block; height: 100%; min-width: 4px; border-radius: 1px; background: var(--accent); }
+  .composer-dock .ctx-rail.warning .rail-track i { background: var(--warning); }
+  .composer-dock .ctx-rail.danger .rail-track i { background: var(--danger); }
   .keys { margin: 8px 0 0; padding-left: 16px; color: var(--faint); font-size: 12px; }
   .dock-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
-  .ctx { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
-  .ctx .bar { display: inline-block; width: 46px; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
-  .ctx .bar i { display: block; height: 100%; width: 62%; min-width: 4px; border-radius: 3px; background: var(--accent); }
-  .ctx.warning { color: var(--warning); border-color: var(--warning); }
-  .ctx.warning .bar i { background: var(--warning); }
-  .ctx.danger { color: var(--danger); border-color: var(--danger); }
-  .ctx.danger .bar i { background: var(--danger); }
   .pill { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; border-radius: 10px; padding: 3px 6px; color: var(--faint); font-size: 12px; cursor: pointer; }
   .pill:hover { background: var(--surface2); }
   .pill b { color: var(--text); font-weight: 600; }
 
-  /* activity + marks */
+  /* status panel usage row */
+  .uprov-demo { width: 100%; }
+  .uprov-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; }
+  .uname { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; font-weight: 600; color: var(--text); }
+  .uplan { color: var(--faint); font-size: 12px; text-align: right; }
+  .ulimit-head { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+  .uwindow { display: grid; grid-template-columns: var(--ucols); align-items: center; gap: 0 12px; padding: 4px 0; color: var(--text); font-size: 12.5px; line-height: 1.4; }
+  .ulabel { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ubar { display: block; width: 100%; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
+  .ubar i { display: block; height: 100%; min-width: 4px; border-radius: 3px; background: var(--accent); }
+  .ubar.warning i { background: var(--warning); } .ubar.danger i { background: var(--danger); }
+  .upercent { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .ureset { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+
+  /* activity + marks + motion */
   .activity { display: flex; align-items: center; color: var(--muted); font-size: 13px; }
   .activity .dots { display: inline-flex; gap: 3px; margin-left: 6px; }
   .activity .dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: activity-pulse 1.2s ease-in-out infinite; }
@@ -229,12 +329,105 @@
   @keyframes activity-pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
   .mark { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .mark.m-working { animation: pulse 1.2s ease-in-out infinite; }
+  .mark.m-working path { transform-box: view-box; transform-origin: center; animation: tc-spin 0.9s linear infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
-  .marks { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 12px; }
+  @keyframes tc-spin { to { transform: rotate(360deg); } }
+  .marks { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
   .marks span { display: inline-flex; align-items: center; gap: 6px; }
+  .spin-demo { width: 11px; height: 11px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: tc-spin 0.9s linear infinite; }
+  .motion-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .motion-list code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: var(--text); }
+
+  /* phone PWA section (values from apps/desktop/phone/src/phone.css) */
+  .phone-tokenline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .phone-token { display: inline-flex; gap: 8px; align-items: baseline; border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--surface2); font-size: 12px; color: var(--muted); }
+  .phone-token code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: var(--text); }
+  .phone-row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { width: 360px; height: 620px; flex: none; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; position: relative; }
+  .phone > .pwa-app { position: relative; display: flex; flex-direction: column; height: 100%; padding-top: var(--pwa-top); padding-bottom: var(--pwa-bottom); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .pwa-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .pwa-top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
+  .pwa-back { width: 44px; height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent); cursor: pointer; }
+  .pwa-back:hover { background: var(--surface2); }
+  .pwa-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .pwa-hd { flex: 1; min-width: 0; }
+  .pwa-title { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-title.small { font-size: 16px; font-weight: 600; }
+  .pwa-ctx { margin: 1px 0 0; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-live { display: flex; align-items: center; flex: none; }
+  .pwa-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .pwa-band { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: color-mix(in srgb, var(--warning) 12%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); color: var(--warning); font-size: 12.5px; }
+  .pwa-band-note { color: var(--muted); }
+  .pwa-spin { flex: none; width: 13px; height: 13px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: tc-spin 900ms linear infinite; }
+  .pwa-band .pwa-spin { width: 11px; height: 11px; border-width: 1.5px; border-color: var(--warning); border-top-color: transparent; }
+  .pwa-seg { display: flex; margin: 10px 16px 0; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .pwa-sg { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .pwa-sg[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  .pwa-n { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 800; }
+  .pwa-list { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+  .pwa-box { display: block; margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .pwa-box.need { border-color: color-mix(in srgb, var(--warning) 55%, transparent); box-shadow: inset 3px 0 0 var(--warning); }
+  .pwa-bh { display: flex; align-items: center; gap: 8px; padding: 11px 14px 7px; color: var(--faint); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .pwa-box.need .pwa-bh { color: var(--warning); }
+  .pwa-c { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 11px; letter-spacing: 0; }
+  .pwa-box.need .pwa-c { background: var(--warning); color: var(--bg); }
+  .pwa-chat { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pwa-chat:last-child { border-bottom: 0; }
+  .pwa-chat:active { background: var(--surface2); }
+  .pwa-mk { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
+  .pwa-idle { width: 9px; height: 9px; border: 1.5px solid var(--border); border-radius: 50%; }
+  .pwa-body { flex: 1; min-width: 0; }
+  .pwa-t { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-s { display: block; margin-top: 2px; color: var(--faint); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-ago { flex: none; color: var(--faint); font-size: 12px; }
+  .pwa-chipwrap { position: relative; flex: none; border-bottom: 1px solid var(--border); }
+  .pwa-chips { display: flex; align-items: center; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
+  .pwa-chips::-webkit-scrollbar { display: none; }
+  .pwa-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .pwa-chip[aria-pressed='true'] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+  .pwa-cl { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-cd { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+  .pwa-fade { position: absolute; top: 0; right: 0; bottom: 0; width: 22px; pointer-events: none; background: linear-gradient(to right, transparent, var(--bg)); }
+  .pwa-histrow { display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); min-height: 48px; margin: 12px 14px 16px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .pwa-histrow:hover { border-color: var(--accent); }
+  .pwa-histrow .pwa-mk { color: var(--faint); }
+  .pwa-hist { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .pwa-ht { font-weight: 600; }
+  .pwa-hn { margin-left: auto; color: var(--faint); font-size: 13px; font-weight: 600; }
+  .pwa-chev { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pwa-thread-wrap { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+  .pwa-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
+  .pwa-thread { display: flex; flex-direction: column; gap: 14px; padding: 16px; min-width: 0; }
+  .pwa-u { align-self: flex-end; max-width: 85%; padding: 9px 14px; background: var(--tint); border-radius: 16px 16px 4px 16px; line-height: 1.45; }
+  .pwa-a { line-height: 1.55; min-width: 0; }
+  .pwa-pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--bg); font: inherit; font-size: 13.5px; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); cursor: pointer; }
+  .pwa-dock { flex: none; padding: 10px 12px 10px; border-top: 1px solid var(--border); background: var(--surface); }
+  .pwa-entry { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding: 6px 6px 6px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+  .pwa-entry:focus-within { border-color: var(--accent); }
+  .pwa-ta { flex: 1; min-width: 0; min-height: 32px; max-height: 132px; padding: 6px 0; color: var(--faint); line-height: 1.4; }
+  .pwa-sendb, .pwa-stopb { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+  .pwa-sendb { background: var(--accent); color: var(--bg); }
+  .pwa-stopb { background: color-mix(in srgb, var(--danger) 16%, transparent); }
+  .pwa-stopb i { width: 12px; height: 12px; border-radius: 3px; background: var(--danger); }
+  .pwa-hint, .pwa-note { margin: 6px 4px 0; color: var(--faint); font-size: 12px; line-height: 1.4; }
+  .pwa-note { color: var(--warning); }
+  .pwa-ask { flex: none; padding: 12px 14px 14px; border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); background: var(--surface); box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35); }
+  .pwa-ask-k { margin: 0; color: var(--warning); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .pwa-ask-n { margin-left: 6px; color: var(--muted); font-weight: 500; }
+  .pwa-ask-q { display: block; margin: 6px 0 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+  .pwa-ask-m { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+  .pwa-opts, .pwa-row { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .pwa-row { flex-direction: row; }
+  .pwa-row .pwa-opt { flex: 1; text-align: center; }
+  .pwa-opt { min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pwa-opt.pwa-pri { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; }
+  .pwa-opt.pwa-dan { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 700; }
+  .pwa-said { flex: none; padding: 7px 16px; border-bottom: 1px solid var(--border); background: var(--tint); color: var(--text); font-size: 12.5px; line-height: 1.4; }
+  .pwa-toast { position: absolute; left: 50%; bottom: calc(104px + var(--pwa-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
-    .mark.m-working { animation: none; }
+    .mark.m-working, .mark.m-working path, .pwa-spin, .composer .mic.mic-on svg, .spin-demo { animation: none; }
   }
 </style>
 </head>
@@ -248,13 +441,13 @@
     <button type="button" aria-pressed="false" onclick="setTheme('Gentleman-Cute', this)">Gentleman-Cute</button>
     <button type="button" aria-pressed="false" onclick="setTheme('Gentleman-Sexy', this)">Gentleman-Sexy</button>
     <button type="button" aria-pressed="false" onclick="setTheme('system', this)">system</button>
-    <p class="live" id="live">synced 2026-11-21 · apps/desktop/src/theme.css · apps/desktop/src/app.css</p>
+    <p class="live" id="live">synced 2026-12-15 · theme.css · app.css · phone.css</p>
   </header>
 
   <main>
     <section class="wide" aria-labelledby="c-colors">
       <h2 id="c-colors">Colors — the active theme's tokens</h2>
-      <p class="src">Source: apps/desktop/src/theme.css</p>
+      <p class="src">Source: apps/desktop/src/theme.css (all six blocks)</p>
       <div class="swatches" id="swatches"></div>
     </section>
 
@@ -262,33 +455,37 @@
       <h2 id="c-layout">Layout &amp; elevation</h2>
       <p class="src">Source: apps/desktop/src/theme.css, apps/desktop/src/app.css</p>
       <div class="rowh">--row-h · 34px · one sidebar row</div>
-      <p class="label">--chat-max · 880px</p>
+      <p class="label">--chat-max · 880px · --fresh-max · 720px</p>
       <div class="rowh" style="justify-content:space-between"><span>thread + composer line up here</span><span class="mono" style="font-size:11.5px">880px</span></div>
+      <p class="label">--chrome-row-h · 52px (48px ≤ 900px) · --settings-chrome · 180px</p>
+      <div class="rowh" style="justify-content:space-between"><span>chat header / status tablist</span><span class="mono" style="font-size:11.5px">52px</span></div>
       <p class="label">--shadow</p>
       <div class="elev"></div>
     </section>
 
     <section aria-labelledby="c-type">
       <h2 id="c-type">Typography</h2>
-      <p class="src">Source: apps/desktop/src/app.css</p>
+      <p class="src">Source: apps/desktop/src/app.css; phone base in apps/desktop/phone/src/phone.css</p>
       <div class="type">
         <p class="t26">26px / 600 — welcome h1</p>
-        <p class="t18">18px / 600 — markdown h1</p>
-        <p class="t16">16px / 600 — modal title, h2</p>
-        <p class="t15">15px / 600 — dialog title, pane heading</p>
+        <p class="t20">20px / 600 — new-session title</p>
+        <p class="t18">18px / 600 — markdown h1, phone title</p>
+        <p class="t16">16px / 600 — modal title, h2, phone question</p>
+        <p class="t15">15px / 600 — dialog title, pane heading, phone body</p>
         <p class="t14">14px — the body voice of the app</p>
         <p class="t13">13px — base UI text, menus, rows, notices</p>
         <p class="t125">12.5px — quiet pane lines, subtabs, consequence lines</p>
         <p class="t12">12px — hints, secondary lines, key hints</p>
         <p class="t115">11.5px — mode note, usage label, reset line</p>
         <p class="t11">11px — tags, table headers, section labels</p>
+        <p class="t10">10px — theme miniature, status-panel count</p>
         <p class="mono" style="font-size:12.5px;color:var(--muted)">ui-monospace 12.5px — paths, models, versions</p>
       </div>
     </section>
 
     <section aria-labelledby="c-space">
       <h2 id="c-space">Spacing</h2>
-      <p class="src">Source: apps/desktop/src/app.css</p>
+      <p class="src">Source: apps/desktop/src/app.css; phone geometry in phone.css</p>
       <div class="spacing">
         <div><div style="width:4px;height:4px"></div><code>4</code></div>
         <div><div style="width:6px;height:6px"></div><code>6</code></div>
@@ -302,13 +499,14 @@
         <div><div style="width:28px;height:28px"></div><code>28</code></div>
         <div><div style="width:32px;height:32px"></div><code>32</code></div>
       </div>
-      <p class="hint" style="margin-top:8px">8px is the house gap (row icon slot, composer, dialog actions); 18px separates messages and the settings rail from its pane.</p>
+      <p class="hint" style="margin-top:8px">8px is the house gap (row icon slot, composer, dialog actions); 18px separates messages and the settings rail from its pane; 14px separates the settings rail's own rows. Phone touch targets are at least 44px.</p>
     </section>
 
     <section aria-labelledby="c-radius">
       <h2 id="c-radius">Radius</h2>
-      <p class="src">Source: apps/desktop/src/app.css</p>
+      <p class="src">Source: apps/desktop/src/app.css, apps/desktop/phone/src/phone.css</p>
       <div class="radii">
+        <div><i class="r3"></i><code>3</code></div>
         <div><i class="r4"></i><code>4</code></div>
         <div><i class="r6"></i><code>6</code></div>
         <div><i class="r8"></i><code>8</code></div>
@@ -317,12 +515,13 @@
         <div><i class="r14"></i><code>14</code></div>
         <div><i class="r16"></i><code>16</code></div>
         <div><i class="r18"></i><code>18</code></div>
+        <div><i class="r22"></i><code>22</code></div>
         <div><i class="r999"></i><code>999</code></div>
       </div>
     </section>
 
-    <section aria-labelledby="c-buttons">
-      <h2 id="c-buttons">Buttons · icon buttons · marks</h2>
+    <section class="wide" aria-labelledby="c-buttons">
+      <h2 id="c-buttons">Buttons · icon buttons · marks · motion</h2>
       <p class="src">Source: apps/desktop/src/app.css, apps/desktop/src/helpers/HelperThread.svelte</p>
       <div class="rowbtns">
         <button class="btn" type="button">Default</button>
@@ -330,17 +529,26 @@
         <button class="btn accent" type="button">Accent</button>
         <button class="btn d" type="button">Delete</button>
         <button class="btn" type="button" disabled>Disabled</button>
-        <button class="ic" type="button" aria-label="More">⋯</button>
+        <button class="btn" type="button" aria-disabled="true">Unavailable</button>
+        <button class="ic" type="button" aria-label="More" data-tip="Chat actions">⋯</button>
         <button class="ic" type="button" aria-disabled="true" aria-label="More (unavailable)">⋯</button>
         <button class="ic fill" type="button" aria-label="Send">↑</button>
         <button class="ic danger stop" type="button" aria-label="Stop helper">■</button>
         <button class="ic stop" type="button" aria-disabled="true" aria-label="Stop helper (not running)">■</button>
       </div>
-      <p class="label">Working mark · pulse 1.2s, still under reduced motion</p>
+      <p class="label">Working mark · pulse 1.2s + arc turn 0.9s; still under reduced motion</p>
       <div class="marks">
-        <span><svg class="mark m-working" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle></svg>Working</span>
+        <span><svg class="mark m-working" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6"></path></svg>Working</span>
         <span><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle></svg>still mark</span>
+        <span><span class="spin-demo" aria-hidden="true"></span>tc-spin 0.9s</span>
+        <span class="activity">Working<span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></span>
       </div>
+      <ul class="motion-list">
+        <li><code>120ms ease</code> hover/selection transitions; <code>100ms ease</code> copy opacity; <code>wm-type / wm-shadow 460ms ease-out var(--d) backwards</code> wordmark.</li>
+        <li><code>pane-in 120ms ease both</code> settings pane; <code>pulse 1.2s ease-in-out infinite</code> Working mark; <code>tc-spin 0.9s linear infinite</code> spinners and mark arc; <code>activity-pulse 1.2s</code> stagger 0.2/0.4s.</li>
+        <li><code>install-progress-travel 1.6s ease-in-out infinite</code>; <code>breathe 1.4s ease-in-out infinite</code> recording mark; <code>spin 900ms linear infinite</code> dictation spinner; <code>pwa-pulse 1400ms ease-in-out infinite</code> phone skeleton (no-preference only).</li>
+        <li>Reduced motion kills every transition and animation; Working mark and its arc stay still; phone <code>.pwa-spin</code> stops.</li>
+      </ul>
     </section>
 
     <section aria-labelledby="c-dialog">
@@ -360,19 +568,14 @@
     </section>
 
     <section aria-labelledby="c-menu">
-      <h2 id="c-menu">Menu · theme list</h2>
+      <h2 id="c-menu">Menu</h2>
       <p class="src">Source: apps/desktop/src/app.css</p>
       <div class="menu" role="menu" aria-label="Chat actions">
         <button role="menuitem" type="button">Rename</button>
         <button role="menuitem" type="button" data-highlighted>Copy file path</button>
         <button role="menuitem" type="button" class="d">Delete</button>
       </div>
-      <p class="hint" style="margin-top:8px">Hover and keyboard highlight fill with <code class="mono">--tint</code>.</p>
-      <ul class="tpl" role="listbox" aria-label="Theme">
-        <li role="option" aria-selected="true"><span class="swatch" style="--swatch:#7aa2f7" aria-hidden="true"></span>dark</li>
-        <li role="option" aria-selected="false"><span class="swatch" style="--swatch:#2e5bd7" aria-hidden="true"></span>light</li>
-        <li role="option" aria-selected="false"><span class="swatch" style="--swatch:#7fb4ca" aria-hidden="true"></span>Gentle</li>
-      </ul>
+      <p class="hint" style="margin-top:8px">Hover and keyboard highlight fill with <code class="mono">--tint</code>; chat menus are 190px wide, capped at <code class="mono">calc(280px - 24px)</code>.</p>
     </section>
 
     <section aria-labelledby="c-rows">
@@ -385,7 +588,7 @@
         <div class="row chat"><span class="t">Release notes review</span><span class="ago">1d</span></div>
         <div class="row"><span class="t">A hovered row</span><span class="ago">3d</span></div>
       </div>
-      <p class="hint" style="margin-top:8px">34px rows, radius 8px, hover ring, selected on <code class="mono">--tint</code>; chat rows indent 42px and keep a 44px actions slot.</p>
+      <p class="hint" style="margin-top:8px">34px rows, radius 8px, hover ring, selected on <code class="mono">--tint</code>; chat rows indent 42px and keep a 44px actions slot; folders keep a 76px slot.</p>
     </section>
 
     <section aria-labelledby="c-notices">
@@ -424,7 +627,7 @@
                 <span class="tc-line"><span class="tc-prompt">❯</span><span>Aa</span><span class="tc-ok">ok</span><span class="tc-path">~/src</span></span>
                 <span class="tc-dots"><span class="tc-dot" style="--dot:var(--danger)"></span><span class="tc-dot" style="--dot:var(--warning)"></span><span class="tc-dot" style="--dot:var(--success)"></span><span class="tc-dot" style="--dot:var(--accent)"></span><span class="tc-dot" style="--dot:var(--muted)"></span><span class="tc-dot" style="--dot:var(--faint)"></span><span class="tc-dot" style="--dot:var(--text)"></span></span>
               </span>
-              <span class="tc-meta"><span class="tc-name">Dark</span></span>
+              <span class="tc-meta"><span class="tc-name">Dark</span><svg class="tc-check" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></span>
             </button>
             <button class="tc" type="button" aria-pressed="false">
               <span class="tc-shot" data-theme="light" aria-hidden="true">
@@ -441,24 +644,43 @@
               <span class="tc-meta"><span class="tc-name">Gentle</span></span>
             </button>
           </div>
-          <p class="hint" style="margin-top:10px">A card's miniature carries its own <code class="mono">data-theme</code>: every colour inside it is that theme's token, so no second palette can drift.</p>
+          <p class="hint" style="margin-top:10px">Three equal columns at 12px gaps; each card is 8px padded, with an 8px-gap, radius-7px 10px miniature carrying its own <code class="mono">data-theme</code>.</p>
         </div>
       </div>
     </section>
 
-    <section aria-labelledby="c-settings-rows">
-      <h2 id="c-settings-rows">Settings rows · gate</h2>
-      <p class="src">Source: apps/desktop/src/app.css</p>
-      <ul class="urows">
-        <li class="urow"><span class="headline">This app</span><span class="mono">0.8.1 → 0.9.0</span><p class="reason">This app updates itself: use the update banner at the top.</p></li>
-        <li class="urow"><span class="headline">pi</span><span class="mono">1.5.2 → 2.0.5</span><button class="btn accent" type="button">Update</button></li>
-        <li class="urow"><span class="headline">Gentle Shell</span><span class="mono">4.8.0 → 4.9.2</span><button class="btn" type="button">Skip this version</button></li>
-      </ul>
-      <p class="versions">Last checked: 3m ago</p>
-      <p class="gate" style="margin-top:10px">Updates need every chat closed. 1 chat is open - Close chat in its row menu, and the update buttons come alive.</p>
+    <section aria-labelledby="c-fnt">
+      <h2 id="c-fnt">Appearance typography</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.fnt-*)</p>
+      <div class="fnt-field">
+        <p class="pane-label">Family</p>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button class="fnt-pill" type="button"><span class="fnt-val">System UI</span> ▾</button>
+          <div class="fnt-list" role="listbox" aria-label="Font family">
+            <button class="fnt-opt active" role="option" aria-selected="true" type="button"><span class="fnt-opt-aa">Aa</span><span class="fnt-opt-name">System UI</span><svg class="fnt-tick" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></button>
+            <button class="fnt-opt" role="option" aria-selected="false" type="button"><span class="fnt-opt-aa" style="font-family:Georgia,serif">Aa</span><span class="fnt-opt-name">Serif</span><svg class="fnt-tick" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="fnt-field">
+        <p class="pane-label">Size</p>
+        <div class="fnt-seg" role="radiogroup" aria-label="Text size">
+          <button role="radio" aria-checked="false" type="button"><span class="fnt-step-aa" style="font-size:12px">Aa</span>Small</button>
+          <button role="radio" aria-checked="true" type="button"><span class="fnt-step-aa" style="font-size:14px">Aa</span>Medium</button>
+          <button role="radio" aria-checked="false" type="button"><span class="fnt-step-aa" style="font-size:17px">Aa</span>Large</button>
+        </div>
+      </div>
+      <div class="fnt-field">
+        <p class="pane-label">Preview</p>
+        <div class="fnt-pv">
+          <p class="fnt-pv-p">The model reads this sentence in your chosen family and size.</p>
+          <div class="fnt-pv-sep"></div>
+          <p class="fnt-pv-mono"><span class="fnt-pv-prompt">❯</span> ~/src/gentle-desk</p>
+        </div>
+      </div>
     </section>
 
-    <section class="wide" aria-labelledby="c-tabs">
+    <section aria-labelledby="c-tabs">
       <h2 id="c-tabs">Tabs · segmented control</h2>
       <p class="src">Source: apps/desktop/src/app.css</p>
       <div class="split">
@@ -482,23 +704,210 @@
       </div>
     </section>
 
-    <section class="wide" aria-labelledby="c-composer">
-      <h2 id="c-composer">Composer · context chip · model pill · activity</h2>
-      <p class="src">Source: apps/desktop/src/app.css</p>
-      <div class="composer-dock">
-        <div class="composer">
-          <span class="ph">Ask anything…</span>
-          <button class="ic fill" type="button" aria-label="Send">↑</button>
+    <section aria-labelledby="c-settings-rows">
+      <h2 id="c-settings-rows">Settings rows · providers · gate</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.urows, .providers, .usecs)</p>
+      <div class="providers">
+        <div class="provider"><span class="provider-name">anthropic</span><span class="tag ok">verified</span><p class="reason">Credentials are present and the registry knows this provider.</p></div>
+        <div class="provider"><span class="provider-name">openrouter</span><span class="tag quiet">unverified</span><p class="reason">The store lists it, but pi's registry does not know the name.</p></div>
+      </div>
+      <ul class="urows" style="margin-top:14px">
+        <li class="urow"><span class="headline">This app</span><span class="mono">0.9.5 → 0.9.6</span><p class="reason">This app updates itself: use the update banner at the top.</p></li>
+        <li class="urow"><span class="headline">pi</span><span class="mono">1.5.2 → 2.0.5</span><button class="btn accent" type="button">Update</button></li>
+        <li class="urow"><span class="headline">Gentle Shell</span><span class="mono">4.8.0 → 4.9.2</span><button class="btn" type="button">Skip this version</button></li>
+      </ul>
+      <p class="versions">Last checked: 3m ago</p>
+      <p class="gate" style="margin-top:10px">Updates need every chat closed. 1 chat is open - Close chat in its row menu, and the update buttons come alive.</p>
+    </section>
+
+    <section aria-labelledby="c-usage">
+      <h2 id="c-usage">Usage pane · provider run</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.usecs / .uprov / --ucols)</p>
+      <div class="usecs uprov-demo">
+        <div class="uprov-head"><span class="uname">anthropic</span><span class="uplan">Pro</span></div>
+        <p class="ulimit-head">Messages</p>
+        <div class="uwindow">
+          <span class="ulabel">5h</span>
+          <span class="ubar" aria-hidden="true"><i style="width:62%"></i></span>
+          <span class="upercent">62%</span>
+          <span class="ureset">resets in 2h</span>
         </div>
-        <p class="keys">Enter to send · Shift+Enter for a new line</p>
-        <div class="dock-bottom">
-          <p class="activity">Working<span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></p>
-          <span style="display:inline-flex;align-items:center;gap:8px">
-            <span class="ctx">62%<span class="bar" aria-hidden="true"><i></i></span></span>
-            <span class="ctx warning">78%<span class="bar" aria-hidden="true"><i style="width:78%"></i></span></span>
-            <span class="ctx danger">96%<span class="bar" aria-hidden="true"><i style="width:96%"></i></span></span>
-            <button class="pill" type="button"><b>opus-4.5</b> ▾</button>
-          </span>
+        <div class="uwindow" style="margin-top:6px">
+          <span class="ulabel">Weekly</span>
+          <span class="ubar danger" aria-hidden="true"><i style="width:96%"></i></span>
+          <span class="upercent">96%</span>
+          <span class="ureset">resets in 24d</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="wide" aria-labelledby="c-status">
+      <h2 id="c-status">Status panel counts · composer · voice</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.sp-tab-count, .composer, .mic, .voice-card)</p>
+      <div class="sp-demo" role="tablist" aria-label="Status panel tabs">
+        <button class="sp-tab" role="tab" type="button" aria-selected="true">Chat <span class="sp-tab-count sp-tab-count-on">3</span></button>
+        <button class="sp-tab" role="tab" type="button" aria-selected="false">Agents <span class="sp-tab-count">1</span><span class="sp-tab-tip" role="tooltip">Agents</span></button>
+        <button class="sp-tab" role="tab" type="button" aria-selected="false">Usage <span class="sp-tab-count">2</span></button>
+      </div>
+      <div class="split" style="margin-top:14px">
+        <div style="flex:1;min-width:0">
+          <p class="label" style="margin-top:0">Composer · model pill · context rail</p>
+          <div class="composer-dock">
+            <div class="ctx-rail">
+              <div class="lab"><span>62% · 2m</span><span>200k window</span></div>
+              <div class="rail-track" aria-hidden="true"><i style="width:62%"></i></div>
+            </div>
+            <div class="composer">
+              <span class="ph">Ask anything…</span>
+              <div class="cm-row">
+                <button class="pill" type="button"><b>opus-4.5</b> ▾</button>
+                <span class="grow"></span>
+                <button class="ic" type="button" aria-label="Dictate" data-tip="Dictate">●</button>
+                <button class="ic fill" type="button" aria-label="Send">↑</button>
+              </div>
+            </div>
+            <p class="keys">Enter to send · Shift+Enter for a new line</p>
+            <p class="dock-bottom" style="margin:8px 0 0"><span class="activity">Working<span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></span><span class="hint">context rail 2px</span></p>
+          </div>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="label" style="margin-top:0">Voice card (warning state)</p>
+          <div class="voice-card warn">
+            <h4>Dictation is not ready</h4>
+            <p>Install a local model to transcribe your voice.</p>
+            <div class="acts"><button class="btn pri" type="button">Install</button><button class="btn" type="button">Later</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="full" aria-labelledby="c-phone">
+      <h2 id="c-phone">Phone PWA — tokens and components</h2>
+      <p class="src">Source: apps/desktop/phone/src/phone.css (loaded after theme.css; all six themes apply)</p>
+      <div class="phone-tokenline">
+        <span class="phone-token"><code>--pwa-top</code> <span>4px · max(env(safe-area-inset-top, 0px), 4px)</span></span>
+        <span class="phone-token"><code>--pwa-bottom</code> <span>20px · max(env(safe-area-inset-bottom, 0px), 20px)</span></span>
+        <span class="hint">Phone base: 15px/1.5, same system stack; touch targets ≥ 44px; inherits all 14 theme tokens via <code>data-theme</code>.</span>
+      </div>
+      <div class="phone-row">
+        <div class="phone" aria-label="Phone inbox screen">
+          <div class="pwa-app">
+            <header class="pwa-top">
+              <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="pwa-hd">
+                <h3 class="pwa-title">gentle-desk</h3>
+                <p class="pwa-ctx">C:\dev\gentle-desk</p>
+              </div>
+              <span class="pwa-live" title="Live"><i aria-hidden="true"></i><span class="pwa-vh">Live stream connected</span></span>
+            </header>
+            <div class="pwa-band">
+              <span class="pwa-spin" aria-hidden="true"></span>
+              <span>Reconnecting</span><span class="pwa-band-note">— showing the last update</span>
+            </div>
+            <div class="pwa-chipwrap">
+              <div class="pwa-chips">
+                <button class="pwa-chip" type="button" aria-pressed="true"><span class="pwa-cl">All workspaces</span></button>
+                <button class="pwa-chip" type="button" aria-pressed="false"><span class="pwa-cd" aria-hidden="true"></span><span class="pwa-cl">gentle-desk</span></button>
+              </div>
+              <span class="pwa-fade" aria-hidden="true"></span>
+            </div>
+            <div class="pwa-seg" role="tablist" aria-label="Inbox view">
+              <button class="pwa-sg" role="tab" type="button" aria-selected="true">Inbox <span class="pwa-n">3</span></button>
+              <button class="pwa-sg" role="tab" type="button" aria-selected="false">History</button>
+            </div>
+            <div class="pwa-list">
+              <div class="pwa-box need">
+                <div class="pwa-bh">Needs you <span class="pwa-c">2</span></div>
+                <button class="pwa-chat" type="button">
+                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
+                  <span class="pwa-body"><span class="pwa-t">Fix the release notes</span><span class="pwa-s">Question pending · 2m ago</span></span>
+                  <span class="pwa-ago">2m</span>
+                </button>
+                <button class="pwa-chat" type="button">
+                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
+                  <span class="pwa-body"><span class="pwa-t">Security review</span><span class="pwa-s">Agent needs you · 5m ago</span></span>
+                  <span class="pwa-ago">5m</span>
+                </button>
+              </div>
+              <div class="pwa-box">
+                <div class="pwa-bh">Other chats</div>
+                <button class="pwa-chat" type="button">
+                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
+                  <span class="pwa-body"><span class="pwa-t">Profiles editor brief</span><span class="pwa-s">Finished a reply · 1h ago</span></span>
+                  <span class="pwa-ago">1h</span>
+                </button>
+              </div>
+              <button class="pwa-histrow" type="button">
+                <span class="pwa-mk"><svg class="pwa-hist" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg></span>
+                <span class="pwa-ht">History</span><span class="pwa-hn">18 chats</span>
+                <svg class="pwa-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="phone" aria-label="Phone thread and composer screen">
+          <div class="pwa-app">
+            <header class="pwa-top">
+              <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="pwa-hd">
+                <h3 class="pwa-title small">Fix the release notes</h3>
+                <p class="pwa-ctx">gentle-desk · main</p>
+              </div>
+              <span class="pwa-live" title="Live"><i aria-hidden="true"></i><span class="pwa-vh">Live</span></span>
+            </header>
+            <div class="pwa-thread-wrap">
+              <div class="pwa-scroll">
+                <div class="pwa-thread">
+                  <div class="pwa-u"><p style="margin:0;white-space:pre-wrap">Check the release notes for 0.9.6 and list anything missing.</p></div>
+                  <div class="pwa-a"><p style="margin:0">The notes cover the installer, signature and bilingual changelog. One provider row still says 0.9.5.</p></div>
+                  <div class="pwa-u"><p style="margin:0;white-space:pre-wrap">Fix that row and show me the diff.</p></div>
+                  <div class="pwa-a"><p style="margin:0">Updated <span class="mono">apps/desktop/src/app.css</span> and the release notes. Ready for review.</p></div>
+                </div>
+              </div>
+              <button class="pwa-pill" type="button">Back to latest</button>
+            </div>
+            <div class="pwa-dock">
+              <div class="pwa-entry">
+                <div class="pwa-ta" role="textbox" aria-label="Message">Ask anything…</div>
+                <button class="pwa-sendb" type="button" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+              </div>
+              <p class="pwa-hint">Enter to send · Shift+Enter for a new line</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="phone" aria-label="Phone question zone screen">
+          <div class="pwa-app">
+            <header class="pwa-top">
+              <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="pwa-hd">
+                <h3 class="pwa-title small">Security review</h3>
+                <p class="pwa-ctx">Waiting for your answer</p>
+              </div>
+            </header>
+            <div class="pwa-said" role="status">Resumed the session on your phone.</div>
+            <div class="pwa-thread-wrap">
+              <div class="pwa-scroll">
+                <div class="pwa-thread">
+                  <div class="pwa-a"><p style="margin:0">The security verifier finished the push endpoints. It needs a decision before writing the sender.</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="pwa-ask">
+              <p class="pwa-ask-k">Question <span class="pwa-ask-n">1 of 2</span></p>
+              <strong class="pwa-ask-q">Rotate the subscription keys now?</strong>
+              <p class="pwa-ask-m">Existing devices will need to resubscribe after rotation.</p>
+              <div class="pwa-opts">
+                <button class="pwa-opt pwa-pri" type="button">Rotate now</button>
+                <button class="pwa-opt" type="button">Keep current keys</button>
+              </div>
+            </div>
+            <div class="pwa-dock pwa-warn">
+              <p class="pwa-note">The desktop app must stay open with internet access for pushes to leave.</p>
+            </div>
+            <div class="pwa-toast" role="status">Copied to clipboard</div>
+          </div>
         </div>
       </div>
     </section>
@@ -525,7 +934,7 @@
       host.append(row);
     }
     document.getElementById('live').textContent =
-      'synced 2026-11-21 · ' +
+      'synced 2026-12-15 · ' +
       document.documentElement.getAttribute('data-theme') +
       ' · --shadow ' + cs.getPropertyValue('--shadow').trim();
   }
