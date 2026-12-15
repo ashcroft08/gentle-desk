@@ -40,12 +40,28 @@
 //!   computer in the background, answers its chat id, and is the one action that
 //!   starts a child.
 //!
+//! Web Push's own routes (web-push S3, T3) go through the very same admission
+//! and the very same closed method/path allowlist, and refuse while the
+//! `phone_push` config flag is OFF:
+//!
+//! - `GET /<prefix>/api/push/key` - the app's own VAPID public key (65-byte
+//!   uncompressed P-256 point, base64url without padding); the private key never
+//!   leaves the folder;
+//! - `POST /<prefix>/api/push/subscribe` with
+//!   `{"endpoint":"…","keys":{"p256dh":"…","auth":"…"}}` - remember one
+//!   browser subscription beside the secret prefix;
+//! - `POST /<prefix>/api/push/unsubscribe` with `{"endpoint":"…"}` - forget it.
+//!
+//! Nothing of push is stored while the flag is OFF: the routes answer 403 and
+//! never touch the key or subscription file.
+//!
 //! Nothing else changes anything. A path that names a `GET` route answers `405` to
 //! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
 //! that names no route at all is the same bare `404` whatever the method. There is
 //! no generic intent route, no command name in any body, and no route that reads a
-//! body except these three: the mapping from a path to an intent is the closed
-//! match in [`route`], never a lookup a client can reach.
+//! body except the four actions and Web Push's two writes: the mapping from a path
+//! to an intent is the closed match in [`route`], never a lookup a client can
+//! reach.
 //!
 //! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
 //! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
@@ -71,6 +87,7 @@
 //! still bounded by the deadline.
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -80,6 +97,7 @@ use super::assets::page;
 use super::head::Head;
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
+use super::push::{PushError, PushStore};
 use super::refusal::Refusal;
 use super::response::Response;
 use super::saved::{self, Saved};
@@ -127,6 +145,15 @@ pub enum Route {
     /// computer, in the background (phone-sessions S4). The body names the opaque
     /// id a saved row carried, never a path.
     Continue,
+    /// `GET /<prefix>/api/push/key`: the app's own VAPID public key for the
+    /// browser's `applicationServerKey` (web-push S3, T3).
+    PushKey,
+    /// `POST /<prefix>/api/push/subscribe`: store one browser push
+    /// subscription (web-push S3, T3).
+    PushSubscribe,
+    /// `POST /<prefix>/api/push/unsubscribe`: forget one browser push
+    /// subscription (web-push S3, T3).
+    PushUnsubscribe,
     /// A path this server knows, asked with a method it does not take: a `POST`
     /// of a reading route, a `GET` of an action (S3, T4). Answered 405.
     Method,
@@ -164,7 +191,10 @@ impl Route {
             | Self::Send
             | Self::Stop
             | Self::Answer
-            | Self::Continue => None,
+            | Self::Continue
+            | Self::PushKey
+            | Self::PushSubscribe
+            | Self::PushUnsubscribe => None,
         }
     }
 
@@ -172,6 +202,13 @@ impl Route {
     /// and the only ones that can change anything.
     pub fn is_action(&self) -> bool {
         self.action().is_some()
+    }
+
+    /// Whether this route is one of Web Push's two writes: it reads a bounded
+    /// JSON body just like an action, but its effect is the subscription store,
+    /// never an app intent (web-push S3, T3).
+    pub fn is_push_write(&self) -> bool {
+        matches!(self, Self::PushSubscribe | Self::PushUnsubscribe)
     }
 
     /// Which action this route is, `None` for every reading route.
@@ -207,6 +244,17 @@ pub struct Access {
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
+    /// How many Web Push writes (subscribe/unsubscribe) this server has left to
+    /// spend (web-push S3, T3): a token bucket of its own, so push traffic can
+    /// never spend - or be stopped by - the four app actions' burst.
+    push_budget: Mutex<Budget>,
+    /// The Web Push key/subscription store (web-push S3, T3), `None` for an
+    /// admission state built without one (every unit test that is not about
+    /// push).
+    push: Option<Arc<PushStore>>,
+    /// Whether the `phone_push` config flag is ON. Shared with the service so a
+    /// later toggle answers on the same running server without a restart.
+    push_enabled: Arc<AtomicBool>,
 }
 
 impl Access {
@@ -237,6 +285,33 @@ impl Access {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
+            push_budget: Mutex::new(Budget::new(limits.push_burst)),
+            push: None,
+            push_enabled: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// The same admission over the phone's Web Push store (web-push S3, T3).
+    /// `enabled` is the shared `phone_push` flag: while it is OFF every push
+    /// route refuses before touching the store.
+    pub fn with_push(mut self, push: Arc<PushStore>, enabled: Arc<AtomicBool>) -> Self {
+        self.push = Some(push);
+        self.push_enabled = enabled;
+        self
+    }
+
+    /// Whether the Web Push flag is ON right now.
+    pub fn push_enabled(&self) -> bool {
+        self.push_enabled.load(Ordering::SeqCst)
+    }
+
+    /// The push store only while the flag is ON; `None` means the routes refuse
+    /// with [`Refusal::PushOff`] and store nothing.
+    fn push_store(&self) -> Option<&Arc<PushStore>> {
+        if self.push_enabled() {
+            self.push.as_ref()
+        } else {
+            None
         }
     }
 
@@ -325,6 +400,17 @@ impl Access {
             Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
+            Ok(Route::PushKey) => self.push_key_answer(),
+            // A push write answered here is one whose body was never read:
+            // while the flag is OFF it refuses as OFF; while ON the method is
+            // the only truthful answer without a body.
+            Ok(Route::PushSubscribe) | Ok(Route::PushUnsubscribe) => {
+                if self.push_enabled() {
+                    Response::refusal(&Refusal::Method)
+                } else {
+                    Response::refusal(&Refusal::PushOff)
+                }
+            }
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
             Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer)
@@ -352,6 +438,11 @@ impl Access {
             Ok(route) => route,
             Err(refusal) => return Response::refusal(&refusal),
         };
+        match route {
+            Route::PushSubscribe => return self.push_subscribe(head, body),
+            Route::PushUnsubscribe => return self.push_unsubscribe(body),
+            _ => {}
+        }
         let Some(kind) = route.action() else {
             return Response::refusal(&Refusal::Method);
         };
@@ -365,6 +456,54 @@ impl Access {
         }
     }
 
+    /// `GET api/push/key`: the VAPID public key as JSON, or the OFF/unavailable
+    /// refusal. The private PKCS#8 document never leaves the store.
+    fn push_key_answer(&self) -> Response {
+        let Some(store) = self.push_store() else {
+            return Response::refusal(&Refusal::PushOff);
+        };
+        match store.public_key() {
+            Ok(key) => Response::json(serde_json::json!({ "publicKey": key }).to_string()),
+            Err(_error) => Response::refusal(&Refusal::PushUnavailable),
+        }
+    }
+
+    /// `POST api/push/subscribe`: strict JSON, then validated keys/endpoint and
+    /// a fixed-vocabulary label from the User-Agent. Refused while OFF before
+    /// any parsing or storage.
+    fn push_subscribe(&self, head: &Head, body: &str) -> Response {
+        let Some(store) = self.push_store() else {
+            return Response::refusal(&Refusal::PushOff);
+        };
+        let input = match parse_subscribe(body) {
+            Ok(input) => input,
+            Err(refusal) => return Response::refusal(&refusal),
+        };
+        // The raw User-Agent is handed to the fixed-vocabulary mapper only; it
+        // is never stored, echoed or logged.
+        let user_agent = head.header("user-agent");
+        match store.subscribe(&input.endpoint, &input.p256dh, &input.auth, user_agent) {
+            Ok(_entry) => Response::action(r#"{"ok":true}"#.to_owned()),
+            Err(error) => Response::refusal(&push_refusal(error)),
+        }
+    }
+
+    /// `POST api/push/unsubscribe`: strict JSON with one endpoint; removing a
+    /// gone endpoint is a successful no-op.
+    fn push_unsubscribe(&self, body: &str) -> Response {
+        let Some(store) = self.push_store() else {
+            return Response::refusal(&Refusal::PushOff);
+        };
+        let endpoint = match parse_unsubscribe(body) {
+            Ok(endpoint) => endpoint,
+            Err(refusal) => return Response::refusal(&refusal),
+        };
+        match store.unsubscribe(&endpoint) {
+            Ok(()) => Response::action(r#"{"ok":true}"#.to_owned()),
+            Err(error) => Response::refusal(&push_refusal(error)),
+        }
+    }
+
     /// Spend one action of this server's budget, answering whether it was there.
     ///
     /// It is taken AFTER the whole admission passed, so a stranger who cannot get
@@ -375,6 +514,18 @@ impl Access {
         let now = Instant::now();
         let mut budget = lock(&self.budget);
         budget.take(limits.action_burst, limits.action_refill, now)
+    }
+
+    /// Spend one push write of this server's dedicated token bucket, answering
+    /// whether it was there (web-push S3, T3). Taken AFTER the whole admission
+    /// passed and BEFORE the body is read, for the same reasons as
+    /// [`spend_action`](Self::spend_action), from a bucket separate from the
+    /// four app actions' burst.
+    pub fn spend_push_write(&self) -> bool {
+        let limits = self.limits;
+        let now = Instant::now();
+        let mut budget = lock(&self.push_budget);
+        budget.take(limits.push_burst, limits.push_refill, now)
     }
 
     /// The facts of this machine, or the cached answer while it is still fresh.
@@ -458,10 +609,19 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
             Route::Method
         };
     }
+    // Web Push's two writes are their own closed pair (web-push S3, T3): POST
+    // only, and never an app intent.
+    if let Some(route) = push_write_route(rest) {
+        return if method == "POST" {
+            route
+        } else {
+            Route::Method
+        };
+    }
     // Every other API route READS, and a reading route is a `GET` (or its `HEAD`).
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
-            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" => Route::Method,
+            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -482,7 +642,19 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
             Some(id) if saved::id_shaped(&id) => Route::Session(id),
             _ => Route::NotFound,
         },
+        // The app's own VAPID public key (web-push S3, T3).
+        "push/key" => Route::PushKey,
         _ => Route::NotFound,
+    }
+}
+
+/// Web Push's two write paths, the closed pair of `POST api/push/...` routes
+/// (web-push S3, T3).
+fn push_write_route(rest: &str) -> Option<Route> {
+    match rest {
+        "push/subscribe" => Some(Route::PushSubscribe),
+        "push/unsubscribe" => Some(Route::PushUnsubscribe),
+        _ => None,
     }
 }
 
@@ -592,5 +764,59 @@ fn json(answer: Result<String, Refusal>) -> Response {
     match answer {
         Ok(body) => Response::json(body),
         Err(refusal) => Response::refusal(&refusal),
+    }
+}
+
+/// How a subscription store error is answered: invalid input is the same 400 a
+/// malformed action body is, and a failed file is a generic 503 that never
+/// echoes key material or the request body.
+/// The parsed input of `POST api/push/subscribe`, before validation.
+struct SubscriptionInput {
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+}
+
+/// Parse one `api/push/subscribe` body strictly: unknown, missing, repeated or
+/// wrongly typed fields are a 400 before any value is looked at.
+fn parse_subscribe(body: &str) -> Result<SubscriptionInput, Refusal> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct KeysBody {
+        p256dh: String,
+        auth: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        endpoint: String,
+        keys: KeysBody,
+    }
+
+    let parsed: Body = serde_json::from_str(body).map_err(|_error| Refusal::Body)?;
+    Ok(SubscriptionInput {
+        endpoint: parsed.endpoint,
+        p256dh: parsed.keys.p256dh,
+        auth: parsed.keys.auth,
+    })
+}
+
+/// Parse one `api/push/unsubscribe` body strictly.
+fn parse_unsubscribe(body: &str) -> Result<String, Refusal> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        endpoint: String,
+    }
+
+    let parsed: Body = serde_json::from_str(body).map_err(|_error| Refusal::Body)?;
+    Ok(parsed.endpoint)
+}
+
+fn push_refusal(error: PushError) -> Refusal {
+    match error {
+        PushError::Invalid => Refusal::Body,
+        PushError::Storage(_reason) => Refusal::PushUnavailable,
     }
 }

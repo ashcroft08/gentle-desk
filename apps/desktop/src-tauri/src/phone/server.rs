@@ -149,6 +149,11 @@ pub struct Limits {
     pub action_burst: u32,
     /// How long one spent action takes to come back.
     pub action_refill: Duration,
+    /// How many Web Push writes (subscribe/unsubscribe) one client may spend in
+    /// a burst before the refill catches up (web-push S3, T3): `0` is no bound.
+    pub push_burst: u32,
+    /// How long one spent Web Push write takes to come back.
+    pub push_refill: Duration,
     /// How long a burst of app changes collapses into one snapshot (S4): at most
     /// one publication per window, per topic.
     pub coalesce: Duration,
@@ -167,6 +172,8 @@ impl Default for Limits {
             body_deadline: BODY_DEADLINE,
             action_burst: super::action::ACTION_BURST,
             action_refill: super::action::ACTION_REFILL,
+            push_burst: super::push::PUSH_WRITE_BURST,
+            push_refill: super::push::PUSH_WRITE_REFILL,
             coalesce: super::live::COALESCE,
             keep_alive: KEEP_ALIVE,
         }
@@ -419,34 +426,65 @@ fn serve(
             open.retain(|handle| !handle.is_finished());
             open.push(handle);
         }
-        // The actions of S6 P2 (T4) and `continue` are the only routes that read a
-        // body, and the only ones whose answer is something other than a fixed page.
+        // Web Push's two writes refuse while their config flag is OFF before any
+        // body is read or any key/subscription is stored (web-push S3, T3).
+        Ok(route) if route.is_push_write() && !access.push_enabled() => {
+            respond(
+                &mut stream,
+                &Response::refusal(&Refusal::PushOff).bytes(),
+                LINGER,
+            );
+        }
+        // The actions of S6 P2 (T4) and `continue` are the routes that read a
+        // bounded body and SPEND the action budget; Web Push's two writes also
+        // read a bounded body (same length, deadline and connection bounds) but
+        // are not app actions, so they do not consume the four actions' burst.
         Ok(route) if route.is_action() => {
-            let answer = action_answer(&mut stream, access, peer, &head, &leftover);
+            let answer = action_answer(&mut stream, access, peer, &head, &leftover, Spend::Actions);
+            respond(&mut stream, &answer.bytes(), LINGER);
+        }
+        Ok(route) if route.is_push_write() => {
+            let answer = action_answer(&mut stream, access, peer, &head, &leftover, Spend::Push);
             respond(&mut stream, &answer.bytes(), LINGER);
         }
         _ => respond(&mut stream, &access.answer(peer, &head).bytes(), LINGER),
     }
 }
 
-/// Answer one action (S6 P2, T4): the budget, then the body it declared, then the
-/// action itself.
+/// Which budget a body-reading write spends before its body is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Spend {
+    /// One of the four app actions (T4): the actions' burst, 429 when spent.
+    Actions,
+    /// One Web Push write (web-push S3, T3): the push writes' own bucket, 429
+    /// when spent and never touching the actions' burst.
+    Push,
+}
+
+/// Answer one action (S6 P2, T4) or push write (web-push S3, T3): the budget,
+/// then the body it declared, then the action or store change itself.
 ///
-/// The order is the whole of the bound: the action is SPENT first, so a flood of
+/// The order is the whole of the bound: the write is SPENT first, so a flood of
 /// half-sent bodies costs the flooder rather than the phone; the body's own budget
 /// is fixed here and never re-armed, so a body that trickles one byte at a time
 /// ends when the budget ends; and nothing reaches the app until the bytes are the
 /// ones the client declared, in UTF-8. A body that never arrives in full is never a
-/// half-run action.
+/// half-run action or a half-sent subscription.
 fn action_answer(
     stream: &mut TcpStream,
     access: &Arc<Access>,
     peer: IpAddr,
     head: &Head,
     leftover: &[u8],
+    spend: Spend,
 ) -> Response {
-    if !access.spend_action() {
-        return Response::refusal(&Refusal::TooManyActions);
+    let spent = match spend {
+        Spend::Actions if !access.spend_action() => Some(Refusal::TooManyActions),
+        Spend::Push if !access.spend_push_write() => Some(Refusal::TooManyPushes),
+        _ => None,
+    };
+    if let Some(refusal) = spent {
+        return Response::refusal(&refusal);
     }
     let limits = access.limits();
     let declared = match super::admission::body_length(head, &limits) {
