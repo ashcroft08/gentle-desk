@@ -33,7 +33,7 @@ export const API_MARK = '/api/'
 export const NETWORK_TIMEOUT_MS = 3000
 
 /** The cache's own name, versioned so an update can drop the one before it. */
-export const CACHE = 'gentle-phone-shell-v3'
+export const CACHE = 'gentle-phone-shell-v4'
 
 /** The prefix every cache of this worker starts with, so nothing else is dropped. */
 export const CACHE_PREFIX = 'gentle-phone-shell-'
@@ -104,6 +104,39 @@ export function parsePushPayload(raw: unknown): PushPayload | null {
   if (typeof value.chat !== 'string' || value.chat === '') return null
   if (typeof value.chatId !== 'string' || value.chatId === '') return null
   return { kind: value.kind, chat: value.chat, chatId: value.chatId }
+}
+
+/** The options `showNotification` receives for one push (artboard G). */
+export type NotificationOptions = {
+  body: string
+  icon: string
+  badge: string
+  tag: string
+  renotify: true
+  requireInteraction: false
+  data: { chatId: string }
+}
+
+/**
+ * The system notification's options for one payload. The tag is the chat id,
+ * so a newer notice replaces the previous one of that chat; `renotify` is what
+ * makes Android sound, vibrate and show the banner on that replacement instead
+ * of silently swapping it (renotify requires a tag).
+ */
+export function notificationOptions(
+  payload: PushPayload,
+  copy: { titlePrefix: string; body: string },
+  scope: string,
+): NotificationOptions {
+  return {
+    body: copy.body,
+    icon: shellUrl(scope, './icons/icon-256.png'),
+    badge: BADGE_DATA_URI,
+    tag: payload.chatId,
+    renotify: true,
+    requireInteraction: false,
+    data: { chatId: payload.chatId },
+  }
 }
 
 /** The PWA's real chat route is a hash deep link (`#/chat/<encoded id>`). */
