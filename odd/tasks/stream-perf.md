@@ -109,19 +109,19 @@ first (T0), then coalesce and trim for 0.9.6.
   the emit seam: a timer on the folding thread, the close path, and the
   single-emitter invariant) + item 3 (the push path is shared by the session
   list, the intent path and the pump). Independent verifier required.
-- T2 (S2) Route: gentle-ai-worker, web (apps/desktop/src/thread): layout measured
+- [x] T2 (S2) Route: gentle-ai-worker, web (apps/desktop/src/thread): layout measured
   on scroll, resize and a change of drawn row ids, never per delta; the rail's
   band and the thread's scroll follow re-use those measurements.
 - [x] T3 (S3) Route: gentle-ai-worker, Rust first then the contract: verify every
   consumer of `messages`, drop it when `items` carries the text rows, and send
   the user index with a revision instead of on every push; regenerate the
   bindings through the documented switch when the shape moves.
-- T4 (S4) Route: gentle-ai-worker, web: row html and tool-card derivation reused
+- [x] T4 (S4) Route: gentle-ai-worker, web: row html and tool-card derivation reused
   while a row's own pushed data is unchanged.
 - T5 (S5) Route: parent + maintainer: the after-numbers on the same harness and
   the maintainer's real-window check (a streaming reply in the installed app
   while the machine is busy), recorded here.
-- T6 (S7) Route: gentle-ai-worker, web: the rail's DOM keyed on the index
+- [x] T6 (S7) Route: gentle-ai-worker, web: the rail's DOM keyed on the index
   revision, and the chrome store's identity gate made honest (value or revision
   comparison), so a delta no longer re-renders chrome that did not change.
 - Commits: one per task (T1 alone, so native/independent review takes it);
@@ -347,3 +347,44 @@ first (T0), then coalesce and trim for 0.9.6.
   phone_contract_bindings) pass, clippy `-D warnings` and `cargo fmt --check`
   clean, `npm run check`, `npm run lint`, and vitest 263 files / 2260 tests
   passed.
+- L10 (T2/T4/T6 after-numbers, S2/S4/S7/S5 web half/S6, measured on this
+  machine): the web half of T0 is now a committed counter suite,
+  apps/desktop/src/thread/stream-perf.test.ts (8 tests: the counters wrap the
+  real bandIn / tickTops / card derivations / markdown joins / chrome listener;
+  each was first run against the pre-change code to record the before count).
+  Scenario: N consecutive streamed text deltas growing one assistant row, with
+  the other rows unchanged and fresh item objects rebuilt each push (the equal
+  index carries its revision, as T3/S3 sends it):
+
+  | metric (scenario) | before | after |
+  |---|---|---|
+  | T2 bandIn calls (12 deltas in one row; equal rebuilt index, same revision) | 12 | 0 |
+  | T2 box scrollHeight/clientHeight reads (12 deltas) | 24 | 0 |
+  | T4 markdown html joins (8 deltas; 5 finished rows + 1 streaming row) | 48 | 8 |
+  | T4 tool-card derivations (8 deltas; 4 unchanged cards: toolSubject/toolBody/foldLines each) | 32 | 0 |
+  | T4 single ToolCard re-render with a rebuilt equal tool (toolBody) | 1 | 0 |
+  | T6 rail tickTops renders (10 deltas; rebuilt equal index, same revision) | 10 | 0 |
+  | T6 chrome-store emits (10 equal pushes + one real change; listener calls after initial) | 10 | 0 |
+
+  Read: a delta now does zero layout measurement, zero markdown joins for rows
+  that did not change (the one growing row still renders and joins once, 8 -> 8
+  over 8 deltas), zero tool-card derivations for unchanged cards, zero rail
+  geometry recomputes, and zero chrome-store emissions. The changes that still
+  have to redraw do: a new index revision remeasures the band and recomputes
+  tickTops once, a chat switch redraws the rail even when both chats' revision
+  numbers match (the rail key is chat+revision), a real notice/image change
+  still emits chrome, a changed tool result still derives and redraws its card,
+  a scroll/resize re-reads the band, and a growing row at the bottom still
+  follows through a content ResizeObserver (T2); a reader scrolled up is left
+  where they are. Covered S#: S2 (T2), S4 (T4), S7 (T6), S5's web half (rows,
+  markdown joins and card derivations per push counted), S6 (no contract or
+  visible-behaviour change; Thread/ChatPane/rail/navigation suites keep their
+  meaning). No thread virtualization was added: the 50-row cap was not part of
+  this measurement. Validation: focused 11 files / 171 tests passed,
+  `npm run check` 0 errors/0 warnings, `npm run lint` clean, full
+  `npx vitest run --maxWorkers=2` 264 files / 2268 tests passed (T3's 2260 plus
+  the 8 new stream-perf tests). Files: src/thread/Thread.svelte,
+  ThreadLane.svelte, ThreadRail.svelte, rail-source.ts, rows.ts, card-memo.ts,
+  ToolCard.svelte, markdown.ts, stream-perf.test.ts; src/chat/view.ts, same.ts.
+  The mock/stub environment for the new tests is src/test-support/dom-env (read
+  only); no new dependency.

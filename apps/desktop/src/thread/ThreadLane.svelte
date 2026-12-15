@@ -12,6 +12,7 @@
   //
   // Its class names are its own (`thread-rail-lane`, `thread-loading`), never one
   // of app.css's.
+  import { untrack } from 'svelte'
   import type { ThreadWindowView, UserIndexEntryView, UserIndexView } from '../contract/bindings'
   import { dispatchIntent } from '../bridge'
   import { language } from '../i18n/language.svelte'
@@ -27,6 +28,7 @@
     box,
     index,
     drawn,
+    drawnIds = [],
     chat,
     threadWindow = null,
     following = $bindable(true),
@@ -37,6 +39,8 @@
     index: UserIndexView | null
     /** How many rows the thread draws right now: the arrow's counting baseline. */
     drawn: number
+    /** The ids of the rows drawn right now: the band's measurement key (S2). */
+    drawnIds?: readonly string[]
     /** The foreground chat, or `null`. */
     chat: string | null
     /** The history window drawn, or `null` while the rows are the tail (S4). */
@@ -50,6 +54,11 @@
 
   /** The index there is a rail to draw from, or `null` when there is none. */
   const rail = $derived(index !== null && index.entries.length > 0 ? index : null)
+
+  /** The drawn row ids as one stable key: a text delta leaves it alone (S2). */
+  const drawnKey = $derived(drawnIds.join('\u0000'))
+  /** The index revision: a rebuilt equal index object does not re-measure (S2). */
+  const revision = $derived(index?.revision ?? null)
 
   /** How many rows arrived below while the arrow showed (S1). */
   let unread = $state(0)
@@ -87,18 +96,59 @@
     if (unread !== next.count) unread = next.count
   })
 
-  // The band follows the reader: every scroll of the box, and every push of rows.
+  /** What the band was last measured for: only a real key change measures again. */
+  let measured: {
+    node: HTMLElement
+    chat: string | null
+    key: string
+    revision: number | null
+  } | null = null
+
+  // The band follows the reader: a chat switch, a changed set of drawn row ids or
+  // a new index revision; never a streamed delta inside a drawn row (S2).
   $effect(() => {
-    void drawn
-    void index
+    const node = box
+    const key = drawnKey
+    const rev = revision
+    const open = chat
+    if (node === null) {
+      measured = null
+      return
+    }
+    if (
+      measured !== null &&
+      measured.node === node &&
+      measured.chat === open &&
+      measured.key === key &&
+      measured.revision === rev
+    ) {
+      return
+    }
+    measured = { node, chat: open, key, revision: rev }
+    const current = untrack(() => index)
+    const ids = untrack(() => drawnIds)
+    const named = current === null ? null : new Set(current.entries.map((entry) => entry.id))
+    // With no drawn row named by the index there is nothing to measure or query.
+    band = named !== null && ids.some((id) => named.has(id)) ? bandIn(node, current) : null
+  })
+
+  // A scroll of the box or a resize re-reads the band, and never builds a query
+  // for a thread with no drawn user row to emphasise.
+  $effect(() => {
     const node = box
     if (node === null) return
     const read = (): void => {
-      band = bandIn(node, index)
+      const current = untrack(() => index)
+      const ids = untrack(() => drawnIds)
+      const named = current === null ? null : new Set(current.entries.map((entry) => entry.id))
+      band = named !== null && ids.some((id) => named.has(id)) ? bandIn(node, current) : null
     }
-    read()
     node.addEventListener('scroll', read)
-    return () => node.removeEventListener('scroll', read)
+    window.addEventListener('resize', read)
+    return () => {
+      node.removeEventListener('scroll', read)
+      window.removeEventListener('resize', read)
+    }
   })
 
   // The window a jump asked for has landed when the thread draws THAT window - the
@@ -169,6 +219,7 @@
     <ThreadRail
       entries={rail.entries}
       rows={rail.rows}
+      revision={`${chat ?? ''}\u0000${rail.revision}`}
       height={laneHeight}
       {band}
       {pending}

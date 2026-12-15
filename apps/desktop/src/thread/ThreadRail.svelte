@@ -28,10 +28,12 @@
   import { threadCopy } from './copy'
   import RailTip from './RailTip.svelte'
   import { TICK_H, inBand, nearestTick, tickTops, type Band } from './rail-geometry'
+  import { createRailSource } from './rail-source'
 
   let {
     entries,
     rows,
+    revision = undefined,
     height = 0,
     band = null,
     pending = null,
@@ -42,6 +44,8 @@
     entries: UserIndexEntryView[]
     /** How many rows the session holds: the scale the ticks are placed in. */
     rows: number
+    /** The index revision (chat + revision): the rail is redrawn only when it moves (S7). */
+    revision?: number | string
     /** The lane's height in px, measured by the thread (`tickTops`' own span). */
     height?: number
     /** The rows the reader has on screen, or `null` while none is a user message. */
@@ -57,8 +61,12 @@
   /** The rail's words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(threadCopy(language.current))
 
+  /** The index snapshot drawn now, kept while its revision does not move. */
+  const railSource = createRailSource()
+  const source = $derived.by(() => railSource(entries, rows, revision))
+
   /** Where each tick sits: its own share of the session, nudged only by MIN_SEP. */
-  const tops = $derived(tickTops(entries.map((entry) => entry.row), rows, height))
+  const tops = $derived(tickTops(source.entries.map((entry) => entry.row), source.rows, height))
 
   /** The tick the arrows walk, and the one that holds the rail's tab stop. */
   let active = $state(-1)
@@ -75,13 +83,13 @@
   // A new message adds a tick at the end, and the tab stop starts on the latest:
   // it never points past the list, and never outside it.
   $effect(() => {
-    const last = entries.length - 1
+    const last = source.entries.length - 1
     if (active < 0 || active > last) active = last
   })
 
   /** Shows the entry's first line beside its tick, inside the lane's own span. */
   function showTip(index: number): void {
-    const entry = entries[index]
+    const entry = source.entries[index]
     if (entry === undefined) return
     const middle = (tops[index] ?? 0) + Math.round(TICK_H / 2)
     const top = Math.min(Math.max(middle, 30), Math.max(30, height - 30))
@@ -90,7 +98,7 @@
 
   /** One keyboard step of the rail: arrows and ends move, Enter and Space jump. */
   function step(event: KeyboardEvent, index: number): void {
-    const last = entries.length - 1
+    const last = source.entries.length - 1
     let next: number | null = null
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = Math.min(index + 1, last)
     else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = Math.max(index - 1, 0)
@@ -103,7 +111,7 @@
       // The tick is a button, so its own activation is cancelled here: the jump
       // happens once, on the key, whatever the browser would do next.
       event.preventDefault()
-      onjump(entries[index])
+      onjump(source.entries[index])
       return
     }
     if (next === null) return
@@ -140,20 +148,20 @@
   onmousemove={(event) => showTip(at(event))}
   onmouseleave={() => (tip = null)}
   onclick={(event) => {
-    const entry = entries[at(event)]
+    const entry = source.entries[at(event)]
     if (entry !== undefined) onjump(entry)
   }}
 >
-  {#each entries as entry, index (entry.id)}
+  {#each source.entries as entry, index (entry.id)}
     <button
       class="rail-tick"
       class:in-band={inBand(entry.row, band)}
-      class:is-last={index === entries.length - 1}
+      class:is-last={index === source.entries.length - 1}
       class:is-waiting={entry.id === pending}
       type="button"
       tabindex={index === active ? 0 : -1}
       style:top="{tops[index] ?? 0}px"
-      aria-label={copy.railTick(index + 1, entries.length)}
+      aria-label={copy.railTick(index + 1, source.entries.length)}
       aria-describedby={tipId}
       bind:this={nodes[index]}
       onclick={(event) => {
