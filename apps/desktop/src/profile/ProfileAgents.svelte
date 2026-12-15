@@ -164,20 +164,27 @@
      table's min-content - the floor it can never go under - is made of exactly
      those. Without this the table refused to be narrower than ~450 px. */
   .agents th, .agents td { overflow-wrap: anywhere; }
-  /* A NARROW CARD (the status panel's column open, or a small window): the four
-     columns cannot hold their own min-content, so the table stops asking for it and
-     takes the widths the card gives it instead. The values ellipsize or wrap inside
-     their own cell; the profile's scroller never grows a horizontal bar. */
-  @container (max-width: 560px) {
-    .agents { table-layout: fixed; }
-  }
   th { padding: 6px 8px 8px; border-bottom: 1px solid var(--border); color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-align: left; text-transform: uppercase; }
   tbody th { padding: 5px 8px; border: 0; color: var(--text); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
   td { padding: 5px 8px; vertical-align: middle; }
   .mono { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
   .think { color: var(--accent); }
-  th.eff, td.eff { width: 90px; text-align: right; }
+  /* The effort and tier HEADINGS are words, never broken mid-word: their cells
+     stay nowrap and the table's auto layout gives the column what that word asks
+     for (the 1% is the shrink-to-content hint), taken from the left columns,
+     which wrap safely. The body cells keep the base `anywhere` rule for tokens. */
+  th.eff { width: 1%; text-align: right; white-space: nowrap; overflow-wrap: normal; }
+  td.eff { width: 90px; text-align: right; }
   tbody tr:hover td, tbody tr:hover th { background: var(--surface2); }
   .problem { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 11.5px; line-height: 1.4; text-align: right; }
   .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+  /* A NARROW CARD (the status panel's column open, or a small window): the four
+     columns cannot hold their own min-content, so the table stops asking for it and
+     takes the widths the card gives it instead. The heading column gets a share
+     that holds its word; past the last room it clips with an ellipsis rather than
+     break mid-word or grow the profile's horizontal scroller. */
+  @container (max-width: 560px) {
+    .agents { table-layout: fixed; }
+    th.eff { width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  }
 </style>
