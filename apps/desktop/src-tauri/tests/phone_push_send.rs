@@ -26,7 +26,7 @@ use gentle_desk_lib::phone::{
     Service, Subscription, Tailnet, Topic, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS,
     PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, VAPID_KEY_FILE, VAPID_SUBJECT,
 };
-use phone_seam::{FakeServe, FakeTailnet};
+use phone_seam::{start_on_free_port, FakeServe, FakeTailnet};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
 use ring::agreement::{self, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
 use ring::hkdf::{self, HKDF_SHA256};
@@ -697,7 +697,7 @@ impl Bridge {
             FakeTailnet::answering() as Arc<dyn Tailnet>,
             FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
             Config {
-                port: phone_seam::free_port(),
+                port: 0,
                 limits: Limits::default(),
             },
         ));
@@ -961,17 +961,20 @@ fn start_prewarms_the_push_store_subscriptions_when_the_flag_is_on() {
         let seed = PushStore::open(&dir).expect("seed store");
         subscribe(&seed, "https://fcm.googleapis.com/fcm/send/warm", &receiver);
     }
-    let service = Service::new(
-        Some(dir.clone()),
-        FakeTailnet::answering() as Arc<dyn Tailnet>,
-        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-        Config {
-            port: phone_seam::free_port(),
-            limits: Limits::default(),
-        },
-    );
-    service.set_push(true);
-    service.start().expect("the server starts");
+    let (service, _port) = start_on_free_port(|port| {
+        let service = Service::new(
+            Some(dir.clone()),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.set_push(true);
+        service.start()?;
+        Ok(service)
+    });
     assert!(
         service.push_store().is_ok(),
         "the push store is open after start"

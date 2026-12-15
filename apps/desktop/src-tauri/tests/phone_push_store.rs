@@ -19,7 +19,9 @@ use gentle_desk_lib::phone::{
     Tailnet, MAX_BODY_BYTES, MAX_ENDPOINT_BYTES, MAX_SUBSCRIPTIONS, PUSH_SUBSCRIPTIONS_FILE,
     VAPID_KEY_FILE,
 };
-use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 /// One running phone service over a scratch folder, with push either enabled or
 /// left off exactly as the config flag would leave it.
@@ -38,15 +40,17 @@ impl Phone {
     fn start_with(push_on: bool, limits: Limits) -> Self {
         let tmp = tempfile::tempdir().expect("a temp dir outside the worktree");
         let dir = tmp.path().join("phone");
-        let port = free_port();
-        let service = Service::new(
-            Some(dir.clone()),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config { port, limits },
-        );
-        service.set_push(push_on);
-        service.start().expect("the server starts");
+        let (service, port) = start_on_free_port(|port| {
+            let service = Service::new(
+                Some(dir.clone()),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config { port, limits },
+            );
+            service.set_push(push_on);
+            service.start()?;
+            Ok(service)
+        });
         let prefix = service
             .view(true)
             .prefix

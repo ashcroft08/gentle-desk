@@ -20,7 +20,9 @@ use gentle_desk_lib::contract::{ChatActivityMark, UiIntent, ViewState};
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES, MAX_UPLOAD_BODY_BYTES,
 };
-use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 const A: &str = "C:/dev/gentle/a.json";
 const B: &str = "C:/dev/gentle/b.json";
@@ -110,13 +112,16 @@ impl Phone {
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
         ))));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(dir.path().join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config { port, limits },
-        ));
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(dir.path().join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config { port, limits },
+            ));
+            service.start()?;
+            Ok(service)
+        });
         holder.set_phone_service(Arc::clone(&service));
         let commands = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&commands);
@@ -124,7 +129,6 @@ impl Phone {
             sink.lock().expect("the recorder").extend(batch);
         }));
         gentle_desk_lib::bridge::arm_phone_actions(&holder);
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix
@@ -708,19 +712,22 @@ impl Live {
         let emit: Emit = Arc::new(|_view: &ViewState| Ok(()));
         let bridge = AppBridge::new().with_emit(Arc::clone(&emit));
         bridge.pump.arm(Arc::clone(&bridge.gate));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(root.join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config {
-                port,
-                limits: Limits {
-                    action_burst: 0,
-                    ..Limits::default()
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(root.join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config {
+                    port,
+                    limits: Limits {
+                        action_burst: 0,
+                        ..Limits::default()
+                    },
                 },
-            },
-        ));
+            ));
+            service.start()?;
+            Ok(service)
+        });
         bridge.holder.set_phone_service(Arc::clone(&service));
         gentle_desk_lib::bridge::arm_phone_actions(&bridge.holder);
         let weak = Arc::downgrade(&bridge.holder);
@@ -731,7 +738,6 @@ impl Live {
                 run_chat_commands(&holder, Arc::clone(&executor), &emit_commands, commands);
             }
         }));
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix

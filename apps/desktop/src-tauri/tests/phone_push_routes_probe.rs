@@ -21,7 +21,9 @@ use gentle_desk_lib::phone::{
     Config, Limits, Refusal, ServeRead, ServeStatus, Service, Tailnet, PUSH_SUBSCRIPTIONS_FILE,
     VAPID_KEY_FILE,
 };
-use phone_seam::{body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 fn valid_keys() -> (String, String) {
     let rng = SystemRandom::new();
@@ -55,18 +57,20 @@ fn names(dir: &std::path::Path) -> Vec<String> {
 fn toggling_push_off_at_runtime_refuses_without_rewriting_the_store() {
     let tmp = tempfile::tempdir().expect("a temp dir outside the worktree");
     let dir: PathBuf = tmp.path().join("phone");
-    let port = free_port();
-    let service = Service::new(
-        Some(dir.clone()),
-        FakeTailnet::answering() as Arc<dyn Tailnet>,
-        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-        Config {
-            port,
-            limits: Limits::default(),
-        },
-    );
-    service.set_push(true);
-    service.start().expect("the server starts");
+    let (service, port) = start_on_free_port(|port| {
+        let service = Service::new(
+            Some(dir.clone()),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.set_push(true);
+        service.start()?;
+        Ok(service)
+    });
     let prefix = service.view(true).prefix.expect("a prefix");
     let (p256dh, auth) = valid_keys();
     let body = serde_json::json!({
@@ -121,18 +125,20 @@ fn toggling_push_off_at_runtime_refuses_without_rewriting_the_store() {
 fn an_invalid_endpoint_on_unsubscribe_is_refused_and_changes_nothing() {
     let tmp = tempfile::tempdir().expect("a temp dir outside the worktree");
     let dir = tmp.path().join("phone");
-    let port = free_port();
-    let service = Service::new(
-        Some(dir.clone()),
-        FakeTailnet::answering() as Arc<dyn Tailnet>,
-        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-        Config {
-            port,
-            limits: Limits::default(),
-        },
-    );
-    service.set_push(true);
-    service.start().expect("the server starts");
+    let (service, port) = start_on_free_port(|port| {
+        let service = Service::new(
+            Some(dir.clone()),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.set_push(true);
+        service.start()?;
+        Ok(service)
+    });
     let prefix = service.view(true).prefix.expect("a prefix");
     let (p256dh, auth) = valid_keys();
 
@@ -216,18 +222,20 @@ fn an_invalid_endpoint_on_unsubscribe_is_refused_and_changes_nothing() {
 fn rotating_the_secret_while_push_is_off_writes_no_push_file() {
     let tmp = tempfile::tempdir().expect("a temp dir outside the worktree");
     let dir = tmp.path().join("phone");
-    let port = free_port();
-    let service = Service::new(
-        Some(dir.clone()),
-        FakeTailnet::answering() as Arc<dyn Tailnet>,
-        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-        Config {
-            port,
-            limits: Limits::default(),
-        },
-    );
-    service.set_push(false);
-    service.start().expect("the server starts");
+    let (service, _port) = start_on_free_port(|port| {
+        let service = Service::new(
+            Some(dir.clone()),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.set_push(false);
+        service.start()?;
+        Ok(service)
+    });
     service.view(true).prefix.expect("a prefix");
 
     service.rotate().expect("the rotation answers");

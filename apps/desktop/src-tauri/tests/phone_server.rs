@@ -20,7 +20,8 @@ use gentle_desk_lib::phone::{
     HEAD_DEADLINE, MAX_BODY_BYTES, MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, PORT,
 };
 use phone_seam::{
-    ask, ask_v6, body_of, free_port, request, status_of, store, FakeTailnet, DNS, OWNER, READ,
+    ask, ask_v6, body_of, request, start_on_free_port, status_of, store, FakeTailnet, DNS, OWNER,
+    READ,
 };
 
 /// One started server, the port and prefix a test addresses it with, and the
@@ -37,9 +38,14 @@ impl Running {
         let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
         let prefix = store(dir.path());
         let current = prefix.current();
-        let port = free_port();
-        let access = Arc::new(Access::new(tailnet as Arc<dyn Tailnet>, prefix, limits));
-        let server = Server::start(Config { port, limits }, access).expect("the server starts");
+        let (server, port) = start_on_free_port(|port| {
+            let access = Arc::new(Access::new(
+                Arc::clone(&tailnet) as Arc<dyn Tailnet>,
+                Arc::clone(&prefix),
+                limits,
+            ));
+            Server::start(Config { port, limits }, access)
+        });
         Self {
             server,
             port,
@@ -135,27 +141,24 @@ fn the_serve_line_reaches_the_shell_at_the_prefix_and_a_prefixed_address_is_a_40
 
 #[test]
 fn nothing_listens_until_the_switch_starts_the_server() {
-    let port = free_port();
-    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-
-    assert!(
-        TcpStream::connect(at).is_err(),
-        "off means no socket anywhere, not an idle one"
-    );
-
     let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
     let prefix = store(dir.path());
     let current = prefix.current();
     let limits = Limits::default();
-    let server = Server::start(
-        Config { port, limits },
-        Arc::new(Access::new(
+    let (server, port) = start_on_free_port(|port| {
+        let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        assert!(
+            TcpStream::connect(at).is_err(),
+            "off means no socket anywhere, not an idle one"
+        );
+        let access = Arc::new(Access::new(
             FakeTailnet::answering() as Arc<dyn Tailnet>,
-            prefix,
+            Arc::clone(&prefix),
             limits,
-        )),
-    )
-    .expect("the switch starts it");
+        ));
+        Server::start(Config { port, limits }, access)
+    });
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
 
     let answer = ask(
         port,
@@ -221,22 +224,21 @@ fn a_machine_without_ipv6_still_serves_the_ipv4_loopback() {
     // What a machine with IPv6 switched off looks like from here: `[::1]` cannot
     // be bound. `tailscale serve` proxies to 127.0.0.1, so the bridge must still
     // come up, and say which address it did bind.
-    let port = free_port();
-    let held = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).expect("the port is free on ::1");
     let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
     let prefix = store(dir.path());
     let current = prefix.current();
     let limits = Limits::default();
-
-    let server = Server::start(
-        Config { port, limits },
-        Arc::new(Access::new(
+    let ((server, held), port) = start_on_free_port(|port| {
+        let held = TcpListener::bind((Ipv6Addr::LOCALHOST, port))
+            .map_err(|error| format!("the IPv6 loopback port could not be held: {error}"))?;
+        let access = Arc::new(Access::new(
             FakeTailnet::answering() as Arc<dyn Tailnet>,
-            prefix,
+            Arc::clone(&prefix),
             limits,
-        )),
-    )
-    .expect("an unavailable IPv6 does not stop the bridge");
+        ));
+        let server = Server::start(Config { port, limits }, access)?;
+        Ok((server, held))
+    });
 
     let addresses = server.addresses();
     assert_eq!(

@@ -25,7 +25,9 @@ use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, ID_HEX_LEN,
 };
 use gentle_runtime::chat_runtime::Outcome;
-use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 const A: &str = "C:/dev/gentle/a.jsonl";
 const HEADERS: [(&str, &str); 2] = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
@@ -50,13 +52,16 @@ impl Phone {
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
         ))));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(dir.path().join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config { port, limits },
-        ));
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(dir.path().join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config { port, limits },
+            ));
+            service.start()?;
+            Ok(service)
+        });
         holder.set_phone_service(Arc::clone(&service));
         let store = dir.path().join("sessions");
         std::fs::create_dir_all(&store).expect("the scratch store");
@@ -75,7 +80,6 @@ impl Phone {
         }));
         arm_phone_live(&holder);
         arm_phone_actions(&holder);
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix

@@ -14,30 +14,90 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gentle_desk_lib::contract::PhoneTailnetView;
-use gentle_desk_lib::phone::{Config, Limits, ServeStatus, Service, TailnetFacts};
-use phone_seam::{free_port, FakeServe, FakeTailnet, DNS, OWNER};
+use gentle_desk_lib::phone::{
+    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, TailnetFacts,
+};
+use phone_seam::{candidate_ports, start_on_free_port, FakeServe, FakeTailnet, DNS, OWNER};
 
-/// The service of one test: a scratch folder for the secret, a named pair of
-/// reads, and a port nobody else holds.
-fn service(dir: &std::path::Path) -> (Service, u16, Arc<FakeTailnet>, Arc<FakeServe>) {
-    let port = free_port();
-    let tailnet = FakeTailnet::answering();
-    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
-    let service = Service::new(
+fn service_at(
+    dir: &std::path::Path,
+    port: u16,
+    tailnet: &Arc<FakeTailnet>,
+    serve: &Arc<FakeServe>,
+) -> Service {
+    Service::new(
         Some(PathBuf::from(dir)),
-        Arc::clone(&tailnet) as Arc<dyn gentle_desk_lib::phone::Tailnet>,
-        Arc::clone(&serve) as Arc<dyn gentle_desk_lib::phone::ServeRead>,
+        Arc::clone(tailnet) as Arc<dyn Tailnet>,
+        Arc::clone(serve) as Arc<dyn ServeRead>,
         Config {
             port,
             limits: Limits::default(),
         },
-    );
+    )
+}
+
+/// The service of one test: a scratch folder for the secret, a named pair of
+/// reads, and a port nobody else holds.
+fn service(dir: &std::path::Path) -> (Service, u16, Arc<FakeTailnet>, Arc<FakeServe>) {
+    let port = candidate_ports().next().expect("a free port");
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let service = service_at(dir, port, &tailnet, &serve);
+    (service, port, tailnet, serve)
+}
+
+/// The service of one test, already started on a free port (retrying a port
+/// taken between the probe and the bind).
+fn started_service(dir: &std::path::Path) -> (Service, u16, Arc<FakeTailnet>, Arc<FakeServe>) {
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let (service, port) = start_on_free_port(|port| {
+        let service = service_at(dir, port, &tailnet, &serve);
+        service.start()?;
+        Ok(service)
+    });
     (service, port, tailnet, serve)
 }
 
 /// Whether `port` is free right now: bound, then released.
 fn free_now(port: u16) -> bool {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
+}
+
+/// The harness retries the bind when a sibling test takes the port between the
+/// probe and the bind: a held port is skipped and the next candidate binds.
+#[test]
+fn a_port_taken_before_bind_makes_the_service_start_on_the_next_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let (taken, held) = phone_seam::held_port();
+    let next = phone_seam::candidate_ports()
+        .find(|candidate| *candidate != taken)
+        .expect("a distinct free port");
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let (service, port) = phone_seam::start_on_ports([taken, next], |port| {
+        let service = Service::new(
+            Some(dir.path().join(format!("phone-{port}"))),
+            Arc::clone(&tailnet) as Arc<dyn Tailnet>,
+            Arc::clone(&serve) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.start()?;
+        Ok(service)
+    })
+    .expect("the harness binds the next free port");
+
+    assert_eq!(port, next, "the held port was skipped");
+    assert!(service.running());
+    assert!(!free_now(port), "the service holds the port it bound");
+    assert!(!free_now(taken), "the held port is still held");
+    service.stop();
+    assert!(free_now(next), "stop releases the bound port");
+    drop(held);
+    assert!(free_now(taken), "the held port is free once released");
 }
 
 #[test]
@@ -65,9 +125,7 @@ fn a_service_that_never_started_opens_no_port_at_all() {
 #[test]
 fn the_switch_on_listens_on_the_loopback_only_and_off_frees_the_port() {
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, _serve) = service(dir.path());
-
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, _serve) = started_service(dir.path());
 
     assert!(service.running());
     assert!(
@@ -103,8 +161,7 @@ fn the_switch_on_listens_on_the_loopback_only_and_off_frees_the_port() {
 #[test]
 fn starting_a_running_server_again_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, _serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, _serve) = started_service(dir.path());
 
     service
         .start()
@@ -117,8 +174,10 @@ fn starting_a_running_server_again_changes_nothing() {
 #[test]
 fn a_port_another_process_holds_is_an_answer_and_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, _serve) = service(dir.path());
-    let held = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("the test holds the port");
+    let (port, held) = phone_seam::held_port();
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let service = service_at(dir.path(), port, &tailnet, &serve);
 
     let error = service.start().expect_err("a taken port is a refusal");
 
@@ -136,7 +195,7 @@ fn a_port_another_process_holds_is_an_answer_and_not_a_panic() {
 
 #[test]
 fn a_run_whose_settings_folder_was_not_found_says_so_instead_of_serving() {
-    let port = free_port();
+    let port = candidate_ports().next().expect("a free port");
     let service = Service::new(
         None,
         FakeTailnet::answering() as Arc<dyn gentle_desk_lib::phone::Tailnet>,
@@ -158,8 +217,7 @@ fn a_run_whose_settings_folder_was_not_found_says_so_instead_of_serving() {
 fn the_serve_line_and_the_address_are_the_servers_own_facts() {
     // S8: the exact line the user runs once, and the address the phone opens.
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, _serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, _serve) = started_service(dir.path());
     service.refresh();
 
     let view = service.view(true);
@@ -189,8 +247,7 @@ fn the_serve_line_and_the_address_are_the_servers_own_facts() {
 #[test]
 fn a_published_access_is_the_entry_that_proxies_this_port_at_this_prefix() {
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, serve) = started_service(dir.path());
     let prefix = service.view(true).prefix.expect("a secret");
 
     // What the machine publishes first: nothing of ours (the T0 probe's entry).
@@ -218,8 +275,7 @@ fn a_published_access_is_the_entry_that_proxies_this_port_at_this_prefix() {
 fn rotating_the_secret_makes_the_published_access_stop_matching() {
     // L7: the serve entry still names the OLD prefix, so the steps come back.
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, serve) = started_service(dir.path());
     let before = service.view(true).prefix.expect("a secret");
     serve.answer_now(Ok(phone_seam::serving(port, &before)));
     service.refresh();
@@ -258,8 +314,7 @@ fn the_stored_secret_survives_a_stop_and_a_start() {
     // The address on the phone's home screen must keep working while the app
     // runs: a stop and a start re-open the same secret from the folder.
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, _serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, _serve) = started_service(dir.path());
     let first = service.view(true).prefix.expect("a secret");
 
     service.stop();
@@ -277,8 +332,7 @@ fn the_stored_secret_survives_a_stop_and_a_start() {
 fn no_tailscale_is_the_sections_own_state_and_its_reason() {
     // Artboard C: the warning line and the reason the admission would give.
     let dir = tempfile::tempdir().unwrap();
-    let (service, _port, tailnet, _serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, _port, tailnet, _serve) = started_service(dir.path());
 
     tailnet.answer_now(Err(
         "phone access needs Tailscale on this computer".to_owned()
@@ -321,8 +375,7 @@ fn no_tailscale_is_the_sections_own_state_and_its_reason() {
 fn a_read_that_never_answers_publishes_nothing() {
     // A hung serve read is a refusal, not a pane that claims the steps are over.
     let dir = tempfile::tempdir().unwrap();
-    let (service, port, _tailnet, serve) = service(dir.path());
-    service.start().expect("the free port takes the server");
+    let (service, port, _tailnet, serve) = started_service(dir.path());
     let prefix = service.view(true).prefix.expect("a secret");
 
     serve.answer_now(Ok(phone_seam::serving(port, &prefix)));
