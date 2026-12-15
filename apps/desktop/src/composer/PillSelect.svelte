@@ -8,6 +8,7 @@
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { composerCopy } from './copy'
+  import { measurePopover, placementStyle, type PopoverPlacement } from './popover-position'
 
   export type PillOption = { value: string; label: string; hint?: string }
 
@@ -48,6 +49,7 @@
   let button = $state<HTMLButtonElement | null>(null)
   let filterBox = $state<HTMLInputElement | null>(null)
   let listbox = $state<HTMLDivElement | null>(null)
+  let placement = $state<PopoverPlacement | null>(null)
 
   const selected = $derived(options.find((option) => option.value === value) ?? null)
   const visible = $derived.by(() => {
@@ -84,6 +86,20 @@
     } else {
       listbox?.focus()
     }
+  })
+
+  // The popover stays inside the column that clips it: the old CSS right:0
+  // alignment pushed its left edge behind the sidebar. Measure when it opens.
+  $effect(() => {
+    placement = null
+    if (!open) return
+    const host = root
+    const panel = listbox
+    if (host === null || panel === null) return
+    const place = () => (placement = measurePopover(host, panel))
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
   })
 
   // A click outside the pill closes it, the way every popover behaves.
@@ -168,6 +184,7 @@
       tabindex="-1"
       bind:this={listbox}
       onkeydown={popoverKeyed}
+      style={placement === null ? undefined : placementStyle(placement)}
     >
       {#if filterable}
         <input
@@ -205,3 +222,9 @@
     </div>
   {/if}
 </div>
+
+<style>
+  /* app.css anchors .popover to the pill's RIGHT edge; placement wins inline. */
+  .popover { right: auto; left: 0; }
+  .popover .filter { max-width: calc(100% - 4px); }
+</style>
