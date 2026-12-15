@@ -13,8 +13,8 @@ use super::{lock, PushError, PushStore, State, P256_POINT_BYTES, P256_UNCOMPRESS
 /// One already-loaded signing key and its uncompressed public point. No `Debug`
 /// derive on purpose: this is the one struct that holds private key material.
 pub(super) struct KeyMaterial {
-    /// Kept so T4 can sign VAPID JWTs with the app's own key. T3 never signs.
-    #[allow(dead_code)]
+    /// Signs VAPID JWTs (T4). Only `vapid::authorization` reads it, and only
+    /// to sign; it is never serialized, logged or returned.
     pub(super) pair: EcdsaKeyPair,
     pub(super) public_key: [u8; P256_POINT_BYTES],
 }
@@ -70,6 +70,21 @@ pub(super) fn ensure_key(store: &PushStore, state: &mut State) -> Result<(), Pus
             material
         }
     };
+    state.key = Some(key);
+    Ok(())
+}
+
+/// Load and cache an EXISTING key for signing without generating, replacing or
+/// writing anything. A missing or damaged key is a generic refusal: the sender
+/// must fail closed rather than silently rotate the identity and drop the
+/// subscriptions it was about to push to. No private bytes appear in errors.
+pub(super) fn load_existing_key(store: &PushStore, state: &mut State) -> Result<(), PushError> {
+    if state.key.is_some() {
+        return Ok(());
+    }
+    let key = read_key(&store.key_path)
+        .map_err(PushError::Storage)?
+        .ok_or_else(|| PushError::Storage("the push signing key is unavailable".to_owned()))?;
     state.key = Some(key);
     Ok(())
 }

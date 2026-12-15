@@ -42,8 +42,12 @@
 //!   subscription is dropped with it, because a subscription created for the
 //!   previous VAPID public key cannot receive pushes signed by the new one.
 
+mod encrypt;
 mod keys;
+mod moments;
+mod send;
 mod subscriptions;
+mod vapid;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -52,8 +56,16 @@ use std::time::Duration;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 
+pub use encrypt::{encrypt_aes128gcm, AES128GCM_RECORD_SIZE};
 use keys::KeyMaterial;
+pub(crate) use moments::{dialog_kinds, event_signal, EventMoment, FoldMoments};
+pub use moments::{Moment, MomentKind};
+pub use send::{
+    HttpTransport, PushPost, PushSender, PushTransport, MAX_PUSH_TITLE_CHARS,
+    PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE, PUSH_TTL_SECS, RATE_LIMIT_BACKOFF,
+};
 pub use subscriptions::{device_label, Subscription, SubscriptionKeys};
+pub use vapid::{VAPID_EXPIRY_SECS, VAPID_SUBJECT};
 
 /// The file the VAPID PKCS#8 key pair is kept in, inside the phone folder.
 pub const VAPID_KEY_FILE: &str = "vapid-key";
@@ -185,6 +197,20 @@ impl PushStore {
     /// endpoint is a no-op; an invalid endpoint is refused like any other.
     pub fn unsubscribe(&self, endpoint: &str) -> Result<(), PushError> {
         subscriptions::unsubscribe(self, endpoint)
+    }
+
+    /// Build the RFC 8292 `Authorization: vapid ...` header value for one
+    /// endpoint, signing with the store's existing VAPID key. Read-only: it
+    /// never generates, rotates or writes the key and never touches the
+    /// subscriptions. A missing or damaged key is a generic refusal.
+    pub fn vapid_authorization(&self, endpoint: &str, now_secs: u64) -> Result<String, PushError> {
+        vapid::authorization(self, endpoint, now_secs)
+    }
+
+    /// Record a successful (`201`) delivery on one stored subscription. A gone
+    /// endpoint is a no-op; only the sender of T4 calls this.
+    pub fn record_delivery(&self, endpoint: &str, when_ms: u64) -> Result<(), PushError> {
+        subscriptions::record_delivery(self, endpoint, when_ms)
     }
 
     /// Replace the VAPID key pair with a fresh one and drop every subscription.

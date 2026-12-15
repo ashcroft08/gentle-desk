@@ -158,6 +158,24 @@ impl Live {
         self.build_now(&build, topic)
     }
 
+    /// Whether the phone is actively viewing that chat right now: it holds an
+    /// open stream on `Topic::Chat(id)` or on one of that chat's `Topic::Agent`
+    /// threads. This is the live hub's own state (no read marker is guessed):
+    /// the PWA opens the chat stream while the chat screen is on screen and
+    /// the stream's `Drop` removes the subscriber when it navigates away or
+    /// closes. Used by Web Push T4 to suppress a push the user is already
+    /// looking at; nothing is pushed or recorded here.
+    pub fn is_viewing_chat(&self, chat_id: &str) -> bool {
+        lock(&self.inner)
+            .subscribers
+            .iter()
+            .any(|subscriber| match &subscriber.topic {
+                Topic::Chat(id) => id == chat_id,
+                Topic::Agent { chat, .. } => chat == chat_id,
+                Topic::Inbox => false,
+            })
+    }
+
     /// Open one stream of `topic`.
     ///
     /// The subscription is registered BEFORE the snapshot is built, so a change
