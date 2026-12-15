@@ -53,12 +53,20 @@ pub enum Refusal {
     OpenFailed,
     /// More actions at once than the phone may spend (T4).
     TooManyActions,
+    /// More push writes at once than the phone may spend (web-push S3, T3).
+    TooManyPushes,
     /// The app has not armed what runs actions yet, so nothing was done (T4).
     NotReady,
     /// The app has not armed what lists and reads the STORED sessions yet, so
     /// nothing of them is served (phone-sessions S1, S2): an empty list would
     /// read as "you have no saved sessions".
     SavedUnavailable,
+    /// The Web Push switch is OFF (web-push S3, T3): the three push routes
+    /// refuse and no key or subscription is generated or stored.
+    PushOff,
+    /// The Web Push key or subscription file could not be read or written
+    /// (web-push S3, T3): nothing of it is served or accepted.
+    PushUnavailable,
     /// The phone is reading as many saved sessions as it allows (phone-sessions
     /// S2): the request was not queued behind them.
     ReadBusy,
@@ -99,8 +107,11 @@ impl Refusal {
             Self::Body => 400,
             Self::WrongAnswer => 400,
             Self::TooManyActions => 429,
+            Self::TooManyPushes => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
             Self::SavedUnavailable | Self::ReadBusy => 503,
+            Self::PushOff => 403,
+            Self::PushUnavailable => 503,
         }
     }
 
@@ -136,8 +147,11 @@ impl Refusal {
             Self::ChatCap => "your computer has no room for another chat right now",
             Self::OpenFailed => "the chat could not be started on the computer",
             Self::TooManyActions => "too many actions at once",
+            Self::TooManyPushes => "too many push requests at once",
             Self::NotReady => "the app is not ready for the phone's actions yet",
             Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
+            Self::PushOff => "web push is off on this computer",
+            Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,

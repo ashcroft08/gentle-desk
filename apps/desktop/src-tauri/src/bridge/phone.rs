@@ -607,6 +607,17 @@ impl AppStateHolder {
         self.push_view()
     }
 
+    /// Turn the phone's Web Push routes and subscription store on or off
+    /// (web-push S3, T3). The config setter exists here with no UI (that is
+    /// T5); the running service's shared flag moves in the same answer, so the
+    /// push routes stop (or start) accepting without a restart.
+    pub fn set_phone_push(&self, on: bool) -> ViewState {
+        self.update_config(|config| config.set_phone_push(on));
+        let enabled = self.config_snapshot().config.phone_push;
+        self.phone().set_push(enabled);
+        self.push_view()
+    }
+
     /// Read the machine again, now (T1b): the facts and the serve status, on a
     /// thread of their own. The slice this answers is the one the state already
     /// holds; what the read finds arrives as the push that carries it.
@@ -643,10 +654,14 @@ impl AppStateHolder {
     }
 
     /// Start or stop the server to match the saved switch, and start the read
-    /// that words the section when it is on.
+    /// that words the section when it is on. Also carries the saved Web Push
+    /// flag to the service so the push routes answer the config the user has
+    /// (web-push S3, T3).
     fn apply_phone_switch(&self) {
-        let on = self.config_snapshot().config.phone_access;
+        let config = self.config_snapshot().config.clone();
+        let on = config.phone_access;
         let phone = self.phone();
+        phone.set_push(config.phone_push);
         if on {
             // The reason a start failed is inside the service, and the next view
             // carries it.

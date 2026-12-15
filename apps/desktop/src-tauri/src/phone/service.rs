@@ -21,12 +21,14 @@
 //! [`ServeRead`](super::ServeRead) for what `tailscale serve` publishes.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::access::Access;
 use super::action::Actions;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
+use super::push::{PushError, PushStore};
 use super::saved::Saved;
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
@@ -48,6 +50,10 @@ struct Inner {
     /// Kept across a stop, so turning the switch off and on again keeps the
     /// address the phone already has on its home screen.
     prefix: Option<Arc<PrefixStore>>,
+    /// Web Push's key pair and subscription store (web-push S3, T3), opened
+    /// beside the prefix the first time the server starts. It creates no key or
+    /// subscription file while the `phone_push` flag is OFF.
+    push: Option<Arc<PushStore>>,
     /// The running server, `None` while the switch is off.
     running: Option<Server>,
     /// What the last read answered.
@@ -79,6 +85,10 @@ pub struct Service {
     /// per run, armed once by the bridge, and shared by every server this service
     /// starts.
     saved: Arc<Saved>,
+    /// Whether the `phone_push` config flag is ON (web-push S3, T3). Shared with
+    /// every `Access` this service builds, so changing it applies to the running
+    /// server without a restart. OFF is the default and refuses every push route.
+    push_enabled: Arc<AtomicBool>,
     inner: Mutex<Inner>,
 }
 
@@ -111,6 +121,7 @@ impl Service {
             live: Arc::new(Live::new()),
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
+            push_enabled: Arc::new(AtomicBool::new(false)),
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -139,6 +150,27 @@ impl Service {
         &self.saved
     }
 
+    /// Set whether Web Push's routes are enabled (web-push S3, T3). OFF is the
+    /// default; while OFF the three push routes refuse and the store writes
+    /// nothing. The shared flag is read by every running server of this service.
+    pub fn set_push(&self, on: bool) {
+        self.push_enabled.store(on, Ordering::SeqCst);
+    }
+
+    /// The Web Push key/subscription store of this run, opened the first time
+    /// one is asked for. Opening the store creates no key or subscription file;
+    /// the files appear only when a push route runs while the flag is ON (or
+    /// when the prefix is rotated).
+    pub fn push_store(&self) -> Result<Arc<PushStore>, String> {
+        if let Some(push) = lock(&self.inner).push.clone() {
+            return Ok(push);
+        }
+        let dir = self.dir.as_deref().ok_or_else(no_folder)?;
+        let opened = Arc::new(PushStore::open(dir)?);
+        let mut inner = lock(&self.inner);
+        Ok(Arc::clone(inner.push.get_or_insert(opened)))
+    }
+
     /// Open the loopback listeners, if they are not open already.
     ///
     /// Answers `Err` with the reason the user can read when the port is taken or
@@ -147,6 +179,7 @@ impl Service {
     /// already running is a no-op, so the switch can be asked twice.
     pub fn start(&self) -> Result<(), String> {
         let prefix = self.prefix()?;
+        let push = self.push_store()?;
         let mut inner = lock(&self.inner);
         if inner.running.is_some() {
             return Ok(());
@@ -159,7 +192,8 @@ impl Service {
                 self.config.limits,
             )
             .with_actions(Arc::clone(&self.actions))
-            .with_saved(Arc::clone(&self.saved)),
+            .with_saved(Arc::clone(&self.saved))
+            .with_push(push, Arc::clone(&self.push_enabled)),
         );
         match Server::start(self.config, access) {
             Ok(server) => {
@@ -191,8 +225,26 @@ impl Service {
 
     /// Give the phone a new secret, answering the fresh value. The running
     /// server compares it from its next request on, because the store is shared.
+    /// Rotating also replaces the VAPID key pair and drops every subscription
+    /// (web-push S3, T3): a subscription made for the old key is invalid under
+    /// the new one. While `phone_push` is OFF and no push file exists, rotation
+    /// leaves Web Push untouched so a disabled feature materializes nothing.
     pub fn rotate(&self) -> Result<String, String> {
-        self.prefix()?.rotate()
+        let fresh = self.prefix()?.rotate()?;
+        let opened = { lock(&self.inner).push.clone() };
+        let rotate_push = self.push_enabled.load(Ordering::SeqCst)
+            || opened.as_ref().is_some_and(|store| store.has_files());
+        if rotate_push {
+            let store = match opened {
+                Some(store) => store,
+                None => self.push_store()?,
+            };
+            store.rotate().map_err(|error| match error {
+                PushError::Storage(reason) => reason,
+                PushError::Invalid => "the push signing key could not be replaced".to_owned(),
+            })?;
+        }
+        Ok(fresh)
     }
 
     /// Read `tailscale status --json` and `tailscale serve status --json`, now,
