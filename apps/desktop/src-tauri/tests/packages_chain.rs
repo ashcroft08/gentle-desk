@@ -29,8 +29,9 @@ use gentle_backend::chat_host::{
     ChatHost, ChatKey, Child, Clock, Limits, ManualClock, Spawner, TaggedEvent,
 };
 use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::coalesce::EmitGate;
 use gentle_desk_lib::contract::{UiIntent, ViewState};
-use gentle_desk_lib::events::{EventPump, Push};
+use gentle_desk_lib::events::EventPump;
 use gentle_runtime::chat_runtime::{ChatRuntime, Outcome};
 
 /// A spawner that starts nothing: these tests never need a child, and "nothing
@@ -85,7 +86,7 @@ fn the_pumps_runtime_outlives_the_stream_it_hands_over() {
     // The order the app takes them in: the host is built and fed (no emit step
     // exists yet at that moment), and the window's push arrives at startup.
     pump.feed(Arc::clone(&runtime), events);
-    pump.arm(Box::new(|_view| {}) as Push);
+    pump.arm(EmitGate::new());
 
     // Both halves are in, so the translator took the stream on that call; the
     // runtime is what must outlive it.
@@ -113,12 +114,14 @@ fn a_started_pump_still_names_the_chat_the_runtime_opened() {
     let holder = Arc::new(AppStateHolder::default());
     let pump = Arc::new(EventPump::new(Arc::clone(&holder)));
     let pushed: Arc<Mutex<Vec<ViewState>>> = Arc::new(Mutex::new(Vec::new()));
-    let push: Push = {
-        let kept = Arc::clone(&pushed);
-        Box::new(move |view| lock(&kept).push(view))
-    };
+    let gate = EmitGate::new();
+    let kept = Arc::clone(&pushed);
+    gate.install(Arc::new(move |view: &ViewState| {
+        lock(&kept).push(view.clone());
+        Ok(())
+    }));
     pump.feed(Arc::clone(&runtime), events);
-    pump.arm(push);
+    pump.arm(gate);
     // The app's own lazy start: the click only ALLOCATES the chat.
     let view = holder.dispatch_commands(UiIntent::OpenNewChat).0;
     let fresh = ChatId::of_text(

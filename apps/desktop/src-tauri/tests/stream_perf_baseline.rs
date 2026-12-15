@@ -5,10 +5,11 @@
 //! no child anywhere:
 //!
 //! - pushes per second and pushes per event, over one streamed assistant turn
-//!   fed through the REAL push path: the same `events::pump` the app runs on its
-//!   own thread, the same `AppStateHolder::fold_event`, the same `view_state`
-//!   (the slice is derived per event, so `bytes/push` is what one child event
-//!   costs today);
+//!   fed through the REAL push path: the pump the app runs on its own thread
+//!   (`events::pump_coalesced` since T1, `events::pump` before it - the same
+//!   `fold_event` behind both), the same `AppStateHolder::fold_event`, the same
+//!   `view_state` (the slice is derived per push, so `bytes/push` is what one
+//!   push costs);
 //! - bytes per push: the SERIALIZED `ViewState`, which is exactly the payload the
 //!   running app hands `StateChanged` (`commands::emit_state` serializes it), so
 //!   the number is the wire size and not an estimate;
@@ -34,8 +35,9 @@ use std::time::Instant;
 use gentle_app::{ChatId, Input, Intent};
 use gentle_core::rpc::{AssistantMessageEvent, RpcEvent, RpcMessage, RpcResponse};
 use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::coalesce::EmitGate;
 use gentle_desk_lib::contract::{ChatItemView, ViewState};
-use gentle_desk_lib::events::{pump, Push};
+use gentle_desk_lib::events::pump_coalesced;
 use gentle_runtime::chat_runtime::Converted;
 
 /// The chat the scripted session lives in: a stored one, so nothing is rekeyed
@@ -68,7 +70,7 @@ struct PushSize {
 
 impl PushSize {
     /// The cost of ONE push, measured the way the app pays it: the whole slice
-    /// is serialized per event, so serializing it here is part of the interval
+    /// is serialized per push, so serializing it here is part of the interval
     /// the rate is computed over.
     fn of(view: &ViewState) -> Self {
         Self {
@@ -262,15 +264,19 @@ fn measure(turns: usize) -> Measured {
 
     let sizes = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&sizes);
-    let push: Push = Box::new(move |view| {
+    // The app's own coalesced path (stream-perf S1): the pump folds every event
+    // and the gate shows the leading slice of each window and its newest state.
+    let gate = EmitGate::new();
+    gate.install(Arc::new(move |view: &ViewState| {
         recorded
             .lock()
             .expect("the size record")
-            .push(PushSize::of(&view));
-    });
+            .push(PushSize::of(view));
+        Ok(())
+    }));
 
     let started = Instant::now();
-    pump(receiver, &holder, None, push);
+    pump_coalesced(receiver, &holder, None, gate);
     let seconds = started.elapsed().as_secs_f64();
 
     let sizes = Arc::try_unwrap(sizes)
@@ -343,9 +349,8 @@ fn the_baseline_of_the_streamed_push_is_measured_and_printed() {
 
     // What the harness pins, beyond having run: the long session's index is
     // bigger than the short one's, which is the cost S3 and S7 attack.
-    let index_of = |measured: &Measured| {
-        mean(measured.index_pushes().iter().map(|size| size.user_index))
-    };
+    let index_of =
+        |measured: &Measured| mean(measured.index_pushes().iter().map(|size| size.user_index));
     assert!(
         index_of(&long) > index_of(&short),
         "the longer session carries a bigger user index"

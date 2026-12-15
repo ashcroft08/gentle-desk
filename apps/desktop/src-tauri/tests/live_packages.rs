@@ -39,7 +39,6 @@ use std::time::{Duration, Instant};
 use gentle_app::ChatId;
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::contract::{PackagesView, UiIntent, ViewState};
-use gentle_desk_lib::events::Push;
 
 /// The whole chain's budget: a child speaks at ~12 s and pi's own refresh is
 /// bounded at 15 s, so 120 s is far more than the chain needs and still a bound.
@@ -224,11 +223,9 @@ impl Live {
         let app = AppBridge::new()
             .with_emit(emit)
             .with_forwarded_args(Vec::<OsString>::new());
-        let push: Push = {
-            let trace = Arc::clone(&trace);
-            Box::new(move |view| trace.push(view))
-        };
-        app.pump.arm(push);
+        // The pump is armed with the same gate the emit step was installed in
+        // (stream-perf S1), so its slices reach the same trace.
+        app.pump.arm(Arc::clone(&app.gate));
         // The same step `arm_events` runs at startup, which is where the trigger
         // that makes the check fire on a child's first event is installed.
         app.arm_packages_check();

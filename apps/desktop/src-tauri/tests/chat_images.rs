@@ -19,7 +19,6 @@ use gentle_core::rpc::{encode_command, ImageContent, RpcCommand};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::contract::{ChatActivityMark, MessageRole, UiIntent, ViewState};
-use gentle_desk_lib::events::Push;
 use gentle_desk_lib::images::{self, Images};
 
 /// A chat id the store is asked about: the bridge keys attachments by the text
@@ -534,10 +533,10 @@ impl Bridge {
     fn new() -> Self {
         let emit: Emit = Arc::new(|_view: &ViewState| Ok(()));
         let app = AppBridge::new().with_emit(emit);
-        // The child's events come back through the pump, and a run with no
-        // window has nobody to show the slices to.
-        let push: Push = Box::new(|_view| {});
-        app.pump.arm(push);
+        // The child's events come back through the pump, which is armed with
+        // the same gate the emit step is installed in (stream-perf S1); this
+        // run's emit shows nothing, so a slice has nobody to be shown to.
+        app.pump.arm(Arc::clone(&app.gate));
         Self {
             holder: Arc::clone(&app.holder),
             app,

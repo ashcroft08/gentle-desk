@@ -28,18 +28,27 @@
 //! a closure, so a test feeds events without a child and records the slices
 //! without a window.
 //!
+//! The pump the app runs ([`spawn_coalesced_pump`]) is the same loop with the
+//! slice's EMIT coalesced (`EmitGate`, stream-perf S1): every event is still
+//! folded in arrival order and every command a fold asks for still leaves at
+//! once, while the slices of a burst are shown at most once per 16 ms window -
+//! the leading edge at once, the newest state at the window's end. The window's
+//! deadline is the pump thread's own wait on the channel, so there is no timer
+//! thread to leak: closing the source flushes the pending slot and ends the
+//! thread.
+//!
 //! [`EventPump`] is where the two threads start, exactly once and lazily: the
-//! first of `arm` (the window's emit step, installed at startup) and `feed` (the
-//! tagged stream plus the runtime, handed over when `RuntimeExecutor` first
-//! builds its host) that finds the other one there starts them. [`EventPump`]
-//! also owns their end: `stop` and `join` are what the close flow runs between
-//! stopping the children and flushing the caches.
+//! first of `arm` (the window's emit step inside the gate, installed at
+//! startup) and `feed` (the tagged stream plus the runtime, handed over when
+//! `RuntimeExecutor` first builds its host) that finds the other one there
+//! starts them. [`EventPump`] also owns their end: `stop` and `join` are what
+//! the close flow runs between stopping the children and flushing the caches.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gentle_app::{ChatId, Input};
 use gentle_backend::chat_host::TaggedEvent;
@@ -48,6 +57,7 @@ use gentle_runtime::chat_runtime::{session_file_of, ChatRuntime, Converted};
 use gentle_runtime::clock;
 
 use crate::bridge::AppStateHolder;
+use crate::coalesce::EmitGate;
 use crate::contract::ViewState;
 
 /// How long the translating thread waits for the next event before it looks at
@@ -64,7 +74,9 @@ pub type Push = Box<dyn Fn(ViewState) + Send + 'static>;
 #[derive(Default)]
 pub struct EventPump {
     holder: Arc<AppStateHolder>,
-    push: Mutex<Option<Push>>,
+    /// The gate the pump's slices are coalesced through (stream-perf S1): the
+    /// window's emit step lives inside it, installed before `arm` is called.
+    gate: Mutex<Option<Arc<EmitGate>>>,
     /// The stream of every child's tagged events: taken OUT by the translator's
     /// thread when it starts, because that stream has one consumer and the pump
     /// is it.
@@ -96,9 +108,11 @@ impl EventPump {
         }
     }
 
-    /// The window's emit step, installed once at startup.
-    pub fn arm(&self, push: Push) {
-        *lock(&self.push) = Some(push);
+    /// The gate's emit step, installed once at startup, and the coalesced push
+    /// the pump's thread runs: every child event is folded, and only the slice
+    /// is coalesced.
+    pub fn arm(&self, gate: Arc<EmitGate>) {
+        *lock(&self.gate) = Some(gate);
         self.start_once();
     }
 
@@ -132,11 +146,11 @@ impl EventPump {
         }
         // Check BOTH halves are there before taking either: taking one while the
         // other is missing would throw it away and the pump could never start.
-        if lock(&self.push).is_none() || lock(&self.events).is_none() {
+        if lock(&self.gate).is_none() || lock(&self.events).is_none() {
             return;
         }
-        let (Some(push), Some(runtime), Some(events)) = (
-            push_of(&self.push),
+        let (Some(gate), Some(runtime), Some(events)) = (
+            gate_of(&self.gate),
             lock(&self.runtime).clone(),
             events_of(&self.events),
         ) else {
@@ -148,8 +162,10 @@ impl EventPump {
             spawn_translator(Arc::clone(&runtime), events, into, Arc::clone(&self.stop));
         // The pump folds what the translator sends, and the registry the move
         // goes through is the translator's own runtime: one instance, two
-        // threads, so an event converted a moment before the move lands.
-        let pump = spawn_pump(from, Arc::clone(&self.holder), Some(runtime), push);
+        // threads, so an event converted a moment before the move lands. Its
+        // slices go out coalesced (stream-perf S1): one per window at most, the
+        // leading edge at once and the newest state at the window's end.
+        let pump = spawn_coalesced_pump(from, Arc::clone(&self.holder), Some(runtime), gate);
         let mut threads = lock(&self.threads);
         threads.extend(translator);
         match pump {
@@ -198,9 +214,9 @@ impl EventPump {
     }
 }
 
-/// The emit step, taken out: it is used once, by the pump's thread.
-fn push_of(push: &Mutex<Option<Push>>) -> Option<Push> {
-    lock(push).take()
+/// The gate, taken out: it is used once, by the pump's thread.
+fn gate_of(gate: &Mutex<Option<Arc<EmitGate>>>) -> Option<Arc<EmitGate>> {
+    lock(gate).take()
 }
 
 /// The tagged stream, taken out for the translator's thread.
@@ -260,6 +276,19 @@ pub fn spawn_pump(
         .spawn(move || pump(source, &holder, runtime, push))
 }
 
+/// [`spawn_pump`] with the slices coalesced (stream-perf S1): what the running
+/// app's [`EventPump`] starts.
+pub fn spawn_coalesced_pump(
+    source: Receiver<Converted>,
+    holder: Arc<AppStateHolder>,
+    runtime: Option<Arc<ChatRuntime>>,
+    gate: Arc<EmitGate>,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("chat-events".to_owned())
+        .spawn(move || pump_coalesced(source, &holder, runtime, gate))
+}
+
 /// The pump itself: one translated event in, one pushed slice out, until the
 /// channel disconnects. Folding goes through the same reducer the intents use,
 /// and the chat commands that fold asks for are run here too
@@ -273,12 +302,37 @@ pub fn pump(
     runtime: Option<Arc<ChatRuntime>>,
     push: Push,
 ) {
+    pump_over(source, holder, runtime, Sink::Every(push));
+}
+
+/// The same pump with the slice's EMIT coalesced (stream-perf S1): every child
+/// event is still folded here, in arrival order, and the commands a fold asks
+/// for still leave at once - only the slice of a window's inner folds is held
+/// back and shown once, at the window's end, as the state the holder then
+/// holds (a superseded slice is never even built).
+pub fn pump_coalesced(
+    source: Receiver<Converted>,
+    holder: &AppStateHolder,
+    runtime: Option<Arc<ChatRuntime>>,
+    gate: Arc<EmitGate>,
+) {
+    pump_over(source, holder, runtime, Sink::Coalesced(gate));
+}
+
+/// The pump's loop, whatever its sink: the same fold, the same commands, in the
+/// same order, until the channel disconnects.
+fn pump_over(
+    source: Receiver<Converted>,
+    holder: &AppStateHolder,
+    runtime: Option<Arc<ChatRuntime>>,
+    sink: Sink,
+) {
     // The chats this pump already moved, in the order it moved them: an event
     // converted while the move was still in flight belongs to the stored chat,
     // never to the name it was sent under (which would put a second, empty chat
     // of the same session - and a second row's mark - beside the first).
     let mut moved: Vec<(ChatId, ChatId)> = Vec::new();
-    for converted in source {
+    while let Some(converted) = next_event(&source, holder, sink.gate()) {
         // Read before the fold takes it: a chat's own decoded event is the app's
         // proof that some child is alive and answerable (packages-status T4, S7).
         let alive = child_alive(&converted);
@@ -287,17 +341,24 @@ pub fn pump(
         // its child reports, and it happens BEFORE the reply is folded: from
         // then on the event belongs to the stored chat (composer-dock L12).
         if let Some((from, to)) = rekey_of(&input, runtime.as_deref()) {
-            push(holder.fold_input(Input::ChatRekeyed {
-                from: from.clone(),
-                to: to.clone(),
-            }));
+            sink.rekey(
+                holder,
+                Input::ChatRekeyed {
+                    from: from.clone(),
+                    to: to.clone(),
+                },
+            );
             moved.push((from, to));
         }
         for (from, to) in &moved {
             input = retarget(input, from, to);
         }
-        let (view, chat_commands) = holder.fold_event(input);
-        push(view);
+        let Folded {
+            view,
+            mark_moved,
+            commands: chat_commands,
+        } = sink.fold(holder, input);
+        sink.show(view, mark_moved, holder);
         // The slice is shown first, then the run's automatic extensions check
         // starts on a thread of its own (until one check answers, T7): this thread
         // keeps delivering every chat's events and never waits on a child.
@@ -305,6 +366,142 @@ pub fn pump(
             holder.note_child_ready();
         }
         holder.deliver_chat_commands(chat_commands);
+    }
+}
+
+/// What the pump does with the slice of one fold. `Every` pushes the slice its
+/// fold built, one push per event (the seam every existing pump test drives and
+/// the baseline harness measured). `Coalesced` hands the slice to the gate, which
+/// shows a leading edge at once and the newest state of each window once.
+enum Sink {
+    Every(Push),
+    Coalesced(Arc<EmitGate>),
+}
+
+impl Sink {
+    /// The gate, for the coalesced sink: the other one has no window to wait on.
+    fn gate(&self) -> Option<&EmitGate> {
+        match self {
+            Sink::Every(_) => None,
+            Sink::Coalesced(gate) => Some(gate),
+        }
+    }
+
+    /// The fold of one input, with the slice it answers: the raw seam folds for
+    /// its slice, the coalesced one folds with no slice built and answers
+    /// whether the fold moved a chat's activity mark (stream-perf S1).
+    fn fold(&self, holder: &AppStateHolder, input: Input) -> Folded {
+        match self {
+            Sink::Every(_) => {
+                let (view, commands) = holder.fold_event(input);
+                Folded {
+                    view: Some(view),
+                    mark_moved: false,
+                    commands,
+                }
+            }
+            Sink::Coalesced(_) => {
+                let (commands, mark_moved) = holder.fold_event_only(input);
+                Folded {
+                    view: None,
+                    mark_moved,
+                    commands,
+                }
+            }
+        }
+    }
+
+    /// The rekey fold, which pushes the slice it leaves (composer-dock L12): the
+    /// raw seam pushes it at once, the coalesced one through the same window as
+    /// the reply that follows it.
+    fn rekey(&self, holder: &AppStateHolder, input: Input) {
+        match self {
+            Sink::Every(push) => push(holder.fold_input(input)),
+            Sink::Coalesced(gate) => {
+                holder.fold_input_only(input);
+                if let Err(error) = gate.after_fold(|| holder.view()) {
+                    eprintln!("state-changed could not be emitted: {error}");
+                }
+            }
+        }
+    }
+
+    /// Shows the slice of one fold: the raw seam pushes the one its fold built,
+    /// the coalesced gate shows it at once when the fold MOVED a chat's activity
+    /// mark (S1's exception) or at a leading edge, and holds the rest for the
+    /// window's trailing flush, which builds the state THEN.
+    fn show(&self, view: Option<ViewState>, mark_moved: bool, holder: &AppStateHolder) {
+        match self {
+            Sink::Every(push) => {
+                push(view.expect("the raw seam's fold answers the slice it pushes"));
+            }
+            Sink::Coalesced(gate) => {
+                let shown = if mark_moved {
+                    gate.after_mark(|| holder.view())
+                } else {
+                    gate.after_fold(|| holder.view())
+                };
+                if let Err(error) = shown {
+                    eprintln!("state-changed could not be emitted: {error}");
+                }
+            }
+        }
+    }
+}
+
+/// What one fold of the pump answers when it is not the slice itself.
+struct Folded {
+    view: Option<ViewState>,
+    /// Whether the fold moved any chat's activity mark (stream-perf S1's
+    /// exception).
+    mark_moved: bool,
+    commands: Vec<gentle_app::ChatCommand>,
+}
+
+/// The trailing flush of one closed window: the newest state the holder holds,
+/// shown once. A push that cannot be emitted is a log line, as every pump push
+/// is.
+fn flush_coalesced(gate: &EmitGate, holder: &AppStateHolder) {
+    if let Err(error) = gate.flush(|| holder.view()) {
+        eprintln!("state-changed could not be emitted: {error}");
+    }
+}
+
+/// The next translated event, flushing the coalesced window when its deadline
+/// passes. `None` when the source is gone - after one last flush, so the newest
+/// state of an open window is never lost on the close.
+///
+/// The coalesced sink waits with the window's own remaining time instead of a
+/// timer thread, so the deadline is this thread's wait and the close needs no
+/// other thread joined.
+fn next_event(
+    source: &Receiver<Converted>,
+    holder: &AppStateHolder,
+    gate: Option<&EmitGate>,
+) -> Option<Converted> {
+    let Some(gate) = gate else {
+        return source.recv().ok();
+    };
+    loop {
+        if let Some(deadline) = gate.deadline() {
+            let now = Instant::now();
+            if now >= deadline {
+                flush_coalesced(gate, holder);
+                continue;
+            }
+            match source.recv_timeout(deadline - now) {
+                Ok(converted) => return Some(converted),
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => {
+                    flush_coalesced(gate, holder);
+                    return None;
+                }
+            }
+        }
+        match source.recv() {
+            Ok(converted) => return Some(converted),
+            Err(_) => return None,
+        }
     }
 }
 

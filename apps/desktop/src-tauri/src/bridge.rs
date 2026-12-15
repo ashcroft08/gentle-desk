@@ -47,7 +47,7 @@ use crate::sessions::cache::TreeCache;
 use crate::sessions::revision;
 use crate::sessions::tree::Tree;
 use crate::sessions::window::{self, folder_status};
-use crate::state_view::{view_state, ShellParts};
+use crate::state_view::{activity_view, view_state, ShellParts};
 use crate::theme::WindowTheme;
 use crate::workspace;
 
@@ -293,6 +293,29 @@ pub struct AppStateHolder {
     /// window. Read under the same fold the slice is built from, never from a file
     /// (`bridge::thread`).
     thread: Mutex<thread::ThreadState>,
+}
+
+/// What one fold answers: the slice when one was asked for, whether the fold
+/// MOVED any chat's activity mark (stream-perf S1's exception), and its
+/// per-chat commands.
+struct Folded {
+    view: Option<ViewState>,
+    mark_moved: bool,
+    commands: Vec<gentle_app::ChatCommand>,
+}
+
+/// What one fold builds beside the fold itself (stream-perf S1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slice {
+    /// The WHOLE slice: what every push path asks for.
+    Whole,
+    /// No slice, and the chat activity marks compared before and after the fold:
+    /// the coalesced pump of the child events, which must show a mark that moved
+    /// at once (`EmitGate::after_mark`).
+    Watched,
+    /// No slice and no comparison: the pump's rekey fold, which pushes its own
+    /// slice right away.
+    None,
 }
 
 impl AppStateHolder {
@@ -885,11 +908,47 @@ impl AppStateHolder {
     /// answers its commands to its caller, which runs them for the intent path.
     /// One fold therefore has one runner by construction - never both - so no
     /// command can run twice (S4).
+    ///
+    /// The coalesced pump of S1 folds through [`Self::fold_event_only`] instead:
+    /// same fold, same commands, and the slice is built once per window.
     pub fn fold_event(
         &self,
         input: gentle_app::Input,
     ) -> (ViewState, Vec<gentle_app::ChatCommand>) {
         self.apply(input)
+    }
+
+    /// Folds one child event and answers ONLY the per-chat commands it asked
+    /// for, plus whether the fold MOVED any chat's activity mark: no slice is
+    /// built (stream-perf S1).
+    ///
+    /// The coalesced pump of the child events is the only caller. It builds the
+    /// slice at the leading edge of a window and again at the trailing flush
+    /// (`EmitGate`), so the folds a window supersedes pay neither the slice's
+    /// derivation nor the shell reads that derivation would make - while every
+    /// other effect of the fold (the fold itself, the phone's change signal, the
+    /// shared commands, the thread window reset) runs exactly as
+    /// [`Self::fold_event`] runs it.
+    ///
+    /// The mark is the one thing compared here because S1 excepts it: the web
+    /// side reads "a reply finished" and "the user is needed" off two consecutive
+    /// PUSHED slices (`apps/desktop/src/notifications/detect.ts`), so a mark that
+    /// lived inside one 16 ms window would hide the transition from the tone and
+    /// the toast. The pump shows such a fold at once (`EmitGate::after_mark`).
+    pub fn fold_event_only(
+        &self,
+        input: gentle_app::Input,
+    ) -> (Vec<gentle_app::ChatCommand>, bool) {
+        let folded = self.apply_fold(input, Slice::Watched);
+        (folded.commands, folded.mark_moved)
+    }
+
+    /// Folds one input with NO slice built: the rekey fold the pump takes before
+    /// the reply it belongs to (stream-perf S1), which pushes through the same
+    /// coalesced window and drops its commands exactly as [`Self::fold_input`]
+    /// does.
+    pub fn fold_input_only(&self, input: gentle_app::Input) {
+        let _ = self.apply_fold(input, Slice::None);
     }
 
     /// Hands the per-chat commands of one child event's fold to the armed sink,
@@ -1044,6 +1103,18 @@ impl AppStateHolder {
     }
 
     fn apply(&self, input: gentle_app::Input) -> (ViewState, Vec<gentle_app::ChatCommand>) {
+        let folded = self.apply_fold(input, Slice::Whole);
+        (
+            folded.view.expect("the slice of a fold is asked for here"),
+            folded.commands,
+        )
+    }
+
+    /// One fold, with the slice it answers OPTIONAL: every push path asks for it
+    /// (`apply`), and the coalesced pump of S1 does not, because the folds a
+    /// window supersedes are shown by the window's one trailing slice
+    /// (`fold_event_only`). The fold itself is the same in both cases.
+    fn apply_fold(&self, input: gentle_app::Input, slice: Slice) -> Folded {
         // A chat the user CLOSED leaves the open set, and it takes the rows read
         // from its session file with it, together with the incarnation those rows
         // were read for (chat-open-latency T1, S4): the same id coming back is a
@@ -1104,10 +1175,18 @@ impl AppStateHolder {
         // owns is read before it, so no path ever holds the state and another
         // lock at once. The shared commands run after the lock is released,
         // because a refresh pass folds back into this same holder.
-        let shell = self.shell_parts();
-        let (view, chat_commands, commands, moved, refetched) = {
+        //
+        // The shell's own parts are read ONLY when the slice is wanted: a fold
+        // whose slice a window supersedes (S1) reads none of them, and the fold
+        // still speaks the language the config holds.
+        let shell = (slice == Slice::Whole).then(|| self.shell_parts());
+        let language = match &shell {
+            Some(shell) => shell.language,
+            None => self.language_value(),
+        };
+        let (view, mark_moved, chat_commands, commands, moved, refetched) = {
             let mut app = lock(&self.app);
-            speak(&mut app, shell.language);
+            speak(&mut app, language);
             let previous = app.clone();
             let full = revision::folds_the_list(&input);
             let (state, effects) = gentle_app::update_chats(previous.clone(), input);
@@ -1131,12 +1210,20 @@ impl AppStateHolder {
                 }
                 _ => Vec::new(),
             };
+            // Whether the fold MOVED any chat's activity mark (S1's exception):
+            // read before and after the fold from the two states the fold
+            // already holds, and only when the coalesced pump asks.
+            let mark_moved =
+                slice == Slice::Watched && activity_view(&previous) != activity_view(&state);
             *app = state;
-            let mut held = lock(&self.thread);
-            let parts = thread::parts(&mut held, &app);
-            let view = view_state(&app, self.sessions_revision(), shell, parts);
+            let view = shell.map(|shell| {
+                let mut held = lock(&self.thread);
+                let parts = thread::parts(&mut held, &app);
+                view_state(&app, self.sessions_revision(), shell, parts)
+            });
             (
                 view,
+                mark_moved,
                 effects.chat_commands,
                 effects.commands,
                 moved,
@@ -1162,7 +1249,11 @@ impl AppStateHolder {
                 self.forget_transcript(chat);
             }
         }
-        (view, chat_commands)
+        Folded {
+            view,
+            mark_moved,
+            commands: chat_commands,
+        }
     }
 
     /// Everything the slice carries beside the state: the lines and slices the

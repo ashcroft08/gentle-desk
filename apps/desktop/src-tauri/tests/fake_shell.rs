@@ -37,7 +37,7 @@ use gentle_desk_lib::contract::{
     NoticeView, UiIntent, ViewState,
 };
 use gentle_desk_lib::effects::RuntimeExecutor;
-use gentle_desk_lib::events::{EventPump, Push};
+use gentle_desk_lib::events::EventPump;
 use gentle_desk_lib::pending::PendingFolders;
 
 /// The stand-in child, relative to the repository root.
@@ -182,9 +182,10 @@ impl Bridge {
             Ok(())
         });
         let app = AppBridge::new().with_emit(emit);
-        // The child's events come back through the pump, so its emit step is
-        // armed with the same recorder: a test reads both halves of the app.
-        arm(&app.pump, Arc::clone(&pushed));
+        // The child's events come back through the pump, so it is armed with
+        // the SAME gate the emit step is installed in (stream-perf S1), exactly
+        // as the setup step arms both: a test reads both halves of the app.
+        app.pump.arm(Arc::clone(&app.gate));
         Self {
             holder: Arc::clone(&app.holder),
             folders: app.folders(),
@@ -216,12 +217,6 @@ impl Bridge {
     fn pushed(&self) -> Vec<ViewState> {
         lock(&self.pushed).clone()
     }
-}
-
-/// The pump's emit step, recording instead of emitting.
-fn arm(pump: &EventPump, pushed: Arc<Mutex<Vec<ViewState>>>) {
-    let push: Push = Box::new(move |view| record(&pushed, view));
-    pump.arm(push);
 }
 
 fn record(pushed: &Mutex<Vec<ViewState>>, view: ViewState) {

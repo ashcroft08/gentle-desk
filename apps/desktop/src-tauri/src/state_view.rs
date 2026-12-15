@@ -697,7 +697,7 @@ fn view_notifications(notifications: Notifications) -> NotificationsMode {
 /// turns a chat's activity into a mark is `crates/runtime`'s (`Badge::on`), so
 /// an idle chat is simply absent and this list stays as small as the chats that
 /// are working, waiting or failed.
-fn activity_view(state: &AppState) -> Vec<ChatActivityView> {
+pub(crate) fn activity_view(state: &AppState) -> Vec<ChatActivityView> {
     state
         .chats
         .ids()

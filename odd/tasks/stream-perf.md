@@ -25,6 +25,15 @@ first (T0), then coalesce and trim for 0.9.6.
   an earlier one. Coalescing is PUSH-only - the fold and the per-chat commands a
   fold asks for (`deliver_chat_commands`) keep running per event, immediately, so
   a throttle can never delay a child's answer or a queued prompt.
+  ONE exception, added by T1 after the consumer check (L7): a fold that MOVES a
+  chat's activity mark (a chat starts or stops working, a dialog waits, a child
+  ends) is emitted at once, whatever the window holds. The web side derives "a
+  reply finished" and "the user is needed" by comparing two CONSECUTIVE PUSHED
+  slices (apps/desktop/src/notifications/detect.ts:49-75, wired to every push in
+  notifications/notify.ts:104-105,120), so a turn that starts and settles inside
+  one frame would hide its own transition from the tone and the toast. The
+  window is not reset by that push: an open window keeps its deadline and its
+  pending slot, and an idle gate opens one exactly as a leading edge does.
 - S2 The thread measures layout only when it needs to: a scroll of the box, a
   resize, or a change in the SET of drawn row ids (a row appears, a row leaves, a
   chat switch). Never on a streamed text delta of a row that is already drawn.
@@ -90,7 +99,7 @@ first (T0), then coalesce and trim for 0.9.6.
   changes. DELIVERED: the numbers are L5. The WEB half of this task (a cheap
   vitest count of the per-push derivation) needs a path outside this task's
   allowed surfaces and is waiting on the parent (L5).
-- T1 (S1) Route: gentle-ai-worker, Rust: push coalescing in the pump - leading
+- [x] T1 (S1) Route: gentle-ai-worker, Rust: push coalescing in the pump - leading
   edge + trailing flush on a 16 ms window, latest-wins, ordering kept, fold and
   command delivery untouched. Risk: item 4 (concurrency on the pump thread and
   the emit seam: a timer on the folding thread, the close path, and the
@@ -191,3 +200,58 @@ first (T0), then coalesce and trim for 0.9.6.
   honest) and the coherence rule that binds S1-S7: every optimization justified
   by the numbers or by the explorer's evidence, and no thread virtualization
   unless T5 proves the 50 mounted rows are themselves a cost.
+- L7 (T1 after-numbers, measured on this machine): the same harness
+  (apps/desktop/src-tauri/tests/stream_perf_baseline.rs, assertions untouched)
+  now drives the coalesced push the app runs - `events::pump_coalesced` and the
+  shared `EmitGate` over the same `fold_event` and the same `view_state` - on
+  the same scripted 302-event turn:
+
+  | scenario | pushes/event | pushes/s (release) | bytes/push mean (max) | total bytes | user index | rows derived/push |
+  |---|---|---|---|---|---|---|
+  | 50 user turns | 0.007 (2 pushes) | 149.8 | 26 482 (28 583) | 52 964 | 50 entries, 5 104 B = 19.3 % | 50 items + 50 messages |
+  | 400 user turns | 0.040 (12 pushes) | 134.9 | 63 628 (65 479) | 763 536 | 400 entries, 41 804 B = 65.7 % | 50 items + 50 messages |
+
+  Before -> after, one streamed answer: pushes 302 -> 2 (short) and 302 -> 12
+  (long: deriving a 400-turn slice outlasts a couple of windows, so the burst
+  still flushes once per frame it spans - the release rate per push therefore
+  varies with the machine, the per-event ratio and the bytes do not); bytes over
+  the turn 8.0 MB -> 53 KB (short, 151x) and 19.1 MB -> 764 KB (long, 25x); the
+  scripted turn's wall time 0.026 s -> 0.013 s (short) and 0.138 s -> 0.089 s
+  (long). Test profile for reference, same harness: short 4 pushes over 0.0268 s
+  (was 724 pushes/s), long 20 pushes over 0.1986 s (was 283 pushes/s). Bytes per
+  push alone is unchanged here: the payload trim is T3 (S3) and the web
+  derivation is T4/T6.
+
+  The CONSUMER CHECK (read-only, `path:line`) that the parent made a condition of
+  T1: every consumer of an activity TRANSITION was walked. Exactly ONE reads a
+  transition off two CONSECUTIVE PUSHED slices - the notifications feature:
+  apps/desktop/src/notifications/detect.ts:49-58 (`finishedReply`: "a chat's
+  activity was `Working` and is no longer") and :61-75 (`needsYou`: a chat newly
+  `NeedsAttention`), wired to every push at
+  apps/desktop/src/notifications/notify.ts:86,104-105,120. Everything else is
+  Rust-side or pure render: the sidebar marks draw whatever `ViewState.activity`
+  holds (apps/desktop/src/icons/Mark.svelte:22-24, apps/desktop/src/icons/
+  shapes.ts:233-279, apps/desktop/src/composer/state.ts:42-47) and compare no two
+  slices; "Respuesta nueva" (`NewReply`) is the reducer's persistent `unread`
+  flag, set inside the fold (crates/app/src/chats/apply.rs:49 through
+  crates/app/src/chats/activity.rs:60-61), so no window can swallow it; the
+  phone's hub is signalled per FOLD, not per push
+  (apps/desktop/src-tauri/src/bridge.rs:1241 `phone().live_hub().signal()`), and
+  its streams build their own snapshot from the holder. A sub-frame Working would
+  therefore have hidden a real transition from the tone and the toast, so T1 is
+  S1's exception (recorded in S1 above) rather than a change to any suite:
+  tests/fake_shell.rs `an_opened_chat_reaches_the_child_and_its_echo_is_pushed`
+  keeps its "no pushed slice carried the working mark" assertion BYTE-IDENTICAL
+  (tests/fake_shell.rs:419) and is green 10/10 runs, because the `agent_start`
+  fold that moves the mark now emits its own slice inside the open window.
+
+  Where the exception lives: `Slice::Watched` compares `activity_view` of the
+  states on both sides of one fold (src/bridge.rs:1216, src/state_view.rs:700),
+  `fold_event_only` answers that flag (src/bridge.rs:938), and
+  `EmitGate::after_mark` shows the slice at once WITHOUT touching the window's
+  deadline or pending slot (src/coalesce.rs:153), so the turn's settled state is
+  still the window's trailing flush. It costs nothing in the table above: the
+  scripted turn moves no activity mark. T1 DELIVERED: the coalesced pump, the one
+  documented exception, and the counts above; validation for the task is 9 new
+  tests, `cargo test -p gentle-desk-app --no-fail-fast` at 1168 passed / 0 failed
+  (112 binaries), clippy `-D warnings` and `cargo fmt --check` clean.
