@@ -31,7 +31,7 @@ const OPENED: ActOutcome = {
   state: 'opened',
 }
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => window.localStorage.clear())
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

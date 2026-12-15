@@ -43,7 +43,7 @@ export function preselect(
 
 function defaultStore(): WorkspaceStore | null {
   try {
-    return typeof localStorage !== 'undefined' ? localStorage : null
+    return typeof window !== 'undefined' ? window.localStorage : null
   } catch {
     return null
   }

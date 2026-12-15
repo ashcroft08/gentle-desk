@@ -16,7 +16,7 @@ const A = { id: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'gentle-desk' }
 const B = { id: 'b1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'dev · Curriculum' }
 const C = { id: 'c1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Proyecto' }
 
-afterEach(() => localStorage.clear())
+afterEach(() => window.localStorage.clear())
 
 describe('the workspaces read shape', () => {
   it('accepts the bounded list of opaque ids and labels', () => {
@@ -64,7 +64,7 @@ describe('the last used workspace', () => {
   it('remembers the opaque id, never a label or a path', () => {
     expect(readLastWorkspace()).toBeNull()
     rememberWorkspace(B.id)
-    expect(localStorage.getItem(LAST_WORKSPACE_KEY)).toBe(B.id)
+    expect(window.localStorage.getItem(LAST_WORKSPACE_KEY)).toBe(B.id)
     expect(readLastWorkspace()).toBe(B.id)
   })
 })

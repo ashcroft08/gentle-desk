@@ -69,7 +69,7 @@ const WORKSPACES = {
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  window.localStorage.clear()
   wire.answers.clear()
   wire.asked.length = 0
   actions.seen.length = 0
