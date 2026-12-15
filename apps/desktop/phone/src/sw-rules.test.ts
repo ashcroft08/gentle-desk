@@ -12,6 +12,7 @@ import {
   isApiPath,
   NETWORK_TIMEOUT_MS,
   notificationCopy,
+  notificationOptions,
   originOf,
   parsePushPayload,
   SHELL,
@@ -134,6 +135,22 @@ describe('the push handlers (web-push T5)', () => {
     })
     expect(notificationCopy('needs-you', 'en').titlePrefix).toBe('Needs you')
     expect(notificationCopy('done', 'en').body).toBe('A reply finished.')
+  })
+
+  it('keeps the chat tag and asks Android to alert again on replacement', () => {
+    for (const kind of ['needs-you', 'question', 'done'] as const) {
+      const payload = { kind, chat: 'refactor-auth', chatId: 'c1' }
+      const copy = notificationCopy(kind, 'es')
+      expect(notificationOptions(payload, copy, SCOPE)).toEqual({
+        body: copy.body,
+        icon: `${SCOPE}icons/icon-256.png`,
+        badge: BADGE_DATA_URI,
+        tag: 'c1',
+        renotify: true,
+        requireInteraction: false,
+        data: { chatId: 'c1' },
+      })
+    }
   })
 
   it('opens the PWA hash deep link to the chat, under the worker scope', () => {

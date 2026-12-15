@@ -21,7 +21,6 @@
 // fetches, and a cached copy would pin the old worker for ever.
 
 import {
-  BADGE_DATA_URI,
   CACHE,
   CACHE_PREFIX,
   NETWORK_TIMEOUT_MS,
@@ -31,6 +30,7 @@ import {
   handlable,
   languageOf,
   notificationCopy,
+  notificationOptions,
   originOf,
   parsePushPayload,
   shellEntry,
@@ -117,7 +117,8 @@ worker.addEventListener('fetch', (event) => {
 // Web Push (web-push S2, T5): the browser has already decrypted the payload, so
 // this worker reads the three fields the server sent - kind, chat title and id -
 // and draws the system notification the artboard approved (state G). The tag is
-// the chat id, so a newer notice of the same chat replaces the previous one.
+// the chat id, so a newer notice of the same chat replaces the previous one,
+// and `renotify` keeps that replacement audible and visible on Android.
 worker.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
@@ -140,14 +141,10 @@ worker.addEventListener('push', (event) => {
       const base = scope()
       const language = languageOf(worker.navigator?.language ?? 'en')
       const copy = notificationCopy(payload.kind, language)
-      await worker.registration.showNotification(`${copy.titlePrefix} \u00b7 ${payload.chat}`, {
-        body: copy.body,
-        icon: shellUrl(base, './icons/icon-256.png'),
-        badge: BADGE_DATA_URI,
-        tag: payload.chatId,
-        requireInteraction: false,
-        data: { chatId: payload.chatId },
-      })
+      await worker.registration.showNotification(
+        `${copy.titlePrefix} \u00b7 ${payload.chat}`,
+        notificationOptions(payload, copy, base),
+      )
     })(),
   )
 })
