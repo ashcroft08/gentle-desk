@@ -42,6 +42,7 @@ use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
+use crate::images::{AttachError, Mime};
 use crate::phone::{
     workspace, Action, Actor, Complaint, Files, KnownWorkspace, Open, Outcome, SavedFiles,
     SavedIndex, SavedIndexView, SavedSession, Topic, WorkspaceIndex,
@@ -244,6 +245,16 @@ enum Plan {
     /// confirm sheet accepted stopping it, so the app's working mark is released
     /// and the desktop close intent then runs.
     ForceClose { chat: ChatId },
+    /// Attach one validated image to the resolved chat's pending images
+    /// (phone-attachments S3, S5; T2).
+    Upload {
+        chat: ChatId,
+        name: String,
+        mime: Mime,
+        bytes: Vec<u8>,
+    },
+    /// Take one pending image off the resolved chat (phone-attachments T2).
+    RemoveImage { chat: ChatId, id: String },
 }
 
 impl AppStateHolder {
@@ -268,6 +279,29 @@ impl AppStateHolder {
             Plan::Done(outcome) => return Ok(outcome),
             Plan::New { path, text } => return self.open_new_chat(&path, &text),
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
+            Plan::Upload {
+                chat,
+                name,
+                mime,
+                bytes,
+            } => {
+                let id = self
+                    .images
+                    .attach_bytes_named(self.language(), chat.as_str(), &name, mime, bytes)
+                    .map_err(|error| match error {
+                        AttachError::Count => Complaint::AttachmentCap,
+                        AttachError::Weight => Complaint::AttachmentTooLarge,
+                    })?;
+                self.push_phone();
+                return Ok(Outcome::Uploaded { id });
+            }
+            Plan::RemoveImage { chat, id } => {
+                if !self.images.remove_from(chat.as_str(), &id) {
+                    return Err(Complaint::NoAttachment);
+                }
+                self.push_phone();
+                return Ok(Outcome::Removed);
+            }
             Plan::Act {
                 chat,
                 intent,
@@ -376,6 +410,25 @@ impl AppStateHolder {
             // Closing one open chat (phone-new-chat S5, T2b): a busy chat refuses
             // unless the PWA's confirm sheet sent `force`.
             Action::Close { chat, force } => self.plan_close(&chat, force),
+            // One validated image attached to the chat's pending images, and one
+            // pending image taken back off it (phone-attachments T2): both
+            // resolve the chat exactly like `send` (alias-aware), and neither
+            // reduces the chat state or writes a file.
+            Action::UploadImage {
+                chat,
+                name,
+                mime,
+                bytes,
+            } => Ok(Plan::Upload {
+                chat: self.phone_chat(&chat)?,
+                name,
+                mime,
+                bytes,
+            }),
+            Action::RemoveImage { chat, id } => Ok(Plan::RemoveImage {
+                chat: self.phone_chat(&chat)?,
+                id,
+            }),
         }
     }
 

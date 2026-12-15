@@ -57,6 +57,8 @@ use gentle_core::rpc::UiAnswer;
 use crate::contract::DialogAnswer;
 
 use super::refusal::Refusal;
+use super::upload;
+use crate::images::Mime;
 
 /// How many characters a prompt from the phone may carry. It is a composer's
 /// message, not a document: the bound is what keeps one action from being a write
@@ -94,6 +96,12 @@ pub enum Kind {
     New,
     /// `POST /<prefix>/api/close` (phone-new-chat S5, T2b).
     Close,
+    /// `POST /<prefix>/api/upload` (phone-attachments S3, S5; T2): attach one
+    /// validated image to a chat's pending images.
+    Upload,
+    /// `POST /<prefix>/api/upload/remove` (phone-attachments S3, S5; T2): take
+    /// one pending image back off that chat.
+    UploadRemove,
 }
 
 /// One action the phone asked for, already parsed: the four shapes this module
@@ -125,6 +133,17 @@ pub enum Action {
     /// confirmation that a working chat (or one with a pending question) may be
     /// stopped and closed.
     Close { chat: String, force: bool },
+    /// Attach one image the phone uploaded to `chat`'s pending images
+    /// (phone-attachments S3, S5; T2). The bytes already passed the strict
+    /// base64 and magic-byte checks, and `name` is display text only.
+    UploadImage {
+        chat: String,
+        name: String,
+        mime: Mime,
+        bytes: Vec<u8>,
+    },
+    /// Take one pending image `id` off `chat` (phone-attachments S3, S5; T2).
+    RemoveImage { chat: String, id: String },
 }
 
 /// What an action did, as the answer says it. Never a value the phone sent.
@@ -152,6 +171,11 @@ pub enum Outcome {
     /// The chat was closed: its child stopped and it left the open set
     /// (phone-new-chat S5, T2b). The session file is untouched.
     Closed { chat: String },
+    /// An image was attached to the chat's pending images; `id` is the
+    /// attachment id the later remove or send names (phone-attachments T2).
+    Uploaded { id: String },
+    /// One pending image was taken off the chat (phone-attachments T2).
+    Removed,
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -208,6 +232,15 @@ pub enum Complaint {
     OpenFailed,
     /// Nothing is armed to run actions: the app has not finished starting.
     NotReady,
+    /// The chat already holds as many pending attachments as one message takes
+    /// (phone-attachments T2): answered 409.
+    AttachmentCap,
+    /// The attachment would take the message's images past their total weight
+    /// bound (phone-attachments T2): answered 413.
+    AttachmentTooLarge,
+    /// The named pending attachment is not in that chat (phone-attachments T2):
+    /// answered as the same bare 404 an unknown route is.
+    NoAttachment,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -384,6 +417,26 @@ impl Kind {
                     force: close.force,
                 })
             }
+            Self::Upload => {
+                let upload: UploadBody = parse(body)?;
+                if upload.kind != "image" {
+                    return Err(Refusal::Body);
+                }
+                let (bytes, mime) = upload::decode_image(&upload.data)?;
+                Ok(Action::UploadImage {
+                    chat: upload.chat,
+                    name: upload.name,
+                    mime,
+                    bytes,
+                })
+            }
+            Self::UploadRemove => {
+                let remove: UploadRemoveBody = parse(body)?;
+                Ok(Action::RemoveImage {
+                    chat: remove.chat,
+                    id: remove.id,
+                })
+            }
         }
     }
 }
@@ -411,6 +464,8 @@ impl Outcome {
             Self::Closed { chat } => {
                 serde_json::json!({ "chat": chat, "state": "closed" }).to_string()
             }
+            Self::Uploaded { id } => serde_json::json!({ "id": id, "kind": "image" }).to_string(),
+            Self::Removed => r#"{"ok":true}"#.to_owned(),
         }
     }
 }
@@ -429,6 +484,9 @@ impl Complaint {
             Self::ChatCap => Refusal::ChatCap,
             Self::OpenFailed => Refusal::OpenFailed,
             Self::NotReady => Refusal::NotReady,
+            Self::AttachmentCap => Refusal::AttachmentCap,
+            Self::AttachmentTooLarge => Refusal::AttachmentTooLarge,
+            Self::NoAttachment => Refusal::Attachment,
         }
     }
 }
@@ -485,6 +543,26 @@ struct CloseBody {
     chat: String,
     #[serde(default)]
     force: bool,
+}
+
+/// One `api/upload` body (phone-attachments S3, S5; T2): strict JSON, one image
+/// kind, the display name and the base64 bytes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UploadBody {
+    chat: String,
+    kind: String,
+    name: String,
+    data: String,
+}
+
+/// One `api/upload/remove` body (phone-attachments T2): the chat and the
+/// pending attachment id to take back off it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UploadRemoveBody {
+    chat: String,
+    id: String,
 }
 
 /// The contract's answer shape as the child's protocol takes it, one to one: the

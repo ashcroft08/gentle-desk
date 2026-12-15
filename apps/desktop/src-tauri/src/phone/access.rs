@@ -40,6 +40,14 @@
 //!   computer in the background, answers its chat id, and is the one action that
 //!   starts a child.
 //!
+//! Phone attachments (phone-attachments S3, S5; T2) add their closed pair of
+//! `POST` routes through the same admission and action budget:
+//!
+//! - `POST /<prefix>/api/upload` with `{"chat":"…","kind":"image","name":"…","data":"<base64>"}`:
+//!   the ONE route whose body bound is [`MAX_UPLOAD_BODY_BYTES`];
+//! - `POST /<prefix>/api/upload/remove` with `{"chat":"…","id":"…"}`, which
+//!   keeps the small [`MAX_BODY_BYTES`](super::server::MAX_BODY_BYTES) bound.
+//!
 //! Web Push's own routes (web-push S3, T3) go through the very same admission
 //! and the very same closed method/path allowlist, and refuse while the
 //! `phone_push` config flag is OFF:
@@ -101,7 +109,7 @@ use super::push::{PushError, PushStore};
 use super::refusal::Refusal;
 use super::response::Response;
 use super::saved::{self, Saved};
-use super::server::Limits;
+use super::server::{Limits, MAX_UPLOAD_BODY_BYTES};
 use super::tailnet::{Tailnet, TailnetFacts};
 use super::workspace;
 use super::workspaces::Workspaces;
@@ -156,6 +164,12 @@ pub enum Route {
     /// `POST /<prefix>/api/close`: close one open chat (phone-new-chat S5,
     /// T2b), with `force` refusing to close a busy one.
     Close,
+    /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
+    /// (phone-attachments S3, S5; T2). The one route with the larger body bound.
+    Upload,
+    /// `POST /<prefix>/api/upload/remove`: take one pending image back off that
+    /// chat (phone-attachments S3, S5; T2). Keeps the small body bound.
+    UploadRemove,
     /// `GET /<prefix>/api/push/key`: the app's own VAPID public key for the
     /// browser's `applicationServerKey` (web-push S3, T3).
     PushKey,
@@ -206,6 +220,8 @@ impl Route {
             | Self::Continue
             | Self::New
             | Self::Close
+            | Self::Upload
+            | Self::UploadRemove
             | Self::PushKey
             | Self::PushSubscribe
             | Self::PushUnsubscribe => None,
@@ -234,7 +250,20 @@ impl Route {
             Self::Continue => Some(Kind::Continue),
             Self::New => Some(Kind::New),
             Self::Close => Some(Kind::Close),
+            Self::Upload => Some(Kind::Upload),
+            Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
+        }
+    }
+
+    /// How large a declared body this route may carry (phone-attachments S5,
+    /// T2): `POST api/upload` alone gets [`MAX_UPLOAD_BODY_BYTES`]; every other
+    /// route keeps [`Limits::max_body_bytes`].
+    pub fn body_limit(&self, limits: &Limits) -> usize {
+        if matches!(self, Self::Upload) {
+            MAX_UPLOAD_BODY_BYTES
+        } else {
+            limits.max_body_bytes
         }
     }
 }
@@ -401,7 +430,8 @@ impl Access {
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
     /// (which the `Host` allowlist and the owner check both come from), then
     /// `Host`, then the owner, then the secret, then the same-site rule, then the
-    /// body's type and length. What survives all of them reaches a route.
+    /// body's type and its route's length bound. What survives all of them
+    /// reaches a route.
     pub fn check(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
         admission::peer(peer)?;
 
@@ -416,9 +446,12 @@ impl Access {
 
         admission::samesite(head, &hosts)?;
         admission::content_type(head)?;
-        admission::body_length(head, &self.limits)?;
+        // The route is known before the body's bound is applied, so only the
+        // upload route gets the larger one (phone-attachments S5, T2).
+        let route = route(head.method(), head.path(), query_of(head), &prefix);
+        admission::route_body_length(head, &route, &self.limits)?;
 
-        Ok(route(head.method(), head.path(), query_of(head), &prefix))
+        Ok(route)
     }
 
     /// The bytes a client receives for `head` from `peer`, for the routes that are
@@ -447,10 +480,15 @@ impl Access {
             }
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
-            Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer)
-            | Ok(Route::Continue) | Ok(Route::New) | Ok(Route::Close) => {
-                Response::refusal(&Refusal::Method)
-            }
+            Ok(Route::Method)
+            | Ok(Route::Send)
+            | Ok(Route::Stop)
+            | Ok(Route::Answer)
+            | Ok(Route::Continue)
+            | Ok(Route::New)
+            | Ok(Route::Close)
+            | Ok(Route::Upload)
+            | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -730,6 +768,8 @@ fn action_route(rest: &str) -> Option<Route> {
         "continue" => Some(Route::Continue),
         "new" => Some(Route::New),
         "close" => Some(Route::Close),
+        "upload" => Some(Route::Upload),
+        "upload/remove" => Some(Route::UploadRemove),
         _ => None,
     }
 }
