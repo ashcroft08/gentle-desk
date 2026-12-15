@@ -428,6 +428,48 @@ body {
   background: var(--surface2);
 }
 
+/* The anchor an element's own label bubble hangs above. */
+.pwa-anchor {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
+
+.pwa-anchor.grow {
+  flex: 1;
+}
+
+/* The phone's answer to the browser's long-press tooltip: the same pill as the
+   toast, drawn with this app's own theme tokens, centered above the element. */
+.pwa-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  z-index: 4;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* The three dots sit at the card's right edge: their bubble ends there too, so
+   the label stays inside the phone's frame. */
+.pwa-chat > .pwa-anchor:last-child .pwa-bubble {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
 /* The row's three dots (phone-new-chat T3, state H): always visible, 44px. */
 .pwa-more {
   flex: none;

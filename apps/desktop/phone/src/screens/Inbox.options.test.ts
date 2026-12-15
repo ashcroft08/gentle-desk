@@ -113,3 +113,79 @@ describe('long press versus tap', () => {
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('the app-drawn label bubble', () => {
+  const BUBBLE_MS = 1500
+
+  it('shows the options label on a long press of the three dots and hides it after the timeout', async () => {
+    vi.useFakeTimers()
+    const onOpen = vi.fn()
+    const onOptions = vi.fn()
+    render(Inbox, {
+      chats: CHATS,
+      total: 2,
+      language: 'es',
+      copy: ES,
+      onOpen,
+      onOptions,
+    })
+
+    const row = screen.getByText('Seguimos con gentle-desk').closest('.pwa-chat') as HTMLElement
+    const dots = within(row).getByRole('button', { name: OPTS.trigger })
+    await fireEvent.pointerDown(dots, { button: 0 })
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    await tick()
+
+    expect(screen.getByRole('tooltip').textContent).toBe(OPTS.trigger)
+
+    vi.advanceTimersByTime(BUBBLE_MS)
+    await tick()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(onOptions).not.toHaveBeenCalled()
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('prevents the native context menu on the three dots', async () => {
+    render(Inbox, {
+      chats: CHATS,
+      total: 2,
+      language: 'es',
+      copy: ES,
+      onOpen: vi.fn(),
+      onOptions: vi.fn(),
+    })
+
+    const row = screen.getByText('Seguimos con gentle-desk').closest('.pwa-chat') as HTMLElement
+    const dots = within(row).getByRole('button', { name: OPTS.trigger })
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    dots.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('shows the same label on the chat row long press and still opens options', async () => {
+    vi.useFakeTimers()
+    const onOpen = vi.fn()
+    const onOptions = vi.fn()
+    render(Inbox, {
+      chats: CHATS,
+      total: 2,
+      language: 'es',
+      copy: ES,
+      onOpen,
+      onOptions,
+    })
+
+    const row = screen.getByText('Curriculum: armar la carta').closest('button') as HTMLElement
+    await fireEvent.pointerDown(row, { button: 0 })
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    await tick()
+
+    expect(onOptions).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('tooltip').textContent).toBe(OPTS.trigger)
+
+    vi.advanceTimersByTime(BUBBLE_MS)
+    await tick()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+})

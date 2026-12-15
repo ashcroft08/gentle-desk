@@ -30,7 +30,10 @@ const ES = attachmentCopy('es')
 const EN = attachmentCopy('en')
 const ROWS = composerCopy('es')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 async function settle(): Promise<void> {
   await tick()
@@ -360,5 +363,26 @@ describe('send with attachments (C -> D)', () => {
     expect(screen.getByText(ROWS.refusals.busy)).toBeTruthy()
     expect(screen.getByRole('list', { name: ES.strip }).textContent).toContain('error-login.pdf')
     expect((box as HTMLTextAreaElement).value).toBe('no lo pierdas')
+  })
+})
+
+describe('the clip label bubble', () => {
+  it('shows the attach label on long press, hides it after the timeout and prevents the native menu', async () => {
+    vi.useFakeTimers()
+    renderDock(recorder().act)
+    const clip = screen.getByRole('button', { name: ES.clip })
+
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    clip.dispatchEvent(menu)
+    expect(menu.defaultPrevented).toBe(true)
+
+    await fireEvent.pointerDown(clip, { button: 0 })
+    vi.advanceTimersByTime(500)
+    await tick()
+    expect(screen.getByRole('tooltip').textContent).toBe(ES.clip)
+
+    vi.advanceTimersByTime(1500)
+    await tick()
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 })
