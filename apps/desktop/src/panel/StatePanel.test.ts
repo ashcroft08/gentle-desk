@@ -115,11 +115,44 @@ function body(): HTMLElement {
   return within(panel()).getByRole('tabpanel')
 }
 
-/** The words of every tab, with its count, in the order they are drawn. */
+/** The words of every tab, with the count it draws, in the order they are drawn. */
 function tabWords(): string[] {
   return within(tabs())
     .getAllByRole('tab')
-    .map((tab) => (tab.textContent ?? '').replace(/\s+/g, ' ').trim())
+    .map((tab) => {
+      const label = tab.querySelector('.sp-tab-label')?.textContent ?? ''
+      const count = tab.querySelector('.sp-tab-count')?.textContent ?? ''
+      return count === '' ? label : `${label} ${count}`
+    })
+}
+
+/** The pill text each tab draws, or `null` where it draws none (S13). */
+function pills(): Array<string | null> {
+  return within(tabs())
+    .getAllByRole('tab')
+    .map((tab) => tab.querySelector('.sp-tab-count')?.textContent ?? null)
+}
+
+/** The class the row carries once its labels no longer fit (S13). */
+const FOLDED = 'sp-folded'
+
+/**
+ * The row's own `ResizeObserver`, captured so a test can lay the row out and let
+ * the component look at it: jsdom lays nothing out, so it reports 0 for both
+ * numbers the row reads (see `lay`).
+ */
+const looking: Array<() => void> = []
+
+class WatchedRow {
+  constructor(look: () => void) {
+    looking.push(look)
+  }
+
+  observe(): void {}
+
+  unobserve(): void {}
+
+  disconnect(): void {}
 }
 
 /** Opens a section of the panel by its tab. */
@@ -137,32 +170,35 @@ function intents(): unknown[] {
 beforeEach(() => {
   resetTauriMock()
   setHandler('dispatch_intent', () => viewState())
+  looking.length = 0
+  vi.stubGlobal('ResizeObserver', WatchedRow)
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('the panel tablist (S1)', () => {
   it('draws the five sections with their icon and their count', () => {
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
 
     expect(within(tabs()).getAllByRole('tab')).toHaveLength(5)
-    expect(tabWords()).toEqual(['Changes 2', 'Tasks 3/6', 'Agents 3', 'Jobs 1', 'Review \u2014'])
+    // The count sits BESIDE its word, in its own pill (S13) - and Revisión, which
+    // has no count at all, draws nothing: the dash is gone.
+    expect(tabWords()).toEqual(['Changes 2', 'Tasks 3/6', 'Agents 3', 'Jobs 1', 'Review'])
     // Each tab is an icon AND its count: the icon is drawn, the count is text.
     for (const tab of within(tabs()).getAllByRole('tab')) {
       expect(tab.querySelector('svg')).not.toBeNull()
     }
   })
 
-  it('draws a dash per tab while the child has answered for none', () => {
+  it('draws no count at all while the child has answered for none', () => {
     render(StatePanel, { props: { panel: panelView(), helpers: null } })
 
-    expect(tabWords()).toEqual([
-      'Changes \u2014',
-      'Tasks \u2014',
-      'Agents \u2014',
-      'Jobs \u2014',
-      'Review \u2014',
-    ])
+    // No pill, no dash and no gap: each word stands alone (S13).
+    expect(tabWords()).toEqual(['Changes', 'Tasks', 'Agents', 'Jobs', 'Review'])
+    expect(pills()).toEqual([null, null, null, null, null])
   })
 
   it('underlines the open section and keeps one tab stop', async () => {
@@ -213,6 +249,193 @@ describe('the panel tablist (S1)', () => {
       within(tabs()).getByRole('tab', { name: /^Jobs/ }).id,
     )
   })
+})
+
+describe('the count beside the tab word (S13)', () => {
+  it('draws a pill only where there is something to count', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    // Cambios 2, Tareas 3/6, Agentes 3, Trabajos 1 - and Revisión draws nothing:
+    // its dash is not a zero, it is the absence of an answer.
+    expect(pills()).toEqual(['2', '3/6', '3', '1', null])
+  })
+
+  it('draws no pill for a zero, and keeps a fraction that has a total', () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({
+          changes: changesView({ count: 0 }),
+          todo: todoView({ done: 0, total: 3 }),
+          jobs: jobsView([]),
+        }),
+        helpers: helpersPanel([]),
+      },
+    })
+
+    // Nothing changed, nothing runs, no agent: no pill and no reserved space, so
+    // «Trabajos» reads alone (the maintainer's «no se muestre nada»). «0/3» stays:
+    // it is progress, and the only information the Tareas tab has.
+    expect(pills()).toEqual([null, '0/3', null, null, null])
+    expect(tabWords()).toEqual(['Changes', 'Tasks 0/3', 'Agents', 'Jobs', 'Review'])
+  })
+
+  it('draws no pill for a fraction of nothing', () => {
+    render(StatePanel, {
+      props: { panel: panelView({ todo: todoView({ done: 0, total: 0 }) }), helpers: null },
+    })
+
+    expect(pills()).toEqual([null, null, null, null, null])
+  })
+
+  it('gives the open tab the accent pill, and leaves the others quiet', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    const accented = () =>
+      within(tabs())
+        .getAllByRole('tab')
+        .map((tab) => tab.querySelector('.sp-tab-count')?.classList.contains('sp-tab-count-on') ?? false)
+
+    // The artboard opens on the agents.
+    expect(accented()).toEqual([false, false, true, false, false])
+
+    await open(/^Tasks/)
+    expect(accented()).toEqual([false, true, false, false, false])
+  })
+})
+
+describe('the name every tab answers to (S13)', () => {
+  afterEach(() => setLanguage('en'))
+
+  it('states the count the pill draws, in both languages', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    const list = tabs()
+
+    expect(within(list).getByRole('tab', { name: 'Agents 3' })).toBeTruthy()
+    // The fraction is said in the app's own words: no reader hears a slash.
+    expect(within(list).getByRole('tab', { name: 'Tasks, 3 of 6' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Review, no data' })).toBeTruthy()
+
+    setLanguage('es')
+    await tick()
+
+    expect(within(list).getByRole('tab', { name: 'Agentes 3' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Tareas, 3 de 6' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Revisión, sin datos' })).toBeTruthy()
+  })
+
+  it('says a tab with nothing to count has none, in both languages', async () => {
+    render(StatePanel, {
+      props: { panel: panelView({ jobs: jobsView([]) }), helpers: null },
+    })
+    const list = tabs()
+
+    // The pill is gone, so the NAME carries what it no longer draws.
+    expect(within(list).getByRole('tab', { name: 'Jobs, none' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Review, no data' })).toBeTruthy()
+
+    setLanguage('es')
+    await tick()
+
+    expect(within(list).getByRole('tab', { name: 'Trabajos, ninguno' })).toBeTruthy()
+    expect(within(list).getByRole('tab', { name: 'Revisión, sin datos' })).toBeTruthy()
+  })
+})
+
+describe('the narrow row (S13)', () => {
+  /**
+   * Lay the row out the way the browser would: `box` is what it has, `full` what
+   * its labels ask for and `folded` what the folded row asks. jsdom lays nothing
+   * out, so the numbers are the test's and the decision is the component's.
+   */
+  function lay(box: number, full: number, folded: number): HTMLElement {
+    const row = tabs()
+    Object.defineProperty(row, 'clientWidth', { value: box, configurable: true })
+    Object.defineProperty(row, 'scrollWidth', {
+      get: () => (row.classList.contains(FOLDED) ? folded : full),
+      configurable: true,
+    })
+    return row
+  }
+
+  /** Let the row look at itself again, as its observer does when its box moves. */
+  async function look(): Promise<void> {
+    for (const callback of looking) callback()
+    await tick()
+  }
+
+  afterEach(() => {
+    document.body.removeAttribute('style')
+  })
+
+  it('folds the row when its labels no longer fit, and comes back when they do', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    // The artboard's numbers: the labels ask 252.2px of a 250px row.
+    lay(250, 252.2, 132)
+    await look()
+
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+    // The label is hidden, never removed: the name and the bubble still have it.
+    expect(within(tabs()).getAllByRole('tab')[0].querySelector('.sp-tab-label')).not.toBeNull()
+    expect(within(tabs()).getByRole('tab', { name: 'Agents 3' })).toBeTruthy()
+
+    lay(320, 252.2, 132)
+    await look()
+
+    expect(tabs().classList.contains(FOLDED)).toBe(false)
+  })
+
+  it('measures the full row, never the folded one it is drawing', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    // A folded row asks 132px, so a row that measured itself folded would always
+    // fit and never unfold. Here the full row asks 252.2 of 140: it must fold.
+    lay(140, 252.2, 132)
+    await look()
+
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+  })
+
+  it('waits for room to spare before it draws the labels again', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    lay(250, 252.2, 132)
+    await look()
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+
+    // 252.2 in 256 fits by 3.8px - inside the band, so the row does not flicker.
+    lay(256, 252.2, 132)
+    await look()
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+
+    // 264 leaves 11.8px of air: past the band, so the labels come back.
+    lay(264, 252.2, 132)
+    await look()
+    expect(tabs().classList.contains(FOLDED)).toBe(false)
+  })
+
+  it('looks again when the reader changes the interface font', async () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+    lay(250, 252.2, 132)
+    await look()
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+
+    // A wider face is painted on the PAGE, not on the row: the row's box never
+    // moves, so its observer cannot see the labels growing (S13).
+    lay(320, 252.2, 132)
+    await look()
+    expect(tabs().classList.contains(FOLDED)).toBe(false)
+
+    document.body.style.fontFamily = 'Georgia, serif'
+    lay(320, 360, 132)
+    await lookAfterStyle()
+    expect(tabs().classList.contains(FOLDED)).toBe(true)
+  })
+
+  /** Wait for the page's own style change to reach the row, then let it look. */
+  async function lookAfterStyle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
+  }
 })
 
 describe('the Agentes tab (S2)', () => {

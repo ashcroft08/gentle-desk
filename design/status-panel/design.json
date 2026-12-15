@@ -22,6 +22,13 @@
       "tradeoff": "Una propuesta: la tarjeta abre y cierra el hilo (sin flecha; Escape y esconder el panel también cierran), el pedido con formato en 3 líneas con Ver más, un solo reloj y sin frases crudas del agente",
       "width": 1440,
       "height": 900
+    },
+    {
+      "file": "04-tab-counts.html",
+      "title": "Los conteos de las pestañas: al lado, en píldora, sin cortes",
+      "tradeoff": "Una propuesta: el conteo queda AL LADO de la etiqueta (no debajo) en una píldora callada -más chica, tabular, en acento en la pestaña abierta- y SÓLO se dibuja cuando hay algo que contar: el «—» y el 0 no ocupan lugar, «0/3» sí porque es avance, y el nombre accesible igual dice el conteo («ninguno», «sin datos»); el pliegue a ícono + conteo con la etiqueta en globo lo decide el desborde real medido por el navegador, no un ancho fijo, así ninguna pestaña se corta en el borde",
+      "width": 1440,
+      "height": 2700
     }
   ],
   "feature": "odd/tasks/status-panel.md"

@@ -63,6 +63,20 @@ drawing it.
   the card (the agent's total), so one number; the child's raw status phrases (e.g. "prompt accepted") are not drawn.
 - S9: nothing else changes - no persistence of panel visibility this cycle, no
   shortcut, no new settings section.
+- S13 (L14 verbatim, artboard design/status-panel/04-tab-counts.html): «los numeros es mejor abajo del texto o asi
+  esta bien a lado?» - the count stays BESIDE its label (answer accepted: beside, never below), drawn as a quiet pill:
+  smaller than the label, tabular numerals, muted; the open tab's pill takes the accent. And «si no hay nada en vez de
+  mostrarse un guion - que ocupa espacio y no dice nada, no se muestre nada, y solo ocupe espacio cuando se esta
+  haciendo algo y este un numero ahi», with the maintainer's choice «Esconder el "—" y el "0"; "0/3" se queda»: the
+  pill is drawn ONLY when there is something to count - the dash (no answer) and a real zero draw no pill and reserve no
+  space, a fraction with a total above zero stays («0/3» is progress, the only thing the Tareas tab knows), a fraction
+  with total 0 hides like a zero. The count is never lost to a reader: every tab's accessible name states it in both
+  languages («Agentes, ninguno» / «Agents, none»; «Revisión, sin datos» / «Review, no data»; «Tareas, 0 de 3»). The fold
+  to icon + count (label in a bubble, name kept) is decided by the row's REAL overflow measured in the browser - a
+  ResizeObserver on the row comparing `scrollWidth` with `clientWidth` after restoring the full form, unfolding only
+  with a small hysteresis to spare - never a fixed width: a font-metric table (GDI+) said 320px fits, and the window
+  (DirectWrite) still clipped. Whatever the font family or size chosen in Settings > Appearance, no tab is ever cut.
+  Tokens come from theme.css/app.css, not from design/system.md (stale).
 
 ## Tasks
 
@@ -87,6 +101,11 @@ drawing it.
 - [x] T4 (S11) Route: gentle-ai-worker: remove the tablist, Perfil as an icon button, the badge on the panel icon, the
   agent thread's back to the chat; artboard 02 is the spec.
 - [x] T5 (S12) Route: gentle-ai-worker after artboard 03 is approved.
+- [ ] T6 (S13) Route: gentle-ai-worker, after artboard 04-tab-counts.html was approved on the canvas: the tab counts
+  beside the label in a pill drawn only when there is something to count (format.ts's `tabPill`), the accessible names
+  in both languages (copy.ts's `tabName`), and the fold to icon + count decided by the row's measured overflow with
+  hysteresis (panel/fold.ts + PanelTabs.svelte), under the component's line budget (the pill's dress and the folded row
+  live in app.css).
 
 ## Allowed edit surfaces
 
@@ -135,3 +154,13 @@ drawing it.
 - L13 (2026-12-13): T5 delivered. Findings: the card step was the child's lastStep (status phrases) - now derived
   from the thread's last tool call; gentle-pi bounds an agent's prompt to 200 UTF-16 units on the wire
   (agents-rpc-publisher PROMPT_LIMIT), so the desk shows a cut note; a whole prompt needs an upstream change.
+- L14 (2026-12-13, maintainer, verbatim): «una cosa que es de diseño los numeros es mejor abajo del texto o asi esta
+  bien a lado?» - the count stays BESIDE the label (answer accepted); then «si no hay nada en vez de mostrarse un guion
+  - que ocupa espacio y no dice nada, no se muestre nada, y solo ocupe espacio cuando se esta haciendo algo y este un
+  numero ahi», and their choice «Esconder el "—" y el "0"; "0/3" se queda». Artboard
+  design/status-panel/04-tab-counts.html drawn as ONE proposal (frames A-E plus B2, the moment a count appears),
+  approved on the canvas; implement handoff received. S13 and T6 record it. Tokens: design/system.md is STALE (app.css
+  changed after it), so every colour, type size, spacing and radius was taken from apps/desktop/src/theme.css and
+  apps/desktop/src/app.css, exactly as the artboard did. The fold is decided by the browser's own overflow and not by a
+  measured width: the GDI+ table that said 320px fits was how an earlier draft's 310px threshold missed the real
+  DirectWrite clip.
