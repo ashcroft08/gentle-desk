@@ -481,6 +481,80 @@ fn the_queued_first_message_follows_a_rekey_and_goes_out_on_the_first_child_even
 }
 
 #[test]
+fn a_queued_first_message_survives_another_new_chat_fold_and_goes_out_once() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("two-spaces");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("two-spaces");
+
+    let first_answer = phone.new_chat(&id, "primero");
+    assert_eq!(status_of(&first_answer), 200, "`{first_answer}`");
+    let first = json_of(&first_answer)["chat"]
+        .as_str()
+        .expect("a chat")
+        .to_owned();
+    let first_id = ChatId::of_text(&first).expect("a chat id");
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcessBackground {
+            chat: first_id.clone()
+        }]
+    );
+
+    // The second new chat's `OpenNewChat` fold sees the first chat's queued
+    // first message still waiting: leaving Opening is what delivers it, not
+    // another new chat's fold, and that fold must neither drop it nor flush it
+    // early.
+    let second_answer = phone.new_chat(&id, "segundo");
+    assert_eq!(status_of(&second_answer), 200, "`{second_answer}`");
+    let second = json_of(&second_answer)["chat"]
+        .as_str()
+        .expect("a chat")
+        .to_owned();
+    let second_id = ChatId::of_text(&second).expect("a chat id");
+    assert_ne!(first, second, "each new chat gets its own id");
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcessBackground {
+            chat: second_id.clone()
+        }],
+        "the second fold starts the second chat and flushes nothing early"
+    );
+    assert_eq!(phone.said(&first), Vec::<String>::new());
+    assert_eq!(phone.said(&second), Vec::<String>::new());
+
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: first_id.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: first_id.clone(),
+            rpc: RpcCommand::Prompt {
+                message: "primero".to_owned()
+            },
+        }],
+        "the first chat's message still goes out on its own completion"
+    );
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: second_id.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: second_id.clone(),
+            rpc: RpcCommand::Prompt {
+                message: "segundo".to_owned()
+            },
+        }],
+        "the second chat's message goes out once on its own completion"
+    );
+    assert_eq!(phone.said(&first), vec!["primero".to_owned()]);
+    assert_eq!(phone.said(&second), vec!["segundo".to_owned()]);
+}
+
+#[test]
 fn an_unknown_workspace_id_is_the_bare_404_and_changes_nothing() {
     let phone = Phone::start();
     phone.taken();

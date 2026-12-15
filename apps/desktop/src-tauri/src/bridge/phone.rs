@@ -522,9 +522,12 @@ impl AppStateHolder {
     /// the `OpenProcess` command, rewritten to `OpenProcessBackground` so the
     /// host's foreground mark stays where the desktop had it (the same command
     /// `continue` emits). The first message is queued before the start is asked
-    /// for, so the very first completion cannot race it.
+    /// for, so the very first completion cannot race it. Both folds answer
+    /// per-chat commands (an `OpenNewChat` fold can flush another chat's queued
+    /// first message), and every one of them is delivered, like every other
+    /// entry point.
     fn open_new_chat(&self, path: &str, text: &str) -> Result<Outcome, Complaint> {
-        let (view, _) = self.apply(gentle_app::Input::Intent(Intent::OpenNewChat));
+        let (view, folded_commands) = self.apply(gentle_app::Input::Intent(Intent::OpenNewChat));
         let chat = view
             .foreground_chat
             .as_deref()
@@ -536,15 +539,13 @@ impl AppStateHolder {
         let (_, start_commands) = self.apply(gentle_app::Input::Intent(Intent::EnsureStarted(
             chat.clone(),
         )));
-        let commands: Vec<gentle_app::ChatCommand> = start_commands
-            .into_iter()
-            .map(|command| match command {
-                gentle_app::ChatCommand::OpenProcess { chat: named } if named == chat => {
-                    gentle_app::ChatCommand::OpenProcessBackground { chat: named }
-                }
-                other => other,
-            })
-            .collect();
+        let mut commands = folded_commands;
+        commands.extend(start_commands.into_iter().map(|command| match command {
+            gentle_app::ChatCommand::OpenProcess { chat: named } if named == chat => {
+                gentle_app::ChatCommand::OpenProcessBackground { chat: named }
+            }
+            other => other,
+        }));
         self.push_phone();
         self.deliver_chat_commands(commands);
         Ok(Outcome::NewChat {
