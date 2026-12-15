@@ -27,7 +27,7 @@ export function createPushState() {
   }
 
   async function refresh(): Promise<void> {
-    if (!isPushSupported() || !isInstalled()) {
+    if (!isPushSupported() || !(await isInstalled())) {
       view = 'install'
       return
     }

@@ -27,10 +27,11 @@ function subOf(endpoint: string): FakeSub {
   }
 }
 
-/** Installs a fake browser: standalone, a controller, permission and pushManager. */
+/** Installs a fake browser: standalone, a worker registration, permission and pushManager. */
 function fakeBrowser(options: {
   standalone?: boolean
   controller?: boolean
+  registered?: boolean
   permission?: NotificationPermission
   asked?: NotificationPermission
   subscribed?: FakeSub | null
@@ -61,10 +62,12 @@ function fakeBrowser(options: {
     },
   )
   const controller = options.controller ?? true
+  const registered = options.registered ?? true
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: {
       controller: controller ? {} : null,
+      getRegistration: vi.fn(async () => (registered ? {} : undefined)),
       ready: Promise.resolve({
         pushManager: { subscribe, getSubscription },
       }),
@@ -108,8 +111,16 @@ describe('state D: not installed', () => {
     expect(b.subscribe).not.toHaveBeenCalled()
   })
 
-  it('treats a missing service worker controller as not installed too', async () => {
-    fakeBrowser({ standalone: true, controller: false })
+  it('treats a registered worker without a controller as installed', async () => {
+    fakeBrowser({ standalone: true, controller: false, registered: true })
+    render(PushOffer, { copy: EN })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: EN.pushActivate })).toBeTruthy())
+    expect(screen.queryByText(EN.pushInstallBody)).toBeNull()
+  })
+
+  it('treats no service worker registration as not installed', async () => {
+    fakeBrowser({ standalone: true, controller: false, registered: false })
     render(PushOffer, { copy: EN })
 
     await waitFor(() => expect(screen.getByText(EN.pushInstallBody)).toBeTruthy())

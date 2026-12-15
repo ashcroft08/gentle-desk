@@ -41,14 +41,19 @@ export function isStandalone(): boolean {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
-/** Whether a service worker controls this page (there is an installed PWA shell). */
-export function hasController(): boolean {
-  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null
+/** Whether this origin has a registered service worker (there is an installed PWA shell). */
+export async function hasRegistration(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false
+  try {
+    return (await navigator.serviceWorker.getRegistration()) != null
+  } catch {
+    return false
+  }
 }
 
-/** The installed-app check state D uses: standalone AND a controlling worker. */
-export function isInstalled(): boolean {
-  return isStandalone() && hasController()
+/** The installed-app check state D uses: standalone AND a registered worker. */
+export async function isInstalled(): Promise<boolean> {
+  return isStandalone() && (await hasRegistration())
 }
 
 /** The current notification permission, narrowed to the three states. */
