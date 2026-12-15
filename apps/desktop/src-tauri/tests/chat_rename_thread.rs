@@ -19,6 +19,7 @@ use gentle_core::rpc::{decode_line, Decoded, RpcEvent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::chat_rename;
 use gentle_desk_lib::contract::{MessageRole, ViewState};
+use gentle_desk_lib::workspace_remove::CloseFirst;
 
 /// A scratch directory of the system temp directory, never inside the worktree.
 struct Scratch(tempfile::TempDir);
@@ -124,10 +125,44 @@ fn answered() -> Vec<(MessageRole, String)> {
     ]
 }
 
+/// The closes a rename asks for, recorded: these files are healthy ones, so a
+/// close here would be the bug (only a rename that HEALS a detached file stops
+/// that chat's child).
+#[derive(Default)]
+struct Closes {
+    closed: std::sync::Mutex<Vec<String>>,
+}
+
+impl Closes {
+    fn closed(&self) -> Vec<String> {
+        self.closed
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+}
+
+impl CloseFirst for Closes {
+    fn close(&self, session: &str) {
+        self.closed
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .push(session.to_owned());
+    }
+}
+
 /// The rename the row's inline editor sends, through the module the command
-/// calls, with the real disk seam and the holder's own activity rule.
+/// calls, with the real disk seam, the holder's own activity rule and a recorded
+/// close.
 fn rename(holder: &AppStateHolder, path: &str, name: &str) -> chat_rename::Renamed {
-    chat_rename::rename(holder, &DiskFiles, holder, path, name)
+    let close = Closes::default();
+    let renamed = chat_rename::rename(holder, &DiskFiles, holder, &close, path, name);
+    assert_eq!(
+        close.closed(),
+        Vec::<String>::new(),
+        "a healthy session file is renamed without stopping its child"
+    );
+    renamed
 }
 
 #[test]

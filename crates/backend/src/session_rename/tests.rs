@@ -342,6 +342,7 @@ fn the_tail_skips_every_id_less_line_and_the_header() {
         Tail {
             ends_with_newline: false,
             last_id: Some("m1".to_owned()),
+            trailing_detached: false,
         },
         "a file that stops short of a newline still names its last entry"
     );
@@ -370,33 +371,29 @@ fn the_tail_of_a_large_session_is_found_by_growing_from_the_end() {
 }
 
 #[test]
-fn a_session_whose_last_id_lies_past_the_scan_bound_answers_the_root() {
-    // The stated bound: the scan reads at most `TAIL_SCAN_MAX_BYTES` of the file's
-    // end, so a session whose only id is further back than that answers the root
-    // instead of costing a read of the whole file. Such a file is past the cap the
-    // desk draws at, so `parentId: null` is the documented limit and not a
-    // surprise.
+fn a_last_entry_longer_than_the_scan_bound_still_names_its_id() {
     let (_dir, path) = session_file();
     let filler = format!(
         r#"{{"type":"custom","customType":"filler","id":"f1","parentId":"m2","timestamp":"2026-01-01T00:03:00.000Z","data":"{}"}}"#,
         "x".repeat(9 * 1024 * 1024)
     );
     std::fs::write(&path, format!("{HEADER}\n{USER_TURN}\n{REPLY}\n{filler}\n"))
-        .expect("a session past the scan bound");
-
+        .expect("a session whose last line is larger than the scan bound");
     let tail = DiskFiles.tail(&path).expect("the tail reads");
-
     assert_eq!(
-        tail.last_id, None,
-        "the scan went past its bound instead of reading the whole file"
+        tail.last_id.as_deref(),
+        Some("f1"),
+        "the scan bound must not detach the conversation: {tail:?}"
     );
-    // And the rename still writes a valid single node, never a failed one.
     rename_session(&DiskFiles, &path, "Ejemplo 1").expect("the append runs");
     let after = entries(&path);
     assert_eq!(
-        after.last().and_then(|entry| entry.get("parentId")),
-        Some(&Value::Null),
-        "the bound answers the root, and the entry is still a node"
+        after
+            .last()
+            .and_then(|entry| entry.get("parentId"))
+            .and_then(Value::as_str),
+        Some("f1"),
+        "the rename attaches to the last real entry, never a detaching root"
     );
 }
 
@@ -418,4 +415,40 @@ fn the_timestamp_is_the_iso_form_pi_writes_and_the_parser_reads_it_back() {
         "2026-01-01T00:00:00.000Z",
         "a known instant, so a slipped month or a leap year is caught"
     );
+}
+
+#[test]
+fn the_tail_says_whether_the_last_line_is_the_dangling_one() {
+    // The fact the rename command decides on: a file whose LAST line is an entry
+    // with no id is one the next rename heals, and a healthy file is not.
+    let healthy = format!("{HEADER}\n{USER_TURN}\n{REPLY}\n");
+    let healthy_tail = tail_of(&healthy);
+    assert!(!healthy_tail.trailing_detached, "{healthy_tail:?}");
+    assert_eq!(healthy_tail.last_id.as_deref(), Some("m2"));
+
+    let broken = format!("{HEADER}\n{USER_TURN}\n{REPLY}\n{DANGLING}\n");
+    let broken_tail = tail_of(&broken);
+    assert!(broken_tail.trailing_detached, "{broken_tail:?}");
+    assert_eq!(
+        broken_tail.last_id.as_deref(),
+        Some("m2"),
+        "the dangling line is never the parent"
+    );
+
+    assert!(
+        !tail_of(&format!("{HEADER}\n")).trailing_detached,
+        "a session with no entry yet is not a detached one"
+    );
+    assert!(!tail_of("").trailing_detached, "neither is an empty file");
+
+    // The same answer from the real disk, which is the one the command reads.
+    let (_dir, path) = session_file();
+    std::fs::write(&path, &broken).expect("the file the bug leaves behind");
+    let read = DiskFiles.tail(&path).expect("the tail reads");
+    assert!(read.trailing_detached, "{read:?}");
+    assert_eq!(read.last_id.as_deref(), Some("m2"));
+
+    std::fs::write(&path, &healthy).expect("a healthy file");
+    let read = DiskFiles.tail(&path).expect("the tail reads");
+    assert!(!read.trailing_detached, "{read:?}");
 }

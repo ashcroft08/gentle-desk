@@ -42,6 +42,7 @@ use gentle_desk_lib::contract::{
 use gentle_desk_lib::effects::RuntimeExecutor;
 use gentle_desk_lib::events::{EventPump, Push};
 use gentle_desk_lib::pending::PendingFolders;
+use gentle_desk_lib::workspace_remove::ShellClose;
 
 /// The stand-in child, relative to the repository root.
 const FAKE: &str = "tools/fake-gentle-shell/fake.mjs";
@@ -217,10 +218,31 @@ impl Bridge {
     }
 
     /// The rename a sidebar row's inline editor sends, through the very module
-    /// the `rename_session` command calls: the real disk seam, and the holder's
-    /// own activity rule as the `WorkingChats` it hands over.
+    /// the `rename_session` command calls: the real disk seam, the holder's own
+    /// activity rule, and the app's own Close chat as the close it hands over
+    /// (the shell's `Bridge::close_first`, assembled here from the same public
+    /// pieces so a windowless test runs the real close).
     fn rename(&self, chat: &str, name: &str) -> Renamed {
-        chat_rename::rename(&self.holder, &DiskFiles, self.holder.as_ref(), chat, name)
+        let executor = Arc::clone(&self.app.executor);
+        let folding = Arc::clone(&self.holder);
+        let run: Arc<dyn Fn(Vec<gentle_app::ChatCommand>) + Send + Sync> =
+            Arc::new(move |commands| {
+                for command in commands {
+                    let ran = gentle_desk_lib::effects::run_one(command, executor.as_ref());
+                    for input in ran.inputs {
+                        folding.fold_input(input);
+                    }
+                }
+            });
+        let close = ShellClose::new(Arc::clone(&self.holder), run);
+        chat_rename::rename(
+            &self.holder,
+            &DiskFiles,
+            self.holder.as_ref(),
+            &close,
+            chat,
+            name,
+        )
     }
 
     /// The pass the rename command asks for once the append landed: the session
@@ -1037,4 +1059,83 @@ fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
         renamed.view.activity, working.activity,
         "and the working mark the progress row counts from"
     );
+}
+
+#[test]
+fn renaming_a_chat_the_old_build_detached_heals_it_and_stops_its_child_once() {
+    // The maintainer's "Ejemplo 1": a chat the buggy build already renamed, whose
+    // child is live and holding the broken chain. The repair writes an entry that
+    // attaches to the last real one, and the child that loaded the broken chain is
+    // closed through the app's own Close chat - an EXPECTED close, so no death
+    // notice - and the next use starts a fresh child over the healed file.
+    let Some(harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, _settled) = chat_with_a_turn(&bridge);
+    let session = stored
+        .strip_prefix("session:")
+        .expect("a stored chat names its session file");
+    let file = Path::new(session);
+    let mut broken = std::fs::read_to_string(file).expect("the stand-in's session file");
+    if !broken.ends_with('\n') {
+        broken.push('\n');
+    }
+    // The line the buggy rename left: no id, no parent.
+    broken.push_str("{\"type\":\"session_info\",\"name\":\"Old buggy name\"}\n");
+    std::fs::write(file, &broken).expect("the session file the bug leaves behind");
+    let first_pid = start_pids(harness.log())[0];
+
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+
+    assert!(renamed.written, "the append landed");
+    assert!(renamed.healed, "the rename repaired the detached file");
+    assert_eq!(
+        renamed.view.foreground_chat, None,
+        "the healed chat's child was closed, so it left the open set"
+    );
+    wait_for("the healed chat's child to stop", || {
+        exited(harness.log(), first_pid).then_some(())
+    });
+    let view = wait_for("the expected close to be folded", || {
+        let view = bridge.holder.view();
+        (view.open_chats == 0).then_some(view)
+    });
+    assert!(
+        view.notices.is_empty(),
+        "an expected close is not a death: {:?}",
+        view.notices
+    );
+    // The repair itself: the broken line is kept, and a node with an id follows it.
+    let healed = std::fs::read_to_string(file).expect("the session file");
+    assert!(
+        healed.starts_with(&broken),
+        "no existing byte was rewritten"
+    );
+    let appended: serde_json::Value =
+        serde_json::from_str(healed.lines().last().expect("the appended line"))
+            .expect("the appended line is JSON");
+    assert_eq!(
+        appended.get("type").and_then(|kind| kind.as_str()),
+        Some("session_info")
+    );
+    assert_eq!(
+        appended.get("name").and_then(|value| value.as_str()),
+        Some("Ejemplo 1")
+    );
+    assert!(
+        appended
+            .get("id")
+            .and_then(|id| id.as_str())
+            .is_some_and(|id| !id.is_empty()),
+        "the repaired entry is a node: {appended}"
+    );
+
+    // The next use: the chat is opened again and a FRESH child reads the healed file.
+    bridge.dispatch(UiIntent::OpenChat {
+        chat_id: stored.clone(),
+    });
+    wait_for("a fresh child for the repaired chat", || {
+        (start_pids(harness.log()).len() == 2).then_some(())
+    });
 }

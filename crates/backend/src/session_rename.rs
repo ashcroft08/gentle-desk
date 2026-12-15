@@ -25,6 +25,13 @@
 //! writes itself. Renaming a chat that an older build left with a dangling line
 //! HEALS it, because the new node's parent is the last real entry, not that line.
 //!
+//! The end of the file is read BACKWARDS, one bounded window at a time: a rename
+//! must not cost a pass over a session of many MiB. A file whose last id-bearing
+//! entry does not fit in [`TAIL_SCAN_MAX_BYTES`] of its end still gets its id,
+//! because the scan then falls back to ONE full pass from the start: a rename is a
+//! rare action, and reading the file once beats writing a node that detaches a
+//! conversation pi itself reads without any cap.
+//!
 //! One window is left open and is stated here instead of hidden: the tail is read
 //! and then the line is appended, so a child that writes between the two would put
 //! an entry the new node does not name after it. The rename's own rule keeps that
@@ -43,7 +50,7 @@
 //! and [`DiskFiles`] is the one real implementation.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -108,13 +115,20 @@ pub struct Tail {
     pub ends_with_newline: bool,
     /// The id the next entry attaches to, or `None` for the chain's root.
     pub last_id: Option<String>,
+    /// Whether the file's LAST line is an entry that names no id: the dangling
+    /// `session_info` line an older build appended. The rename that follows HEALS
+    /// the file, because the entry it appends attaches to the last real entry
+    /// instead of to that line - and a child that already loaded this session
+    /// holds `undefined` as its leaf, so the caller has to give it a fresh load.
+    pub trailing_detached: bool,
 }
 
 /// The two calls the append needs from a file: what the end of it says, and one
 /// append of bytes at the end. Nothing here creates, truncates or rewrites a
 /// file, and a missing file is an error, never a new session.
 pub trait SessionFiles {
-    /// What the file's end says: its trailing newline and the last entry id.
+    /// What the file's end says: its trailing newline, the last entry id and
+    /// whether the last line is a dangling entry (see [`Tail`]).
     fn tail(&self, path: &Path) -> io::Result<Tail>;
 
     /// Appends `bytes` at the end of an EXISTING file and does not create one.
@@ -126,57 +140,32 @@ pub trait SessionFiles {
 pub struct DiskFiles;
 
 impl SessionFiles for DiskFiles {
-    /// Reads only the END of the file, backwards: one window of
-    /// [`TAIL_WINDOW_BYTES`] normally, doubled while it holds no id, and never
-    /// more than [`TAIL_SCAN_MAX_BYTES`] of the file. So a rename costs a bounded
-    /// read instead of one pass over a session that can be many MiB.
+    /// Reads the END of the file backwards: one window of [`TAIL_WINDOW_BYTES`]
+    /// normally, doubled while it holds no id, and at most
+    /// [`TAIL_SCAN_MAX_BYTES`] of the file. A file whose last id lies further back
+    /// than that is read ONCE from the start instead, because writing a node that
+    /// detaches the conversation is worse than one pass of a rare action.
     fn tail(&self, path: &Path) -> io::Result<Tail> {
         let mut file = File::open(path)?;
         let length = file.metadata()?.len();
         if length == 0 {
             return Ok(Tail::default());
         }
-        let mut last = [0u8; 1];
-        file.seek(SeekFrom::Start(length - 1))?;
-        file.read_exact(&mut last)?;
-        let ends_with_newline = last[0] == b'\n';
-        let mut window = TAIL_WINDOW_BYTES.min(length);
-        loop {
-            let start = length - window;
-            // A window that begins inside a line hands the scan half an entry:
-            // it is dropped instead of being read as one. One byte before the
-            // window is enough to know.
-            let cut = if start == 0 {
-                false
-            } else {
-                let mut before = [0u8; 1];
-                file.seek(SeekFrom::Start(start - 1))?;
-                file.read_exact(&mut before)?;
-                before[0] != b'\n'
-            };
-            file.seek(SeekFrom::Start(start))?;
-            let mut buffer = vec![0u8; usize::try_from(window).unwrap_or(usize::MAX)];
-            file.read_exact(&mut buffer)?;
-            if let Some(id) = last_parent_id(&buffer, cut) {
-                return Ok(Tail {
-                    ends_with_newline,
-                    last_id: Some(id),
-                });
-            }
-            // Nothing to attach to in what was read: widen, unless there is
-            // nothing left to read or the scan reached its bound.
-            let wider = window
-                .saturating_mul(2)
-                .min(length)
-                .min(TAIL_SCAN_MAX_BYTES);
-            if start == 0 || wider <= window {
-                return Ok(Tail {
-                    ends_with_newline,
-                    last_id: None,
-                });
-            }
-            window = wider;
-        }
+        let ends_with_newline = byte_at(&mut file, length - 1)? == b'\n';
+        let scanned = scan_backwards(&mut file, length)?;
+        let trailing_detached = scanned.last_line.as_deref().is_some_and(detached_tail);
+        // None with nothing left to read is the chain's root; None with the scan
+        // stopped at its bound may hide an id, and that case gets the full pass.
+        let last_id = match (scanned.last_id, scanned.bounded) {
+            (Some(id), _) => Some(id),
+            (None, true) => last_id_forward(path)?,
+            (None, false) => None,
+        };
+        Ok(Tail {
+            ends_with_newline,
+            last_id,
+            trailing_detached,
+        })
     }
 
     fn append(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -190,6 +179,111 @@ impl SessionFiles for DiskFiles {
     }
 }
 
+/// What one backward window came to.
+struct Scanned {
+    /// The id of the last entry that carries one, when it was inside the read.
+    last_id: Option<String>,
+    /// The file's last non-empty line, when it was inside the read.
+    last_line: Option<String>,
+    /// The scan stopped at [`TAIL_SCAN_MAX_BYTES`] without an id: one may lie
+    /// further back, so the answer is not the chain's root.
+    bounded: bool,
+}
+
+/// Reads the file's end window by window, newest last, and answers the last entry
+/// id it found.
+fn scan_backwards(file: &mut File, length: u64) -> io::Result<Scanned> {
+    let mut window = TAIL_WINDOW_BYTES.min(length);
+    loop {
+        let start = length - window;
+        // A window that begins inside a line hands the scan half an entry: it is
+        // dropped instead of being read as one. One byte before the window is
+        // enough to know.
+        let cut = start > 0 && byte_at(file, start - 1)? != b'\n';
+        file.seek(SeekFrom::Start(start))?;
+        let mut buffer = vec![0u8; usize::try_from(window).unwrap_or(usize::MAX)];
+        file.read_exact(&mut buffer)?;
+        let last_line = last_line_of(&buffer, cut);
+        let text = String::from_utf8_lossy(&buffer);
+        let mut lines: Vec<&str> = text.lines().collect();
+        if cut && !lines.is_empty() {
+            lines.remove(0);
+        }
+        if let Some(id) = lines.into_iter().rev().find_map(parent_id_of) {
+            return Ok(Scanned {
+                last_id: Some(id),
+                last_line,
+                bounded: false,
+            });
+        }
+        // Nothing to attach to in what was read: widen, unless there is nothing
+        // left to read or the scan reached its bound.
+        let wider = window
+            .saturating_mul(2)
+            .min(length)
+            .min(TAIL_SCAN_MAX_BYTES);
+        if start == 0 {
+            return Ok(Scanned {
+                last_id: None,
+                last_line,
+                bounded: false,
+            });
+        }
+        if wider <= window {
+            return Ok(Scanned {
+                last_id: None,
+                last_line,
+                bounded: true,
+            });
+        }
+        window = wider;
+    }
+}
+
+/// One full pass from the START, for the file whose last id lies past the backward
+/// scan's bound: the last entry that names an id wins, and a line that is not
+/// UTF-8 is read as the bytes it holds instead of failing the rename.
+fn last_id_forward(path: &Path) -> io::Result<Option<String>> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut last = None;
+    loop {
+        buffer.clear();
+        if reader.read_until(b'\n', &mut buffer)? == 0 {
+            return Ok(last);
+        }
+        let line = String::from_utf8_lossy(&buffer);
+        if let Some(id) = parent_id_of(&line) {
+            last = Some(id);
+        }
+    }
+}
+
+/// The byte at `offset`, which the caller has checked is inside the file.
+fn byte_at(file: &mut File, offset: u64) -> io::Result<u8> {
+    let mut byte = [0u8; 1];
+    file.seek(SeekFrom::Start(offset))?;
+    file.read_exact(&mut byte)?;
+    Ok(byte[0])
+}
+
+/// The last non-empty line of one window, `cut` saying the window began inside a
+/// line.
+fn last_line_of(buffer: &[u8], cut: bool) -> Option<String> {
+    let text = String::from_utf8_lossy(buffer);
+    let body = text.trim_end_matches(['\n', '\r']);
+    if body.is_empty() {
+        return None;
+    }
+    match body.rfind('\n') {
+        Some(at) => Some(body[at + 1..].trim_end_matches('\r').to_owned()),
+        // No newline in the window: the line is whole only when the window began
+        // at the file's start.
+        None if cut => None,
+        None => Some(body.to_owned()),
+    }
+}
+
 /// The [`Tail`] of an in-memory session file: the rule [`DiskFiles`] applies to the
 /// bytes it reads, over a whole text. Public so the fake seam of a test answers
 /// exactly like the disk instead of growing a second copy of the rule.
@@ -197,18 +291,36 @@ pub fn tail_of(text: &str) -> Tail {
     Tail {
         ends_with_newline: text.ends_with('\n'),
         last_id: text.lines().rev().find_map(parent_id_of),
+        trailing_detached: text
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .is_some_and(detached_tail),
     }
 }
 
-/// The last id in `buffer`, newest first: `cut` says the buffer starts inside a
-/// line, which is dropped because it is not an entry the file holds.
-fn last_parent_id(buffer: &[u8], cut: bool) -> Option<String> {
-    let text = String::from_utf8_lossy(buffer);
-    let mut lines: Vec<&str> = text.lines().collect();
-    if cut && !lines.is_empty() {
-        lines.remove(0);
+/// Whether one line is an entry that names no id - the dangling `session_info` line
+/// older builds appended. Such a line is never a parent, and a file that ends with
+/// one is a file the next rename HEALS.
+fn detached_tail(line: &str) -> bool {
+    let Ok(entry) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+        return false;
+    };
+    let Some(object) = entry.as_object() else {
+        return false;
+    };
+    // A line that is not an entry at all (a truncated write) is not the dangling
+    // line this heals either.
+    if object.get("type").and_then(|kind| kind.as_str()).is_none()
+        || object.get("type").and_then(|kind| kind.as_str()) == Some(SESSION_HEADER)
+    {
+        return false;
     }
-    lines.into_iter().rev().find_map(parent_id_of)
+    object
+        .get("id")
+        .and_then(|id| id.as_str())
+        .filter(|id| !id.is_empty())
+        .is_none()
 }
 
 /// The `id` of one entry that a new entry may attach to, or `None` when the line is
@@ -227,6 +339,38 @@ fn parent_id_of(line: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// What a rename would attach to, read from the file, with the name's own refusal
+/// answered FIRST: a blank name never asks the disk a question.
+///
+/// Split from [`append_rename`] so a caller can ask a question of its own between
+/// the read and the write - the rename command re-reads whether the chat's child
+/// started a turn in that gap - without a second implementation of either step.
+pub fn rename_target(
+    files: &dyn SessionFiles,
+    path: &Path,
+    name: &str,
+) -> Result<Tail, RenameError> {
+    require_name(name)?;
+    files
+        .tail(path)
+        .map_err(|error| RenameError::Disk(error.to_string()))
+}
+
+/// Appends the `session_info` entry for `name`, attaching to the `tail` the caller
+/// read, and changes nothing else about the file.
+pub fn append_rename(
+    files: &dyn SessionFiles,
+    path: &Path,
+    name: &str,
+    tail: &Tail,
+) -> Result<(), RenameError> {
+    require_name(name)?;
+    let line = rename_line(name.trim(), tail)?;
+    files
+        .append(path, line.as_bytes())
+        .map_err(|error| RenameError::Disk(error.to_string()))
+}
+
 /// Appends the new name to the session file at `path`, as one `session_info` entry
 /// that continues the file's chain, and changes nothing else about it.
 ///
@@ -238,17 +382,17 @@ pub fn rename_session(
     path: &Path,
     name: &str,
 ) -> Result<(), RenameError> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err(RenameError::EmptyName);
+    let tail = rename_target(files, path, name)?;
+    append_rename(files, path, name, &tail)
+}
+
+/// The name a rename may write: trimmed and not empty, refused before any read.
+fn require_name(name: &str) -> Result<(), RenameError> {
+    if name.trim().is_empty() {
+        Err(RenameError::EmptyName)
+    } else {
+        Ok(())
     }
-    let tail = files
-        .tail(path)
-        .map_err(|error| RenameError::Disk(error.to_string()))?;
-    let line = rename_line(trimmed, &tail)?;
-    files
-        .append(path, line.as_bytes())
-        .map_err(|error| RenameError::Disk(error.to_string()))
 }
 
 /// The bytes one rename appends: the separator the file needs, the `session_info`
