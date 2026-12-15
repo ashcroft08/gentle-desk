@@ -43,8 +43,8 @@ use gentle_runtime::workspaces;
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, Files, Open, Outcome, SavedFiles, SavedIndex,
-    SavedIndexView, SavedSession, Topic,
+    workspace, Action, Actor, Complaint, Files, KnownWorkspace, Open, Outcome, SavedFiles,
+    SavedIndex, SavedIndexView, SavedSession, Topic, WorkspaceIndex,
 };
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -139,6 +139,7 @@ pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
                 .and_then(|holder| holder.phone_snapshot(topic))
         }));
     arm_phone_saved(holder);
+    arm_phone_workspaces(holder);
 }
 
 /// Installs what the phone's saved-session routes read (phone-sessions S1, S2):
@@ -167,6 +168,19 @@ fn arm_phone_saved(holder: &Arc<AppStateHolder>) {
         Arc::new(move || weak.upgrade().and_then(|holder| holder.phone_saved_files()))
             as SavedFiles,
     );
+}
+
+/// Installs what lists every workspace the app knows (phone-new-chat S2, T2):
+/// the same config + session grouping the desktop sidebar draws, asked on every
+/// request so the list is the state as it is at that moment. Weak, like the
+/// other sinks: the holder owns the service this cell lives in.
+fn arm_phone_workspaces(holder: &Arc<AppStateHolder>) {
+    let workspaces = Arc::clone(holder.phone().workspaces());
+    let weak = Arc::downgrade(holder);
+    workspaces.arm(Arc::new(move || match weak.upgrade() {
+        Some(holder) => holder.phone_workspaces(),
+        None => Vec::new(),
+    }) as WorkspaceIndex);
 }
 
 /// Installs what runs the phone's actions (phone-access S6 P2, T4) on the
@@ -203,6 +217,9 @@ enum Fallback {
     /// A saved session's open (phone-sessions S4): the one command it can answer
     /// is `OpenProcess`, and its absence IS the idempotent "already open".
     Continue,
+    /// The phone's close (phone-new-chat S5, T2b): the desktop close answered
+    /// `CloseProcess`, and the chat left the open set on the way.
+    Closed,
 }
 
 /// What one action is about to do, or what it answers without touching anything.
@@ -219,6 +236,14 @@ enum Plan {
     },
     /// Nothing is folded, because the action is already answered.
     Done(Outcome),
+    /// A NEW chat in a known workspace (phone-new-chat S2, T2): the path was
+    /// resolved from the app's own workspace source and the plan has not touched
+    /// the state yet.
+    New { path: String, text: String },
+    /// A forced close of a busy chat (phone-new-chat S5, T2b): the phone's
+    /// confirm sheet accepted stopping it, so the app's working mark is released
+    /// and the desktop close intent then runs.
+    ForceClose { chat: ChatId },
 }
 
 impl AppStateHolder {
@@ -241,6 +266,8 @@ impl AppStateHolder {
     pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
         let (chat, intent, fallback) = match self.plan_action(action)? {
             Plan::Done(outcome) => return Ok(outcome),
+            Plan::New { path, text } => return self.open_new_chat(&path, &text),
+            Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Act {
                 chat,
                 intent,
@@ -341,6 +368,14 @@ impl AppStateHolder {
             // before anything is folded, so a refused continue changes nothing at
             // all.
             Action::Continue { session } => self.plan_continue(&session),
+            // A NEW chat in a workspace the app already knows (phone-new-chat S2,
+            // T2): the opaque id is resolved through the same known-workspace
+            // source the read lists, and every refusal is decided before anything
+            // is folded.
+            Action::New { workspace, text } => self.plan_new(&workspace, text),
+            // Closing one open chat (phone-new-chat S5, T2b): a busy chat refuses
+            // unless the PWA's confirm sheet sent `force`.
+            Action::Close { chat, force } => self.plan_close(&chat, force),
         }
     }
 
@@ -397,6 +432,229 @@ impl AppStateHolder {
             intent: Intent::OpenChatInBackground(chat),
             fallback: Fallback::Continue,
         })
+    }
+
+    /// The app's known workspaces, read through the runtime's own sidebar
+    /// grouping (phone-new-chat S2, T2): config entries plus session-derived
+    /// ones. The PATH is kept here for resolution and never serialized; the phone
+    /// receives only the opaque id and label through [`crate::phone::Workspaces`].
+    pub(super) fn phone_workspaces(&self) -> Vec<KnownWorkspace> {
+        let config = self.config_snapshot().config.clone();
+        let app = lock(&self.app);
+        let list = workspaces::build(&config, &app.sessions);
+        list.workspaces
+            .into_iter()
+            .filter_map(|space| {
+                let id = workspace::id_of(&space.key)?;
+                Some(KnownWorkspace {
+                    id,
+                    label: workspace::label(&space.label),
+                    path: space.path,
+                })
+            })
+            .collect()
+    }
+
+    /// The folder path behind one opaque workspace id, or `None` when the id
+    /// names no workspace the app knows. Searches the full known source, never
+    /// the bounded read list, and rejects any id not shaped like one this app
+    /// issues before looking.
+    fn phone_workspace_path(&self, id: &str) -> Option<String> {
+        if !workspace::id_shaped(id) {
+            return None;
+        }
+        self.phone_workspaces()
+            .into_iter()
+            .find(|workspace| workspace.id == id)
+            .map(|workspace| workspace.path)
+    }
+
+    /// `new`: resolve the opaque workspace id, check spawnability and the live
+    /// cap before touching state, then replay the desktop new-chat flow with the
+    /// folder hint for the allocated chat and the background start command.
+    fn plan_new(&self, workspace: &str, text: String) -> Result<Plan, Complaint> {
+        let path = self
+            .phone_workspace_path(workspace)
+            .ok_or(Complaint::NoWorkspace)?;
+        if self.cannot_spawn() {
+            return Err(Complaint::OpenFailed);
+        }
+        let room = {
+            let app = lock(&self.app);
+            !self.live_cap_refuses(&app)
+        };
+        if !room {
+            return Err(Complaint::ChatCap);
+        }
+        Ok(Plan::New { path, text })
+    }
+
+    /// `close`: resolve the chat like `send`, refuse a working chat or one with
+    /// a pending dialog unless `force`, then close through the desktop intent.
+    fn plan_close(&self, id: &str, force: bool) -> Result<Plan, Complaint> {
+        let chat = self.phone_chat(id)?;
+        let busy = {
+            let app = lock(&self.app);
+            app.chats.is_working(&chat) || !app.chats.dialogs(&chat).is_empty()
+        };
+        if busy && !force {
+            return Err(Complaint::Busy);
+        }
+        // Closing cancels any first message still waiting for this new chat.
+        self.drop_new_chat_prompt(&chat);
+        if busy {
+            return Ok(Plan::ForceClose { chat });
+        }
+        Ok(Plan::Act {
+            chat: chat.clone(),
+            intent: Intent::CloseChat(chat),
+            fallback: Fallback::Closed,
+        })
+    }
+
+    /// Allocates a new chat and starts it in the background in `path`, queueing
+    /// `text` as its first message (phone-new-chat S2, T2).
+    ///
+    /// `Intent::OpenNewChat` allocates the `new-N` chat and marks it Opening; the
+    /// folder hint is the workspace's path so its chip names the workspace before
+    /// its session row exists; the pending-folder table the executor consumes gets
+    /// the same path; and `Intent::EnsureStarted` records the start and answers
+    /// the `OpenProcess` command, rewritten to `OpenProcessBackground` so the
+    /// host's foreground mark stays where the desktop had it (the same command
+    /// `continue` emits). The first message is queued before the start is asked
+    /// for, so the very first completion cannot race it.
+    fn open_new_chat(&self, path: &str, text: &str) -> Result<Outcome, Complaint> {
+        let (view, _) = self.apply(gentle_app::Input::Intent(Intent::OpenNewChat));
+        let chat = view
+            .foreground_chat
+            .as_deref()
+            .and_then(ChatId::of_text)
+            .ok_or(Complaint::NotReady)?;
+        self.queue_new_chat_prompt(&chat, text.to_owned());
+        self.note_folder_hint(path, Some(chat.as_str()));
+        lock(&self.folders).clone().set(chat.as_str(), path);
+        let (_, start_commands) = self.apply(gentle_app::Input::Intent(Intent::EnsureStarted(
+            chat.clone(),
+        )));
+        let commands: Vec<gentle_app::ChatCommand> = start_commands
+            .into_iter()
+            .map(|command| match command {
+                gentle_app::ChatCommand::OpenProcess { chat: named } if named == chat => {
+                    gentle_app::ChatCommand::OpenProcessBackground { chat: named }
+                }
+                other => other,
+            })
+            .collect();
+        self.push_phone();
+        self.deliver_chat_commands(commands);
+        Ok(Outcome::NewChat {
+            chat: chat.as_str().to_owned(),
+        })
+    }
+
+    /// A forced close of a busy chat (phone-new-chat S5, T2b): release the
+    /// working mark through the app's expected-close fold so the desktop close
+    /// intent's own guard admits the close, then replay that close and deliver
+    /// its `CloseProcess` (and any queue release the freed slot earned).
+    fn force_close_chat(&self, chat: &ChatId) -> Result<Outcome, Complaint> {
+        let (_, released) = self.apply(gentle_app::Input::ChatClosed {
+            chat: chat.clone(),
+            expected: true,
+        });
+        let (_, closed) = self.apply(gentle_app::Input::Intent(Intent::CloseChat(chat.clone())));
+        let did_close = closed.iter().any(|command| {
+            matches!(
+                command,
+                gentle_app::ChatCommand::CloseProcess { chat: named } if named == chat
+            )
+        });
+        if !did_close {
+            return Err(Complaint::NoChat);
+        }
+        let mut commands = released;
+        commands.extend(closed);
+        self.push_phone();
+        self.deliver_chat_commands(commands);
+        Ok(Outcome::Closed {
+            chat: chat.as_str().to_owned(),
+        })
+    }
+
+    /// Queues the first message of a new chat until it leaves Opening.
+    pub(super) fn queue_new_chat_prompt(&self, chat: &ChatId, text: String) {
+        lock(&self.phone_new_prompts).insert(chat.clone(), text);
+    }
+
+    /// Drops a queued first message, when its chat is closed.
+    fn drop_new_chat_prompt(&self, chat: &ChatId) {
+        lock(&self.phone_new_prompts).remove(chat);
+    }
+
+    /// Delivers every queued first message whose chat has left Opening through
+    /// the app's own `SendPromptTo` path, exactly once (removed under the same
+    /// app-state lock that serialises folds). A message whose chat is still
+    /// Opening stays; one whose chat closed is dropped; one that dies stays for
+    /// a restart; one the reducer could not take right now (the chat is working
+    /// or waiting) is put back for the next fold.
+    pub(super) fn flush_new_chat_prompts(
+        &self,
+        state: &mut AppState,
+        rekey: Option<(ChatId, ChatId)>,
+    ) -> Vec<gentle_app::ChatCommand> {
+        if let Some((from, to)) = rekey {
+            let moved = state.chats.state(&to).is_some() && state.chats.state(&from).is_none();
+            if moved {
+                let mut prompts = lock(&self.phone_new_prompts);
+                if let Some(text) = prompts.remove(&from) {
+                    prompts.entry(to).or_insert(text);
+                }
+            }
+        }
+        let ready: Vec<(ChatId, String)> = {
+            let mut prompts = lock(&self.phone_new_prompts);
+            let chats: Vec<ChatId> = prompts.keys().cloned().collect();
+            let mut ready = Vec::new();
+            for chat in chats {
+                if state.chats.state(&chat).is_none() {
+                    prompts.remove(&chat);
+                    continue;
+                }
+                if state.chats.is_opening(&chat) || state.chats.is_ended(&chat) {
+                    continue;
+                }
+                if let Some(text) = prompts.remove(&chat) {
+                    ready.push((chat, text));
+                }
+            }
+            ready
+        };
+        let mut commands = Vec::new();
+        for (chat, text) in ready {
+            let (next, effects) = gentle_app::update_chats(
+                std::mem::take(state),
+                gentle_app::Input::Intent(gentle_app::Intent::SendPromptTo {
+                    chat: chat.clone(),
+                    text: text.clone(),
+                }),
+            );
+            *state = next;
+            let sent = effects.chat_commands.iter().any(|command| {
+                matches!(
+                    command,
+                    gentle_app::ChatCommand::Send { chat: named, rpc }
+                        if named == &chat && rpc.prompt_text().is_some()
+                )
+            });
+            let queued = state.chats.is_queued(&chat);
+            if sent || queued {
+                commands.extend(effects.chat_commands);
+            } else if state.chats.state(&chat).is_some() && !state.chats.is_ended(&chat) {
+                // The reducer refused it for now (working/queued): keep it for
+                // the fold that frees the chat, never lose it and never duplicate.
+                lock(&self.phone_new_prompts).insert(chat, text);
+            }
+        }
+        commands
     }
 
     /// Whether this run could not start a child even if it asked: the launcher is
@@ -483,6 +741,19 @@ impl AppStateHolder {
         commands: &[gentle_app::ChatCommand],
         fallback: Fallback,
     ) -> Result<Outcome, Complaint> {
+        if fallback == Fallback::Closed {
+            let closed = commands.iter().any(|command| {
+                matches!(
+                    command,
+                    gentle_app::ChatCommand::CloseProcess { chat: named } if named == chat
+                )
+            });
+            if closed {
+                return Ok(Outcome::Closed {
+                    chat: chat.as_str().to_owned(),
+                });
+            }
+        }
         for command in commands {
             match command {
                 gentle_app::ChatCommand::Send { chat: named, rpc }
@@ -540,6 +811,13 @@ impl AppStateHolder {
                         Open::AlreadyOpen
                     },
                 })
+            }
+            Fallback::Closed => {
+                if app.chats.is_working(chat) {
+                    Err(Complaint::Busy)
+                } else {
+                    Err(Complaint::NoChat)
+                }
             }
         }
     }

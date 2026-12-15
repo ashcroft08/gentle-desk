@@ -181,6 +181,9 @@ impl Bridge {
         let writer = ConfigWriter::spawn(path);
         holder.arm_config_saves(writer.clone());
         let folders = Arc::new(PendingFolders::default());
+        // The phone's new-chat action asks the holder for the folders the executor
+        // consumes, so a child started from the phone runs in its workspace folder.
+        holder.set_folders(Arc::clone(&folders));
         // The two dialogs share one window parent: only the setup step has a
         // window, and it installs it on the folder picker, which is the one the
         // file picker was built from.

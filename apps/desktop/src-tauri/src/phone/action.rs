@@ -90,6 +90,10 @@ pub enum Kind {
     Answer,
     /// `POST /<prefix>/api/continue` (phone-sessions S4).
     Continue,
+    /// `POST /<prefix>/api/new` (phone-new-chat S2, T2).
+    New,
+    /// `POST /<prefix>/api/close` (phone-new-chat S5, T2b).
+    Close,
 }
 
 /// One action the phone asked for, already parsed: the four shapes this module
@@ -112,6 +116,15 @@ pub enum Action {
     /// carried; the session itself is resolved by the app's own index, and an id
     /// it does not hold answers the same bare 404 an unknown route does.
     Continue { session: String },
+    /// Start a NEW chat in the known workspace the OPAQUE id `workspace` names,
+    /// with its first message `text` (phone-new-chat S2, T2). The workspace is
+    /// resolved by the app's own known-workspaces source; an id it does not hold
+    /// is the same bare 404 an unknown route is.
+    New { workspace: String, text: String },
+    /// Close the chat `chat` names (phone-new-chat S5, T2b). `force` is the PWA's
+    /// confirmation that a working chat (or one with a pending question) may be
+    /// stopped and closed.
+    Close { chat: String, force: bool },
 }
 
 /// What an action did, as the answer says it. Never a value the phone sent.
@@ -132,6 +145,13 @@ pub enum Outcome {
     /// (phone-sessions S4). The phone needs the id so write-to-resume can send to
     /// it afterwards.
     Continued { chat: String, open: Open },
+    /// A new chat was allocated and its child requested: `chat` is its id
+    /// (phone-new-chat S2, T2). The first message follows once it leaves
+    /// Opening.
+    NewChat { chat: String },
+    /// The chat was closed: its child stopped and it left the open set
+    /// (phone-new-chat S5, T2b). The session file is untouched.
+    Closed { chat: String },
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -174,6 +194,9 @@ pub enum Complaint {
     /// the same bare 404 an unknown route is, so a scanner learns nothing about
     /// which sessions exist (phone-sessions S3).
     NoSession,
+    /// The id names no workspace the app knows (phone-new-chat S2, T2): never a
+    /// path, and the same bare 404 an unknown route is.
+    NoWorkspace,
     /// The live cap has no room for another chat: every live child is protected
     /// (foreground, running a turn, or still starting), which is the only state in
     /// which `policy::admit` refuses (phone-sessions S5). Answered 409, the code
@@ -340,6 +363,27 @@ impl Kind {
             Self::Continue => Ok(Action::Continue {
                 session: parse::<ContinueBody>(body)?.id,
             }),
+            Self::New => {
+                let new: NewBody = parse(body)?;
+                let text = new.text;
+                if text.trim().is_empty()
+                    || text.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&text)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::New {
+                    workspace: new.workspace,
+                    text,
+                })
+            }
+            Self::Close => {
+                let close: CloseBody = parse(body)?;
+                Ok(Action::Close {
+                    chat: close.chat,
+                    force: close.force,
+                })
+            }
         }
     }
 }
@@ -361,6 +405,12 @@ impl Outcome {
                 // other string: a path is not a place this module writes by hand.
                 serde_json::json!({ "chat": chat, "state": open.name() }).to_string()
             }
+            Self::NewChat { chat } => {
+                serde_json::json!({ "chat": chat, "state": "opened" }).to_string()
+            }
+            Self::Closed { chat } => {
+                serde_json::json!({ "chat": chat, "state": "closed" }).to_string()
+            }
         }
     }
 }
@@ -375,6 +425,7 @@ impl Complaint {
             Self::StaleDialog => Refusal::StaleDialog,
             Self::WrongAnswer => Refusal::WrongAnswer,
             Self::NoSession => Refusal::Chat,
+            Self::NoWorkspace => Refusal::Workspace,
             Self::ChatCap => Refusal::ChatCap,
             Self::OpenFailed => Refusal::OpenFailed,
             Self::NotReady => Refusal::NotReady,
@@ -414,6 +465,26 @@ struct AnswerBody {
 #[serde(deny_unknown_fields)]
 struct ContinueBody {
     id: String,
+}
+
+/// One `api/new` body (phone-new-chat S2, T2): the opaque id of a known
+/// workspace and the first message to send once the chat is up.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewBody {
+    workspace: String,
+    text: String,
+}
+
+/// One `api/close` body (phone-new-chat S5, T2b): the chat to close and whether
+/// the PWA's own confirm sheet was accepted (`force`). An absent `force` is the
+/// ordinary refusal path for a busy chat.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CloseBody {
+    chat: String,
+    #[serde(default)]
+    force: bool,
 }
 
 /// The contract's answer shape as the child's protocol takes it, one to one: the

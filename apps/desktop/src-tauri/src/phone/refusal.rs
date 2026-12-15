@@ -34,6 +34,9 @@ pub enum Refusal {
     /// A chat the app does not have open. Answered as the same bare 404 an unknown
     /// route is, so a scanner learns nothing about which chats exist.
     Chat,
+    /// A workspace the app does not know (phone-new-chat S2, T2): an opaque id
+    /// that maps to no known workspace is the same bare 404 an unknown route is.
+    Workspace,
     /// A chat that cannot take a prompt right now: working, already waiting for a
     /// slot, coming up, or gone (T4).
     ChatBusy,
@@ -61,6 +64,9 @@ pub enum Refusal {
     /// nothing of them is served (phone-sessions S1, S2): an empty list would
     /// read as "you have no saved sessions".
     SavedUnavailable,
+    /// The app has not armed what lists the known workspaces yet (phone-new-chat
+    /// S2, T2): an empty list would read as "you have no workspaces".
+    WorkspacesUnavailable,
     /// The Web Push switch is OFF (web-push S3, T3): the three push routes
     /// refuse and no key or subscription is generated or stored.
     PushOff,
@@ -95,6 +101,7 @@ impl Refusal {
             Self::Peer | Self::Host | Self::Login | Self::SameSite | Self::Origin => 403,
             Self::Prefix => 404,
             Self::Chat => 404,
+            Self::Workspace => 404,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
@@ -109,7 +116,7 @@ impl Refusal {
             Self::TooManyActions => 429,
             Self::TooManyPushes => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
-            Self::SavedUnavailable | Self::ReadBusy => 503,
+            Self::SavedUnavailable | Self::WorkspacesUnavailable | Self::ReadBusy => 503,
             Self::PushOff => 403,
             Self::PushUnavailable => 503,
         }
@@ -137,6 +144,7 @@ impl Refusal {
             Self::Body => "the body is not what this action takes",
             // The same words an unknown route is told, for the same reason.
             Self::Chat => "not found",
+            Self::Workspace => "not found",
             Self::ChatBusy => "this chat cannot take a prompt right now",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
@@ -150,6 +158,7 @@ impl Refusal {
             Self::TooManyPushes => "too many push requests at once",
             Self::NotReady => "the app is not ready for the phone's actions yet",
             Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
+            Self::WorkspacesUnavailable => "the app is not ready for the phone's workspaces yet",
             Self::PushOff => "web push is off on this computer",
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",

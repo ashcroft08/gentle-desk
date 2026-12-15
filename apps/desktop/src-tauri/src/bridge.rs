@@ -31,7 +31,7 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use gentle_app::{Command, SessionItem};
+use gentle_app::{ChatId, Command, SessionItem};
 use gentle_core::i18n::Language;
 use gentle_core::rpc::voice::VoiceMethod;
 use gentle_runtime::app_config::{self, folder_key};
@@ -43,6 +43,7 @@ use crate::contract::{
     ViewState,
 };
 use crate::images::Images;
+use crate::pending::PendingFolders;
 use crate::sessions::cache::TreeCache;
 use crate::sessions::revision;
 use crate::sessions::tree::Tree;
@@ -235,6 +236,12 @@ pub struct AppStateHolder {
     /// start, so its chip names it until the session row takes over. Shell-owned,
     /// and dropped with the chat.
     folder_hints: Mutex<std::collections::BTreeMap<String, crate::contract::FolderView>>,
+    /// The folders waiting for the open that takes them: the SAME Arc the
+    /// runtime executor consumes, wired once at startup from the bridge
+    /// (`commands.rs`), so the phone's new-chat action can hand the resolved
+    /// workspace folder to the child it starts exactly as the desktop's own
+    /// workspace intent does.
+    folders: Mutex<Arc<PendingFolders>>,
     /// How many times each chat's session mode was forgotten, so a command that
     /// started before a close and answers after a reopen is told apart from one
     /// of the new chat (`bridge::session_mode`).
@@ -293,6 +300,13 @@ pub struct AppStateHolder {
     /// window. Read under the same fold the slice is built from, never from a file
     /// (`bridge::thread`).
     thread: Mutex<thread::ThreadState>,
+    /// The first message of each new chat the phone asked for (phone-new-chat T2):
+    /// the composer's send refuses while a chat is Opening, so the message waits
+    /// here, keyed by the chat's id, until a fold ends the Opening phase, and is
+    /// then handed to the same `SendPromptTo` reducer path the phone's `send` uses
+    /// once, removed before the fold, so no duplicate completion can send it twice.
+    /// It follows the chat across a rekey and is dropped if the chat closes.
+    phone_new_prompts: Mutex<std::collections::BTreeMap<ChatId, String>>,
 }
 
 /// What one fold answers: the slice when one was asked for, whether the fold
@@ -302,6 +316,10 @@ struct Folded {
     view: Option<ViewState>,
     mark_moved: bool,
     commands: Vec<gentle_app::ChatCommand>,
+    /// The per-chat commands the phone's queued first-message flush produced.
+    /// Kept apart from `commands` so [`AppStateHolder::fold_input`] can deliver
+    /// them without changing that seed entry point's rule for every other fold.
+    phone_commands: Vec<gentle_app::ChatCommand>,
 }
 
 /// What one fold builds beside the fold itself (stream-perf S1).
@@ -344,6 +362,13 @@ impl AppStateHolder {
     /// pass all reach the same service.
     pub fn arm_commands(&self, sink: CommandSink) {
         *lock(&self.commands) = Some(sink);
+    }
+
+    /// Shares the executor's pending-folder table with the holder (the phone's
+    /// new-chat action writes it; `RuntimeExecutor` reads it when it starts a
+    /// child), so a new chat from the phone starts in its workspace's folder.
+    pub fn set_folders(&self, folders: Arc<PendingFolders>) {
+        *lock(&self.folders) = folders;
     }
 
     /// Installs what runs the per-chat commands of a child event's fold. Armed
@@ -893,7 +918,16 @@ impl AppStateHolder {
     /// dropped here. [`Self::fold_event`] folds the pump's events and pairs with
     /// [`Self::deliver_chat_commands`], which runs them.
     pub fn fold_input(&self, input: gentle_app::Input) -> ViewState {
-        self.apply(input).0
+        let folded = self.apply_fold(input, Slice::Whole);
+        // The phone's queued first message is delivered here too: the window's
+        // own completion path (`fold_and_push`) folds `ChatOpened` through this
+        // seed entry point and drops its ordinary commands, and a queued prompt
+        // that waited for that completion must not be lost to that drop. All
+        // other commands keep the entry point's documented "runs nothing" rule.
+        if !folded.phone_commands.is_empty() {
+            self.deliver_chat_commands(folded.phone_commands);
+        }
+        folded.view.expect("the slice of a fold is asked for here")
     }
 
     /// Folds ONE CHILD EVENT through the same reducer and answers the slice to
@@ -940,7 +974,9 @@ impl AppStateHolder {
         input: gentle_app::Input,
     ) -> (Vec<gentle_app::ChatCommand>, bool) {
         let folded = self.apply_fold(input, Slice::Watched);
-        (folded.commands, folded.mark_moved)
+        let mut commands = folded.commands;
+        commands.extend(folded.phone_commands);
+        (commands, folded.mark_moved)
     }
 
     /// Folds one input with NO slice built: the rekey fold the pump takes before
@@ -948,7 +984,10 @@ impl AppStateHolder {
     /// coalesced window and drops its commands exactly as [`Self::fold_input`]
     /// does.
     pub fn fold_input_only(&self, input: gentle_app::Input) {
-        let _ = self.apply_fold(input, Slice::None);
+        let folded = self.apply_fold(input, Slice::None);
+        if !folded.phone_commands.is_empty() {
+            self.deliver_chat_commands(folded.phone_commands);
+        }
     }
 
     /// Hands the per-chat commands of one child event's fold to the armed sink,
@@ -1121,9 +1160,11 @@ impl AppStateHolder {
 
     fn apply(&self, input: gentle_app::Input) -> (ViewState, Vec<gentle_app::ChatCommand>) {
         let folded = self.apply_fold(input, Slice::Whole);
+        let mut commands = folded.commands;
+        commands.extend(folded.phone_commands);
         (
             folded.view.expect("the slice of a fold is asked for here"),
-            folded.commands,
+            commands,
         )
     }
 
@@ -1156,6 +1197,12 @@ impl AppStateHolder {
             | gentle_app::Input::ChatEventAt { chat, event, .. } => {
                 crate::phone::event_signal(event).map(|signal| (chat.clone(), signal))
             }
+            _ => None,
+        };
+        // The rekey pair is read before the fold consumes the input so a queued
+        // phone first message follows the new chat to its stored id.
+        let rekey = match &input {
+            gentle_app::Input::ChatRekeyed { from, to } => Some((from.clone(), to.clone())),
             _ => None,
         };
         let closing = match &input {
@@ -1210,12 +1257,25 @@ impl AppStateHolder {
             Some(shell) => shell.language,
             None => self.language_value(),
         };
-        let (view, mark_moved, chat_commands, commands, moved, refetched, push_signals) = {
+        let (
+            view,
+            mark_moved,
+            chat_commands,
+            phone_commands,
+            commands,
+            moved,
+            refetched,
+            push_signals,
+        ) = {
             let mut app = lock(&self.app);
             speak(&mut app, language);
             let previous = app.clone();
             let full = revision::folds_the_list(&input);
-            let (state, effects) = gentle_app::update_chats(previous.clone(), input);
+            let (mut state, effects) = gentle_app::update_chats(previous.clone(), input);
+            // A queued phone first message whose chat just left Opening goes out
+            // through the reducer's own send rule before the slice is taken, so
+            // the pushed slice already carries the user message.
+            let phone_commands = self.flush_new_chat_prompts(&mut state, rekey);
             if revision::list_moved(&previous, &state, full) {
                 self.sessions_revision.fetch_add(1, Ordering::Relaxed);
             }
@@ -1255,6 +1315,7 @@ impl AppStateHolder {
                 view,
                 mark_moved,
                 effects.chat_commands,
+                phone_commands,
                 effects.commands,
                 moved,
                 refetched,
@@ -1285,6 +1346,7 @@ impl AppStateHolder {
             view,
             mark_moved,
             commands: chat_commands,
+            phone_commands,
         }
     }
 

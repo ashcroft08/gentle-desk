@@ -605,6 +605,31 @@ pub struct PhoneSavedView {
     pub chrome: PhoneChromeView,
 }
 
+/// One workspace the app knows, as `GET /<prefix>/api/workspaces` lists it
+/// (phone-new-chat S2, T2): the opaque id `POST api/new` takes and the label the
+/// phone draws. NO path travels: `id` is the existing SHA-256 name of the
+/// workspace key and `label` is the sidebar's own naming rule written without a
+/// path separator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneKnownWorkspaceView {
+    /// The opaque workspace id: what `POST /<prefix>/api/new` accepts.
+    pub id: String,
+    /// The label the phone draws, never a path and never containing a separator.
+    pub label: String,
+}
+
+/// The app's known workspaces as the phone's new-chat sheet lists them
+/// (phone-new-chat S2, T2): config entries plus session-derived ones, in the
+/// sidebar's own order and bounded by [`MAX_PHONE_WORKSPACES`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneWorkspacesView {
+    /// How many workspaces the app knows, even when the bounded list carries
+    /// fewer ([`MAX_PHONE_WORKSPACES`]).
+    pub total: u32,
+    /// The known workspaces, in the sidebar's order and bounded.
+    pub workspaces: Vec<PhoneKnownWorkspaceView>,
+}
+
 /// What a saved session's transcript answers (phone-sessions S2): the state the
 /// screen words, and the bounded rows when there are any.
 ///

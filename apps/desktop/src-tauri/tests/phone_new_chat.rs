@@ -1,0 +1,823 @@
+//! The phone's new-chat and close-chat powers (phone-new-chat T2, T2b, S2, S3,
+//! S5) plus the read that lists every workspace the app knows.
+//!
+//! Every request goes through real loopback sockets and the app really folds:
+//! the tailnet is the fake behind its trait, the prefix lives in a scratch
+//! folder outside the worktree, the workspaces live in scratch folders too, and
+//! the per-chat commands are recorded where the child runner would receive them.
+//! The assertions are the phone's contract: the known workspaces match the
+//! desktop sidebar's own grouping, no answer ever carries a filesystem path, a
+//! new chat resolves an opaque workspace id to a real folder and queues its first
+//! message until the chat leaves Opening (delivered exactly once), and a close
+//! refuses a busy chat without `force` while never moving the desktop's
+//! foreground to another chat.
+
+mod phone_seam;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use gentle_app::{ChatCommand, ChatId, Input, SessionItem};
+use gentle_core::chat::limits::MAX_LIVE;
+use gentle_core::rpc::{RpcCommand, RpcEvent, UiRequest};
+use gentle_desk_lib::bridge::{arm_phone_actions, arm_phone_live, AppStateHolder};
+use gentle_desk_lib::config::ConfigSnapshot;
+use gentle_desk_lib::contract::{UiIntent, MAX_PHONE_WORKSPACES};
+use gentle_desk_lib::pending::PendingFolders;
+use gentle_desk_lib::phone::{
+    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_TEXT_CHARS,
+};
+use gentle_runtime::workspaces;
+use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+
+const A: &str = "C:/dev/gentle/a.jsonl";
+const HEADERS: [(&str, &str); 2] = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+
+struct Phone {
+    holder: Arc<AppStateHolder>,
+    service: Arc<Service>,
+    port: u16,
+    prefix: String,
+    commands: Arc<Mutex<Vec<ChatCommand>>>,
+    folders: Arc<PendingFolders>,
+    dir: tempfile::TempDir,
+}
+
+impl Phone {
+    fn start() -> Self {
+        Self::with(Limits::default())
+    }
+
+    fn with(limits: Limits) -> Self {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let config = dir.path().join("config.json");
+        let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
+            &config,
+        ))));
+        let port = free_port();
+        let service = Arc::new(Service::new(
+            Some(dir.path().join("phone")),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config { port, limits },
+        ));
+        holder.set_phone_service(Arc::clone(&service));
+        // The same pending-folder table the real bridge shares with the
+        // executor: the new-chat action puts the workspace folder here.
+        let folders = Arc::new(PendingFolders::default());
+        holder.set_folders(Arc::clone(&folders));
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&commands);
+        holder.arm_chat_commands(Arc::new(move |batch: Vec<ChatCommand>| {
+            sink.lock().expect("the recorder").extend(batch);
+        }));
+        arm_phone_live(&holder);
+        arm_phone_actions(&holder);
+        service.start().expect("the server starts");
+        let prefix = service
+            .view(true)
+            .prefix
+            .expect("a running server has a prefix");
+        let phone = Self {
+            holder,
+            service,
+            port,
+            prefix,
+            commands,
+            folders,
+            dir,
+        };
+        phone.open_desktop_chat(A);
+        phone
+    }
+
+    fn path(&self, tail: &str) -> String {
+        format!("/{}{tail}", self.prefix)
+    }
+
+    fn get(&self, tail: &str) -> String {
+        ask(self.port, &request("GET", &self.path(tail), &HEADERS))
+    }
+
+    fn post(&self, tail: &str, body: &str) -> String {
+        let headers = [
+            ("Host", DNS),
+            ("Tailscale-User-Login", OWNER),
+            ("Sec-Fetch-Site", "same-origin"),
+            ("Content-Type", "application/json"),
+            ("Content-Length", &body.len().to_string()),
+        ];
+        let headers: Vec<(&str, &str)> = headers.to_vec();
+        ask(
+            self.port,
+            &format!("{}{body}", request("POST", &self.path(tail), &headers)),
+        )
+    }
+
+    fn taken(&self) -> Vec<ChatCommand> {
+        std::mem::take(&mut *self.commands.lock().expect("the recorder"))
+    }
+
+    fn workspace(&self, path: &Path) -> String {
+        self.holder
+            .update_config(|config| config.add_workspace(&path.to_string_lossy()));
+        self.holder
+            .config_value()
+            .workspace(&path.to_string_lossy())
+            .expect("the workspace was added")
+            .path
+            .clone()
+    }
+
+    fn workspaces(&self) -> serde_json::Value {
+        let answer = self.get("/api/workspaces");
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+        serde_json::from_str(body_of(&answer)).expect("the workspaces answer is JSON")
+    }
+
+    fn workspace_id(&self, label: &str) -> String {
+        self.workspaces()["workspaces"]
+            .as_array()
+            .expect("a workspaces array")
+            .iter()
+            .find(|workspace| workspace["label"].as_str() == Some(label))
+            .and_then(|workspace| workspace["id"].as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| panic!("no workspace labelled `{label}`"))
+    }
+
+    fn new_chat(&self, workspace: &str, text: &str) -> String {
+        let body = serde_json::json!({ "workspace": workspace, "text": text }).to_string();
+        self.post("/api/new", &body)
+    }
+
+    fn close_chat(&self, chat: &str, force: bool) -> String {
+        let body = if force {
+            serde_json::json!({ "chat": chat, "force": true }).to_string()
+        } else {
+            serde_json::json!({ "chat": chat }).to_string()
+        };
+        self.post("/api/close", &body)
+    }
+
+    fn listed(&self, sessions: Vec<SessionItem>) {
+        self.holder.fold_input(Input::SessionsLoaded(sessions));
+    }
+
+    fn open_desktop_chat(&self, path: &str) {
+        self.holder.dispatch(UiIntent::OpenChat {
+            chat_id: path.to_owned(),
+        });
+        self.holder.fold_input(Input::ChatOpened {
+            chat: ChatId::of_session(path),
+        });
+    }
+
+    fn working(&self, path: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::AgentStart,
+        });
+    }
+
+    fn asking(&self, path: &str, dialog: &str) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: RpcEvent::UiRequest(UiRequest::Select {
+                id: dialog.to_owned(),
+                title: "¿Sí o No?".to_owned(),
+                options: vec!["Sí".to_owned(), "No".to_owned()],
+                timeout: None,
+            }),
+        });
+    }
+
+    fn open_ids(&self) -> Vec<String> {
+        let json = self
+            .holder
+            .phone_snapshot(&Topic::Inbox)
+            .expect("the inbox is always a topic");
+        let inbox: serde_json::Value =
+            serde_json::from_str(&json).expect("a snapshot is one JSON document");
+        inbox["chats"]
+            .as_array()
+            .expect("the inbox carries a list")
+            .iter()
+            .map(|row| row["id"].as_str().expect("a chat id").to_owned())
+            .collect()
+    }
+
+    fn said(&self, chat: &str) -> Vec<String> {
+        let json = self
+            .holder
+            .phone_snapshot(&Topic::Chat(chat.to_owned()))
+            .expect("the chat is open");
+        let snapshot: serde_json::Value = serde_json::from_str(&json).expect("a snapshot");
+        snapshot["items"]
+            .as_array()
+            .expect("a snapshot carries items")
+            .iter()
+            .filter(|row| row["kind"].as_str() == Some("Message"))
+            .map(|row| row["data"]["text"].as_str().expect("a text row").to_owned())
+            .collect()
+    }
+
+    fn foreground(&self) -> Option<String> {
+        self.holder.view().foreground_chat.clone()
+    }
+}
+
+impl Drop for Phone {
+    fn drop(&mut self) {
+        self.service.stop();
+    }
+}
+
+fn json_of(answer: &str) -> serde_json::Value {
+    serde_json::from_str(body_of(answer))
+        .unwrap_or_else(|error| panic!("`{answer}` is not JSON: {error}"))
+}
+
+// ---------------------------------------------------------- the workspaces read
+
+#[test]
+fn the_workspaces_read_matches_the_desktop_sidebar_and_never_carries_a_path() {
+    let phone = Phone::start();
+    let configured = phone.dir.path().join("configured-space");
+    let configured_path = phone.workspace(&configured);
+    let derived_cwd = "/home/me/session-derived-space";
+    let derived_path = phone.dir.path().join("derived.jsonl");
+    phone.listed(vec![SessionItem {
+        path: derived_path.to_string_lossy().into_owned(),
+        title: "Una guardada".to_owned(),
+        cwd: derived_cwd.to_owned(),
+        modified_ms: 1_000,
+        message_count: 1,
+    }]);
+
+    let answer = phone.get("/api/workspaces");
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let body = body_of(&answer);
+    assert!(
+        !body.contains(&configured_path),
+        "the configured folder's raw path never travels: `{body}`"
+    );
+    assert!(
+        !body.contains(derived_cwd),
+        "the session-derived folder's raw path never travels: `{body}`"
+    );
+    let list: serde_json::Value = serde_json::from_str(body).expect("JSON");
+    let sessions = vec![SessionItem {
+        path: derived_path.to_string_lossy().into_owned(),
+        title: "Una guardada".to_owned(),
+        cwd: derived_cwd.to_owned(),
+        modified_ms: 1_000,
+        message_count: 1,
+    }];
+    let expected = workspaces::build(&phone.holder.config_value(), &sessions);
+    let expected_labels: Vec<String> = expected
+        .workspaces
+        .iter()
+        .map(|space| gentle_desk_lib::phone::workspace::label(&space.label))
+        .collect();
+    assert_eq!(
+        list["total"].as_u64(),
+        Some(2),
+        "the configured and the session-derived workspace are both known"
+    );
+    let labels: Vec<&str> = list["workspaces"]
+        .as_array()
+        .expect("a workspaces array")
+        .iter()
+        .map(|workspace| workspace["label"].as_str().expect("a label"))
+        .collect();
+    assert_eq!(
+        labels,
+        expected_labels
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+    );
+    for (workspace, expected) in list["workspaces"]
+        .as_array()
+        .expect("a workspaces array")
+        .iter()
+        .zip(&expected.workspaces)
+    {
+        assert_eq!(
+            workspace["id"].as_str(),
+            gentle_desk_lib::phone::workspace::id_of(&expected.key).as_deref(),
+            "the id is the existing opaque SHA-256 id of the sidebar key"
+        );
+        assert_eq!(
+            workspace.as_object().expect("an object").len(),
+            2,
+            "each entry carries id and label only"
+        );
+        let label = workspace["label"].as_str().expect("a label");
+        assert!(
+            !label.contains('/') && !label.contains('\\'),
+            "no label is a path: {label:?}"
+        );
+    }
+    let _ = phone.workspace_id("configured-space");
+}
+
+#[test]
+fn the_workspaces_read_is_bounded_like_the_saved_chips() {
+    let phone = Phone::start();
+    let base = phone.dir.path().join("many");
+    std::fs::create_dir_all(&base).expect("the scratch base");
+    for index in 0..(MAX_PHONE_WORKSPACES + 4) {
+        let path = base.join(format!("w{index}"));
+        std::fs::create_dir_all(&path).expect("a workspace folder");
+        phone.workspace(&path);
+    }
+
+    let answer = phone.get("/api/workspaces");
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let list: serde_json::Value = serde_json::from_str(body_of(&answer)).expect("JSON");
+    assert_eq!(
+        list["workspaces"].as_array().expect("a list").len(),
+        MAX_PHONE_WORKSPACES
+    );
+    assert_eq!(
+        list["total"].as_u64(),
+        Some((MAX_PHONE_WORKSPACES + 4) as u64),
+        "total is the real known count"
+    );
+    assert!(
+        !body_of(&answer).contains(&base.to_string_lossy().into_owned()),
+        "no raw path in the bounded list either"
+    );
+}
+
+// ------------------------------------------------------------------- new chat
+
+#[test]
+fn a_new_chat_opens_in_its_known_workspace_and_delivers_the_first_message_once() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("alpha");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    let folder_path = phone.workspace(&folder);
+    let id = phone.workspace_id("alpha");
+    let prompt = "arrancá con la tarea nueva";
+
+    let answer = phone.new_chat(&id, prompt);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let body = json_of(&answer);
+    let chat = body["chat"].as_str().expect("the chat id").to_owned();
+    assert!(chat.starts_with("new-"), "a fresh chat id: `{chat}`");
+    assert_eq!(body["state"].as_str(), Some("opened"));
+    assert!(
+        !body_of(&answer).contains(&folder_path),
+        "the answer never carries the workspace path: `{answer}`"
+    );
+    let chat_id = ChatId::of_text(&chat).expect("the chat id round-trips");
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcessBackground {
+            chat: chat_id.clone()
+        }],
+        "the child is asked for in the background, like continue"
+    );
+    assert_eq!(
+        phone.folders.take(&chat),
+        Some(PathBuf::from(&folder_path)),
+        "the executor receives the resolved workspace folder"
+    );
+    assert_eq!(
+        phone.holder.view().foreground_folder.map(|f| f.path),
+        Some(folder_path.clone()),
+        "the new chat's folder hint names the workspace"
+    );
+    assert_eq!(
+        phone.said(&chat),
+        Vec::<String>::new(),
+        "the first message waits while the chat is Opening"
+    );
+
+    // The first completion ends Opening and the queued prompt goes out once.
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat_id.clone(),
+            rpc: RpcCommand::Prompt {
+                message: prompt.to_owned()
+            },
+        }],
+        "the first message is delivered through the app's own send path"
+    );
+    assert_eq!(phone.said(&chat), vec![prompt.to_owned()]);
+
+    // A second completion (a duplicate OpenProcessBackground answer) must not
+    // send it again.
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a second completion sends nothing"
+    );
+    assert_eq!(
+        phone.said(&chat),
+        vec![prompt.to_owned()],
+        "the user message appears exactly once"
+    );
+}
+
+#[test]
+fn the_queued_first_message_follows_a_rekey_and_goes_out_on_the_first_child_event() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("rekey-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("rekey-space");
+    let answer = phone.new_chat(&id, "seguí después del rekey");
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let fresh = json_of(&answer)["chat"]
+        .as_str()
+        .expect("a chat")
+        .to_owned();
+    let fresh_id = ChatId::of_text(&fresh).expect("a chat id");
+    let stored = ChatId::of_session("C:/dev/gentle/stored.jsonl");
+    phone.taken();
+
+    phone.holder.fold_input(Input::ChatRekeyed {
+        from: fresh_id,
+        to: stored.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a rekey while still Opening sends nothing"
+    );
+    assert_eq!(phone.said(stored.as_str()), Vec::<String>::new());
+
+    phone.holder.fold_input(Input::ChatEvent {
+        chat: stored.clone(),
+        event: RpcEvent::AgentSettled,
+    });
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: stored.clone(),
+            rpc: RpcCommand::Prompt {
+                message: "seguí después del rekey".to_owned()
+            },
+        }],
+        "the queued first message follows the chat to its stored id and goes out when Opening ends"
+    );
+    phone.holder.fold_input(Input::ChatEvent {
+        chat: stored.clone(),
+        event: RpcEvent::AgentSettled,
+    });
+    assert_eq!(phone.taken(), Vec::new(), "no duplicate on a later event");
+}
+
+#[test]
+fn an_unknown_workspace_id_is_the_bare_404_and_changes_nothing() {
+    let phone = Phone::start();
+    phone.taken();
+    let before: Vec<String> = {
+        let mut ids = phone.open_ids();
+        ids.sort();
+        ids
+    };
+
+    for id in [
+        "0".repeat(32),
+        "C:/dev/gentle".to_owned(),
+        "../../etc/passwd".to_owned(),
+        String::new(),
+    ] {
+        let answer = phone.new_chat(&id, "hola");
+        assert_eq!(status_of(&answer), 404, "`{id}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+    let mut after = phone.open_ids();
+    after.sort();
+    assert_eq!(after, before, "nothing was allocated or opened");
+}
+
+#[test]
+fn a_new_chat_at_the_live_cap_is_a_typed_409_that_opens_nothing() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("cap-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("cap-space");
+    phone.working(A);
+    for index in 0..MAX_LIVE - 1 {
+        let path = format!("C:/dev/gentle/live{index}.jsonl");
+        phone.open_desktop_chat(&path);
+        phone.working(&path);
+    }
+    phone.taken();
+
+    let answer = phone.new_chat(&id, "hola");
+
+    assert_eq!(status_of(&answer), 409, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "your computer has no room for another chat right now"
+    );
+    assert_eq!(phone.taken(), Vec::new(), "no child was asked for");
+    assert!(
+        !phone.open_ids().iter().any(|chat| chat.starts_with("new-")),
+        "nothing was allocated"
+    );
+}
+
+#[test]
+fn the_new_body_is_read_strictly_and_a_bad_text_is_a_400() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    phone.taken();
+    let long = "á".repeat(MAX_TEXT_CHARS + 1);
+    let cases = [
+        String::new(),
+        "no es json".to_owned(),
+        r#"{"workspace":"0123456789abcdef0123456789abcdef","text":"hola","extra":1}"#.to_owned(),
+        r#"{"workspace":"0123456789abcdef0123456789abcdef"}"#.to_owned(),
+        r#"{"workspace":1,"text":"hola"}"#.to_owned(),
+        r#"{"workspace":"0123456789abcdef0123456789abcdef","text":"   "}"#.to_owned(),
+        format!(r#"{{"workspace":"0123456789abcdef0123456789abcdef","text":"{long}"}}"#),
+        r#"{"workspace":"0123456789abcdef0123456789abcdef","text":"a\u0000b"}"#.to_owned(),
+        r#"{"workspace":"0123456789abcdef0123456789abcdef","workspace":"0123456789abcdef0123456789abcdef","text":"hola"}"#.to_owned(),
+    ];
+    for body in cases {
+        let answer = phone.post("/api/new", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn a_run_that_cannot_start_a_child_answers_a_distinct_502_for_a_new_chat() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("failing-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("failing-space");
+    phone.holder.set_launcher_found(false);
+    phone.taken();
+
+    let answer = phone.new_chat(&id, "hola");
+
+    assert_eq!(status_of(&answer), 502, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "the chat could not be started on the computer"
+    );
+    assert_eq!(phone.taken(), Vec::new());
+    assert!(!phone.open_ids().iter().any(|chat| chat.starts_with("new-")));
+}
+
+// --------------------------------------------------------------------- close
+
+#[test]
+fn closing_an_idle_chat_closes_it_and_leaves_the_desktop_foreground_alone() {
+    let phone = Phone::start();
+    let b = "C:/dev/gentle/b.jsonl";
+    phone.open_desktop_chat(b);
+    // Open A again so A is the desktop's foreground and B is the one closed.
+    phone.open_desktop_chat(A);
+    phone.taken();
+    let chat = ChatId::of_session(b).as_str().to_owned();
+
+    let answer = phone.close_chat(&chat, false);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(
+        json_of(&answer),
+        serde_json::json!({ "chat": chat, "state": "closed" })
+    );
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::CloseProcess {
+            chat: ChatId::of_session(b)
+        }],
+        "the desktop close command is the one run"
+    );
+    assert!(
+        !phone.open_ids().contains(&chat),
+        "the chat left the open set"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(ChatId::of_session(A).as_str()),
+        "closing another chat never moves the desktop's foreground"
+    );
+}
+
+#[test]
+fn closing_a_busy_chat_refuses_without_force_and_closes_with_it() {
+    let phone = Phone::start();
+    let b = "C:/dev/gentle/b.jsonl";
+    phone.open_desktop_chat(b);
+    phone.open_desktop_chat(A);
+    phone.working(b);
+    phone.taken();
+    let chat = ChatId::of_session(b).as_str().to_owned();
+
+    let refused = phone.close_chat(&chat, false);
+    assert_eq!(status_of(&refused), 409, "`{refused}`");
+    assert_eq!(
+        body_of(&refused),
+        "this chat cannot take a prompt right now"
+    );
+    assert_eq!(phone.taken(), Vec::new());
+    assert!(phone.open_ids().contains(&chat), "the chat is still open");
+
+    let forced = phone.close_chat(&chat, true);
+    assert_eq!(status_of(&forced), 200, "`{forced}`");
+    assert_eq!(
+        json_of(&forced),
+        serde_json::json!({ "chat": chat, "state": "closed" })
+    );
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::CloseProcess {
+            chat: ChatId::of_session(b)
+        }]
+    );
+    assert!(!phone.open_ids().contains(&chat));
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(ChatId::of_session(A).as_str())
+    );
+}
+
+#[test]
+fn closing_a_chat_with_a_pending_question_needs_force_too() {
+    let phone = Phone::start();
+    let b = "C:/dev/gentle/b.jsonl";
+    phone.open_desktop_chat(b);
+    phone.open_desktop_chat(A);
+    phone.asking(b, "ask-close");
+    phone.taken();
+    let chat = ChatId::of_session(b).as_str().to_owned();
+
+    let refused = phone.close_chat(&chat, false);
+    assert_eq!(status_of(&refused), 409, "`{refused}`");
+    assert_eq!(phone.taken(), Vec::new());
+    assert!(phone.open_ids().contains(&chat));
+
+    let forced = phone.close_chat(&chat, true);
+    assert_eq!(status_of(&forced), 200, "`{forced}`");
+    assert!(!phone.open_ids().contains(&chat));
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::CloseProcess {
+            chat: ChatId::of_session(b)
+        }]
+    );
+}
+
+#[test]
+fn closing_the_desktop_foreground_chat_uses_the_desktop_behaviour() {
+    let phone = Phone::start();
+    let b = "C:/dev/gentle/b.jsonl";
+    phone.open_desktop_chat(b);
+    phone.open_desktop_chat(A);
+    phone.taken();
+    let chat = ChatId::of_session(A).as_str().to_owned();
+
+    let answer = phone.close_chat(&chat, false);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(
+        phone.foreground(),
+        None,
+        "the desktop's own close of the foreground chat leaves no foreground, never moves it to another chat"
+    );
+    assert!(phone
+        .open_ids()
+        .contains(&ChatId::of_session(b).as_str().to_owned()));
+}
+
+#[test]
+fn an_unknown_chat_is_the_bare_404_and_a_bad_close_body_is_a_400() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    phone.taken();
+
+    let missing = phone.close_chat(
+        ChatId::of_session("C:/dev/gentle/nope.jsonl").as_str(),
+        false,
+    );
+    assert_eq!(status_of(&missing), 404, "`{missing}`");
+    assert_eq!(body_of(&missing), "not found");
+
+    let chat = ChatId::of_session(A).as_str().to_owned();
+    for body in [
+        String::new(),
+        "no es json".to_owned(),
+        r#"{"chat":"x","force":"yes"}"#.to_owned(),
+        r#"{"chat":"x","extra":1}"#.to_owned(),
+        r#"{"force":true}"#.to_owned(),
+        format!(r#"{{"chat":"{chat}","chat":"{chat}"}}"#),
+        format!(r#"{{"chat":"{chat}","force":true,"force":false}}"#),
+    ] {
+        let answer = phone.post("/api/close", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+// --------------------------------------------------------- the closed allowlist
+
+#[test]
+fn the_new_routes_and_actions_sit_behind_the_same_admission_and_allowlist() {
+    let phone = Phone::start();
+    // The read is GET/HEAD only; the two actions are POST only.
+    let get_new = ask(
+        phone.port,
+        &request("GET", &phone.path("/api/new"), &HEADERS),
+    );
+    assert_eq!(status_of(&get_new), 405, "`{get_new}`");
+    let get_close = ask(
+        phone.port,
+        &request("GET", &phone.path("/api/close"), &HEADERS),
+    );
+    assert_eq!(status_of(&get_close), 405, "`{get_close}`");
+    let post_workspaces = phone.post("/api/workspaces", "{}");
+    assert_eq!(status_of(&post_workspaces), 405, "`{post_workspaces}`");
+
+    // The secret prefix gates the workspaces read like every other route.
+    let no_secret = ask(phone.port, &request("GET", "/api/workspaces", &HEADERS));
+    assert_eq!(status_of(&no_secret), 404, "`{no_secret}`");
+    assert_eq!(body_of(&no_secret), "not found");
+
+    // An action outside the secret and a change without same-origin evidence
+    // are refused before anything is read.
+    let body = serde_json::json!({ "chat": ChatId::of_session(A).as_str() }).to_string();
+    let no_origin = ask(
+        phone.port,
+        &format!(
+            "{}{body}",
+            request(
+                "POST",
+                &phone.path("/api/close"),
+                &[
+                    ("Host", DNS),
+                    ("Tailscale-User-Login", OWNER),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", &body.len().to_string()),
+                ]
+            )
+        ),
+    );
+    assert_eq!(status_of(&no_origin), 403, "`{no_origin}`");
+    let no_secret_change = ask(
+        phone.port,
+        &format!(
+            "{}{body}",
+            request(
+                "POST",
+                "/api/close",
+                &[
+                    ("Host", DNS),
+                    ("Tailscale-User-Login", OWNER),
+                    ("Sec-Fetch-Site", "same-origin"),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", &body.len().to_string()),
+                ]
+            )
+        ),
+    );
+    assert_eq!(status_of(&no_secret_change), 404, "`{no_secret_change}`");
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn one_new_or_close_costs_one_action_of_the_budget() {
+    let phone = Phone::with(Limits {
+        action_burst: 1,
+        action_refill: std::time::Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    let folder = phone.dir.path().join("budget-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("budget-space");
+
+    let first = phone.new_chat(&id, "uno");
+    assert_eq!(status_of(&first), 200, "`{first}`");
+    let second = phone.new_chat(&id, "dos");
+    assert_eq!(status_of(&second), 429, "`{second}`");
+    assert_eq!(body_of(&second), "too many actions at once");
+}
