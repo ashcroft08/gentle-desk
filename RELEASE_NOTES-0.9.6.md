@@ -1,0 +1,13 @@
+What's new in 0.9.6
+- **Renaming a chat no longer detaches its conversation.** The rename used to append a line that made the chat load empty (the messages stayed in the file); it now writes a properly linked entry, and renaming a chat an older build had broken reattaches its conversation (a broken chat that kept being used afterwards needs a manual relink).
+- **A smooth streaming chat.** While a reply streams, the app now sends the window far fewer and far lighter updates (a long session: ~12 updates instead of ~300 per reply, and ~190 KB instead of ~19 MB), and the thread only measures and redraws what changed. The window stays responsive even when the machine is busy.
+- **Panel tab counts, quieter.** The count sits beside the label in a small pill, shows only when there is something to count, and the row folds to icon + count instead of cutting a tab when it is narrow.
+- **The phone reconnects at once.** Coming back to the phone app reconnects immediately instead of waiting behind "Reconectando"; it also replaces a connection that Android silently killed while the app was in the background.
+- **Profile polish.** The thinking/effort column header is no longer cut in the middle of the word, and New profile looks like a button.
+
+Novedades en 0.9.6
+- **Renombrar un chat ya no separa su conversación.** El cambio de nombre agregaba una línea que hacía que el chat cargara vacío (los mensajes seguían en el archivo); ahora escribe una entrada enlazada correctamente, y renombrar un chat que una versión anterior había roto vuelve a unir su conversación (un chat roto que se siguió usando después necesita una reconexión manual).
+- **Un chat que se transmite sin trabas.** Mientras una respuesta se transmite, la app ahora envía a la ventana muchas menos actualizaciones y mucho más livianas (en una sesión larga: ~12 actualizaciones en lugar de ~300 por respuesta, y ~190 KB en lugar de ~19 MB), y el hilo solo mide y redibuja lo que cambió. La ventana sigue respondiendo incluso cuando la computadora está ocupada.
+- **Los contadores de pestañas del panel, más discretos.** El contador queda junto a la etiqueta en una pequeña píldora, aparece solo cuando hay algo que contar, y la fila se pliega a icono + contador en lugar de cortar una pestaña cuando está angosta.
+- **El teléfono se reconecta de inmediato.** Al volver a la app del teléfono se reconecta de inmediato en lugar de esperar detrás de "Reconectando…"; además reemplaza una conexión que Android mató en silencio mientras la app estaba en segundo plano.
+- **Perfil más pulido.** El encabezado de la columna de Razonamiento ya no se corta a mitad de palabra, y Nuevo perfil parece un botón.
