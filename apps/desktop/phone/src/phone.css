@@ -205,7 +205,9 @@ body {
 
 .pwa-seg {
   display: flex;
-  margin: 10px 16px 0;
+  /* The top gap separates it from the header's hairline, and the same gap
+     under it keeps the thread text and the agents list off its border. */
+  margin: 10px 16px;
   padding: 3px;
   background: var(--surface);
   border: 1px solid var(--border);
