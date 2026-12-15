@@ -16,7 +16,11 @@ import App from './App.svelte'
 const streams = vi.hoisted(
   () =>
     [] as {
-      handlers: { onSnapshot: (data: string) => void; onLive: (live: boolean) => void }
+      handlers: {
+        onSnapshot: (data: string) => void
+        onLive: (live: boolean) => void
+        onSilent?: (silent: boolean) => void
+      }
     }[],
 )
 
@@ -62,5 +66,19 @@ describe("screen D's header", () => {
     await tick()
 
     expect(screen.getByText('4 turnos \u00b7 12 llamadas \u00b7 1m 29s')).toBeTruthy()
+  })
+})
+
+describe('the dead-stream band in the shell', () => {
+  it('shows the no-signal state when the stream reports silence', async () => {
+    render(App)
+    await tick()
+
+    streams.at(-1)?.handlers.onSilent?.(true)
+    await tick()
+
+    const band = screen.getByRole('status')
+    expect(band.textContent).toContain('No signal from the computer for 30 s')
+    expect(band.textContent).toContain('· reconnecting')
   })
 })

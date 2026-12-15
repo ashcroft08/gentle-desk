@@ -327,7 +327,7 @@ impl std::fmt::Debug for Live {
 pub enum Next {
     /// A snapshot newer than the last one written: write it.
     Snapshot(Arc<Published>),
-    /// Nothing arrived inside the wait: the caller writes its keep-alive.
+    /// Nothing arrived inside the wait: the caller writes its periodic tick.
     Idle,
     /// Nothing will arrive again: the stream fell behind and was closed, or the
     /// server dropped the hub. Either way the connection closes, and the client

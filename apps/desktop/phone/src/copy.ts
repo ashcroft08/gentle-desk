@@ -33,6 +33,9 @@ export interface PhoneCopy {
   live: string
   reconnecting: string
   reconnectingNote: string
+  /** The watchdog's band after 30 s with no event from the computer. */
+  noSignal: string
+  noSignalNote: string
   /** The pill that returns to the last row, with how many arrived below. */
   newMessages: (count: number) => string
   jumpLatest: (count: number) => string
@@ -124,6 +127,8 @@ const ENGLISH: PhoneCopy = {
   live: 'Live',
   reconnecting: 'Reconnecting…',
   reconnectingNote: 'what last arrived is still shown',
+  noSignal: 'No signal from the computer for 30 s',
+  noSignalNote: '· reconnecting',
   newMessages: (count) => `↓ ${count} new`,
   jumpLatest: (count) =>
     count === 1 ? 'Go to the latest, 1 new message' : `Go to the latest, ${count} new messages`,
@@ -182,6 +187,8 @@ const SPANISH: typeof ENGLISH = {
   live: 'En vivo',
   reconnecting: 'Reconectando…',
   reconnectingNote: 'lo último que llegó se sigue viendo',
+  noSignal: 'Sin señal de la computadora hace 30 s',
+  noSignalNote: '· reconectando',
   newMessages: (count) => `↓ ${count} ${count === 1 ? 'nuevo' : 'nuevos'}`,
   jumpLatest: (count) =>
     count === 1

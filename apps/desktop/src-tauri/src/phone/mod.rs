@@ -79,8 +79,9 @@
 //!
 //! The three streams are S4, and their protocol is one rule set: a full snapshot
 //! on connect, a full snapshot whenever the app changes (coalesced to at most four
-//! a second by [`COALESCE`]), a keep-alive comment while nothing happens
-//! ([`KEEP_ALIVE`]), and a close on anything that cannot be served — a stream that
+//! a second by [`COALESCE`]), a keep-alive tick (a comment plus the named `ping`
+//! event) while nothing happens ([`KEEP_ALIVE`]), and a close on anything that
+//! cannot be served — a stream that
 //! fell behind (`STREAM_SLOTS`), a topic that stopped existing (a chat that was
 //! closed), a server that is being stopped. **A closed stream is recovered by
 //! RECONNECTING, and a reconnect is a fresh snapshot**: nothing is replayed, and

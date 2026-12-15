@@ -38,8 +38,8 @@
 //! bounds a stream instead is its own write deadline — a client that stops reading
 //! is closed, never buffered — the hub's one-slot queue (a stream that falls behind
 //! is closed, `live::STREAM_SLOTS`), the connection cap it occupies like any other
-//! connection, and its [`KEEP_ALIVE`] comment, which tells a silent connection
-//! from a dead one.
+//! connection, and its [`KEEP_ALIVE`] tick (a comment plus the named `ping`
+//! event), which lets the phone tell a silent connection from a dead one.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -88,10 +88,15 @@ pub const HEAD_DEADLINE: Duration = Duration::from_secs(10);
 /// [`HEAD_DEADLINE`] is (L9's slowloris). A stream's lifetime is not part of it.
 pub const BODY_DEADLINE: Duration = Duration::from_secs(10);
 
-/// How often an idle stream writes its keep-alive comment (S4): often enough that
-/// a phone which lost the connection learns the stream is dead from the browser,
+/// How often an idle stream writes its keep-alive tick (S4): often enough that
+/// a phone which lost the connection learns the stream is dead from its watchdog,
 /// seldom enough to cost nothing.
 pub const KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+/// The named SSE event an idle stream writes on every [`KEEP_ALIVE`] tick (S4):
+/// `EventSource` ignores comments, so a real named event is what the phone's
+/// watchdog can observe. Data snapshots stay unnamed exactly as they always were.
+const PING_EVENT: &[u8] = b"event: ping\ndata: {}\n\n";
 
 /// How often a stream looks at the server's stop flag between two snapshots, so
 /// turning the switch off closes every stream promptly.
@@ -147,7 +152,7 @@ pub struct Limits {
     /// How long a burst of app changes collapses into one snapshot (S4): at most
     /// one publication per window, per topic.
     pub coalesce: Duration,
-    /// How often an idle stream writes its keep-alive comment (S4).
+    /// How often an idle stream writes its keep-alive tick (S4).
     pub keep_alive: Duration,
 }
 
@@ -553,12 +558,12 @@ fn stream_live(
                     return;
                 }
             }
-            // Nothing changed: the keep-alive below is the only thing written.
+            // Nothing changed: the periodic tick below is the only thing written.
             Next::Idle => {}
             Next::Closed => break,
         }
         if Instant::now() >= keep_alive_at {
-            if socket.write_all(b": keep-alive\n\n").is_err() {
+            if write_idle(&mut socket).is_err() {
                 return;
             }
             keep_alive_at = Instant::now() + access.limits().keep_alive;
@@ -568,7 +573,7 @@ fn stream_live(
     let _ = socket.shutdown(Shutdown::Both);
 }
 
-/// One SSE event: the snapshot's JSON on one `data:` line.
+/// One SSE event: the snapshot's JSON on one unnamed `data:` event.
 ///
 /// One line is not a guess: serde escapes every newline a string holds, so a
 /// serialized snapshot can contain none of its own, and the framing stays a
@@ -577,6 +582,16 @@ fn write_event(socket: &mut TcpStream, published: &Published) -> std::io::Result
     socket.write_all(b"data: ")?;
     socket.write_all(published.body.as_bytes())?;
     socket.write_all(b"\n\n")
+}
+
+/// One idle tick: the `: keep-alive` comment first (existing readers and tests
+/// still see the block they always did), then the named [`PING_EVENT`] the phone's
+/// watchdog listens for. The comment costs one short line every fifteen seconds and
+/// keeps every pre-watchdog client's stream identical; the `ping` is what makes a
+/// silent stream observable to `EventSource` at all.
+fn write_idle(socket: &mut TcpStream) -> std::io::Result<()> {
+    socket.write_all(b": keep-alive\n\n")?;
+    socket.write_all(PING_EVENT)
 }
 
 /// Write one answer and close the connection the polite way: the sending side is
@@ -691,4 +706,97 @@ impl Drop for Slot {
 /// switch from working.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, Limits, Server};
+    use crate::phone::access::Access;
+    use crate::phone::live::Live;
+    use crate::phone::prefix::PrefixStore;
+    use crate::phone::tailnet::{Tailnet, TailnetFacts};
+    use std::io::{Read, Write};
+    use std::net::{Ipv4Addr, TcpStream};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    const DNS: &str = "desk.tail1234.ts.net";
+    const OWNER: &str = "owner@example.com";
+
+    struct Answering;
+
+    impl Tailnet for Answering {
+        fn facts(&self) -> Result<TailnetFacts, String> {
+            Ok(TailnetFacts {
+                dns_name: DNS.to_owned(),
+                login: OWNER.to_owned(),
+            })
+        }
+    }
+
+    #[test]
+    fn an_idle_stream_tick_writes_the_named_ping_event() {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let prefix = Arc::new(PrefixStore::open(dir.path()).expect("a prefix"));
+        let secret = prefix.current();
+        let live = Arc::new(Live::new());
+        live.arm(Arc::new(|_| Some("{}".to_owned())));
+        let limits = Limits {
+            keep_alive: Duration::from_millis(40),
+            ..Limits::default()
+        };
+        let access = Arc::new(Access::with_live(
+            Arc::clone(&live),
+            Arc::new(Answering),
+            prefix,
+            limits,
+        ));
+        let server = Server::start(Config { port: 0, limits }, access).expect("the server starts");
+        let port = server
+            .addresses()
+            .into_iter()
+            .find(|address| address.is_ipv4())
+            .expect("the IPv4 loopback is bound")
+            .port();
+        let mut socket =
+            TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("the server listens");
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(5)));
+        let request = format!(
+            "GET /{secret}/api/inbox HTTP/1.1\r\nHost: {DNS}\r\nTailscale-User-Login: {OWNER}\r\nConnection: close\r\n\r\n"
+        );
+        socket
+            .write_all(request.as_bytes())
+            .expect("the request is writable");
+
+        let ping = b"event: ping\ndata: {}\n\n";
+        let mut seen = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            match socket.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(read) => {
+                    seen.extend_from_slice(&chunk[..read]);
+                    if seen.windows(ping.len()).any(|window| window == ping) {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+
+        assert!(
+            seen.windows(b"data: {}".len())
+                .any(|window| window == b"data: {}"),
+            "the stream starts with its unnamed snapshot: {:?}",
+            String::from_utf8_lossy(&seen)
+        );
+        assert!(
+            seen.windows(ping.len()).any(|window| window == ping),
+            "an idle tick writes the named ping event: {:?}",
+            String::from_utf8_lossy(&seen)
+        );
+
+        server.stop();
+    }
 }

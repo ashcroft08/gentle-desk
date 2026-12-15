@@ -8,12 +8,17 @@
   // gets it back hears the dot instead (chrome/Header.svelte).
   import type { PhoneCopy } from '../copy'
 
-  let { live, copy }: { live: boolean; copy: PhoneCopy } = $props()
+  let { live, silent = false, copy }: { live: boolean; silent?: boolean; copy: PhoneCopy } =
+    $props()
 </script>
 
 {#if !live}
   <div class="pwa-band" role="status">
     <span class="pwa-spin" aria-hidden="true"></span>
-    <span>{copy.reconnecting} <span class="pwa-band-note">{copy.reconnectingNote}</span></span>
+    {#if silent}
+      <span>{copy.noSignal} <span class="pwa-band-note">{copy.noSignalNote}</span></span>
+    {:else}
+      <span>{copy.reconnecting} <span class="pwa-band-note">{copy.reconnectingNote}</span></span>
+    {/if}
   </div>
 {/if}
