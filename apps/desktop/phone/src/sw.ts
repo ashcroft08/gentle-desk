@@ -35,6 +35,7 @@ import {
   parsePushPayload,
   shellEntry,
   shellUrl,
+  shouldShowPush,
 } from './sw-rules'
 
 /** The event shapes this worker uses, stated here so no webworker lib is needed. */
@@ -50,6 +51,7 @@ type ClickNotification = { close(): void; data?: unknown }
 type NotificationClick = Keep & { notification: ClickNotification }
 type WindowClient = {
   url: string
+  visibilityState: string
   focus(): Promise<WindowClient>
   navigate?: (url: string) => Promise<WindowClient | null>
 }
@@ -128,6 +130,13 @@ worker.addEventListener('push', (event) => {
       }
       const payload = parsePushPayload(raw)
       if (payload === null) return
+      const windows = await worker.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      })
+      // The server never suppresses a moment; the phone skips the system
+      // notification only while a visible window is already on that chat.
+      if (!shouldShowPush(payload.chatId, windows)) return
       const base = scope()
       const language = languageOf(worker.navigator?.language ?? 'en')
       const copy = notificationCopy(payload.kind, language)

@@ -17,6 +17,7 @@ import {
   SHELL,
   shellEntry,
   shellUrl,
+  shouldShowPush,
 } from './sw-rules'
 
 const SCOPE = 'https://desk.tail1234.ts.net/0123456789abcdef/'
@@ -148,5 +149,56 @@ describe('the push handlers (web-push T5)', () => {
   it('ships a monochrome SVG badge as a data URI', () => {
     expect(BADGE_DATA_URI.startsWith('data:image/svg+xml,')).toBe(true)
     expect(decodeURIComponent(BADGE_DATA_URI)).toContain('fill="#ffffff"')
+  })
+
+  it('shows the push unless a visible client is already on that same chat', () => {
+    const chat = 'session:C:/dev/gentle/chat.json'
+    const encoded = encodeURIComponent(chat)
+    const base = `${ROOT}#/chat/${encoded}`
+    // A visible window already reading the chat is the phone deciding silently.
+    expect(shouldShowPush(chat, [{ visibilityState: 'visible', url: base }])).toBe(false)
+    // The chat's agents view (and one agent's thread) is the same chat.
+    expect(
+      shouldShowPush(chat, [{ visibilityState: 'visible', url: `${base}/agents` }]),
+    ).toBe(false)
+    expect(
+      shouldShowPush(chat, [{ visibilityState: 'visible', url: `${base}/agents/h1` }]),
+    ).toBe(false)
+    expect(
+      shouldShowPush(chat, [
+        { visibilityState: 'hidden', url: base },
+      ]),
+    ).toBe(true)
+  })
+
+  it('shows the push when the visible client is elsewhere, reading the inbox, or gone', () => {
+    // Hidden on the same chat still shows.
+    expect(
+      shouldShowPush('c1', [
+        { visibilityState: 'hidden', url: `${ROOT}#/chat/c1` },
+      ]),
+    ).toBe(true)
+    // Visible on another chat shows.
+    expect(
+      shouldShowPush('c1', [
+        { visibilityState: 'visible', url: `${ROOT}#/chat/c2` },
+      ]),
+    ).toBe(true)
+    // Visible on the inbox shows.
+    expect(
+      shouldShowPush('c1', [
+        { visibilityState: 'visible', url: ROOT },
+        { visibilityState: 'visible', url: `${ROOT}#/` },
+      ]),
+    ).toBe(true)
+    // No clients at all shows.
+    expect(shouldShowPush('c1', [])).toBe(true)
+    // A malformed URL is not a visible same-chat client: show.
+    expect(
+      shouldShowPush('c1', [
+        { visibilityState: 'visible', url: 'not a url' },
+        { visibilityState: 'visible', url: 'https://bad host/#/chat/c1' },
+      ]),
+    ).toBe(true)
   })
 })
