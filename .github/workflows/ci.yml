@@ -37,6 +37,11 @@ jobs:
         working-directory: apps/desktop
       - run: npm run check
         working-directory: apps/desktop
+      - name: diagnose the newchat tests on the runner
+        run: |
+          node --version
+          node -e "const {JSDOM}=require('jsdom'); const w=new JSDOM('', {url:'http://localhost:3000/'}); console.log('fresh jsdom window.localStorage:', typeof w.window.localStorage)"
+          npx vitest run phone/src/newchat phone/src/App.newchat.test.ts
       - run: npm run test
         working-directory: apps/desktop
       - run: npm run build
