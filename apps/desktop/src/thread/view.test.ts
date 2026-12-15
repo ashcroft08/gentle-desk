@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserIndexEntryView, UserIndexView } from '../contract/bindings'
 import { pushEvent, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
-import { createThreadView } from './view'
+import { createThreadView, threadOf } from './view'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -77,6 +77,36 @@ describe('the held user index', () => {
     expect(view.get().index).toBeNull()
 
     view.dispose()
+  })
+
+  it('ignores an older index revision and keeps the held one on equal, replacing on newer', () => {
+    const held = index([entry('u1', 0), entry('u2', 2)], 5, 5)
+    const initial = threadOf(viewState({ foreground_chat: 'chat-1', user_index: held }))
+    expect(initial.index).toBe(held)
+
+    // An out-of-order stale slice (older revision) can never overwrite the held index.
+    const older = index([entry('u1', 0)], 1, 4)
+    const afterOlder = threadOf(
+      viewState({ foreground_chat: 'chat-1', user_index: older }),
+      initial,
+    )
+    expect(afterOlder.index).toBe(held)
+
+    // An equal revision is the same index: the held object identity is kept.
+    const equal = index([entry('u1', 0), entry('u2', 2)], 5, 5)
+    const afterEqual = threadOf(
+      viewState({ foreground_chat: 'chat-1', user_index: equal }),
+      initial,
+    )
+    expect(afterEqual.index).toBe(held)
+
+    // A newer revision replaces what is held.
+    const newer = index([entry('u1', 0), entry('u2', 2), entry('u3', 4)], 7, 6)
+    const afterNewer = threadOf(
+      viewState({ foreground_chat: 'chat-1', user_index: newer }),
+      initial,
+    )
+    expect(afterNewer.index).toBe(newer)
   })
 
   it('takes the new chat index when a chat switch carries one', async () => {

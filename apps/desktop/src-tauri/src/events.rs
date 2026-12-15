@@ -323,10 +323,19 @@ pub fn pump(
 /// feature touches panics.
 pub fn pump_coalesced(
     source: Receiver<Converted>,
-    holder: &AppStateHolder,
+    holder: &Arc<AppStateHolder>,
     runtime: Option<Arc<ChatRuntime>>,
     gate: Arc<EmitGate>,
 ) {
+    // A failed emit of a slice carrying the user index resets the thread's
+    // tracker, so the next push carries the index again instead of leaving the
+    // web without one (stream-perf S3).
+    let weak_holder = Arc::downgrade(holder);
+    gate.on_failure(Arc::new(move || {
+        if let Some(holder) = weak_holder.upgrade() {
+            holder.forget_user_index_sent();
+        }
+    }));
     pump_over(source, holder, runtime, Sink::Coalesced(gate));
 }
 

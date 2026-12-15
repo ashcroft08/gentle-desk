@@ -117,6 +117,12 @@
   let layoutKey: { chat: string | null; ids: string; mark: ChatActivityMark | null; following: boolean } | null = null
   /** Whether the Chat view was the one on screen last time this ran. */
   let shownVisible: boolean | null = null
+  /**
+   * Bumped once per animation frame when the content box resized, so the lane
+   * re-reads its band after an image loaded, a tool card folded or a font size
+   * changed - coalesced, never once per streamed delta (T2).
+   */
+  let contentTick = $state(0)
 
   /** A reply draws markdown; a user message and a model error draw none. */
   function htmlOf(message: MessageView): string {
@@ -143,9 +149,7 @@
   // The cache follows the window Rust pushes: a message that left the last fifty
   // keeps nothing, so a long session does not keep a render cache per turn. Keyed
   // on the row ids, so a text delta inside a drawn row does not run it.
-  $effect(() => {
-    cache.retain(rowIds)
-  })
+  $effect(() => cache.retain(rowIds))
 
   $effect(() => {
     // The layout is measured only when the drawn rows, the chat, the activity line
@@ -163,18 +167,12 @@
     if (box === null || (ids.length === 0 && busy === null)) return
     const key = ids.join('\u0000')
     const changed =
-      layoutKey === null ||
-      layoutKey.chat !== chat ||
-      layoutKey.ids !== key ||
-      layoutKey.mark !== busy ||
-      layoutKey.following !== following
+      layoutKey === null || layoutKey.chat !== chat || layoutKey.ids !== key ||
+      layoutKey.mark !== busy || layoutKey.following !== following
     layoutKey = { chat, ids: key, mark: busy, following }
-    if (!changed) return
-    if (!following && !moved) return
-    const top = nextScrollTop(
-      { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight },
-      following || moved,
-    )
+    if (!changed || (!following && !moved)) return
+    const state = { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight }
+    const top = nextScrollTop(state, following || moved)
     if (top !== null) box.scrollTop = top
   })
 
@@ -185,17 +183,28 @@
     if (node === null || typeof ResizeObserver !== 'function') return
     const content = node.querySelector<HTMLElement>('.thread-in')
     if (content === null) return
+    let frame: number | null = null
     const observer = new ResizeObserver(() => {
-      if (!stick) return
-      const top = nextScrollTop(
-        { scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight },
-        true,
-      )
-      if (top !== null && node.scrollTop !== top) node.scrollTop = top
+      if (stick) {
+        const top = nextScrollTop(
+          { scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight },
+          true,
+        )
+        if (top !== null && node.scrollTop !== top) node.scrollTop = top
+      }
+      // The band's content-height changes coalesce to ONE read per frame: a
+      // burst of streamed deltas never forces a measure per delta (T2).
+      frame ??= requestAnimationFrame(() => {
+        frame = null
+        contentTick += 1
+      })
     })
     observer.observe(content)
     observer.observe(node)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
   })
 
   // The Helpers view covers the thread instead of replacing it: coming back puts
@@ -206,10 +215,7 @@
     const returned = shownVisible === false && onScreen
     shownVisible = onScreen
     if (!returned || box === null) return
-    const top = nextScrollTop(
-      { scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight },
-      stick,
-    )
+    const top = nextScrollTop({ scrollTop, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight }, stick)
     box.scrollTop = top ?? scrollTop
   })
 
@@ -261,6 +267,7 @@
     drawnIds={rowIds}
     chat={foregroundChat}
     {threadWindow}
+    {contentTick}
     bind:following={stick}
   />
 </div>

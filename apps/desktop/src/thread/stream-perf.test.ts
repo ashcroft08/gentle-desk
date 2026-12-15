@@ -270,6 +270,65 @@ describe('T2 layout measurements', () => {
     expect(meters.bandIn).toBe(0)
   })
 
+  it('re-reads the band once per frame when the content resizes without a new row id', async () => {
+    const callbacks: ResizeObserverCallback[] = []
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    const frames: FrameRequestCallback[] = []
+    const originalRO = globalThis.ResizeObserver
+    const originalRAF = globalThis.requestAnimationFrame
+    const originalCancel = globalThis.cancelAnimationFrame
+    globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver
+    globalThis.requestAnimationFrame = ((callback: FrameRequestCallback): number => {
+      frames.push(callback)
+      return frames.length
+    }) as typeof requestAnimationFrame
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame
+    try {
+      const entries = [entry('u1', 0)]
+      const propsFor = (text: string) => ({
+        items: [item(user('u1')), item(assistant('a1', text, { streaming: true }))],
+        foregroundChat: 'chat-1',
+        userIndex: indexOf(
+          entries.map((e) => ({ ...e })),
+          2,
+          7,
+        ),
+      })
+      const { rerender } = render(Thread, { props: propsFor('a') })
+      await tick()
+      expect(meters.bandIn).toBe(1)
+      expect(callbacks.length).toBeGreaterThan(0)
+      resetMeters()
+
+      // 12 streamed deltas, each resizing the content without changing the row
+      // set: every delta fires the observer, coalesced to one read per frame.
+      let text = 'a'
+      for (let i = 0; i < 12; i += 1) {
+        text += ` d${i}`
+        await rerender(propsFor(text))
+        await tick()
+        callbacks[callbacks.length - 1]([], {} as ResizeObserver)
+      }
+      expect(meters.bandIn).toBe(0)
+      expect(frames).toHaveLength(1)
+      resetMeters()
+      frames.shift()?.(0)
+      await tick()
+      expect(meters.bandIn).toBe(1)
+    } finally {
+      globalThis.ResizeObserver = originalRO
+      globalThis.requestAnimationFrame = originalRAF
+      globalThis.cancelAnimationFrame = originalCancel
+    }
+  })
+
   it('still follows a growing row at the bottom through a content resize', async () => {
     const callbacks: ResizeObserverCallback[] = []
     class FakeResizeObserver {

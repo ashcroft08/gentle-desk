@@ -14,8 +14,9 @@
 //   only draws what the flag says it may;
 // - the user index is held across pushes that omit it (stream-perf S3): Rust sends
 //   it only when its revision changes, so the view keeps the last index it received
-//   for the chat on screen, accepts a newer revision when one arrives, and drops it
-//   on a chat switch or whenever the drawn rows are provisional.
+//   for the chat on screen, accepts only a revision at least as new as the held one
+//   (an out-of-order stale slice is ignored; per-chat revisions increase strictly),
+//   and drops it on a chat switch or whenever the drawn rows are provisional.
 
 import type {
   ChatItemView_Serialize as ChatItem,
@@ -62,7 +63,11 @@ const NO_ROWS: ChatItem[] = []
  * `user_index` (its chat and revision are the ones already sent) the held index
  * stays - but ONLY for the same chat, and never while the rows are provisional.
  * A chat switch with no index in the push therefore drops the old one, and a
- * fresh read (`get_view_state`) always carries the index it needs.
+ * fresh read (`get_view_state`) always carries the index it needs. When a push
+ * DOES carry an index, it is accepted only when there is no held one for this
+ * chat or its revision is at least the held revision: a stale out-of-order
+ * slice can never overwrite a newer index, and an equal revision keeps the held
+ * object identity.
  */
 export function threadOf(
   view: ViewState | null,
@@ -77,14 +82,15 @@ export function threadOf(
   let index: UserIndexView | null = null
   if (!provisional) {
     if (incoming !== null) {
-      // The revision is what says the index changed; an equal revision means the
-      // same index is already held, so its object identity is kept too.
-      index =
-        previous !== null &&
-        previous.chat === chat &&
-        previous.index?.revision === incoming.revision
-          ? previous.index
-          : incoming
+      const held = previous !== null && previous.chat === chat ? previous.index : null
+      if (held === null || incoming.revision >= held.revision) {
+        // The revision is what says the index changed; an equal revision means
+        // the same index is already held, so its object identity is kept too.
+        index = held !== null && incoming.revision === held.revision ? held : incoming
+      } else {
+        // An out-of-order stale slice: keep the newer index already held.
+        index = held
+      }
     } else if (previous !== null && previous.chat === chat) {
       index = previous.index
     }

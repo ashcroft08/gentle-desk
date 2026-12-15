@@ -388,3 +388,72 @@ first (T0), then coalesce and trim for 0.9.6.
   ToolCard.svelte, markdown.ts, stream-perf.test.ts; src/chat/view.ts, same.ts.
   The mock/stub environment for the new tests is src/test-support/dom-env (read
   only); no new dependency.
+- L11 (verifier round on 74e399e, T3/T2/T6, S3/S2/S7 + S6 doc): the independent
+  verifier returned S2/S3/S4/S5/S6/S7 MET with no blockers and REFUTED the key
+  coalescing x held-index risk by probe (probe 1: the mid-window index reaches
+  the trailing flush; probe 3: a switch carries each chat's own index). It left
+  TWO SHOULD-FIX and advisories 3-7, all addressed test-first here:
+  - SHOULD-FIX 1 (a failed emit left the index tracker believing the index was
+    delivered): the seam is a failure hook on `EmitGate` (`on_failure`), called
+    by `show` and `immediate` under the sink mutex when the sink returns Err for
+    a slice whose `user_index` is `Some`. The hook resets `ThreadState::sent` to
+    `None` via `AppStateHolder::forget_user_index_sent`, so the NEXT push carries
+    the index again. Installed in `Bridge::new` (weak holder, covering every
+    immediate path even before the pump starts) and in `pump_coalesced` (weak
+    holder; the signature now takes `&Arc<AppStateHolder>` so the hook can be
+    weak, and all existing callers already pass an Arc). Probes landed as
+    apps/desktop/src-tauri/tests/stream_index_push_probes.rs; probe 2 INVERTED
+    and renamed `a_failed_emit_is_repaired_by_the_next_push_carrying_the_index`
+    (RED before the fix: the one recorded trailing flush omitted the index;
+    GREEN after: it carries entries[0]="hola", rows=2, equal to the fresh read).
+    Probes 1 and 3 are unchanged and green; the only other adaptation is one
+    `cargo fmt` line reflow in probe 2's file. Focused: 3 passed / 0 failed.
+  - SHOULD-FIX 2 (stale revision could overwrite a newer held index):
+    `threadOf` now accepts an incoming index only when there is no held index
+    for that chat OR `incoming.revision >= held.revision`; an older revision is
+    ignored, a newer replaces, an equal revision keeps the held object identity;
+    the drop-on-chat-switch and provisional rules are unchanged. Added the
+    vitest case in src/thread/view.test.ts (older ignored, equal kept, newer
+    replaced; RED before, GREEN after).
+  - ADVISORY 3: `UserIndex::view_for(chat)` gates at the source (`built.chat ==
+    chat`) and `bridge/thread.rs` uses it; the unguarded `view()` was removed
+    (its unit tests now use `view_for`).
+  - ADVISORY 4: `UserIndex::holds` doc now states that an equal-length
+    replacement keeps the old first lines and that any future edit-in-place
+    must bump the revision (or invalidate `built`).
+  - ADVISORY 5: the existing content ResizeObserver in `Thread.svelte` now
+    bumps `contentTick` through `requestAnimationFrame` (frame ??= requestAnimationFrame), coalescing
+    to one tick per animation frame; `ThreadLane.svelte` watches `contentTick`
+    and calls the shared `readBand()`, so a content-height change without a new
+    row id (image loaded, card folded, font-size/width change) re-reads the band.
+    Counts: the existing T2 counter test (12 deltas, no content callback) is
+    bandIn = 0; the new test fires the content observer on 12 streamed deltas in
+    one frame and gets bandIn = 0 synchronously and 1 after the single rAF flush
+    (1 per frame, never 12).
+  - ADVISORY 6: added `provisional_rows_never_carry_the_user_index_and_the_
+    childs_answer_restores_it` in tests/chat_transcript.rs (provisional push has
+    user_index None; the child's answer restores entries len 1, "a pregunta").
+  - ADVISORY 7: contract.rs `ChatItemView` doc no longer names
+    `ViewState::messages`; regenerated via the documented switches, producing a
+    COMMENT-ONLY diff in src/contract/bindings.ts and src/phone/contract.ts (the
+    phone file carries the same doc text three times).
+  - Also compacted Thread.svelte / ThreadLane.svelte within the eslint max-lines
+    (200 code lines) budget after adding the T2 content tick; behavior unchanged.
+  Covered S#: S3 (index tracker repair, stale-revision gate, built.chat guard,
+  doc), S2 (content-resize band read, coalesced per frame), S7 (held-index
+  revision rule feeding the rail), S6 (regenerated TS contracts, comment-only).
+  No linked S# left unsatisfied. Validation (real exit codes): focused Rust
+  tests (`--test stream_index_push_probes` 3 passed; `--test thread_index` 9
+  passed; `--lib view::user_index` 1 passed; `--test chat_transcript
+  provisional_rows...` 1 passed), full `cargo test -j 1 -p gentle-desk-app
+  --no-fail-fast` exit 0 with 114 result lines, 1180 passed / 0 failed / 5
+  ignored; both drift guards (contract_bindings 1 passed, phone_contract_bindings
+  2 passed) without the regen switch; `cargo clippy -j 1 -p gentle-desk-app
+  --all-targets -- -D warnings` exit 0; `cargo fmt --check` exit 0; from
+  apps/desktop `npm run check` 0 errors/0 warnings, `npm run lint` clean,
+  `npx vitest run --maxWorkers=2` 264 files / 2270 tests passed. Files touched:
+  apps/desktop/src-tauri/src/{coalesce.rs,events.rs,commands.rs,bridge/thread.rs,
+  view/user_index.rs,contract.rs}, apps/desktop/src-tauri/tests/{stream_index_
+  push_probes.rs,chat_transcript.rs}, apps/desktop/src/{contract/bindings.ts,
+  phone/contract.ts}, apps/desktop/src/thread/{view.ts,view.test.ts,
+  stream-perf.test.ts,Thread.svelte,ThreadLane.svelte}, odd/tasks/stream-perf.md.

@@ -2421,9 +2421,9 @@ pub struct MessageView {
 ///
 /// It is a list of rows and not a tree, and every variant carries the id a keyed
 /// view keys the row by. The text variant carries exactly the [`MessageView`]
-/// this same push puts in [`ViewState::messages`], built by the same rule, so the
-/// field the web reads today and the ordered list can never disagree about a row
-/// they both carry while T2 moves the web from one to the other.
+/// built by the one `message_view` rule, and [`ViewState::items`] is the one list
+/// the push carries for text rows too: the separate `messages` duplicate was
+/// dropped by stream-perf S3.
 ///
 /// A tool's arguments and output stay the child's own untyped JSON: each tool's
 /// shape is its own, and how to show a command or an output is the card's

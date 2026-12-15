@@ -248,6 +248,15 @@ impl Bridge {
         // starts the read that words the section. A start that fails is the
         // section's own line, so nothing here is fatal.
         bridge.holder.start_phone_at_launch();
+        // A failed emit of a slice carrying the user index must not leave the
+        // thread's tracker believing the web received it (stream-perf S3): the
+        // gate resets it so the next push carries the index again.
+        let weak_holder = Arc::downgrade(&bridge.holder);
+        bridge.gate.on_failure(Arc::new(move || {
+            if let Some(holder) = weak_holder.upgrade() {
+                holder.forget_user_index_sent();
+            }
+        }));
         bridge
     }
 

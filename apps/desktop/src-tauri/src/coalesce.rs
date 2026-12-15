@@ -72,6 +72,11 @@ use crate::contract::ViewState;
 /// character of a reply (S1).
 pub const WINDOW: Duration = Duration::from_millis(16);
 
+/// What runs when a slice that CARRIED the user index failed to leave the gate:
+/// the holder resets its index tracker so the NEXT push carries the index again
+/// (stream-perf S3).
+pub type EmitFailure = Arc<dyn Fn() + Send + Sync>;
+
 /// The one gate every state push of a run goes through: the pump's coalesced
 /// pushes on one side, every immediate push on the other.
 pub struct EmitGate {
@@ -80,6 +85,10 @@ pub struct EmitGate {
     /// `Bridge::with_emit`); before that it shows nothing, which is a run with
     /// no window.
     sink: Mutex<Emit>,
+    /// Called when the sink refuses a slice that carried the user index: the
+    /// tracker that said the index was delivered is reset, so the next push
+    /// repairs what the web never received.
+    on_failure: Mutex<Option<EmitFailure>>,
     /// How long a window stays open from its leading edge: [`WINDOW`] in the
     /// app, another span only where a test needs it not to race its own script.
     span: Duration,
@@ -110,12 +119,21 @@ impl EmitGate {
     pub fn with_window(span: Duration) -> Arc<Self> {
         Arc::new(Self {
             sink: Mutex::new(Arc::new(|_view: &ViewState| Ok(()))),
+            on_failure: Mutex::new(None),
             span,
             window: Mutex::new(Window {
                 deadline: None,
                 pending: false,
             }),
         })
+    }
+
+    /// Installs what a failed emit of a slice carrying the user index does: the
+    /// holder forgets the `(chat, revision)` its build advanced, so the next
+    /// push carries the index again. Installed by `Bridge::new` and by
+    /// [`crate::events::pump_coalesced`].
+    pub fn on_failure(&self, failure: EmitFailure) {
+        *lock(&self.on_failure) = Some(failure);
     }
 
     /// Installs the real push step: the window's `state-changed` event, or a
@@ -145,7 +163,11 @@ impl EmitGate {
     /// which is never older than this slice.
     pub fn immediate(&self, view: &ViewState) -> Result<(), String> {
         let sink = lock(&self.sink);
-        sink(view)
+        let result = sink(view);
+        if result.is_err() {
+            self.failed(view);
+        }
+        result
     }
 
     /// One fold of the child-event pump finished: `slice` builds its slice, and
@@ -229,7 +251,26 @@ impl EmitGate {
     /// module docs for why that pair cannot deadlock.
     fn show(&self, slice: impl FnOnce() -> ViewState) -> Result<(), String> {
         let sink = lock(&self.sink);
-        sink(&slice())
+        let view = slice();
+        let result = sink(&view);
+        if result.is_err() {
+            self.failed(&view);
+        }
+        result
+    }
+
+    /// Resets the index tracker when a slice carrying an index failed to leave
+    /// the gate: the web never received it, so the next push must carry it again.
+    /// Called with the sink mutex held, so no later push can build from the
+    /// stale tracker before the reset lands.
+    fn failed(&self, view: &ViewState) {
+        if view.user_index.is_none() {
+            return;
+        }
+        let hook = lock(&self.on_failure).clone();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 }
 

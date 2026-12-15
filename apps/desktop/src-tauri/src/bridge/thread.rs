@@ -68,7 +68,7 @@ impl ThreadState {
             sent,
         } = self;
         ThreadParts {
-            user_index: chat.and_then(|chat| index.view().map(|index| (chat, index))),
+            user_index: chat.and_then(|chat| index.view_for(chat).map(|index| (chat, index))),
             window: window.as_ref(),
             sent: push.then_some(sent),
         }
@@ -93,6 +93,13 @@ pub(super) fn parts<'a>(
 }
 
 impl AppStateHolder {
+    /// Forgets the `(chat, revision)` of the last index a push carried: called
+    /// when that slice failed to emit, so the next push carries the index again
+    /// (stream-perf S3).
+    pub(crate) fn forget_user_index_sent(&self) {
+        lock(&self.thread).sent = None;
+    }
+
     /// Draws the session's rows around one message the user sent (S4).
     ///
     /// `None` - and no window, exactly as before - for a chat that is not the

@@ -31,6 +31,7 @@
     drawnIds = [],
     chat,
     threadWindow = null,
+    contentTick = 0,
     following = $bindable(true),
   }: {
     /** The scroller the lane measures, follows and returns to. */
@@ -45,6 +46,8 @@
     chat: string | null
     /** The history window drawn, or `null` while the rows are the tail (S4). */
     threadWindow?: ThreadWindowView | null
+    /** Ticks once per animation frame when the content height changed (T2). */
+    contentTick?: number
     /** Whether the reader follows the bottom: the thread's own flag, bound. */
     following?: boolean
   } = $props()
@@ -104,6 +107,20 @@
     revision: number | null
   } | null = null
 
+  /** Re-reads the visible band, skipped when no drawn row is named by the index. */
+  function readBand(): void {
+    const node = box
+    if (node === null) {
+      band = null
+      return
+    }
+    const current = untrack(() => index)
+    const ids = untrack(() => drawnIds)
+    const named = current === null ? null : new Set(current.entries.map((entry) => entry.id))
+    // With no drawn row named by the index there is nothing to measure or query.
+    band = named !== null && ids.some((id) => named.has(id)) ? bandIn(node, current) : null
+  }
+
   // The band follows the reader: a chat switch, a changed set of drawn row ids or
   // a new index revision; never a streamed delta inside a drawn row (S2).
   $effect(() => {
@@ -125,11 +142,7 @@
       return
     }
     measured = { node, chat: open, key, revision: rev }
-    const current = untrack(() => index)
-    const ids = untrack(() => drawnIds)
-    const named = current === null ? null : new Set(current.entries.map((entry) => entry.id))
-    // With no drawn row named by the index there is nothing to measure or query.
-    band = named !== null && ids.some((id) => named.has(id)) ? bandIn(node, current) : null
+    readBand()
   })
 
   // A scroll of the box or a resize re-reads the band, and never builds a query
@@ -137,18 +150,24 @@
   $effect(() => {
     const node = box
     if (node === null) return
-    const read = (): void => {
-      const current = untrack(() => index)
-      const ids = untrack(() => drawnIds)
-      const named = current === null ? null : new Set(current.entries.map((entry) => entry.id))
-      band = named !== null && ids.some((id) => named.has(id)) ? bandIn(node, current) : null
-    }
+    const read = (): void => readBand()
     node.addEventListener('scroll', read)
     window.addEventListener('resize', read)
     return () => {
       node.removeEventListener('scroll', read)
       window.removeEventListener('resize', read)
     }
+  })
+
+  // The content ResizeObserver of the thread ticks at most once per animation
+  // frame when height changes without a new row id (an image loaded, a card
+  // folded, the font size changed): re-read the band from that coalesced tick.
+  let bandTick = 0
+  $effect(() => {
+    const tick = contentTick
+    if (tick === bandTick) return
+    bandTick = tick
+    readBand()
   })
 
   // The window a jump asked for has landed when the thread draws THAT window - the

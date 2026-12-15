@@ -149,9 +149,14 @@ impl UserIndex {
         self.next_revision
     }
 
-    /// The index as it stands, `None` before anything was built.
-    pub(crate) fn view(&self) -> Option<&UserIndexView> {
-        self.built.as_ref().map(|built| &built.index)
+    /// The index as it stands ONLY while it was built for `chat`: the defensive
+    /// gate at the source, so a cache of another chat is never paired with the
+    /// foreground chat's name even if `refresh` was skipped (stream-perf S3).
+    pub(crate) fn view_for(&self, chat: &str) -> Option<&UserIndexView> {
+        self.built
+            .as_ref()
+            .filter(|built| built.chat == chat)
+            .map(|built| &built.index)
     }
 }
 
@@ -168,7 +173,9 @@ impl Built {
     /// A replacement that keeps BOTH the length and the ids of every user row -
     /// which is what re-answering the same `get_messages` does, since those ids are
     /// assigned by position - keeps the first lines it had, and they describe the
-    /// same session.
+    /// same session. NOTE: an equal-length replacement therefore KEEPS the old
+    /// first lines; any future edit-in-place of a user message must bump the
+    /// revision (or invalidate `built`) so the index is rebuilt.
     fn holds(&self, chat: &str, thread: &ChatState) -> bool {
         if self.chat != chat || thread.items.len() < self.rows {
             return false;
@@ -223,7 +230,7 @@ mod tests {
             !index.refresh("chat", &thread),
             "an assistant row moves the scale only"
         );
-        assert_eq!(index.view().expect("built").rows, 2);
+        assert_eq!(index.view_for("chat").expect("built").rows, 2);
 
         thread.items[1] = gentle_core::chat::ChatItem::Text(gentle_core::chat::ChatMessage {
             id: "msg-1".to_owned(),
@@ -233,11 +240,11 @@ mod tests {
             error: None,
         });
         assert!(!index.refresh("chat", &thread), "a delta rebuilds nothing");
-        assert_eq!(index.view().expect("built").entries.len(), 1);
+        assert_eq!(index.view_for("chat").expect("built").entries.len(), 1);
 
         thread.push_message(ChatRole::User, "otra".to_owned(), false);
         assert!(index.refresh("chat", &thread), "the user spoke: rebuild");
-        assert_eq!(index.view().expect("built").entries.len(), 2);
+        assert_eq!(index.view_for("chat").expect("built").entries.len(), 2);
 
         assert!(
             index.refresh("otro chat", &thread),
