@@ -5,8 +5,9 @@
 //! this module turns their answers into the contract's view and supplies the
 //! real node run. Nothing here writes anything, and nothing here reads a chat.
 
+use std::ffi::OsString;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -138,9 +139,23 @@ fn provider_view(now_ms: u64, language: Language, provider: rule::Provider) -> U
     }
 }
 
-/// The real node run: `node <script>`, with the budget above.
-pub fn node_probe() -> NodeProbe {
-    Arc::new(|script: &Path, language: Language| run(language, script, NODE_BUDGET))
+/// The real node run: `node <script>`, with the budget above, and the agent
+/// home the shell resolved in its environment so the sources' key lookup reads
+/// the same store the terminal does.
+pub fn node_probe(home: Option<PathBuf>) -> NodeProbe {
+    Arc::new(move |script: &Path, language: Language| {
+        run(language, script, home.as_deref(), NODE_BUDGET)
+    })
+}
+
+/// The environment the sources' child is started with: `PI_CODING_AGENT_DIR`
+/// points at the agent home this pane reads, so a provider whose key lives in
+/// that home's store answers as it does in the terminal. Factored out so the
+/// one rule is pinned by a unit test.
+fn child_env(home: Option<&Path>) -> Vec<(&'static str, OsString)> {
+    home.map(|home| ("PI_CODING_AGENT_DIR", home.as_os_str().to_os_string()))
+        .into_iter()
+        .collect()
 }
 
 /// Runs the sources' script and answers the document line it printed.
@@ -150,12 +165,18 @@ pub fn node_probe() -> NodeProbe {
 /// and an overrun process is stopped rather than left behind. Its answer is read
 /// on threads of its own while it works, so a long document cannot fill a pipe
 /// and deadlock the run.
-fn run(language: Language, script: &Path, budget: Duration) -> Result<String, String> {
+fn run(
+    language: Language,
+    script: &Path,
+    home: Option<&Path>,
+    budget: Duration,
+) -> Result<String, String> {
     use std::process::{Command, Stdio};
 
     let mut command = Command::new("node");
     command
         .arg(script)
+        .envs(child_env(home))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -531,6 +552,18 @@ mod tests {
             UsageStatusView::Failed(reason) => assert!(reason.contains("someone/else"), "{reason}"),
             other => panic!("a wrong document must say why, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_sources_child_gets_the_agent_home_as_pi_coding_agent_dir() {
+        assert_eq!(
+            child_env(Some(&home())),
+            vec![("PI_CODING_AGENT_DIR", home().into_os_string())]
+        );
+        assert!(
+            child_env(None).is_empty(),
+            "no home resolves, and no variable is invented"
+        );
     }
 
     #[test]

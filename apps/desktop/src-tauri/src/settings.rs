@@ -120,13 +120,14 @@ impl SettingsSeams {
     pub fn new(choice: Option<HomeChoice>) -> Self {
         let paths = paths::resolve(choice);
         let home_args = Arc::new(paths.home_args.clone());
+        let agent = paths.agent.clone();
         Self {
             paths,
             files: file_read(),
             probe: provider_probe(Arc::clone(&home_args)),
             versions: version_probe(home_args),
             web: web_get(),
-            node: usage::node_probe(),
+            node: usage::node_probe(agent),
             tools: general::probe(),
         }
     }

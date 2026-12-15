@@ -32,6 +32,7 @@
     type RemoveFn,
     type UploadFn,
   } from '../attachments/upload'
+  import Bubble from '../chrome/Bubble.svelte'
   import { composerCopy } from './copy'
   import StopSheet from './StopSheet.svelte'
 
@@ -153,18 +154,20 @@
     <AttachStrip items={attachments.items} copy={attachCopy} onRemove={attachments.remove} />
   {/if}
   <div class="pwa-entry">
-    <button
-      class="pwa-clip"
-      type="button"
-      aria-label={attachCopy.clip}
-      onclick={() => (sheetOpen = true)}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"
-        />
-      </svg>
-    </button>
+    <Bubble label={attachCopy.clip}>
+      <button
+        class="pwa-clip"
+        type="button"
+        aria-label={attachCopy.clip}
+        onclick={() => (sheetOpen = true)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"
+          />
+        </svg>
+      </button>
+    </Bubble>
     <textarea
       class="pwa-ta"
       class:pwa-ta-full={full}

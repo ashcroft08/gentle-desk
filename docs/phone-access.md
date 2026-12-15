@@ -81,6 +81,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 - **Refusals.** The same outcomes as continuing: the live-chat cap (**There are already 6 chats open on the computer. Close one and try again.**), a computer that could not start the chat, too many requests in a row, or no connection (**Could not reach the computer. Check the connection.**). A folder that disappeared from the computer answers **That folder is no longer on the computer.**
 - **Landed.** When the action succeeds the phone jumps to the new chat with **Chat opened on the computer** and the first message already sent; the desktop opens the new chat too, just as its own **+** does.
 - **Close one.** Every chat row has three dots, and long-pressing the row opens the same **Chat options** sheet with **Open** and **Close chat**. Closing an idle chat happens directly; closing one that is working or has a pending question asks first because it stops the agent. The row leaves Chats with a **Chat closed** toast, and the conversation stays in **History** to resume later.
+- **Long-press labels.** Holding a control — a chat row, its three dots, or the composer's clip — shows its name in a small bubble painted with the app's own theme for about 1.5 seconds, instead of the browser's inverted tooltip or its long-press menu. A long press on a chat row still opens **Chat options**.
 
 ## Notifications (Avisos)
 

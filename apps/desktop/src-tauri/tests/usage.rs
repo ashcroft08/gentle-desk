@@ -5,16 +5,17 @@
 //!
 //! Every test sets its own `APPDATA`, `LOCALAPPDATA`, `PI_CODING_AGENT_DIR`,
 //! `GENTLE_SHELL_HOME`, `GENTLE_PI_CONFIG_HOME` and `GENTLE_SHELL_CONFIG_HOME`,
-//! so the user's own pi is never read, and node is behind a seam, so no test
-//! starts a process. The environment is process-global, so only one test of this
-//! file runs at a time.
+//! so the user's own pi is never read. Node is behind a seam except for the one
+//! test that runs a scratch script to echo the environment the real child gets.
+//! The environment is process-global, so only one test of this file runs at a
+//! time.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_core::i18n::Language;
 use gentle_desk_lib::contract::{UsageProviderStatusView, UsageStatusView, UsageView};
-use gentle_desk_lib::settings::{usage_view, FileRead, NodeProbe};
+use gentle_desk_lib::settings::{usage_view, FileRead, NodeProbe, SettingsSeams};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -77,6 +78,19 @@ impl Harness {
 
     /// Writes the sources' script where pi checks a `git:` package out.
     fn write_script(&self) -> PathBuf {
+        self.write_script_with("// the sources' headless entry point\n")
+    }
+
+    /// Writes a scratch sources script whose one provider is named after the
+    /// `PI_CODING_AGENT_DIR` the child received, so the harness can read it back
+    /// through the pane's own one run.
+    fn write_env_script(&self) -> PathBuf {
+        self.write_script_with(
+            "process.stdout.write(JSON.stringify({\"schema\":\"pi-usage-sources/usage/v1\",\"generatedAt\":1794637790033,\"sources\":[{\"provider\":process.env.PI_CODING_AGENT_DIR ?? \"unset\",\"status\":\"ok\",\"fetchedAt\":1794637790033,\"limits\":[]}]}))\n",
+        )
+    }
+
+    fn write_script_with(&self, body: &str) -> PathBuf {
         let dir = self
             .agent()
             .join("git")
@@ -85,8 +99,7 @@ impl Harness {
             .join("pi-usage-sources");
         std::fs::create_dir_all(&dir).expect("the scratch checkout is creatable");
         let script = dir.join("usage-json.ts");
-        std::fs::write(&script, "// the sources' headless entry point\n")
-            .expect("the scratch script is writable");
+        std::fs::write(&script, body).expect("the scratch script is writable");
         script
     }
 }
@@ -235,4 +248,24 @@ fn a_run_that_failed_says_why_and_draws_no_provider() {
         UsageStatusView::Failed("node is not installed".to_owned())
     );
     assert!(view.providers.is_empty());
+}
+
+#[test]
+fn the_sources_script_runs_with_the_agent_home_the_pane_reads() {
+    let harness = Harness::new();
+    harness.write_settings(SETTINGS);
+    harness.write_env_script();
+    // The real node run, over the seams this run resolves: the child gets the
+    // same agent home the pane read its settings from.
+    let seams = SettingsSeams::new(None);
+
+    let view = read(&harness, &seams.node);
+
+    assert_eq!(view.status, UsageStatusView::Installed);
+    assert_eq!(view.providers.len(), 1);
+    assert_eq!(
+        Path::new(&view.providers[0].provider),
+        harness.agent().as_path(),
+        "the script runs with PI_CODING_AGENT_DIR set to the pane's agent home"
+    );
 }
