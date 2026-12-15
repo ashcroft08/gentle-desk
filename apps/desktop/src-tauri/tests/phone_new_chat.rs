@@ -17,7 +17,7 @@ mod phone_seam;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gentle_app::{ChatCommand, ChatId, Input, SessionItem};
+use gentle_app::{ChatCommand, ChatId, Input, Intent, SessionItem};
 use gentle_core::chat::limits::MAX_LIVE;
 use gentle_core::rpc::{RpcCommand, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::{arm_phone_actions, arm_phone_live, AppStateHolder};
@@ -894,4 +894,57 @@ fn one_new_or_close_costs_one_action_of_the_budget() {
     let second = phone.new_chat(&id, "dos");
     assert_eq!(status_of(&second), 429, "`{second}`");
     assert_eq!(body_of(&second), "too many actions at once");
+}
+
+#[test]
+fn the_rekey_alias_map_is_bounded_and_evicts_the_oldest() {
+    let phone = Phone::start();
+    const CAP: usize = 64;
+    let mut pairs = Vec::new();
+    for index in 0..=CAP {
+        let fresh_text = phone
+            .holder
+            .fold_input(Input::Intent(Intent::OpenNewChat))
+            .foreground_chat
+            .expect("a new chat is in front");
+        let fresh = ChatId::of_text(&fresh_text).expect("a fresh chat id");
+        let stored = ChatId::of_session(&format!("C:/dev/gentle/alias-{index}.jsonl"));
+        phone.holder.fold_input(Input::ChatRekeyed {
+            from: fresh,
+            to: stored.clone(),
+        });
+        pairs.push((fresh_text, stored));
+    }
+
+    let (newest_old, newest_target) = pairs.last().expect("the newest pair");
+    let snapshot = phone
+        .holder
+        .phone_snapshot(&Topic::Chat(newest_old.clone()))
+        .expect("the newest alias resolves");
+    let json: serde_json::Value = serde_json::from_str(&snapshot).expect("a snapshot");
+    assert_eq!(json["chat"]["id"].as_str(), Some(newest_target.as_str()));
+
+    let (within_old, within_target) = &pairs[1];
+    let snapshot = phone
+        .holder
+        .phone_snapshot(&Topic::Chat(within_old.clone()))
+        .expect("an alias inside the cap resolves");
+    let json: serde_json::Value = serde_json::from_str(&snapshot).expect("a snapshot");
+    assert_eq!(json["chat"]["id"].as_str(), Some(within_target.as_str()));
+
+    let (oldest_old, oldest_target) = &pairs[0];
+    assert!(
+        phone
+            .holder
+            .phone_snapshot(&Topic::Chat(oldest_target.as_str().to_owned()))
+            .is_some(),
+        "the oldest target chat is still open"
+    );
+    assert!(
+        phone
+            .holder
+            .phone_snapshot(&Topic::Chat(oldest_old.clone()))
+            .is_none(),
+        "the oldest alias was evicted at the cap"
+    );
 }

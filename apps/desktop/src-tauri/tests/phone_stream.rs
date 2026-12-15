@@ -20,7 +20,7 @@ use gentle_app::{ChatId, Input, Intent};
 use gentle_core::rpc::RpcEvent;
 use gentle_desk_lib::bridge::{arm_phone_live, AppStateHolder};
 use gentle_desk_lib::contract::{PhoneChatDetailView, PhoneInboxView, PhoneMarkView};
-use gentle_desk_lib::phone::{Access, Config, Limits, Server, Tailnet};
+use gentle_desk_lib::phone::{Access, Config, Limits, Server, Tailnet, Topic};
 use phone_seam::{free_port, request, store, FakeTailnet, DNS, OWNER};
 
 const SESSION: &str = "/sessions/stream.jsonl";
@@ -483,6 +483,73 @@ fn the_head_budget_does_not_bound_a_live_stream() {
         let block = stream.block_until("a keep-alive", |block| block.starts_with(':'));
         assert_eq!(block, ": keep-alive\n\n");
     }
+
+    running.server.stop();
+}
+
+#[test]
+fn a_stream_opened_for_a_new_chat_follows_its_rekey_and_names_the_stored_id() {
+    let running = Running::started(limits());
+    let fresh_text = running
+        .holder
+        .fold_input(Input::Intent(Intent::OpenNewChat))
+        .foreground_chat
+        .expect("a new chat is in front");
+    let fresh = ChatId::of_text(&fresh_text).expect("a fresh chat id");
+    let stored = ChatId::of_session("/sessions/rekeyed.jsonl");
+
+    let mut stream = Sse::open(
+        running.port,
+        &running.path(&format!("/api/chat?id={}", encoded(&fresh_text))),
+    )
+    .expect("the stream opens");
+    assert_eq!(stream.status(), 200);
+    let first = stream.block().expect("the snapshot on connect");
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(payload(&first)).expect("the contract's shape");
+    assert_eq!(detail.chat.id, fresh_text);
+
+    running.holder.fold_input(Input::ChatRekeyed {
+        from: fresh.clone(),
+        to: stored.clone(),
+    });
+    let rekeyed = stream.block_until("the rekeyed snapshot", |block| {
+        block.starts_with("data: ") && block.contains(stored.as_str())
+    });
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(payload(&rekeyed)).expect("the contract's shape");
+    assert_eq!(
+        detail.chat.id,
+        stored.as_str(),
+        "the snapshot names the chat's CURRENT id"
+    );
+
+    running.holder.fold_input(Input::ChatOpened {
+        chat: stored.clone(),
+    });
+    running.holder.fold_input(Input::ChatEvent {
+        chat: stored.clone(),
+        event: RpcEvent::AgentStart,
+    });
+    let working = stream.block_until("a snapshot delivered after the rekey", |block| {
+        block.starts_with("data: ") && block.contains("\"working\":true")
+    });
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(payload(&working)).expect("the contract's shape");
+    assert_eq!(detail.chat.id, stored.as_str());
+    assert!(detail.working);
+    assert!(
+        !stream.ends_within(Duration::from_millis(120)),
+        "the stream stays open across the rekey"
+    );
+
+    let old_snapshot = running
+        .holder
+        .phone_snapshot(&Topic::Chat(fresh_text.clone()))
+        .expect("the old id resolves to the rekeyed chat");
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(&old_snapshot).expect("the contract's shape");
+    assert_eq!(detail.chat.id, stored.as_str());
 
     running.server.stop();
 }

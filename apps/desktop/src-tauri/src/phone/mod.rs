@@ -107,6 +107,7 @@
 mod access;
 mod action;
 mod admission;
+mod alias;
 mod appearance;
 mod assets;
 mod head;
@@ -132,6 +133,7 @@ pub use action::{
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, samesite, unique, Hosts,
 };
+pub use alias::{Aliases, MAX_REKEY_ALIASES};
 pub use appearance::{chrome, theme, view_language, view_theme, watch_theme, ThemeSource};
 pub use assets::{
     all, built, cache_of, get, is_hashed, mime_of, page, page_of, Embedded, INDEX, PLACEHOLDER,

@@ -720,8 +720,9 @@ impl AppStateHolder {
     /// phone's snapshots use, so a chat the phone could read is a chat it can act
     /// on, and one it could not is the bare 404 everything unknown is.
     fn phone_chat(&self, id: &str) -> Result<ChatId, Complaint> {
-        let chat = ChatId::of_text(id).ok_or(Complaint::NoChat)?;
         let app = lock(&self.app);
+        let id = lock(&self.chat_aliases).resolve(id);
+        let chat = ChatId::of_text(&id).ok_or(Complaint::NoChat)?;
         app.chats.state(&chat).ok_or(Complaint::NoChat)?;
         Ok(chat)
     }
@@ -842,7 +843,15 @@ impl AppStateHolder {
     /// that chat's list.
     pub fn phone_snapshot(&self, topic: &Topic) -> Option<String> {
         let app = lock(&self.app);
-        crate::phone::snapshot(&app, &self.images, topic)
+        let topic = match topic {
+            Topic::Inbox => Topic::Inbox,
+            Topic::Chat(id) => Topic::Chat(lock(&self.chat_aliases).resolve(id)),
+            Topic::Agent { chat, agent } => Topic::Agent {
+                chat: lock(&self.chat_aliases).resolve(chat),
+                agent: agent.clone(),
+            },
+        };
+        crate::phone::snapshot(&app, &self.images, &topic)
     }
 
     /// The stored sessions the phone may list (phone-sessions S1, S8): the app's
