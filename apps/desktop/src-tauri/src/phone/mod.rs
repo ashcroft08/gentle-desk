@@ -68,6 +68,15 @@
 //! never switches chats because the phone acted; and the answer says what happened,
 //! never what was sent.
 //!
+//! Web Push (web-push S3, T3) adds its own closed pair of writes and one read,
+//! admitted by the same pipeline and refused while the `phone_push` flag is OFF
+//! (`PushStore` keeps the VAPID PKCS#8 key pair and bounded subscriptions beside
+//! the secret prefix):
+//!
+//! - `GET /<prefix>/api/push/key` — the app's own VAPID public key;
+//! - `POST /<prefix>/api/push/subscribe` — store one browser subscription;
+//! - `POST /<prefix>/api/push/unsubscribe` — forget it.
+//!
 //! And `GET /<prefix>/<file>` serves the PWA's own shell (S5): the phone bundle is
 //! a build of its own (`apps/desktop/phone`), embedded in the binary by `build.rs`
 //! and answered from `assets`. A build that carries no bundle answers the one
@@ -104,6 +113,7 @@ mod head;
 mod live;
 mod prefix;
 mod projection;
+mod push;
 mod refusal;
 mod response;
 mod saved;
@@ -133,6 +143,11 @@ pub use prefix::{
     PREFIX_FILE, PREFIX_LEN,
 };
 pub use projection::{snapshot, PREVIEW_CHARS, PREVIEW_SCAN, THREAD_ITEMS};
+pub use push::{
+    device_label, PushError, PushStore, Subscription, SubscriptionKeys, MAX_ENDPOINT_BYTES,
+    MAX_SUBSCRIPTIONS, PUSH_STORE_VERSION, PUSH_SUBSCRIPTIONS_FILE, PUSH_WRITE_BURST,
+    PUSH_WRITE_REFILL, VAPID_KEY_FILE,
+};
 pub use refusal::Refusal;
 pub use response::{Response, API_POLICY, PLACEHOLDER_POLICY, SHELL_POLICY};
 pub use saved::{

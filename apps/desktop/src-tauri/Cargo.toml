@@ -19,9 +19,8 @@ gentle-runtime = { path = "../../../crates/runtime" }
 tempfile = "3"
 # The updater signature guard verifies a committed fixture the way
 # `tauri-plugin-updater` does at run time. `minisign-verify` is the verifier that
-# plugin already locks, and `base64` 0.21 is already in `Cargo.lock`, so both add
-# no new package; they are dev-only and nothing links them into the app.
-base64 = "0.21"
+# plugin already locks, so it adds no new package; it is dev-only and nothing
+# links it into the app.
 minisign-verify = "0.3"
 
 [build-dependencies]
@@ -57,6 +56,17 @@ gentle-runtime = { path = "../../../crates/runtime" }
 # `uuid` and `zip`), so naming it here adds no package; it replaces the std
 # `RandomState` trick, whose SipHash keys are not a cryptographic source.
 getrandom = "0.4"
+# Web Push's VAPID P-256 key pair (web-push S3, T3): ring 0.17.14 is already in
+# Cargo.lock through rustls' ring provider, so naming it here adds no package.
+# The key pair is generated and loaded as PKCS#8 with ring's own P-256 ECDSA
+# implementation, never a hand-rolled one.
+ring = "0.17"
+# The browser's Push API speaks base64url without padding for the VAPID public
+# key and each subscription's p256dh/auth (web-push S3, T3). base64 0.21.7 is
+# already in Cargo.lock (it was the updater tests' dev-dependency), so promoting
+# it to a regular dependency adds no package and avoids a home-made encoder next
+# to key material.
+base64 = "0.21"
 # The phone bridge's request head (phone-access S3): httparse 1.10.1 is already
 # in Cargo.lock through the hyper the Tauri stack brings, so naming it here adds
 # no package and no second parser. A hand-written request-line/header split

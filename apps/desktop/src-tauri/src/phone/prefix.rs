@@ -20,6 +20,7 @@
 //! through `rand`, `tempfile`, `uuid` and `zip`.
 
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -108,10 +109,44 @@ impl PrefixStore {
 
     /// Write `value` as the prefix of this folder.
     fn persist(&self, value: &str) -> Result<(), String> {
-        std::fs::write(&self.path, format!("{value}\n"))
-            .map_err(|error| format!("the phone secret could not be written: {error}"))?;
-        restrict(&self.path)
+        write_atomic(&self.path, format!("{value}\n").as_bytes(), "phone secret")
     }
+}
+
+/// Write `bytes` to `path` atomically and owner-only, for the files this folder
+/// holds: the secret prefix, the VAPID private key and the push subscriptions.
+///
+/// The bytes go to a fresh temporary file in the SAME folder, created with mode
+/// 600 on Unix before a single secret byte is written, and the finished file is
+/// renamed over the target in one step. So a crash or a failed write leaves the
+/// previous file intact and never a half-written secret; the temporary file is
+/// removed on failure. On Windows the folder is the user's own
+/// `AppData\Roaming`, whose ACL is already that user's alone (see [`restrict`]).
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8], what: &str) -> Result<(), String> {
+    let name = path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .ok_or_else(|| format!("the {what} could not be written: the path has no file name"))?;
+    let temporary = path.with_file_name(format!(".{name}.tmp-{}", fresh_prefix()?));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = (|| -> std::io::Result<()> {
+        let mut file = options.open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, path)
+    })();
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("the {what} could not be written: {error}"));
+    }
+    restrict(path).map_err(|error| format!("the {what} could not be kept owner-only: {error}"))
 }
 
 /// Where this run keeps the phone secret, from the user's roaming app data
@@ -178,19 +213,18 @@ pub fn fresh_prefix() -> Result<String, String> {
     Ok(out)
 }
 
-/// Keep the prefix file to its owner. On Unix that is mode 600; on Windows the
+/// Keep the written file to its owner. On Unix that is mode 600; on Windows the
 /// folder is the user's own `AppData\Roaming`, whose ACL already excludes every
 /// other account, and a wider change would need an ACL API this app does not use.
 #[cfg(unix)]
-fn restrict(path: &Path) -> Result<(), String> {
+fn restrict(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|error| format!("the phone secret could not be kept owner-only: {error}"))
 }
 
 #[cfg(not(unix))]
-fn restrict(_path: &Path) -> Result<(), String> {
+fn restrict(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
