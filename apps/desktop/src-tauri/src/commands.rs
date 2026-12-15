@@ -121,7 +121,10 @@ pub struct Bridge {
     ///
     /// Public because the pump is armed with the SAME gate wherever the app is
     /// assembled: `arm_events` does it at startup, and a windowless test that
-    /// drives the real pump does it with [`EventPump::arm`].
+    /// drives the real pump does it with [`EventPump::arm`]. The three commands
+    /// that fold outside `Bridge::dispatch` (`chat_delete`, `chat_rename`,
+    /// `workspace_remove`) push their slice through it too, so every state push
+    /// of a run leaves the one serialized seam.
     pub gate: Arc<EmitGate>,
     /// Whether the `gentle-shell` launcher resolves (shell-choice S1-S2): the
     /// real probe unless a test gave one ([`Bridge::with_launcher`]).

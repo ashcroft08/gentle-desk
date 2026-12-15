@@ -18,13 +18,17 @@ first (T0), then coalesce and trim for 0.9.6.
   immediately (leading edge), so a single isolated change is never delayed at
   all; the events that arrive inside the following 16 ms are folded and only the
   LAST slice of that window is emitted at the end of it (latest-wins, trailing
-  flush). The final state of a burst is therefore always emitted, exactly once,
-  after its last fold - never dropped, and never a stale state that a newer fold
-  already superseded. `state-changed` ordering is preserved: one thread emits,
-  each push carries the state after its own fold, so no later slice can precede
-  an earlier one. Coalescing is PUSH-only - the fold and the per-chat commands a
-  fold asks for (`deliver_chat_commands`) keep running per event, immediately, so
-  a throttle can never delay a child's answer or a queued prompt.
+  flush). The final state of a burst is therefore always emitted at or after its
+  last fold - never dropped, and never a stale state that a newer fold already
+  superseded - and a window's inner folds are shown once (not once per state: a
+  window whose last fold also moves an activity mark, below, repeats that same
+  newest state in its trailing flush; see L8). `state-changed` ordering is
+  preserved: the pushes of a run leave the one gate one at a time, under one sink
+  mutex, and every coalesced slice is built from the state current at the moment
+  it is emitted, so no later slice can precede an earlier one. Coalescing is
+  PUSH-only - the fold and the per-chat commands a fold asks for
+  (`deliver_chat_commands`) keep running per event, immediately, so a throttle
+  can never delay a child's answer or a queued prompt.
   ONE exception, added by T1 after the consumer check (L7): a fold that MOVES a
   chat's activity mark (a chat starts or stops working, a dialog waits, a child
   ends) is emitted at once, whatever the window holds. The web side derives "a
@@ -255,3 +259,56 @@ first (T0), then coalesce and trim for 0.9.6.
   documented exception, and the counts above; validation for the task is 9 new
   tests, `cargo test -p gentle-desk-app --no-fail-fast` at 1168 passed / 0 failed
   (112 binaries), clippy `-D warnings` and `cargo fmt --check` clean.
+- L8 (T1 review round, independent verifier on 126162a): verdict S1 MET / S6 MET,
+  with ONE SHOULD-FIX and two advisories; all three addressed here, test-first.
+  SHOULD-FIX - `EmitGate::show` cloned the sink and emitted OUTSIDE any lock, so
+  a pump slice BUILT from an older state could be EMITTED after a newer immediate
+  push (the verifier reproduced it 2/10 runs: the webview's last-received state
+  stays stale until the next push; the old claim "a pending slot can never be
+  emitted after a newer immediate push" was not guaranteed by the code). FIX:
+  `show` now takes the slice CLOSURE and builds AND emits it while holding the
+  sink mutex (`let sink = lock(&self.sink); sink(&slice())`); `immediate` keeps
+  the caller's already-built slice but takes the SAME mutex, so emits are totally
+  ordered; `after_fold` / `after_mark` / `flush` already passed closures. The
+  three commands that fold outside `Bridge::dispatch` (`chat_delete`,
+  `chat_rename`, `workspace_remove`, which called `emit_state` directly) now push
+  through `bridge.gate.immediate`, so every state push of a run leaves the one
+  serialized seam (their `app` argument stays, as `_app`, for the generated
+  binding - the same rule `dispatch_intent` keeps). Lock order, stated in
+  `coalesce.rs`: sink mutex FIRST, then the state locks a `slice` closure reads
+  (`AppStateHolder::view`); no caller of the gate holds a state lock when it
+  enters, so the pair cannot deadlock (and the branch/transcript reads spawned
+  from `view()` run on their own threads, never re-entering the gate). Residual,
+  documented and PRE-EXISTING: an immediate caller that hands over a slice it
+  built BEFORE the call (the intent path's own fold) can still have another
+  thread's fold land in between, exactly as on the uncoalesced path; the pump's
+  slices never have it, because they are built at emit time. ADVISORY 1 (fold
+  panic with a pending slot): documented, NOT caught - the reducer moves a chat's
+  state out of its entry before reducing (`crates/app/src/chats/apply.rs:45`
+  `std::mem::take`), so it is not unwind-safe and a caught panic would continue
+  on a half-updated chat; the raw seam's pump dies the same way, only with its
+  earlier slices already pushed (see `events.rs` `pump_coalesced` docs).
+  ADVISORY 2 (module doc overclaim "exactly once"): reworded in `coalesce.rs` and
+  in S1 above - the guarantee is never skipped and never stale, not one push per
+  state (a mark move plus the window's trailing flush can carry the same state).
+
+  The verifier's probes are landed as apps/desktop/src-tauri/tests/
+  stream_coalesce_probes.rs with THREE mechanical adaptations, none touching a
+  rule or an assertion: a header note plus `#![allow(clippy::redundant_closure,
+  clippy::unnecessary_cast)]` (two verifier-side lints, so `clippy -D warnings`
+  stays clean), and two lines reflowed by `cargo fmt` (`spawned`'s return type and
+  one `recorder.gate.immediate(&view)` call). Everything else is their file
+  character for character. Probe
+  results on this machine: before the fix, `immediate_pushes_between_pending_folds_
+  are_never_followed_by_older_slices` failed 2/20 (+0/10 earlier = 2/30 on this
+  machine, the verifier's 2/10 elsewhere), e.g. round 4: "a slice older than the
+  immediate push was emitted: foreground .../y.jsonl"; after the fix it is 0/20
+  (20/20 green) and the other three probes stay green (4 passed). Added as the
+  deterministic pin of the same rule: tests/stream_push_coalesce.rs
+  `an_older_pump_slice_is_never_emitted_after_a_newer_immediate_one` (the sink
+  holds the first emit until released; RED before the fix with the order inverted
+  `[other.jsonl, a.jsonl]`, GREEN after). Validation: `cargo test -j 1 -p
+  gentle-desk-app --no-fail-fast` = 113 binaries, 1173 passed, 0 failed, 5
+  ignored; T0 harness (release, --nocapture): short 2 pushes / 0.007 per event /
+  26 482 B/push, long 12 pushes / 0.040 per event / 63 567 B/push - no regression
+  against the table in L7; clippy `-D warnings` and `cargo fmt --check` clean.

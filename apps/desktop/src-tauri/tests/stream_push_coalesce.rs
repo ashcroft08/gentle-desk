@@ -18,6 +18,7 @@
 
 mod pump_seam;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -330,6 +331,79 @@ fn an_immediate_push_is_never_followed_by_an_older_coalesced_slice() {
     }
     drop(source);
     runner.join().expect("the pump ends when its source closes");
+}
+
+#[test]
+fn an_older_pump_slice_is_never_emitted_after_a_newer_immediate_one() {
+    let (holder, _chat) = open_stored();
+    let old_slice = holder.view();
+    let other = ChatId::of_session("/sessions/other.jsonl");
+    holder.fold_input(Input::Intent(Intent::OpenChat(other.clone())));
+    let new_slice = holder.fold_input(Input::ChatOpened {
+        chat: other.clone(),
+    });
+    assert_ne!(
+        old_slice.foreground_chat, new_slice.foreground_chat,
+        "the two slices are told apart by the foreground chat"
+    );
+
+    // The sink: the FIRST slice it is handed signals and then blocks until this
+    // test releases it. That is a wide, deterministic window for a second
+    // emitter to overtake the first one - which the serialized emit must never
+    // allow, whatever order the two threads reach the gate in.
+    let gate = EmitGate::with_window(WIDE);
+    let (recorded_tx, recorded_rx) = channel::<Option<String>>();
+    let (started_tx, started_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let first = AtomicBool::new(true);
+    gate.install(Arc::new(move |view: &ViewState| {
+        let label = view.foreground_chat.clone();
+        if first.swap(false, Ordering::SeqCst) {
+            let _ = started_tx.send(());
+            let _ = release_rx.lock().expect("release mutex").recv();
+        }
+        let _ = recorded_tx.send(label);
+        Ok(())
+    }));
+
+    // The pump's side: a leading edge whose slice is built from the OLDER state.
+    let pump_gate = Arc::clone(&gate);
+    let pump = {
+        let old = old_slice.clone();
+        std::thread::spawn(move || {
+            let _ = pump_gate.after_fold(|| old);
+        })
+    };
+    started_rx
+        .recv_timeout(WAIT_LIMIT)
+        .expect("the pump's slice reached the sink and blocked there");
+
+    // The intent's side, while the pump's emit is in flight: this slice is the
+    // NEWER state and must be emitted AFTER the pump's, never before it.
+    let immediate = {
+        let new = new_slice.clone();
+        let g = Arc::clone(&gate);
+        std::thread::spawn(move || {
+            let _ = g.immediate(&new);
+        })
+    };
+    // Let the immediate emitter reach the gate while the first emit is held.
+    std::thread::sleep(Duration::from_millis(100));
+    release_tx.send(()).expect("the sink is still held");
+
+    pump.join().expect("the pump thread never panics");
+    immediate.join().expect("the immediate thread never panics");
+
+    let emitted: Vec<Option<String>> = recorded_rx.try_iter().collect();
+    assert_eq!(
+        emitted,
+        vec![
+            old_slice.foreground_chat.clone(),
+            new_slice.foreground_chat.clone()
+        ],
+        "the older pump slice must be emitted BEFORE the newer immediate one"
+    );
 }
 
 #[test]

@@ -37,7 +37,7 @@ use tauri::AppHandle;
 
 use crate::bridge::AppStateHolder;
 use crate::chat_rename::WorkingChats;
-use crate::commands::{emit_state, Bridge};
+use crate::commands::Bridge;
 use crate::contract::{UiIntent, ViewState, WorkspaceRemovalView};
 
 /// One chat of a workspace as the removal sees it: the session file it deletes
@@ -293,7 +293,11 @@ pub async fn remove_workspace(
     path: String,
     confirmed: bool,
     bridge: tauri::State<'_, Bridge>,
-    app: AppHandle<tauri::Wry>,
+    // Kept although the push now goes through the bridge's gate (`Bridge::gate`,
+    // stream-perf S1): the web side's binding for this command is generated from
+    // what it serializes, and the handle is one of Tauri's own arguments, never a
+    // payload field.
+    _app: AppHandle<tauri::Wry>,
 ) -> Result<ViewState, String> {
     bridge.accepting_work()?;
     let language = bridge.holder.language();
@@ -313,7 +317,7 @@ pub async fn remove_workspace(
     })
     .await
     .map_err(|error| messages::workspace_removal_failed(language, &error.to_string()))?;
-    emit_state(&app, &removed.view)?;
+    bridge.gate.immediate(&removed.view)?;
     if removed.removed {
         bridge.sessions.request();
     }

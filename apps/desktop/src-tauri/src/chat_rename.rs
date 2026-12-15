@@ -28,7 +28,7 @@ use gentle_core::i18n::{messages, Language};
 use tauri::AppHandle;
 
 use crate::bridge::AppStateHolder;
-use crate::commands::{emit_state, Bridge};
+use crate::commands::Bridge;
 use crate::contract::ViewState;
 
 /// The one line a user reads when they asked to rename a chat that is mid-turn,
@@ -127,7 +127,11 @@ pub async fn rename_session(
     session_id: String,
     name: String,
     bridge: tauri::State<'_, Bridge>,
-    app: AppHandle<tauri::Wry>,
+    // Kept although the push now goes through the bridge's gate (`Bridge::gate`,
+    // stream-perf S1): the web side's binding for this command is generated from
+    // what it serializes, and the handle is one of Tauri's own arguments, never a
+    // payload field.
+    _app: AppHandle<tauri::Wry>,
 ) -> Result<ViewState, String> {
     bridge.accepting_work()?;
     let language = bridge.holder.language();
@@ -143,7 +147,7 @@ pub async fn rename_session(
     })
     .await
     .map_err(|error| messages::rename_failed(language, &error.to_string()))?;
-    emit_state(&app, &renamed.view)?;
+    bridge.gate.immediate(&renamed.view)?;
     if renamed.written {
         bridge.sessions.request();
     }

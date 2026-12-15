@@ -12,9 +12,15 @@
 //!   first character of a reply never waits for a timer;
 //! - the folds that arrive inside the following window do not build or push a
 //!   slice of their own: they set one pending slot, and the last of them wins;
-//! - when the window ends the pending slot is flushed ONCE, as the state the
+//! - when the window ends the pending slot is flushed once, as the state the
 //!   holder holds at that moment (`AppStateHolder::view`), so the final state of
-//!   a burst is always emitted and a superseded slice is never even built.
+//!   a burst is always emitted at or after its last fold and a superseded slice
+//!   is never even built. "Once" is per WINDOW, not per state: when the last fold
+//!   of a window also moved a chat's activity mark (below), the mark's own slice
+//!   already carried that same newest state, so the window's trailing flush
+//!   repeats it - what the gate guarantees is that no fold is skipped and no
+//!   stale state follows a newer one, never that a state travels exactly one
+//!   push.
 //!
 //! One fold is excepted from the window: a fold that MOVES a chat's activity
 //! mark (a chat starts or stops working, a dialog is waiting, a child ends) is
@@ -28,10 +34,27 @@
 //! Every OTHER push of the run is IMMEDIATE: the intent path (a command's
 //! returned `ViewState` and the slice it pushes), the session list, the phone's
 //! reads and the shell's own sinks all show their slice at once, exactly as
-//! before. They share this gate so that the ordering rule can hold: the flush
-//! builds its slice at the moment it emits, which is never older than an
-//! immediate slice shown before it - whatever the open window was holding. A
-//! pending slot can therefore never be emitted after a newer immediate push.
+//! before. They share this gate's sink mutex, and every slice is BUILT AND
+//! EMITTED while that mutex is held (`EmitGate::show`; [`EmitGate::immediate`]
+//! takes the same mutex for a slice the caller already built): the pushes of a
+//! run leave the gate one at a time, so a slice built from an older state can
+//! never be emitted after a newer one - a push that takes the mutex later builds
+//! from the state that is current when it does. A pending slot of the pump's
+//! window can therefore never be emitted after a newer immediate push.
+//!
+//! One exposure is older than this gate and is kept as it was: a caller that
+//! hands over a slice it built BEFORE the call (the intent path's own fold, or a
+//! command that returns the slice it folds) can still see another thread's fold
+//! land between that fold and the emit, so its already-built slice may repeat an
+//! older state - exactly as it could on the uncoalesced path, where every push
+//! was emitted that way. The pump's slices never have it, because they are built
+//! at the moment they are emitted.
+//!
+//! Lock order, for the sink mutex this module owns: sink mutex FIRST, then the
+//! state locks a `slice` closure reads (`AppStateHolder::view`). No caller of
+//! this gate holds a state lock when it enters - every immediate caller hands
+//! over a view it built before the call - so the two orders cannot cross and the
+//! pair cannot deadlock.
 //!
 //! There is no timer thread here: the pump thread owns its window and waits for
 //! the next event with the window's remaining time (`events::pump`), so closing
@@ -96,7 +119,9 @@ impl EmitGate {
     }
 
     /// Installs the real push step: the window's `state-changed` event, or a
-    /// recorder in a test. Called once at startup, or by `Bridge::with_emit`.
+    /// recorder in a test. Called once at startup, or by `Bridge::with_emit`. It
+    /// takes the sink mutex, so it waits for a push already in flight and no
+    /// push can be emitted half-installed.
     pub fn install(&self, emit: Emit) {
         *lock(&self.sink) = emit;
     }
@@ -109,11 +134,18 @@ impl EmitGate {
         Arc::new(move |view: &ViewState| gate.immediate(view))
     }
 
-    /// Shows `view` at once: what every push the UI awaits takes. The pump's
-    /// open window is left as it is - its pending slot, if any, is flushed as the
-    /// state the holder holds THEN, which is never older than this slice.
+    /// Shows `view` at once: what every push the UI awaits takes. The slice is
+    /// the caller's own (a command's returned `ViewState`, or the slice of a fold
+    /// it just ran), and it is emitted under the SAME sink mutex every other push
+    /// of this gate takes (`show`), so the pushes of a run leave the gate one at
+    /// a time and in the order they took it.
+    ///
+    /// The pump's open window is left as it is: its pending slot, if any, is
+    /// flushed as the state the holder holds THEN, built under that same mutex,
+    /// which is never older than this slice.
     pub fn immediate(&self, view: &ViewState) -> Result<(), String> {
-        self.show(view)
+        let sink = lock(&self.sink);
+        sink(view)
     }
 
     /// One fold of the child-event pump finished: `slice` builds its slice, and
@@ -136,7 +168,7 @@ impl EmitGate {
             }
         };
         if leading {
-            self.show(&slice())
+            self.show(slice)
         } else {
             Ok(())
         }
@@ -157,7 +189,7 @@ impl EmitGate {
                 window.deadline = Some(Instant::now() + self.span);
             }
         }
-        self.show(&slice())
+        self.show(slice)
     }
 
     /// When the open window ends, `None` while the pump is idle: what the pump
@@ -177,17 +209,27 @@ impl EmitGate {
             std::mem::replace(&mut window.pending, false)
         };
         if owed {
-            self.show(&slice())
+            self.show(slice)
         } else {
             Ok(())
         }
     }
 
-    /// The one place a slice reaches the sink, with no gate lock held while the
-    /// push runs (a push can be slow: it serializes the whole slice).
-    fn show(&self, view: &ViewState) -> Result<(), String> {
-        let sink = lock(&self.sink).clone();
-        sink(view)
+    /// The one place a slice reaches the sink: the slice is BUILT AND EMITTED
+    /// with the sink mutex held (`slice` builds it, e.g. `AppStateHolder::view`).
+    ///
+    /// That mutex is what makes the ordering rule hold: no other push of this
+    /// gate can land between the state a slice is built from and the moment it
+    /// leaves the gate, and a push that takes the mutex later builds from the
+    /// state that is current when it does. The sink itself runs under the mutex
+    /// too - the push is slow (it serializes the whole slice) and two pushes must
+    /// not be reordered inside it either.
+    ///
+    /// Lock order: this mutex first, then the state locks `slice` reads; see the
+    /// module docs for why that pair cannot deadlock.
+    fn show(&self, slice: impl FnOnce() -> ViewState) -> Result<(), String> {
+        let sink = lock(&self.sink);
+        sink(&slice())
     }
 }
 

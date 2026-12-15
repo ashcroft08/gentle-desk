@@ -310,6 +310,17 @@ pub fn pump(
 /// for still leave at once - only the slice of a window's inner folds is held
 /// back and shown once, at the window's end, as the state the holder then
 /// holds (a superseded slice is never even built).
+///
+/// A fold that PANICS unwinds this thread - and the window it held open goes
+/// with it: the pending slot is not flushed and no later event is folded, which
+/// is the raw seam's own exposure (`pump` above dies the same way, only with the
+/// slices it already pushed). Catching the panic was considered and is NOT done,
+/// on purpose: the reducer is not unwind-safe - it moves a chat's state out of
+/// its entry before reducing it (`crates/app/src/chats/apply.rs:45`,
+/// `std::mem::take(&mut entry.state)`), so a fold that panicked has already
+/// emptied the entry it was reducing, and continuing to fold or pushing that
+/// half-updated state is worse than stopping. Nothing in the fold paths this
+/// feature touches panics.
 pub fn pump_coalesced(
     source: Receiver<Converted>,
     holder: &AppStateHolder,
