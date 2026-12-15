@@ -42,10 +42,10 @@ use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
-use crate::images::{AttachError, Mime};
+use crate::images::{AttachError, AttachmentKind, DocumentType, Mime};
 use crate::phone::{
     workspace, Action, Actor, Complaint, Files, KnownWorkspace, Open, Outcome, SavedFiles,
-    SavedIndex, SavedIndexView, SavedSession, Topic, WorkspaceIndex,
+    SavedIndex, SavedIndexView, SavedSession, Topic, UploadKind, WorkspaceIndex,
 };
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -253,7 +253,16 @@ enum Plan {
         mime: Mime,
         bytes: Vec<u8>,
     },
-    /// Take one pending image off the resolved chat (phone-attachments T2).
+    /// Write one validated document into the app-owned folder and attach it to
+    /// the resolved chat's pending attachments (phone-attachments S4, S5; T3).
+    UploadDocument {
+        chat: ChatId,
+        name: String,
+        document: DocumentType,
+        bytes: Vec<u8>,
+    },
+    /// Remove one pending attachment from the resolved chat, deleting its file
+    /// when it is an owned document (phone-attachments T2, T3).
     RemoveImage { chat: ChatId, id: String },
 }
 
@@ -293,11 +302,61 @@ impl AppStateHolder {
                         AttachError::Weight => Complaint::AttachmentTooLarge,
                     })?;
                 self.push_phone();
-                return Ok(Outcome::Uploaded { id });
+                return Ok(Outcome::Uploaded {
+                    id,
+                    kind: UploadKind::Image,
+                });
+            }
+            Plan::UploadDocument {
+                chat,
+                name,
+                document,
+                bytes,
+            } => {
+                let size = bytes.len() as u64;
+                // Check the message's own cap before touching the disk, so a
+                // refused ninth attachment writes nothing and prunes nothing.
+                self.images
+                    .check_room(chat.as_str(), size)
+                    .map_err(attach_complaint)?;
+                let store = self
+                    .phone()
+                    .attachments()
+                    .ok_or(Complaint::StorageUnavailable)?;
+                let path = store.store(document, &bytes).map_err(store_complaint)?;
+                match self.images.attach_document(
+                    self.language(),
+                    chat.as_str(),
+                    &name,
+                    document,
+                    path.clone(),
+                    size,
+                ) {
+                    Ok(id) => {
+                        self.push_phone();
+                        return Ok(Outcome::Uploaded {
+                            id,
+                            kind: UploadKind::Document,
+                        });
+                    }
+                    Err(error) => {
+                        // A concurrent send/remove filled the last slot between
+                        // the check and the attach: remove the file we just wrote.
+                        let _ = store.remove(&path);
+                        return Err(attach_complaint(error));
+                    }
+                }
             }
             Plan::RemoveImage { chat, id } => {
-                if !self.images.remove_from(chat.as_str(), &id) {
+                let Some(removed) = self.images.remove_from(chat.as_str(), &id) else {
                     return Err(Complaint::NoAttachment);
+                };
+                if matches!(removed.mime, AttachmentKind::Document(_)) {
+                    if let (Some(path), Some(store)) =
+                        (removed.path.as_deref(), self.phone().attachments())
+                    {
+                        let _ = store.remove(path);
+                    }
                 }
                 self.push_phone();
                 return Ok(Outcome::Removed);
@@ -423,6 +482,17 @@ impl AppStateHolder {
                 chat: self.phone_chat(&chat)?,
                 name,
                 mime,
+                bytes,
+            }),
+            Action::UploadDocument {
+                chat,
+                name,
+                document,
+                bytes,
+            } => Ok(Plan::UploadDocument {
+                chat: self.phone_chat(&chat)?,
+                name,
+                document,
                 bytes,
             }),
             Action::RemoveImage { chat, id } => Ok(Plan::RemoveImage {
@@ -1131,6 +1201,22 @@ impl AppStateHolder {
 /// chat's key is its session file, which is the only key this side needs (a chat
 /// with no session yet answers no session path, and the live cap's decision does
 /// not depend on which key a victim has).
+/// The complaint one message-attachment cap refusal answers with.
+fn attach_complaint(error: AttachError) -> Complaint {
+    match error {
+        AttachError::Count => Complaint::AttachmentCap,
+        AttachError::Weight => Complaint::AttachmentTooLarge,
+    }
+}
+
+/// The complaint one app-owned attachment folder refusal answers with.
+fn store_complaint(error: crate::phone::AttachmentError) -> Complaint {
+    match error {
+        crate::phone::AttachmentError::Full => Complaint::StorageFull,
+        crate::phone::AttachmentError::Unavailable => Complaint::StorageUnavailable,
+    }
+}
+
 fn key_of(chat: &ChatId) -> ChatKey {
     match chat.session_path() {
         Some(path) => ChatKey::Saved(std::path::PathBuf::from(path)),

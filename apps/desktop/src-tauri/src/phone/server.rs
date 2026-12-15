@@ -72,11 +72,12 @@ pub const MAX_HEADERS: usize = 64;
 /// buffer this app would have to allocate at all.
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
-/// How large a declared body may be on the ONE phone route that carries an image:
-/// `POST api/upload` (phone-attachments S5, T2). 12 MiB leaves room for one 8 MiB
-/// decoded image's base64 and the JSON fields around it, and every other route -
-/// `api/upload/remove` included - keeps [`MAX_BODY_BYTES`].
-pub const MAX_UPLOAD_BODY_BYTES: usize = 12 * 1024 * 1024;
+/// How large a declared body may be on the ONE phone route that carries an
+/// attachment: `POST api/upload` (phone-attachments S5; T2, T3). 16 MiB leaves
+/// room for one 10 MiB decoded document's base64 and the JSON fields around it,
+/// and every other route - `api/upload/remove` included - keeps
+/// [`MAX_BODY_BYTES`].
+pub const MAX_UPLOAD_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// How many connections may be open at once. A live stream holds one of these for
 /// as long as it lives (S4): the cap is what keeps a phone from costing the bridge

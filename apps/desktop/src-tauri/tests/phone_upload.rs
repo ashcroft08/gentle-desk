@@ -9,7 +9,7 @@ mod phone_seam;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gentle_app::{ChatCommand, ChatId, Input};
 use gentle_core::rpc::{base64, ImageContent, RpcCommand};
@@ -18,7 +18,7 @@ use gentle_desk_lib::commands::{run_chat_commands, Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::{ChatActivityMark, UiIntent, ViewState};
 use gentle_desk_lib::phone::{
-    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES,
+    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES, MAX_UPLOAD_BODY_BYTES,
 };
 use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
 
@@ -75,7 +75,12 @@ fn upload_body_base64(chat: &str, kind: &str, name: &str, encoded: &str) -> Stri
     .to_string()
 }
 
+/// The loopback port helper drops its probe before the server binds, so two
+/// tests starting a server at the same instant can race for the same port.
+static PHONE_SERIAL: Mutex<()> = Mutex::new(());
+
 struct Phone {
+    _serial: MutexGuard<'static, ()>,
     holder: Arc<AppStateHolder>,
     service: Arc<Service>,
     port: u16,
@@ -94,6 +99,13 @@ impl Phone {
 
     fn with(limits: Limits) -> Self {
         let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        Self::with_dir(dir, limits)
+    }
+
+    fn with_dir(dir: tempfile::TempDir, limits: Limits) -> Self {
+        let serial = PHONE_SERIAL
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
         let config = dir.path().join("config.json");
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
@@ -118,6 +130,7 @@ impl Phone {
             .prefix
             .expect("a running server has a prefix");
         let phone = Self {
+            _serial: serial,
             holder,
             service,
             port,
@@ -196,6 +209,10 @@ impl Phone {
         self.post("/api/upload", &upload_body(chat, "image", name, bytes))
     }
 
+    fn upload_document(&self, chat: &str, name: &str, bytes: &[u8]) -> String {
+        self.post("/api/upload", &upload_body(chat, "document", name, bytes))
+    }
+
     fn taken(&self) -> Vec<ChatCommand> {
         std::mem::take(&mut *self.commands.lock().expect("the recorder"))
     }
@@ -207,6 +224,10 @@ impl Phone {
     fn phone_dir(&self) -> PathBuf {
         self.dir.path().join("phone")
     }
+
+    fn attachments_dir(&self) -> PathBuf {
+        self.phone_dir().join("attachments")
+    }
 }
 
 impl Drop for Phone {
@@ -216,16 +237,68 @@ impl Drop for Phone {
 }
 
 fn uploaded_id(answer: &str) -> String {
+    uploaded_kind_id(answer, "image").0
+}
+
+fn uploaded_kind_id(answer: &str, expected_kind: &str) -> (String, String) {
     let body: serde_json::Value =
         serde_json::from_str(body_of(answer)).expect("an upload answer is JSON");
     assert_eq!(
-        body["kind"], "image",
+        body["kind"], expected_kind,
         "the answer names the kind: `{answer}`"
     );
-    body["id"]
-        .as_str()
-        .expect("the answer carries the attachment id")
-        .to_owned()
+    (
+        body["id"]
+            .as_str()
+            .expect("the answer carries the attachment id")
+            .to_owned(),
+        body["kind"]
+            .as_str()
+            .expect("the kind is a string")
+            .to_owned(),
+    )
+}
+
+fn pdf_bytes(extra: usize) -> Vec<u8> {
+    let mut bytes = b"%PDF-1.7\n".to_vec();
+    bytes.resize(bytes.len() + extra, b'x');
+    bytes
+}
+
+fn zip_document_bytes() -> Vec<u8> {
+    let mut bytes = b"PK\x03\x04".to_vec();
+    bytes.extend_from_slice(b"\x14\x00\x00\x00\x08\x00");
+    bytes.extend_from_slice(b"[Content_Types].xml");
+    bytes.extend_from_slice(&[0u8; 64]);
+    bytes
+}
+
+fn set_age(path: &Path, age: Duration) {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("the file is writable");
+    let when = SystemTime::now()
+        .checked_sub(age)
+        .expect("the clock is past the fake age");
+    file.set_times(std::fs::FileTimes::new().set_modified(when))
+        .expect("the mtime is settable");
+}
+
+fn is_uuid_name(name: &str, extension: &str) -> bool {
+    let Some(stem) = name.strip_suffix(&format!(".{extension}")) else {
+        return false;
+    };
+    if stem.len() != 36 {
+        return false;
+    }
+    stem.chars().enumerate().all(|(at, glyph)| {
+        if [8, 13, 18, 23].contains(&at) {
+            glyph == '-'
+        } else {
+            glyph.is_ascii_hexdigit()
+        }
+    })
 }
 
 fn files_under(root: &Path) -> Vec<String> {
@@ -299,11 +372,12 @@ fn only_the_upload_route_gets_the_large_body_bound() {
     assert!(!uploaded_id(&accepted).is_empty());
     assert_eq!(phone.pending(B), 1);
 
-    // The upload's own bound is still finite.
+    // The upload's own bound is still finite, and large enough for a 10 MiB
+    // document's base64 plus its JSON fields (phone-attachments S4, T3).
     let over = phone.post_with(
         "/api/upload",
         "",
-        &[("Content-Length", &(12 * 1024 * 1024 + 1).to_string())],
+        &[("Content-Length", &(MAX_UPLOAD_BODY_BYTES + 1).to_string())],
         &[],
     );
     assert_eq!(status_of(&over), 413, "`{over}`");
@@ -593,6 +667,7 @@ input.on('close', () => process.exit(0));
 
 struct Live {
     _serial: MutexGuard<'static, ()>,
+    _phone_serial: MutexGuard<'static, ()>,
     bridge: AppBridge,
     service: Arc<Service>,
     port: u16,
@@ -608,6 +683,9 @@ impl Live {
             return None;
         }
         let serial = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
+        let phone_serial = PHONE_SERIAL
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
         let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
         let root = dir.path();
         for folder in ["home", "appdata", "localappdata", "pi"] {
@@ -660,6 +738,7 @@ impl Live {
             .expect("a running server has a prefix");
         Some(Self {
             _serial: serial,
+            _phone_serial: phone_serial,
             bridge,
             service,
             port,
@@ -838,6 +917,320 @@ fn an_uploaded_image_never_writes_a_file_under_the_phone_dir() {
     );
 }
 
+// ------------------------------------------------------------- documents (S4, T3)
+
+#[test]
+fn documents_are_validated_by_type_and_kept_as_raw_bytes() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    let types: Vec<(&str, Vec<u8>)> = vec![
+        ("report.pdf", pdf_bytes(64)),
+        ("notes.txt", b"hola\n".to_vec()),
+        ("readme.md", b"# titulo\n".to_vec()),
+        ("data.csv", b"a,b\n1,2\n".to_vec()),
+        ("config.json", b"{\"a\":1}\n".to_vec()),
+        ("plan.docx", zip_document_bytes()),
+        ("sheet.xlsx", zip_document_bytes()),
+    ];
+    for (name, bytes) in &types {
+        let accepted = phone.upload_document(&chat, name, bytes);
+        assert_eq!(status_of(&accepted), 200, "`{name}`: `{accepted}`");
+        let (id, kind) = uploaded_kind_id(&accepted, "document");
+        assert!(!id.is_empty());
+        assert_eq!(kind, "document");
+    }
+    assert_eq!(phone.pending(B), types.len());
+    let stored = phone.holder.images().take(&Phone::id(B));
+    for (attachment, (_name, bytes)) in stored.iter().zip(types.iter()) {
+        let path = attachment
+            .path
+            .as_ref()
+            .expect("a document has a real path");
+        assert_eq!(std::fs::read(path).expect("the stored bytes"), *bytes);
+    }
+
+    // Type mismatches and unsupported extensions are all 400 and write nothing.
+    let bad: Vec<(&str, Vec<u8>)> = vec![
+        ("wrong.pdf", png_bytes(32)),
+        ("text.pdf", b"not a pdf".to_vec()),
+        ("wrong.docx", pdf_bytes(32)),
+        (
+            "nodirectory.docx",
+            b"PK\x03\x04without content types".to_vec(),
+        ),
+        ("late.docx", {
+            let mut bytes = b"PK\x03\x04".to_vec();
+            bytes.extend_from_slice(&vec![b'x'; 5000]);
+            bytes.extend_from_slice(b"[Content_Types].xml");
+            bytes
+        }),
+        ("bad-utf8.txt", vec![0xff, 0xfe]),
+        ("nul.txt", b"hola\x00mundo".to_vec()),
+        ("image.txt", png_bytes(32)),
+        ("binary.csv", b"a\xff,b".to_vec()),
+        ("broken.json", b"{\xff}".to_vec()),
+        ("program.exe", pdf_bytes(16)),
+        ("photo.png", png_bytes(32)),
+    ];
+    let before = files_under(&phone.attachments_dir());
+    for (name, bytes) in bad {
+        let refused = phone.upload_document(&chat, name, &bytes);
+        assert_eq!(status_of(&refused), 400, "`{name}`: `{refused}`");
+        assert_eq!(body_of(&refused), "the body is not what this action takes");
+    }
+    assert_eq!(files_under(&phone.attachments_dir()), before);
+}
+
+#[test]
+fn a_document_at_ten_megabytes_is_accepted_and_ten_plus_one_is_refused_with_413() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        body_deadline: Duration::from_secs(30),
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    let limit = 10 * 1024 * 1024;
+
+    let exact = pdf_bytes(limit - 9);
+    assert_eq!(exact.len(), limit);
+    let accepted = phone.upload_document(&chat, "ten.pdf", &exact);
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+
+    let over = pdf_bytes(limit - 9 + 1);
+    assert_eq!(over.len(), limit + 1);
+    let refused = phone.upload_document(&chat, "eleven.pdf", &over);
+    assert_eq!(status_of(&refused), 413, "`{refused}`");
+    assert_eq!(
+        body_of(&refused),
+        "the body is larger than this bridge accepts"
+    );
+    assert_eq!(phone.pending(B), 1);
+    assert_eq!(files_under(&phone.attachments_dir()).len(), 1);
+}
+
+#[test]
+fn a_document_lands_in_the_owned_folder_with_a_random_uuid_name_and_0600() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+
+    let accepted = phone.upload_document(&chat, "../../evil/report.pdf", &pdf_bytes(32));
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    let (id, _) = uploaded_kind_id(&accepted, "document");
+    assert!(!id.is_empty());
+
+    let files = files_under(&phone.attachments_dir());
+    assert_eq!(files.len(), 1, "one stored file: {files:?}");
+    let name = &files[0];
+    assert!(
+        is_uuid_name(name, "pdf"),
+        "the server generated a random uuid name, never the phone's: {name}"
+    );
+    assert!(!name.contains("evil") && !name.contains("report"));
+    let path = phone.attachments_dir().join(name);
+    assert_eq!(std::fs::read(&path).expect("stored bytes"), pdf_bytes(32));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "owner-only like the phone prefix");
+    }
+
+    let pending = phone.holder.images().pending(&Phone::id(B));
+    assert_eq!(pending[0].name, "report.pdf", "display name sanitized");
+    assert!(
+        !phone.phone_dir().join("evil").exists()
+            && !phone.phone_dir().join("report.pdf").exists()
+            && !phone.dir.path().join("evil").exists(),
+        "no name from the phone became a path"
+    );
+}
+
+#[test]
+fn documents_and_images_share_the_eight_attachment_cap() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    for at in 0..7 {
+        let accepted = phone.upload_document(&chat, &format!("n{at}.txt"), b"hola");
+        assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    }
+    let image = phone.upload(&chat, "shot.png", &png_bytes(32));
+    assert_eq!(status_of(&image), 200, "`{image}`");
+    assert_eq!(phone.pending(B), 8);
+
+    let ninth = phone.upload_document(&chat, "ninth.txt", b"hola");
+    assert_eq!(status_of(&ninth), 409, "`{ninth}`");
+    assert_eq!(
+        body_of(&ninth),
+        "this message already has the most attachments it may carry"
+    );
+    assert_eq!(phone.pending(B), 8);
+    assert_eq!(files_under(&phone.attachments_dir()).len(), 7);
+}
+
+#[test]
+fn the_attachments_folder_is_bounded_to_32_files_and_200_mib() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    std::fs::create_dir_all(phone.attachments_dir()).expect("the folder is creatable");
+    // 200 MiB across 20 files is under the file count and exactly at the byte cap.
+    for at in 0..20 {
+        let path = phone.attachments_dir().join(format!("seed-{at}.txt"));
+        let file = std::fs::File::create(&path).expect("seed file");
+        file.set_len(10 * 1024 * 1024).expect("sparse size");
+    }
+    let refused = phone.upload_document(&chat, "over.txt", b"x");
+    assert_eq!(status_of(&refused), 507, "`{refused}`");
+    assert_eq!(phone.pending(B), 0);
+    assert_eq!(files_under(&phone.attachments_dir()).len(), 20);
+
+    // A fresh folder: 32 files is the count cap.
+    std::fs::remove_dir_all(phone.attachments_dir()).expect("reset the scratch folder");
+    std::fs::create_dir_all(phone.attachments_dir()).expect("the folder is creatable");
+    for at in 0..32 {
+        std::fs::write(phone.attachments_dir().join(format!("seed-{at}.txt")), b"x")
+            .expect("seed file");
+    }
+    let full = phone.upload_document(&chat, "full.txt", b"x");
+    assert_eq!(status_of(&full), 507, "`{full}`");
+    assert_eq!(files_under(&phone.attachments_dir()).len(), 32);
+}
+
+#[test]
+fn attachments_older_than_seven_days_are_pruned_on_start_and_on_upload() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let attachments = dir.path().join("phone").join("attachments");
+    std::fs::create_dir_all(&attachments).expect("attachments folder");
+    let old = attachments.join("old.pdf");
+    let fresh = attachments.join("fresh.pdf");
+    std::fs::write(&old, pdf_bytes(16)).expect("old file");
+    std::fs::write(&fresh, pdf_bytes(16)).expect("fresh file");
+    set_age(&old, Duration::from_secs(8 * 24 * 60 * 60));
+
+    let phone = Phone::with_dir(
+        dir,
+        Limits {
+            action_burst: 0,
+            ..Limits::default()
+        },
+    );
+    assert!(!old.exists(), "an 8-day-old file is pruned on server start");
+    assert!(fresh.exists(), "a fresh file survives the prune");
+
+    // Pruning also runs with each accepted document upload.
+    let old_again = phone.attachments_dir().join("old-again.pdf");
+    std::fs::write(&old_again, pdf_bytes(16)).expect("old file again");
+    set_age(&old_again, Duration::from_secs(8 * 24 * 60 * 60));
+    let accepted = phone.upload_document(&Phone::id(B), "new.pdf", &pdf_bytes(16));
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    assert!(!old_again.exists(), "an old file is pruned on upload too");
+    assert!(fresh.exists());
+    assert_eq!(files_under(&phone.attachments_dir()).len(), 2);
+}
+
+#[test]
+fn removing_a_pending_document_deletes_its_file_from_disk() {
+    let phone = Phone::start();
+    let chat = Phone::id(B);
+    let accepted = phone.upload_document(&chat, "report.pdf", &pdf_bytes(32));
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    let (id, _) = uploaded_kind_id(&accepted, "document");
+    let files = files_under(&phone.attachments_dir());
+    assert_eq!(files.len(), 1);
+    let path = phone.attachments_dir().join(&files[0]);
+    assert!(path.exists());
+
+    let removed = phone.post(
+        "/api/upload/remove",
+        &format!(r#"{{"chat":"{chat}","id":"{id}"}}"#),
+    );
+    assert_eq!(status_of(&removed), 200, "`{removed}`");
+    assert_eq!(body_of(&removed), r#"{"ok":true}"#);
+    assert_eq!(phone.pending(B), 0);
+    assert!(!path.exists(), "remove deletes the stored file too");
+    assert!(files_under(&phone.attachments_dir()).is_empty());
+}
+
+#[test]
+fn the_phones_send_carries_pending_documents_with_their_real_path() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let document = phone.upload_document(&b, "report.pdf", &pdf_bytes(64));
+    assert_eq!(status_of(&document), 200, "`{document}`");
+    let image = phone.upload(&b, "shot.png", &png_bytes(32));
+    assert_eq!(status_of(&image), 200, "`{image}`");
+
+    let sent = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{b}","text":"mirá esto"}}"#),
+    );
+    assert_eq!(status_of(&sent), 200, "`{sent}`");
+    let commands = phone.taken();
+    let chat = ChatId::of_session(B);
+    let attachments = phone.holder.take_images(&chat);
+    let doc_path = attachments[0]
+        .path
+        .as_ref()
+        .expect("the document carries its real path")
+        .display()
+        .to_string();
+    assert!(
+        Path::new(&doc_path).starts_with(phone.attachments_dir()),
+        "the path is inside the owned folder: {doc_path}"
+    );
+    assert!(Path::new(&doc_path).exists());
+    let merged = gentle_desk_lib::images::with_attachments(
+        commands.into_iter().next().expect("one command"),
+        attachments,
+    );
+    assert_eq!(
+        merged,
+        ChatCommand::Send {
+            chat,
+            rpc: RpcCommand::prompt_with_images(
+                format!("mirá esto\n\nAttached file: {doc_path}\nAttached image: shot.png"),
+                vec![ImageContent {
+                    mime_type: "image/png".to_owned(),
+                    data: base64::encode(&png_bytes(32)),
+                }],
+            ),
+        }
+    );
+}
+
+#[test]
+fn a_chat_rekey_moves_pending_documents_with_their_file() {
+    let phone = Phone::start();
+    let fresh_text = phone
+        .holder
+        .fold_input(Input::Intent(gentle_app::Intent::OpenNewChat))
+        .foreground_chat
+        .expect("a new chat is in front");
+    let accepted = phone.upload_document(&fresh_text, "plan.pdf", &pdf_bytes(32));
+    assert_eq!(status_of(&accepted), 200, "`{accepted}`");
+    assert_eq!(phone.holder.images().pending(&fresh_text).len(), 1);
+
+    let stored_path = "C:/dev/gentle/rekeyed-doc.jsonl";
+    let stored = ChatId::of_session(stored_path);
+    phone.holder.fold_input(Input::ChatRekeyed {
+        from: ChatId::of_text(&fresh_text).expect("a fresh id"),
+        to: stored.clone(),
+    });
+    assert_eq!(
+        phone.holder.images().pending(&fresh_text).len(),
+        0,
+        "the old id keeps no pending document"
+    );
+    let pending = phone.holder.images().pending(stored.as_str());
+    assert_eq!(pending.len(), 1, "the rekey moved the pending document");
+    let kept = phone.holder.images().take(stored.as_str());
+    let path = kept[0].path.as_ref().expect("still has its real path");
+    assert!(path.exists(), "the rekey does not move or delete the file");
+}
+
 // ------------------------------------------------------------- strict body
 
 #[test]
@@ -859,7 +1252,7 @@ fn the_upload_bodies_are_strict() {
         ),
         (
             "/api/upload",
-            upload_body(&chat, "document", "a.png", &png_bytes(32)),
+            upload_body(&chat, "video", "a.png", &png_bytes(32)),
         ),
         (
             "/api/upload",

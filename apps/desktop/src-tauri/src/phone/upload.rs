@@ -1,19 +1,25 @@
-//! The phone's image upload body (phone-attachments S3, S5; T2).
+//! The phone's upload bodies (phone-attachments S3, S4, S5; T2, T3).
 //!
 //! Two rules, and both are checked here before a single byte reaches the
-//! desktop's `Images` store:
+//! desktop's `Images` store or the app-owned attachments folder:
 //!
 //! - The base64 is strict RFC 4648 standard alphabet with exact padding and no
 //!   whitespace or non-canonical trailing bits. A malformed string is a 400; a
-//!   well-formed one whose decoded length is over [`MAX_IMAGE_BYTES`] is a 413.
-//! - The declared type is never trusted, not even the name's extension: the
-//!   decoded bytes must start like a PNG, a JPEG or a WebP image, and every
-//!   other byte sequence is refused with 400.
+//!   well-formed one whose decoded length is over its type's cap (8 MiB for an
+//!   image, 10 MiB for a document) is a 413.
+//! - The declared type is proved by the decoded bytes, never trusted from the
+//!   name alone: an image must carry the PNG, JPEG or WebP magic bytes, and a
+//!   document must match its whitelisted extension's type - PDF `%PDF-`,
+//!   UTF-8 with no NUL for txt/md/csv/json, or a ZIP with `[Content_Types].xml`
+//!   in its first 4 KiB for docx/xlsx. Everything else is a 400.
 //!
 //! A name carried by the body is display text only. [`crate::images`] sanitizes
-//! it and no filesystem path is ever derived from it.
+//! it, the document store generates its own random filename, and no filesystem
+//! path is ever derived from the phone's name.
 
-use crate::images::Mime;
+use std::time::Duration;
+
+use crate::images::{DocumentType, Mime};
 
 use super::refusal::Refusal;
 
@@ -21,6 +27,14 @@ use super::refusal::Refusal;
 /// [`super::server::MAX_UPLOAD_BODY_BYTES`] leaves room for one such image's
 /// base64 and the JSON fields around it.
 pub const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// The largest decoded document the phone may upload: 10 MiB, the approved
+/// limit (phone-attachments L7).
+pub const MAX_DOCUMENT_BYTES: usize = 10 * 1024 * 1024;
+
+/// How old a stored document may get before retention deletes it: 7 days
+/// (phone-attachments L7).
+pub const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// Decode one upload's base64 image and prove its magic bytes name PNG, JPEG or
 /// WebP. Returns the decoded bytes and the type the bytes themselves decided.
@@ -30,10 +44,61 @@ pub fn decode_image(data: &str) -> Result<(Vec<u8>, Mime), Refusal> {
     Ok((bytes, mime))
 }
 
+/// Decode one document upload by its whitelisted extension, prove the decoded
+/// bytes match that type, and return the raw bytes with their [`DocumentType`].
+/// A name with no allowed extension, or bytes that do not match its type, are
+/// [`Refusal::Body`] (400); a decoded document over [`MAX_DOCUMENT_BYTES`] is
+/// [`Refusal::BodyTooLarge`] (413).
+pub fn decode_document(name: &str, data: &str) -> Result<(Vec<u8>, DocumentType), Refusal> {
+    let document = document_type_of_name(name).ok_or(Refusal::Body)?;
+    let bytes = decode_base64_limited(data, MAX_DOCUMENT_BYTES)?;
+    if !document_bytes_match(document, &bytes) {
+        return Err(Refusal::Body);
+    }
+    Ok((bytes, document))
+}
+
+/// The document type the phone's display name ends in, if it is one of the
+/// whitelisted extensions. Only the last path segment's extension is read, and
+/// the result is a closed enum: the phone's name never becomes a path.
+fn document_type_of_name(name: &str) -> Option<DocumentType> {
+    let segment = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let (_stem, extension) = segment.rsplit_once('.')?;
+    if extension.is_empty() {
+        return None;
+    }
+    DocumentType::of_extension(extension)
+}
+
+/// Whether the decoded bytes prove the type its extension names (S4).
+fn document_bytes_match(document: DocumentType, bytes: &[u8]) -> bool {
+    match document {
+        DocumentType::Pdf => bytes.starts_with(b"%PDF-"),
+        DocumentType::Txt | DocumentType::Md | DocumentType::Csv | DocumentType::Json => {
+            !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok()
+        }
+        DocumentType::Docx | DocumentType::Xlsx => {
+            const CONTAINER_MARKER: &[u8] = b"[Content_Types].xml";
+            bytes.starts_with(b"PK\x03\x04")
+                && bytes
+                    .get(..bytes.len().min(4096))
+                    .unwrap_or(bytes)
+                    .windows(CONTAINER_MARKER.len())
+                    .any(|window| window == CONTAINER_MARKER)
+        }
+    }
+}
+
+/// Strict standard base64 (RFC 4648) under the image cap, kept for existing
+/// callers.
+pub fn decode_base64(input: &str) -> Result<Vec<u8>, Refusal> {
+    decode_base64_limited(input, MAX_IMAGE_BYTES)
+}
+
 /// Strict standard base64 (RFC 4648): `A-Za-z0-9+/`, exact `=` padding, no
 /// whitespace, and zero pad bits. A malformed string is [`Refusal::Body`]; one
-/// that decodes to more than [`MAX_IMAGE_BYTES`] is [`Refusal::BodyTooLarge`].
-pub fn decode_base64(input: &str) -> Result<Vec<u8>, Refusal> {
+/// that decodes to more than `max_bytes` is [`Refusal::BodyTooLarge`].
+fn decode_base64_limited(input: &str, max_bytes: usize) -> Result<Vec<u8>, Refusal> {
     let bytes = input.as_bytes();
     if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return Err(Refusal::Body);
@@ -63,7 +128,7 @@ pub fn decode_base64(input: &str) -> Result<Vec<u8>, Refusal> {
         }
     }
     let decoded_len = (bytes.len() / 4) * 3 - pad;
-    if decoded_len > MAX_IMAGE_BYTES {
+    if decoded_len > max_bytes {
         return Err(Refusal::BodyTooLarge);
     }
     let mut out = Vec::with_capacity(decoded_len);
