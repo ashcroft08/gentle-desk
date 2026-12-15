@@ -29,7 +29,7 @@ impl AppStateHolder {
             let family = config.set_font(config_font(font));
             family | config.set_font_size(config_size(font_size))
         });
-        self.view()
+        self.push_view()
     }
 }
 

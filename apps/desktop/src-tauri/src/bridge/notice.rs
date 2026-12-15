@@ -19,7 +19,7 @@ impl AppStateHolder {
     /// The revision does not move: no list changed.
     pub fn note_workspace_problem(&self, message: String) -> ViewState {
         *lock(&self.workspace_notice) = Some(message);
-        self.view()
+        self.push_view()
     }
 
     /// Clears the workspace notice: the action that just worked has nothing to

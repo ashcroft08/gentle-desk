@@ -773,7 +773,7 @@ fn tail_of(rows: &[ChatMessage]) -> Tail {
         .collect();
     // The window's OWN builder, with no images: a stored session the app does not
     // hold has none of this run's attachments in memory.
-    let (_messages, items) = view::window_rows("", &tail, &Images::default());
+    let items = view::window_rows("", &tail, &Images::default());
     Tail {
         items,
         dropped: narrow(skip),

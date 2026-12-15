@@ -33,9 +33,20 @@ use gentle_desk_lib::close::{BridgeSteps, CloseFlow, Deadlines};
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigWriter;
 use gentle_desk_lib::contract::{
-    ChatActivityMark, ChatActivityView, MessageRole, MessageView, NoticeActionView, NoticeLevel,
-    NoticeView, UiIntent, ViewState,
+    ChatActivityMark, ChatActivityView, ChatItemView, MessageRole, MessageView, NoticeActionView,
+    NoticeLevel, NoticeView, UiIntent, ViewState,
 };
+
+/// Every text row of the transcript window, in order.
+fn messages(view: &ViewState) -> Vec<MessageView> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.clone()),
+            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
+        })
+        .collect()
+}
 use gentle_desk_lib::effects::RuntimeExecutor;
 use gentle_desk_lib::events::EventPump;
 use gentle_desk_lib::pending::PendingFolders;
@@ -389,7 +400,8 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     };
     let view = wait_for("the echo to be pushed and the turn to settle", || {
         last_where(&bridge.pushed, |view| {
-            view.messages.contains(&echo) && view.messages.len() == 2 && view.activity.is_empty()
+            let carried = messages(view);
+            carried.contains(&echo) && carried.len() == 2 && view.activity.is_empty()
         })
     });
 
@@ -403,7 +415,7 @@ fn an_opened_chat_reaches_the_child_and_its_echo_is_pushed() {
     };
     assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
     assert_eq!(
-        view.messages,
+        messages(&view),
         vec![user, echo],
         "the pushed slice carries the turn, oldest first"
     );
@@ -478,12 +490,12 @@ fn an_error_turn_ends_in_the_state_the_reducer_defines() {
     ];
     let view = wait_for("the failed turn to settle", || {
         last_where(&bridge.pushed, |view| {
-            view.messages == expected && view.activity.is_empty()
+            messages(view) == expected && view.activity.is_empty()
         })
     });
 
     assert_eq!(view.foreground_chat.as_deref(), Some(stored.as_str()));
-    assert_eq!(view.messages, expected);
+    assert_eq!(messages(&view), expected);
     assert_eq!(
         view.notices.len(),
         1,

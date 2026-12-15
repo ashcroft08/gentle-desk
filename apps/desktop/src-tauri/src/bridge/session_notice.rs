@@ -19,7 +19,7 @@ impl AppStateHolder {
     /// revision does not move: no list changed.
     pub fn note_sessions_problem(&self, message: String) -> ViewState {
         *lock(&self.sessions_notice) = Some(message);
-        self.view()
+        self.push_view()
     }
 
     /// Clears the session notice: the action that just worked has nothing to

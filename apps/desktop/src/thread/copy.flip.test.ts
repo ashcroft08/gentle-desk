@@ -10,7 +10,10 @@ import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
-import type { MessageView_Serialize as MessageView } from '../contract/bindings'
+import type {
+  ChatItemView_Serialize as ChatItem,
+  MessageView_Serialize as MessageView,
+} from '../contract/bindings'
 import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { setLanguage } from '../i18n/language.svelte'
 import Thread from './Thread.svelte'
@@ -31,6 +34,11 @@ function assistant(id: string, text: string, over: Partial<MessageView> = {}): M
   return { id, role: 'Assistant', text, streaming: false, error: null, images: [], ...over }
 }
 
+/** The transcript rows of those messages, as `items` carries them. */
+function items(...messages: MessageView[]): ChatItem[] {
+  return messages.map((message) => ({ kind: 'Message' as const, data: message }))
+}
+
 /** The message's article, by the author line it carries. */
 function article(name: string): HTMLElement {
   return screen.getByRole('article', { name })
@@ -49,7 +57,7 @@ describe('a drawn thread', () => {
     setLanguage('en')
     render(Thread, {
       props: {
-        messages: [user('u1', SAID), assistant('a1', 'renamed it')],
+        items: items(user('u1', SAID), assistant('a1', 'renamed it')),
         foregroundChat: 'chat-1',
       },
     })
@@ -72,7 +80,7 @@ describe('a drawn thread', () => {
     setLanguage('en')
     render(Thread, {
       props: {
-        messages: [assistant('a1', ERROR, { error: ERROR }), assistant('a2', '', { streaming: true })],
+        items: items(assistant('a1', ERROR, { error: ERROR }), assistant('a2', '', { streaming: true })),
         foregroundChat: 'chat-1',
         mark: 'Working',
       },
@@ -94,7 +102,7 @@ describe('a drawn thread', () => {
 
     cleanup()
     setLanguage('es')
-    render(Thread, { props: { messages: [], foregroundChat: 'chat-1', mark: 'Opening' } })
+    render(Thread, { props: { items: items(), foregroundChat: 'chat-1', mark: 'Opening' } })
     expect(screen.getByText('Abriendo el chat')).toBeTruthy()
 
     setLanguage('en')

@@ -34,7 +34,7 @@ const MESSAGE = {
   images: [],
 }
 
-/** One tool row of the pushed transcript: the only shape `messages` cannot carry. */
+/** One tool row of the pushed transcript. */
 const TOOL = {
   kind: 'Tool' as const,
   data: {
@@ -63,7 +63,6 @@ describe('App', () => {
     serveSidebar({
       view: viewState({
         foreground_chat: 'chat-1',
-        messages: [MESSAGE],
         items: [{ kind: 'Message', data: MESSAGE }, TOOL],
       }),
     })
@@ -72,8 +71,8 @@ describe('App', () => {
     expect(await screen.findByText(MESSAGE.text)).toBeTruthy()
     expect(screen.queryByText('No chat open')).toBeNull()
     expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
-    // The shell hands the thread the ROWS, not only the messages: a tool row is
-    // drawn as its card, which `messages` alone could never produce (T2b).
+    // The shell hands the thread the transcript rows: a tool row is drawn as its
+    // card (T2b).
     expect(screen.getByText('ls node_modules')).toBeTruthy()
   })
 
@@ -92,7 +91,6 @@ describe('App', () => {
     const fixture = serveSidebar({
       view: viewState({
         foreground_chat: 'chat-1',
-        messages: [FILE_ROW],
         items: FILED,
         transcript_provisional: true,
         // The chat is opening: that is exactly when the file's rows are drawn.
@@ -108,7 +106,6 @@ describe('App', () => {
     // The child's answer: the same turns under its own ids, and Copy is back.
     fixture.view = viewState({
       foreground_chat: 'chat-1',
-      messages: [{ ...MESSAGE, id: 'msg-0', text: 'a pregunta' }, { ...MESSAGE, id: 'msg-1', role: 'Assistant', text: 'a resposta' }],
       items: [
         { kind: 'Message', data: { ...MESSAGE, id: 'msg-0', text: 'a pregunta' } },
         { kind: 'Message', data: { ...MESSAGE, id: 'msg-1', role: 'Assistant', text: 'a resposta' } },
@@ -128,7 +125,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'chat-1',
         foreground_title: 'Gentle desk',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         foreground_folder: { name: 'gentle-desk', path },
       }),
     })
@@ -152,7 +149,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'chat-1',
         foreground_title: 'Gentle desk',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         foreground_folder: { name: 'gentle-desk', path },
         foreground_branch: { name: 'feat/0.7.0-transcript', path },
       }),
@@ -178,7 +175,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'chat-1',
         foreground_title: 'Gentle desk',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         foreground_folder: { name: 'gentle-desk', path },
         foreground_branch: null,
       }),
@@ -199,7 +196,7 @@ describe('App', () => {
 
   it('draws no folder chip for a chat whose folder Rust did not name', async () => {
     serveSidebar({
-      view: viewState({ foreground_chat: 'chat-1', foreground_title: 'Fresh one', messages: [MESSAGE] }),
+      view: viewState({ foreground_chat: 'chat-1', foreground_title: 'Fresh one', items: [{ kind: 'Message', data: MESSAGE }] }),
     })
     const { container } = render(App)
 
@@ -212,7 +209,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'chat-1',
         foreground_title: 'Tauri skeleton: window and bridge',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
       }),
     })
     render(App)
@@ -230,7 +227,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'c:chat-1',
         foreground_title: 'Dead one',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         activity: [activity('c:chat-1', 'Ended')],
         notices: [restartNotice(1, 'Chat died: the child exited.', 'c:chat-1')],
       }),
@@ -249,7 +246,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'c:chat-1',
         foreground_title: 'Quiet one',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         notices: [plainNotice(1, 'Could not read 3 chat files.', 'Warning')],
       }),
     })
@@ -265,7 +262,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'c:chat-1',
         foreground_title: 'Quiet one',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         notices: [
           plainNotice(1, 'Skill registry refreshed (19 skills)', 'Info'),
           plainNotice(2, 'Could not read 3 chat files.', 'Warning'),
@@ -305,7 +302,6 @@ describe('App', () => {
     fixture.view = viewState({
       foreground_chat: 'new-1',
       foreground_folder: { name: 'gentle-desk', path },
-      messages: [MESSAGE],
       items: [{ kind: 'Message', data: MESSAGE }],
     })
     fixture.push()
@@ -416,7 +412,7 @@ describe('App', () => {
       view: viewState({
         foreground_chat: 'chat-1',
         foreground_title: 'Waiting one',
-        messages: [MESSAGE],
+        items: [{ kind: 'Message', data: MESSAGE }],
         dialog: confirmDialog('d1'),
       }),
     })
@@ -431,7 +427,10 @@ describe('App', () => {
     fixture.view = viewState({
       foreground_chat: 'chat-1',
       foreground_title: 'Waiting one',
-      messages: [MESSAGE, { ...MESSAGE, id: 'msg-2', text: 'a second line' }],
+      items: [
+        { kind: 'Message', data: MESSAGE },
+        { kind: 'Message', data: { ...MESSAGE, id: 'msg-2', text: 'a second line' } },
+      ],
       dialog: confirmDialog('d1'),
     })
     fixture.push()

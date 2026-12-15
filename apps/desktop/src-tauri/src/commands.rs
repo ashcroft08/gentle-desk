@@ -400,7 +400,7 @@ impl Bridge {
         let branch_emit = Arc::clone(&emit);
         self.holder.arm_branch_push(Arc::new(move || {
             if let Some(holder) = branch_holder.upgrade() {
-                let view = holder.view();
+                let view = holder.push_view();
                 push(&branch_emit, view);
             }
         }));
@@ -426,7 +426,7 @@ impl Bridge {
         let phone_emit = Arc::clone(&emit);
         self.holder.arm_phone_push(Arc::new(move || {
             if let Some(holder) = phone_holder.upgrade() {
-                let view = holder.view();
+                let view = holder.push_view();
                 push(&phone_emit, view);
             }
         }));
@@ -676,7 +676,7 @@ impl Bridge {
                     self.holder.finish_install(Err(failure.to_owned()));
                 }
             }
-            let view = self.holder.view();
+            let view = self.holder.push_view();
             emit_view(&emit, &view)?;
             return Ok(view);
         }
@@ -693,7 +693,7 @@ impl Bridge {
             if !text.is_empty() {
                 clipboard::copy_off_thread(Arc::clone(&self.clipboard), text.clone());
             }
-            let view = self.holder.view();
+            let view = self.holder.push_view();
             emit_view(&emit, &view)?;
             return Ok(view);
         }
@@ -1266,7 +1266,7 @@ pub fn after_install(
     if installed {
         holder.recheck_launcher(probe);
     }
-    holder.view()
+    holder.push_view()
 }
 
 /// What follows the fetch: the notes to push, or this run's version stored and the

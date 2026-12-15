@@ -221,7 +221,7 @@ impl AppStateHolder {
             let rows = tail(&read.rows);
             held.entry(read.chat.as_str().to_owned()).or_default().rows = rows;
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// The provisional rows as they stand: the FOREGROUND chat's own, with the

@@ -47,7 +47,7 @@ impl AppStateHolder {
         if changed {
             self.apply_window_theme();
         }
-        self.view()
+        self.push_view()
     }
 }
 

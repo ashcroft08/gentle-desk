@@ -28,7 +28,7 @@ pub fn add_existing(
     let language = holder.language();
     let title = messages::choose_workspace_folder_title(language);
     let Some(picked) = picker.pick_folder(title) else {
-        return WorkspaceAction::only(holder.view());
+        return WorkspaceAction::only(holder.push_view());
     };
     if let Some(reason) = unavailable(&picked, language) {
         return WorkspaceAction::refused(holder, reason);

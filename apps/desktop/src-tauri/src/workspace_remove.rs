@@ -220,7 +220,7 @@ pub fn remove(
     holder.update_config(|config| config.remove_workspace(path));
     holder.clear_workspace_notice();
     Removed {
-        view: holder.view(),
+        view: holder.push_view(),
         removed: !listed.is_empty(),
     }
 }
@@ -229,7 +229,7 @@ impl Removed {
     /// An action that changes nothing: no confirmation, or a path no row names.
     fn only(holder: &AppStateHolder) -> Self {
         Self {
-            view: holder.view(),
+            view: holder.push_view(),
             removed: false,
         }
     }

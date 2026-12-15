@@ -76,7 +76,7 @@ pub fn delete(
 ) -> Deleted {
     if !confirmed {
         return Deleted {
-            view: holder.view(),
+            view: holder.push_view(),
             removed: false,
         };
     }
@@ -97,7 +97,7 @@ pub fn delete(
                 holder.note_workspace_problem(workspace_gone(holder.language(), &label));
             }
             Deleted {
-                view: holder.view(),
+                view: holder.push_view(),
                 removed: true,
             }
         }

@@ -41,7 +41,7 @@ pub fn create_new(
     // dialog's own "New folder" button).
     let title = messages::choose_new_workspace_parent_title(language);
     let Some(parent) = picker.pick_folder(title) else {
-        return WorkspaceAction::only(holder.view());
+        return WorkspaceAction::only(holder.push_view());
     };
     if let Some(reason) = unavailable(&parent, language) {
         return WorkspaceAction::refused(holder, reason);

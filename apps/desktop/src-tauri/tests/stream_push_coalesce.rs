@@ -204,7 +204,7 @@ fn a_burst_inside_one_window_emits_the_leading_and_the_trailing_slice_only() {
     );
     assert_eq!(
         shown[1],
-        holder.view(),
+        holder.push_view(),
         "the trailing slice is the state the holder holds"
     );
     // Nothing else is pushed for that window.
@@ -538,7 +538,7 @@ fn the_coalesced_burst_ends_on_the_state_the_uncoalesced_path_shows() {
     );
     assert_eq!(
         *shown.last().expect("the burst pushed its final slice"),
-        coalesced_holder.view(),
+        coalesced_holder.push_view(),
         "the trailing slice is the state the holder holds"
     );
 }

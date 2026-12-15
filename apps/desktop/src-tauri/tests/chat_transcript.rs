@@ -139,9 +139,14 @@ fn the_open_of_a_stored_chat_claims_one_read_and_the_file_paints_the_thread() {
     );
     assert_eq!(
         drawn
-            .messages
+            .items
             .iter()
-            .map(|message| (message.role, message.text.as_str()))
+            .map(|item| match item {
+                gentle_desk_lib::contract::ChatItemView::Message(message) => {
+                    (message.role, message.text.as_str())
+                }
+                _ => panic!("the file only holds text rows"),
+            })
             .collect::<Vec<_>>(),
         [
             (gentle_desk_lib::contract::MessageRole::User, "a pregunta"),
@@ -150,7 +155,7 @@ fn the_open_of_a_stored_chat_claims_one_read_and_the_file_paints_the_thread() {
                 "a resposta"
             ),
         ],
-        "both lists carry the same rows, as every push does"
+        "the items carry the file's rows, as every push does"
     );
     assert_eq!(
         *lock(&asked),

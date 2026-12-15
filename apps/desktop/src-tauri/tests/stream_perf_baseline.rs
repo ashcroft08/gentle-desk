@@ -14,8 +14,8 @@
 //!   running app hands `StateChanged` (`commands::emit_state` serializes it), so
 //!   the number is the wire size and not an estimate;
 //! - the user index's share of those bytes, and how many pushes carried it;
-//! - the rows re-derived per push (both lists), which is the cost S3 and S4
-//!   attack.
+//! - the rows re-derived per push (the one `items` list since S3 dropped the
+//!   duplicate `messages` list), which is the cost S3 and S4 attack.
 //!
 //! Two sizes of session: 50 user turns and 400. The deltas are the same in both,
 //! so the difference between the two lines is the cost of a long session's index
@@ -57,15 +57,12 @@ const LONG_TURNS: usize = 400;
 struct PushSize {
     /// The serialized `ViewState`: the bytes of one `state-changed` event.
     total: usize,
-    /// The duplicated text rows, and the transcript rows that carry them.
-    messages: usize,
+    /// The transcript rows and how many there were: the derivation a push pays.
     items: usize,
     /// The user index alone, and how many entries it carried.
     user_index: usize,
     index_entries: usize,
-    /// How many rows each list carried: the derivation a push pays for.
     item_rows: usize,
-    message_rows: usize,
 }
 
 impl PushSize {
@@ -75,7 +72,6 @@ impl PushSize {
     fn of(view: &ViewState) -> Self {
         Self {
             total: size_of(&view),
-            messages: size_of(&view.messages),
             items: size_of(&view.items),
             user_index: view.user_index.as_ref().map_or(0, size_of),
             index_entries: view
@@ -83,7 +79,6 @@ impl PushSize {
                 .as_ref()
                 .map_or(0, |index| index.entries.len()),
             item_rows: view.items.len(),
-            message_rows: view.messages.len(),
         }
     }
 }
@@ -130,12 +125,13 @@ impl Measured {
         let pushes_per_event = self.pushes as f64 / (DELTAS + 2) as f64;
         let index = self.index_pushes();
         let index_bytes = mean(index.iter().map(|size| size.user_index));
-        let index_share = if self.mean_total() > 0.0 {
-            index_bytes / self.mean_total() * 100.0
+        let index_total: usize = index.iter().map(|size| size.user_index).sum();
+        let index_share = if self.total_bytes() > 0 {
+            index_total as f64 / self.total_bytes() as f64 * 100.0
         } else {
             0.0
         };
-        let entries = mean(self.sizes.iter().map(|size| size.index_entries));
+        let entries = mean(index.iter().map(|size| size.index_entries));
         println!("== stream-perf baseline: {} user turns ==", self.turns);
         println!(
             "   script: 1 streamed assistant turn, {DELTAS} text deltas, {} queued events",
@@ -152,19 +148,18 @@ impl Measured {
             self.total_bytes()
         );
         println!(
-            "   user index: {:.0} entries, {:.0} bytes/push, {:.1}% of the push, on {}/{} pushes",
+            "   user index: {:.0} entries, {:.0} bytes when carried (total {} = {:.1}% of the turn), on {}/{} pushes",
             entries,
             index_bytes,
+            index_total,
             index_share,
             index.len(),
             self.pushes
         );
         println!(
-            "   rows derived per push: {:.0} items + {:.0} messages ({:.0} + {:.0} bytes; a text row travels in BOTH lists)",
+            "   rows derived per push: {:.0} items ({:.0} bytes)",
             mean(self.sizes.iter().map(|size| size.item_rows)),
-            mean(self.sizes.iter().map(|size| size.message_rows)),
             mean(self.sizes.iter().map(|size| size.items)),
-            mean(self.sizes.iter().map(|size| size.messages)),
         );
         println!();
     }

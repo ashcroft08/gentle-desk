@@ -5,7 +5,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
-import type { MessageView_Serialize as MessageView } from '../contract/bindings'
+import type {
+  ChatItemView_Serialize as ChatItem,
+  MessageView_Serialize as MessageView,
+} from '../contract/bindings'
 import { installClipboard } from '../test-support/clipboard'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Thread from './Thread.svelte'
@@ -29,9 +32,14 @@ function assistant(id: string, text: string, over: Partial<MessageView> = {}): M
   return { id, role: 'Assistant', text, streaming: false, error: null, images: [], ...over }
 }
 
+/** One text row as the transcript list carries it. */
+function item(message: MessageView): ChatItem {
+  return { kind: 'Message', data: message }
+}
+
 /** Draws the thread and returns its scroll region. */
 function draw(messages: MessageView[]): HTMLElement {
-  render(Thread, { props: { messages, foregroundChat: 'chat-1' } })
+  render(Thread, { props: { items: messages.map(item), foregroundChat: 'chat-1' } })
   return screen.getByRole('region', { name: THREAD })
 }
 
@@ -49,20 +57,20 @@ beforeEach(() => {
 describe('Thread activity line', () => {
   it('draws Working under the last message while a turn runs', () => {
     render(Thread, {
-      props: { messages: [user('u1', 'hi')], foregroundChat: 'chat-1', mark: 'Working' },
+      props: { items: [item(user('u1', 'hi'))], foregroundChat: 'chat-1', mark: 'Working' },
     })
 
     expect(screen.getByText('Working')).toBeTruthy()
   })
 
   it('draws Opening chat in an empty thread while the chat opens', () => {
-    render(Thread, { props: { messages: [], foregroundChat: 'chat-1', mark: 'Opening' } })
+    render(Thread, { props: { items: [], foregroundChat: 'chat-1', mark: 'Opening' } })
 
     expect(screen.getByRole('status').textContent).toContain('Opening chat')
   })
 
   it('draws no line once the chat is idle', () => {
-    render(Thread, { props: { messages: [user('u1', 'hi')], foregroundChat: 'chat-1', mark: null } })
+    render(Thread, { props: { items: [item(user('u1', 'hi'))], foregroundChat: 'chat-1', mark: null } })
 
     expect(screen.queryByText('Working')).toBeNull()
   })

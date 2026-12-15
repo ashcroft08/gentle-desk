@@ -98,6 +98,17 @@ fn row_ids(view: &gentle_desk_lib::contract::ViewState) -> Vec<String> {
     view.items.iter().map(id_of).collect()
 }
 
+/// Every text row's id in the transcript, oldest first.
+fn text_ids(view: &gentle_desk_lib::contract::ViewState) -> Vec<String> {
+    view.items
+        .iter()
+        .filter_map(|item| match item {
+            ChatItemView::Message(message) => Some(message.id.clone()),
+            ChatItemView::Thinking(_) | ChatItemView::Tool(_) => None,
+        })
+        .collect()
+}
+
 /// The rows `start..=end` of the session, spelled the way a session of text rows
 /// spells them.
 fn rows(start: usize, end: usize) -> Vec<String> {
@@ -128,10 +139,7 @@ fn show_thread_at_draws_the_rows_around_a_message_the_tail_does_not_hold() {
         "a window of the session's own rows, around the message"
     );
     assert_eq!(
-        view.messages
-            .iter()
-            .map(|m| m.id.clone())
-            .collect::<Vec<_>>(),
+        text_ids(&view),
         rows(0, MESSAGES_PUSHED - 1),
         "the same rows in the text list"
     );
@@ -145,7 +153,9 @@ fn show_thread_at_draws_the_rows_around_a_message_the_tail_does_not_hold() {
         "the slice says the drawn rows are not the tail"
     );
     assert_eq!(
-        view.user_index
+        holder
+            .view()
+            .user_index
             .expect("the index is still there")
             .entries
             .len(),
@@ -182,6 +192,7 @@ fn show_thread_latest_returns_to_the_tail() {
     let holder = long_session();
     let tail = row_ids(&holder.view());
     let index = holder.view().user_index;
+    let index = index.expect("the long session carries an index");
 
     let window = show_at(&holder, "msg-5");
     assert_ne!(row_ids(&window), tail, "the window is not the tail");
@@ -193,15 +204,16 @@ fn show_thread_latest_returns_to_the_tail() {
     assert_eq!(back.thread_window, None, "the thread is the tail again");
     assert_eq!(row_ids(&back), tail, "and draws exactly it");
     assert_eq!(
-        back.messages
-            .iter()
-            .map(|m| m.id.clone())
-            .collect::<Vec<_>>(),
+        text_ids(&back),
         (EXCHANGES * 2 - MESSAGES_PUSHED..EXCHANGES * 2)
             .map(|row| format!("msg-{row}"))
             .collect::<Vec<_>>()
     );
-    assert_eq!(back.user_index, index, "the index never moved");
+    assert_eq!(
+        holder.view().user_index,
+        Some(index),
+        "the index never moved"
+    );
 }
 
 #[test]
@@ -252,7 +264,6 @@ fn a_delta_during_a_window_changes_no_drawn_row_but_reaches_the_tail() {
     ] {
         let last = holder.fold_input(event(&chat(), next));
         assert_eq!(last.items, window.items, "the window draws no delta");
-        assert_eq!(last.messages, window.messages);
         assert_eq!(last.thread_window, window.thread_window);
     }
 

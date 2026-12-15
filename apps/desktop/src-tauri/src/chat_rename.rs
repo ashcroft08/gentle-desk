@@ -103,7 +103,7 @@ pub fn rename(
         Ok(()) => {
             holder.clear_sessions_notice();
             Renamed {
-                view: holder.view(),
+                view: holder.push_view(),
                 written: true,
             }
         }

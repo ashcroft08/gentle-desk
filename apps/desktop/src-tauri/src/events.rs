@@ -430,7 +430,7 @@ impl Sink {
             Sink::Every(push) => push(holder.fold_input(input)),
             Sink::Coalesced(gate) => {
                 holder.fold_input_only(input);
-                if let Err(error) = gate.after_fold(|| holder.view()) {
+                if let Err(error) = gate.after_fold(|| holder.push_view()) {
                     eprintln!("state-changed could not be emitted: {error}");
                 }
             }
@@ -448,9 +448,9 @@ impl Sink {
             }
             Sink::Coalesced(gate) => {
                 let shown = if mark_moved {
-                    gate.after_mark(|| holder.view())
+                    gate.after_mark(|| holder.push_view())
                 } else {
-                    gate.after_fold(|| holder.view())
+                    gate.after_fold(|| holder.push_view())
                 };
                 if let Err(error) = shown {
                     eprintln!("state-changed could not be emitted: {error}");
@@ -473,7 +473,7 @@ struct Folded {
 /// shown once. A push that cannot be emitted is a log line, as every pump push
 /// is.
 fn flush_coalesced(gate: &EmitGate, holder: &AppStateHolder) {
-    if let Err(error) = gate.flush(|| holder.view()) {
+    if let Err(error) = gate.flush(|| holder.push_view()) {
         eprintln!("state-changed could not be emitted: {error}");
     }
 }

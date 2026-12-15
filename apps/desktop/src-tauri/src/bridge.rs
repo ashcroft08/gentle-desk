@@ -530,11 +530,11 @@ impl AppStateHolder {
         } = &intent
         {
             self.show_thread_at(&state, chat_id, message_id);
-            return (self.view(), Vec::new());
+            return (self.push_view(), Vec::new());
         }
         if let UiIntent::ShowThreadLatest { chat_id } = &intent {
             self.show_thread_latest(&state, chat_id);
-            return (self.view(), Vec::new());
+            return (self.push_view(), Vec::new());
         }
         // The Profile tab's read (profiles-editor T2b-2, L11) is the shell's, and
         // it is a per-chat command: ONE chat's own child is where that chat's
@@ -550,9 +550,9 @@ impl AppStateHolder {
             let chat = crate::intent::chat_for(&state, chat_id);
             let command = gentle_app::ChatCommand::ReadChatProfile { chat };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // Saving one profile's mode (profiles-editor T3-mode, S2, S3) is the
         // same kind of per-chat command: the chat's own child holds the
@@ -576,9 +576,9 @@ impl AppStateHolder {
                 mode: crate::intent::mode_of(*mode),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // Applying a profile (profiles-editor T3b, S4, S8, S9) is the same kind
         // of per-chat command: the chat's own child is the only one that can bind
@@ -602,9 +602,9 @@ impl AppStateHolder {
                 confirmation: crate::intent::token_of(confirmation.as_deref()),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // Saving ONE fallback chain of the used profile (profiles-editor T5,
         // L30-3) is the same kind of per-chat command and takes the SAME save slot
@@ -628,9 +628,9 @@ impl AppStateHolder {
                 steps: crate::intent::chain_steps(steps),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // Saving ONE agent row of the used profile (profiles-editor T4) is the
         // same kind of per-chat command and takes the SAME save slot (L18): an
@@ -656,9 +656,9 @@ impl AppStateHolder {
                 thinking: thinking.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // CREATING one profile (profile-management T1, S1, S4) is the same kind of
         // per-chat command and takes the SAME save slot (L18): a create, an agent
@@ -684,9 +684,9 @@ impl AppStateHolder {
                 source: source.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // ADDING one fallback chain to one profile (profile-management T2, S3,
         // S4) is the same kind of per-chat command and takes the SAME save slot
@@ -712,9 +712,9 @@ impl AppStateHolder {
                 steps: crate::intent::chain_steps(steps),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // RENAMING one profile (profile-management T3, S5) is the same kind of
         // per-chat command and takes the SAME save slot (L18): a rename, a
@@ -737,9 +737,9 @@ impl AppStateHolder {
                 to: name.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // DUPLICATING one profile (profile-management T3, S5) is the same kind of
         // per-chat command and takes the SAME save slot: ONE `profiles` write that
@@ -757,9 +757,9 @@ impl AppStateHolder {
                 name: name.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // DELETING one profile (profile-management T3, S5, L11 b) is the same kind
         // of per-chat command and takes the SAME save slot. `default` travels only
@@ -779,9 +779,9 @@ impl AppStateHolder {
                 default: default.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // Writing ONE pin layer of the chat's worktree (profiles-editor T6, S2,
         // S3) is the same kind of per-chat command and takes the SAME save slot
@@ -796,7 +796,7 @@ impl AppStateHolder {
         } = &intent
         {
             let Some(source) = crate::intent::pin_source_of(source) else {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             };
             let chat = crate::intent::chat_for(&state, chat_id);
             let command = gentle_app::ChatCommand::SetChatProfilePin {
@@ -805,9 +805,9 @@ impl AppStateHolder {
                 profile: profile.clone(),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // The session permission mode (composer-dock T3b, L7) is the same kind of
         // per-chat command: the mode belongs to the child of the chat it names,
@@ -822,9 +822,9 @@ impl AppStateHolder {
             let chat = crate::intent::chat_for(&state, chat_id);
             let command = gentle_app::ChatCommand::SessionMode { chat, change: None };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         // A change of that mode is the same command with the mode in it: the
         // closed choice of the contract maps to the channel's own wire string,
@@ -837,9 +837,9 @@ impl AppStateHolder {
                 change: Some(crate::intent::session_mode_of(*mode)),
             };
             if !self.begin_chat_command(&command) {
-                return (self.view(), Vec::new());
+                return (self.push_view(), Vec::new());
             }
-            return (self.view(), vec![command]);
+            return (self.push_view(), vec![command]);
         }
         match crate::intent::to_intent(&state, &intent) {
             Some(reduced) => {
@@ -876,13 +876,13 @@ impl AppStateHolder {
                 if hinted == Some(true) || refreshed {
                     // The hint or the fresh read change what the slice draws,
                     // so the slice this intent answers is built AFTER them.
-                    (self.view(), answer.1)
+                    (self.push_view(), answer.1)
                 } else {
                     answer
                 }
             }
             // Every intent has an answer: the reducer's, or the config's above.
-            None => (self.view(), Vec::new()),
+            None => (self.push_view(), Vec::new()),
         }
     }
 
@@ -986,9 +986,26 @@ impl AppStateHolder {
     /// answer of `get_view_state`, the first read a sidebar makes. Reading never
     /// emits, so a webview that missed the pushes still gets the whole slice.
     ///
+    /// This is a FRESH read: it always carries the user index (stream-perf S3),
+    /// so a webview that just reloaded receives it even when the last push had
+    /// omitted an unchanged one.
+    ///
     /// The two shell-owned notice lines are read before the state lock, as the
     /// config notice is, so no path holds the state and a notice at once.
     pub fn view(&self) -> ViewState {
+        self.build_view(false)
+    }
+
+    /// The slice one state push carries: the same slice as [`Self::view`] except
+    /// the user index is included only when its chat or revision differs from the
+    /// last index a push sent (stream-perf S3). Every `state-changed` push and
+    /// every command answer that is pushed uses this; [`Self::view`] stays the
+    /// fresh read for `get_view_state`.
+    pub fn push_view(&self) -> ViewState {
+        self.build_view(true)
+    }
+
+    fn build_view(&self, push: bool) -> ViewState {
         let state = self.state();
         let shell = self.shell_parts();
         // The thread's own parts are derived from the state this push carries, so
@@ -996,7 +1013,7 @@ impl AppStateHolder {
         // with no state lock held here, and under it only where the slice is built
         // from the state (`AppStateHolder::apply`).
         let mut held = lock(&self.thread);
-        let parts = thread::parts(&mut held, &state);
+        let parts = thread::parts(&mut held, &state, push);
         view_state(&state, self.sessions_revision(), shell, parts)
     }
 
@@ -1218,7 +1235,7 @@ impl AppStateHolder {
             *app = state;
             let view = shell.map(|shell| {
                 let mut held = lock(&self.thread);
-                let parts = thread::parts(&mut held, &app);
+                let parts = thread::parts(&mut held, &app, true);
                 view_state(&app, self.sessions_revision(), shell, parts)
             });
             (
@@ -1346,7 +1363,9 @@ impl AppStateHolder {
             UiIntent::SetPhoneAccess { on } => Some(self.set_phone_access(*on)),
             UiIntent::RotatePhonePrefix => Some(self.rotate_phone_prefix()),
             UiIntent::RecheckPhoneAccess => Some(self.recheck_phone_access()),
-            UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => Some(self.view()),
+            UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => {
+                Some(self.push_view())
+            }
             _ => None,
         }
     }

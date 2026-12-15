@@ -46,21 +46,20 @@ describe('a fresh chat', () => {
 })
 
 describe('which chat draws view B', () => {
-  it('is a fresh chat with no rows at all, messages and items alike', () => {
-    expect(isNewSession('new-1', [], [])).toBe(true)
+  it('is a fresh chat with no rows at all in items', () => {
+    expect(isNewSession('new-1', [])).toBe(true)
   })
 
   it('stops being one the moment the first row exists', () => {
-    // The first send adds the reader's own message, in both slices.
-    expect(isNewSession('new-1', [ROW.data], [])).toBe(false)
-    expect(isNewSession('new-1', [], [ROW])).toBe(false)
+    // The first send adds the reader's own message to the transcript.
+    expect(isNewSession('new-1', [ROW])).toBe(false)
   })
 
   it('is never a stored chat, however few rows it has arrived with yet', () => {
     // A stored chat that is still loading its rows has none: it is not view B,
     // and the history it is about to paint never flashes a welcome.
-    expect(isNewSession('session:C:\\sessions\\alpha.jsonl', [], [])).toBe(false)
-    expect(isNewSession(null, [], [])).toBe(false)
+    expect(isNewSession('session:C:\\sessions\\alpha.jsonl', [])).toBe(false)
+    expect(isNewSession(null, [])).toBe(false)
   })
 })
 

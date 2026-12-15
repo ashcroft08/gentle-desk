@@ -596,7 +596,7 @@ impl AppStateHolder {
         }
         let view = self.compose_view(chat, read);
         self.install_chat_profile(view);
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that a read of `chat`'s profile could not even START, and answers
@@ -622,7 +622,7 @@ impl AppStateHolder {
         // view here is the answer the web draws.
         let view = self.compose_view(chat, &ChatConfigRead::unasked());
         self.install_chat_profile(view);
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to save `chat`'s profile mode could not even
@@ -691,7 +691,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to save ONE agent row of `chat`'s profile could not
@@ -744,7 +744,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to CREATE a profile over `chat` could not even
@@ -797,7 +797,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to ADD a fallback chain over `chat` could not even
@@ -851,7 +851,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that a RENAME, a DUPLICATE or a DELETE of one of `chat`'s profiles
@@ -941,7 +941,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to write ONE pin layer of `chat`'s worktree could
@@ -993,7 +993,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records what one attempt to save a profile's orchestration mode came to,
@@ -1028,7 +1028,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that an attempt to APPLY one of `chat`'s profiles could not even
@@ -1104,7 +1104,7 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Gives back the slot `work` of `chat` when the worker thread that would

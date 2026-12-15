@@ -86,7 +86,15 @@ fn copying_a_finished_message_writes_exactly_its_text_once() {
     let fake = Arc::new(FakeClipboard::default());
     let holder = holder_with_a_turn(Arc::clone(&fake));
     let before = holder.view();
-    assert_eq!(before.messages[0].id, "msg-0");
+    assert_eq!(
+        before.items.iter().find_map(|item| match item {
+            gentle_desk_lib::contract::ChatItemView::Message(message) => {
+                Some(message.id.as_str())
+            }
+            _ => None,
+        }),
+        Some("msg-0")
+    );
 
     let after = holder.dispatch(UiIntent::CopyMessage {
         message_id: "msg-0".to_owned(),
@@ -97,7 +105,11 @@ fn copying_a_finished_message_writes_exactly_its_text_once() {
         vec!["hello".to_owned()],
         "the message's own text reaches the clipboard, once"
     );
-    assert_eq!(after, before, "copying changes nothing the view renders");
+    assert_eq!(
+        after,
+        holder.push_view(),
+        "copying changes nothing the view pushes"
+    );
     std::thread::sleep(QUIET);
     assert_eq!(
         fake.written(),
@@ -110,13 +122,16 @@ fn copying_a_finished_message_writes_exactly_its_text_once() {
 fn copying_an_unknown_message_writes_nothing() {
     let fake = Arc::new(FakeClipboard::default());
     let holder = holder_with_a_turn(Arc::clone(&fake));
-    let before = holder.view();
 
     let after = holder.dispatch(UiIntent::CopyMessage {
         message_id: "msg-77".to_owned(),
     });
 
-    assert_eq!(after, before, "an unknown id folds to no change");
+    assert_eq!(
+        after,
+        holder.push_view(),
+        "an unknown id folds to no change"
+    );
     std::thread::sleep(QUIET);
     assert_eq!(
         fake.written(),
@@ -137,7 +152,7 @@ fn a_failing_clipboard_is_a_logged_line_and_never_a_panic() {
     // The write was attempted, and its failure neither panicked the copy thread
     // nor reached the view: the slice is the one the fold answered.
     assert_eq!(wait_for(&fake), vec!["hello".to_owned()]);
-    assert_eq!(after, holder.view());
+    assert_eq!(after, holder.push_view());
 }
 
 /// Pinned: arming the sink with a clipboard leaves the other paths of the
@@ -152,10 +167,12 @@ fn the_other_commands_of_the_sink_still_fold() {
 
     let prompted = holder.fold_input(Input::Intent(Intent::SendPrompt("hello".to_owned())));
     assert_eq!(
-        prompted
-            .messages
-            .first()
-            .map(|message| message.text.as_str()),
+        prompted.items.iter().find_map(|item| match item {
+            gentle_desk_lib::contract::ChatItemView::Message(message) => {
+                Some(message.text.as_str())
+            }
+            _ => None,
+        }),
         Some("hello"),
         "a prompt still reaches the thread"
     );

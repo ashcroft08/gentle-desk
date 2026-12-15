@@ -9,7 +9,9 @@
 mod pump_seam;
 use pump_seam::{assistant_message, open_stored, Pump};
 
-use gentle_desk_lib::contract::{ChatActivityMark, ChatActivityView, MessageRole, MessageView};
+use gentle_desk_lib::contract::{
+    ChatActivityMark, ChatActivityView, ChatItemView, MessageRole, MessageView,
+};
 use gentle_runtime::chat_runtime::Converted;
 
 #[test]
@@ -25,8 +27,8 @@ fn an_assistant_event_is_pushed_as_a_message_of_the_foreground_chat() {
     let last = pushed.last().expect("one push per event");
     assert_eq!(last.foreground_chat.as_deref(), Some(chat.as_str()));
     assert_eq!(
-        last.messages,
-        vec![MessageView {
+        last.items,
+        vec![ChatItemView::Message(MessageView {
             id: "msg-0".to_owned(),
             role: MessageRole::Assistant,
             text: "hello".to_owned(),
@@ -35,7 +37,7 @@ fn an_assistant_event_is_pushed_as_a_message_of_the_foreground_chat() {
             streaming: true,
             error: None,
             images: Vec::new(),
-        }],
+        })],
         "the next slice carries what the child said"
     );
 }

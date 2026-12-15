@@ -311,7 +311,7 @@ fn the_view_a_dropped_read_answers_with_is_the_view_the_bridge_holds() {
     assert!(dropped.is_empty());
     assert_eq!(
         view,
-        holder.view(),
+        holder.push_view(),
         "the dropped ask pushes nothing the shell does not already have"
     );
 }

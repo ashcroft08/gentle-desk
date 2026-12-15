@@ -26,7 +26,7 @@ impl AppStateHolder {
         if let Some(chat) = self.foreground() {
             self.images.attach(self.language(), chat.as_str(), paths);
         }
-        self.view()
+        self.push_view()
     }
 
     /// Pastes the image the clipboard holds into the FOREGROUND chat (T2, S1,
@@ -56,14 +56,14 @@ impl AppStateHolder {
         };
         self.images
             .attach_bytes(self.language(), chat.as_str(), png);
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Takes one attached image away before its send, and answers the slice to
     /// push. An id no chat holds changes nothing.
     pub fn remove_image(&self, id: &str) -> ViewState {
         self.images.remove(id);
-        self.view()
+        self.push_view()
     }
 
     /// The images `chat` holds, for the send that is being run for it now: the

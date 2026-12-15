@@ -26,7 +26,7 @@ impl AppStateHolder {
     /// Records the update check's answer and answers the slice to push.
     pub fn note_updates(&self, updates: UpdatesView) -> ViewState {
         *lock(&self.updates) = updates;
-        self.view()
+        self.push_view()
     }
 
     /// Records what the explicit extensions check answered and answers the slice
@@ -40,7 +40,7 @@ impl AppStateHolder {
     /// plain read takes - one rule for both.
     pub fn note_packages(&self, read: &PackagesRead) -> ViewState {
         *lock(&self.packages) = Some(PackagesView::of(read));
-        self.view()
+        self.push_view()
     }
 
     /// The Extensions block this run's explicit check answered, `None` until one
@@ -126,7 +126,7 @@ impl AppStateHolder {
     /// what the pane and the gear's dot read.
     pub fn skip_update(&self, version: &str) -> ViewState {
         self.update_config(|config| config.set_skipped_update(version));
-        self.view()
+        self.push_view()
     }
 
     /// Stops skipping the version (S2): the next check offers it again. The same
@@ -134,7 +134,7 @@ impl AppStateHolder {
     /// skips nothing changes nothing.
     pub fn unskip_update(&self) -> ViewState {
         self.update_config(AppConfig::clear_skipped_update);
-        self.view()
+        self.push_view()
     }
 
     /// The Usage pane's slice as it stands.

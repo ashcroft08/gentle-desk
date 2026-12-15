@@ -8,15 +8,15 @@
 //   with no session file yet from a stored one. A stored chat stays a stored chat
 //   while its rows are still on their way, which is what keeps view B from
 //   flashing over a history that is about to paint;
-// - view B stands while the thread has NO rows at all, messages and items alike
-//   (the provisional file rows count: they are rows). The first send adds the
-//   reader's own message, and that is what ends it.
+// - view B stands while the thread has NO rows at all in `items` (the provisional
+//   file rows count: they are rows). The first send adds the reader's own message,
+//   and that is what ends it.
 //
 // The move itself is the FLIP the pane applies: `flipOffset` is how far the dock
 // must be pushed back so it starts where it was, and `DOCK_MOVE_MS` is how long
 // it then takes to reach where it belongs (design/welcome-screen/02-hero-composer
 // sheet B2: about 240 ms, ease-out).
-import type { ChatItemView_Serialize as ChatItem, MessageView } from '../contract/bindings'
+import type { ChatItemView_Serialize as ChatItem } from '../contract/bindings'
 
 /** `ChatId::fresh`'s text: the `new-` prefix and an all-digit counter. */
 const FRESH = /^new-\d+$/
@@ -30,12 +30,8 @@ export function isFreshChat(chat: string | null): boolean {
 }
 
 /** Whether the pane draws view B: a new chat that holds no row at all yet. */
-export function isNewSession(
-  chat: string | null,
-  messages: readonly MessageView[],
-  items: readonly ChatItem[],
-): boolean {
-  return isFreshChat(chat) && messages.length === 0 && items.length === 0
+export function isNewSession(chat: string | null, items: readonly ChatItem[]): boolean {
+  return isFreshChat(chat) && items.length === 0
 }
 
 /**

@@ -246,7 +246,7 @@ fn a_sub_frame_turn_shows_the_working_to_settled_pair_on_consecutive_pushes() {
         "t0 t1 ",
         "the trailing flush carries the final state"
     );
-    assert_eq!(shown[3], holder.view(), "the flush is the state held");
+    assert_eq!(shown[3], holder.push_view(), "the flush is the state held");
     std::thread::sleep(Duration::from_secs(5));
     assert_eq!(recorder.count(), 4, "nothing else is pushed for that turn");
 

@@ -22,7 +22,7 @@ impl AppStateHolder {
     /// by the one writer. Answers the slice to push.
     pub fn set_language(&self, language: LanguageView) -> ViewState {
         self.update_config(|config| config.set_language(config_language(language)));
-        self.view()
+        self.push_view()
     }
 }
 

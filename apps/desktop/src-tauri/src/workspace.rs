@@ -87,11 +87,11 @@ pub fn remember_workspace(holder: &AppStateHolder, path: &str) -> String {
 /// cannot lose each other, whatever order they run in.
 pub fn collapse(holder: &AppStateHolder, path: &str, collapsed: bool) -> ViewState {
     if path.trim().is_empty() {
-        return holder.view();
+        return holder.push_view();
     }
     let known = holder.config_value().workspace(path).is_some() || holder.knows_workspace(path);
     if !known {
-        return holder.view();
+        return holder.push_view();
     }
     holder.update_config(|config| {
         if config.workspace(path).is_none() {
@@ -103,7 +103,7 @@ pub fn collapse(holder: &AppStateHolder, path: &str, collapsed: bool) -> ViewSta
         }
         config.set_collapsed(path, collapsed)
     });
-    holder.view()
+    holder.push_view()
 }
 
 /// Starts the new chat of `folder` through the same path

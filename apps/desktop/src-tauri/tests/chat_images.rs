@@ -653,9 +653,16 @@ fn the_sent_message_carries_the_thumbnails_of_its_images() {
         bridge
             .holder
             .view()
-            .messages
+            .items
             .into_iter()
-            .find(|message| message.role == MessageRole::User && !message.images.is_empty())
+            .find_map(|item| match item {
+                gentle_desk_lib::contract::ChatItemView::Message(message)
+                    if message.role == MessageRole::User && !message.images.is_empty() =>
+                {
+                    Some(message)
+                }
+                _ => None,
+            })
     });
     assert_eq!(
         sent.images.len(),

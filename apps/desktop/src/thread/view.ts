@@ -6,16 +6,19 @@
 //   chat that is already gone draws nothing;
 // - the rows are the last ones Rust pushed for that chat, oldest first, untouched:
 //   the order, the kind, the streaming flag, the payloads and the two loss marks
-//   are Rust's (chat-transcript T2b). A text row of the list is the same row the
-//   `messages` slice carries, so the thread draws it from whichever arrived;
+//   are Rust's (chat-transcript T2b). They are the ONE list the push carries for
+//   text rows too (stream-perf S3);
 // - `provisional` says those rows were read from the chat's session FILE while its
 //   child was starting (chat-open-latency T1). It is Rust's flag: only the shell
 //   knows whether the rows are the child's answer or the file's, and the thread
-//   only draws what the flag says it may.
+//   only draws what the flag says it may;
+// - the user index is held across pushes that omit it (stream-perf S3): Rust sends
+//   it only when its revision changes, so the view keeps the last index it received
+//   for the chat on screen, accepts a newer revision when one arrives, and drops it
+//   on a chat switch or whenever the drawn rows are provisional.
 
 import type {
   ChatItemView_Serialize as ChatItem,
-  MessageView,
   ThreadWindowView,
   UserIndexView,
   ViewState_Serialize as ViewState,
@@ -26,8 +29,6 @@ import { createSessionsStore, type SessionsStore } from '../sessions/store'
 export type ThreadViewState = {
   /** The foreground chat, or `null` while no chat is open. */
   chat: string | null
-  /** That chat's messages, oldest first. Empty while no chat is open. */
-  messages: MessageView[]
   /** That chat's whole transcript, oldest row first: text, thinking and tools. */
   items: ChatItem[]
   /** Whether those rows came from the session file, not from the child (T1). */
@@ -51,24 +52,48 @@ export type ThreadView = {
 
 export type ThreadViewDeps = { store?: SessionsStore }
 
-/** The one empty list, so "no chat" never looks like a new answer. */
-const NONE: MessageView[] = []
-
-/** The one empty transcript, for the same reason. */
+/** The one empty transcript, so "no chat" never looks like a new answer. */
 const NO_ROWS: ChatItem[] = []
 
-/** The slice of `view` the thread draws. */
-export function threadOf(view: ViewState | null): ThreadViewState {
+/**
+ * The slice of `view` the thread draws, carrying the HELD user index forward.
+ *
+ * `previous` is the state the view held before this push. When the push omits
+ * `user_index` (its chat and revision are the ones already sent) the held index
+ * stays - but ONLY for the same chat, and never while the rows are provisional.
+ * A chat switch with no index in the push therefore drops the old one, and a
+ * fresh read (`get_view_state`) always carries the index it needs.
+ */
+export function threadOf(
+  view: ViewState | null,
+  previous: ThreadViewState | null = null,
+): ThreadViewState {
   const chat = view?.foreground_chat ?? null
   if (chat === null) {
-    return { chat: null, messages: NONE, items: NO_ROWS, provisional: false, index: null, window: null }
+    return { chat: null, items: NO_ROWS, provisional: false, index: null, window: null }
+  }
+  const provisional = view?.transcript_provisional === true
+  const incoming = view?.user_index ?? null
+  let index: UserIndexView | null = null
+  if (!provisional) {
+    if (incoming !== null) {
+      // The revision is what says the index changed; an equal revision means the
+      // same index is already held, so its object identity is kept too.
+      index =
+        previous !== null &&
+        previous.chat === chat &&
+        previous.index?.revision === incoming.revision
+          ? previous.index
+          : incoming
+    } else if (previous !== null && previous.chat === chat) {
+      index = previous.index
+    }
   }
   return {
     chat,
-    messages: view?.messages ?? NONE,
     items: view?.items ?? NO_ROWS,
-    provisional: view?.transcript_provisional === true,
-    index: view?.user_index ?? null,
+    provisional,
+    index,
     window: view?.thread_window ?? null,
   }
 }
@@ -81,7 +106,6 @@ export function createThreadView(deps: ThreadViewDeps = {}): ThreadView {
   const store = deps.store ?? createSessionsStore()
   let state: ThreadViewState = {
     chat: null,
-    messages: [],
     items: [],
     provisional: false,
     index: null,
@@ -95,12 +119,12 @@ export function createThreadView(deps: ThreadViewDeps = {}): ThreadView {
   }
 
   const stop = store.subscribe((view) => {
-    const next = threadOf(view)
-    // A push that leaves the chat and both lists alone changes nothing here: the
-    // arrays are the ones Rust sent, so identity is the cheapest answer.
+    const next = threadOf(view, state)
+    // A push that leaves the chat, the rows and the held index alone changes
+    // nothing here: the arrays are the ones Rust sent, so identity is the
+    // cheapest answer.
     if (
       next.chat === state.chat &&
-      next.messages === state.messages &&
       next.items === state.items &&
       next.provisional === state.provisional &&
       next.index === state.index &&

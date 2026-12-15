@@ -139,7 +139,7 @@ impl AppStateHolder {
             fold(state, change, outcome);
         }
         self.free_session_mode_slot(chat);
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// Records that a session-mode command could not even START (the worker
@@ -166,7 +166,7 @@ impl AppStateHolder {
             .entry(chat.as_str().to_owned())
             .or_default()
             .refusal = Some(NO_ANSWER.to_owned());
-        Some(self.view())
+        Some(self.push_view())
     }
 
     /// The session-mode slice as it stands: the FOREGROUND chat's own state, with

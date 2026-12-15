@@ -1,19 +1,21 @@
 //! The user-message index the thread's rail draws (thread-navigation T1, S2).
 //!
-//! The web side never holds the whole conversation: [`ViewState::messages`] and
-//! [`ViewState::items`] are the tail ([`MESSAGES_PUSHED`](crate::view::MESSAGES_PUSHED)),
-//! so a rail of every message the user sent cannot be measured from the DOM. What
-//! travels instead is this index - one entry per user message of the SESSION, all
-//! of them, whether or not they are drawn - and the two integers the artboard
-//! approved (`design/thread-navigation/01-thread-navigation.html`, notes L2/L3):
-//! each entry's `row` in the very row sequence the thread draws (messages,
-//! reasoning blocks and tool calls) and the session's total `rows`, so a tick
-//! lands in the part of the session it belongs to even when its row is not loaded.
+//! The web side never holds the whole conversation: [`ViewState::items`] is the
+//! tail ([`MESSAGES_PUSHED`](crate::view::MESSAGES_PUSHED)), so a rail of every
+//! message the user sent cannot be measured from the DOM. What travels instead is
+//! this index - one entry per user message of the SESSION, all of them, whether
+//! or not they are drawn - and the two integers the artboard approved
+//! (`design/thread-navigation/01-thread-navigation.html`, notes L2/L3): each
+//! entry's `row` in the very row sequence the thread draws (messages, reasoning
+//! blocks and tool calls) and the session's total `rows`, so a tick lands in the
+//! part of the session it belongs to even when its row is not loaded.
 //!
-//! Two costs are bounded here and nowhere else: the first line (never the whole
-//! text) and the rebuild. The whole index is rebuilt only when the user's own
-//! messages changed - a delta of a running reply appends no row and no entry - so
-//! the walk of a long session is paid per message, not per frame.
+//! Three costs are bounded here and nowhere else: the first line (never the whole
+//! text), the rebuild, and the push. The whole index is rebuilt only when the
+//! user's own messages changed - a delta of a running reply appends no row and no
+//! entry - so the walk of a long session is paid per message, not per frame; and
+//! every change bumps its `revision`, so the push omits the index while it is
+//! unchanged (stream-perf S3).
 
 use gentle_core::chat::{ChatItem, ChatRole, ChatState};
 
@@ -56,8 +58,9 @@ pub(crate) fn first_line(text: &str) -> String {
     cut
 }
 
-/// The whole index of one transcript, built from every row it holds.
-pub(crate) fn build(thread: &ChatState) -> UserIndexView {
+/// The whole index of one transcript, built from every row it holds, at the
+/// revision the holder assigned it.
+pub(crate) fn build(thread: &ChatState, revision: u32) -> UserIndexView {
     let entries = thread
         .items
         .iter()
@@ -74,6 +77,7 @@ pub(crate) fn build(thread: &ChatState) -> UserIndexView {
     UserIndexView {
         entries,
         rows: total_rows(thread),
+        revision,
     }
 }
 
@@ -88,6 +92,10 @@ pub(crate) fn build(thread: &ChatState) -> UserIndexView {
 #[derive(Debug, Default)]
 pub(crate) struct UserIndex {
     built: Option<Built>,
+    /// The next revision to stamp on a new or changed index. Wraps past u32::MAX,
+    /// skipping zero so the first revision is always 1 and no fresh index looks
+    /// like the unset default.
+    next_revision: u32,
 }
 
 #[derive(Debug)]
@@ -104,24 +112,41 @@ impl UserIndex {
     /// Brings the index up to date with `thread`, and answers whether the entries
     /// had to be REBUILT from it.
     pub(crate) fn refresh(&mut self, chat: &str, thread: &ChatState) -> bool {
-        if let Some(built) = self.built.as_mut() {
-            if built.holds(chat, thread) {
-                let rows = thread.items.len();
-                if rows != built.rows {
-                    // Rows were appended and none of them is the user's: the
-                    // entries stand as they are and only the scale moved.
-                    built.rows = rows;
-                    built.index.rows = total_rows(thread);
-                }
-                return false;
+        let holds = self
+            .built
+            .as_ref()
+            .is_some_and(|built| built.holds(chat, thread));
+        if holds {
+            let rows = thread.items.len();
+            let old_rows = self.built.as_ref().expect("holds means built").rows;
+            if rows != old_rows {
+                // Rows were appended and none of them is the user's: the
+                // entries stand as they are and only the scale moved - which is
+                // still a changed index, so its revision moves too.
+                let revision = self.bump_revision();
+                let built = self.built.as_mut().expect("holds means built");
+                built.rows = rows;
+                built.index.rows = total_rows(thread);
+                built.index.revision = revision;
             }
+            return false;
         }
+        let revision = self.bump_revision();
         self.built = Some(Built {
             chat: chat.to_owned(),
             rows: thread.items.len(),
-            index: build(thread),
+            index: build(thread, revision),
         });
         true
+    }
+
+    /// The next revision of the index, bumping the counter.
+    fn bump_revision(&mut self) -> u32 {
+        self.next_revision = self.next_revision.wrapping_add(1);
+        if self.next_revision == 0 {
+            self.next_revision = 1;
+        }
+        self.next_revision
     }
 
     /// The index as it stands, `None` before anything was built.

@@ -45,7 +45,6 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     total_sessions: 0,
     // No chat open: the Updates pane's gate is free (S4).
     open_chats: 0,
-    messages: [],
     // No chat open, so the transcript holds no row either.
     items: [],
     // And no row was read from a session file: nothing is provisional.

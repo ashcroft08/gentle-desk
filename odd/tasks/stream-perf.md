@@ -112,7 +112,7 @@ first (T0), then coalesce and trim for 0.9.6.
 - T2 (S2) Route: gentle-ai-worker, web (apps/desktop/src/thread): layout measured
   on scroll, resize and a change of drawn row ids, never per delta; the rail's
   band and the thread's scroll follow re-use those measurements.
-- T3 (S3) Route: gentle-ai-worker, Rust first then the contract: verify every
+- [x] T3 (S3) Route: gentle-ai-worker, Rust first then the contract: verify every
   consumer of `messages`, drop it when `items` carries the text rows, and send
   the user index with a revision instead of on every push; regenerate the
   bindings through the documented switch when the shape moves.
@@ -312,3 +312,38 @@ first (T0), then coalesce and trim for 0.9.6.
   ignored; T0 harness (release, --nocapture): short 2 pushes / 0.007 per event /
   26 482 B/push, long 12 pushes / 0.040 per event / 63 567 B/push - no regression
   against the table in L7; clippy `-D warnings` and `cargo fmt --check` clean.
+- L9 (T3 after-numbers, S3/S5/S6, measured on this machine): the same T0 harness
+  (apps/desktop/src-tauri/tests/stream_perf_baseline.rs, now reading the one
+  `items` list) on the same scripted 302-event turn after S3:
+
+  | scenario | pushes/event | pushes/s (release) | bytes/push mean (max) | total bytes | user index | rows derived/push |
+  |---|---|---|---|---|---|---|
+  | 50 user turns | 0.007 (2 pushes) | 144.3 | 14 806 (16 312) | 29 612 | 50 entries, 5 117 B on 1/2 pushes = 17.3 % of the turn | 50 items (10 420 B) |
+  | 400 user turns | 0.040 (12 pushes) | 119.9 | 15 848 (53 110) | 190 181 | 400 entries, 41 817 B on 1/12 pushes = 22.0 % of the turn | 50 items (10 535 B) |
+
+  Before -> after, bytes/push mean: short 26 482 (L7) -> 14 806 (-44 %), long
+  63 628 -> 15 848 (-75 %); total bytes for the streamed answer short 53 KB ->
+  29.6 KB, long 764 KB -> 190 KB (the long push count varies 12-14 with the
+  machine's speed; the per-event ratio and the bytes do not). The rows derived
+  per push are now 50 items alone, not 50 items + 50 duplicated messages. Why:
+  (1) every push omits the user index unless its chat or `revision` changed
+  (`state_view.rs`, `bridge/thread.rs`, `view/user_index.rs`), so the long
+  session carries its 41.8 KB index once per burst instead of on every push,
+  while `get_view_state` stays a fresh read that always carries it and a chat
+  switch always sends the new chat's index; the web thread view holds the last
+  index it received for the chat on screen, accepts a newer revision, and drops
+  it on a chat switch or provisional rows (`thread/view.ts`); (2) `ViewState`
+  no longer carries `messages`: every consumer was checked (web Thread/ChatPane/
+  new-session/view-state fixtures, Rust tests and the T0 harness; the phone
+  projection already read `items`, and `phone/contract.ts` is unchanged) and
+  now reads the text rows from `items`; the bindings were regenerated through
+  the documented `GENTLE_DESK_REGEN_BINDINGS=1` switch. T3 DELIVERED (S3, S5,
+  S6): 3 new Rust index-push tests in tests/thread_index.rs (RED: the delta
+  push carried the index and the burst carried none without it; GREEN after),
+  2 new web held-index tests in src/thread/view.test.ts plus the rail's
+  held-index test in Thread.navigation.test.ts; validation green: full
+  `cargo test -j 1 -p gentle-desk-app --no-fail-fast` 113 binaries / 1176
+  passed / 0 failed / 5 ignored, both drift guards (contract_bindings and
+  phone_contract_bindings) pass, clippy `-D warnings` and `cargo fmt --check`
+  clean, `npm run check`, `npm run lint`, and vitest 263 files / 2260 tests
+  passed.

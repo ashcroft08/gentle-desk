@@ -165,11 +165,11 @@ impl Trace {
             pushes.len()
         };
         self.note(format!(
-            "push #{n}: open_chats={} foreground={:?} activity={} messages={} packages={}",
+            "push #{n}: open_chats={} foreground={:?} activity={} items={} packages={}",
             view.open_chats,
             view.foreground_chat,
             view.activity.len(),
-            view.messages.len(),
+            view.items.len(),
             show(&view.updates.packages)
         ));
     }
