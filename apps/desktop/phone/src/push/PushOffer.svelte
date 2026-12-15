@@ -1,49 +1,33 @@
 <script lang="ts">
-  // The Chats screen's notification offer (web-push S3, T5; artboard states D/E/F):
-  // - D: the app is not installed (not standalone or no controlling worker): the
-  //      install steps, and no subscription is offered;
-  // - E: installed, not subscribed: "Activar avisos";
-  // - F: subscribed: "Desactivar avisos"; permission denied: "Volver a intentar".
-  //
-  // The browser facts come from `push.ts`; every word comes from the app's own
-  // dictionary, in the desktop's language, so both languages draw the same states.
+  // The notification bottom sheet (web-push S3, T5; T9 moves it off Chats behind
+  // the header bell, design/phone-new-chat state G): same states and behaviour as
+  // the old card - install steps, activate, active + both notes, denied retry.
+  // Follows the Stop sheet: scrim + bottom dialog, focus inside and back to the
+  // bell, Tab trapped, Escape and the scrim close it.
   import { onMount } from 'svelte'
   import type { PushCopy } from './copy'
-  import {
-    currentPermission,
-    isInstalled,
-    isPushSupported,
-    readSubscription,
-    subscribePush,
-    unsubscribePush,
-    type PushFailure,
-    type PushPermission,
-  } from './push'
+  import type { PushFailure } from './push'
+  import { createPushState } from './state.svelte'
 
-  let { copy }: { copy: PushCopy } = $props()
+  let {
+    copy,
+    open = true,
+    onClose = () => {},
+    returnFocus = null,
+    onActive = null,
+  }: {
+    copy: PushCopy
+    /** Whether the sheet is drawn; the bell keeps this mounted to track state. */
+    open?: boolean
+    onClose?: () => void
+    /** Where focus goes when the sheet closes (the header bell). */
+    returnFocus?: HTMLElement | null
+    /** Tells the bell whether the subscription is active (label and dot). */
+    onActive?: ((active: boolean) => void) | null
+  } = $props()
 
-  type View = 'loading' | 'install' | 'offer' | 'active' | 'denied'
-
-  let view = $state<View>('loading')
-  let busy = $state(false)
-  let failure = $state<string | null>(null)
-  let permission = $state<PushPermission>('default')
-
-  function viewOf(next: PushPermission, subscribed: boolean): View {
-    if (next === 'denied') return 'denied'
-    if (next === 'granted' && subscribed) return 'active'
-    return 'offer'
-  }
-
-  async function refresh(): Promise<void> {
-    if (!isPushSupported() || !isInstalled()) {
-      view = 'install'
-      return
-    }
-    permission = currentPermission()
-    const subscribed = (await readSubscription()) !== null
-    view = viewOf(permission, subscribed)
-  }
+  const push = createPushState()
+  let panel = $state<HTMLElement | null>(null)
 
   function messageOf(reason: PushFailure): string {
     switch (reason) {
@@ -60,148 +44,137 @@
     }
   }
 
-  async function activate(): Promise<void> {
-    if (busy) return
-    busy = true
-    failure = null
-    const result = await subscribePush()
-    busy = false
-    if (result.ok) {
-      permission = 'granted'
-      view = 'active'
-      return
-    }
-    if (result.failure === 'permission-denied') {
-      permission = 'denied'
-      view = 'denied'
-      return
-    }
-    failure = messageOf(result.failure)
+  /** The controls Tab may reach inside the sheet, in the order they are drawn. */
+  function choices(): HTMLElement[] {
+    if (panel === null) return []
+    return Array.from(
+      panel.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"])'),
+    )
   }
 
-  /** The denied card's one action: ask the permission again, then try if it moved. */
-  async function retry(): Promise<void> {
-    if (busy) return
-    busy = true
-    failure = null
-    let asked: PushPermission = currentPermission()
-    try {
-      if (typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
-        asked = await Notification.requestPermission()
-      }
-    } catch {
-      asked = 'denied'
-    }
-    permission = asked
-    busy = false
-    if (asked === 'denied') {
-      view = 'denied'
+  function keyed(event: KeyboardEvent): void {
+    if (!open) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onClose()
       return
     }
-    if (asked === 'granted') {
-      await activate()
-      return
+    if (event.key !== 'Tab') return
+    const items = choices()
+    if (items.length === 0) return
+    const first = items[0]
+    const last = items[items.length - 1]
+    const here = document.activeElement
+    if (event.shiftKey && (here === first || here === panel)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && here === last) {
+      event.preventDefault()
+      first.focus()
     }
-    view = 'offer'
   }
 
-  async function deactivate(): Promise<void> {
-    if (busy) return
-    busy = true
-    failure = null
-    const result = await unsubscribePush()
-    busy = false
-    const next = currentPermission()
-    permission = next
-    view = next === 'denied' ? 'denied' : 'offer'
-    if (!result.ok && result.failure !== 'permission-denied') {
-      failure = messageOf(result.failure)
-    }
-  }
+  $effect(() => {
+    onActive?.(push.active)
+  })
+
+  $effect(() => {
+    if (!open) return
+    const opener = returnFocus ?? (document.activeElement as HTMLElement | null)
+    panel?.focus()
+    return () => opener?.focus()
+  })
 
   onMount(() => {
-    void refresh()
+    void push.refresh()
     const serviceWorker = 'serviceWorker' in navigator ? navigator.serviceWorker : null
-    const onChange = () => void refresh()
+    const onChange = () => void push.refresh()
     serviceWorker?.addEventListener?.('controllerchange', onChange)
     return () => serviceWorker?.removeEventListener?.('controllerchange', onChange)
   })
 </script>
 
-{#if view === 'install'}
-  <div class="pwa-offer">
-    <div class="pwa-offer-h">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
-        <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
-        <path d="M10 20a2 2 0 0 0 4 0" />
-      </svg>
-      <div>
-        <div class="pwa-offer-t">{copy.pushInstallTitle}</div>
-        <p class="pwa-offer-p">{copy.pushInstallBody}</p>
+<svelte:window onkeydown={keyed} />
+
+{#if open}
+  <button class="pwa-scrim" type="button" tabindex="-1" aria-hidden="true" onclick={onClose}></button>
+  <div
+    class="pwa-sheet"
+    role="dialog"
+    aria-modal="true"
+    aria-label={push.active ? copy.pushBellOn : copy.pushBellOff}
+    tabindex="-1"
+    bind:this={panel}
+  >
+    <div class="pwa-grip" aria-hidden="true"></div>
+    {#if push.view === 'install'}
+      <div class="pwa-offer-h">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
+          <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
+          <path d="M10 20a2 2 0 0 0 4 0" />
+        </svg>
+        <div>
+          <h2 class="pwa-offer-t">{copy.pushInstallTitle}</h2>
+          <p class="pwa-offer-p">{copy.pushInstallBody}</p>
+        </div>
       </div>
-    </div>
-    <ol class="pwa-steps">
-      {#each copy.pushInstallSteps as step}
-        <li>{step}</li>
-      {/each}
-    </ol>
-  </div>
-{:else if view === 'denied'}
-  <div class="pwa-offer warn">
-    <div class="pwa-offer-h">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.2" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v6M12 16.5v.5" />
-      </svg>
-      <div>
-        <div class="pwa-offer-t">{copy.pushDeniedTitle}</div>
-        <p class="pwa-offer-p">{copy.pushDeniedBody}</p>
+      <ol class="pwa-steps">
+        {#each copy.pushInstallSteps as step}
+          <li>{step}</li>
+        {/each}
+      </ol>
+    {:else if push.view === 'denied'}
+      <div class="pwa-offer-h">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v6M12 16.5v.5" />
+        </svg>
+        <div>
+          <h2 class="pwa-offer-t">{copy.pushDeniedTitle}</h2>
+          <p class="pwa-offer-p">{copy.pushDeniedBody}</p>
+        </div>
       </div>
-    </div>
-    {#if failure !== null}
-      <p class="pwa-offer-err" role="alert">{failure}</p>
+      {#if push.failure !== null}
+        <p class="pwa-offer-err" role="alert">{messageOf(push.failure)}</p>
+      {/if}
+      <button class="pwa-act pwa-ghost" type="button" disabled={push.busy} onclick={() => void push.retry()}>
+        {copy.pushRetry}
+      </button>
+    {:else if push.view === 'active'}
+      <div class="pwa-offer-h">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+        <div>
+          <h2 class="pwa-offer-t">{copy.pushActiveTitle}</h2>
+          <p class="pwa-offer-p">{copy.pushActiveBody}</p>
+        </div>
+      </div>
+      {#if push.failure !== null}
+        <p class="pwa-offer-err" role="alert">{messageOf(push.failure)}</p>
+      {/if}
+      <button class="pwa-act pwa-ghost" type="button" disabled={push.busy} onclick={() => void push.deactivate()}>
+        {copy.pushDeactivate}
+      </button>
+      <p class="pwa-tiny">{copy.pushActiveNote}</p>
+    {:else if push.view === 'offer'}
+      <div class="pwa-offer-h">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
+          <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
+          <path d="M10 20a2 2 0 0 0 4 0" />
+        </svg>
+        <div>
+          <h2 class="pwa-offer-t">{copy.pushOfferTitle}</h2>
+          <p class="pwa-offer-p">{copy.pushOfferBody}</p>
+        </div>
+      </div>
+      {#if push.failure !== null}
+        <p class="pwa-offer-err" role="alert">{messageOf(push.failure)}</p>
+      {/if}
+      <button class="pwa-act" type="button" disabled={push.busy} onclick={() => void push.activate()}>
+        {copy.pushActivate}
+      </button>
+      <p class="pwa-tiny">{copy.pushOfferNote}</p>
     {/if}
-    <button class="pwa-act pwa-ghost" type="button" disabled={busy} onclick={() => void retry()}>
-      {copy.pushRetry}
-    </button>
-  </div>
-{:else if view === 'active'}
-  <div class="pwa-offer on">
-    <div class="pwa-offer-h">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2" aria-hidden="true">
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-      </svg>
-      <div>
-        <div class="pwa-offer-t">{copy.pushActiveTitle}</div>
-        <p class="pwa-offer-p">{copy.pushActiveBody}</p>
-      </div>
-    </div>
-    {#if failure !== null}
-      <p class="pwa-offer-err" role="alert">{failure}</p>
-    {/if}
-    <button class="pwa-act pwa-ghost" type="button" disabled={busy} onclick={() => void deactivate()}>
-      {copy.pushDeactivate}
-    </button>
-    <p class="pwa-tiny">{copy.pushActiveNote}</p>
-  </div>
-{:else if view === 'offer'}
-  <div class="pwa-offer">
-    <div class="pwa-offer-h">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
-        <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
-        <path d="M10 20a2 2 0 0 0 4 0" />
-      </svg>
-      <div>
-        <div class="pwa-offer-t">{copy.pushOfferTitle}</div>
-        <p class="pwa-offer-p">{copy.pushOfferBody}</p>
-      </div>
-    </div>
-    {#if failure !== null}
-      <p class="pwa-offer-err" role="alert">{failure}</p>
-    {/if}
-    <button class="pwa-act" type="button" disabled={busy} onclick={() => void activate()}>
-      {copy.pushActivate}
-    </button>
-    <p class="pwa-tiny">{copy.pushOfferNote}</p>
   </div>
 {/if}

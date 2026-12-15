@@ -29,6 +29,9 @@ export interface PushCopy {
   pushUnavailable: string
   pushNetwork: string
   pushRefused: string
+  /** T9: the header bell's accessible name; only active has the green dot. */
+  pushBellOn: string
+  pushBellOff: string
 }
 
 /** English: the artboard's words, in the app's own voice. */
@@ -60,6 +63,8 @@ const ENGLISH: PushCopy = {
   pushUnavailable: 'Notifications are not available on the computer right now.',
   pushNetwork: 'Could not reach the computer. Check the connection and try again.',
   pushRefused: 'The computer refused the notification subscription.',
+  pushBellOn: 'Notifications: active',
+  pushBellOff: 'Notifications: off',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, accents kept. */
@@ -91,6 +96,8 @@ const SPANISH: typeof ENGLISH = {
   pushUnavailable: 'Los avisos no están disponibles en la computadora ahora mismo.',
   pushNetwork: 'No se pudo hablar con la computadora. Revisa la conexión e inténtalo de nuevo.',
   pushRefused: 'La computadora rechazó la suscripción a los avisos.',
+  pushBellOn: 'Avisos: activos',
+  pushBellOff: 'Avisos: apagados',
 }
 
 /** The push offer's words in `language`, the whole block at once (D4). */

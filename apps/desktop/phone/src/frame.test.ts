@@ -102,6 +102,15 @@ describe('the thread (B)', () => {
   })
 })
 
+describe('the header bell (T9)', () => {
+  it('is a 44px target with a green dot when active', () => {
+    expect(rule('.pwa-bell')).toContain('width: 44px')
+    expect(rule('.pwa-bell')).toContain('height: 44px')
+    expect(rule('.pwa-bell')).toContain('position: relative')
+    expect(rule('.pwa-bell-dot')).toContain('background: var(--success)')
+  })
+})
+
 describe('the composer box (E/F)', () => {
   // The maintainer's screenshot: a small grey bar at the right edge INSIDE the
   // empty box. It is the textarea's own scrollbar (`*::-webkit-scrollbar`, 10px),

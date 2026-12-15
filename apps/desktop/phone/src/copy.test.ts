@@ -12,9 +12,13 @@ describe('the push offer copy', () => {
     expect(es.pushActivate).toBe('Activar avisos')
     expect(es.pushDeactivate).toBe('Desactivar avisos')
     expect(es.pushRetry).toBe('Volver a intentar')
+    expect(es.pushBellOn).toBe('Avisos: activos')
+    expect(es.pushBellOff).toBe('Avisos: apagados')
     expect(en.pushActivate).toBe('Turn on notifications')
     expect(en.pushDeactivate).toBe('Turn off notifications')
     expect(en.pushRetry).toBe('Try again')
+    expect(en.pushBellOn).toBe('Notifications: active')
+    expect(en.pushBellOff).toBe('Notifications: off')
     expect(es.pushInstallSteps).toHaveLength(3)
     expect(en.pushInstallSteps).toHaveLength(3)
   })
@@ -39,6 +43,8 @@ describe('the push offer copy', () => {
       'pushUnavailable',
       'pushNetwork',
       'pushRefused',
+      'pushBellOn',
+      'pushBellOff',
     ] as const
 
     for (const word of words) {
