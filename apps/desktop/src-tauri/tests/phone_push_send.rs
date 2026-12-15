@@ -1052,7 +1052,7 @@ fn no_push_while_the_flag_is_off_or_without_subscriptions() {
 }
 
 #[test]
-fn done_waits_while_the_phone_views_the_chat_and_questions_are_never_suppressed() {
+fn moments_including_done_are_sent_while_the_phone_views_the_chat_and_done_latches_once_per_turn() {
     let bridge = Bridge::start(true);
     let mut receiver = bridge.subscribe();
     let chat = bridge.open_chat(CHAT, "Mi chat");
@@ -1075,29 +1075,8 @@ fn done_waits_while_the_phone_views_the_chat_and_questions_are_never_suppressed(
     let payload = decode_json(&receiver.decrypt(&posts[1].body));
     assert_eq!(payload["kind"], "question");
 
-    // "Terminó una respuesta" stays suppressed while the phone is looking at
-    // that chat, and the done latch is not replayed after leaving.
-    bridge.event(&chat, RpcEvent::AgentStart);
-    bridge.event(
-        &chat,
-        RpcEvent::AgentEnd {
-            will_retry: Some(false),
-        },
-    );
-    quiet_pause();
-    assert_eq!(
-        bridge.transport.posts().len(),
-        2,
-        "a viewed chat gets no done push"
-    );
-
-    drop(viewing);
-    quiet_pause();
-    assert_eq!(
-        bridge.transport.posts().len(),
-        2,
-        "the suppressed done is not replayed after leaving"
-    );
+    // The server never suppresses for viewing: the phone decides whether to
+    // show it. A done is still sent even while a chat stream is open.
     let mut receiver = bridge.subscribe();
     bridge.event(&chat, RpcEvent::AgentStart);
     bridge.event(
@@ -1109,6 +1088,30 @@ fn done_waits_while_the_phone_views_the_chat_and_questions_are_never_suppressed(
     let posts = bridge.transport.wait_for(3);
     let payload = decode_json(&receiver.decrypt(&posts[2].body));
     assert_eq!(payload["kind"], "done");
+
+    // AgentSettled after the same AgentEnd is the same turn: the done latch
+    // prevents a second done push for it.
+    bridge.event(&chat, RpcEvent::AgentSettled);
+    quiet_pause();
+    assert_eq!(
+        bridge.transport.posts().len(),
+        3,
+        "the done latch sends once per turn"
+    );
+
+    // A new turn resets the latch and produces a fresh done, still while viewing.
+    let mut receiver = bridge.subscribe();
+    bridge.event(&chat, RpcEvent::AgentStart);
+    bridge.event(
+        &chat,
+        RpcEvent::AgentEnd {
+            will_retry: Some(false),
+        },
+    );
+    let posts = bridge.transport.wait_for(4);
+    let payload = decode_json(&receiver.decrypt(&posts[3].body));
+    assert_eq!(payload["kind"], "done");
+    drop(viewing);
 }
 
 #[test]

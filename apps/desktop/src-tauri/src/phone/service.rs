@@ -205,11 +205,9 @@ impl Service {
     /// - the done latch is updated for every fold regardless of the flag, so
     ///   nothing is later replayed as a stale moment;
     /// - a done moment pushes once per (chat, kind) until a new turn starts;
-    /// - a finished reply does not fire while the phone is actively viewing
-    ///   that chat (an open `Topic::Chat`/`Topic::Agent` stream on the live hub).
-    ///   Dialog moments are never suppressed: a backgrounded PWA can keep its
+    /// - no moment is suppressed for viewing: a backgrounded PWA can keep its
     ///   chat stream open for minutes and the server cannot see page visibility,
-    ///   so a duplicate notice is safer than a missing question;
+    ///   so the phone's service worker decides from a visible window;
     /// - nothing fires while `phone_push` is OFF or there is no subscription.
     pub(crate) fn notify_fold(&self, signals: FoldMoments) {
         let mut to_send = Vec::new();
@@ -220,9 +218,6 @@ impl Service {
             }
             for moment in signals.moments {
                 if moment.kind == MomentKind::Done && !done.insert(moment.chat_id.clone()) {
-                    continue;
-                }
-                if moment.kind == MomentKind::Done && self.live.is_viewing_chat(&moment.chat_id) {
                     continue;
                 }
                 to_send.push(moment);

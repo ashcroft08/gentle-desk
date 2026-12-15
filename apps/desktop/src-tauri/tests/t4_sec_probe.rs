@@ -4,8 +4,8 @@
 //!   hostile text riding those events never reaches an (encrypted) payload;
 //! - P2: the VAPID `aud` is the endpoint's origin only, and endpoints with
 //!   userinfo, a non-443 port or a non-https scheme are refused for signing;
-//! - P3: a `done` moment suppressed while the phone views the chat is never
-//!   replayed after the viewer leaves (one latch, no stale replay).
+//! - P3: a `done` moment while the phone views the chat is still sent, and
+//!   the one latch prevents a second done for the same turn (no stale replay).
 //!
 //! No socket, no network; fresh temp folders only.
 //! (Parent note: the verifier's `use std::path::Path;` was dropped as unused.)
@@ -391,10 +391,11 @@ fn vapid_aud_is_origin_only_and_bad_endpoints_refuse() {
 
 // -------------------------------------------------------------------- P3
 
-/// A done moment suppressed because the phone was viewing the chat is not
-/// replayed when the viewer leaves: the latch was already taken.
+/// A done moment is sent even while the phone views the chat (the phone decides
+/// visibility), and the latch still prevents a second done for the same turn or
+/// a replay after the viewer leaves.
 #[test]
-fn a_done_suppressed_while_viewing_is_never_replayed() {
+fn a_done_while_viewing_is_sent_once_per_turn() {
     let bridge = Bridge::start(true);
     let _receiver = bridge.subscribe();
     let chat = bridge.open_chat(CHAT, "Mi chat");
@@ -411,17 +412,27 @@ fn a_done_suppressed_while_viewing_is_never_replayed() {
         },
     );
     quiet_pause();
-    assert!(
-        bridge.transport.posts().is_empty(),
-        "viewing suppresses the done push"
+    assert_eq!(
+        bridge.transport.posts().len(),
+        1,
+        "viewing does not suppress the done push"
+    );
+
+    bridge.event(&chat, RpcEvent::AgentSettled);
+    quiet_pause();
+    assert_eq!(
+        bridge.transport.posts().len(),
+        1,
+        "the done latch sends once per turn"
     );
 
     drop(viewing);
     bridge.event(&chat, RpcEvent::AgentSettled);
     quiet_pause();
-    assert!(
-        bridge.transport.posts().is_empty(),
-        "the suppressed done moment is not replayed after the viewer leaves"
+    assert_eq!(
+        bridge.transport.posts().len(),
+        1,
+        "the latched done moment is not replayed after the viewer leaves"
     );
 
     // A new turn still produces a fresh done moment.
@@ -432,5 +443,6 @@ fn a_done_suppressed_while_viewing_is_never_replayed() {
             will_retry: Some(false),
         },
     );
-    bridge.transport.wait_for(1);
+    bridge.transport.wait_for(2);
+    assert_eq!(bridge.transport.posts().len(), 2);
 }

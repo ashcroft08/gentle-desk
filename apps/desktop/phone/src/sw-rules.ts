@@ -33,7 +33,7 @@ export const API_MARK = '/api/'
 export const NETWORK_TIMEOUT_MS = 3000
 
 /** The cache's own name, versioned so an update can drop the one before it. */
-export const CACHE = 'gentle-phone-shell-v2'
+export const CACHE = 'gentle-phone-shell-v3'
 
 /** The prefix every cache of this worker starts with, so nothing else is dropped. */
 export const CACHE_PREFIX = 'gentle-phone-shell-'
@@ -118,6 +118,41 @@ export function chatIdFrom(data: unknown): string | null {
   if (data === null || typeof data !== 'object') return null
   const chatId = (data as { chatId?: unknown }).chatId
   return typeof chatId === 'string' && chatId !== '' ? chatId : null
+}
+
+/** One window client as the push decision reads it. */
+export interface PushClient {
+  visibilityState: string
+  url: string
+}
+
+/**
+ * Whether the worker should show the notification for `chatId`.
+ *
+ * The server never suppresses a moment (a closed PWA can leave a stream the
+ * server still counts for minutes), so the phone decides here: a silent push
+ * is allowed only while a VISIBLE window is already on that same chat. The
+ * chat's agents view (and one agent's thread) is the same chat. Anything the
+ * worker cannot read - a malformed URL, another chat, the inbox, no window -
+ * shows the notification, because a duplicate is safer than a missing moment.
+ */
+export function shouldShowPush(chatId: string, clients: readonly PushClient[]): boolean {
+  const expected = `#/chat/${encodeURIComponent(chatId)}`
+  for (const client of clients) {
+    if (client.visibilityState !== 'visible') continue
+    let hash: string
+    try {
+      hash = new URL(client.url).hash
+    } catch {
+      continue
+    }
+    if (hash === expected) return false
+    if (hash.startsWith(`${expected}/agents`)) {
+      const rest = hash.slice(expected.length + '/agents'.length)
+      if (rest === '' || rest.startsWith('/')) return false
+    }
+  }
+  return true
 }
 
 /** A monochrome badge glyph for the status bar, as an inline SVG data URI. */
