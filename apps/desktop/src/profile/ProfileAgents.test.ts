@@ -276,4 +276,42 @@ describe('the width the table asks for', () => {
     expect(box).not.toBeNull()
     expect(box?.querySelector('table.agents')).not.toBeNull()
   })
+
+  // The maintainer's «en la parte de perfil un pequeño arreglo ... esa palabra
+  // hay suficiente espacio a su izquierda»: the 90 px effort/tier column plus the
+  // base `overflow-wrap: anywhere` broke "RAZONAMIENTO" as "RAZONAMIE / NTO". The
+  // HEADING must stay whole while the body cells keep breaking long tokens.
+  it('never breaks the effort and tier headings mid-word, and keeps body cells wrappable', () => {
+    const head = rule('th.eff')
+
+    expect(head).toContain('white-space: nowrap')
+    expect(head).toContain('overflow-wrap: normal')
+    // Long agent keys, model ids and effort values still break in the body.
+    expect(rule('.agents th, .agents td')).toContain('overflow-wrap: anywhere')
+    const body = rule('td.eff')
+    expect(body).not.toBe('')
+    expect(body).not.toContain('white-space: nowrap')
+    expect(body).not.toContain('overflow-wrap: normal')
+  })
+
+  it('lets the heading column take the width its word asks for, not a hard 90 px', () => {
+    const head = rule('th.eff')
+
+    expect(head).not.toContain('width: 90px')
+    expect(head).toContain('width: 1%')
+  })
+
+  // In the narrow card (status panel open) the fixed layout takes the column
+  // widths from the card: the heading column gets a share that holds the word,
+  // and past the last room it clips with an ellipsis instead of breaking
+  // mid-word or growing the profile's horizontal scroller.
+  it('keeps the heading whole inside a narrow card instead of scrolling sideways', () => {
+    const narrow = SHEET.slice(SHEET.indexOf('@container'))
+    const head = narrow.match(/th\.eff\s*\{([^}]*)\}/)?.[1] ?? ''
+
+    expect(head).toContain('width: 30%')
+    expect(head).toContain('overflow: hidden')
+    expect(head).toContain('text-overflow: ellipsis')
+    expect(head).not.toContain('white-space: normal')
+  })
 })

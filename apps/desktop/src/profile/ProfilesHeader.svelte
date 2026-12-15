@@ -7,6 +7,7 @@
   // It owns the create dialog it opens, so the action and the field it needs
   // cannot drift apart, and the one short line a create that did not happen leaves
   // is drawn right under the row it belongs to (state stays visible, L26).
+  import Icon from '../icons/Icon.svelte'
   import type { ProfileCopy } from './copy'
   import ProfileCreate from './ProfileCreate.svelte'
 
@@ -50,7 +51,8 @@
 <div class="pvheadrow">
   <h3 class="pvheadname">{copy.profilesLabel}</h3>
   <span class="pvcount">{count}</span>
-  <button class="pvnew" type="button" disabled={saving} onclick={open}>
+  <button class="btn pvnew" type="button" disabled={saving} onclick={open}>
+    <Icon name="plus" size={14} />
     {copy.create.newProfile}
   </button>
 </div>
@@ -91,30 +93,14 @@
     font-size: 11.5px;
   }
 
+  /* The create action wears the house secondary `.btn` (border, surface fill,
+     hover accent, disabled face and global focus ring); its own rule only places
+     it at the end of the row and lines the plus icon up with its word. */
   .pvnew {
     margin-left: auto;
-    padding: 3px 9px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11.5px;
-    cursor: pointer;
-  }
-
-  .pvnew:hover:not(:disabled) {
-    background: var(--surface2);
-    color: var(--text);
-  }
-
-  .pvnew:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  .pvnew:focus-visible {
-    outline: 1px solid var(--text);
-    outline-offset: -2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .pvfail {
