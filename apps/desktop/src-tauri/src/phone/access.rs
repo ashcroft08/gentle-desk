@@ -104,6 +104,7 @@ use super::saved::{self, Saved};
 use super::server::Limits;
 use super::tailnet::{Tailnet, TailnetFacts};
 use super::workspace;
+use super::workspaces::Workspaces;
 
 /// How long the CLI's answer is reused before the next request reads it again:
 /// long enough that a page's few requests cost one spawn, short enough that a
@@ -134,6 +135,10 @@ pub enum Route {
     /// `GET /<prefix>/api/session?id=<opaque>`: the READ-ONLY transcript of one
     /// saved session (phone-sessions S2), by the opaque id the list carries.
     Session(String),
+    /// `GET /<prefix>/api/workspaces`: every workspace the app knows
+    /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
+    /// already names, with no path in the answer.
+    Workspaces,
     /// `POST /<prefix>/api/send`: send a prompt to one open chat (S6 P2, T4).
     Send,
     /// `POST /<prefix>/api/stop`: stop one chat's turn (S6 P2, T4).
@@ -145,6 +150,12 @@ pub enum Route {
     /// computer, in the background (phone-sessions S4). The body names the opaque
     /// id a saved row carried, never a path.
     Continue,
+    /// `POST /<prefix>/api/new`: start a NEW chat in a known workspace
+    /// (phone-new-chat S2, T2), carrying its first message.
+    New,
+    /// `POST /<prefix>/api/close`: close one open chat (phone-new-chat S5,
+    /// T2b), with `force` refusing to close a busy one.
+    Close,
     /// `GET /<prefix>/api/push/key`: the app's own VAPID public key for the
     /// browser's `applicationServerKey` (web-push S3, T3).
     PushKey,
@@ -185,6 +196,7 @@ impl Route {
             Self::Ping
             | Self::Saved(_)
             | Self::Session(_)
+            | Self::Workspaces
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -192,6 +204,8 @@ impl Route {
             | Self::Stop
             | Self::Answer
             | Self::Continue
+            | Self::New
+            | Self::Close
             | Self::PushKey
             | Self::PushSubscribe
             | Self::PushUnsubscribe => None,
@@ -218,6 +232,8 @@ impl Route {
             Self::Stop => Some(Kind::Stop),
             Self::Answer => Some(Kind::Answer),
             Self::Continue => Some(Kind::Continue),
+            Self::New => Some(Kind::New),
+            Self::Close => Some(Kind::Close),
             _ => None,
         }
     }
@@ -241,6 +257,10 @@ pub struct Access {
     /// cache. Empty until the bridge arms it, and both routes of it answer 503
     /// until then.
     saved: Arc<Saved>,
+    /// What lists EVERY known workspace (phone-new-chat S2, T2): the app's own
+    /// sidebar grouping behind one closure, armed by the bridge, empty until it
+    /// answers 503. The same source gives the new-chat action its path.
+    workspaces: Arc<Workspaces>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -284,6 +304,7 @@ impl Access {
             live,
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
+            workspaces: Arc::new(Workspaces::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
@@ -320,6 +341,13 @@ impl Access {
     /// every server it starts shares it.
     pub fn with_saved(mut self, saved: Arc<Saved>) -> Self {
         self.saved = saved;
+        self
+    }
+
+    /// The same admission over the cell that lists every known workspace
+    /// (phone-new-chat S2, T2): one cell per run, shared across starts/stops.
+    pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
+        self.workspaces = workspaces;
         self
     }
 
@@ -365,6 +393,11 @@ impl Access {
         &self.saved
     }
 
+    /// The cell that lists the known workspaces, so the app can arm it once.
+    pub fn workspaces(&self) -> &Arc<Workspaces> {
+        &self.workspaces
+    }
+
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
     /// (which the `Host` allowlist and the owner check both come from), then
     /// `Host`, then the owner, then the secret, then the same-site rule, then the
@@ -398,6 +431,7 @@ impl Access {
             Ok(Route::Ping) => Response::ping(),
             Ok(Route::Saved(workspace)) => json(self.saved.list(workspace.as_deref())),
             Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
+            Ok(Route::Workspaces) => json(self.workspaces.list()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             Ok(Route::PushKey) => self.push_key_answer(),
@@ -414,7 +448,9 @@ impl Access {
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
             Ok(Route::Method) | Ok(Route::Send) | Ok(Route::Stop) | Ok(Route::Answer)
-            | Ok(Route::Continue) => Response::refusal(&Refusal::Method),
+            | Ok(Route::Continue) | Ok(Route::New) | Ok(Route::Close) => {
+                Response::refusal(&Refusal::Method)
+            }
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -621,7 +657,8 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     // Every other API route READS, and a reading route is a `GET` (or its `HEAD`).
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
-            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "push/key" => Route::Method,
+            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces"
+            | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -642,6 +679,9 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
             Some(id) if saved::id_shaped(&id) => Route::Session(id),
             _ => Route::NotFound,
         },
+        // Every workspace the app knows (phone-new-chat S2, T2): bounded and
+        // path-free, the opaque id is what the new-chat action takes back.
+        "workspaces" => Route::Workspaces,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
         _ => Route::NotFound,
@@ -688,6 +728,8 @@ fn action_route(rest: &str) -> Option<Route> {
         "stop" => Some(Route::Stop),
         "answer" => Some(Route::Answer),
         "continue" => Some(Route::Continue),
+        "new" => Some(Route::New),
+        "close" => Some(Route::Close),
         _ => None,
     }
 }

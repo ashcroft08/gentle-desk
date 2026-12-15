@@ -122,6 +122,7 @@ mod server;
 mod service;
 mod tailnet;
 pub mod workspace;
+mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
@@ -167,3 +168,4 @@ pub use server::{
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};
+pub use workspaces::{KnownWorkspace, WorkspaceIndex, Workspaces};
