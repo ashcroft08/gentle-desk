@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use gentle_app::ChatId;
-use gentle_backend::session_rename::{SessionFiles, EMPTY_NAME};
+use gentle_backend::session_rename::{SessionFiles, Tail, EMPTY_NAME};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::chat_rename::{self, WorkingChats, NO_SESSION, WORKING_CHILD};
 
@@ -26,9 +26,50 @@ fn before() -> String {
     format!("{HEADER}\n{MESSAGE}\n")
 }
 
-/// The line a rename must have appended.
-fn appended(name: &str) -> String {
-    format!("{{\"type\":\"session_info\",\"name\":\"{name}\"}}\n")
+/// The entry a rename must have appended, parsed: its id, parent and timestamp
+/// are fresh per run, so what it must be is asserted STRUCTURALLY. The constants
+/// before it are the shape pi writes: the header is not a node of the chain and
+/// the message is its root, so a node appended here attaches to `m`.
+fn appended(text: &str, name: &str, parent: Option<&str>) {
+    let last = text.lines().last().expect("the appended line");
+    let entry: serde_json::Value = serde_json::from_str(last).expect("the appended line is JSON");
+    assert_eq!(
+        entry.get("type").and_then(|kind| kind.as_str()),
+        Some("session_info"),
+        "the line is pi's own `session_info` entry: {entry}"
+    );
+    assert_eq!(
+        entry.get("name").and_then(|value| value.as_str()),
+        Some(name),
+        "the name the user typed, trimmed and escaped: {entry}"
+    );
+    assert!(
+        entry
+            .get("id")
+            .and_then(|id| id.as_str())
+            .is_some_and(|id| !id.is_empty()),
+        "the entry names no id, so it is not a node of the chain: {entry}"
+    );
+    match parent {
+        Some(parent) => assert_eq!(
+            entry.get("parentId").and_then(|value| value.as_str()),
+            Some(parent),
+            "the entry does not attach to the entry before it: {entry}"
+        ),
+        None => assert_eq!(
+            entry.get("parentId"),
+            Some(&serde_json::Value::Null),
+            "a session with no entry attaches to the chain's root: {entry}"
+        ),
+    }
+    let timestamp = entry
+        .get("timestamp")
+        .and_then(|value| value.as_str())
+        .unwrap_or_else(|| panic!("the entry carries no timestamp: {entry}"));
+    assert!(
+        gentle_core::time::parse_iso_ms(timestamp).is_some(),
+        "not the ISO form pi writes: {timestamp:?}"
+    );
 }
 
 /// The session files a test holds, in memory, plus how many writes they took.
@@ -59,12 +100,12 @@ impl FakeFiles {
 }
 
 impl SessionFiles for FakeFiles {
-    fn ends_with_newline(&self, path: &Path) -> io::Result<bool> {
+    fn tail(&self, path: &Path) -> io::Result<Tail> {
         let files = lock(&self.files);
         let text = files
             .get(path)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such session file"))?;
-        Ok(text.ends_with('\n'))
+        Ok(gentle_backend::session_rename::tail_of(text))
     }
 
     fn append(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -151,11 +192,12 @@ fn an_idle_chat_is_renamed_and_the_earlier_notice_goes_away() {
         renamed.written,
         "the command asks for the pass that reads it back"
     );
-    assert_eq!(
-        files.text(),
-        format!("{}{}", before(), appended("Season two")),
-        "one session_info line was appended"
+    let text = files.text();
+    assert!(
+        text.starts_with(&before()),
+        "the bytes the file already held are untouched: {text:?}"
     );
+    appended(&text, "Season two", Some("m"));
     assert_eq!(files.writes(), 1, "one write");
     assert_eq!(
         renamed.view.sessions_notice, None,
@@ -200,11 +242,12 @@ fn the_id_the_header_sends_renames_the_file_the_row_names() {
         renamed.written,
         "the header's id form renames the same file the row's path does"
     );
-    assert_eq!(
-        files.text(),
-        format!("{}{}", before(), appended("Season two")),
-        "one session_info line was appended to the session's own file"
+    let text = files.text();
+    assert!(
+        text.starts_with(&before()),
+        "the bytes the file already held are untouched: {text:?}"
     );
+    appended(&text, "Season two", Some("m"));
     assert_eq!(files.writes(), 1, "one write");
     assert_eq!(renamed.view.sessions_notice, None, "nothing to refuse");
 }

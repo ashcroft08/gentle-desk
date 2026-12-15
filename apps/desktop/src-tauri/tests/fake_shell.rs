@@ -28,7 +28,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use gentle_app::ChatActivity;
+use gentle_backend::session_rename::DiskFiles;
 use gentle_desk_lib::bridge::AppStateHolder;
+use gentle_desk_lib::chat_rename::{self, Renamed};
 use gentle_desk_lib::close::{BridgeSteps, CloseFlow, Deadlines};
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::config::ConfigWriter;
@@ -211,6 +214,19 @@ impl Bridge {
     /// close flow runs before the caches: the host here is the run's real one.
     fn stop_children(&self) {
         self.app.executor.shutdown();
+    }
+
+    /// The rename a sidebar row's inline editor sends, through the very module
+    /// the `rename_session` command calls: the real disk seam, and the holder's
+    /// own activity rule as the `WorkingChats` it hands over.
+    fn rename(&self, chat: &str, name: &str) -> Renamed {
+        chat_rename::rename(&self.holder, &DiskFiles, self.holder.as_ref(), chat, name)
+    }
+
+    /// The pass the rename command asks for once the append landed: the session
+    /// list re-reads the files and pushes the name back.
+    fn refresh_sessions(&self) {
+        self.app.sessions.request();
     }
 
     fn pushed(&self) -> Vec<ViewState> {
@@ -846,5 +862,179 @@ fn an_unresolvable_launcher_is_the_runs_global_banner() {
     assert!(
         start_pids(harness.log()).is_empty(),
         "a launcher that is not there starts no child"
+    );
+}
+
+/// The two rows one settled `hello` turn leaves in the thread: the user's own
+/// line and the stand-in's echo.
+fn hello_turn() -> Vec<MessageView> {
+    vec![
+        MessageView {
+            id: "msg-0".to_owned(),
+            role: MessageRole::User,
+            text: "hello".to_owned(),
+            streaming: false,
+            error: None,
+            images: Vec::new(),
+        },
+        MessageView {
+            id: "msg-1".to_owned(),
+            role: MessageRole::Assistant,
+            text: "echo: hello".to_owned(),
+            streaming: false,
+            error: None,
+            images: Vec::new(),
+        },
+    ]
+}
+
+/// Opens a NEW chat, sends `hello` and waits for the turn to settle, answering
+/// the stored id the chat took and the slice the settled turn pushed.
+fn chat_with_a_turn(bridge: &Bridge) -> (String, ViewState) {
+    open_new_chat(bridge);
+    wait_for("the chat's child to answer its first request", || {
+        (bridge.holder.view().activity.is_empty()).then_some(())
+    });
+    let stored = stored_id(bridge, "new-1");
+    bridge.dispatch(UiIntent::SendPrompt {
+        text: "hello".to_owned(),
+    });
+    let settled = wait_for("the hello turn to settle", || {
+        last_where(&bridge.pushed, |view| {
+            view.messages == hello_turn() && view.activity.is_empty()
+        })
+    });
+    (stored, settled)
+}
+
+#[test]
+fn renaming_a_chat_keeps_its_thread_on_screen() {
+    // The report: «cuando renombro un chat todo su contenido se borra». The
+    // rename is one `session_info` line appended to the session file, so the
+    // chat's id, its thread and its working state must not move at all.
+    let Some(_harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, settled) = chat_with_a_turn(&bridge);
+    // The row and the header send the chat id the slice carries.
+    let session = stored
+        .strip_prefix("session:")
+        .expect("a stored chat names its session file");
+
+    let before = bridge.pushed().len();
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+    assert!(renamed.written, "the append landed");
+    assert_eq!(
+        renamed.view.messages,
+        hello_turn(),
+        "the rename's own slice erased the thread it renamed"
+    );
+
+    // The pass the command asks for reads the name back: the title moves, and
+    // nothing else does. It folds into the holder, so the answer is read there.
+    bridge.refresh_sessions();
+    let view = wait_for("the renamed chat's title to arrive", || {
+        let view = bridge.holder.view();
+        (view.foreground_title.as_deref() == Some("Ejemplo 1")).then_some(view)
+    });
+    assert_eq!(
+        view.foreground_chat.as_deref(),
+        Some(stored.as_str()),
+        "the title moved and the chat did not"
+    );
+    assert_eq!(
+        view.messages,
+        hello_turn(),
+        "the pass that read the new name erased the thread: {session}"
+    );
+    assert_eq!(
+        view.items.len(),
+        settled.items.len(),
+        "every drawn row of the thread survived the rename"
+    );
+    // No push of the chat may ever carry fewer rows than the thread had: the
+    // user's thread is one thing the rename cannot touch, in any order the
+    // append and the pass land in.
+    let after = bridge.pushed();
+    for view in after.iter().skip(before) {
+        if view.foreground_chat.as_deref() == Some(stored.as_str()) {
+            assert!(
+                view.messages.len() >= hello_turn().len(),
+                "a push of the renamed chat lost its rows: {:?}",
+                view.messages
+            );
+        }
+    }
+}
+
+#[test]
+fn renaming_a_chat_while_its_turn_runs_is_refused_and_keeps_the_thread() {
+    // The screenshot: a chat named by hand whose thread is empty while its
+    // progress row still counts. A working chat is never renamed (the rule
+    // `chat_rename` shares with delete), so neither its thread nor its working
+    // mark can be lost to the append.
+    let Some(_harness) = Harness::new() else {
+        return;
+    };
+    let bridge = Bridge::runtime_executor();
+    let (stored, _settled) = chat_with_a_turn(&bridge);
+
+    // Only the pushes this turn causes count: the turn before it left a
+    // `Working` mark of its own in the recorder.
+    let before = bridge.pushed().len();
+    bridge.dispatch(UiIntent::SendPrompt {
+        text: "slow".to_owned(),
+    });
+    wait_for("the slow turn's first rows", || {
+        let pushed = bridge.pushed();
+        pushed
+            .iter()
+            .skip(before)
+            .rev()
+            .find(|view| {
+                view.messages.len() == 3
+                    && view
+                        .activity
+                        .iter()
+                        .any(|mark| mark.activity == ChatActivityMark::Working)
+            })
+            .cloned()
+    });
+    let working = bridge.holder.view();
+    assert_eq!(
+        working.messages.len(),
+        4,
+        "the running turn's rows are on screen, the streaming one included"
+    );
+
+    let session = stored.strip_prefix("session:").expect("stored");
+    assert_eq!(
+        bridge.holder.session_activity(session),
+        ChatActivity::Working,
+        "the activity the rule reads is the mark the row draws"
+    );
+
+    let renamed = bridge.rename(&stored, "Ejemplo 1");
+    assert!(!renamed.written, "a working chat is refused");
+    // The refusal's own slice is the thread as it stands: the rows it had, the
+    // streaming row included, and the working mark the progress row counts from.
+    assert_eq!(
+        renamed
+            .view
+            .messages
+            .iter()
+            .map(|message| message.id.clone())
+            .collect::<Vec<_>>(),
+        working
+            .messages
+            .iter()
+            .map(|message| message.id.clone())
+            .collect::<Vec<_>>(),
+        "the refusal took the thread with it"
+    );
+    assert_eq!(
+        renamed.view.activity, working.activity,
+        "and the working mark the progress row counts from"
     );
 }
