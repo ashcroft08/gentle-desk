@@ -1,0 +1,14 @@
+{
+  "title": "Nuevo chat desde el celular",
+  "brief": "Start a new chat from the phone PWA: a + in the Chats header opens a bottom sheet to pick a workspace the app already knows and write the first message; lands in the new chat. Includes the bell that replaces the notifications card (Web Push T9). Also close an open chat from the phone: long-press a chat or its three-dots button opens options with Close chat.",
+  "feature": "odd/tasks/phone-new-chat.md",
+  "artboards": [
+    {
+      "file": "01-new-chat.html",
+      "title": "Una sola propuesta: el +, la hoja (carpeta y primer mensaje), abriendo, el chat nuevo, rechazos, sin carpetas, la campanita y cerrar un chat (nueve estados)",
+      "tradeoff": "One sheet with workspace + first message keeps it to one tap, but picking a profile or model for the new chat is left to the computer's defaults",
+      "width": 1440,
+      "height": 2340
+    }
+  ]
+}

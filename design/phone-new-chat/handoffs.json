@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-new-chat.html",
+  "handoffs": {
+    "01-new-chat.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-15T16:20:49.908Z",
+      "startedAt": "2026-12-15T16:21:02.108Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/phone-new-chat.md",
+      "note": "Aprobado. Arranca T2 (servidor: nuevo chat + cerrar chat) apenas termine el diagnóstico de los avisos, para no correr dos compilaciones a la vez."
+    }
+  }
+}

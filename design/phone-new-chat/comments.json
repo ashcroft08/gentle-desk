@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "6x0t26zf",
+      "file": "01-new-chat.html",
+      "selector": "body",
+      "excerpt": "Nuevo chat desde el celular Una sola propuesta. Un botón + en el encabezado de Chats abre una hoja desde abajo: elegís una carpeta que la app ya conoce, escribís el primer mensaje y el chat se abre con ese mensaje enviado. Al lado, la campanita que reemplaza la tarjeta de avisos (Web Push T9). El ce",
+      "comment": "otra cosa que tambien se pueda cerrar un chat por si tengo muchos chats abiertos, al mantener tocando un chat que salgan las opciones o no se si con los tres puntos",
+      "createdAt": "2026-12-15T16:19:27.352Z",
+      "status": "resolved",
+      "sentAt": "2026-12-15T16:19:27.368Z",
+      "resolvedAt": "2026-12-15T16:20:11.821Z",
+      "resolution": "Agregué los estados H (opciones del chat: Abrir / Cerrar chat, por mantener apretado o por los tres puntos siempre visibles) e I (confirma solo si el chat está trabajando)."
+    }
+  ]
+}
