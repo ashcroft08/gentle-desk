@@ -49,6 +49,11 @@ struct DocumentRef<'a> {
     /// absent key reads as off (phone-access S2, T1b).
     #[serde(skip_serializing_if = "is_phone_access_off")]
     phone_access: bool,
+    /// Written only once the Web Push switch is ON, for the same reason: a file
+    /// of a user who never enabled push stays byte-for-byte what older builds
+    /// wrote, and an absent key reads as off (web-push S3, T3).
+    #[serde(skip_serializing_if = "is_phone_push_off")]
+    phone_push: bool,
     /// Written only once the user chose, so a file of a user who never saw the
     /// welcome screen stays byte-for-byte what older builds wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,6 +90,11 @@ fn is_phone_access_off(on: &bool) -> bool {
     !*on
 }
 
+/// The same answer for the Web Push switch: an absent key is no push at all.
+fn is_phone_push_off(on: &bool) -> bool {
+    !*on
+}
+
 /// The same answer for the font family: an absent key is the system family.
 fn is_default_font(font: &Font) -> bool {
     *font == Font::default()
@@ -105,6 +115,7 @@ pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
         language: config.language,
         notifications: config.notifications,
         phone_access: config.phone_access,
+        phone_push: config.phone_push,
         shell_home: config.shell_home,
         window: config.window,
         last_run_version: config.last_run_version.as_deref(),

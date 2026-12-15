@@ -863,3 +863,97 @@ fn turning_the_phone_access_switch_off_takes_the_key_out_of_the_file() {
     assert_eq!(after["language"], serde_json::json!("es"));
     assert!(!load(&path).config.phone_access);
 }
+
+#[test]
+fn a_config_without_the_phone_push_field_reads_as_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    write_damaged(&path, WITHOUT_PHONE_ACCESS);
+
+    let loaded = load(&path);
+
+    assert_eq!(loaded.notice, None, "an older file is still this document");
+    assert!(
+        !loaded.config.phone_push,
+        "a push switch nobody turned on is off"
+    );
+    assert_eq!(loaded.config.workspaces.len(), 1);
+}
+
+#[test]
+fn a_stored_phone_push_value_that_is_not_a_flag_reads_as_off() {
+    for stored in ["\"on\"", "1", "{}", "[]", "\"true\"", "null"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = config_file(dir.path());
+        let document = format!(
+            r#"{{"version":1,"theme":"Gentle","phone_push":{stored},"workspaces":[{{"path":"C:/dev/p","collapsed":false}}]}}"#
+        );
+        write_damaged(&path, document.as_bytes());
+
+        let loaded = load(&path);
+
+        assert_eq!(loaded.notice, None, "{stored} is not a damaged document");
+        assert!(
+            !loaded.config.phone_push,
+            "{stored} is no push switch turned on"
+        );
+        assert_eq!(loaded.config.workspaces.len(), 1);
+        assert!(path.exists(), "the file is not moved aside for it");
+    }
+}
+
+#[test]
+fn the_phone_push_switch_round_trips_through_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    let mut config = AppConfig::default();
+    assert!(config.set_phone_push(true));
+
+    save(&path, &config).unwrap();
+
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(document["phone_push"], serde_json::json!(true));
+    assert_eq!(document["version"], serde_json::json!(CONFIG_VERSION));
+    let loaded = load(&path);
+    assert_eq!(loaded.notice, None);
+    assert!(loaded.config.phone_push);
+}
+
+#[test]
+fn the_phone_push_switch_off_is_not_written_at_all() {
+    let config = AppConfig {
+        theme: crate::app_config::Theme::Dark,
+        ..AppConfig::default()
+    };
+
+    let bytes = super::document::bytes(&config).expect("serialises");
+
+    assert_eq!(
+        String::from_utf8(bytes).unwrap(),
+        r#"{"version":1,"theme":"dark","workspaces":[]}"#,
+        "nothing of the push switch reaches a file while it is off"
+    );
+}
+
+#[test]
+fn turning_the_phone_push_switch_off_takes_the_key_out_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    write_damaged(&path, WITHOUT_PHONE_ACCESS);
+    let mut config = load(&path).config;
+
+    assert!(config.set_phone_push(true));
+    save(&path, &config).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(document["phone_push"], serde_json::json!(true));
+
+    assert!(config.set_phone_push(false));
+    save(&path, &config).unwrap();
+
+    let after: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        after.get("phone_push").is_none(),
+        "off is the default and is not written: {after}"
+    );
+    assert!(!load(&path).config.phone_push);
+}
