@@ -182,6 +182,7 @@
     <button class="pwa-act pwa-ghost" type="button" disabled={busy} onclick={() => void deactivate()}>
       {copy.pushDeactivate}
     </button>
+    <p class="pwa-tiny">{copy.pushActiveNote}</p>
   </div>
 {:else if view === 'offer'}
   <div class="pwa-offer">

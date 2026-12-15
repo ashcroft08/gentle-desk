@@ -20,6 +20,7 @@ export interface PushCopy {
   /** State F: active, permission denied, and the refusals of the server. */
   pushActiveTitle: string
   pushActiveBody: string
+  pushActiveNote: string
   pushDeactivate: string
   pushDeniedTitle: string
   pushDeniedBody: string
@@ -48,6 +49,8 @@ const ENGLISH: PushCopy = {
   pushActiveTitle: 'Notifications active on this phone',
   pushActiveBody:
     'They arrive even when the app is closed, while the computer has gentle-desk open and internet access.',
+  pushActiveNote:
+    'If you change the secret key on the computer, notifications turn off and you have to turn them on again.',
   pushDeactivate: 'Turn off notifications',
   pushDeniedTitle: 'The phone does not allow notifications',
   pushDeniedBody:
@@ -77,6 +80,8 @@ const SPANISH: typeof ENGLISH = {
   pushActiveTitle: 'Avisos activos en este celular',
   pushActiveBody:
     'Llegan aunque cierres la app, mientras la computadora tenga gentle-desk abierto y salida a internet.',
+  pushActiveNote:
+    'Si cambiás la clave secreta en la computadora, los avisos se apagan y tenés que activarlos de nuevo.',
   pushDeactivate: 'Desactivar avisos',
   pushDeniedTitle: 'El celular no deja notificar',
   pushDeniedBody:

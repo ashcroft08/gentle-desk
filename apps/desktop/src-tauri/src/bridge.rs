@@ -1379,8 +1379,8 @@ impl AppStateHolder {
             UiIntent::RotatePhonePrefix => Some(self.rotate_phone_prefix()),
             UiIntent::RecheckPhoneAccess => Some(self.recheck_phone_access()),
             UiIntent::SetPhonePush { on } => Some(self.set_phone_push(*on)),
-            UiIntent::RemovePhonePushDevice { index } => {
-                Some(self.remove_phone_push_device(*index))
+            UiIntent::RemovePhonePushDevice { label, created_at } => {
+                Some(self.remove_phone_push_device(label, *created_at))
             }
             UiIntent::TestPhonePush => Some(self.test_phone_push()),
             UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => {
