@@ -1,0 +1,193 @@
+# Stream performance: coalesced pushes and a thread that measures on demand
+
+STATUS: IN PROGRESS. The installed desktop app looked frozen - half drawn - while
+this machine sat at 100% CPU from the parent's own parallel builds (the app
+process kept Responding). The thread pushes a WHOLE `ViewState` per child event,
+streamed text deltas included, and re-measures its layout on every one. Measure
+first (T0), then coalesce and trim for 0.9.6.
+
+## Specs
+
+- S1 (L2 verbatim: «hay forma de optimizar esto porque en la terminal no me
+  pasan estás cosas») Coalesce the pushes: the child-event pump keeps folding
+  every event exactly as it does today, and only the SLICE is emitted at most
+  once per frame. The window is 16 ms - one frame of a 60 Hz display - chosen
+  because the webview cannot draw more than one frame's worth (a shorter window
+  buys nothing visible) and a longer one (32 ms) would put two frames of lag on
+  the first character of a reply. The FIRST event of an idle period is emitted
+  immediately (leading edge), so a single isolated change is never delayed at
+  all; the events that arrive inside the following 16 ms are folded and only the
+  LAST slice of that window is emitted at the end of it (latest-wins, trailing
+  flush). The final state of a burst is therefore always emitted, exactly once,
+  after its last fold - never dropped, and never a stale state that a newer fold
+  already superseded. `state-changed` ordering is preserved: one thread emits,
+  each push carries the state after its own fold, so no later slice can precede
+  an earlier one. Coalescing is PUSH-only - the fold and the per-chat commands a
+  fold asks for (`deliver_chat_commands`) keep running per event, immediately, so
+  a throttle can never delay a child's answer or a queued prompt.
+- S2 The thread measures layout only when it needs to: a scroll of the box, a
+  resize, or a change in the SET of drawn row ids (a row appears, a row leaves, a
+  chat switch). Never on a streamed text delta of a row that is already drawn.
+  Today every push re-reads a rect per article
+  (apps/desktop/src/thread/ThreadLane.svelte:90-101 through
+  apps/desktop/src/thread/rail-measure.ts:18-30 `getBoundingClientRect` over every
+  `article[id]`) and re-reads `scrollHeight` on the box
+  (apps/desktop/src/thread/Thread.svelte:183-196).
+- S3 Trim the payload, additively and compatibly: the duplicated text rows go -
+  `items` already carries every text row `messages` carries
+  (apps/desktop/src-tauri/src/state_view.rs:255-256, the one `message_view` both
+  lists go through, src/view.rs:39-75) - and `messages` is dropped once every
+  consumer of it is verified; and the user index travels only when it CHANGED,
+  as it already is rebuilt only then (src/view/user_index.rs:82) but is CLONED
+  into every push (state_view.rs:227). The "changed" answer is a revision number
+  the web side compares, so an unchanged index costs no bytes.
+- S4 Cheap memoization of the per-push derivation on the web side: the whole row
+  list is re-derived per push (apps/desktop/src/thread/Thread.svelte:153-173),
+  the markdown is cached per message id but its html is re-joined per call
+  (apps/desktop/src/thread/markdown.ts:115-126), and every tool card re-derives
+  its kind, subject, body and fold (apps/desktop/src/thread/ToolCard.svelte:36-44).
+  A row's html, and a card's derivation, are reused while that row's own pushed
+  data is unchanged.
+- S5 Measurable, and nothing else: a baseline (T0) and an after-number (T5) for
+  PUSHES PER SECOND (and pushes per streamed delta), BYTES PER PUSH (the
+  serialized `ViewState`), the USER-INDEX share of those bytes, and - what the web
+  side can count cheaply - rows, markdown joins and tool-card derivations per
+  push; each on a scripted streaming chat of 50 user turns (short) and 400 (long),
+  recorded in this Log. No behavior change visible to the user except smoothness,
+  and every existing suite keeps its meaning (no test weakened, skipped or
+  rewritten to pass).
+- S6 Nothing else changes: the contract's shapes stay compatible unless S3's trim
+  is the change, and when it is, the TypeScript bindings are regenerated through
+  the documented switch (the phone PWA shares those types, so its build is
+  checked in the same step).
+- S7 (L6 verbatim: «listo, por favor optimicemos lo maximo que podamos pero de
+  forma correcta y coherente») The explorer's item 5, both halves: the thread
+  rail's DOM is UNCAPPED - one `<button>` per user message, `tickTops` over every
+  entry, re-diffed on every push
+  (apps/desktop/src/thread/ThreadRail.svelte:151-171) - so it is keyed on the
+  index revision and re-renders only when the index itself changes; and the
+  chrome identity gate is defeated because Rust rebuilds every `Vec` per push
+  (apps/desktop/src/chat/view.ts:267-285 compares the arrays by identity against
+  slices src/state_view.rs:260-266 rebuilds every time), so notices, images and
+  activity are compared BY VALUE (or carry a revision) and the chrome store stops
+  emitting on every delta.
+- Coherence (binds S1-S7): every optimization carried here is justified by the
+  T0/T5 numbers or by the explorer's `path:line` evidence above. NO thread
+  virtualization: the thread is already capped at `MESSAGES_PUSHED = 50` rows
+  (apps/desktop/src-tauri/src/view.rs:23), so a virtual list would add
+  complexity for no measured gain - unless T5's numbers show the 50 mounted rows
+  themselves are a cost, which is then measured before it is believed.
+
+## Tasks
+
+- T0 (S5) Route: gentle-ai-worker: the baseline measurement harness -
+  apps/desktop/src-tauri/tests/stream_perf_baseline.rs, run in the test harness
+  with no model and no child: a scripted streaming chat driven through the real
+  push path (`events::pump` + the real `view_state`), printing pushes/s,
+  bytes/push, the user-index share, and the derived rows per push for 50 and 400
+  user turns. It never fails on numbers; it pins that it ran and that the final
+  state of the burst survived. Risk: none - test-only, no production behavior
+  changes. DELIVERED: the numbers are L5. The WEB half of this task (a cheap
+  vitest count of the per-push derivation) needs a path outside this task's
+  allowed surfaces and is waiting on the parent (L5).
+- T1 (S1) Route: gentle-ai-worker, Rust: push coalescing in the pump - leading
+  edge + trailing flush on a 16 ms window, latest-wins, ordering kept, fold and
+  command delivery untouched. Risk: item 4 (concurrency on the pump thread and
+  the emit seam: a timer on the folding thread, the close path, and the
+  single-emitter invariant) + item 3 (the push path is shared by the session
+  list, the intent path and the pump). Independent verifier required.
+- T2 (S2) Route: gentle-ai-worker, web (apps/desktop/src/thread): layout measured
+  on scroll, resize and a change of drawn row ids, never per delta; the rail's
+  band and the thread's scroll follow re-use those measurements.
+- T3 (S3) Route: gentle-ai-worker, Rust first then the contract: verify every
+  consumer of `messages`, drop it when `items` carries the text rows, and send
+  the user index with a revision instead of on every push; regenerate the
+  bindings through the documented switch when the shape moves.
+- T4 (S4) Route: gentle-ai-worker, web: row html and tool-card derivation reused
+  while a row's own pushed data is unchanged.
+- T5 (S5) Route: parent + maintainer: the after-numbers on the same harness and
+  the maintainer's real-window check (a streaming reply in the installed app
+  while the machine is busy), recorded here.
+- T6 (S7) Route: gentle-ai-worker, web: the rail's DOM keyed on the index
+  revision, and the chrome store's identity gate made honest (value or revision
+  comparison), so a delta no longer re-renders chrome that did not change.
+- Commits: one per task (T1 alone, so native/independent review takes it);
+  the parent owns git.
+
+## Log
+
+- L1 (parent, verbatim): «Este mensaje te lo mando desde la app, no se que
+  sucedió con la de escritorio pero no me está mostrando completo todo. Cómo que
+  se trabó» - the installed desktop app looked frozen and half drawn while the
+  machine was at 100% CPU (the parent's own parallel builds; the app process kept
+  Responding, so the window was not hung - it was starved of frames).
+- L2 (maintainer, verbatim): «hay forma de optimizar esto porque en la terminal no
+  me pasan estás cosas» and «La app gpui que hemos revisado no le pasa eso, que
+  usa para mostrar todo y si podemos usarlo para una mejor optimización». The
+  parent explained what gentle-shell-gpui uses - GPUI, Zed's GPU-native Rust UI:
+  no webview, no JSON bridge, virtualized lists - and recommended NOT migrating,
+  but BORROWING its techniques. Why not migrate: this app already went native
+  with iced and left it on purpose (odd/tasks/ui-spike.md L5, no text selection
+  in iced's markdown), a rewrite would lose the Svelte components the phone PWA
+  shares, and GPUI is not a stable third-party library. What is borrowed instead
+  is the shape of the win: coalesce the pushes, ship less per frame, and stop
+  re-deriving what did not change (S1-S4, S7).
+- L3 (explore): the map this plan rests on. One WHOLE `ViewState` is pushed per
+  child event, deltas included, with no throttle
+  (apps/desktop/src-tauri/src/events.rs:270-301; src/commands.rs:1653-1657
+  `view.clone()` + emit; src/view/user_index.rs:82). Text rows are sent TWICE,
+  in `messages` and in `items` (src/state_view.rs:255-256, src/view.rs:39-75).
+  The user index is uncapped - one entry per user message of the session - and is
+  cloned into every push (src/state_view.rs:227). Every push forces layout:
+  apps/desktop/src/thread/ThreadLane.svelte:90-101 with
+  apps/desktop/src/thread/rail-measure.ts:18-30 (`getBoundingClientRect` over
+  every article), and Thread.svelte:183-196 reads `scrollHeight` per push. The
+  whole row list is re-derived per push (Thread.svelte:153-173) with markdown
+  memoized per message id but the html re-joined per call
+  (apps/desktop/src/thread/markdown.ts:115-126), and every ToolCard re-derives its
+  own words (ToolCard.svelte:36-44). The rail's DOM is uncapped
+  (ThreadRail.svelte:151-171, one button per user message, `tickTops` over all
+  entries, re-diffed per push). The chrome identity gate is defeated because Rust
+  rebuilds every `Vec` per push (apps/desktop/src/chat/view.ts:267-285 against
+  src/state_view.rs:260-266). odd/tasks/perf-check-m11.md never measured
+  per-delta rendering: its flood arrived in one burst.
+- L4 (maintainer, verbatim choice): «En la 0.9.6, junto con lo demás» - the work
+  ships with 0.9.6, not as an out-of-band hotfix; the options offered were a
+  patch release alone or this. The parent owns git.
+- L5 (T0 baseline, measured on this machine): the harness is
+  apps/desktop/src-tauri/tests/stream_perf_baseline.rs -
+  `cargo test --release --test stream_perf_baseline -- --nocapture`
+  (CARGO_TARGET_DIR the shared one, `-j 1`, `nice -n 19`), no model, no child, the
+  REAL push path (`events::pump` -> `fold_event` -> `view_state` -> a push that
+  serializes the slice, which is what `StateChanged` sends). The script is one
+  streamed assistant turn of 300 text deltas (302 queued events) inside a session
+  of 50 user turns, then of 400:
+
+  | scenario | pushes/event | pushes/s (release) | bytes/push mean (max) | user index | rows derived/push |
+  |---|---|---|---|---|---|
+  | 50 user turns | 1.000 | 11 764 | 26 488 (28 583) | 50 entries, 5 104 B = 19.3 % | 50 items + 50 messages (10 423 + 9 123 B) |
+  | 400 user turns | 1.000 | 2 191 | 63 384 (65 479) | 400 entries, 41 804 B = 66.0 % | 50 items + 50 messages (10 521 + 9 221 B) |
+
+  Read: today a push is exactly one per child event, deltas included - 302
+  pushes for one answer, ~26 KB each in a short chat and ~63 KB each in the long
+  one. The long session costs 2.39x the bytes and 5.37x the time per push, and
+  TWO THIRDS of that push is the user index alone (41 804 B of 63 384 B),
+  which is rebuilt only when the user speaks (`user_index.rs:82`) but CLONED
+  into every delta's slice (`state_view.rs:227`). The text rows are paid twice
+  (10.5 KB in `items` + 9.2 KB in `messages` for the same 50 rows). At a
+  provider's 60 deltas/s the long chat therefore pushes ~3.8 MB/s through the
+  bridge and re-derives 100 rows 60 times a second. Also measured in the test
+  profile for reference, same harness: 724 pushes/s (short) and 283 pushes/s
+  (long) - the ratio, not the absolute number, is the release-relevant part.
+  The WEB half of T0 (a vitest count of markdown joins, tool-card derivations and
+  rail ticks per push) is NOT measured yet: it needs a new file under
+  apps/desktop/src, which is outside this task's allowed surfaces - the candidate
+  path is apps/desktop/src/thread/stream-perf.test.ts and it awaits the parent's
+  approval.
+- L6 (maintainer, verbatim): «listo, por favor optimicemos lo maximo que podamos
+  pero de forma correcta y coherente» - the scope was widened: do the most that
+  can be done CORRECTLY, not the most that can be done. It becomes S7 (the rail's
+  uncapped DOM keyed on the index revision, and the chrome identity gate made
+  honest) and the coherence rule that binds S1-S7: every optimization justified
+  by the numbers or by the explorer's evidence, and no thread virtualization
+  unless T5 proves the 50 mounted rows are themselves a cost.
