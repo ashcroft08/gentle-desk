@@ -23,18 +23,19 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
     rollupOptions: {
-      // Two entries: the page, and the service worker. The worker keeps its own
-      // FIXED name (`sw.js`) - a browser compares the bytes it already installed
-      // with the bytes it fetches, so a hashed name would only ever hide an
-      // update - and it imports nothing the page also imports, so it is one
-      // self-contained file.
+      // ONE entry, the page. The service worker is built by its own pass
+      // (`vite.sw.config.ts`, chained after this one in `build:phone`) and keeps
+      // its own FIXED name (`sw.js`, served `no-store`): a browser compares the
+      // bytes it already installed with the bytes it fetches, so a hashed name
+      // would only hide an update. A separate pass is what guarantees the worker
+      // is one self-contained classic script: as a second entry here, Rollup
+      // would hoist any module the page also imports into a shared chunk, and a
+      // classic worker cannot `import` it.
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
-        sw: fileURLToPath(new URL('./src/sw.ts', import.meta.url)),
       },
       output: {
-        entryFileNames: (chunk) =>
-          chunk.name === 'sw' ? 'sw.js' : 'assets/[name]-[hash].js',
+        entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
       },
