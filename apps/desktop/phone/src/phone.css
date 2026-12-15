@@ -165,6 +165,35 @@ body {
   border: 2px solid var(--bg);
 }
 
+/* The Chats header's + (phone-new-chat T3): the same 44px target, accent. */
+.pwa-new {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.pwa-new:hover {
+  background: var(--surface2);
+}
+
+.pwa-new svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .pwa-hd {
   flex: 1;
   min-width: 0;
@@ -364,12 +393,30 @@ body {
 .pwa-chat {
   display: flex;
   align-items: center;
-  gap: 12px;
   width: 100%;
   min-height: 60px;
-  padding: 12px 16px;
-  border: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.pwa-chat:last-child {
+  border-bottom: 0;
+}
+
+.pwa-chat.held {
+  background: var(--surface2);
+}
+
+.pwa-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  padding: 12px 0 12px 16px;
+  border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -377,12 +424,34 @@ body {
   cursor: pointer;
 }
 
-.pwa-chat:last-child {
-  border-bottom: 0;
+.pwa-open:active {
+  background: var(--surface2);
 }
 
-.pwa-chat:active {
+/* The row's three dots (phone-new-chat T3, state H): always visible, 44px. */
+.pwa-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.pwa-more:hover {
   background: var(--surface2);
+  color: var(--text);
+}
+
+.pwa-more svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .pwa-mk {
@@ -661,6 +730,11 @@ body {
   color: var(--bg);
 }
 
+.pwa-sendb .pwa-spin {
+  border-color: var(--bg);
+  border-top-color: transparent;
+}
+
 .pwa-sendb:disabled {
   opacity: 0.4;
   cursor: default;
@@ -703,6 +777,136 @@ body {
 /* The one line a refusal is: quiet, and never the only place the state lives. */
 .pwa-note {
   color: var(--warning);
+}
+
+.pwa-note-warn {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--warning);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* The new-chat sheet (phone-new-chat T3, states B-F). */
+.pwa-lbl {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pwa-wslist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+}
+
+.pwa-ws-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-ws-row[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.pwa-ws-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pwa-radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--border);
+  border-radius: 50%;
+}
+
+.pwa-ws-row[aria-checked='true'] .pwa-radio {
+  border-color: var(--accent);
+}
+
+.pwa-ws-row[aria-checked='true'] .pwa-radio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.pwa-ws-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* The chat options sheet (phone-new-chat T3, states H-I). */
+.pwa-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pwa-menu-t {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pwa-menu-s {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+
+.pwa-sheet .pwa-menu .pwa-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.pwa-menu .pwa-opt svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* --------------------------------------------------------- the question zone
@@ -828,6 +1032,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 88%;
+  overflow-y: auto;
   /* A FIXED element sits on the viewport's own edge, outside the shell's padding:
      it pads the system's bar itself, floor included (`--pwa-bottom`). */
   padding: 18px 18px calc(18px + var(--pwa-bottom));

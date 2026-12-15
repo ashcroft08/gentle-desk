@@ -45,6 +45,15 @@ export function createLanding(host: LandingHost) {
     host.move({ kind: 'chat', chat: done.chat, view: 'chat' }, true)
   }
 
+  /**
+   * A new chat opened from the phone (phone-new-chat T3): the phone goes to the
+   * chat the action answered and says the one line the artboard approved.
+   */
+  function opened(chat: string, text: string): void {
+    say(chat, text, 'band')
+    host.move({ kind: 'chat', chat, view: 'chat' }, true)
+  }
+
   /** The one line the phone says after a resume, and it says it once. */
   function say(chat: string, text: string, kind: Note['kind']): void {
     note = { chat, text, kind }
@@ -63,6 +72,7 @@ export function createLanding(host: LandingHost) {
       return toast
     },
     landed,
+    opened,
   }
 }
 

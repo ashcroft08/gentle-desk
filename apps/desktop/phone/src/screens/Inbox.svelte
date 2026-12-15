@@ -17,13 +17,11 @@
   // Each row is one button of at least 60px, so a thumb lands on it: the whole
   // card is the target, the title, the preview line and the age inside it.
   import type { LanguageView, PhoneChatView_Serialize as Chat } from '../../../src/phone/contract'
-  import { markLabelsCopy, type MarkKind } from '../../../src/icons/shapes'
-  import Mark from '../../../src/icons/Mark.svelte'
-  import { panelCopy } from '../../../src/panel/copy'
   import HistoryGlyph from '../chrome/HistoryGlyph.svelte'
-  import { agoIn, SEP } from '../format'
-  import { foreign, groups, hiddenChats, visible } from '../inbox'
   import type { PhoneCopy } from '../copy'
+  import { groups, hiddenChats, visible } from '../inbox'
+  import { optionsCopy } from '../options/copy'
+  import ChatRow from './ChatRow.svelte'
 
   let {
     chats,
@@ -33,6 +31,8 @@
     language,
     copy,
     onOpen,
+    onOptions = () => {},
+    optionsId = null,
     onHistory = () => {},
   }: {
     /** The chats one snapshot carries, in the app's own order. */
@@ -47,26 +47,17 @@
     language: LanguageView
     copy: PhoneCopy
     onOpen: (chat: Chat) => void
+    /** The row's three dots or long press: the chat's options sheet. */
+    onOptions?: (chat: Chat) => void
+    /** The chat whose options sheet is open, so its row can stay held. */
+    optionsId?: string | null
     /** The history row: one level down, on a screen of its own. */
     onHistory?: () => void
   } = $props()
 
   const cards = $derived(groups(visible(chats, filter)))
   const hidden = $derived(hiddenChats(total, chats.length))
-  const marks = $derived(markLabelsCopy(language))
-  const panel = $derived(panelCopy(language))
-
-  /** The six desktop marks; `Idle` has no window counterpart and is drawn here. */
-  function kindOf(mark: Chat['mark']): MarkKind | null {
-    return mark === 'Idle' ? null : mark
-  }
-
-  /** The card's one line: the preview, else how many agents are going, else a dash. */
-  function line(chat: Chat): string {
-    if (chat.preview !== null && chat.preview !== '') return chat.preview
-    if (chat.agents > 0) return panel.agentsSummary(chat.agents, chat.agents_running)
-    return '\u2014'
-  }
+  const opts = $derived(optionsCopy(language))
 </script>
 
 <div class="pwa-list">
@@ -80,26 +71,16 @@
           <span class="pwa-c">{card.chats.length}</span>
         </div>
         {#each card.chats as chat (chat.id)}
-          <button class="pwa-chat" type="button" onclick={() => onOpen(chat)}>
-            <span class="pwa-mk">
-              {#if kindOf(chat.mark) !== null}
-                <Mark kind={kindOf(chat.mark) as MarkKind} label={marks[kindOf(chat.mark) as MarkKind]} />
-              {:else}
-                <span class="pwa-idle" role="img" aria-label={copy.idle}></span>
-              {/if}
-            </span>
-            <span class="pwa-body">
-              <span class="pwa-t">{chat.title}</span>
-              <span class="pwa-s">
-                {#if foreign(chat, filter)}
-                  <span class="pwa-ws">{chat.workspace} {SEP} </span>
-                {/if}{line(chat)}
-              </span>
-            </span>
-            {#if agoIn(chat.age_ms, language) !== null}
-              <span class="pwa-ago">{agoIn(chat.age_ms, language)}</span>
-            {/if}
-          </button>
+          <ChatRow
+            {chat}
+            {filter}
+            {language}
+            {copy}
+            optionsLabel={opts.trigger}
+            held={optionsId === chat.id}
+            {onOpen}
+            {onOptions}
+          />
         {/each}
       </section>
     {/each}

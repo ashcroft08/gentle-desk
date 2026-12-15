@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest'
 import {
   agentUrl,
   chatUrl,
+  CLOSE_URL,
   INBOX_URL,
+  NEW_URL,
   PUSH_KEY_URL,
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
@@ -14,6 +16,7 @@ import {
   SAVED_URL,
   sessionUrl,
   urlOf,
+  WORKSPACES_URL,
 } from './api'
 
 /** Every URL this module can produce. */
@@ -29,6 +32,9 @@ const ALL = [
   PUSH_KEY_URL,
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
+  WORKSPACES_URL,
+  NEW_URL,
+  CLOSE_URL,
 ]
 
 describe("the phone's endpoints", () => {
@@ -85,5 +91,12 @@ describe("the phone's endpoints", () => {
     expect(PUSH_KEY_URL).toBe('api/push/key')
     expect(PUSH_SUBSCRIBE_URL).toBe('api/push/subscribe')
     expect(PUSH_UNSUBSCRIBE_URL).toBe('api/push/unsubscribe')
+  })
+
+  // The new-chat and close-chat routes (phone-new-chat S1, S5, T3).
+  it('names workspaces, new and close, relatively', () => {
+    expect(WORKSPACES_URL).toBe('api/workspaces')
+    expect(NEW_URL).toBe('api/new')
+    expect(CLOSE_URL).toBe('api/close')
   })
 })

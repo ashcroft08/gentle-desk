@@ -51,20 +51,29 @@ You are done when:
 
 The arrow at the top goes up one level: agent's thread, its chat's agents, that chat, the inbox; or a stored session, the history, the inbox.
 
-### Act: four actions
+### Act: the actions
 
 | Action | How it works |
 | --- | --- |
 | **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. |
 | **Stop** | The button asks first — **Stop the run?** with **Stop**, **Keep working** and **Cancel**. Stopping ends what the agent is doing; what it already did stays. |
 | **Answer** | When the agent asks, the question takes the composer's place: one question at a time, in the shape it came in (confirm, choose, type or edit). Answer, or **Edit** a free-text one first. |
+| **New chat** | Press **+** beside the bell in **Chats**, pick one of the folders the app already knows, write the first message and press **Start the chat**. The chat opens on the computer with that message sent, just as the desktop's own **+** opens one, and the phone lands on it. |
+| **Close chat** | Open a chat's options with the three dots or by long-pressing its row, then **Close chat**. A working chat or one with a pending question asks first — **Stop and close** — because closing stops the agent. The conversation stays in **History**. |
 | **Continue** (from the history) | A stored session has a dormant composer instead of a **Continue** button. Write in it — **Write to resume this session…** — and sending opens the session on the computer **and** delivers that message, in one step; the text stays on the phone through every failure and is never sent twice. **Just open** resumes it without writing anything. Either way it opens **in the background**: the chat the computer shows on screen does not change. The phone then jumps to it, and it is an ordinary open chat with **Send**, **Stop** and **Answer**. |
 
 ### What you cannot do
 
-- **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no new chat, no model change: four actions exist, and no other request is reachable.
+- **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no model change: those are the actions, and no other request is reachable. A new chat only picks one of the workspaces the app already knows; the phone never writes a folder path.
 - **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
 - **Notifications only for the three moments below.** The phone shows what is live while you look at it, and can also notify you with the app closed — see **Notifications (Avisos)**.
+
+## New chat and close chat (Nuevo chat y cerrar chat)
+
+- **Start one from Chats.** The **+** in the header opens the **New chat** sheet. It lists only the workspaces the app already knows — the same names as the workspace chips, never a path — and starts on the chip currently filtering Chats, else the last folder you used. Pick a folder, write the first message and press **Start the chat**; the sheet shows **Opening the chat on the computer…**, cannot be submitted twice, and keeps your text if anything refuses it.
+- **Refusals.** The same outcomes as continuing: the live-chat cap (**There are already 6 chats open on the computer. Close one and try again.**), a computer that could not start the chat, too many requests in a row, or no connection (**Could not reach the computer. Check the connection.**). A folder that disappeared from the computer answers **That folder is no longer on the computer.**
+- **Landed.** When the action succeeds the phone jumps to the new chat with **Chat opened on the computer** and the first message already sent; the desktop opens the new chat too, just as its own **+** does.
+- **Close one.** Every chat row has three dots, and long-pressing the row opens the same **Chat options** sheet with **Open** and **Close chat**. Closing an idle chat happens directly; closing one that is working or has a pending question asks first because it stops the agent. The row leaves Chats with a **Chat closed** toast, and the conversation stays in **History** to resume later.
 
 ## Notifications (Avisos)
 
@@ -111,7 +120,7 @@ To turn them off:
 | Host | `Host` must be a loopback name or this machine's MagicDNS name. |
 | Owner | `Tailscale-User-Login` must equal the tailnet owner read from `tailscale status`: every device on your tailnet is admitted only under **your own login**. |
 | Secret path | The serve entry proxies to the 64-hex secret path, compared in constant time. The address you open does not carry it: Tailscale adds the path to every request. Without it everything is a bare 404. |
-| What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. **Continue** carries only the opaque id of a stored session — the phone never sends or receives a path — and the history's list and read are GETs that start nothing. |
+| What can change something | Every action is a bounded, strict-JSON POST that must carry same-origin evidence; page loads are never gated that way. No CORS, no generic intent, no command in a body. **Continue** carries only the opaque id of a stored session, **New chat** only an opaque workspace id and the first message, and **Close chat** only a chat id and the confirm flag — the phone never sends or receives a path. The history's list and read and the known-workspaces list are GETs that start nothing. |
 
 **The secret lives in Tailscale's configuration, not in the address.** The 64-hex path is what your serve entry proxies to, and Tailscale adds it to every request, so nobody types it and the address you open is not a secret. Two different gates do the work: the **owner login** keeps every other device on your tailnet out, because a request is admitted only under your own Tailscale account, and the **secret path** keeps every other program on this computer away from the loopback port. If the secret ever leaks (from this computer's serve configuration or from the app's data folder), press **Change the secret key** in Settings > Phone: the old serve entry stops matching at once, the setup steps come back, and running the new line publishes the new secret. The address on the phone stays the same root it always was.
 

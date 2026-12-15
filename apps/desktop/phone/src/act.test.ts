@@ -236,3 +236,130 @@ describe('continue', () => {
     })
   })
 })
+
+// new-chat and close-chat (phone-new-chat S1, S5, T3): the two new actions in the
+// same closed allowlist, with their own failure meanings.
+describe('new chat', () => {
+  it('posts the opaque workspace id and the first message, and reads the chat it opened', async () => {
+    answering(200, '{"chat":"new-1","state":"opened"}')
+
+    const outcome = await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      chat: 'new-1',
+      state: 'opened',
+    })
+    expect(calls[0].url).toBe('api/new')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"workspace":"id-a","text":"hola"}')
+  })
+
+  it('reads the live cap as cap and an unknown workspace as its own 404 failure', async () => {
+    answering(409, 'your computer has no room for another chat right now')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'cap',
+      status: 409,
+    })
+
+    answering(404, 'not found')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'noWorkspace',
+      status: 404,
+    })
+  })
+
+  it('keeps network, unavailable and too many as their own failures', async () => {
+    unreachable()
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+
+    answering(503, 'the app has not finished starting')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'unavailable',
+      status: 503,
+    })
+
+    answering(429, 'too many actions')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'tooMany',
+      status: 429,
+    })
+  })
+
+  it('never calls a 200 without a chat opened a success', async () => {
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+
+    answering(200, '{"chat":"new-1","state":"already_open"}')
+    expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+  })
+})
+
+describe('close chat', () => {
+  it('posts the chat and force, and reads the closed answer', async () => {
+    answering(200, '{"chat":"chat-one","state":"closed"}')
+
+    const outcome = await perform({ kind: 'close', chat: 'chat-one', force: true })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      chat: 'chat-one',
+      state: 'closed',
+    })
+    expect(calls[0].url).toBe('api/close')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","force":true}')
+  })
+
+  it('sends force false for an idle close', async () => {
+    answering(200, '{"chat":"chat-one","state":"closed"}')
+
+    await perform({ kind: 'close', chat: 'chat-one', force: false })
+
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","force":false}')
+  })
+
+  it('reads a 409 as busy, a 404 as gone, and a bad 200 as a refusal', async () => {
+    answering(409, 'this chat cannot take a prompt right now')
+    expect(await perform({ kind: 'close', chat: 'chat-one', force: false })).toEqual({
+      ok: false,
+      failure: 'busy',
+      status: 409,
+    })
+
+    answering(404, 'not found')
+    expect(await perform({ kind: 'close', chat: 'chat-one', force: false })).toEqual({
+      ok: false,
+      failure: 'gone',
+      status: 404,
+    })
+
+    answering(200, '{"chat":"chat-one"}')
+    expect(await perform({ kind: 'close', chat: 'chat-one', force: false })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+  })
+})

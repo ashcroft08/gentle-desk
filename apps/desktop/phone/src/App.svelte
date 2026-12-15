@@ -17,11 +17,15 @@
   //
   // Every one of them is called ONCE, during this component's init, so their state
   // and their effects belong to this page and end with it.
+  import type { PhoneChatView_Serialize as Chat } from '../../src/phone/contract'
   import Band from './chrome/Band.svelte'
   import Chips from './chrome/Chips.svelte'
   import Header from './chrome/Header.svelte'
   import Views from './chrome/Views.svelte'
   import { createChips } from './chips.svelte'
+  import { newChatCopy } from './newchat/copy'
+  import NewChatButton from './newchat/NewChatButton.svelte'
+  import { optionsCopy } from './options/copy'
   import { headOf } from './head'
   import { createLanding } from './landing.svelte'
   import { createLook } from './look.svelte'
@@ -30,6 +34,7 @@
   import { HISTORY, isStream } from './routes'
   import AgentScreen from './screens/Agent.svelte'
   import Agents from './screens/Agents.svelte'
+  import ChatOptions from './screens/ChatOptions.svelte'
   import ChatScreen from './screens/Chat.svelte'
   import History from './screens/History.svelte'
   import Inbox from './screens/Inbox.svelte'
@@ -37,13 +42,17 @@
   import { createShell } from './shell.svelte'
 
   const shell = createShell()
+  let optionsFor = $state<Chat | null>(null)
+  let closed = $state<string[]>([])
+  let closedToast = $state<string | null>(null)
+  let toastTimer: ReturnType<typeof setTimeout> | null = null
   // The chips and the reads name each other's state through getters, so neither is
   // read while the page is being built - only from the effects that follow it.
   const chips = createChips({
     route: () => shell.route,
     move: shell.move,
     world: () => ({
-      chats: shell.inbox?.chats ?? [],
+      chats: (shell.inbox?.chats ?? []).filter((chat) => !closed.includes(chat.id)),
       workspaces: reads.saved?.workspaces ?? [],
     }),
   })
@@ -65,6 +74,25 @@
     copy: () => look.copy,
     move: shell.move,
   })
+
+  function newChatLanded(chat: string): void { landing.opened(chat, newChatCopy(language).opened) }
+  function openOptions(chat: Chat): void { optionsFor = chat }
+
+  function openFromOptions(chat: Chat): void {
+    optionsFor = null
+    shell.move({ kind: 'chat', chat: chat.id, view: 'chat' }, true)
+  }
+
+  function closedChat(chat: Chat): void {
+    optionsFor = null
+    if (!closed.includes(chat.id)) closed = [...closed, chat.id]
+    closedToast = optionsCopy(language).closed
+    if (toastTimer !== null) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      closedToast = null
+      toastTimer = null
+    }, 4000)
+  }
   // A screen that is left drops what the shell holds, and this drops the rest: the
   // snapshots of the two reads are their own module's to forget (S6).
   shell.onLeave(reads.drop)
@@ -80,6 +108,14 @@
   const filter = $derived(chips.filter)
   const copy = $derived(look.copy)
   const language = $derived(look.language)
+  const inboxChats = $derived((inbox?.chats ?? []).filter((chat) => !closed.includes(chat.id)))
+  const goneCount = $derived((inbox?.chats ?? []).filter((chat) => closed.includes(chat.id)).length)
+  const inboxTotal = $derived(Math.max(0, (inbox?.total ?? 0) - goneCount))
+
+  $effect(() => {
+    const live = closed.filter((id) => (inbox?.chats ?? []).some((row) => row.id === id) && !(route.kind === 'chat' && route.chat === id))
+    if (live.length !== closed.length) closed = live
+  })
   /** The title and the line under it, per screen. */
   const head = $derived(
     headOf(route, {
@@ -101,8 +137,9 @@
   const band = $derived(isStream(route) ? shell.live : !reads.failed)
 </script>
 
-{#snippet inboxBell()}
+{#snippet inboxActions()}
   <PushBell {copy} />
+  <NewChatButton {language} filter={chips.filter} onLanded={newChatLanded} />
 {/snippet}
 
 <div class="pwa-app">
@@ -112,7 +149,7 @@
     back={head.back}
     onBack={head.back === null ? null : shell.goBack}
     live={shell.live}
-    actions={route.kind === 'inbox' ? inboxBell : undefined}
+    actions={route.kind === 'inbox' ? inboxActions : undefined}
     {copy}
   />
   <Band live={band} silent={shell.silent} {copy} />
@@ -128,12 +165,14 @@
 
   {#if route.kind === 'inbox'}
     <Inbox
-      chats={inbox?.chats ?? []}
-      total={inbox?.total ?? 0}
+      chats={inboxChats}
+      total={inboxTotal}
       {filter}
       savedTotal={reads.total}
       {language}
       {copy}
+      optionsId={optionsFor?.id ?? null}
+      onOptions={openOptions}
       onOpen={(row) => shell.move({ kind: 'chat', chat: row.id, view: 'chat' }, true)}
       onHistory={() => shell.move(HISTORY, true)}
     />
@@ -182,7 +221,20 @@
     <AgentScreen thread={agent} {copy} />
   {/if}
 
+  {#if optionsFor !== null}
+    <ChatOptions
+      chat={optionsFor}
+      {language}
+      onOpen={openFromOptions}
+      onClosed={closedChat}
+      onClose={() => (optionsFor = null)}
+    />
+  {/if}
+
   {#if landing.toast !== null}
     <p class="pwa-toast" role="status">{landing.toast}</p>
+  {/if}
+  {#if closedToast !== null}
+    <p class="pwa-toast" role="status">{closedToast}</p>
   {/if}
 </div>

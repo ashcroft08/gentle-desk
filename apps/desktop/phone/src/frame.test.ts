@@ -111,6 +111,17 @@ describe('the header bell (T9)', () => {
   })
 })
 
+describe('the new chat and options targets (phone-new-chat T3)', () => {
+  it('draws the header + and the row three dots as 44px targets', () => {
+    const plus = rule('.pwa-new')
+    expect(plus).toContain('width: 44px')
+    expect(plus).toContain('height: 44px')
+    const more = rule('.pwa-more')
+    expect(more).toContain('width: 44px')
+    expect(more).toContain('height: 44px')
+  })
+})
+
 describe('the composer box (E/F)', () => {
   // The maintainer's screenshot: a small grey bar at the right edge INSIDE the
   // empty box. It is the textarea's own scrollbar (`*::-webkit-scrollbar`, 10px),
