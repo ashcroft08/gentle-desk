@@ -62,6 +62,45 @@ export function tabCount(tab: PanelTab, panel: PanelView | null, helpers: Helper
   }
 }
 
+/**
+ * The one shape a tab's pill can take (S13, the maintainer's «si no hay nada...
+ * no se muestre nada»): a value worth drawing, the word's absence because the
+ * child did not answer, or nothing at all. `text` is what the pill draws; a
+ * fraction carries its two numbers so the tab's NAME can say them in words.
+ */
+export type TabCount =
+  | { kind: 'value'; text: string }
+  | { kind: 'fraction'; text: string; done: number; total: number }
+  | { kind: 'none' }
+  | { kind: 'missing' }
+
+/**
+ * The pill one mark draws (S13). The maintainer's rule: the dash is not a zero but
+ * the absence of an answer, and neither says anything a reader can use - so
+ * neither is drawn, and neither reserves space. A fraction is different: «0/3» is
+ * progress, the only information the Tareas tab has, so it stays - while a
+ * fraction with no total behind it («0/0») says nothing and is hidden like a zero.
+ */
+export function pillOf(mark: string): TabCount {
+  if (mark === DASH) return { kind: 'missing' }
+  const fraction = /^(\d+)\/(\d+)$/.exec(mark)
+  if (fraction !== null) {
+    const done = Number(fraction[1])
+    const total = Number(fraction[2])
+    return total > 0 ? { kind: 'fraction', text: mark, done, total } : { kind: 'none' }
+  }
+  return mark === '0' ? { kind: 'none' } : { kind: 'value', text: mark }
+}
+
+/** The pill one tab draws, read from the mark `tabCount` answers (S13). */
+export function tabPill(
+  tab: PanelTab,
+  panel: PanelView | null,
+  helpers: Helpers | null,
+): TabCount {
+  return pillOf(tabCount(tab, panel, helpers))
+}
+
 /** How much of the bar's track the done tasks fill, in whole percent (S4). */
 export function shares(done: number, total: number): number {
   if (total <= 0) return 0

@@ -15,6 +15,7 @@ import type {
   PanelTodoMark,
   LanguageView,
 } from '../contract/bindings'
+import type { TabCount } from './format'
 import type { PanelTab } from './tabs'
 
 /** The separator the panel's own lines use, written as an escape to stay ASCII. */
@@ -28,6 +29,16 @@ export interface PanelCopy {
   tabsLabel: string
   /** Each section's own word, in the order the tablist draws them. */
   tabs: Record<PanelTab, string>
+  /**
+   * The name one tab answers to (S13): its own word, then the count its pill draws
+   * - or, when no pill is drawn, the word saying what the count is. A reader who
+   * hears the tab never loses the count the picture stopped showing.
+   */
+  tabName: (tab: PanelTab, count: TabCount) => string
+  /** The word a tab with nothing to count (a real zero) says after its name (S13). */
+  countNone: string
+  /** The word a tab the child did not answer for says after its name (S13). */
+  countNoData: string
   /** What a section says when the child answered nothing for it. */
   empty: Record<PanelTab, string>
   /** The one mark a tab without a count draws (S7). */
@@ -68,11 +79,37 @@ export interface PanelCopy {
   reviewSources: Record<PanelReviewSource, string>
 }
 
+/**
+ * The name one tab answers to (S13), in the words of its own dictionary.
+ *
+ * A NUMBER rides beside its word as the row has always read («Changes 2»); a WORD
+ * takes the comma the app gives an aside («Jobs, none»), and a fraction is said in
+ * the app's own countable words («Tareas, 0 de 3») so no reader ever hears a
+ * slash. The visible pill and the name never disagree, because both are built from
+ * the same `TabCount`.
+ */
+function nameOf(copy: PanelCopy, tab: PanelTab, count: TabCount): string {
+  const word = copy.tabs[tab]
+  switch (count.kind) {
+    case 'value':
+      return `${word} ${count.text}`
+    case 'fraction':
+      return `${word}, ${copy.taskCount(count.done, count.total)}`
+    case 'none':
+      return `${word}, ${copy.countNone}`
+    case 'missing':
+      return `${word}, ${copy.countNoData}`
+  }
+}
+
 /** English: the words the approved artboard names. */
 const ENGLISH: PanelCopy = {
   label: 'Status panel',
   tabsLabel: 'Panel sections',
   tabs: { changes: 'Changes', tasks: 'Tasks', agents: 'Agents', jobs: 'Jobs', review: 'Review' },
+  tabName: (tab, count) => nameOf(ENGLISH, tab, count),
+  countNone: 'none',
+  countNoData: 'no data',
   empty: {
     changes: 'No changes in this worktree',
     tasks: 'No tasks in this chat',
@@ -127,6 +164,9 @@ const SPANISH: typeof ENGLISH = {
   label: 'Panel de estado',
   tabsLabel: 'Secciones del panel',
   tabs: { changes: 'Cambios', tasks: 'Tareas', agents: 'Agentes', jobs: 'Trabajos', review: 'Revisión' },
+  tabName: (tab, count) => nameOf(SPANISH, tab, count),
+  countNone: 'ninguno',
+  countNoData: 'sin datos',
   empty: {
     changes: 'Sin cambios en este árbol',
     tasks: 'Sin tareas en este chat',

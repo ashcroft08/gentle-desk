@@ -161,6 +161,24 @@ describe('the status panel copy', () => {
     )
   })
 
+  it('names each tab with the count it draws, or the word for nothing (S13)', () => {
+    const value = { kind: 'value', text: '3' } as const
+    const none = { kind: 'none' } as const
+    const missing = { kind: 'missing' } as const
+    const fraction = { kind: 'fraction', text: '0/3', done: 0, total: 3 } as const
+
+    expect(panelCopy('en').tabName('agents', value)).toBe('Agents 3')
+    expect(panelCopy('es').tabName('agents', value)).toBe('Agentes 3')
+    // The count a hidden pill no longer draws is still in the NAME.
+    expect(panelCopy('en').tabName('jobs', none)).toBe('Jobs, none')
+    expect(panelCopy('es').tabName('jobs', none)).toBe('Trabajos, ninguno')
+    expect(panelCopy('en').tabName('review', missing)).toBe('Review, no data')
+    expect(panelCopy('es').tabName('review', missing)).toBe('Revisión, sin datos')
+    // A fraction is said in the app's own words: a reader never hears a slash.
+    expect(panelCopy('en').tabName('tasks', fraction)).toBe('Tasks, 0 of 3')
+    expect(panelCopy('es').tabName('tasks', fraction)).toBe('Tareas, 0 de 3')
+  })
+
   it('writes the card meta without the status word the mark already says (S12)', () => {
     // The artboard's two cards: «4 turnos · 12 llamadas», and one with no time.
     expect(panelCopy('en').agentMeta(4, 12)).toBe(`4 turns ${DOT} 12 tool calls`)

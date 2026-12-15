@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Los conteos de las pestañas del panel de estado</title>
+<style>
+  /* Tokens copied verbatim from apps/desktop/src/theme.css (dark + light) and the
+     geometry/type from apps/desktop/src/app.css and panel/PanelTabs.svelte.
+     design/system.md is STALE (app.css changed after it): it is NOT used here. */
+  :root,
+  [data-theme='dark'] {
+    --bg: #0e1116;
+    --surface: #151a21;
+    --surface2: #1c222b;
+    --border: #2b333d;
+    --text: #e4e8ee;
+    --muted: #9aa4b2;
+    --faint: #7d8593;
+    --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14);
+    --danger: #ff8585;
+    --success: #7edc9a;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    /* The one height of the two top bars (app.css `:root`). */
+    --chrome-row-h: 52px;
+  }
+
+  [data-theme='light'] {
+    --bg: #f2f4f7;
+    --surface: #ffffff;
+    --surface2: #e9edf2;
+    --border: #cfd5dd;
+    --text: #17202a;
+    --muted: #576272;
+    --faint: #6b7686;
+    --accent: #2e5bd7;
+    --tint: rgba(46, 91, 215, 0.1);
+    --danger: #c22f37;
+    --success: #166e38;
+    --shadow: 0 8px 24px rgba(23, 32, 42, 0.18);
+    --chrome-row-h: 52px;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    /* The shipped font stack, verbatim from app.css `body`. */
+    font:
+      13px/1.5 -apple-system,
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      Arial,
+      sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 26px 24px 40px;
+    overflow: auto;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ── the doc itself ─────────────────────────────────────────────────── */
+  .doc-head { max-width: 1180px; margin: 0 auto 20px; }
+  .doc-head .kick {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .doc-head h1 { font-size: 20px; font-weight: 600; margin: 6px 0 8px; }
+  .doc-head p { color: var(--muted); max-width: 92ch; }
+  .doc-head .quote {
+    margin-top: 10px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
+    color: var(--text);
+    font-style: italic;
+    max-width: 92ch;
+  }
+
+  main { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  .frame { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px 16px; }
+  .frame h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .frame h2 .n {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .frame .cap { color: var(--muted); font-size: 12.5px; margin: 6px 0 14px; max-width: 96ch; }
+  .frame .cap b { color: var(--text); font-weight: 600; }
+  .frames-inline { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+
+  .stage {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    display: inline-flex;
+    gap: 10px;
+  }
+  .stage-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .stage-cap { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .stage-cap b { color: var(--muted); font-weight: 600; }
+
+  /* ── the panel: the box whose width decides whether the row still fits ─ */
+  .panel { background: var(--surface); border-radius: 10px; display: flex; flex-direction: column; }
+
+  /* ── B/C/E · the proposal ───────────────────────────────────────────── */
+  /* The row of five (PanelTabs.svelte). One height token, the same the chat
+     header reads; the tabs' own content centres inside it. No horizontal
+     padding: the five labels are what fit or do not fit, and the row must not
+     spend 8px on nothing. */
+  .tabs {
+    display: flex;
+    flex: none;
+    height: var(--chrome-row-h);
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+  }
+  .tab:hover { color: var(--text); background: var(--surface2); }
+  .tab[aria-selected='true'] { color: var(--accent); border-bottom-color: var(--accent); }
+  /* The same "open" face for the illustrated rows of frame D, where the tabs are
+     plain spans (not controls) and no ARIA state is claimed. */
+  .tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* The icon keeps the app's registry shape: 24 grid, 1.8 stroke, round caps. */
+  .i {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* The label and its count on ONE line: beside, never below (the answer the
+     maintainer accepted). */
+  .line { display: inline-flex; align-items: center; gap: 3px; }
+  .txt { font-size: 11px; font-weight: 600; white-space: nowrap; }
+
+  /* The count as a quiet badge: smaller than the label, tabular numerals, and a
+     soft pill that groups the digits without giving them the label's weight.
+     It is drawn ONLY when there is something to count (see the markup: no pill,
+     no reserved space, for nothing at all). */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+  }
+  /* A line only a screen reader reads: the count a hidden pill no longer draws
+     is still in the tab's NAME - "Trabajos, ninguno", never "Trabajos". */
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* The open tab's badge takes the accent, the app's own badge idiom. */
+  .tab[aria-selected='true'] .badge {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .tab.on .badge {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--bg);
+    font-weight: 700;
+  }
+
+  /* Focus lands INSIDE the cell: the global ring is 2px at offset 2, which in a
+     52px row would cross the row's bottom border and the neighbour's cell. */
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+
+  /* The label's tooltip, drawn only while the row is narrow. */
+  .tip {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    width: max-content;
+    max-width: 320px;
+    padding: 5px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface2);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* THE NARROW RULE, driven by the browser's own measurement (the script at the
+     foot of this page): no fixed width and no magic number. The row asks for
+     more than it has -> every tab folds to icon + count; the label is hidden,
+     never removed, so the accessible name still reads "Agentes, 1" and the
+     bubble is a sighted-only courtesy. */
+  .tabs[data-narrow] .tab { flex-direction: row; gap: 6px; }
+  .tabs[data-narrow] .tab .txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .tabs[data-narrow] .tab:hover .tip,
+  .tabs[data-narrow] .tab:focus-visible .tip,
+  .tabs[data-narrow] .tab.is-open .tip { display: block; }
+
+  /* The body under the row: one section drawn, the others `hidden`. */
+  .pbody { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .pbody .sum { color: var(--faint); font-size: 12px; }
+  .pbody .sum b { color: var(--text); font-weight: 600; }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface2);
+    padding: 9px 11px;
+    display: grid;
+    gap: 4px;
+  }
+  .card .top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; }
+  .card .meta { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .card .step { color: var(--muted); font-size: 12px; }
+  .ring { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; flex: none; }
+  .tick { color: var(--success); font-weight: 700; }
+  .cross { color: var(--danger); font-weight: 700; }
+
+  /* The pill, close up (frame B's detail). */
+  .anat { display: flex; flex-direction: column; gap: 11px; }
+  .anat-line { display: flex; align-items: center; gap: 10px; }
+  .anat-cap { font-size: 11.5px; color: var(--faint); }
+  .anat-cap b { color: var(--text); font-weight: 600; }
+  .anat-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.big { min-width: 30px; height: 30px; padding: 0 6px; font-size: 20px; }
+  .pill.accent { background: var(--accent); color: var(--bg); font-weight: 700; }
+  /* ── B2 · the moment a count appears ─────────────────────────────────── */
+  .pair { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+  .cellmark { outline: 1px dashed var(--accent); outline-offset: -1px; }
+  .shift { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); }
+  .shift b { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .shift .arw { color: var(--accent); font-size: 13px; line-height: 1; }
+
+  /* ── A · today, as shipped (PanelTabs.svelte, before this proposal) ──── */
+  .tabs-ship { display: flex; height: var(--chrome-row-h); padding: 0 4px; border-bottom: 1px solid var(--border); }
+  .tab-ship {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 2px;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+  }
+  .tab-ship.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-ship .lb { font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .tab-ship .ct { font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .tab-ship.on .ct { color: var(--accent); }
+
+  /* The clipped panel: the row cannot shrink below its labels, so what does not
+     fit leaves through the panel's edge - the maintainer's screenshot. */
+  .ship-clip { overflow: hidden; }
+  .cut {
+    outline: 1px dashed var(--danger);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  .cut-tag { color: var(--danger); font-weight: 600; }
+
+  /* ── the measure ruler (the five widths, at 2px per px) ─────────────── */
+  .ruler { display: flex; flex-direction: column; gap: 6px; }
+  .ruler .track {
+    position: relative;
+    height: 22px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface2);
+    display: flex;
+    overflow: visible;
+  }
+  .ruler .seg {
+    height: 100%;
+    border-right: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    font-size: 9.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ruler .track .free { flex: 1; background: transparent; }
+  .ruler .track .pad { width: 4px; height: 100%; background: transparent; }
+  .ruler .feet { display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .ruler-legend { font-size: 11px; color: var(--faint); }
+  .ruler-legend b { color: var(--muted); font-weight: 600; }
+
+  /* ── D · states (illustrations: not focusable, described in the caption) ── */
+  .is-hover { color: var(--text); background: var(--surface2); }
+  .is-focus { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .tab-static { cursor: default; }
+  .states { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  .state-table { border-collapse: collapse; font-size: 12px; }
+  .state-table th, .state-table td {
+    border-bottom: 1px solid var(--border);
+    padding: 5px 12px 5px 0;
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .state-table th { color: var(--faint); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .state-table td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .state-table code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; color: var(--muted); }
+
+  /* ── notes ─────────────────────────────────────────────────────────── */
+  .notes h2 {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .note { border: 1px dashed var(--border); border-radius: 10px; padding: 11px 13px; }
+  .note h3 { font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+  .note p { color: var(--muted); font-size: 12px; }
+  .note p + p { margin-top: 6px; }
+  .note b { color: var(--text); font-weight: 600; }
+  .note code {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 11px;
+    background: var(--surface2);
+    border-radius: 4px;
+    padding: 1px 4px;
+    color: var(--muted);
+  }
+  .note table { border-collapse: collapse; font-size: 11.5px; margin-top: 6px; width: 100%; }
+  .note th, .note td {
+    text-align: right;
+    padding: 3px 0 3px 8px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--border);
+  }
+  .note th:first-child, .note td:first-child { text-align: left; padding-left: 0; color: var(--text); }
+  .note th { color: var(--faint); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .note tr.tot td { border-bottom: 0; color: var(--accent); font-weight: 600; }
+
+  .words { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .words .k { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+  .words .w {
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .words .w b { color: var(--text); font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- The five glyphs of panel/tabs.ts, from icons/shapes.ts (24 grid). -->
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><path d="M4.5 9.75 7.5 6.75"/><path d="M16.5 17.25 19.5 14.25"/><path d="M1.5 12h3"/><path d="M19.5 12h3"/><path d="M12 1.5v3"/><path d="M12 19.5v3"/><circle cx="12" cy="12" r="3.75"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+</svg>
+
+<header class="doc-head">
+  <div class="kick">Panel de estado · propuesta de diseño</div>
+  <h1>Los conteos de las pestañas: al lado, en píldora, y sólo cuando hay algo</h1>
+  <p>
+    Cinco pestañas —Cambios, Tareas, Agentes, Trabajos, Revisión— y un conteo cada una.
+    El conteo queda <b>al lado</b> de su palabra (no debajo), se dibuja como una
+    <b>píldora callada</b> que no compite con la etiqueta y <b>sólo aparece cuando hay
+    algo que contar</b>: sin valor («—») y en cero no se dibuja nada, y la palabra se
+    queda sola. Cuando el panel se angosta, las cinco se pliegan a <b>ícono + conteo</b>
+    con la etiqueta en su globo —y el pliegue lo decide el <b>desborde real</b> del
+    navegador, no un ancho fijo—: así ninguna pestaña se corta en el borde del panel.
+  </p>
+  <p class="quote">«una cosa que es de diseño los numeros es mejor abajo del texto o asi esta bien a lado?» — el mantenedor, sobre la fila de pestañas con la última cortada.</p>
+  <p class="quote">«que te parece de que si no hay nada en vez de mostrarse un guion - que ocupa espacio y no dice nada, no se muestre nada, y solo ocupe espacio cuando se esta haciendo algo y este un numero ahi» — el mantenedor, y ésa es la regla de este tablero.</p>
+</header>
+
+<main>
+
+  <!-- ══ A · hoy ══════════════════════════════════════════════════════ -->
+  <section class="frame" aria-labelledby="a-h">
+    <h2 id="a-h"><span class="n">A</span> Hoy, como está</h2>
+    <p class="cap">
+      Lo que hay en <code>panel/PanelTabs.svelte</code>: ícono arriba, «Cambios 8» en una línea
+      con el conteo a 10,5px en <b>—faint</b>. A la izquierda, la columna de 320px del panel:
+      las cinco etiquetas piden <b>285,9px</b> (8px de la fila incluidos) en una caja de
+      <b>312px</b>, o sea 26px de aire. A la derecha, ese aire gastado —el caso del reporte—:
+      forzado a 250px, la quinta pestaña pierde su conteo y se corta en el borde.
+    </p>
+    <div class="frames-inline">
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs-ship" aria-hidden="true">
+                <span class="tab-ship"><svg class="i"><use href="#i-file"/></svg><span class="lb">Cambios <span class="ct">8</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-tasks"/></svg><span class="lb">Tareas <span class="ct">0/3</span></span></span>
+                <span class="tab-ship on"><svg class="i"><use href="#i-clock"/></svg><span class="lb">Agentes <span class="ct">1</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-cog"/></svg><span class="lb">Trabajos <span class="ct">0</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-shield"/></svg><span class="lb">Revisión <span class="ct">—</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>A1 · panel de 320px:</b> entra, con 26px de aire</div>
+      </div>
+
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:250px">
+            <div class="panel ship-clip cut">
+              <div class="tabs-ship" aria-hidden="true">
+                <span class="tab-ship"><svg class="i"><use href="#i-file"/></svg><span class="lb">Cambios <span class="ct">8</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-tasks"/></svg><span class="lb">Tareas <span class="ct">0/3</span></span></span>
+                <span class="tab-ship on"><svg class="i"><use href="#i-clock"/></svg><span class="lb">Agentes <span class="ct">1</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-cog"/></svg><span class="lb">Trabajos <span class="ct">0</span></span></span>
+                <span class="tab-ship"><svg class="i"><use href="#i-shield"/></svg><span class="lb">Revisión <span class="ct">—</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><span class="cut-tag">↑ corte:</span> «Revisión —» pierde su conteo en el borde</div>
+      </div>
+
+      <div class="ruler" style="width:312px">
+        <div class="ruler-legend"><b>Lo que pide la fila de hoy</b>, medido (1px = 1px)</div>
+        <div class="track" style="width:312px">
+          <div class="pad"></div>
+          <div class="seg" style="width:56px">56</div>
+          <div class="seg" style="width:55px">55</div>
+          <div class="seg" style="width:52px">52</div>
+          <div class="seg" style="width:55px">55</div>
+          <div class="seg" style="width:60px">60</div>
+          <div class="free"></div>
+          <div class="pad"></div>
+        </div>
+        <div class="feet" style="width:312px"><span>0</span><span>caja de la fila del panel de 320px: 312px</span></div>
+        <div class="ruler-legend">278px de pestañas (redondeados, 277,9 medidos) + 8px de la fila = <b>286px</b>: quedan 26px de aire, los que un carácter más o una cara algo más ancha que la medida se come entero.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ B · la propuesta a 320 ═══════════════════════════════════════ -->
+  <section class="frame" aria-labelledby="b-h">
+    <h2 id="b-h"><span class="n">B</span> La propuesta · el panel de siempre (320px)</h2>
+    <p class="cap">
+      Etiqueta y conteo en una línea; el conteo en una píldora de 15px con números tabulares.
+      Los valores de hoy: <b>8</b>, <b>0/3</b>, <b>1</b> y después <b>nada</b> y <b>nada</b>.
+      <b>Cambios 8 · Tareas 0/3 · Agentes 1 · Trabajos · Revisión</b>: «0/3» se queda porque es
+      <b>avance</b>, no vacío; el 0 y el «—» no se dibujan, así que la fila pasa de 289,7 a
+      <b>252,2px</b> —recupera <b>37,5px</b>— y quedan 67,8px de aire en la columna de 320px.
+      La pestaña abierta (Agentes) lleva su píldora en acento y la línea de acento debajo.
+    </p>
+    <div class="frames-inline">
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs" role="tablist" aria-label="Secciones del panel">
+                <button class="tab" role="tab" id="b-t-changes" aria-controls="b-p-changes" aria-selected="false" tabindex="-1">
+                  <svg class="i" aria-hidden="true"><use href="#i-file"/></svg>
+                  <span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span>
+                  <span class="tip" aria-hidden="true">Cambios</span>
+                </button>
+                <button class="tab" role="tab" id="b-t-tasks" aria-controls="b-p-tasks" aria-selected="false" tabindex="-1">
+                  <svg class="i" aria-hidden="true"><use href="#i-tasks"/></svg>
+                  <span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span>
+                  <span class="tip" aria-hidden="true">Tareas</span>
+                </button>
+                <button class="tab" role="tab" id="b-t-agents" aria-controls="b-p-agents" aria-selected="true" tabindex="0">
+                  <svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>
+                  <span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span>
+                  <span class="tip" aria-hidden="true">Agentes</span>
+                </button>
+                <button class="tab" role="tab" id="b-t-jobs" aria-controls="b-p-jobs" aria-selected="false" tabindex="-1">
+                  <svg class="i" aria-hidden="true"><use href="#i-cog"/></svg>
+                  <span class="line"><span class="txt">Trabajos</span></span>
+                  <span class="vh">, ninguno</span>
+                  <span class="tip" aria-hidden="true">Trabajos</span>
+                </button>
+                <button class="tab" role="tab" id="b-t-review" aria-controls="b-p-review" aria-selected="false" tabindex="-1">
+                  <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+                  <span class="line"><span class="txt">Revisión</span></span>
+                  <span class="vh">, sin datos</span>
+                  <span class="tip" aria-hidden="true">Revisión</span>
+                </button>
+              </div>
+              <div class="pbody" role="tabpanel" id="b-p-agents" aria-labelledby="b-t-agents">
+                <p class="sum"><b>3 agentes</b> · 1 en marcha</p>
+                <div class="card">
+                  <span class="top"><span class="ring" aria-hidden="true"></span>gentle-ai-verify</span>
+                  <span class="meta">1m 28s · 12 llamadas</span>
+                  <span class="step">cargo test -p gentle-core</span>
+                </div>
+                <div class="card">
+                  <span class="top"><span class="tick" aria-hidden="true">✓</span>gentle-ai-worker</span>
+                  <span class="meta">3m 02s · 24 llamadas</span>
+                  <span class="step">pegado de capturas: parser CF_DIB</span>
+                </div>
+                <div class="card">
+                  <span class="top"><span class="cross" aria-hidden="true">✕</span>gentle-ai-explore</span>
+                  <span class="meta">58s · 4 llamadas</span>
+                  <span class="step">el proveedor agotó la cuota del modelo</span>
+                </div>
+              </div>
+              <div role="tabpanel" id="b-p-changes" aria-labelledby="b-t-changes" hidden></div>
+              <div role="tabpanel" id="b-p-tasks" aria-labelledby="b-t-tasks" hidden></div>
+              <div role="tabpanel" id="b-p-jobs" aria-labelledby="b-t-jobs" hidden></div>
+              <div role="tabpanel" id="b-p-review" aria-labelledby="b-t-review" hidden></div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>B · 320px:</b> dos píldoras menos, 252,2px de 320</div>
+      </div>
+
+      <div class="stage-col" style="max-width:520px">
+        <div class="stage" style="padding:14px 16px; width:400px">
+          <div class="anat">
+            <div class="anat-line">
+              <span class="pill big">8</span>
+              <span class="anat-cap"><b>Píldora</b> · hay algo que mirar</span>
+            </div>
+            <div class="anat-line">
+              <span class="pill big">0/3</span>
+              <span class="anat-cap"><b>Fracción</b> · con total &gt; 0 es avance y se queda</span>
+            </div>
+            <div class="anat-line">
+              <span class="anat-label" style="font-size:20px">Trabajos</span>
+              <span class="anat-cap"><b>Nada</b> · sin valor o en cero no hay píldora ni hueco</span>
+            </div>
+            <div class="anat-line">
+              <span class="anat-label">Trabajos</span><span class="pill">1</span>
+              <span class="anat-cap"><b>Tamaño real</b> · etiqueta 11px / píldora 15×10px</span>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>La píldora, de cerca:</b> las tres caras del conteo (números tabulares)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ B2 · el momento en que aparece un conteo ════════════════════ -->
+  <section class="frame" aria-labelledby="b2-h">
+    <h2 id="b2-h"><span class="n">B2</span> El momento en que aparece un conteo</h2>
+    <p class="cap">
+      Trabajos pasa de <b>nada</b> a <b>1</b>: eso es lo que hay que juzgar, el movimiento. Las
+      cinco pestañas se reparten la fila <b>por igual</b> (64px cada una en la columna de 320px),
+      así que <b>ninguna vecina se mueve</b>. Lo único que pasa es que el grupo «Trabajos 1» se
+      centra de nuevo dentro de su celda: la palabra se corre <b>6,5px</b> a la izquierda —la
+      mitad de los 3px de separación más los 10,0px de la píldora del «1»—. En la angosta el
+      ícono se corre <b>8,0px</b> (la mitad de 6 + 10,0). Al volver a cero se deshace igual.
+    </p>
+    <div class="pair">
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs" aria-hidden="true">
+                <span class="tab tab-static"><svg class="i"><use href="#i-file"/></svg><span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-tasks"/></svg><span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span></span>
+                <span class="tab tab-static on"><svg class="i"><use href="#i-clock"/></svg><span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span></span>
+                <span class="tab tab-static cellmark"><svg class="i"><use href="#i-cog"/></svg><span class="line"><span class="txt">Trabajos</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-shield"/></svg><span class="line"><span class="txt">Revisión</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>Antes · Trabajos sin nada:</b> la palabra sola, centrada en su celda</div>
+      </div>
+
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs" aria-hidden="true">
+                <span class="tab tab-static"><svg class="i"><use href="#i-file"/></svg><span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-tasks"/></svg><span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span></span>
+                <span class="tab tab-static on"><svg class="i"><use href="#i-clock"/></svg><span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span></span>
+                <span class="tab tab-static cellmark"><svg class="i"><use href="#i-cog"/></svg><span class="line"><span class="txt">Trabajos</span><span class="badge">1</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-shield"/></svg><span class="line"><span class="txt">Revisión</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>Después · Trabajos 1:</b> la píldora aparece en la misma celda</div>
+      </div>
+
+      <div style="flex:1; min-width:280px">
+        <div class="shift"><span class="arw">←</span> la palabra: <b>6,5px</b> a la izquierda, dentro de su celda</div>
+        <div class="shift" style="margin-top:6px"><span class="arw">↔</span> las cuatro vecinas: <b>0px</b></div>
+        <div class="shift" style="margin-top:6px"><span class="arw">↓</span> en la angosta, el ícono: <b>8,0px</b></div>
+        <p class="cap" style="margin:10px 0 0">
+          Un vecino sólo se movería si un conteo pidiera más que su parte de 64px (una fracción
+          ancha tipo <b>12/48</b> lo hace), y entonces se mueve una fracción de píxel. Con los
+          valores de hoy, el único movimiento es el de la palabra dentro de su celda.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ C · lo angosto ════════════════════════════════════════════════ -->
+  <section class="frame" aria-labelledby="c-h">
+    <h2 id="c-h"><span class="n">C</span> La angosta · ícono + conteo, etiqueta en el globo</h2>
+    <p class="cap">
+      Cuando la fila <b>no entra</b>, cada pestaña se pliega: ícono y píldora en una línea, la
+      etiqueta escondida (no borrada) y su globo al pasar el mouse o al enfocar. La misma regla
+      del conteo vale acá: <b>Trabajos</b> y <b>Revisión</b> quedan sólo con su ícono, porque no
+      hay nada que contar. Lo que decide el pliegue es el <b>desborde real</b> del navegador
+      (ver la nota 3): C1 mide 250px y la fila pide 252,2, así que se pliega; el panel de 320px
+      de B no. Plegadas piden <b>131,8px</b>.
+    </p>
+    <div class="frames-inline">
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:250px">
+            <div class="panel">
+              <div class="tabs" role="tablist" aria-label="Secciones del panel">
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c1-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-file"/></svg>
+                  <span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span>
+                  <span class="tip" aria-hidden="true">Cambios</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c1-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-tasks"/></svg>
+                  <span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span>
+                  <span class="tip" aria-hidden="true">Tareas</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="true" tabindex="0" aria-controls="c1-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>
+                  <span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span>
+                  <span class="tip" aria-hidden="true">Agentes</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c1-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-cog"/></svg>
+                  <span class="line"><span class="txt">Trabajos</span></span>
+                  <span class="vh">, ninguno</span>
+                  <span class="tip" aria-hidden="true">Trabajos</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c1-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+                  <span class="line"><span class="txt">Revisión</span></span>
+                  <span class="vh">, sin datos</span>
+                  <span class="tip" aria-hidden="true">Revisión</span>
+                </button>
+              </div>
+              <div class="pbody" role="tabpanel" id="c1-p-agents" aria-label="Agentes">
+                <p class="sum"><b>3 agentes</b> · 1 en marcha</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>C1 · 250px</b> (dos px menos de los 252,2 que pide): se pliega sola</div>
+      </div>
+
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:200px">
+            <div class="panel">
+              <div class="tabs" role="tablist" aria-label="Secciones del panel">
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c2-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-file"/></svg>
+                  <span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span>
+                  <span class="tip" aria-hidden="true">Cambios</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c2-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-tasks"/></svg>
+                  <span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span>
+                  <span class="tip" aria-hidden="true">Tareas</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="true" tabindex="0" aria-controls="c2-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>
+                  <span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span>
+                  <span class="tip" aria-hidden="true">Agentes</span>
+                </button>
+                <button class="tab is-open" role="tab" aria-selected="false" tabindex="-1" aria-controls="c2-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-cog"/></svg>
+                  <span class="line"><span class="txt">Trabajos</span></span>
+                  <span class="vh">, ninguno</span>
+                  <span class="tip" aria-hidden="true">Trabajos</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="c2-p-agents">
+                  <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+                  <span class="line"><span class="txt">Revisión</span></span>
+                  <span class="vh">, sin datos</span>
+                  <span class="tip" aria-hidden="true">Revisión</span>
+                </button>
+              </div>
+              <div class="pbody" role="tabpanel" id="c2-p-agents" aria-label="Agentes">
+                <p class="sum"><b>3 agentes</b> · 1 en marcha</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>C2 · 200px:</b> el globo de «Trabajos», abierto (y sin píldora)</div>
+      </div>
+
+      <div style="flex:1; min-width:300px">
+        <table class="state-table">
+          <tr><th>Regla</th><th>Cómo</th></tr>
+          <tr><td>Cuándo</td><td>La fila se mide a sí misma y compara <code>scrollWidth</code> con <code>clientWidth</code>: si el contenido no entra, se pliega. Nada de un ancho fijo escrito en el CSS.</td></tr>
+          <tr><td>Qué se esconde</td><td>La etiqueta pasa a <code>.txt</code> recortada (1×1, <code>clip-path</code>), nunca a <code>display:none</code>: el nombre accesible sigue siendo «Trabajos, ninguno».</td></tr>
+          <tr><td>Qué se ve</td><td>El mismo texto en un globo de 8px de radio que sale bajo la pestaña; sólo para quien mira. No es un <code>title</code>: aparece al enfocar con el teclado.</td></tr>
+          <tr><td>Qué no hace</td><td>No hay pestaña que se caiga del borde: plegadas piden 131,8px, así que entran hasta en 140px.</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ D · estados ══════════════════════════════════════════════════ -->
+  <section class="frame" aria-labelledby="d-h">
+    <h2 id="d-h"><span class="n">D</span> Estados: hover, foco, abierta</h2>
+    <p class="cap">
+      Ilustración (no son botones: el foco real vive en B y C). El anillo de foco es el mismo
+      acento de la casa, <b>corrido 2px hacia adentro</b> (<code>outline-offset: -2px</code>):
+      el global de <code>app.css</code> dibuja a +2 y en una fila de 52px se cruzaría con el
+      borde de abajo y con la pestaña vecina.
+    </p>
+    <div class="states">
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs" aria-hidden="true">
+                <span class="tab tab-static is-hover"><svg class="i"><use href="#i-file"/></svg><span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-tasks"/></svg><span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span></span>
+                <span class="tab tab-static on"><svg class="i"><use href="#i-clock"/></svg><span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span></span>
+                <span class="tab tab-static is-focus"><svg class="i"><use href="#i-cog"/></svg><span class="line"><span class="txt">Trabajos</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-shield"/></svg><span class="line"><span class="txt">Revisión</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>D1 · 320px:</b> hover en Cambios · abierta en Agentes · foco en Trabajos (que no tiene conteo)</div>
+      </div>
+
+      <div class="stage-col">
+        <div class="stage">
+          <div class="panelbox" style="width:230px">
+            <div class="panel">
+              <div class="tabs" aria-hidden="true">
+                <span class="tab tab-static"><svg class="i"><use href="#i-file"/></svg><span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-tasks"/></svg><span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span></span>
+                <span class="tab tab-static on"><svg class="i"><use href="#i-clock"/></svg><span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span></span>
+                <span class="tab tab-static is-focus is-open"><svg class="i"><use href="#i-cog"/></svg><span class="line"><span class="txt">Trabajos</span></span><span class="tip">Trabajos</span></span>
+                <span class="tab tab-static"><svg class="i"><use href="#i-shield"/></svg><span class="line"><span class="txt">Revisión</span></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>D2 · 230px:</b> foco con teclado en una pestaña angosta: anillo + globo</div>
+      </div>
+
+      <div style="flex:1; min-width:320px">
+        <table class="state-table">
+          <tr><th>Estado</th><th>Etiqueta</th><th>Píldora</th><th>Más</th></tr>
+          <tr><td>Reposo</td><td><code>—muted</code></td><td>rellena <code>—surface2</code> / texto <code>—muted</code></td><td>—</td></tr>
+          <tr><td>Hover</td><td><code>—text</code></td><td>igual</td><td>fondo <code>—surface2</code> en toda la celda</td></tr>
+          <tr><td>Foco</td><td><code>—text</code> (o <code>—accent</code>)</td><td>igual</td><td>anillo de acento de 2px, <code>outline-offset:-2px</code></td></tr>
+          <tr><td>Abierta</td><td><code>—accent</code></td><td>rellena <code>—accent</code> / texto <code>—bg</code></td><td>línea de 2px de acento al pie</td></tr>
+          <tr><td>Sin conteo</td><td>como su estado</td><td><b>no se dibuja</b>: ni píldora ni hueco</td><td>el nombre accesible lo dice: «ninguno» / «sin datos»</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ E · tema claro ═══════════════════════════════════════════════ -->
+  <section class="frame" aria-labelledby="e-h">
+    <h2 id="e-h"><span class="n">E</span> La propuesta en tema claro</h2>
+    <p class="cap">
+      El mismo B con los tokens de <code>[data-theme='light']</code> de <code>theme.css</code>:
+      la píldora rellena usa <b>—muted sobre —surface2</b> (5,26:1) y la palabra sin conteo
+      queda en <b>—muted sobre —surface</b> (6,19:1). Ningún color nuevo: todo sale de los seis temas.
+    </p>
+    <div class="frames-inline">
+      <div class="stage-col">
+        <div class="stage" data-theme="light">
+          <div class="panelbox" style="width:320px">
+            <div class="panel">
+              <div class="tabs" role="tablist" aria-label="Secciones del panel">
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="e-p-tasks">
+                  <svg class="i" aria-hidden="true"><use href="#i-file"/></svg>
+                  <span class="line"><span class="txt">Cambios</span><span class="badge">8</span></span>
+                  <span class="tip" aria-hidden="true">Cambios</span>
+                </button>
+                <button class="tab" role="tab" id="e-t-tasks" aria-controls="e-p-tasks" aria-selected="true" tabindex="0">
+                  <svg class="i" aria-hidden="true"><use href="#i-tasks"/></svg>
+                  <span class="line"><span class="txt">Tareas</span><span class="badge">0/3</span></span>
+                  <span class="tip" aria-hidden="true">Tareas</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="e-p-tasks">
+                  <svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>
+                  <span class="line"><span class="txt">Agentes</span><span class="badge">1</span></span>
+                  <span class="tip" aria-hidden="true">Agentes</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="e-p-tasks">
+                  <svg class="i" aria-hidden="true"><use href="#i-cog"/></svg>
+                  <span class="line"><span class="txt">Trabajos</span></span>
+                  <span class="vh">, ninguno</span>
+                  <span class="tip" aria-hidden="true">Trabajos</span>
+                </button>
+                <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="e-p-tasks">
+                  <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+                  <span class="line"><span class="txt">Revisión</span></span>
+                  <span class="vh">, sin datos</span>
+                  <span class="tip" aria-hidden="true">Revisión</span>
+                </button>
+              </div>
+              <div class="pbody" role="tabpanel" id="e-p-tasks" aria-labelledby="e-t-tasks">
+                <p class="sum"><b>1 de 3 tareas</b> · verificando la batería de T6a</p>
+                <div class="card">
+                  <span class="top"><span class="ring" aria-hidden="true"></span>verificar fmt, clippy y tests</span>
+                  <span class="meta">en curso · 1m 07s</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-cap"><b>E · 320px, claro:</b> abierta Tareas, con el 0/3 en acento</div>
+      </div>
+
+      <div class="stage-col" style="max-width:520px">
+        <table class="state-table">
+          <tr><th>Par</th><th>Oscuro</th><th>Claro</th></tr>
+          <tr><td>Píldora rellena</td><td>6,34:1</td><td>5,26:1</td></tr>
+          <tr><td>Píldora abierta</td><td>7,51:1</td><td>5,30:1</td></tr>
+          <tr><td>Etiqueta de reposo</td><td>6,93:1</td><td>6,19:1</td></tr>
+          <tr><td>Etiqueta en hover</td><td>13,00:1</td><td>13,99:1</td></tr>
+          <tr><td><span class="cross" aria-hidden="true">✕</span> —faint sobre —surface2</td><td>4,30:1</td><td>3,92:1</td></tr>
+        </table>
+        <p class="cap" style="margin:10px 0 0">
+          La última fila es la que fija el color de la píldora: sus números van en <b>—muted</b>
+          porque <b>—faint</b> con relleno perdería AA. Y la píldora que no se dibuja no tiene
+          contraste que auditar: el cero y el «—» no ocupan lugar.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ notas ════════════════════════════════════════════════════════ -->
+  <section class="frame notes" aria-labelledby="n-h">
+    <h2 id="n-h">Notas · las decisiones y los números</h2>
+
+    <div class="notes-grid">
+      <div class="note">
+        <h3>1 · Por qué al lado y no debajo</h3>
+        <p>
+          Debajo de la etiqueta son <b>dos líneas de texto</b> por pestaña dentro de una fila de
+          52px, y el panel ya tiene ícono arriba: tres pisos en 52px se leen como una torre, no
+          como una pestaña. Además los valores tienen formas distintas —<b>8</b>, <b>0/3</b>,
+          <b>1</b>, y dos que no dicen nada—, así que abajo quedarían columnas apiladas de anchos
+          desiguales; al lado, cada número cierra su propia palabra y la fila se lee de un tirón:
+          «Cambios 8 · Tareas 0/3 · Agentes 1 · Trabajos · Revisión».
+        </p>
+      </div>
+
+      <div class="note">
+        <h3>2 · Por qué una píldora y qué la hace callada</h3>
+        <p>
+          El conteo es un dato, no una acción: tiene que estar y no pedir turno. Cuatro cosas lo
+          bajan de tono sin esconderlo: es <b>más chico</b> que la etiqueta (10px contra 11px),
+          va en <b>—muted</b> en vez de <b>—text</b>, usa <b>números tabulares</b> (los dígitos no
+          bailan cuando el valor cambia) y la <b>píldora</b> lo agrupa para que no se lea como
+          parte de la palabra. Rellena en <b>—surface2</b> con <b>—muted</b> (6,34:1 oscuro /
+          5,26:1 claro); en la pestaña abierta toma el acento (7,51:1 / 5,30:1).
+          <b>—faint</b> sobre <b>—surface2</b> daría 4,30:1 y 3,92:1: por eso la píldora no usa
+          <b>—faint</b> con relleno.
+        </p>
+      </div>
+
+      <div class="note">
+        <h3>3 · Sólo cuando hay algo: el «—» y el 0 no se dibujan</h3>
+        <p>
+          La regla del mantenedor: <b>nada cuando no hay nada</b>. El guión «—» ocupa lugar y no
+          dice nada —no es un cero, es la ausencia de respuesta—, y un <b>0</b> en una pestaña
+          que vigila trabajo tampoco: si no hay nada corriendo, no hay nada que mirar ahí.
+        </p>
+        <p>
+          Entonces la píldora <b>sólo se dibuja cuando hay algo que contar</b>. Eso hace que
+          <b>la aparición misma sea la señal</b>: un número que aparece en Trabajos es un trabajo
+          nuevo, sin que nadie lea un 0 antes. Y la fila queda más liviana cuando no pasa nada:
+          con los valores de hoy pasa de 289,7 a <b>252,2px</b> (recupera <b>37,5px</b>) y deja
+          67,8px de aire en la columna de 320px.
+        </p>
+        <p>
+          <b>«0/3» se queda</b>: es avance, no vacío, y esconde la única información que la
+          pestaña tiene (van 0 de 3). Una fracción con total 0 (<b>0/0</b>) no aporta nada y se
+          esconde igual que el «—».
+        </p>
+        <p>
+          <b>Lo que se esconde no se pierde para quien lee con el oído:</b> el nombre accesible de
+          la pestaña sigue diciendo el conteo —«Trabajos, ninguno» / «Jobs, none»; «Revisión, sin
+          datos» / «Review, no data»— con un texto de 1×1 que nadie ve. El globo angosto sigue
+          diciendo sólo la etiqueta.
+        </p>
+        <p>
+          <b>El precio es el movimiento</b> (B2): la píldora aparece dentro de la celda y la
+          palabra se corre <b>6,5px</b>; las vecinas no se mueven porque las cinco se reparten la
+          fila por igual. Es poco y pasa una vez por trabajo, a cambio de una fila limpia todo el
+          resto del tiempo.
+        </p>
+      </div>
+
+      <div class="note">
+        <h3>4 · Lo angosto: desborde real, no un ancho fijo</h3>
+        <p>
+          Los anchos de abajo salen de medir la pila real en este checkout —<b>Segoe UI
+          Semibold</b> (la primera cara que resuelve la pila de <code>app.css</code> en Windows),
+          11px/600 la etiqueta y 10px el conteo, con <code>System.Drawing</code>—: etiquetas
+          Cambios 43,1 · Tareas 32,2 · Agentes 40,8 · Trabajos 42,4 · Revisión 41,8 =
+          <b>200,4px</b>.
+        </p>
+        <table>
+          <tr><th>Pestaña</th><th>Etiqueta</th><th>Con su píldora</th></tr>
+          <tr><td>Cambios</td><td>43,1</td><td>57,7</td></tr>
+          <tr><td>Tareas</td><td>32,2</td><td>56,5</td></tr>
+          <tr><td>Agentes</td><td>40,8</td><td>53,9</td></tr>
+          <tr><td>Trabajos</td><td>42,4</td><td>42,4</td></tr>
+          <tr><td>Revisión</td><td>41,8</td><td>41,8</td></tr>
+          <tr class="tot"><td>Fila</td><td>200,4</td><td>252,2</td></tr>
+        </table>
+        <p>
+          <b>Pero esta cuenta no puede ser el interruptor.</b> Ya lo intentamos: la versión
+          anterior de este tablero plegaba la fila a 310px, sacado de mediciones como ésa —y la
+          fila de hoy, que acá pide <b>286px</b> en una caja de 312, se corta igual en la captura
+          del mantenedor—. La razón es que estos anchos vienen de <b>GDI+</b> y la ventana dibuja
+          con <b>DirectWrite</b>: el navegador rinde unos puntos más ancho, y un umbral fijo
+          hereda el error —justo en el borde, donde se corta la última pestaña—.
+        </p>
+        <p>
+          Por eso la regla que se propone es el <b>desborde real</b>: la fila se mide a sí misma
+          (abre la forma completa, compara <code>scrollWidth</code> con <code>clientWidth</code>)
+          y se pliega sólo si <b>el navegador</b> dice que no entra. Ningún número que
+          envejezca; el mismo panel de 320px deja de cortarse aunque la cara cambie.
+          La medición queda como expectativa, no como regla: <b>252,2px</b> con los valores de
+          hoy, <b>267,5px</b> con valores anchos (<b>12</b>, <b>12/48</b>, <b>3</b>) y
+          <b>131,8px</b> ya plegada. Este tablero corre la regla de verdad: C1 mide 250px y se
+          pliega, B mide 320px y no.
+        </p>
+      </div>
+
+      <div class="note">
+        <h3>5 · Tokens, contraste y lo único nuevo</h3>
+        <p>
+          <b>Tokens:</b> todos de <code>theme.css</code>/<code>app.css</code> —<code>—surface</code>,
+          <code>—surface2</code>, <code>—border</code>, <code>—text</code>, <code>—muted</code>,
+          <code>—faint</code>, <code>—accent</code>, <code>—bg</code>, <code>—danger</code>,
+          <code>—success</code>, <code>—shadow</code> y <code>—chrome-row-h: 52px</code>—.
+          <code>design/system.md</code> está viejo (app.css cambió después) y no se usó: ningún
+          color, tamaño ni radio de este tablero sale de ahí.
+        </p>
+        <p>
+          <b>AA:</b> el peor par del tablero es la etiqueta en reposo (6,93:1 oscuro / 6,19:1
+          claro); la píldora rellena 6,34 / 5,26; la abierta 7,51 / 5,30. Todo por encima de 4,5.
+        </p>
+        <p>
+          <b>Lo único nuevo de la escala:</b> el <b>10px</b> de la píldora (hoy el conteo va a
+          10,5px en <code>app.css</code>) y el 9,5px de las reglas de este tablero, que no es UI.
+        </p>
+      </div>
+    </div>
+
+    <div class="words">
+      <span class="k">Palabras · EN</span>
+      <span class="w"><b>Changes</b> · Cambios</span>
+      <span class="w"><b>Tasks</b> · Tareas</span>
+      <span class="w"><b>Agents</b> · Agentes</span>
+      <span class="w"><b>Jobs</b> · Trabajos</span>
+      <span class="w"><b>Review</b> · Revisión</span>
+      <span class="w"><b>Panel sections</b> · Secciones del panel</span>
+      <span class="w"><b>none</b> · ninguno</span>
+      <span class="w"><b>no data</b> · sin datos</span>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // THE NARROW RULE, MEASURED. A fixed width derived from font metrics cannot be
+  // the switch: those metrics (GDI+) are narrower than what the window draws
+  // (DirectWrite), which is exactly how the shipped row clipped at 320px while a
+  // 310px threshold said it should not. So each row asks the browser instead:
+  // restore the full form, compare scrollWidth with clientWidth, and fold only if
+  // the content really does not fit. Removing the attribute and reading
+  // scrollWidth happen in the same task, so no intermediate frame is painted.
+  (function () {
+    const rows = Array.prototype.slice.call(document.querySelectorAll('.tabs'));
+
+    function measure(row) {
+      if (!row.clientWidth) return;
+      row.removeAttribute('data-narrow');
+      if (row.scrollWidth - row.clientWidth > 0.5) row.setAttribute('data-narrow', '');
+    }
+
+    function measureAll() {
+      rows.forEach(measure);
+    }
+
+    measureAll();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureAll);
+
+    // The box, not the row: observing what the writer mutates is how a
+    // ResizeObserver loops.
+    const boxes = Array.prototype.slice.call(document.querySelectorAll('.panelbox'));
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(measureAll);
+      boxes.forEach(function (box) { observer.observe(box); });
+    } else {
+      window.addEventListener('resize', measureAll);
+    }
+  })();
+</script>
+</body>
+</html>

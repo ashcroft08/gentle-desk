@@ -11,9 +11,11 @@ import {
   clockOf,
   elapsed,
   noteOf,
+  pillOf,
   shares,
   span,
   tabCount,
+  tabPill,
 } from './format'
 import { helpersPanel, helperRow } from '../test-support/helpers'
 import {
@@ -55,6 +57,55 @@ describe('the tab counts', () => {
 
   it('draws a dash for the review mode, which is no count (S7)', () => {
     expect(tabCount('review', panelView({ review: reviewView() }), null)).toBe(DASH)
+  })
+})
+
+describe('the pill a tab draws, and when it draws nothing (S13)', () => {
+  it('reads the mark itself: a value, a dash, a zero and a fraction', () => {
+    expect(pillOf('8')).toEqual({ kind: 'value', text: '8' })
+    expect(pillOf(DASH)).toEqual({ kind: 'missing' })
+    // The maintainer's rule: «si no hay nada... no se muestre nada». A zero is
+    // nothing to look at, and the dash is not even a zero - it is no answer.
+    expect(pillOf('0')).toEqual({ kind: 'none' })
+    // «0/3» se queda: it is progress, and the only information the tab has.
+    expect(pillOf('0/3')).toEqual({ kind: 'fraction', text: '0/3', done: 0, total: 3 })
+    expect(pillOf('12/48')).toEqual({ kind: 'fraction', text: '12/48', done: 12, total: 48 })
+    // A fraction of nothing says nothing either.
+    expect(pillOf('0/0')).toEqual({ kind: 'none' })
+  })
+
+  it('draws no pill while the child has not answered for the section', () => {
+    const panel = panelView()
+
+    for (const tab of ['changes', 'tasks', 'agents', 'jobs', 'review'] as const) {
+      expect(tabPill(tab, panel, null)).toEqual({ kind: 'missing' })
+    }
+  })
+
+  it('draws the count a section really has', () => {
+    expect(tabPill('changes', panelView({ changes: changesView({ count: 8 }) }), null)).toEqual({
+      kind: 'value',
+      text: '8',
+    })
+    expect(
+      tabPill('tasks', panelView({ todo: todoView({ done: 0, total: 3 }) }), null),
+    ).toEqual({ kind: 'fraction', text: '0/3', done: 0, total: 3 })
+    expect(tabPill('jobs', panelView({ jobs: jobsView([jobView('j1')]) }), null)).toEqual({
+      kind: 'value',
+      text: '1',
+    })
+  })
+
+  it('draws no pill for a zero, whatever the section', () => {
+    // Nothing changed, nothing runs, no agent, no task at all: five words alone.
+    expect(tabPill('changes', panelView({ changes: changesView({ count: 0 }) }), null)).toEqual({
+      kind: 'none',
+    })
+    expect(tabPill('jobs', panelView({ jobs: jobsView([]) }), null)).toEqual({ kind: 'none' })
+    expect(tabPill('agents', panelView(), helpersPanel([]))).toEqual({ kind: 'none' })
+    expect(tabPill('tasks', panelView({ todo: todoView({ done: 0, total: 0 }) }), null)).toEqual({
+      kind: 'none',
+    })
   })
 })
 
