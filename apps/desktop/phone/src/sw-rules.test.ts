@@ -3,12 +3,17 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  BADGE_DATA_URI,
   CACHE,
   CACHE_PREFIX,
+  chatDeepLink,
+  chatIdFrom,
   handlable,
   isApiPath,
   NETWORK_TIMEOUT_MS,
+  notificationCopy,
   originOf,
+  parsePushPayload,
   SHELL,
   shellEntry,
   shellUrl,
@@ -90,5 +95,58 @@ describe('the shell it keeps', () => {
   it('waits a short, bounded time for the network before the shell answers', () => {
     expect(NETWORK_TIMEOUT_MS).toBeGreaterThan(0)
     expect(NETWORK_TIMEOUT_MS).toBeLessThanOrEqual(5000)
+  })
+})
+
+describe('the push handlers (web-push T5)', () => {
+  it('reads only the three-field payload the server encrypts', () => {
+    expect(parsePushPayload({ kind: 'needs-you', chat: 'refactor-auth', chatId: 'c1' })).toEqual({
+      kind: 'needs-you',
+      chat: 'refactor-auth',
+      chatId: 'c1',
+    })
+    expect(parsePushPayload({ kind: 'question', chat: 'web', chatId: 'c2' })).not.toBeNull()
+    expect(parsePushPayload({ kind: 'done', chat: 'release', chatId: 'c3' })).not.toBeNull()
+    for (const bad of [
+      null,
+      'not an object',
+      { kind: 'other', chat: 'x', chatId: 'c' },
+      { kind: 'done', chat: 'x', chatId: '' },
+      { kind: 'done', chat: '', chatId: 'c' },
+    ]) {
+      expect(parsePushPayload(bad)).toBeNull()
+    }
+  })
+
+  it('words the title and the artboard one-liner per kind in both languages', () => {
+    expect(notificationCopy('needs-you', 'es')).toEqual({
+      titlePrefix: 'Te necesita',
+      body: 'Un agente espera que confirmes algo.',
+    })
+    expect(notificationCopy('question', 'es')).toEqual({
+      titlePrefix: 'Pregunta pendiente',
+      body: 'Hay una pregunta esperando tu respuesta.',
+    })
+    expect(notificationCopy('done', 'es')).toEqual({
+      titlePrefix: 'Terminó',
+      body: 'Terminó una respuesta.',
+    })
+    expect(notificationCopy('needs-you', 'en').titlePrefix).toBe('Needs you')
+    expect(notificationCopy('done', 'en').body).toBe('A reply finished.')
+  })
+
+  it('opens the PWA hash deep link to the chat, under the worker scope', () => {
+    expect(chatDeepLink(SCOPE, 'c1')).toBe(`${SCOPE}#/chat/c1`)
+    expect(chatDeepLink(SCOPE, 'chat one/x')).toBe(
+      `${SCOPE}#/chat/${encodeURIComponent('chat one/x')}`,
+    )
+    expect(chatDeepLink(ROOT, 'c1')).toBe(`${ROOT}#/chat/c1`)
+    expect(chatIdFrom({ chatId: 'c1' })).toBe('c1')
+    expect(chatIdFrom({})).toBeNull()
+  })
+
+  it('ships a monochrome SVG badge as a data URI', () => {
+    expect(BADGE_DATA_URI.startsWith('data:image/svg+xml,')).toBe(true)
+    expect(decodeURIComponent(BADGE_DATA_URI)).toContain('fill="#ffffff"')
   })
 })

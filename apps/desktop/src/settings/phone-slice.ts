@@ -20,4 +20,6 @@ export const OFF_PHONE: PhoneView = {
   tailnet: { type: 'Unread' },
   published: false,
   notice: null,
+  push: false,
+  push_devices: [],
 }

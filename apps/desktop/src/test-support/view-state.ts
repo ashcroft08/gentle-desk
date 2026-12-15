@@ -114,6 +114,8 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
       tailnet: { type: 'Unread' },
       published: false,
       notice: null,
+      push: false,
+      push_devices: [],
     },
     workspace_notice: null,
     sessions_notice: null,

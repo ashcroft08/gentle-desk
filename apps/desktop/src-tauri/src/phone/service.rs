@@ -36,7 +36,7 @@ use super::saved::Saved;
 use super::serve::{CliServe, ServeRead, ServeStatus};
 use super::server::{Config, Server};
 use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
-use crate::contract::{PhoneTailnetView, PhoneView};
+use crate::contract::{PhonePushDeviceView, PhoneTailnetView, PhoneView};
 
 /// The last read of this machine: the tailnet facts and what Tailscale serves,
 /// `None` until the first read answers.
@@ -394,6 +394,23 @@ impl Service {
             (Some(Ok(serve)), Some(prefix)) => serve.publishes(port, prefix),
             _ => false,
         };
+        let push = self.push_enabled();
+        let push_devices: Vec<PhonePushDeviceView> = if push {
+            inner
+                .push
+                .as_ref()
+                .and_then(|store| store.subscriptions().ok())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| PhonePushDeviceView {
+                    label: entry.label,
+                    created_at: entry.created_at as f64,
+                    last_push_at: entry.last_push_at.map(|at| at as f64),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let (command, address) = match prefix.as_deref() {
             Some(prefix) => {
                 // The serve line the user runs once, and the address the phone
@@ -434,6 +451,8 @@ impl Service {
             tailnet,
             published,
             notice: inner.notice.clone(),
+            push,
+            push_devices,
         }
     }
 

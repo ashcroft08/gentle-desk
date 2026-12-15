@@ -44,6 +44,8 @@ function on(): PhoneView {
     tailnet: { type: 'Ready', data: { machine: MACHINE, owner_verified: true } },
     published: false,
     notice: null,
+    push: false,
+    push_devices: [],
   }
 }
 

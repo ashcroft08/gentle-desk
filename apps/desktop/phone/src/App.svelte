@@ -128,6 +128,7 @@
       savedTotal={reads.total}
       {language}
       {copy}
+      push={true}
       onOpen={(row) => shell.move({ kind: 'chat', chat: row.id, view: 'chat' }, true)}
       onHistory={() => shell.move(HISTORY, true)}
     />

@@ -28,6 +28,11 @@ export const CONTINUE_URL = 'api/continue'
 /** The history's list (phone-sessions S1, S8): one GET, filtered by workspace. */
 export const SAVED_URL = 'api/saved'
 
+/** Web Push (web-push S3, T5): the key read and the two subscription writes. */
+export const PUSH_KEY_URL = 'api/push/key'
+export const PUSH_SUBSCRIBE_URL = 'api/push/subscribe'
+export const PUSH_UNSUBSCRIBE_URL = 'api/push/unsubscribe'
+
 /** One chat's stream, by the id the inbox carried. */
 export function chatUrl(chat: string): string {
   return `api/chat?id=${encodeURIComponent(chat)}`

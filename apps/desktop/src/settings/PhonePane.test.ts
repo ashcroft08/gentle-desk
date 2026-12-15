@@ -54,6 +54,8 @@ function off(): PhoneView {
     tailnet: { type: 'Unread' },
     published: false,
     notice: null,
+    push: false,
+    push_devices: [],
   }
 }
 
@@ -70,6 +72,8 @@ function on(): PhoneView {
     tailnet: { type: 'Ready', data: { machine: MACHINE, owner_verified: true } },
     published: false,
     notice: null,
+    push: false,
+    push_devices: [],
   }
 }
 
@@ -95,9 +99,14 @@ function pane(phone: PhoneView): HTMLElement {
   return render(PhonePane, { props: { phone } }).container
 }
 
-/** The switch, whatever state it is in. */
+/** The access switch: the first switch, above the notification card's own. */
 function switchOf(panel: HTMLElement): HTMLElement {
-  return within(panel).getByRole('switch')
+  return within(panel).getAllByRole('switch')[0]
+}
+
+/** The notification switch (web-push T5). */
+function pushSwitchOf(panel: HTMLElement): HTMLElement {
+  return within(panel).getByRole('switch', { name: EN.pushSwitchLabel })
 }
 
 /** The button whose name is `copy.copy`, or the one the test names. */
@@ -243,5 +252,94 @@ describe('the Phone pane', () => {
         cleanup()
       }
     }
+  })
+})
+
+/** The same run with notifications on and one subscribed phone (web-push T5). */
+function pushOn(overrides: Partial<PhoneView> = {}): PhoneView {
+  const created = Date.UTC(2026, 11, 15, 2, 40)
+  const last = created + 3 * 60 * 1000
+  return {
+    ...on(),
+    push: true,
+    push_devices: [
+      { label: 'Android \u00b7 Chrome', created_at: created, last_push_at: last },
+    ],
+    ...overrides,
+  }
+}
+
+describe('the notification card (web-push T5)', () => {
+  it('is not drawn at all while phone access is off', () => {
+    const panel = pane(off())
+
+    expect(panel.textContent).not.toContain(EN.pushTitle)
+    expect(panel.textContent).not.toContain(EN.pushSwitchLabel)
+    expect(within(panel).getAllByRole('switch')).toHaveLength(1)
+  })
+
+  it('draws artboard A: the switch alone while notifications are off', async () => {
+    const panel = pane(on())
+
+    expect(panel.textContent).toContain(EN.pushTitle)
+    expect(panel.textContent).toContain(EN.pushHint)
+    expect(panel.textContent).toContain(EN.pushOffSub)
+    expect(pushSwitchOf(panel).getAttribute('aria-checked')).toBe('false')
+    expect(panel.textContent).not.toContain(EN.momentNeedsTitle)
+    expect(panel.textContent).not.toContain(EN.sendTest)
+
+    await fireEvent.click(pushSwitchOf(panel))
+    await tick()
+    expect(sent()).toEqual([{ type: 'SetPhonePush', data: { on: true } }])
+  })
+
+  it('draws artboard B: moments, preconditions, devices, remove and the test button', async () => {
+    const panel = pane(pushOn())
+
+    expect(pushSwitchOf(panel).getAttribute('aria-checked')).toBe('true')
+    expect(panel.textContent).toContain(EN.pushOnSub)
+    expect(panel.textContent).toContain(EN.momentNeedsTitle)
+    expect(panel.textContent).toContain(EN.momentNeedsHint)
+    expect(panel.textContent).toContain(EN.momentQuestionTitle)
+    expect(panel.textContent).toContain(EN.momentDoneTitle)
+    expect(panel.textContent).toContain(EN.preconditionAppTitle)
+    expect(panel.textContent).toContain(EN.preconditionAppHint)
+    expect(panel.textContent).toContain(EN.preconditionPwaTitle)
+    expect(panel.textContent).toContain(EN.preconditionPwaHint)
+    expect(panel.textContent).toContain('Android \u00b7 Chrome')
+    expect(panel.textContent).toContain(EN.subscribedAt(''))
+    expect(panel.textContent).toContain(EN.lastPush('3m').split('3m')[0])
+    expect(panel.textContent).toContain(EN.pushSecurityBody)
+
+    await fireEvent.click(button(panel, EN.removeDevice))
+    await tick()
+    expect(sent()).toEqual([{ type: 'RemovePhonePushDevice', data: { index: 0 } }])
+
+    await fireEvent.click(button(panel, EN.sendTest))
+    await tick()
+    expect(sent()).toEqual([
+      { type: 'RemovePhonePushDevice', data: { index: 0 } },
+      { type: 'TestPhonePush' },
+    ])
+  })
+
+  it('turns notifications off with one intent', async () => {
+    const panel = pane(pushOn())
+
+    await fireEvent.click(pushSwitchOf(panel))
+    await tick()
+
+    expect(sent()).toEqual([{ type: 'SetPhonePush', data: { on: false } }])
+  })
+
+  it('draws the notification card in Spanish too', () => {
+    setLanguage('es')
+    const panel = pane(pushOn())
+
+    expect(panel.textContent).toContain(ES.pushTitle)
+    expect(panel.textContent).toContain(ES.momentNeedsTitle)
+    expect(panel.textContent).toContain(ES.preconditionPwaTitle)
+    expect(button(panel, ES.removeDevice)).toBeTruthy()
+    expect(button(panel, ES.sendTest)).toBeTruthy()
   })
 })

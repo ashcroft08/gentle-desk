@@ -328,7 +328,7 @@ describe('the Settings dialog', () => {
     const dialog = await openSettings({}, VERSION, { phone: off.phone })
 
     await pick(dialog, PHONE)
-    const phoneSwitch = () => within(pane(dialog)).getByRole('switch')
+    const phoneSwitch = () => within(pane(dialog)).getAllByRole('switch')[0]
 
     expect(phoneSwitch().getAttribute('aria-checked')).toBe('false')
     expect(within(pane(dialog)).getByText(/no port is opened/)).toBeTruthy()
@@ -350,6 +350,8 @@ describe('the Settings dialog', () => {
           tailnet: { type: 'Unread' },
           published: false,
           notice: null,
+          push: false,
+          push_devices: [],
         },
       }),
     )

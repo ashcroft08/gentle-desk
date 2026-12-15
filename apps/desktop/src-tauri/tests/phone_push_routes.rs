@@ -219,6 +219,30 @@ fn the_get_key_route_answers_the_same_65_byte_public_key() {
     );
 }
 
+#[test]
+fn the_phone_view_lists_subscribed_devices_with_label_and_times() {
+    let phone = Phone::start(true);
+    let (p256dh, auth) = valid_keys();
+    let answer = phone.post(
+        "/api/push/subscribe",
+        &subscribe_body(&endpoint(1), &p256dh, &auth),
+        Some("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"),
+    );
+    assert_eq!(status_of(&answer), 200);
+
+    let view = phone.service.view(true);
+    assert!(view.push, "the view carries the enabled push flag");
+    assert_eq!(view.push_devices.len(), 1);
+    assert_eq!(view.push_devices[0].label, "Android \u{b7} Chrome");
+    assert!(view.push_devices[0].created_at > 0.0);
+    assert_eq!(view.push_devices[0].last_push_at, None);
+
+    let off = Phone::start(false);
+    let off_view = off.service.view(true);
+    assert!(!off_view.push);
+    assert!(off_view.push_devices.is_empty());
+}
+
 // ------------------------------------------------------------------ rotation
 
 #[test]
