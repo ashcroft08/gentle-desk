@@ -63,6 +63,12 @@ pub enum Refusal {
     /// A pending attachment id is not in the chat it was asked of
     /// (phone-attachments T2). Answered as the same bare 404 an unknown route is.
     Attachment,
+    /// The app-owned attachments folder is at its file or byte cap
+    /// (phone-attachments S4; T3). Answered 507, and nothing is evicted.
+    StorageFull,
+    /// The app-owned attachments folder could not be read, written or cleaned
+    /// (phone-attachments S4; T3). Answered 503, and no path or OS text leaks.
+    StorageUnavailable,
     /// More actions at once than the phone may spend (T4).
     TooManyActions,
     /// More push writes at once than the phone may spend (web-push S3, T3).
@@ -114,6 +120,8 @@ impl Refusal {
             Self::Attachment => 404,
             Self::AttachmentCap => 409,
             Self::AttachmentTooLarge => 413,
+            Self::StorageFull => 507,
+            Self::StorageUnavailable => 503,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
@@ -168,6 +176,8 @@ impl Refusal {
             Self::ChatCap => "your computer has no room for another chat right now",
             Self::AttachmentCap => "this message already has the most attachments it may carry",
             Self::AttachmentTooLarge => "the image is larger than this message accepts",
+            Self::StorageFull => "this computer has no room for more uploaded documents right now",
+            Self::StorageUnavailable => "the phone's attachment folder is not available right now",
             Self::OpenFailed => "the chat could not be started on the computer",
             Self::TooManyActions => "too many actions at once",
             Self::TooManyPushes => "too many push requests at once",

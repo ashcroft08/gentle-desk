@@ -62,10 +62,11 @@
 //! - `POST /<prefix>/api/continue` — open one saved session as a chat on the
 //!   computer, in the background, and answer the chat's id (phone-sessions S4).
 //! - `POST /<prefix>/api/upload` — attach one validated PNG, JPEG or WebP image
-//!   to a chat's pending images (phone-attachments S3, S5; T2), the one route
+//!   (S3; T2) or one validated PDF/txt/md/csv/json/docx/xlsx document into the
+//!   app-owned folder (S4; T3) to a chat's pending attachments, the one route
 //!   with `MAX_UPLOAD_BODY_BYTES`.
-//! - `POST /<prefix>/api/upload/remove` — take one pending image back off that
-//!   chat (phone-attachments S3, S5; T2).
+//! - `POST /<prefix>/api/upload/remove` — take one pending image or document
+//!   back off that chat (S3, S4; T2, T3).
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the
@@ -116,6 +117,7 @@ mod admission;
 mod alias;
 mod appearance;
 mod assets;
+mod attachments;
 mod head;
 mod live;
 mod prefix;
@@ -134,8 +136,8 @@ mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, ACTION_BURST, ACTION_REFILL,
-    MAX_TEXT_CHARS,
+    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, UploadKind, ACTION_BURST,
+    ACTION_REFILL, MAX_TEXT_CHARS,
 };
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, route_body_length, samesite,
@@ -146,6 +148,9 @@ pub use appearance::{chrome, theme, view_language, view_theme, watch_theme, Them
 pub use assets::{
     all, built, cache_of, get, is_hashed, mime_of, page, page_of, Embedded, INDEX, PLACEHOLDER,
     SERVICE_WORKER,
+};
+pub use attachments::{
+    AttachmentError, Attachments, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES, MAX_ATTACHMENT_TOTAL,
 };
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
@@ -177,5 +182,6 @@ pub use server::{
 };
 pub use service::Service;
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
+pub use upload::MAX_DOCUMENT_BYTES;
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};
 pub use workspaces::{KnownWorkspace, WorkspaceIndex, Workspaces};

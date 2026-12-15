@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::access::Access;
 use super::action::Actions;
+use super::attachments::{Attachments, ATTACHMENTS_DIR};
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::push::{
@@ -77,6 +78,11 @@ pub struct Service {
     /// cannot be stored and the switch says so instead of opening a server with
     /// a prefix nothing knows.
     dir: Option<PathBuf>,
+    /// The app-owned document folder beside the prefix
+    /// (`<roaming app data>/gentle-desk/phone/attachments`, S4; T3). `None` when
+    /// this machine has no roaming app data folder; nothing is created until
+    /// the first accepted document.
+    attachments: Option<Arc<Attachments>>,
     /// Where `tailscale status --json` is read from.
     tailnet: Arc<dyn Tailnet>,
     /// Where `tailscale serve status --json` is read from.
@@ -133,7 +139,11 @@ impl Service {
         serve: Arc<dyn ServeRead>,
         config: Config,
     ) -> Self {
+        let attachments = dir
+            .as_ref()
+            .map(|folder| Arc::new(Attachments::new(folder.join(ATTACHMENTS_DIR))));
         Self {
+            attachments,
             dir,
             tailnet,
             serve,
@@ -178,6 +188,13 @@ impl Service {
     /// The cell that lists the known workspaces, shared by every server start.
     pub fn workspaces(&self) -> &Arc<Workspaces> {
         &self.workspaces
+    }
+
+    /// The app-owned folder for phone documents (S4; T3), `None` when this
+    /// machine has no phone state folder. The folder itself is created only when
+    /// the first accepted document arrives.
+    pub fn attachments(&self) -> Option<Arc<Attachments>> {
+        self.attachments.clone()
     }
 
     /// Set whether Web Push's routes are enabled (web-push S3, T3). OFF is the
@@ -306,6 +323,11 @@ impl Service {
     /// ([`PhoneView::notice`]), never a crashed app. A start of a server that is
     /// already running is a no-op, so the switch can be asked twice.
     pub fn start(&self) -> Result<(), String> {
+        // Retention on server start (S4; T3): delete files older than 7 days,
+        // without creating the folder when it does not exist.
+        if let Some(store) = &self.attachments {
+            let _ = store.prune(std::time::SystemTime::now());
+        }
         let prefix = self.prefix()?;
         let push = self.push_store()?;
         // Prewarm the subscription cache while the flag is ON: notify_fold then

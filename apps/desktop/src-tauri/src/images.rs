@@ -80,18 +80,106 @@ impl Mime {
     }
 }
 
-/// One image a chat holds, already read: the send needs its bytes, the composer
-/// needs its name, and the prompt names where it came from.
+/// The document types the phone may upload into the app-owned folder
+/// (phone-attachments S4; T3), recognized by their extension and proved by
+/// their bytes in [`crate::phone`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentType {
+    Pdf,
+    Txt,
+    Md,
+    Csv,
+    Json,
+    Docx,
+    Xlsx,
+}
+
+impl DocumentType {
+    /// The type an extension names, case-insensitively. Only these are document
+    /// types this app accepts.
+    pub fn of_extension(extension: &str) -> Option<Self> {
+        match extension.to_ascii_lowercase().as_str() {
+            "pdf" => Some(Self::Pdf),
+            "txt" => Some(Self::Txt),
+            "md" => Some(Self::Md),
+            "csv" => Some(Self::Csv),
+            "json" => Some(Self::Json),
+            "docx" => Some(Self::Docx),
+            "xlsx" => Some(Self::Xlsx),
+            _ => None,
+        }
+    }
+
+    /// The safe extension the stored file takes: always this lowercase one,
+    /// never a segment from the phone's display name.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Txt => "txt",
+            Self::Md => "md",
+            Self::Csv => "csv",
+            Self::Json => "json",
+            Self::Docx => "docx",
+            Self::Xlsx => "xlsx",
+        }
+    }
+
+    /// The MIME type the preview scheme names it with.
+    pub fn essence(self) -> &'static str {
+        match self {
+            Self::Pdf => "application/pdf",
+            Self::Txt => "text/plain",
+            Self::Md => "text/markdown",
+            Self::Csv => "text/csv",
+            Self::Json => "application/json",
+            Self::Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            Self::Xlsx => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+    }
+}
+
+/// What one pending attachment is: an image pi's `images` field carries, or a
+/// document that travels by path only (phone-attachments S4; T3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachmentKind {
+    Image(Mime),
+    Document(DocumentType),
+}
+
+impl AttachmentKind {
+    /// The MIME type of the bytes, for the preview scheme and the answer.
+    pub fn essence(self) -> &'static str {
+        match self {
+            Self::Image(mime) => mime.essence(),
+            Self::Document(document) => document.essence(),
+        }
+    }
+
+    /// Whether this attachment is an image pi's `images` field takes.
+    pub fn is_image(self) -> bool {
+        matches!(self, Self::Image(_))
+    }
+
+    /// Whether this attachment is a phone document in the app-owned folder.
+    pub fn is_document(self) -> bool {
+        matches!(self, Self::Document(_))
+    }
+}
+
+/// One attachment a chat holds, already read: the send needs its bytes, the
+/// composer needs its name, and the prompt names where it came from.
 #[derive(Debug, Clone)]
 pub struct Attachment {
     pub id: String,
     pub name: String,
     /// The file the user dropped or picked, and `None` for an image the shell
-    /// read itself - a pasted screenshot - which has no file behind it.
+    /// read itself - a pasted screenshot - which has no file behind it. A
+    /// document always has the real file in the phone's owned folder.
     pub path: Option<PathBuf>,
-    pub mime: Mime,
+    pub mime: AttachmentKind,
     pub size: u64,
     /// The whole image, base64 encoded: pi's `images` field carries it this way.
+    /// Empty for a document, which travels by path in the prompt text only.
     pub data: String,
 }
 
@@ -172,7 +260,7 @@ enum Source {
 #[derive(Debug)]
 struct Served {
     source: Source,
-    mime: Mime,
+    mime: AttachmentKind,
 }
 
 impl Images {
@@ -253,7 +341,7 @@ impl Images {
         bytes: Vec<u8>,
     ) -> Result<String, AttachError> {
         let mut inner = self.inner();
-        let name = display_name(name, mime);
+        let name = display_name(name, format!("image.{}", image_extension(mime)));
         let (id, _number) = inner.next_image();
         match inner.place_bytes(chat, id.clone(), &name, mime, bytes) {
             Ok(()) => {
@@ -265,6 +353,40 @@ impl Images {
                 Err(error)
             }
         }
+    }
+
+    /// Attaches one phone document whose validated bytes were written to the
+    /// app-owned folder (phone-attachments S4; T3). It is stored as a real
+    /// path attachment with sanitized display `name`; the message caps are the
+    /// same eight and 64 MiB envelope the images use.
+    pub fn attach_document(
+        &self,
+        language: Language,
+        chat: &str,
+        name: &str,
+        document: DocumentType,
+        path: PathBuf,
+        size: u64,
+    ) -> Result<String, AttachError> {
+        let mut inner = self.inner();
+        let name = display_name(name, format!("document.{}", document.extension()));
+        let (id, _number) = inner.next_document();
+        match inner.place_document(chat, id.clone(), &name, document, path, size) {
+            Ok(()) => {
+                inner.notice = None;
+                Ok(id)
+            }
+            Err(error) => {
+                inner.notice = Some(attach_notice(language, &name, error));
+                Err(error)
+            }
+        }
+    }
+
+    /// Whether `chat` has room for one more attachment of `size` bytes, checked
+    /// before a document is written so a refused message never touches the disk.
+    pub fn check_room(&self, chat: &str, size: u64) -> Result<(), AttachError> {
+        self.inner().room(chat, size)
     }
 
     /// Takes every image `chat` holds, for the send that is running now.
@@ -357,16 +479,11 @@ impl Images {
     /// Takes one pending image of `chat` away by id, leaving every other chat's
     /// attachments untouched. Answers whether `id` named one of that chat's
     /// waiting images.
-    pub fn remove_from(&self, chat: &str, id: &str) -> bool {
+    pub fn remove_from(&self, chat: &str, id: &str) -> Option<Attachment> {
         let mut inner = self.inner();
-        let Some(held) = inner.pending.get_mut(chat) else {
-            return false;
-        };
-        let Some(at) = held.iter().position(|image| image.id == id) else {
-            return false;
-        };
-        held.remove(at);
-        true
+        let held = inner.pending.get_mut(chat)?;
+        let at = held.iter().position(|image| image.id == id)?;
+        Some(held.remove(at))
     }
 
     /// Why the last attach refused something, as one line.
@@ -410,6 +527,23 @@ impl From<ImageRef> for ImageView {
 }
 
 impl Inner {
+    /// The message caps shared by images and documents: at most [`MAX_IMAGES`]
+    /// attachments, and at most [`MAX_TOTAL`] bytes together.
+    fn room(&self, chat: &str, weight: u64) -> Result<(), AttachError> {
+        let held = self.pending.get(chat).map_or(0, Vec::len);
+        let total: u64 = self
+            .pending
+            .get(chat)
+            .map_or(0, |held| held.iter().map(|image| image.size).sum());
+        if held >= MAX_IMAGES {
+            return Err(AttachError::Count);
+        }
+        if weight > MAX_TOTAL || total.saturating_add(weight) > MAX_TOTAL {
+            return Err(AttachError::Weight);
+        }
+        Ok(())
+    }
+
     /// Places one file-less image in `chat` under the message's caps, holding the
     /// bytes in memory and serving them from there: no path exists to write or
     /// read.
@@ -421,28 +555,50 @@ impl Inner {
         mime: Mime,
         bytes: Vec<u8>,
     ) -> Result<(), AttachError> {
-        let held = self.pending.get(chat).map_or(0, Vec::len);
-        let total: u64 = self
-            .pending
-            .get(chat)
-            .map_or(0, |held| held.iter().map(|image| image.size).sum());
         let weight = bytes.len() as u64;
-        if held >= MAX_IMAGES {
-            return Err(AttachError::Count);
-        }
-        if weight > MAX_TOTAL || total.saturating_add(weight) > MAX_TOTAL {
-            return Err(AttachError::Weight);
-        }
+        self.room(chat, weight)?;
         let data = Arc::new(bytes);
+        let kind = AttachmentKind::Image(mime);
         let attachment = Attachment {
             id: id.clone(),
             name: name.to_owned(),
             path: None,
-            mime,
+            mime: kind,
             size: weight,
             data: base64::encode(&data),
         };
-        self.serve(&id, mime, Source::Held(Arc::clone(&data)));
+        self.serve(&id, kind, Source::Held(Arc::clone(&data)));
+        self.pending
+            .entry(chat.to_owned())
+            .or_default()
+            .push(attachment);
+        Ok(())
+    }
+
+    /// Places one phone document in `chat`, whose bytes already live at `path`
+    /// in the app-owned folder, under the same message caps as images. It is
+    /// served as a file source so the store, send and remove routes pick it up
+    /// exactly like an image.
+    fn place_document(
+        &mut self,
+        chat: &str,
+        id: String,
+        name: &str,
+        document: DocumentType,
+        path: PathBuf,
+        size: u64,
+    ) -> Result<(), AttachError> {
+        self.room(chat, size)?;
+        let kind = AttachmentKind::Document(document);
+        let attachment = Attachment {
+            id: id.clone(),
+            name: name.to_owned(),
+            path: Some(path.clone()),
+            mime: kind,
+            size,
+            data: String::new(),
+        };
+        self.serve(&id, kind, Source::File(path));
         self.pending
             .entry(chat.to_owned())
             .or_default()
@@ -458,13 +614,20 @@ impl Inner {
         (format!("img-{}", self.next), self.next)
     }
 
+    /// The same counter for a phone document, with its own id namespace so an
+    /// image id and a document id can never collide.
+    fn next_document(&mut self) -> (String, u64) {
+        self.next += 1;
+        (format!("doc-{}", self.next), self.next)
+    }
+
     fn next_id(&mut self) -> String {
         self.next_image().0
     }
 
     /// Records where `id`'s preview is served from, dropping the oldest one when
     /// the table is full.
-    fn serve(&mut self, id: &str, mime: Mime, source: Source) {
+    fn serve(&mut self, id: &str, mime: AttachmentKind, source: Source) {
         if self.served.len() >= MAX_SERVED {
             if let Some(oldest) = self.order.pop_front() {
                 self.served.remove(&oldest);
@@ -485,10 +648,10 @@ fn attach_notice(language: Language, name: &str, error: AttachError) -> String {
 }
 
 /// One attachment's display name with any path, control character and excess
-/// length removed. A name that leaves nothing usable falls back to one made from
-/// the image's own MIME type. The result is only ever drawn and named in the
-/// prompt: it is never a filesystem path.
-fn display_name(raw: &str, mime: Mime) -> String {
+/// length removed. A name that leaves nothing usable falls back to `fallback`.
+/// The result is only ever drawn and named in the prompt: it is never a
+/// filesystem path.
+fn display_name(raw: &str, fallback: String) -> String {
     let segment = raw
         .rsplit(['/', '\\'])
         .find(|part| !part.is_empty())
@@ -507,15 +670,18 @@ fn display_name(raw: &str, mime: Mime) -> String {
     }
     let name = name.trim_end();
     if name.is_empty() || name == "." || name == ".." {
-        let extension = match mime {
-            Mime::Png => "png",
-            Mime::Jpeg => "jpg",
-            Mime::Webp => "webp",
-            Mime::Gif => "gif",
-        };
-        format!("image.{extension}")
+        fallback
     } else {
         name.to_owned()
+    }
+}
+
+fn image_extension(mime: Mime) -> &'static str {
+    match mime {
+        Mime::Png => "png",
+        Mime::Jpeg => "jpg",
+        Mime::Webp => "webp",
+        Mime::Gif => "gif",
     }
 }
 
@@ -550,9 +716,12 @@ pub fn with_attachments(command: ChatCommand, attachments: Vec<Attachment>) -> C
     };
     let images: Vec<ImageContent> = attachments
         .iter()
-        .map(|attachment| ImageContent {
-            mime_type: attachment.mime.essence().to_owned(),
-            data: attachment.data.clone(),
+        .filter_map(|attachment| match attachment.mime {
+            AttachmentKind::Image(mime) => Some(ImageContent {
+                mime_type: mime.essence().to_owned(),
+                data: attachment.data.clone(),
+            }),
+            AttachmentKind::Document(_) => None,
         })
         .collect();
     ChatCommand::Send {
@@ -589,7 +758,10 @@ pub fn png_of(bitmap: &Bitmap) -> Result<Vec<u8>, String> {
 fn prompt_text(message: &str, attachments: &[Attachment]) -> String {
     let lines: Vec<String> = attachments
         .iter()
-        .map(|attachment| format!("Attached image: {}", attachment.origin()))
+        .map(|attachment| match attachment.mime {
+            AttachmentKind::Image(_) => format!("Attached image: {}", attachment.origin()),
+            AttachmentKind::Document(_) => format!("Attached file: {}", attachment.origin()),
+        })
         .collect();
     format!("{message}\n\n{}", lines.join("\n"))
 }
@@ -648,7 +820,7 @@ fn read(
         id,
         name,
         path: Some(path.to_path_buf()),
-        mime,
+        mime: AttachmentKind::Image(mime),
         size: contents.len() as u64,
         data: base64::encode(&contents),
     })
