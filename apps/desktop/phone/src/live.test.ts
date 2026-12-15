@@ -8,7 +8,7 @@
 // rather than being appended to it.
 
 import { describe, expect, it } from 'vitest'
-import { BACKOFF, createStream, type LiveDeps, type Source } from './live'
+import { BACKOFF, createStream, STALE_AFTER, type LiveDeps, type ResumeEvent, type Source } from './live'
 
 /** One stream the client opened, as the fake keeps it. */
 type Opened = {
@@ -18,12 +18,12 @@ type Opened = {
 }
 
 /** A whole fake environment: the sources it opened, the timers, and the events. */
-function harness() {
+function harness(startVisible = true) {
   const opened: Opened[] = []
-  const timers: { at: number; run: () => void; cancelled: boolean }[] = []
-  const listeners = new Map<string, Set<() => void>>()
+  const timers: { at: number; wait: number; run: () => void; cancelled: boolean }[] = []
+  const listeners = new Map<string, Set<(restored: boolean) => void>>()
   let now = 0
-  let visible = true
+  let visible = startVisible
 
   const deps: LiveDeps = {
     open: (url) => {
@@ -36,7 +36,7 @@ function harness() {
       return source
     },
     after: (ms, run) => {
-      const timer = { at: now + ms, run, cancelled: false }
+      const timer = { at: now + ms, wait: ms, run, cancelled: false }
       timers.push(timer)
       return () => {
         timer.cancelled = true
@@ -48,6 +48,7 @@ function harness() {
       listeners.set(type, set)
       return () => set.delete(run)
     },
+    now: () => now,
     visible: () => visible,
   }
 
@@ -64,11 +65,19 @@ function harness() {
       pending.run()
     },
     /** Delivers one window event, as the phone would. */
-    fire(type: 'online' | 'visibilitychange', isVisible = true): void {
+    fire(type: ResumeEvent, isVisible = true, restored = false): void {
       visible = isVisible
-      for (const run of listeners.get(type) ?? []) run()
+      for (const run of listeners.get(type) ?? []) run(restored)
+    },
+    /** Moves the clock on without running anything, as a frozen page would. */
+    advance(ms: number): void {
+      now += ms
     },
     pending: () => timers.filter((timer) => !timer.cancelled).length,
+    /** How long the wait that was scheduled last asks the stream to wait. */
+    lastWait: () => timers[timers.length - 1]?.wait,
+    /** How many streams the page holds open right now. */
+    openNow: () => opened.filter((entry) => !entry.closed).length,
     last: () => opened[opened.length - 1],
   }
 }
@@ -199,6 +208,202 @@ describe('one live stream', () => {
     expect(fake.opened).toHaveLength(2)
     fake.fire('visibilitychange', true)
     expect(fake.opened).toHaveLength(3)
+  })
+
+  it('a page restored from the back/forward cache reconnects at once', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.last().source.onerror?.()
+    expect(fake.pending()).toBe(1)
+
+    // A frozen page comes back through `pageshow`, and the wait the error
+    // scheduled is not paid for: the stream opens now.
+    fake.fire('pageshow')
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.last().url).toBe('api/inbox')
+    expect(fake.pending()).toBe(0)
+  })
+
+  it('a page that comes back into focus reconnects at once', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.last().source.onerror?.()
+    expect(fake.pending()).toBe(1)
+
+    // Coming back from another app is a `focus` as well as a visibility change:
+    // the same immediate retry, never a wait first.
+    fake.fire('focus')
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.pending()).toBe(0)
+  })
+
+  it('a page that is away spins nothing, and its return opens the stream at once', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    // The app goes to the background (the phone freezes it anyway) and its stream
+    // drops while it is away: no retry is scheduled into a page nobody is looking
+    // at, so nothing can be waiting when the reader comes back.
+    fake.fire('visibilitychange', false)
+    fake.last().source.onerror?.()
+    expect(fake.pending()).toBe(0)
+
+    // The return needs no wait of its own: one fresh stream, now.
+    fake.fire('visibilitychange', true)
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.pending()).toBe(0)
+  })
+
+  it('a page that is live is left alone: no return event opens a second stream', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    for (const type of ['online', 'visibilitychange', 'pageshow', 'focus'] as const) {
+      fake.fire(type, true)
+    }
+
+    expect(fake.opened).toHaveLength(1)
+    expect(fake.openNow()).toBe(1)
+  })
+
+  it('a burst of return events leaves exactly one open stream, never two', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.last().source.onerror?.()
+
+    // One return, seen by the four events at once: every superseded stream is
+    // closed before the next one opens, so the page holds one connection.
+    for (const type of [
+      'pageshow',
+      'visibilitychange',
+      'focus',
+      'online',
+      'focus',
+      'visibilitychange',
+    ] as const) {
+      fake.fire(type, true)
+    }
+
+    expect(fake.openNow()).toBe(1)
+    expect(fake.last().closed).toBe(false)
+    expect(fake.pending()).toBe(0)
+  })
+
+  it('a return throws the doubled wait away: the next failure waits the FIRST wait', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    // Two failures in a row, so the wait has doubled.
+    fake.last().source.onerror?.()
+    fake.retry()
+    fake.last().source.onerror?.()
+    expect(fake.lastWait()).toBe(BACKOFF[1])
+
+    // The return starts the backoff over: a stream that fails straight away after
+    // one is treated as the first failure, not the third.
+    fake.fire('pageshow')
+    fake.last().source.onerror?.()
+    expect(fake.lastWait()).toBe(BACKOFF[0])
+  })
+
+  it('a page that was away long enough treats an open stream as STALE and reconnects', () => {
+    const fake = harness()
+    const live: boolean[] = []
+    const stream = createStream(
+      'api/inbox',
+      { onSnapshot: () => {}, onLive: (on) => live.push(on) },
+      fake.deps,
+    )
+    stream.start()
+    fake.last().source.onopen?.()
+
+    // The maintainer's real case: Android froze the page and the socket died with
+    // it, but the page never heard `onerror` - the stream still says it is open.
+    fake.fire('visibilitychange', false)
+    fake.advance(STALE_AFTER)
+    fake.fire('visibilitychange', true)
+
+    // So the return replaces it: one fresh stream, the old one closed, and the band
+    // says it is reconnecting for the time the connection takes.
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.opened[0].closed).toBe(true)
+    expect(fake.openNow()).toBe(1)
+    expect(live).toEqual([true, false])
+  })
+
+  it('a quick switch away and back leaves the open stream alone', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    // A glance at a notification is not a freeze: below the threshold a stream that
+    // says it is open is still trusted, so nothing is thrown away for it.
+    fake.fire('visibilitychange', false)
+    fake.advance(STALE_AFTER - 1)
+    fake.fire('visibilitychange', true)
+
+    expect(fake.opened).toHaveLength(1)
+    expect(fake.openNow()).toBe(1)
+  })
+
+  it('a page restored from the back/forward cache is always stale, even for an instant', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    // A restore replays the page's own JavaScript memory: the stream object says it
+    // is open and its socket is certainly gone, so no threshold applies here.
+    fake.fire('pageshow', true, true)
+
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.opened[0].closed).toBe(true)
+    expect(fake.openNow()).toBe(1)
+  })
+
+  it('a stream that starts while the page is already hidden is stale on its first return', () => {
+    // A PWA launched, or a tab restored, out of sight: it never sees the
+    // `visibilitychange` that would have told it when the freeze began.
+    const fake = harness(false)
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.advance(STALE_AFTER)
+
+    fake.fire('visibilitychange', true)
+
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.openNow()).toBe(1)
+  })
+
+  it('a resume clears the away clock, so a later focus does not reconnect again', () => {
+    const fake = harness()
+    const stream = createStream('api/inbox', { onSnapshot: () => {}, onLive: () => {} }, fake.deps)
+    stream.start()
+    fake.last().source.onopen?.()
+
+    fake.fire('visibilitychange', false)
+    fake.advance(STALE_AFTER)
+    fake.fire('visibilitychange', true)
+    fake.last().source.onopen?.()
+
+    // The page is in front and answering: a focus inside it is no reason to reopen.
+    fake.fire('focus')
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.openNow()).toBe(1)
   })
 
   it('stops: the stream closes, the retry is cancelled and nothing opens again', () => {
