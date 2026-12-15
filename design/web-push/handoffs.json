@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-web-push.html",
+  "handoffs": {
+    "01-web-push.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-15T07:35:10.876Z",
+      "startedAt": "2026-12-15T07:35:26.458Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/web-push.md",
+      "note": "Aprobado. T2 (evento periódico + watchdog) primero; después T3-T5, un worker a la vez."
+    }
+  }
+}

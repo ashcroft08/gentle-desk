@@ -75,4 +75,20 @@ describe('the reconnect band', () => {
 
     expect(screen.queryByRole('status')).toBeNull()
   })
+
+  it('names the dead-stream state when the watchdog lost the computer', () => {
+    render(Band, { live: false, silent: true, copy: ES })
+
+    const band = screen.getByRole('status')
+    expect(band.textContent).toContain('Sin señal de la computadora hace 30 s')
+    expect(band.textContent).toContain('· reconectando')
+  })
+
+  it('speaks English for the dead-stream band as well', () => {
+    render(Band, { live: false, silent: true, copy: phoneCopy('en') })
+
+    const band = screen.getByRole('status')
+    expect(band.textContent).toContain('No signal from the computer for 30 s')
+    expect(band.textContent).toContain('· reconnecting')
+  })
 })

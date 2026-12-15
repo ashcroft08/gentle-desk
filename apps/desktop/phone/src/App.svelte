@@ -109,7 +109,7 @@
     live={shell.live}
     {copy}
   />
-  <Band live={band} {copy} />
+  <Band live={band} silent={shell.silent} {copy} />
   {#if chips.shown}
     <Chips chips={chips.list} {filter} {copy} onFilter={chips.choose} />
   {/if}

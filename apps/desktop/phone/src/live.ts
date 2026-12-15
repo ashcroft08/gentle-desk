@@ -30,18 +30,20 @@
 // - never touches the page's snapshot until the new stream answers, so the last
 //   thing that arrived stays on screen while the band says it is reconnecting.
 //
-// There is no watchdog here on top of that, and it is deliberate: the server's only
-// periodic write is `: keep-alive` (`phone::server::KEEP_ALIVE`, every 15s), which
-// is an SSE COMMENT - a line starting with a colon is ignored by `EventSource` and
-// raises no event, so no client can observe it. Silence on the stream therefore
-// means nothing to this module, and the return is the signal it acts on instead.
-// A watchdog would need the server to send a real event, which is not this change.
+// A dead stream is also caught by a watchdog (S4): the server writes a real named
+// `ping` event every 15s (`phone::server::KEEP_ALIVE`), and while the page is
+// visible, 30s with no event of any kind (a snapshot or a ping) closes the stream
+// as dead, shows the no-signal band and reconnects with the same backoff. Hidden
+// pages pause the watchdog alongside the retries: a frozen page cannot act on it,
+// and the existing return logic re-arms it on the way back.
 
 /** The subset of `EventSource` this client uses, so a test can stand in for it. */
 export interface Source {
   onopen: (() => void) | null
   onerror: (() => void) | null
   onmessage: ((event: { data: string }) => void) | null
+  /** Listens for one named SSE event (`ping`), which `onmessage` never sees. */
+  addEventListener: (type: 'ping', listener: () => void) => void
   close(): void
 }
 
@@ -79,12 +81,20 @@ export const BACKOFF: readonly number[] = [500, 1000, 2000, 4000, 8000, 15000]
  */
 export const STALE_AFTER = 5000
 
+/**
+ * How long the visible page may go without any event (snapshot or ping) before
+ * it treats the stream as dead: twice the server's 15s ping period.
+ */
+export const SILENCE_AFTER = 30_000
+
 /** What one live stream answers. */
 export interface StreamHandlers {
   /** One whole snapshot, as the server sent it: it REPLACES the page's own. */
   onSnapshot: (data: string) => void
   /** Whether the stream is open right now, which is the live dot and the band. */
   onLive: (live: boolean) => void
+  /** Whether the watchdog declared the stream dead for lack of events. */
+  onSilent?: (silent: boolean) => void
 }
 
 /** One live stream: `start` it, and `stop` it when the screen changes. */
@@ -106,8 +116,10 @@ export function createStream(
 ): LiveStream {
   let source: Source | null = null
   let cancelRetry: (() => void) | null = null
+  let cancelWatchdog: (() => void) | null = null
   let attempt = 0
   let isLive = false
+  let silent = false
   let stopped = true
   /** When the page went out of sight, on the deps' clock; `null` while in front. */
   let hiddenAt: number | null = null
@@ -116,6 +128,40 @@ export function createStream(
     if (isLive === next) return
     isLive = next
     handlers.onLive(next)
+  }
+
+  function setSilent(next: boolean): void {
+    if (silent === next) return
+    silent = next
+    handlers.onSilent?.(next)
+  }
+
+  function disarmWatchdog(): void {
+    cancelWatchdog?.()
+    cancelWatchdog = null
+  }
+
+  /** Resets the silence clock: any snapshot or ping is proof the stream lives. */
+  function armWatchdog(): void {
+    disarmWatchdog()
+    if (stopped || !deps.visible()) return
+    cancelWatchdog = deps.after(SILENCE_AFTER, () => {
+      cancelWatchdog = null
+      if (stopped || !deps.visible()) return
+      // No event of any kind for twice the ping period: the open socket is dead
+      // even if the browser never heard `onerror`. Drop it as a failure so the
+      // existing backoff brings it back, and say why the band is up.
+      close()
+      setLive(false)
+      setSilent(true)
+      schedule()
+    })
+  }
+
+  /** One event from the server: it resets the silence clock and clears the band. */
+  function markEvent(): void {
+    setSilent(false)
+    armWatchdog()
   }
 
   /** Drops the current stream, without counting it as a failure. */
@@ -137,13 +183,20 @@ export function createStream(
     close()
     const next = deps.open(url)
     source = next
+    next.addEventListener('ping', () => {
+      // A ping from a stream that was already replaced is not a signal.
+      if (source !== next) return
+      markEvent()
+    })
     next.onopen = () => {
       // A stream that opened is a stream that answers: the backoff starts over,
       // so the next drop is treated as the first one.
       attempt = 0
+      setSilent(false)
       setLive(true)
     }
     next.onmessage = (event) => {
+      markEvent()
       // Every event is whole: a reconnect's first event replaces whatever the
       // page held from the stream before it.
       handlers.onSnapshot(event.data)
@@ -151,10 +204,12 @@ export function createStream(
     next.onerror = () => {
       // The browser's own retry is what a dropped stream would otherwise do; the
       // client takes it over here, so a phone out of its tailnet backs off.
+      disarmWatchdog()
       setLive(false)
       close()
       schedule()
     }
+    armWatchdog()
   }
 
   function schedule(): void {
@@ -192,7 +247,11 @@ export function createStream(
     // network change in the background) leaves it running, so the next real return
     // still knows how long the page was away.
     if (deps.visible() || restored) hiddenAt = null
-    if (isLive && !restored && away < STALE_AFTER) return
+    if (isLive && !restored && away < STALE_AFTER) {
+      // The stream is still trusted: only the watchdog has to come back.
+      armWatchdog()
+      return
+    }
     if (isLive) {
       // The stream says it is open and is not to be believed: drop it as a drop,
       // so the band says reconnecting while the replacement connects, and the
@@ -206,9 +265,10 @@ export function createStream(
     connect()
   }
 
-  /** The page went away: the wait it had scheduled is dropped, not carried back. */
+  /** The page went away: the wait and the watchdog are dropped, not carried back. */
   function pause(): void {
     hiddenAt = deps.now()
+    disarmWatchdog()
     cancelRetry?.()
     cancelRetry = null
   }
@@ -239,11 +299,13 @@ export function createStream(
     stop() {
       stopped = true
       hiddenAt = null
+      disarmWatchdog()
       cancelRetry?.()
       cancelRetry = null
       while (unsubscribe.length > 0) unsubscribe.pop()?.()
       close()
       setLive(false)
+      setSilent(false)
     },
     live: () => isLive,
   }

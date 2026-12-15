@@ -15,7 +15,11 @@ type Opened = {
   url: string
   source: Source
   closed: boolean
+  pingListeners: Set<() => void>
 }
+
+/** The watchdog's silence window, twice the server's 15 s ping period. */
+const WATCHDOG_WAIT = 30_000
 
 /** A whole fake environment: the sources it opened, the timers, and the events. */
 function harness(startVisible = true) {
@@ -27,8 +31,17 @@ function harness(startVisible = true) {
 
   const deps: LiveDeps = {
     open: (url) => {
-      const source: Source = { onopen: null, onerror: null, onmessage: null, close: () => {} }
-      const entry: Opened = { url, source, closed: false }
+      const pingListeners = new Set<() => void>()
+      const source: Source = {
+        onopen: null,
+        onerror: null,
+        onmessage: null,
+        addEventListener: (type, listener) => {
+          if (type === 'ping') pingListeners.add(listener)
+        },
+        close: () => {},
+      }
+      const entry: Opened = { url, source, closed: false, pingListeners }
       source.close = () => {
         entry.closed = true
       }
@@ -73,7 +86,31 @@ function harness(startVisible = true) {
     advance(ms: number): void {
       now += ms
     },
-    pending: () => timers.filter((timer) => !timer.cancelled).length,
+    /** Moves the clock on by `ms`, running every timer that comes due in order. */
+    elapse(ms: number): void {
+      const target = now + ms
+      for (;;) {
+        const due = timers
+          .filter((timer) => !timer.cancelled && timer.at <= target)
+          .sort((a, b) => a.at - b.at)[0]
+        if (due === undefined) break
+        due.cancelled = true
+        now = due.at
+        due.run()
+      }
+      now = target
+    },
+    /** Whether a timer with exactly this wait is still armed. */
+    hasPendingWait: (wait: number) =>
+      timers.some((timer) => !timer.cancelled && timer.wait === wait),
+    /** Delivers one `ping` event on the newest stream, or the one named. */
+    ping(index = opened.length - 1): void {
+      const entry = opened[index]
+      if (entry === undefined) throw new Error('no stream was opened')
+      for (const listener of entry.pingListeners) listener()
+    },
+    pending: () =>
+      timers.filter((timer) => !timer.cancelled && timer.wait !== WATCHDOG_WAIT).length,
     /** How long the wait that was scheduled last asks the stream to wait. */
     lastWait: () => timers[timers.length - 1]?.wait,
     /** How many streams the page holds open right now. */
@@ -431,5 +468,120 @@ describe('one live stream', () => {
     stream.start()
     stream.start()
     expect(fake.opened).toHaveLength(1)
+  })
+})
+
+describe('the dead-stream watchdog', () => {
+  it('declares the stream dead after 30 s without events, says so and reconnects with the backoff', () => {
+    const fake = harness()
+    const live: boolean[] = []
+    const silent: boolean[] = []
+    const stream = createStream(
+      'api/inbox',
+      {
+        onSnapshot: () => {},
+        onLive: (on) => live.push(on),
+        onSilent: (on) => silent.push(on),
+      },
+      fake.deps,
+    )
+    stream.start()
+    fake.last().source.onopen?.()
+    expect(live).toEqual([true])
+    expect(fake.hasPendingWait(WATCHDOG_WAIT)).toBe(true)
+
+    fake.elapse(WATCHDOG_WAIT - 1)
+    expect(fake.opened).toHaveLength(1)
+    expect(silent).toEqual([])
+
+    fake.elapse(1)
+    expect(fake.opened[0].closed).toBe(true)
+    expect(stream.live()).toBe(false)
+    expect(live.at(-1)).toBe(false)
+    expect(silent).toEqual([true])
+    expect(fake.lastWait()).toBe(BACKOFF[0])
+
+    fake.retry()
+    expect(fake.opened).toHaveLength(2)
+    expect(fake.last().url).toBe('api/inbox')
+    fake.last().source.onopen?.()
+    expect(live.at(-1)).toBe(true)
+    expect(silent.at(-1)).toBe(false)
+  })
+
+  it('does not fire while the page is hidden', () => {
+    const fake = harness()
+    const silent: boolean[] = []
+    const stream = createStream(
+      'api/inbox',
+      {
+        onSnapshot: () => {},
+        onLive: () => {},
+        onSilent: (on) => silent.push(on),
+      },
+      fake.deps,
+    )
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.fire('visibilitychange', false)
+
+    expect(fake.hasPendingWait(WATCHDOG_WAIT)).toBe(false)
+    fake.advance(WATCHDOG_WAIT * 2)
+    expect(fake.opened).toHaveLength(1)
+    expect(fake.opened[0].closed).toBe(false)
+    expect(fake.pending()).toBe(0)
+    expect(silent).toEqual([])
+  })
+
+  it('re-arms the watchdog when a quick return keeps the live stream', () => {
+    const fake = harness()
+    const silent: boolean[] = []
+    const stream = createStream(
+      'api/inbox',
+      {
+        onSnapshot: () => {},
+        onLive: () => {},
+        onSilent: (on) => silent.push(on),
+      },
+      fake.deps,
+    )
+    stream.start()
+    fake.last().source.onopen?.()
+    fake.fire('visibilitychange', false)
+    fake.advance(STALE_AFTER - 1)
+    fake.fire('visibilitychange', true)
+
+    expect(fake.opened).toHaveLength(1)
+    expect(fake.hasPendingWait(WATCHDOG_WAIT)).toBe(true)
+    fake.elapse(WATCHDOG_WAIT - 1)
+    expect(silent).toEqual([])
+    fake.elapse(1)
+    expect(silent).toEqual([true])
+  })
+
+  it('any data or ping event resets the 30 s silence clock', () => {
+    const fake = harness()
+    const silent: boolean[] = []
+    createStream(
+      'api/inbox',
+      {
+        onSnapshot: () => {},
+        onLive: () => {},
+        onSilent: (on) => silent.push(on),
+      },
+      fake.deps,
+    ).start()
+    fake.last().source.onopen?.()
+
+    fake.elapse(20_000)
+    fake.last().source.onmessage?.({ data: '{}' })
+    fake.elapse(20_000)
+    expect(silent).toEqual([])
+
+    fake.ping()
+    fake.elapse(WATCHDOG_WAIT - 1)
+    expect(silent).toEqual([])
+    fake.elapse(1)
+    expect(silent).toEqual([true])
   })
 })

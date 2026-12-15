@@ -1,0 +1,8 @@
+{
+  "title": "Avisos en el celular con la app cerrada (Web Push)",
+  "brief": "Web Push: phone notifications with the PWA closed, only for: an agent needs you, a pending question, a finished response. Desktop Settings › Celular card, phone activation states, the notifications themselves, and the dead-stream band driven by a real periodic server event.",
+  "feature": "odd/tasks/web-push.md",
+  "artboards": [
+    { "file": "01-web-push.html", "title": "Una sola propuesta: Ajustes › Celular, activar en el celular, los avisos y la conexión muerta (ocho estados)", "tradeoff": "One fixed set of three moments with no per-kind switches: simpler and matches 'solo lo importante', but no way to mute only 'terminó una respuesta'", "width": 1440, "height": 1760 }
+  ]
+}

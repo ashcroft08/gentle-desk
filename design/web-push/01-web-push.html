@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avisos en el celular con la app cerrada (Web Push)</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; background: #0a0c10; color: var(--text); font-size: 13px; padding: 32px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
+  header.top { max-width: 1376px; margin: 0 auto 24px; }
+  header.top h1 { font-size: 20px; font-weight: 700; }
+  header.top p { color: var(--muted); margin-top: 6px; max-width: 900px; line-height: 1.55; }
+  main { max-width: 1376px; margin: 0 auto; display: grid; grid-template-columns: 720px 1fr; gap: 32px; align-items: start; }
+  h2.state { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 10px; }
+  .col { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+
+  /* Desktop Settings (same frame as design/phone-access/01-settings.html) */
+  .dlg { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; box-shadow: var(--shadow); }
+  .body { display: grid; grid-template-columns: 180px 1fr; gap: 20px; }
+  .rail { border-right: 1px solid var(--border); padding-right: 14px; display: flex; flex-direction: column; gap: 2px; align-self: start; }
+  .rtab { display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--muted); }
+  .rtab[aria-selected='true'] { background: var(--tint); color: var(--accent); }
+  h3 { font-size: 15px; font-weight: 600; }
+  h4 { font-size: 13px; font-weight: 600; margin-top: 22px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 12px; line-height: 1.5; }
+  .collapsed { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .ok { background: var(--success); } .warn { background: var(--warning); } .off { background: var(--border); }
+  .card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .row b { font-weight: 600; }
+  .sub { color: var(--faint); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+  .sw { width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 120ms ease; }
+  .sw[aria-checked='true'] { background: var(--accent); }
+  .sw[aria-checked='true']::after { transform: translateX(16px); background: var(--bg); }
+  .moments { list-style: none; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); display: grid; gap: 7px; }
+  .moments li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; color: var(--muted); line-height: 1.45; }
+  .moments li b { color: var(--text); font-weight: 600; }
+  .moments svg { margin-top: 2px; }
+  .needs { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .needs p.k { font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
+  .needs ul { list-style: none; display: grid; gap: 6px; margin-top: 8px; }
+  .needs li { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .needs li .dot { transform: translateY(-1px); }
+  .needs li b { color: var(--text); font-weight: 600; }
+  .devs { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .dev { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+  .dev:last-child { border-bottom: none; }
+  .dev .nm { font-weight: 600; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); min-height: 28px; }
+  .btn:hover { background: var(--surface); color: var(--text); }
+  .btn.dan { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+  .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .sec { margin-top: 12px; color: var(--faint); font-size: 12px; line-height: 1.6; }
+  .sec b { color: var(--muted); font-weight: 600; }
+  .note { color: var(--warning); font-size: 12.5px; margin-top: 10px; line-height: 1.5; }
+  a { color: var(--accent); }
+
+  /* Mapping table for approval */
+  .map { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .map table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+  .map th { text-align: left; color: var(--faint); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .map td { padding: 9px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); vertical-align: top; line-height: 1.45; color: var(--muted); }
+  .map td:first-child { color: var(--text); font-weight: 600; }
+  .map tr:last-child td { border-bottom: none; }
+  .map .q { color: var(--warning); font-size: 12px; margin-top: 10px; line-height: 1.5; }
+
+  /* Phone frames (tokens from apps/desktop/phone/src/phone.css) */
+  .phones { display: flex; flex-wrap: wrap; gap: 24px; }
+  .phone { width: 340px; }
+  .scr { width: 340px; height: 640px; border: 1px solid var(--border); border-radius: 28px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; position: relative; }
+  .stat { height: 30px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; color: var(--muted); }
+  .pwa-top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
+  .pwa-title { font-size: 18px; font-weight: 700; }
+  .pwa-ctx { font-size: 12px; color: var(--faint); margin-top: 1px; }
+  .pwa-live { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-left: auto; }
+  .pwa-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .pwa-band { display: flex; gap: 8px; align-items: center; padding: 6px 16px; background: color-mix(in srgb, var(--warning) 12%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); color: var(--warning); font-size: 12.5px; }
+  .pwa-band .n { color: var(--muted); }
+  .pwa-spin { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--warning); border-top-color: transparent; animation: tc-spin 900ms linear infinite; flex: none; }
+  @keyframes tc-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .pwa-spin { animation: none; } .sw::after { transition: none; } }
+  .pwa-list { flex: 1; min-height: 0; overflow-y: auto; }
+  .offer { margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+  .offer.on { border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+  .offer-h { display: flex; gap: 10px; align-items: flex-start; }
+  .offer-h svg { flex: none; margin-top: 2px; }
+  .offer-t { font-weight: 600; font-size: 15px; }
+  .offer-p { font-size: 13.5px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .pwa-act { width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent); color: var(--bg); font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 9px; }
+  .pwa-act.ghost { background: var(--surface2); color: var(--text); border-color: var(--border); font-size: 15px; font-weight: 600; }
+  .steps { margin-top: 10px; display: grid; gap: 6px; counter-reset: s; }
+  .steps li { list-style: none; display: grid; grid-template-columns: 22px 1fr; gap: 6px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+  .steps li::before { counter-increment: s; content: counter(s); width: 20px; height: 20px; border-radius: 50%; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .steps b { color: var(--text); font-weight: 600; }
+  .pwa-box { margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .pwa-bh { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); padding: 11px 14px 7px; }
+  .pwa-chat { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); width: 100%; text-align: left; }
+  .pwa-mk { width: 22px; height: 22px; display: grid; place-items: center; flex: none; }
+  .pwa-idle { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border); }
+  .pwa-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pwa-s { font-size: 13px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .pwa-ago { font-size: 12px; color: var(--faint); margin-left: auto; flex: none; }
+  .tiny { font-size: 12px; color: var(--faint); line-height: 1.45; margin-top: 10px; }
+  .tiny a { font-weight: 600; }
+
+  /* Lock screen */
+  .lock { background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); }
+  .clock { text-align: center; margin-top: 34px; }
+  .clock .h { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1; }
+  .clock .d { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .notes { margin: 28px 12px 0; display: grid; gap: 8px; }
+  .nt { background: color-mix(in srgb, var(--surface2) 88%, transparent); border: 1px solid var(--border); border-radius: 18px; padding: 11px 13px; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; text-align: left; width: 100%; }
+  .nt .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--bg); font-weight: 800; font-size: 16px; display: grid; place-items: center; }
+  .nt .tx { display: flex; flex-direction: column; min-width: 0; }
+  .nt .tt, .nt .bd { display: block; }
+  .nt .ap { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--faint); }
+  .nt .tt { font-size: 14px; font-weight: 600; margin-top: 1px; }
+  .nt .bd { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .cap { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  .cap b { color: var(--text); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Avisos en el celular con la app cerrada</h1>
+  <p>Una sola propuesta. A la izquierda, la computadora: Ajustes › Celular suma una tarjeta de avisos y qué hace falta para que lleguen. A la derecha, el celular: activar los avisos, cómo se ven y la conexión muerta detectada con la app abierta (el evento periódico real del servidor).</p>
+</header>
+
+<main>
+  <div class="col">
+    <section aria-labelledby="d1">
+      <h2 class="state" id="d1">A · Computadora · avisos apagados (por defecto)</h2>
+      <div class="dlg" role="group" aria-label="Ajustes">
+        <div class="body">
+          <nav class="rail" aria-label="Secciones"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+          <div>
+            <h3>Acceso desde el celular</h3>
+            <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+            <div class="collapsed"><span class="dot ok" aria-hidden="true"></span>Prendido y publicado en tu red · mi-pc.mi-red.ts.net</div>
+            <h4>Avisos en el celular</h4>
+            <p class="hint">Te avisa aunque la app del celular esté cerrada. Solo lo importante.</p>
+            <div class="card">
+              <div class="row">
+                <div class="grow"><b>Avisar al celular</b><div class="sub">Apagado: no se guarda ninguna suscripción ni sale nada a internet.</div></div>
+                <button class="sw" role="switch" aria-checked="false" aria-label="Avisar al celular"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="d2">
+      <h2 class="state" id="d2">B · Computadora · avisos prendidos, un celular suscripto</h2>
+      <div class="dlg" role="group" aria-label="Ajustes">
+        <div class="body">
+          <nav class="rail" aria-label="Secciones"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+          <div>
+            <h3>Acceso desde el celular</h3>
+            <p class="hint">Mirá tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.</p>
+            <div class="collapsed"><span class="dot ok" aria-hidden="true"></span>Prendido y publicado en tu red · mi-pc.mi-red.ts.net</div>
+            <h4>Avisos en el celular</h4>
+            <p class="hint">Te avisa aunque la app del celular esté cerrada. Solo lo importante.</p>
+            <div class="card">
+              <div class="row">
+                <div class="grow"><b>Avisar al celular</b><div class="sub">Activalo también en el celular, desde la app instalada.</div></div>
+                <button class="sw" role="switch" aria-checked="true" aria-label="Avisar al celular"></button>
+              </div>
+              <ul class="moments" aria-label="Cuándo avisa">
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span><b>Un agente te necesita</b> — espera que confirmes algo.</span></li>
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5v.5"/></svg><span><b>Hay una pregunta pendiente</b> — te pide elegir o escribir.</span></li>
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>Terminó una respuesta</b> — el agente dejó de trabajar.</span></li>
+              </ul>
+              <div class="needs">
+                <p class="k">Para que lleguen</p>
+                <ul>
+                  <li><span class="dot ok" aria-hidden="true"></span><span><b>Esta app abierta</b> en la computadora, con salida a internet.</span></li>
+                  <li><span class="dot ok" aria-hidden="true"></span><span><b>La app del celular instalada</b> en la pantalla de inicio, con permiso para notificar.</span></li>
+                </ul>
+              </div>
+              <div class="devs" aria-label="Celulares suscriptos">
+                <div class="dev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.8" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><div class="grow"><span class="nm">Android · Chrome</span><div class="sub">Suscripto hoy a las 02:40 · último aviso hace 3 min</div></div><button class="btn">Quitar</button></div>
+              </div>
+              <div class="acts"><button class="btn">Mandar un aviso de prueba</button></div>
+            </div>
+            <p class="sec"><b>Seguridad:</b> la computadora firma cada aviso con su propia clave (VAPID) y lo cifra para tu celular. El servicio de avisos del celular (Google o Apple) lo lleva cerrado: solo ve que hay un aviso. El aviso dice el nombre del chat y el tipo, nunca el texto del mensaje. Cambiar la clave secreta también borra las suscripciones y la clave de avisos.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="d3">
+      <h2 class="state" id="d3">C · Computadora · prendido pero sin internet</h2>
+      <div class="dlg" role="group" aria-label="Ajustes">
+        <div class="body">
+          <nav class="rail" aria-label="Secciones"><span class="rtab">General</span><span class="rtab">Apariencia</span><span class="rtab">Notificaciones</span><span class="rtab" aria-selected="true">Celular</span><span class="rtab">Actualizaciones</span></nav>
+          <div>
+            <h4 style="margin-top:0">Avisos en el celular</h4>
+            <div class="card">
+              <div class="row">
+                <div class="grow"><b>Avisar al celular</b><div class="sub">1 celular suscripto.</div></div>
+                <button class="sw" role="switch" aria-checked="true" aria-label="Avisar al celular"></button>
+              </div>
+              <div class="needs">
+                <p class="k">Para que lleguen</p>
+                <ul>
+                  <li><span class="dot ok" aria-hidden="true"></span><span><b>Esta app abierta</b> en la computadora, con salida a internet.</span></li>
+                </ul>
+              </div>
+              <p class="note">El último aviso no salió: no hay salida a internet (hace 2 min). Se reintenta con el próximo; los avisos viejos no se acumulan.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="map" aria-labelledby="m1">
+      <h2 class="state" id="m1" style="margin:0">Qué dispara cada aviso (para aprobar)</h2>
+      <table>
+        <thead><tr><th scope="col">Aviso</th><th scope="col">Lo dispara</th><th scope="col">Una sola vez</th></tr></thead>
+        <tbody>
+          <tr><td>Un agente te necesita</td><td>Aparece un diálogo de confirmación (sí / no) en un chat o en un agente.</td><td>Por diálogo nuevo.</td></tr>
+          <tr><td>Hay una pregunta pendiente</td><td>Aparece un diálogo para elegir de una lista o escribir una respuesta.</td><td>Por diálogo nuevo.</td></tr>
+          <tr><td>Terminó una respuesta</td><td>El agente termina su turno y no va a reintentar.</td><td>Por respuesta; no si ya la estás mirando en el celular.</td></tr>
+        </tbody>
+      </table>
+      <p class="q">El programa no distingue "te necesita" de "pregunta": las dos llegan como el mismo diálogo. La propuesta las separa por el tipo de diálogo: confirmar = te necesita; elegir o escribir = pregunta.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <div class="phones">
+      <section class="phone" aria-labelledby="p1">
+        <h2 class="state" id="p1">D · Celular · abierto en el navegador, sin instalar</h2>
+        <div class="scr">
+          <div class="stat"><span>02:41</span><span>5G · 82%</span></div>
+          <div class="pwa-top"><div><div class="pwa-title">Chats</div><div class="pwa-ctx">mi-pc</div></div><span class="pwa-live"><i aria-hidden="true"></i>En vivo</span></div>
+          <div class="pwa-list">
+            <div class="offer">
+              <div class="offer-h"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+                <div><div class="offer-t">Avisos con la app cerrada</div><p class="offer-p">Para recibirlos, primero instalá esta app en la pantalla de inicio.</p></div></div>
+              <ol class="steps">
+                <li><span>Tocá el menú del navegador <b>⋮</b> (en iPhone, <b>Compartir</b>).</span></li>
+                <li><span>Elegí <b>Agregar a la pantalla de inicio</b>.</span></li>
+                <li><span>Abrila desde ese ícono y activá los avisos.</span></li>
+              </ol>
+            </div>
+            <div class="pwa-box"><div class="pwa-bh">Abiertos</div>
+              <button class="pwa-chat"><span class="pwa-mk"><span class="pwa-idle"></span></span><span style="min-width:0"><div class="pwa-t">refactor-auth</div><div class="pwa-s">Listo: tests en verde</div></span><span class="pwa-ago">4 min</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="phone" aria-labelledby="p2">
+        <h2 class="state" id="p2">E · Celular · instalada, avisos sin activar</h2>
+        <div class="scr">
+          <div class="stat"><span>02:42</span><span>5G · 82%</span></div>
+          <div class="pwa-top"><div><div class="pwa-title">Chats</div><div class="pwa-ctx">mi-pc</div></div><span class="pwa-live"><i aria-hidden="true"></i>En vivo</span></div>
+          <div class="pwa-list">
+            <div class="offer">
+              <div class="offer-h"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+                <div><div class="offer-t">Avisos con la app cerrada</div><p class="offer-p">Te avisa cuando un agente te necesita, hay una pregunta pendiente o terminó una respuesta. Solo mientras la computadora tiene gentle-desk abierto.</p></div></div>
+              <button class="pwa-act">Activar avisos</button>
+              <p class="tiny">El celular te va a pedir permiso. Podés quitarlo cuando quieras desde acá o desde Ajustes en la computadora.</p>
+            </div>
+            <div class="pwa-box"><div class="pwa-bh">Abiertos</div>
+              <button class="pwa-chat"><span class="pwa-mk"><span class="pwa-idle"></span></span><span style="min-width:0"><div class="pwa-t">refactor-auth</div><div class="pwa-s">Listo: tests en verde</div></span><span class="pwa-ago">5 min</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="phone" aria-labelledby="p3">
+        <h2 class="state" id="p3">F · Celular · avisos activos / permiso negado</h2>
+        <div class="scr">
+          <div class="stat"><span>02:43</span><span>5G · 81%</span></div>
+          <div class="pwa-top"><div><div class="pwa-title">Chats</div><div class="pwa-ctx">mi-pc</div></div><span class="pwa-live"><i aria-hidden="true"></i>En vivo</span></div>
+          <div class="pwa-list">
+            <div class="offer on">
+              <div class="offer-h"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                <div><div class="offer-t">Avisos activos en este celular</div><p class="offer-p">Llegan aunque cierres la app, mientras la computadora tenga gentle-desk abierto y salida a internet.</p></div></div>
+              <button class="pwa-act ghost">Desactivar avisos</button>
+            </div>
+            <div class="offer" style="border-color: color-mix(in srgb, var(--warning) 45%, var(--border))">
+              <div class="offer-h"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+                <div><div class="offer-t">El celular no deja notificar</div><p class="offer-p">Negaste el permiso. Habilitalo en los ajustes del celular para esta app y volvé a tocar Activar.</p></div></div>
+              <button class="pwa-act ghost">Volver a intentar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="phone" aria-labelledby="p4">
+        <h2 class="state" id="p4">G · Celular · cómo llegan (app cerrada)</h2>
+        <div class="scr lock">
+          <div class="stat"><span></span><span>5G · 80%</span></div>
+          <div class="clock"><div class="h">02:51</div><div class="d">martes 15 de diciembre</div></div>
+          <div class="notes" role="list">
+            <div class="nt" role="listitem"><span class="ic" aria-hidden="true">g</span><span class="tx"><span class="ap"><span>gentle-desk</span><span>ahora</span></span><span class="tt">Te necesita · refactor-auth</span><span class="bd">Un agente espera que confirmes algo.</span></span></div>
+            <div class="nt" role="listitem"><span class="ic" aria-hidden="true">g</span><span class="tx"><span class="ap"><span>gentle-desk</span><span>hace 2 min</span></span><span class="tt">Pregunta pendiente · web-push-spec</span><span class="bd">Hay una pregunta esperando tu respuesta.</span></span></div>
+            <div class="nt" role="listitem"><span class="ic" aria-hidden="true">g</span><span class="tx"><span class="ap"><span>gentle-desk</span><span>hace 9 min</span></span><span class="tt">Terminó · release-notes</span><span class="bd">Terminó una respuesta.</span></span></div>
+          </div>
+          <p class="cap" style="margin: 14px 16px 0">Así los dibuja el sistema: el ícono de la app, un título y una línea de texto, sin colores propios. El tipo va al principio del título para leerlo de un vistazo. Tocar un aviso abre ese chat. Un aviso nuevo del mismo chat reemplaza al anterior, no se apilan.</p>
+        </div>
+      </section>
+
+      <section class="phone" aria-labelledby="p5">
+        <h2 class="state" id="p5">H · Celular · app abierta, conexión muerta</h2>
+        <div class="scr">
+          <div class="stat"><span>02:55</span><span>5G · 79%</span></div>
+          <div class="pwa-top"><div><div class="pwa-title">Chats</div><div class="pwa-ctx">mi-pc</div></div><span class="pwa-live" style="color:var(--faint)"><i aria-hidden="true" style="background:var(--border)"></i>Sin señal</span></div>
+          <div class="pwa-band" role="status"><span class="pwa-spin" aria-hidden="true"></span>Sin señal de la computadora hace 30 s <span class="n">· reconectando</span></div>
+          <div class="pwa-list">
+            <div class="pwa-box"><div class="pwa-bh">Abiertos</div>
+              <button class="pwa-chat"><span class="pwa-mk"><span class="pwa-idle"></span></span><span style="min-width:0"><div class="pwa-t">refactor-auth</div><div class="pwa-s">Listo: tests en verde</div></span><span class="pwa-ago">17 min</span></button>
+              <button class="pwa-chat"><span class="pwa-mk"><span class="pwa-idle"></span></span><span style="min-width:0"><div class="pwa-t">release-notes</div><div class="pwa-s">Notas bilingües listas</div></span><span class="pwa-ago">13 min</span></button>
+            </div>
+          </div>
+          <p class="cap" style="margin: 0 16px 16px">La computadora manda una señal real cada 15 s. Si pasan 30 s sin nada con la pantalla a la vista, la app lo dice y reconecta sola. Antes se quedaba mostrando datos viejos.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

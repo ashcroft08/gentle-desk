@@ -32,6 +32,8 @@ export function createShell() {
   let chat = $state<Chat | null>(null)
   let agent = $state<AgentThread | null>(null)
   let live = $state(false)
+  /** Whether the watchdog declared the open stream dead for lack of events. */
+  let silent = $state(false)
   /** Whether the address has been read yet: nothing is asked for before it is. */
   let ready = $state(false)
   /** The one clock every running agent card is drawn at, and nothing else. */
@@ -67,6 +69,7 @@ export function createShell() {
       {
         onSnapshot: (data) => accept(kind, data),
         onLive: (next) => (live = next),
+        onSilent: (next) => (silent = next),
       },
       browserDeps(),
     )
@@ -114,6 +117,7 @@ export function createShell() {
     chat = null
     agent = null
     live = false
+    silent = false
     leaving()
   }
 
@@ -162,6 +166,9 @@ export function createShell() {
     },
     get live() {
       return live
+    },
+    get silent() {
+      return silent
     },
     get ready() {
       return ready
