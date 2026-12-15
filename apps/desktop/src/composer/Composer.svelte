@@ -35,6 +35,7 @@
   import { SEND_WHY_ID, composerCopy } from './copy'
   import { watchDrops } from './drop'
   import { fittedHeight, shouldSend } from './keys'
+  import { clipboardHasImage } from './paste'
   import SendButton from './SendButton.svelte'
   import { composerStateOf } from './state'
   import StopButton from './StopButton.svelte'
@@ -194,12 +195,15 @@
 
   /**
    * The image the clipboard holds, pasted into this message (paste-screenshot T2,
-   * S1, S3): Rust reads the bitmap and answers the slice, exactly as a drop does.
-   * The default is never prevented, so a clipboard holding TEXT is the box's own
-   * paste and typing it reads as it always did - only a bitmap attaches anything.
+   * S1, S3, S5): Rust reads the bitmap and answers the slice, exactly as a drop
+   * does. A browser copy carries an image AND text/html + a URL; the image wins,
+   * so that paste is taken from the box and the HTML/URL text is never pasted
+   * beside it. A clipboard holding only TEXT is the box's own paste and typing it
+   * reads as it always did - the default is never prevented without an image.
    */
-  function pasted(): void {
+  function pasted(event: ClipboardEvent): void {
     if (chat === null) return
+    if (clipboardHasImage(event.clipboardData)) event.preventDefault()
     void pasteImage()
   }
 

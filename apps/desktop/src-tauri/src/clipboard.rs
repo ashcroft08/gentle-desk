@@ -8,9 +8,10 @@
 //! touching the clipboard of the machine running the tests.
 //!
 //! [`SystemClipboard`] is the one real implementation. Text travels through
-//! `arboard` with its default features off, and an image is read as the
-//! `CF_DIB` Windows puts on the clipboard - through `clipboard-win`, which
-//! `arboard` already locks - so no image-decoding crate enters the build and
+//! `arboard` with its default features off, and an image is read through
+//! `clipboard-win`, which `arboard` already locks - the registered `PNG`
+//! format browsers put beside the bitmap first, then the `CF_DIB` Windows puts
+//! on the clipboard - so no image-decoding crate enters the build and
 //! `arboard`'s own image feature stays off. The Tauri clipboard plugin is not
 //! used: the folder picker's history (`odd/tasks/workspaces-design.md`, "Q4
 //! answer") is that a plugin's link cost cannot be kept out of a test binary.
@@ -25,19 +26,122 @@
 
 use std::sync::Arc;
 
+/// One image the clipboard holds, ready for the message: either the PNG bytes
+/// the clipboard offered directly (the registered `PNG` format browsers put
+/// beside the bitmap), or raw pixels decoded from `CF_DIB` that the images
+/// store encodes as PNG before attaching.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipboardImage {
+    Png(Vec<u8>),
+    Bitmap(Bitmap),
+}
+
 /// Writing text to the system clipboard. Implemented by the real clipboard
 /// ([`SystemClipboard`]) and by the fake each copy test injects.
 pub trait Clipboard: Send + Sync {
     /// Writes `text` to the clipboard, replacing what it held.
     fn copy_text(&self, text: &str) -> Result<(), String>;
 
-    /// The image the clipboard holds, as pixels, and `Ok(None)` when it holds
-    /// none. A clipboard holding TEXT is the webview's own paste (S3), so this
-    /// answers nothing rather than refusing, and a text-only clipboard - the one
-    /// a copy test injects - is the default: it pastes no image.
-    fn read_image(&self) -> Result<Option<Bitmap>, String> {
+    /// The image the clipboard holds, and `Ok(None)` when it holds none. A
+    /// clipboard holding TEXT is the webview's own paste (S3), so this answers
+    /// nothing rather than refusing, and a text-only clipboard - the one a copy
+    /// test injects - is the default: it pastes no image.
+    fn read_image(&self) -> Result<Option<ClipboardImage>, String> {
         Ok(None)
     }
+}
+
+/// The raw image formats an image paste reads, in preference order: the
+/// registered `PNG` format browsers put the original bytes under, and the
+/// Windows `CF_DIB` screenshot tools put on the clipboard.
+pub trait ClipboardFormats {
+    /// The bytes of the registered `PNG` format, or `Ok(None)` when absent.
+    fn read_png(&self) -> Result<Option<Vec<u8>>, String>;
+
+    /// The bytes of `CF_DIB`, or `Ok(None)` when absent.
+    fn read_dib(&self) -> Result<Option<Vec<u8>>, String>;
+}
+
+/// Reads the image a clipboard holds (T3, S5). It first looks for a valid
+/// registered `PNG` format - a browser's "Copy image" carries it - and only
+/// then falls back to the `CF_DIB` a screenshot is copied as.
+pub fn read_image_formats(source: &dyn ClipboardFormats) -> Result<Option<ClipboardImage>, String> {
+    let mut png_error: Option<String> = None;
+    match source.read_png() {
+        Ok(Some(bytes)) => match validate_png(&bytes) {
+            Ok(()) => return Ok(Some(ClipboardImage::Png(bytes))),
+            Err(error) => png_error = Some(error),
+        },
+        Ok(None) => {}
+        Err(error) => png_error = Some(error),
+    }
+    match source.read_dib()? {
+        Some(dib) => dib_to_bitmap(&dib).map(|bitmap| Some(ClipboardImage::Bitmap(bitmap))),
+        None => match png_error {
+            Some(error) => Err(error),
+            None => Ok(None),
+        },
+    }
+}
+
+/// Checks that `bytes` really are one complete PNG before they are attached:
+/// a clipboard can advertise the `PNG` format with anything under it (T3, S5).
+fn validate_png(bytes: &[u8]) -> Result<(), String> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    if !bytes.starts_with(&SIGNATURE) {
+        return Err("the clipboard image is not a PNG".to_owned());
+    }
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder
+        .read_info()
+        .map_err(|error| format!("the clipboard PNG could not be read: {error}"))?;
+    let size = reader
+        .output_buffer_size()
+        .ok_or_else(|| "the clipboard PNG is larger than a message can carry".to_owned())?;
+    if size > MAX_DECODED {
+        return Err("the clipboard PNG is larger than a message can carry".to_owned());
+    }
+    let mut buffer = vec![0u8; size];
+    let info = reader
+        .next_frame(&mut buffer)
+        .map_err(|error| format!("the clipboard PNG could not be decoded: {error}"))?;
+    if info.width == 0 || info.height == 0 {
+        return Err("the clipboard PNG has no pixels".to_owned());
+    }
+    Ok(())
+}
+
+/// The system clipboard's raw image formats, as `clipboard-win` exposes them.
+#[cfg(windows)]
+struct SystemFormats;
+
+#[cfg(windows)]
+impl ClipboardFormats for SystemFormats {
+    fn read_png(&self) -> Result<Option<Vec<u8>>, String> {
+        use clipboard_win::formats::RawData;
+        // The registered `PNG` format a browser copy carries beside its DIB.
+        let Some(code) = clipboard_win::register_format("PNG") else {
+            return Ok(None);
+        };
+        read_raw_format(RawData(code.get()))
+    }
+
+    fn read_dib(&self) -> Result<Option<Vec<u8>>, String> {
+        use clipboard_win::formats::RawData;
+        read_raw_format(RawData(clipboard_win::formats::CF_DIB))
+    }
+}
+
+/// One raw format of the system clipboard, read in the one open the crate does.
+#[cfg(windows)]
+fn read_raw_format(format: clipboard_win::formats::RawData) -> Result<Option<Vec<u8>>, String> {
+    use clipboard_win::formats::Format;
+    if !format.is_format_avail() {
+        return Ok(None);
+    }
+    clipboard_win::get_clipboard(format)
+        .map(Some)
+        .map_err(|error| format!("the clipboard image could not be read: {error}"))
 }
 
 /// The real clipboard: `arboard`, created per write.
@@ -74,27 +178,17 @@ impl Clipboard for SystemClipboard {
         Err("the system clipboard is only supported on Windows".to_owned())
     }
 
-    /// Reads the `CF_DIB` a screenshot is copied as (T2, S1): Windows hands the
-    /// bitmap over as a header and the pixels under it, and no crate decodes it on
-    /// the way out, so [`dib_to_bitmap`] does it here.
+    /// Reads the image the clipboard holds (T2, S1, T3, S5): the registered
+    /// `PNG` format first, then the `CF_DIB` a screenshot is copied as, where
+    /// Windows hands the bitmap over as a header and the pixels under it and no
+    /// crate decodes it on the way out, so [`dib_to_bitmap`] does it here.
     #[cfg(windows)]
-    fn read_image(&self) -> Result<Option<Bitmap>, String> {
-        use clipboard_win::formats::{Format, RawData};
-        // A clipboard with no bitmap holds text, and that paste is the webview's
-        // own: nothing is read and nothing is said (S3).
-        let dib = RawData(clipboard_win::formats::CF_DIB);
-        if !dib.is_format_avail() {
-            return Ok(None);
-        }
-        // The one read that opens the clipboard, on the thread that asked: the
-        // crate opens it, reads, and closes it again even when this fails.
-        let bytes: Vec<u8> = clipboard_win::get_clipboard(dib)
-            .map_err(|error| format!("the clipboard image could not be read: {error}"))?;
-        dib_to_bitmap(&bytes).map(Some)
+    fn read_image(&self) -> Result<Option<ClipboardImage>, String> {
+        read_image_formats(&SystemFormats)
     }
 
     #[cfg(not(windows))]
-    fn read_image(&self) -> Result<Option<Bitmap>, String> {
+    fn read_image(&self) -> Result<Option<ClipboardImage>, String> {
         Err("the system clipboard is only supported on Windows".to_owned())
     }
 }

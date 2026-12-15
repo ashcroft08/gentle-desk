@@ -14,7 +14,9 @@ use gentle_app::{ChatCommand, ChatId, Input, Intent};
 use gentle_core::i18n::Language;
 use gentle_core::rpc::{base64, encode_command, ImageContent, RpcCommand};
 use gentle_desk_lib::bridge::AppStateHolder;
-use gentle_desk_lib::clipboard::{dib_to_bitmap, Bitmap, Clipboard};
+use gentle_desk_lib::clipboard::{
+    dib_to_bitmap, read_image_formats, Bitmap, Clipboard, ClipboardFormats, ClipboardImage,
+};
 use gentle_desk_lib::images::{self, Images, MAX_TOTAL};
 
 /// The session file of the chat every paste lands in.
@@ -365,13 +367,107 @@ fn a_compressed_capture_is_refused_instead_of_read_as_pixels() {
     assert!(dib_to_bitmap(&bytes).is_err());
 }
 
-// Pasting: the bitmap becomes the message's image.
+// Reading the formats a clipboard offers (T3, S5): a browser copy carries PNG
+// beside its DIB, the PNG wins, and a missing or malformed PNG falls back to
+// the DIB a screenshot uses.
+
+/// The raw formats a clipboard offers, as the paste reader sees them.
+struct FakeFormats {
+    png: Option<Vec<u8>>,
+    dib: Option<Vec<u8>>,
+}
+
+impl ClipboardFormats for FakeFormats {
+    fn read_png(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.png.clone())
+    }
+
+    fn read_dib(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.dib.clone())
+    }
+}
+
+#[test]
+fn a_registered_png_wins_over_the_dib_a_browser_copy_ships_with() {
+    let png = png_of(&screenshot_bitmap());
+    let formats = FakeFormats {
+        png: Some(png.clone()),
+        dib: Some(screenshot().bytes()),
+    };
+
+    let image = read_image_formats(&formats).expect("the clipboard reads");
+
+    assert_eq!(image, Some(ClipboardImage::Png(png)));
+}
+
+#[test]
+fn a_png_only_clipboard_pastes_without_a_dib() {
+    let png = png_of(&screenshot_bitmap());
+    let formats = FakeFormats {
+        png: Some(png.clone()),
+        dib: None,
+    };
+
+    let image = read_image_formats(&formats).expect("the clipboard reads");
+
+    assert_eq!(image, Some(ClipboardImage::Png(png)));
+}
+
+#[test]
+fn a_clipboard_with_no_png_still_decodes_its_dib() {
+    // PRESERVE: the screenshot capture keeps its CF_DIB road.
+    let formats = FakeFormats {
+        png: None,
+        dib: Some(screenshot().bytes()),
+    };
+
+    let image = read_image_formats(&formats).expect("the clipboard reads");
+
+    assert_eq!(image, Some(ClipboardImage::Bitmap(screenshot_bitmap())));
+}
+
+#[test]
+fn a_malformed_png_falls_back_to_the_dib() {
+    let formats = FakeFormats {
+        png: Some(b"not a png".to_vec()),
+        dib: Some(screenshot().bytes()),
+    };
+
+    let image = read_image_formats(&formats).expect("the clipboard reads");
+
+    assert_eq!(image, Some(ClipboardImage::Bitmap(screenshot_bitmap())));
+}
+
+#[test]
+fn a_malformed_png_with_no_dib_is_refused() {
+    let formats = FakeFormats {
+        png: Some(b"not a png".to_vec()),
+        dib: None,
+    };
+
+    assert!(read_image_formats(&formats).is_err());
+}
+
+#[test]
+fn a_text_clipboard_with_neither_format_reads_no_image() {
+    let formats = FakeFormats {
+        png: None,
+        dib: None,
+    };
+
+    assert_eq!(
+        read_image_formats(&formats).expect("the clipboard reads"),
+        None
+    );
+}
+
+// Pasting: the image becomes the message's image.
 
 /// The clipboard a paste test injects: one image, nothing, or a failure, and
 /// never the clipboard of the machine running the tests.
 #[derive(Default)]
 struct FakeClipboard {
-    image: Option<Bitmap>,
+    image: Option<ClipboardImage>,
     failing: bool,
 }
 
@@ -380,7 +476,7 @@ impl Clipboard for FakeClipboard {
         Ok(())
     }
 
-    fn read_image(&self) -> Result<Option<Bitmap>, String> {
+    fn read_image(&self) -> Result<Option<ClipboardImage>, String> {
         if self.failing {
             return Err("the clipboard is held by another program".to_owned());
         }
@@ -404,6 +500,7 @@ fn holder_with_chat() -> AppStateHolder {
 
 /// The PNG of one bitmap, as the shell encodes it for pi.
 fn png_of(bitmap: &Bitmap) -> Vec<u8> {
+    // Also used by the format-selection tests above.
     let mut bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut bytes, bitmap.width as u32, bitmap.height as u32);
@@ -433,7 +530,7 @@ fn decoded(png_bytes: &[u8]) -> (u32, u32, Vec<u8>) {
 fn a_pasted_bitmap_is_a_png_the_chat_holds_and_the_composer_draws() {
     let holder = holder_with_chat();
     let clipboard = FakeClipboard {
-        image: Some(screenshot_bitmap()),
+        image: Some(ClipboardImage::Bitmap(screenshot_bitmap())),
         failing: false,
     };
 
@@ -483,7 +580,7 @@ fn a_pasted_bitmap_is_a_png_the_chat_holds_and_the_composer_draws() {
 fn the_send_carries_the_pasted_image_in_pis_own_field() {
     let holder = holder_with_chat();
     let clipboard = FakeClipboard {
-        image: Some(screenshot_bitmap()),
+        image: Some(ClipboardImage::Bitmap(screenshot_bitmap())),
         failing: false,
     };
     holder.paste_image(&clipboard).expect("the bitmap pastes");
@@ -556,7 +653,7 @@ fn a_clipboard_that_could_not_be_read_attaches_nothing() {
 fn a_paste_with_no_chat_in_front_attaches_nothing() {
     let holder = AppStateHolder::default();
     let clipboard = FakeClipboard {
-        image: Some(screenshot_bitmap()),
+        image: Some(ClipboardImage::Bitmap(screenshot_bitmap())),
         failing: false,
     };
 
@@ -599,7 +696,7 @@ fn a_paste_is_the_chat_it_was_pasted_into_and_no_other() {
     // PRESERVE: images belong to one chat's next send, exactly as a drop's do.
     let holder = holder_with_chat();
     let clipboard = FakeClipboard {
-        image: Some(screenshot_bitmap()),
+        image: Some(ClipboardImage::Bitmap(screenshot_bitmap())),
         failing: false,
     };
     holder.paste_image(&clipboard).expect("the bitmap pastes");
@@ -620,22 +717,59 @@ fn the_capture_in_the_real_clipboard_decodes_as_a_bitmap() {
 
     // Nothing to prove when the clipboard holds no image: the case is skipped
     // rather than made to fail on a machine that copied text last.
-    let Some(bitmap) = SystemClipboard::new()
+    let Some(image) = SystemClipboard::new()
         .read_image()
         .expect("the clipboard is readable")
     else {
         return;
     };
 
-    assert!(bitmap.width > 0 && bitmap.height > 0, "an image has pixels");
-    assert_eq!(bitmap.rgba.len(), bitmap.width * bitmap.height * 4);
-    assert!(
-        bitmap
-            .rgba
-            .iter()
-            .skip(3)
-            .step_by(4)
-            .any(|alpha| *alpha != 0),
-        "a capture pastes visible, never invisible"
+    match image {
+        ClipboardImage::Png(png) => {
+            let (width, height, pixels) = decoded(&png);
+            assert!(width > 0 && height > 0, "an image has pixels");
+            assert!(!pixels.is_empty(), "a png decodes to pixels");
+        }
+        ClipboardImage::Bitmap(bitmap) => {
+            assert!(bitmap.width > 0 && bitmap.height > 0, "an image has pixels");
+            assert_eq!(bitmap.rgba.len(), bitmap.width * bitmap.height * 4);
+            assert!(
+                bitmap
+                    .rgba
+                    .iter()
+                    .skip(3)
+                    .step_by(4)
+                    .any(|alpha| *alpha != 0),
+                "a capture pastes visible, never invisible"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pasted_png_is_carried_as_is_and_attached_like_a_bitmap() {
+    let holder = holder_with_chat();
+    let png = png_of(&screenshot_bitmap());
+    let clipboard = FakeClipboard {
+        image: Some(ClipboardImage::Png(png.clone())),
+        failing: false,
+    };
+
+    let view = holder.paste_image(&clipboard).expect("the png pastes");
+
+    assert_eq!(view.images.len(), 1, "the chat holds the pasted image");
+    assert!(view.images_notice.is_none());
+    let held = &view.images[0];
+    let (mime, served) = holder
+        .images()
+        .read(&held.id)
+        .expect("the preview is served without a file");
+    assert_eq!(mime, "image/png");
+    assert_eq!(
+        served, png,
+        "the clipboard's own PNG bytes travel, never re-encoded"
     );
+    let (width, height, pixels) = decoded(&served);
+    assert_eq!((width, height), (2, 2));
+    assert_eq!(pixels, SCREENSHOT_PIXELS.to_vec());
 }
