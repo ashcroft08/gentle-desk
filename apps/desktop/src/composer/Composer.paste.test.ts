@@ -62,6 +62,52 @@ describe('Composer paste', () => {
     expect((box as HTMLTextAreaElement).value).toBe('hola')
   })
 
+  it('lets the image win when a browser copy carries HTML and an image', async () => {
+    // S5: Chrome's "Copiar imagen" puts an image AND text/html + a URL on the
+    // clipboard. The image is what the user pasted, so the default HTML/text
+    // paste must not run beside it: the shell is asked for the image and the
+    // paste is taken from the box.
+    draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox')
+
+    const taken = await fireEvent.paste(box, {
+      clipboardData: {
+        types: ['text/html', 'Files'],
+        items: [
+          { kind: 'string', type: 'text/html' },
+          { kind: 'file', type: 'image/png' },
+        ],
+        files: [],
+      },
+    })
+
+    expect(taken).toBe(false)
+    expect(handlerArgs('paste_image')).toHaveLength(1)
+    expect(handlerArgs('attach_images')).toEqual([])
+  })
+
+  it('leaves a text/HTML clipboard with no image to the box itself', async () => {
+    // S3 PRESERVE: without an image the box's default paste is untouched, even
+    // when the clipboard carries rich HTML beside its text.
+    draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox')
+    await fireEvent.input(box, { target: { value: 'hola' } })
+
+    const taken = await fireEvent.paste(box, {
+      clipboardData: {
+        types: ['text/plain', 'text/html'],
+        items: [{ kind: 'string', type: 'text/html' }],
+        files: [],
+      },
+    })
+
+    expect(taken).toBe(true)
+    expect((box as HTMLTextAreaElement).value).toBe('hola')
+    expect(handlerArgs('paste_image')).toHaveLength(1)
+  })
+
   it('asks nothing when there is no chat in front', async () => {
     draw(null)
     await tick()

@@ -25,6 +25,8 @@ in the composer and the image rendered in the sent message.
   existing caps (`MAX_IMAGES`/`MAX_TOTAL`, images.rs:29-33) still apply.
 - S4: nothing else changes — no new UI beyond the existing chip, no settings.
 
+- S5 (L-browser verbatim): «copio una imagen de donde sea por ejemplo del navegador y no la puedo pegar en la app en cambio aqui en la terminal si con alt+v. podemos hacer que la app se pueda pegar» - an image copied from a browser ("Copiar imagen") pastes into the composer exactly like a screenshot. Evidence 2026-12-15: after Chrome "Copiar imagen" the clipboard holds PNG, Format17 (CF_DIBV5), HTML Format, UniformResourceLocatorW, Chromium internal formats, Bitmap and DeviceIndependentBitmap (CF_DIB); ContainsImage=True.
+
 ## Tasks
 
 - T2 (S1-S4) Route: gentle-ai-worker, one commit on
@@ -40,6 +42,8 @@ in the composer and the image rendered in the sent message.
   `npx vitest run`, `CARGO_BUILD_JOBS=2 cargo test -j 2 -p gentle-desk-app`,
   `cargo fmt --all --check`, `cargo clippy -j 2 --workspace --all-targets --
   -D warnings`. Do not commit.
+
+- T3 (S5) Route: gentle-ai-worker. Diagnose why a browser-copied image does not attach (suspects: the composer's paste handler treats the clipboard as a TEXT paste because HTML Format/URL are present, so the native image read never runs; or the CF_DIB/V5 parser refuses Chrome's 32-bit bitmap) and fix it so the image attaches; text paste with no image stays unchanged. Commit: -
 
 ## Allowed edit surfaces
 
@@ -73,3 +77,9 @@ dependencies into the desktop build. Tests plus one independent verifier.
   two dependency-list lines, no new packages. Known limits: a live-clipboard pass does not prove a real capture
   (it skips when no bitmap is held); a blocked clipboard logs one stderr line and attaches nothing; RGBA above the
   512 MB parser guard is refused silently.
+- L-browser (2026-12-15, maintainer, verbatim): «podriamos arreglar algo, copio una imagen de donde sea por ejemplo del navegador y no la puedo pegar en la app en cambio aqui en la terminal si con alt+v. podemos hacer que la app se pueda pegar». Clipboard formats after Chrome "Copiar imagen" recorded in S5. T3 opened.
+- T3 DELIVERED (2026-12-15): S5, browser-copied images paste. The composer takes an image+HTML/URL
+  paste (preventing the default HTML/text paste) while text-only stays the box's own; the clipboard
+  reader prefers Chrome's registered PNG format (validated) and falls back to CF_DIB (the captured
+  Chrome CF_DIB also decoded). Composer 237 tests, clipboard_paste 32; eslint 0, svelte-check 0,
+  fmt/clippy clean; RED observed both sides.
