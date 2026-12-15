@@ -13,7 +13,16 @@ rules are cited to the file that owns them (`apps/desktop/src/helpers/HelperThre
 for the helper stop square, `apps/desktop/src/settings/ThemeCards.svelte` for
 `--dot`, `apps/desktop/src/brand/WordMark.svelte` for `--d`).
 
-Changes since the previous sync (2026-12-13): `--settings-chrome` is now `180px`
+Changes in this sync (2026-12-15, Web Push, after commit c0ce903): in
+`apps/desktop/phone/src/phone.css`, `.pwa-seg` now takes `margin: 10px 16px`
+(was `10px 16px 0`) so the view switch keeps the same 10px gap above and below,
+and the notification offer card is new: `.pwa-offer` with its `.on`/`.warn`
+borders, `.pwa-offer-h`/`-t`/`-p`/`-err`, the numbered `.pwa-steps` list and
+`.pwa-tiny`. No new custom properties or theme tokens: `phone.css` still
+declares only `--pwa-top` and `--pwa-bottom`. Everything below from the
+previous sync still holds.
+
+Changes in the previous sync (2026-12-15, c0ce903): `--settings-chrome` is now `180px`
 (was `200px`); the Settings dialog is `min(860px, calc(100vw - 48px))` with
 `padding: 20px 24px` and `gap: 16px` (was 680px / 18px / 14px); the settings rail
 entries are 36px with `0 12px` padding; theme cards use 12px gaps, 8px padding and
@@ -313,8 +322,9 @@ theme swatches, phone send/stop/mic), `8px 8px 0 0` (folder tabs),
 (skeleton bars), 9px (view-switch option), 10px (back button, `.pwa-solo`),
 12px (view switch, question options, field, asked prompt), 14px (fullscreen
 editor, agent cards, history row, read-only block, primary action), 16px (inbox
-card), 18px (composer entry), 22px (stop sheet top), 999px (pills, chips,
-badges, toast, grip), 50% (send/stop, live dot, idle ring, icon circle),
+card, notification offer), 18px (composer entry), 22px (stop sheet top), 999px
+(pills, chips, badges, toast, grip), 50% (send/stop, live dot, idle ring, icon
+circle, steps counter),
 `16px 16px 4px 16px` (phone user bubble).
 
 ## Shadows and elevation
@@ -823,7 +833,7 @@ Source: `apps/desktop/phone/src/phone.css` (read-only). All colours come from
   warning border and transparent top. The phone's one spinner (`.pwa-spin`) is
   13px with a 2px `--accent` border and transparent top, turning with
   `tc-spin 900ms linear infinite`; reduced motion stops it.
-- **View switch** (`.pwa-seg`): flex at `margin: 10px 16px 0`, `padding: 3px`,
+- **View switch** (`.pwa-seg`): flex at `margin: 10px 16px`, `padding: 3px`,
   `--surface`, 1px `--border`, radius 12px; `.pwa-sg` options are `min-height:
   44px`, centered, 6px gap, radius 9px, transparent, 14px/600 `--muted`; selected
   `--tint` + `--accent`. `.pwa-n` is an accent count badge (`min-width: 18px`,
@@ -946,3 +956,18 @@ Source: `apps/desktop/phone/src/phone.css` (read-only). All colours come from
   the floating 40px-min pill above the dock (`bottom: calc(104px +
   var(--pwa-bottom))`, centered, `padding: 10px 16px`, 1px `--border`, radius
   999, `--surface2`, 13px/600, `box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5)`).
+- **Notification offer** (`.pwa-offer` / `.pwa-steps` / `.pwa-tiny`): the push
+  offer card has `margin: 12px 14px 0`, `padding: 14px`,
+  `--surface`, 1px `--border`, radius 16px; `.on` changes the border to
+  `color-mix(in srgb, var(--success) 40%, var(--border))`, `.warn` to
+  `color-mix(in srgb, var(--warning) 45%, var(--border))`. `.pwa-offer-h` is a
+  10px-gap flex with `align-items: flex-start` and its svg `flex: none;
+  margin-top: 2px`; `.pwa-offer-t` is 15px/600; `.pwa-offer-p` is 13.5px/1.5
+  `--muted` at `margin: 4px 0 0`; the card's `.pwa-act` takes `margin-top: 12px`;
+  `.pwa-offer-err` is 12.5px/1.45 `--danger` at `margin: 8px 0 0`. `.pwa-steps`
+  is a 6px-gap grid (`margin: 10px 0 0`, `padding: 0`, `list-style: none`,
+  `counter-reset: pwa-step`); each `li` is a `22px 1fr` grid with 6px gap,
+  13.5px/1.45 `--muted`, and its `li::before` is a 20×20 round counter
+  (`counter-increment: pwa-step`, `content: counter(pwa-step)`, radius 50%,
+  `--tint` fill, `--accent` text, 11px/700). `.pwa-tiny` is 12px/1.45 `--faint`
+  at `margin: 10px 0 0`.
