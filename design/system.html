@@ -360,7 +360,7 @@
   .pwa-band-note { color: var(--muted); }
   .pwa-spin { flex: none; width: 13px; height: 13px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: tc-spin 900ms linear infinite; }
   .pwa-band .pwa-spin { width: 11px; height: 11px; border-width: 1.5px; border-color: var(--warning); border-top-color: transparent; }
-  .pwa-seg { display: flex; margin: 10px 16px 0; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .pwa-seg { display: flex; margin: 10px 16px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
   .pwa-sg { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   .pwa-sg[aria-selected='true'] { background: var(--tint); color: var(--accent); }
   .pwa-n { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 800; }
@@ -424,6 +424,21 @@
   .pwa-opt.pwa-dan { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 700; }
   .pwa-said { flex: none; padding: 7px 16px; border-bottom: 1px solid var(--border); background: var(--tint); color: var(--text); font-size: 12.5px; line-height: 1.4; }
   .pwa-toast { position: absolute; left: 50%; bottom: calc(104px + var(--pwa-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+  .pwa-act { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent); color: var(--bg); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .pwa-act.pwa-ghost { border-color: var(--border); background: var(--surface2); color: var(--text); font-size: 15px; font-weight: 600; }
+  .pwa-offer { margin: 12px 14px 0; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+  .pwa-offer.on { border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+  .pwa-offer.warn { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); }
+  .pwa-offer-h { display: flex; gap: 10px; align-items: flex-start; }
+  .pwa-offer-h svg { flex: none; margin-top: 2px; }
+  .pwa-offer-t { font-weight: 600; font-size: 15px; }
+  .pwa-offer-p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+  .pwa-offer .pwa-act { margin-top: 12px; }
+  .pwa-offer-err { margin: 8px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.45; }
+  .pwa-steps { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: pwa-step; }
+  .pwa-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+  .pwa-steps li::before { counter-increment: pwa-step; content: counter(pwa-step); width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 700; }
+  .pwa-tiny { margin: 10px 0 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
@@ -907,6 +922,46 @@
               <p class="pwa-note">The desktop app must stay open with internet access for pushes to leave.</p>
             </div>
             <div class="pwa-toast" role="status">Copied to clipboard</div>
+          </div>
+        </div>
+
+        <div class="phone" aria-label="Phone notification offer screen">
+          <div class="pwa-app">
+            <header class="pwa-top">
+              <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="pwa-hd">
+                <h3 class="pwa-title small">Notifications</h3>
+                <p class="pwa-ctx">gentle-desk</p>
+              </div>
+            </header>
+            <div class="pwa-list">
+              <div class="pwa-offer">
+                <div class="pwa-offer-h">
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
+                  <div>
+                    <div class="pwa-offer-t">Notifications</div>
+                    <p class="pwa-offer-p">Get a push when a chat needs you, even with the phone locked.</p>
+                  </div>
+                </div>
+                <ol class="pwa-steps">
+                  <li>Tap Enable notifications.</li>
+                  <li>Allow them in the browser prompt.</li>
+                  <li>Open this screen once from the home screen icon.</li>
+                </ol>
+                <p class="pwa-offer-err">The subscription could not be saved on the desktop.</p>
+                <button class="pwa-act" type="button">Enable notifications</button>
+                <p class="pwa-tiny">The desktop app must stay open with internet access for pushes to leave.</p>
+              </div>
+              <div class="pwa-offer on">
+                <div class="pwa-offer-h">
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5 11-11"></path></svg>
+                  <div>
+                    <div class="pwa-offer-t">Notifications are on</div>
+                    <p class="pwa-offer-p">This phone will receive a push when a chat needs you.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
