@@ -15,6 +15,9 @@
   --muted: #9aa4b2;
   --faint: #7d8593;
   --accent: #7aa2f7;
+  /* The brand rose's own pink (hsl(326, 100%, 73.1%)), for the mark whose
+     picture is the rose. Same value in every theme: the rose art does not change. */
+  --rose: #ff76c4;
   --tint: rgba(122, 162, 247, 0.14);
   --success: #7edc9a;
   --warning: #e7b455;
@@ -32,6 +35,7 @@
   --muted: #576272;
   --faint: #6b7686;
   --accent: #2e5bd7;
+  --rose: #ff76c4;
   --tint: rgba(46, 91, 215, 0.1);
   --success: #166e38;
   --warning: #8a5800;
@@ -49,6 +53,7 @@
   --muted: #8394a3;
   --faint: #96a2b0;
   --accent: #7fb4ca;
+  --rose: #ff76c4;
   --tint: #161d2e;
   --success: #b7cc85;
   --warning: #deba87;
@@ -66,6 +71,7 @@
   --muted: #a78e9b;
   --faint: #d7a0b8;
   --accent: #f095c8;
+  --rose: #ff76c4;
   --tint: #2a1523;
   --success: #b4e7c7;
   --warning: #f2b86d;
@@ -83,6 +89,7 @@
   --muted: #a78e9b;
   --faint: #d7a0b8;
   --accent: #f43888;
+  --rose: #ff76c4;
   --tint: #2e0f1f;
   --success: #d2cbd0;
   --warning: #f2b86d;
@@ -102,6 +109,7 @@
     --muted: #576272;
     --faint: #6b7686;
     --accent: #2e5bd7;
+    --rose: #ff76c4;
     --tint: rgba(46, 91, 215, 0.1);
     --success: #166e38;
     --warning: #8a5800;

@@ -1,7 +1,7 @@
 {
   "name": "Gentle Shell",
   "short_name": "Gentle Shell",
-  "description": "Mira tus chats y agentes de Gentle Desk desde el celular.",
+  "description": "Mira tus chats y agentes de Gentle Shell desde el celular.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

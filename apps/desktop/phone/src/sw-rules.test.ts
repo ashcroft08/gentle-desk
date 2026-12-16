@@ -1,10 +1,12 @@
 // The phone's service worker (phone-access S5): what it may answer, what it may
 // keep, and the one thing it may never cache - a path of the API.
 
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { ROSE_DOTS } from '../../src/brand/rose'
 import {
-  BADGE_DATA_URI,
+  BADGE_PATH,
   CACHE,
   CACHE_PREFIX,
   chatDeepLink,
@@ -12,6 +14,7 @@ import {
   handlable,
   isApiPath,
   NETWORK_TIMEOUT_MS,
+  NOTIFICATION_ICON_PATH,
   notificationBody,
   notificationCopy,
   notificationOptions,
@@ -207,17 +210,19 @@ describe('the push handlers (web-push T5)', () => {
       const options = notificationOptions(payload, copy, SCOPE, now)
       expect(options).toEqual({
         body: copy.body,
-        badge: BADGE_DATA_URI,
+        icon: shellUrl(SCOPE, NOTIFICATION_ICON_PATH),
+        badge: shellUrl(SCOPE, BADGE_PATH),
         tag: 'c1',
         renotify: true,
         requireInteraction: false,
         timestamp: now,
         data: { chatId: 'c1' },
       })
-      // The artboard's actions row stays empty: no action buttons, and no
-      // large icon on the right of the card.
+      // The artboard's actions row stays empty: no action buttons. The right
+      // side carries the app's dark-backed rose, not Android's host monogram.
       expect(options).not.toHaveProperty('actions')
-      expect(options).not.toHaveProperty('icon')
+      expect(options.icon).toBe(`${SCOPE}icons/icon-512.png`)
+      expect(options.badge).toBe(`${SCOPE}icons/rose-badge.png`)
     }
   })
 
@@ -231,32 +236,31 @@ describe('the push handlers (web-push T5)', () => {
     expect(chatIdFrom({})).toBeNull()
   })
 
-  it('ships the Gentle Shell rose as a white-on-transparent square alpha badge, no longer the bell', () => {
-    expect(BADGE_DATA_URI.startsWith('data:image/svg+xml,')).toBe(true)
-    const decoded = decodeURIComponent(BADGE_DATA_URI)
-    expect(decoded).toContain('viewBox="0 0 80 80"')
-    expect(decoded).toContain('fill="#ffffff"')
-    expect(decoded.match(/fill="#ffffff"/g)).toHaveLength(1)
-    // Pure alpha: no background rect and no bell glyph.
-    expect(decoded).not.toContain('<rect')
-    expect(decoded).not.toContain('M48 12')
-    expect(decoded).not.toContain('viewBox="0 0 96 96"')
-    // Derived from the brand rose geometry: one closed subpath per horizontal
-    // run of lit dots in ROSE_DOTS.
-    const rows = new Map<number, Set<number>>()
-    for (const dot of ROSE_DOTS) {
-      if (!rows.has(dot.y)) rows.set(dot.y, new Set())
-      rows.get(dot.y)?.add(dot.x)
+  it('ships the status-bar badge as a real white-on-transparent PNG, precached by the worker', () => {
+    expect(BADGE_PATH).toBe('./icons/rose-badge.png')
+    expect(SHELL).toContain(BADGE_PATH)
+    expect(SHELL).toContain(NOTIFICATION_ICON_PATH)
+    const path = resolve(process.cwd(), 'phone/public', BADGE_PATH.replace(/^\.\//, ''))
+    expect(existsSync(path), 'rose-badge.png exists').toBe(true)
+    const bytes = readFileSync(path)
+    expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+    expect(bytes.readUInt32BE(16)).toBe(96)
+    expect(bytes.readUInt32BE(20)).toBe(96)
+    expect(bytes[25]).toBe(6) // RGBA, so the shape stays a transparent alpha mask
+
+    let pos = 8
+    const idat: Buffer[] = []
+    while (pos < bytes.length) {
+      const len = bytes.readUInt32BE(pos)
+      const type = bytes.toString('ascii', pos + 4, pos + 8)
+      const data = bytes.subarray(pos + 8, pos + 8 + len)
+      pos += 12 + len
+      if (type === 'IDAT') idat.push(data)
+      else if (type === 'IEND') break
     }
-    let runs = 0
-    for (const xs of rows.values()) {
-      const sorted = [...xs].sort((a, b) => a - b)
-      runs += 1
-      for (let index = 1; index < sorted.length; index += 1) {
-        if (sorted[index] !== sorted[index - 1] + 1) runs += 1
-      }
-    }
-    expect((decoded.match(/z/g) ?? []).length).toBe(runs)
+    const raw = inflateSync(Buffer.concat(idat))
+    // White pixels everywhere, alpha only: the top-left corner is transparent.
+    expect([...raw.subarray(1, 5)]).toEqual([255, 255, 255, 0])
   })
 
   it('shows the push unless a visible client is already on that same chat', () => {
