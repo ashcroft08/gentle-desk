@@ -1,0 +1,11 @@
+What's new in 0.11.0
+- **The phone app has a new face.** The chats home, the conversation screen and the history were rebuilt from the new artboards with the app's own palette: the home groups your chats by what they need from you (te necesitan / working / unread / open) with each chat's folder and age, the reconnecting state says so in the header, and the history has a working search plus project filters.
+- **New tabs on the conversation: Chat, Tareas and Agentes.** Tareas is a compact card with "N de M", a progress bar and the task in progress, so on the phone you can see how far the work is at a glance. Everything else from the desktop panel stays on the desktop.
+- **Clearer push notifications.** The title is the chat title, the body is the workspace and the question (or a short line when there is none), with the time it arrived, and no redundant "Terminó · Terminó" wording or big image on the card. The Gentle Shell rose is now the status-bar icon instead of a bell.
+- **From 0.10.1:** a new chat keeps its welcome screen (the rose and the centred message box) until you send your first message.
+
+Novedades en 0.11.0
+- **La app del celular tiene cara nueva.** El home de chats, la pantalla de conversación y el historial se rehicieron a partir de los artboards nuevos con la paleta propia de la app: el home agrupa los chats según lo que necesitan de vos (te necesitan / en curso / sin leer / abiertos) con la carpeta y la edad de cada uno, el estado reconectando se muestra en el header, y el historial tiene búsqueda funcionando y filtros por proyecto.
+- **Pestañas nuevas en la conversación: Chat, Tareas y Agentes.** Tareas es una tarjeta compacta con "N de M", barra de progreso y la tarea en curso, para ver de un vistazo cuánto falta. El resto del panel de escritorio queda en la computadora.
+- **Avisos más claros.** El título es el título del chat, el cuerpo es el workspace y la pregunta (o una línea corta si no hay), con la hora de llegada, sin la redundancia de "Terminó · Terminó" ni la imagen grande en la tarjeta. La rosa de Gentle Shell pasa a ser el ícono de la barra de estado en lugar de una campana.
+- **De la 0.10.1:** un chat nuevo mantiene su pantalla de bienvenida (la flor y el cuadro de mensaje centrado) hasta que mandás tu primer mensaje.
