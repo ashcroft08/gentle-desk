@@ -10,8 +10,8 @@ Two maintainer-reported defects after installing 0.12.2.
 
 ## Tasks
 
-- T1 (S1) worker: loading rule while a chat's rows are pending (snapshot present but rows not yet delivered - find the real signal in the phone snapshot/state), skeleton screen shown instead of the empty text; loaded zero-row chat keeps the empty text. Commit: -
-- T2 (S2) worker: preview URL lifecycle fixed so held draft items keep a valid object URL across remounts (revoke only on remove/send/eviction). Commit: -
+- T1 (S1) worker: loading rule while a chat's rows are pending (snapshot present but rows not yet delivered - find the real signal in the phone snapshot/state), skeleton screen shown instead of the empty text; loaded zero-row chat keeps the empty text. Commit: be900d9
+- T2 (S2) worker: preview URL lifecycle fixed so held draft items keep a valid object URL across remounts (revoke only on remove/send/eviction). Commit: be900d9
 
 ## Log
 
