@@ -34,7 +34,7 @@ describe('the in-app splash (S3b)', () => {
     expect(container.querySelector('.pwa-splash')).not.toBeNull()
     expect(container.querySelector('.pwa-splash-rose')).not.toBeNull()
     expect(container.querySelector('.pwa-splash-rose')?.getAttribute('src')).toBe(
-      './icons/icon-512.png',
+      './icons/rose-splash.png',
     )
     expect(container.querySelector('.wordmark[aria-label="Gentle Shell"]')).not.toBeNull()
     expect(container.querySelectorAll('.wm-cell').length).toBeGreaterThan(0)
