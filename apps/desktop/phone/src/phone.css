@@ -346,6 +346,19 @@ body {
   font-weight: 800;
 }
 
+/* One chat view at a time: all three stay mounted (ChatBody), so a tab switch
+   only hides the others and keeps the thread's place and the composer alive. */
+.pwa-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.pwa-view[hidden] {
+  display: none;
+}
+
 /* --------------------------------------------------------------- the inbox */
 
 /* The list screens' own scroll box (the artboard's `.scroll`, screens A and C):
@@ -794,7 +807,7 @@ body {
    is 44px tall or taller: on a phone a target is a thumb. */
 .pwa-dock {
   flex: none;
-  padding: 10px 12px 10px;
+  padding: 8px 12px 6px;
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
@@ -1077,7 +1090,7 @@ body {
 
 .pwa-hint,
 .pwa-note {
-  margin: 6px 4px 0;
+  margin: 4px 4px 0;
   color: var(--faint);
   font-size: 12px;
   line-height: 1.4;

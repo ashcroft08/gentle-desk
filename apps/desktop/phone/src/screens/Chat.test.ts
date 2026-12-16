@@ -213,4 +213,23 @@ describe('a chat, read only', () => {
     // The snapshot's own language reaches the dock's words (S5).
     expect(screen.getByText(composerCopy('en').hint)).toBeTruthy()
   })
+
+  it('keeps the row DOM of every message a new snapshot did not change', async () => {
+    const view = render(ChatScreen, { detail: detail(ROW, { items: ITEMS }), copy: ES })
+    const prompt = screen.getByText('Corré los tests del core y decime cuántos pasaron.').closest('.pwa-u')
+    const reply = screen.getByText('463').closest('.pwa-a')
+
+    const nextItems = ITEMS.map((item) =>
+      item.data.id === 'msg-2'
+        ? message('msg-2', 'Assistant', 'Pasaron **464** tests, 0 fallaron.')
+        : item,
+    )
+    await view.rerender({ detail: detail(ROW, { items: nextItems }), copy: ES })
+
+    expect(screen.getByText('464')).toBeTruthy()
+    expect(
+      screen.getByText('Corré los tests del core y decime cuántos pasaron.').closest('.pwa-u'),
+    ).toBe(prompt)
+    expect(screen.getByText('464').closest('.pwa-a')).toBe(reply)
+  })
 })

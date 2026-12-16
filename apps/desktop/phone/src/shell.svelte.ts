@@ -53,10 +53,11 @@ export function createShell() {
   /** What the owner of the snapshots this shell does not hold clears on a move. */
   let leaving: () => void = () => {}
 
-  // One tick a second while a chat or an agent is on screen: the counts and the
-  // clocks are the children's own, and a running one has to move.
+  // One tick a second while a running agent can be seen: the agent screen or a
+  // chat's Agentes tab. The hidden views of a chat stay mounted without ticking.
   $effect(() => {
-    if (route.kind === 'inbox') return
+    if (route.kind !== 'agent' && !(route.kind === 'chat' && route.view === 'agents')) return
+    now = Date.now()
     const ticker = setInterval(() => (now = Date.now()), 1000)
     return () => clearInterval(ticker)
   })
@@ -142,6 +143,12 @@ export function createShell() {
     if (routeHash(next) === routeHash(route)) return
     const hash = routeHash(next)
     if (push && window.location.hash !== hash) window.location.hash = hash
+    // The three tabs of one chat are views of the SAME screen: only the body
+    // changes, so the snapshot, the draft and the open stream all stay.
+    if (route.kind === 'chat' && next.kind === 'chat' && route.chat === next.chat) {
+      route = next
+      return
+    }
     if (route.kind === 'chat' && next.kind === 'chat' && route.chat !== next.chat) {
       evictDraft(route.chat)
     }

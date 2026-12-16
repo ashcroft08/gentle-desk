@@ -119,6 +119,32 @@ describe('the inbox', () => {
     expect(screen.getByText('66 chats más no se muestran')).toBeTruthy()
   })
 
+  it('keeps the row DOM of every chat a new snapshot did not change', async () => {
+    const view = render(Inbox, {
+      chats: CHATS,
+      total: CHATS.length,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+    const quiet = screen.getByText('Ayudame con el cv').closest('.pwa-chat')
+    const answered = screen.getByText('Como hago para imprimir').closest('.pwa-chat')
+
+    await view.rerender({
+      chats: CHATS.map((row) =>
+        row.id === 'working' ? { ...row, preview: 'bash · otro comando' } : { ...row },
+      ),
+      total: CHATS.length,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByText('bash · otro comando')).toBeTruthy()
+    expect(screen.getByText('Ayudame con el cv').closest('.pwa-chat')).toBe(quiet)
+    expect(screen.getByText('Como hago para imprimir').closest('.pwa-chat')).toBe(answered)
+  })
+
   it('draws the workspace of every card as its own folder line', () => {
     render(Inbox, { chats: CHATS, total: CHATS.length, language: 'es', copy: ES, onOpen: () => {} })
 
