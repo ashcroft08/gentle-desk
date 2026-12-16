@@ -43,10 +43,11 @@ use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{PhoneView, ViewState};
-use crate::images::{AttachError, AttachmentKind, DocumentType, Mime};
+use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, Files, KnownWorkspace, Open, Outcome, SavedFiles,
-    SavedIndex, SavedIndexView, SavedSession, StoreOutcome, Topic, UploadKind, WorkspaceIndex,
+    workspace, Action, Actor, Complaint, Files, KnownWorkspace, NewAttachment, Open, Outcome,
+    SavedFiles, SavedIndex, SavedIndexView, SavedSession, StoreOutcome, Topic, UploadKind,
+    WorkspaceIndex,
 };
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -258,10 +259,14 @@ enum Plan {
     },
     /// Nothing is folded, because the action is already answered.
     Done(Outcome),
-    /// A NEW chat in a known workspace (phone-new-chat S2, T2): the path was
-    /// resolved from the app's own workspace source and the plan has not touched
-    /// the state yet.
-    New { path: String, text: String },
+    /// A NEW chat in a known workspace (phone-new-chat S2, T2; phone-polish S7):
+    /// the path was resolved from the app's own workspace source, its validated
+    /// attachments are ready to attach, and the plan has not touched the state yet.
+    New {
+        path: String,
+        text: String,
+        attachments: Vec<NewAttachment>,
+    },
     /// A forced close of a busy chat (phone-new-chat S5, T2b): the phone's
     /// confirm sheet accepted stopping it, so the app's working mark is released
     /// and the desktop close intent then runs.
@@ -307,7 +312,11 @@ impl AppStateHolder {
     pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
         let (chat, intent, fallback) = match self.plan_action(action)? {
             Plan::Done(outcome) => return Ok(outcome),
-            Plan::New { path, text } => return self.open_new_chat(&path, &text),
+            Plan::New {
+                path,
+                text,
+                attachments,
+            } => return self.open_new_chat(&path, &text, attachments),
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Upload {
                 chat,
@@ -502,7 +511,11 @@ impl AppStateHolder {
             // T2): the opaque id is resolved through the same known-workspace
             // source the read lists, and every refusal is decided before anything
             // is folded.
-            Action::New { workspace, text } => self.plan_new(&workspace, text),
+            Action::New {
+                workspace,
+                text,
+                attachments,
+            } => self.plan_new(&workspace, text, attachments),
             // Closing one open chat (phone-new-chat S5, T2b): a busy chat refuses
             // unless the PWA's confirm sheet sent `force`.
             Action::Close { chat, force } => self.plan_close(&chat, force),
@@ -632,12 +645,35 @@ impl AppStateHolder {
     /// `new`: resolve the opaque workspace id, check spawnability and the live
     /// cap before touching state, then replay the desktop new-chat flow with the
     /// folder hint for the allocated chat and the background start command.
-    fn plan_new(&self, workspace: &str, text: String) -> Result<Plan, Complaint> {
+    fn plan_new(
+        &self,
+        workspace: &str,
+        text: String,
+        attachments: Vec<NewAttachment>,
+    ) -> Result<Plan, Complaint> {
         let path = self
             .phone_workspace_path(workspace)
             .ok_or(Complaint::NoWorkspace)?;
         if self.cannot_spawn() {
             return Err(Complaint::OpenFailed);
+        }
+        // The message's own caps are checked before anything is created or
+        // written: a new chat starts empty, so these two bounds are the whole of
+        // what its attachments must fit, and the attach step after allocation can
+        // then never refuse (phone-polish S7).
+        if attachments.len() > MAX_IMAGES {
+            return Err(Complaint::AttachmentCap);
+        }
+        let total: u64 = attachments
+            .iter()
+            .map(|attachment| match attachment {
+                NewAttachment::Image { bytes, .. } | NewAttachment::Document { bytes, .. } => {
+                    bytes.len() as u64
+                }
+            })
+            .sum();
+        if total > MAX_TOTAL {
+            return Err(Complaint::AttachmentTooLarge);
         }
         let room = {
             let app = lock(&self.app);
@@ -646,7 +682,11 @@ impl AppStateHolder {
         if !room {
             return Err(Complaint::ChatCap);
         }
-        Ok(Plan::New { path, text })
+        Ok(Plan::New {
+            path,
+            text,
+            attachments,
+        })
     }
 
     /// `close`: resolve the chat like `send`, refuse a working chat or one with
@@ -686,13 +726,128 @@ impl AppStateHolder {
     /// per-chat commands (an `OpenNewChat` fold can flush another chat's queued
     /// first message), and every one of them is delivered, like every other
     /// entry point.
-    fn open_new_chat(&self, path: &str, text: &str) -> Result<Outcome, Complaint> {
+    fn open_new_chat(
+        &self,
+        path: &str,
+        text: &str,
+        attachments: Vec<NewAttachment>,
+    ) -> Result<Outcome, Complaint> {
+        // Documents are written to the app-owned folder BEFORE any chat exists,
+        // so a full or unavailable folder refuses without creating a chat and
+        // whatever this request already wrote is removed again (phone-polish S7).
+        let needs_store = attachments
+            .iter()
+            .any(|attachment| matches!(attachment, NewAttachment::Document { .. }));
+        let store = if needs_store {
+            Some(
+                self.phone()
+                    .attachments()
+                    .ok_or(Complaint::StorageUnavailable)?,
+            )
+        } else {
+            None
+        };
+        let mut stored: Vec<Option<PathBuf>> = Vec::with_capacity(attachments.len());
+        let mut pruned: Vec<PathBuf> = Vec::new();
+        let mut store_failure: Option<Complaint> = None;
+        for attachment in &attachments {
+            match attachment {
+                NewAttachment::Image { .. } => stored.push(None),
+                NewAttachment::Document { document, bytes, .. } => {
+                    let StoreOutcome { result, pruned: old } = store
+                        .as_ref()
+                        .expect("the store was resolved for every document")
+                        .store(*document, bytes);
+                    pruned.extend(old);
+                    match result {
+                        Ok(path) => stored.push(Some(path)),
+                        Err(error) => {
+                            store_failure = Some(store_complaint(error));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if !pruned.is_empty() {
+            self.images.drop_missing(&pruned);
+        }
+        let remove_stored = |stored: &[Option<PathBuf>]| {
+            if let Some(store) = store.as_ref() {
+                for path in stored.iter().flatten() {
+                    let _ = store.remove(path);
+                }
+            }
+        };
+        if let Some(complaint) = store_failure {
+            remove_stored(&stored);
+            if !pruned.is_empty() {
+                self.push_phone();
+            }
+            return Err(complaint);
+        }
+
         let (view, folded_commands) = self.apply(gentle_app::Input::Intent(Intent::OpenNewChat));
-        let chat = view
+        let Some(chat) = view
             .foreground_chat
             .as_deref()
             .and_then(ChatId::of_text)
-            .ok_or(Complaint::NotReady)?;
+        else {
+            remove_stored(&stored);
+            self.deliver_chat_commands(folded_commands);
+            return Err(Complaint::NotReady);
+        };
+        // The action's parse and `plan_new` already proved count and weight, and
+        // the newly allocated chat holds nothing yet: attaching cannot refuse.
+        // Keep the defensive cleanup for the impossible refusal anyway.
+        let language = self.language();
+        let mut attached_ids: Vec<String> = Vec::new();
+        let mut attach_failure: Option<Complaint> = None;
+        for (attachment, stored_path) in attachments.iter().zip(stored.iter()) {
+            let placed = match attachment {
+                NewAttachment::Image {
+                    name,
+                    mime,
+                    bytes,
+                } => self.images.attach_bytes_named(
+                    language,
+                    chat.as_str(),
+                    name,
+                    *mime,
+                    bytes.clone(),
+                ),
+                NewAttachment::Document {
+                    name,
+                    document,
+                    bytes,
+                } => self.images.attach_document(
+                    language,
+                    chat.as_str(),
+                    name,
+                    *document,
+                    stored_path.clone().expect("a stored document path"),
+                    bytes.len() as u64,
+                ),
+            };
+            match placed {
+                Ok(id) => attached_ids.push(id),
+                Err(error) => {
+                    attach_failure = Some(attach_complaint(error));
+                    break;
+                }
+            }
+        }
+        if let Some(complaint) = attach_failure {
+            for id in &attached_ids {
+                let _ = self.images.remove_from(chat.as_str(), id);
+            }
+            remove_stored(&stored);
+            // No child was started and no prompt was queued: closing the freshly
+            // allocated chat leaves no trace, and its command is not delivered.
+            let _ = self.apply(gentle_app::Input::Intent(Intent::CloseChat(chat)));
+            self.deliver_chat_commands(folded_commands);
+            return Err(complaint);
+        }
         self.queue_new_chat_prompt(&chat, text.to_owned());
         self.note_folder_hint(path, Some(chat.as_str()));
         lock(&self.folders).clone().set(chat.as_str(), path);

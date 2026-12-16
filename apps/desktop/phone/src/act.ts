@@ -19,6 +19,13 @@
 import type { DialogAnswer } from '../../src/contract/bindings'
 import { ANSWER_URL, CLOSE_URL, CONTINUE_URL, NEW_URL, SEND_URL, STOP_URL } from './api'
 
+/** One validated attachment on the new-chat request. */
+export interface NewAttachmentPayload {
+  kind: 'image' | 'document'
+  name: string
+  data: string
+}
+
 /** One action, with everything it needs: the four shapes and no other. */
 export type ActRequest =
   | { kind: 'send'; chat: string; text: string }
@@ -27,9 +34,14 @@ export type ActRequest =
   /** Open one STORED session as a chat on the computer, in the background
    *  (phone-sessions S4): the opaque id a saved row carried, never a path. */
   | { kind: 'continue'; session: string }
-  /** Start a new chat in a known workspace (phone-new-chat S1, S2, T3): the
-   *  opaque workspace id and the first message, never a path. */
-  | { kind: 'new'; workspace: string; text: string }
+  /** One validated attachment the new-chat request carries (phone-polish S7):
+   *  the same closed kind, display name and strict base64 as `api/upload`. */
+  | {
+      kind: 'new'
+      workspace: string
+      text: string
+      attachments?: NewAttachmentPayload[]
+    }
   /** Close one open chat (phone-new-chat S5, T3): `force` is the confirm's yes. */
   | { kind: 'close'; chat: string; force: boolean }
 
@@ -137,7 +149,14 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
     case 'continue':
       return { id: request.session }
     case 'new':
-      return { workspace: request.workspace, text: request.text }
+      if (request.attachments === undefined || request.attachments.length === 0) {
+        return { workspace: request.workspace, text: request.text }
+      }
+      return {
+        workspace: request.workspace,
+        text: request.text,
+        attachments: request.attachments,
+      }
     case 'close':
       return { chat: request.chat, force: request.force }
   }

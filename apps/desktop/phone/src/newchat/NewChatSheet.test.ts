@@ -8,15 +8,26 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Act, ActOutcome, ActRequest } from '../act'
+import { attachmentCopy } from '../attachments/copy'
+import { downscaleImage } from '../attachments/downscale'
 import { composerCopy } from '../composer/copy'
 import type { Read } from '../read'
 import { newChatCopy } from './copy'
 import NewChatSheet from './NewChatSheet.svelte'
 import { rememberWorkspace } from './workspaces'
 
+vi.mock('../attachments/downscale', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../attachments/downscale')>()
+  return {
+    ...actual,
+    downscaleImage: vi.fn(async (file: Blob) => file),
+  }
+})
+
 const ES = newChatCopy('es')
 const EN = newChatCopy('en')
 const COMPOSER = composerCopy('es')
+const ATTACH = attachmentCopy('es')
 
 const A = { id: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'gentle-desk' }
 const B = { id: 'b1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Curriculum' }
@@ -271,6 +282,140 @@ describe('a refusal keeps the sheet and the text (E)', () => {
     await fireEvent.click(screen.getByRole('button', { name: ES.start }))
     await settle()
     expect(screen.getByText(COMPOSER.refusals.unavailable)).toBeTruthy()
+  })
+})
+
+const PHOTOS = 'input[type="file"][accept="image/*"]:not([capture])'
+const DOCS = 'input[type="file"][accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx"]'
+
+function makeFile(name: string, type: string, bytes: number[], size = bytes.length): File {
+  const made = new File([new Uint8Array(bytes)], name, { type })
+  Object.defineProperty(made, 'size', { value: size })
+  return made
+}
+
+async function pickFile(selector: string, files: File[]): Promise<void> {
+  const input = document.querySelector(selector) as HTMLInputElement
+  Object.defineProperty(input, 'files', { value: files, configurable: true })
+  await fireEvent.change(input)
+  await settle()
+}
+
+describe('attachments in the new-chat composer (S7, L5, L6)', () => {
+  it('draws the same composer structure as the chat dock, with the picker above it', async () => {
+    mount()
+    await settle()
+
+    const clip = screen.getByRole('button', { name: ATTACH.clip })
+    const box = screen.getByRole('textbox')
+    const send = screen.getByRole('button', { name: ES.start })
+    expect(clip.closest('.pwa-entry')).toBe(box.closest('.pwa-entry'))
+    expect(send.closest('.pwa-entry')).toBe(box.closest('.pwa-entry'))
+    expect(clip.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(box.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText(ES.hint)).toBeTruthy()
+
+    const workspace = screen.getByRole('button', { name: /^Workspace:/ })
+    expect(
+      workspace.compareDocumentPosition(clip.closest('.pwa-entry') as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    await fireEvent.click(clip)
+    await settle()
+    const dialog = screen.getByRole('dialog', { name: ATTACH.sheet })
+    const tiles = Array.from(dialog.querySelectorAll('button.pwa-tile')).map((tile) =>
+      tile.textContent?.trim(),
+    )
+    expect(tiles).toEqual(['Fotos', 'Cámara', 'Documento'])
+  })
+
+  it('sends picked images and documents with the new-chat request and clears them on success', async () => {
+    const { act, seen } = recorder()
+    const onDone = vi.fn()
+    mount({ act, onDone })
+    await settle()
+    await type('mirá estos adjuntos')
+
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.clip }))
+    await settle()
+    await pickFile(DOCS, [makeFile('nota.pdf', 'application/pdf', [37, 80, 68, 70])])
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.clip }))
+    await settle()
+    await pickFile(PHOTOS, [makeFile('foto.png', 'image/png', [104, 105])])
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    await settle()
+
+    const list = screen.getByRole('list', { name: ATTACH.strip })
+    expect(list.textContent).toContain('nota.pdf')
+    expect(list.textContent).toContain(ATTACH.photo(1))
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.start }))
+    await settle()
+
+    expect(seen).toEqual([
+      {
+        kind: 'new',
+        workspace: A.id,
+        text: 'mirá estos adjuntos',
+        attachments: [
+          { kind: 'document', name: 'nota.pdf', data: 'JVBERg==' },
+          { kind: 'image', name: 'foto.jpg', data: 'aGk=' },
+        ],
+      },
+    ])
+    expect(onDone).toHaveBeenCalledWith('new-1')
+    expect(screen.queryByRole('list', { name: ATTACH.strip })).toBeNull()
+  })
+
+  it('keeps the text and attachments when the new-chat request is refused', async () => {
+    const { act } = recorder({ ok: false, failure: 'unavailable', status: 503 })
+    mount({ act })
+    await settle()
+    const box = await type('no lo pierdas')
+
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.clip }))
+    await settle()
+    await pickFile(DOCS, [makeFile('nota.pdf', 'application/pdf', [37, 80, 68, 70])])
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.start }))
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.unavailable)
+    expect((box as HTMLTextAreaElement).value).toBe('no lo pierdas')
+    expect(screen.getByRole('list', { name: ATTACH.strip }).textContent).toContain('nota.pdf')
+  })
+
+  it('refuses an unsupported document and keeps Send off until it is removed', async () => {
+    mount()
+    await settle()
+    await type('con adjunto')
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.clip }))
+    await settle()
+    await pickFile(DOCS, [makeFile('video.mp4', 'video/mp4', [1, 2, 3])])
+
+    expect(screen.getByRole('alert').textContent).toContain(ATTACH.warnings.type)
+    expect((screen.getByRole('button', { name: ES.start }) as HTMLButtonElement).disabled).toBe(true)
+
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.remove('video.mp4') }))
+    await settle()
+    expect((screen.getByRole('button', { name: ES.start }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('refuses an undecodable image with the image warning and blocks Send', async () => {
+    vi.mocked(downscaleImage).mockRejectedValueOnce(new Error('image could not be decoded'))
+    mount()
+    await settle()
+    await type('con foto')
+    await fireEvent.click(screen.getByRole('button', { name: ATTACH.clip }))
+    await settle()
+    await pickFile(PHOTOS, [makeFile('IMG.heic', 'image/heic', [1, 2, 3])])
+    await vi.waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+
+    expect(screen.getByRole('alert').textContent).toContain('IMG.heic')
+    expect((screen.getByRole('button', { name: ES.start }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 

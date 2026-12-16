@@ -72,12 +72,19 @@ pub const MAX_HEADERS: usize = 64;
 /// buffer this app would have to allocate at all.
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
-/// How large a declared body may be on the ONE phone route that carries an
+/// How large a declared body may be on the phone route that carries ONE
 /// attachment: `POST api/upload` (phone-attachments S5; T2, T3). 16 MiB leaves
 /// room for one 10 MiB decoded document's base64 and the JSON fields around it,
-/// and every other route - `api/upload/remove` included - keeps
-/// [`MAX_BODY_BYTES`].
+/// and every other route - `api/upload/remove` and a new chat without
+/// attachments included - keeps [`MAX_BODY_BYTES`].
 pub const MAX_UPLOAD_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// How large a declared body may be on a new chat that carries its attachments
+/// (phone-polish S7; T4): up to 8 attachments under the message's 64 MiB decoded
+/// envelope. 90 MiB fits that envelope's base64 (about 85.3 MiB) with room for
+/// the names and JSON fields, and every route that does not carry attachments
+/// keeps its own smaller bound.
+pub const MAX_NEW_BODY_BYTES: usize = 90 * 1024 * 1024;
 
 /// How many connections may be open at once. A live stream holds one of these for
 /// as long as it lives (S4): the cap is what keeps a phone from costing the bridge

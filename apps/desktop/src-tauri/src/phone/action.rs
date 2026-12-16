@@ -128,7 +128,11 @@ pub enum Action {
     /// with its first message `text` (phone-new-chat S2, T2). The workspace is
     /// resolved by the app's own known-workspaces source; an id it does not hold
     /// is the same bare 404 an unknown route is.
-    New { workspace: String, text: String },
+    New {
+        workspace: String,
+        text: String,
+        attachments: Vec<NewAttachment>,
+    },
     /// Close the chat `chat` names (phone-new-chat S5, T2b). `force` is the PWA's
     /// confirmation that a working chat (or one with a pending question) may be
     /// stopped and closed.
@@ -154,6 +158,22 @@ pub enum Action {
     /// Take one pending attachment `id` off `chat` (phone-attachments S3, S4,
     /// S5; T2, T3).
     RemoveImage { chat: String, id: String },
+}
+
+/// One attachment a new chat carries on its first request (phone-polish S7):
+/// already validated by [`super::upload`] before the action reaches the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewAttachment {
+    Image {
+        name: String,
+        mime: Mime,
+        bytes: Vec<u8>,
+    },
+    Document {
+        name: String,
+        document: DocumentType,
+        bytes: Vec<u8>,
+    },
 }
 
 /// Which kind of attachment an upload answer names.
@@ -438,9 +458,38 @@ impl Kind {
                 {
                     return Err(Refusal::Body);
                 }
+                new_attachment_caps(new.attachments.len(), 0)?;
+                let mut attachments = Vec::with_capacity(new.attachments.len());
+                let mut total: u64 = 0;
+                for item in new.attachments {
+                    match item.kind.as_str() {
+                        "image" => {
+                            let (bytes, mime) = upload::decode_image(&item.data)?;
+                            total = total.saturating_add(bytes.len() as u64);
+                            attachments.push(NewAttachment::Image {
+                                name: item.name,
+                                mime,
+                                bytes,
+                            });
+                        }
+                        "document" => {
+                            let (bytes, document) =
+                                upload::decode_document(&item.name, &item.data)?;
+                            total = total.saturating_add(bytes.len() as u64);
+                            attachments.push(NewAttachment::Document {
+                                name: item.name,
+                                document,
+                                bytes,
+                            });
+                        }
+                        _ => return Err(Refusal::Body),
+                    }
+                }
+                new_attachment_caps(attachments.len(), total)?;
                 Ok(Action::New {
                     workspace: new.workspace,
                     text,
+                    attachments,
                 })
             }
             Self::Close => {
@@ -581,6 +630,19 @@ struct ContinueBody {
 struct NewBody {
     workspace: String,
     text: String,
+    #[serde(default)]
+    attachments: Vec<NewAttachmentBody>,
+}
+
+/// One `api/new` attachment (phone-polish S7): the same closed kind, display
+/// name and base64 bytes as `api/upload`, with no chat id because the chat does
+/// not exist yet.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewAttachmentBody {
+    kind: String,
+    name: String,
+    data: String,
 }
 
 /// One `api/close` body (phone-new-chat S5, T2b): the chat to close and whether
@@ -633,6 +695,18 @@ fn ui_answer(answer: DialogAnswer) -> UiAnswer {
 /// two. `phone_actions.rs` pins that at every depth the shapes have.
 fn parse<T: for<'de> Deserialize<'de>>(body: &str) -> Result<T, Refusal> {
     serde_json::from_str(body).map_err(|_error| Refusal::Body)
+}
+
+/// The message's caps for a new chat's attachments (phone-polish S7): the same
+/// count and decoded-weight envelope the pending attachments enforce.
+fn new_attachment_caps(count: usize, total: u64) -> Result<(), Refusal> {
+    if count > crate::images::MAX_IMAGES {
+        return Err(Refusal::AttachmentCap);
+    }
+    if total > crate::images::MAX_TOTAL {
+        return Err(Refusal::AttachmentTooLarge);
+    }
+    Ok(())
 }
 
 /// Whether `text` carries a character a composer never writes: a C0 control other
@@ -832,6 +906,44 @@ mod tests {
                 "`{body}` names a key twice"
             );
         }
+    }
+
+    #[test]
+    fn new_chat_attachments_use_the_same_count_and_weight_caps() {
+        use crate::images::{MAX_IMAGES, MAX_TOTAL};
+        assert_eq!(new_attachment_caps(MAX_IMAGES, MAX_TOTAL), Ok(()));
+        assert_eq!(
+            new_attachment_caps(MAX_IMAGES + 1, 1),
+            Err(Refusal::AttachmentCap)
+        );
+        assert_eq!(
+            new_attachment_caps(1, MAX_TOTAL + 1),
+            Err(Refusal::AttachmentTooLarge)
+        );
+
+        let png = gentle_core::rpc::base64::encode(b"\x89PNG\r\n\x1a\nrest");
+        let body = format!(
+            r#"{{"workspace":"ws","text":"hola","attachments":[
+                {{"kind":"image","name":"shot.png","data":"{png}"}},
+                {{"kind":"document","name":"note.txt","data":"aG9sYQ=="}}
+            ]}}"#
+        );
+        let parsed = answer_kind(Kind::New, &body).expect("a new chat with attachments");
+        let Action::New { workspace, text, attachments } = parsed else {
+            panic!("the action is a new chat");
+        };
+        assert_eq!(workspace, "ws");
+        assert_eq!(text, "hola");
+        assert_eq!(attachments.len(), 2);
+        assert!(matches!(attachments[0], NewAttachment::Image { ref name, mime: Mime::Png, .. } if name == "shot.png"));
+        assert!(matches!(attachments[1], NewAttachment::Document { ref name, document: DocumentType::Txt, .. } if name == "note.txt"));
+
+        let nine = (0..9)
+            .map(|at| format!(r#"{{"kind":"image","name":"s{at}.png","data":"{png}"}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let body = format!(r#"{{"workspace":"ws","text":"hola","attachments":[{nine}]}}"#);
+        assert_eq!(answer_kind(Kind::New, &body), Err(Refusal::AttachmentCap));
     }
 
     #[test]

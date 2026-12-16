@@ -1085,6 +1085,15 @@ body {
   line-height: 1.45;
 }
 
+/* The new-chat sheet's composer is the chat dock's own pieces inside the sheet
+   (phone-polish S7): no second footer chrome, only the shared entry, strip and
+   hint with the sheet's own spacing. */
+.pwa-sheet .pwa-dock {
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+}
+
 /* The new-chat sheet (phone-new-chat T3, states B-F). */
 .pwa-lbl {
   margin-top: 4px;
