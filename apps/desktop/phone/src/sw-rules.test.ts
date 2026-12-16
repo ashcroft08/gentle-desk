@@ -207,7 +207,6 @@ describe('the push handlers (web-push T5)', () => {
       const options = notificationOptions(payload, copy, SCOPE, now)
       expect(options).toEqual({
         body: copy.body,
-        icon: `${SCOPE}icons/icon-256.png`,
         badge: BADGE_DATA_URI,
         tag: 'c1',
         renotify: true,
@@ -215,8 +214,10 @@ describe('the push handlers (web-push T5)', () => {
         timestamp: now,
         data: { chatId: 'c1' },
       })
-      // The artboard's actions row stays empty: no action buttons.
+      // The artboard's actions row stays empty: no action buttons, and no
+      // large icon on the right of the card.
       expect(options).not.toHaveProperty('actions')
+      expect(options).not.toHaveProperty('icon')
     }
   })
 

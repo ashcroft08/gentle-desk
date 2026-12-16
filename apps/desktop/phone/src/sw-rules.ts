@@ -168,7 +168,6 @@ export function notificationBody(
 /** The options `showNotification` receives for one push (artboard G/T5). */
 export type NotificationOptions = {
   body: string
-  icon: string
   badge: string
   tag: string
   renotify: true
@@ -193,7 +192,6 @@ export function notificationOptions(
 ): NotificationOptions {
   return {
     body: notificationBody(payload, copy),
-    icon: shellUrl(scope, './icons/icon-256.png'),
     badge: BADGE_DATA_URI,
     tag: payload.chatId,
     renotify: true,

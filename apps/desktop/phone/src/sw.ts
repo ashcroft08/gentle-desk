@@ -120,8 +120,9 @@ worker.addEventListener('fetch', (event) => {
 // this worker reads the kind, chat title, id and the optional workspace and
 // message the server sent, and draws the system notification with the artboard's
 // content hierarchy (phone-redesign T5): the chat title is the title, workspace
-// and message are the body, the rose is the icon and the timestamp is when the
-// push was produced. The tag is the chat id, so a newer notice of the same chat
+// and message are the body, the rose is the status-bar badge (the card's
+// right-hand large image is deliberately left out), and the timestamp is when
+// the push was produced. The tag is the chat id, so a newer notice of the same chat
 // replaces the previous one, and `renotify` keeps that replacement audible and
 // visible on Android.
 worker.addEventListener('push', (event) => {
