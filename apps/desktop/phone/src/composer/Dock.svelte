@@ -26,6 +26,7 @@
   import AttachStrip from '../attachments/AttachStrip.svelte'
   import { attachmentCopy } from '../attachments/copy'
   import { createAttachments } from '../attachments/queue.svelte'
+  import type { AttachmentProblem } from '../attachments/rules'
   import {
     removeAttachment,
     uploadAttachment,
@@ -147,6 +148,12 @@
     event.preventDefault()
     void send()
   }
+
+  function warningText(problem: AttachmentProblem, name: string): string {
+    return problem === 'decode'
+      ? attachCopy.imageWarning(name)
+      : attachCopy.warnings[problem]
+  }
 </script>
 
 <div class="pwa-dock">
@@ -212,7 +219,7 @@
   {/if}
   {#if attachments.warning !== null}
     <p class="pwa-note-warn" role="alert">
-      <span aria-hidden="true">!</span>{attachCopy.warnings[attachments.warning]}
+      <span aria-hidden="true">!</span>{warningText(attachments.warning, attachments.warningName)}
     </p>
   {/if}
 </div>

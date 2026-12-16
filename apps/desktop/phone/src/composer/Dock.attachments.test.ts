@@ -13,6 +13,7 @@ import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Act, ActOutcome, ActRequest } from '../act'
 import { attachmentCopy } from '../attachments/copy'
+import { downscaleImage } from '../attachments/downscale'
 import type { RemoveFn, UploadFn, UploadResult, UploadTask } from '../attachments/upload'
 import { composerCopy } from './copy'
 import Dock from './Dock.svelte'
@@ -262,6 +263,42 @@ describe('client-side documents (S2, L7)', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(8)
     expect(up.tasks).toHaveLength(8)
     expect(screen.getByRole('alert').textContent).toContain(ES.warnings.count)
+  })
+})
+
+describe('gallery photos from Android (S4, L4)', () => {
+  it('accepts decodable photos whose MIME is octet-stream or empty', async () => {
+    const up = instantUpload()
+    renderDock(recorder().act, { upload: up.upload })
+    await openSheet()
+    await pick(PHOTOS, [
+      file('galeria-octet.jpg', 'application/octet-stream', 1000),
+      file('galeria-sin-tipo.jpg', '', 1000),
+    ])
+    await vi.waitFor(() => expect(up.tasks).toHaveLength(2))
+    await settle()
+
+    expect(up.tasks.map((task) => ({ kind: task.kind, name: task.name }))).toEqual([
+      { kind: 'image', name: 'galeria-octet.jpg' },
+      { kind: 'image', name: 'galeria-sin-tipo.jpg' },
+    ])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('refuses an undecodable image with a specific message that names the file', async () => {
+    vi.mocked(downscaleImage).mockRejectedValueOnce(new Error('image could not be decoded'))
+    const up = instantUpload()
+    renderDock(recorder().act, { upload: up.upload })
+    await openSheet()
+    await pick(PHOTOS, [file('IMG_20261216.heic', 'image/heic', 1000)])
+    await vi.waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('IMG_20261216.heic')
+    expect(alert.textContent).toContain('JPG')
+    expect(alert.textContent).not.toContain('Ese tipo de archivo no se puede adjuntar')
+    expect(up.tasks).toHaveLength(0)
+    expect((screen.getByRole('button', { name: ROWS.send }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 

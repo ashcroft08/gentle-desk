@@ -56,7 +56,7 @@ export interface DownscaleTools {
   encode: (canvas: HTMLCanvasElement, type: string, quality: number) => Promise<Blob | null>
 }
 
-async function defaultLoad(file: Blob): Promise<LoadedImage> {
+async function loadWithElement(file: Blob): Promise<LoadedImage> {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -77,8 +77,35 @@ async function defaultLoad(file: Blob): Promise<LoadedImage> {
   }
 }
 
+/**
+ * Decodes one picked image: the `<img>` element first, then `createImageBitmap`
+ * when the browser refuses it there (Android gallery files often arrive with an
+ * octet-stream type or a format only the bitmap decoder can read). The bytes
+ * themselves are the proof, never the declared MIME.
+ */
+export async function loadImage(file: Blob): Promise<LoadedImage> {
+  try {
+    return await loadWithElement(file)
+  } catch (error) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(file)
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          release: () => bitmap.close(),
+        }
+      } catch {
+        // Both decoders refused the bytes: keep the element's own decode error.
+      }
+    }
+    throw error
+  }
+}
+
 const BROWSER_TOOLS: DownscaleTools = {
-  load: defaultLoad,
+  load: loadImage,
   makeCanvas(width, height) {
     const canvas = document.createElement('canvas')
     canvas.width = width

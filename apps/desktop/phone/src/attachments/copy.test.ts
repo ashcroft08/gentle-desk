@@ -50,6 +50,17 @@ describe('the attachment copy', () => {
     expect(es.short.type).toBe('no se puede')
   })
 
+  it('names an unreadable image and says what to try instead', () => {
+    const es = attachmentCopy('es')
+    const en = attachmentCopy('en')
+    expect(es.imageWarning('IMG_20261116.heic')).toContain('IMG_20261116.heic')
+    expect(es.imageWarning('IMG_20261116.heic')).toContain('JPG')
+    expect(en.imageWarning('IMG_20261116.heic')).toContain('IMG_20261116.heic')
+    expect(en.imageWarning('IMG_20261116.heic')).toContain('JPG')
+    expect(es.short.decode.trim()).not.toBe('')
+    expect(en.short.decode.trim()).not.toBe('')
+  })
+
   it('fills every warning in both languages with distinct non-empty text', () => {
     const es = attachmentCopy('es')
     const en = attachmentCopy('en')

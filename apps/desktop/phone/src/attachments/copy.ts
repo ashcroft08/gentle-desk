@@ -22,7 +22,9 @@ export interface AttachmentCopy {
   uploadingPct: (percent: number) => string
   /** What a bad row says in its size line, and the warning under the composer. */
   short: Record<AttachmentProblem, string>
-  warnings: Record<AttachmentProblem, string>
+  warnings: Record<Exclude<AttachmentProblem, 'decode'>, string>
+  /** Why one picked image could not be read, naming the file and what to try. */
+  imageWarning: (name: string) => string
 }
 
 const ENGLISH: AttachmentCopy = {
@@ -42,6 +44,7 @@ const ENGLISH: AttachmentCopy = {
     count: 'over 8',
     upload: 'failed',
     network: 'offline',
+    decode: 'unsupported format',
   },
   warnings: {
     type: 'That file type cannot be attached. Remove it to send the rest.',
@@ -50,6 +53,8 @@ const ENGLISH: AttachmentCopy = {
     upload: 'The computer did not accept the attachment. Remove it to send the rest.',
     network: 'The attachment could not be uploaded. Check the connection.',
   },
+  imageWarning: (name) =>
+    `Could not read ${name} as an image: the format is not supported. Try JPG or PNG, or remove it to send the rest.`,
 }
 
 const SPANISH: typeof ENGLISH = {
@@ -69,6 +74,7 @@ const SPANISH: typeof ENGLISH = {
     count: 'más de 8',
     upload: 'no se pudo',
     network: 'sin conexión',
+    decode: 'formato no compatible',
   },
   warnings: {
     type: 'Ese tipo de archivo no se puede adjuntar. Sacalo para mandar el resto.',
@@ -77,6 +83,8 @@ const SPANISH: typeof ENGLISH = {
     upload: 'La computadora no aceptó el adjunto. Sacalo para mandar el resto.',
     network: 'No se pudo subir el adjunto. Revisá la conexión.',
   },
+  imageWarning: (name) =>
+    `No se pudo leer ${name} como imagen: el formato no es compatible. Probá con JPG o PNG, o sacala para mandar el resto.`,
 }
 
 /** The attachment words in `language`, the whole dictionary at once. */
