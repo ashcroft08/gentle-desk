@@ -125,25 +125,72 @@ describe('a stored session, read only', () => {
     expect(screen.getByText('No se muestran los turnos anteriores')).toBeTruthy()
   })
 
-  it('says a session too long to show, and offers nothing it cannot do', () => {
+  it('says a session too long to preview, with the card and one clear open action', () => {
     render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { state: 'TooLong' }),
+      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
       copy: ES,
       language: 'es',
       onBack: () => {},
       onDone: () => {},
     })
 
-    expect(screen.getByText('No se puede mostrar esta sesión')).toBeTruthy()
-    expect(screen.getByText('Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.')).toBeTruthy()
+    expect(screen.getByText('No se puede previsualizar aquí')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Esta sesión supera los 8 MiB. Cargala completa para verla y seguir escribiendo.',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cargar chat completo' })).toBeTruthy()
+    // One clear primary: no preview strip duplicating the open action.
+    expect(screen.queryByText('Vista rápida \u00b7 Últimos turnos')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cargar todo' })).toBeNull()
     // Never a partial guess at what the file held…
     expect(screen.queryByText('Corre los tests del core y dime cuantos pasaron.')).toBeNull()
-    // …and the session can still be resumed: it just cannot be read.
+    // …and the session can still be resumed: the composer stays enabled.
     expect(screen.getByRole('textbox')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Escribe un mensaje…')).toBeTruthy()
+    expect(screen.getByText('O escribí un mensaje para retomarlo.')).toBeTruthy()
   })
 
-  it('says a file it could not read, with the same honest block', () => {
+  it('opens the full chat from the too-long card, and disables it while that runs', async () => {
+    const seen: ActRequest[] = []
+    let release: (outcome: ActOutcome) => void = () => {}
+    const act: Act = (request) => {
+      seen.push(request)
+      return new Promise<ActOutcome>((resolve) => {
+        release = resolve
+      })
+    }
+    const onDone = vi.fn()
+    render(Saved, {
+      session: 'a1b2c3',
+      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
+      copy: ES,
+      language: 'es',
+      act,
+      onBack: () => {},
+      onDone,
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar chat completo' }))
+    expect(
+      screen.getByRole('button', { name: 'Cargando chat completo…' }).hasAttribute('disabled'),
+    ).toBe(true)
+
+    release({ ok: true, queued: false, stopped: false, chat: 'session:a1b2c3', state: 'opened' })
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'continue', session: 'a1b2c3' }])
+    expect(onDone).toHaveBeenCalledWith({
+      ok: true,
+      chat: 'session:a1b2c3',
+      state: 'opened',
+      sent: false,
+    })
+  })
+
+  it('says a file it could not read, with the same honest card and open action', () => {
     render(Saved, {
       session: 'a1b2c3',
       thread: savedThread(ROW, { state: 'Unreadable' }),
@@ -153,10 +200,14 @@ describe('a stored session, read only', () => {
       onDone: () => {},
     })
 
-    expect(screen.getByText('No se puede mostrar esta sesión')).toBeTruthy()
+    expect(screen.getByText('No se puede previsualizar aquí')).toBeTruthy()
     expect(
       screen.getByText('No se pudo leer el archivo de la sesión en tu computadora.'),
     ).toBeTruthy()
+    expect(screen.queryByText(/8 MiB/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cargar chat completo' })).toBeTruthy()
+    expect(screen.queryByText('Vista rápida \u00b7 Últimos turnos')).toBeNull()
+    expect(screen.getByText('O escribí un mensaje para retomarlo.')).toBeTruthy()
   })
 
   it('says when the session is no longer on this computer, with the one way out', async () => {
@@ -237,6 +288,45 @@ describe('a stored session, read only', () => {
     expect(screen.getByText('Write a message to resume it.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Open on your computer' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Just open' })).toBeNull()
+  })
+
+  it('writes the too-long and unreadable cards in English', () => {
+    render(Saved, {
+      session: 'a1b2c3',
+      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
+      copy: EN,
+      language: 'en',
+      onBack: () => {},
+      onDone: () => {},
+    })
+
+    expect(screen.getByText('This cannot be previewed here')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'This session is over 8 MiB. Load it in full to see it and keep writing.',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Load full chat' })).toBeTruthy()
+    expect(screen.queryByText('Quick view \u00b7 Latest turns')).toBeNull()
+    expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
+    expect(screen.getByText('Or write a message to resume it.')).toBeTruthy()
+
+    cleanup()
+    render(Saved, {
+      session: 'a1b2c3',
+      thread: savedThread(ROW, { state: 'Unreadable' }),
+      copy: EN,
+      language: 'en',
+      onBack: () => {},
+      onDone: () => {},
+    })
+
+    expect(screen.getByText('This cannot be previewed here')).toBeTruthy()
+    expect(
+      screen.getByText('The session file could not be read on your computer.'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/8 MiB/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Load full chat' })).toBeTruthy()
   })
 })
 

@@ -13,8 +13,11 @@
   // read as "this session said nothing":
   //
   // - `TooLong` (the file is past the whole-file cap) and `Unreadable` (this run
-  //   could not read it) both draw an honest block - and the composer still works,
-  //   because a session can be resumed without being read;
+  //   could not read it) both draw the centered card of the artboard
+  //   (chat_sesion_grande_8_mib.html, T2/S5) with one primary pill action
+  //   «Cargar chat completo», no strip duplicating it and no partial rows - and
+  //   the composer stays enabled, because a session can be resumed without being
+  //   read;
   // - the session that left the computer's store is the 404 of its route: the
   //   screen says so and offers the one way out, back to the history.
   import { onDestroy } from 'svelte'
@@ -95,6 +98,31 @@
         </div>
       {/each}
     </div>
+  {:else if unreadable}
+    <div class="pwa-limit">
+      <section class="pwa-limit-card">
+        <span class="pwa-limit-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 8.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5z" />
+            <path d="M3 4.5h18v4H3z" />
+            <path d="M10 12.5h4" />
+          </svg>
+        </span>
+        <h2>{copy.savedNoPreviewTitle}</h2>
+        <p>{why}</p>
+        <button
+          class="pwa-limit-act"
+          type="button"
+          disabled={flow.busy !== null || flow.failure !== null}
+          onclick={() => void flow.openOnly()}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />
+          </svg>
+          <span>{flow.busy === 'open' ? copy.savedCard.opening : copy.savedCard.open}</span>
+        </button>
+      </section>
+    </div>
   {:else}
     <div class="pwa-quick">
       <div class="pwa-quick-label">
@@ -116,22 +144,14 @@
         <span>{flow.busy === 'open' ? copy.savedStrip.loadingAll : copy.savedStrip.loadAll}</span>
       </button>
     </div>
-    {#if unreadable}
-      <div class="pwa-plain">
-        <h2>{copy.savedTooLongTitle}</h2>
-        <p>{why}</p>
-        <p>{copy.savedCanWrite}</p>
-      </div>
-    {:else}
-      <div class="pwa-thread">
-        {#if thread.dropped > 0}
-          <p class="pwa-drop">{copy.savedDropped}</p>
-        {/if}
-        {#each thread.items as item (item.data.id)}
-          <Row {item} />
-        {/each}
-      </div>
-    {/if}
+    <div class="pwa-thread">
+      {#if thread.dropped > 0}
+        <p class="pwa-drop">{copy.savedDropped}</p>
+      {/if}
+      {#each thread.items as item (item.data.id)}
+        <Row {item} />
+      {/each}
+    </div>
   {/if}
 </div>
 
@@ -140,7 +160,7 @@
     <button class="pwa-act pwa-ghost" type="button" onclick={onBack}>{copy.backToHistory}</button>
   </div>
 {:else if thread !== null}
-  <ResumeDock {flow} {language} />
+  <ResumeDock {flow} {language} hint={unreadable ? copy.savedCard.hint : undefined} />
 {:else}
   <!-- Nothing to resume yet: the transcript's read is what says whether this id
        still names a session. The dock arrives with the answer, so the screen keeps
