@@ -18,8 +18,8 @@ Four maintainer-reported issues on the installed phone PWA (0.11.0).
 - T2 (S3) worker: redesign the read-only saved-session screen copy and actions so the state and the primary action are obvious. Commit: bcc5cfb
 - T3 (S4) worker: fix the phone photo attachment refusal from the gallery. Commit: c7a792c
 - T4 (S7) worker: images and documents from the new-chat sheet (same tiles/composer as the chat composer; the upload path reuses the existing validated image/document storage, bounded, app-owned folder; one security-facing change so it gets independent verification). Commit: 8f2000b
-- T5 (S8) worker: the saved-session (read-only) screen reuses the chat composer (clip, attachments, same design) and can attach images/documents when resuming (existing validated /api/upload path once the chat exists on the computer; message sent with its attachments). Commit: -
-- T6 (S9) worker: small image thumbnail preview in the attachment strip (downscaled blob URL, revoked on remove; name/label kept; works in chat, new-chat and resume composers). Commit: -
+- T5 (S8) worker: the saved-session (read-only) screen reuses the chat composer (clip, attachments, same design) and can attach images/documents when resuming (existing validated /api/upload path once the chat exists on the computer; message sent with its attachments). Commit: 50f1ce7
+- T6 (S9) worker: small image thumbnail preview in the attachment strip (downscaled blob URL, revoked on remove; name/label kept; works in chat, new-chat and resume composers). Commit: 50f1ce7
 - T4 (S7) worker: images and documents from the new-chat sheet (same tiles/composer as the chat composer; the upload path reuses the existing validated image/document storage, bounded, app-owned folder; one security-facing change so it gets independent verification). Commit: 2c3f814
 
 ## Log
