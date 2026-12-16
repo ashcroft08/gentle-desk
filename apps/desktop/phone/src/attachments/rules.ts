@@ -16,7 +16,7 @@ export const DOCUMENT_EXTENSIONS = ['pdf', 'txt', 'md', 'csv', 'json', 'docx', '
 export type AttachmentKind = 'image' | 'document'
 
 /** Why an attachment cannot be sent, as the copy module words it. */
-export type AttachmentProblem = 'type' | 'size' | 'count' | 'upload' | 'network'
+export type AttachmentProblem = 'type' | 'size' | 'count' | 'upload' | 'network' | 'decode'
 
 /** A file's lower-case extension, taken from its last path segment; `null` when it has none. */
 export function documentExtension(name: string): string | null {

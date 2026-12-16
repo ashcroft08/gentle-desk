@@ -52,12 +52,15 @@ export function createAttachments(host: AttachmentHost) {
   const uploading = $derived(items.filter((item) => item.status === 'uploading').length)
   const blocked = $derived(items.some((item) => item.status === 'refused' || item.status === 'failed'))
   const ready = $derived(uploading === 0 && !blocked)
+  const badItem = $derived(
+    items.find((item) => item.status === 'refused' || item.status === 'failed'),
+  )
   const warning = $derived.by<AttachmentProblem | null>(() => {
-    const bad = items.find((item) => item.status === 'refused' || item.status === 'failed')
-    if (bad?.problem) return bad.problem
+    if (badItem?.problem) return badItem.problem
     if (countNotice && items.length >= MAX_ATTACHMENTS) return 'count'
     return null
   })
+  const warningName = $derived(badItem?.problem ? badItem.name : '')
 
   function makeItem(kind: AttachmentKind, name: string, size: number, chat: string): AttachmentItem {
     return {
@@ -109,7 +112,7 @@ export function createAttachments(host: AttachmentHost) {
       blob = await downscaleImage(file)
     } catch {
       if (items.some((entry) => entry.key === item.key)) {
-        patch(item.key, { status: 'refused', problem: 'type' })
+        patch(item.key, { status: 'refused', problem: 'decode' })
       }
       return
     }
@@ -138,11 +141,8 @@ export function createAttachments(host: AttachmentHost) {
         void push(item.key, chat, 'document', file.name, file)
         continue
       }
-      if (file.type !== '' && !file.type.startsWith('image/')) {
-        const item = makeItem('image', file.name, file.size, chat)
-        items = [...items, { ...item, status: 'refused', problem: 'type' }]
-        continue
-      }
+      // Decoding the bytes is the proof, not the declared MIME: Android's gallery
+      // hands back `application/octet-stream` or nothing for a valid photo.
       const item = makeItem('image', file.name, file.size, chat)
       items = [...items, item]
       void prepareImage(item, file)
@@ -173,6 +173,9 @@ export function createAttachments(host: AttachmentHost) {
     },
     get warning() {
       return warning
+    },
+    get warningName() {
+      return warningName
     },
     add,
     remove,
