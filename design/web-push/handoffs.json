@@ -3,13 +3,13 @@
   "chosen": "01-web-push.html",
   "handoffs": {
     "01-web-push.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
-      "sentAt": "2026-12-15T07:35:10.876Z",
-      "startedAt": "2026-12-15T07:35:26.458Z",
-      "implementedAt": null,
+      "sentAt": "2026-12-15T14:09:17.821Z",
+      "startedAt": "2026-12-15T14:09:36.895Z",
+      "implementedAt": "2026-12-15T20:49:32.418Z",
       "feature": "odd/tasks/web-push.md",
-      "note": "Aprobado. T2 (evento periódico + watchdog) primero; después T3-T5, un worker a la vez."
+      "note": "Probado en el celular real con la 0.9.9: avisos con la app cerrada, la campanita, Ajustes › Celular con el resultado del último envío. El estado C (nota de envío fallido) quedó como el resultado del último aviso por celular."
     }
   }
 }

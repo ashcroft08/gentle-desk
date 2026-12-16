@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-attachments.html",
+  "handoffs": {
+    "01-attachments.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-15T20:57:33.865Z",
+      "startedAt": "2026-12-15T20:57:48.809Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/phone-attachments.md",
+      "note": "Aprobado. T2 (subida de imágenes en el servidor) primero; después documentos (T3), la PWA (T4) y el verificador (T5), un trabajo pesado a la vez."
+    }
+  }
+}

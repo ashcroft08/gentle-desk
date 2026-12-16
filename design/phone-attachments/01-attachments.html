@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adjuntar imágenes y documentos desde el celular</title>
+<style>
+  :root, [data-theme='dark'] {
+    --bg: #0e1116; --surface: #151a21; --surface2: #1c222b; --border: #2b333d;
+    --text: #e4e8ee; --muted: #9aa4b2; --faint: #7d8593; --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14); --success: #7edc9a; --warning: #e7b455; --danger: #ff8585;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; background: #0a0c10; color: var(--text); font-size: 13px; padding: 32px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  header.top { max-width: 1376px; margin: 0 auto 24px; }
+  header.top h1 { font-size: 20px; font-weight: 700; }
+  header.top p { color: var(--muted); margin-top: 6px; max-width: 980px; line-height: 1.55; }
+  main { max-width: 1376px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 24px; }
+  h2.state { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }
+  .phone { width: 340px; }
+  .cap { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  .cap b { color: var(--text); }
+  .scr { width: 340px; height: 660px; border: 1px solid var(--border); border-radius: 28px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; position: relative; }
+  .stat { height: 30px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; color: var(--muted); }
+  .pwa-top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
+  .pwa-back { width: 44px; height: 44px; margin-left: -10px; border-radius: 10px; color: var(--accent); display: grid; place-items: center; }
+  .pwa-hd { flex: 1; min-width: 0; }
+  .pwa-title { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pwa-ctx { font-size: 12px; color: var(--faint); margin-top: 1px; }
+  .pwa-live i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .pwa-thread { padding: 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow: hidden; }
+  .pwa-u { align-self: flex-end; max-width: 85%; padding: 9px 14px; background: var(--tint); border-radius: 16px 16px 4px 16px; line-height: 1.45; }
+  .pwa-a { color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .pwa-dock { flex: none; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface); }
+  .entry { display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+  .entry.focus { border-color: var(--accent); }
+  .clip { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
+  .clip:hover { background: var(--surface2); color: var(--text); }
+  .ta { flex: 1; min-height: 32px; padding: 6px 0; font-size: 15px; line-height: 1.4; }
+  .ta.ph { color: var(--faint); }
+  .sendb { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; flex: none; }
+  .sendb[disabled] { opacity: 0.4; }
+  .hint { font-size: 12px; color: var(--faint); margin: 6px 4px 0; line-height: 1.4; }
+  .note-warn { font-size: 12.5px; color: var(--warning); margin: 6px 4px 0; line-height: 1.45; display: flex; gap: 6px; }
+  /* attachment strip */
+  .strip { display: flex; gap: 8px; padding: 2px 2px 10px; overflow: hidden; }
+  .thumb { position: relative; width: 64px; height: 64px; border-radius: 12px; border: 1px solid var(--border); background: linear-gradient(135deg, #2a3446, #1c222b); flex: none; overflow: hidden; }
+  .thumb .lbl { position: absolute; left: 6px; bottom: 5px; font-size: 10px; color: var(--muted); }
+  .doc { position: relative; height: 64px; min-width: 150px; max-width: 170px; padding: 8px 30px 8px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); display: flex; flex-direction: column; justify-content: center; flex: none; }
+  .doc .nm { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doc .sz { font-size: 11.5px; color: var(--faint); }
+  .x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; background: rgba(14,17,22,0.85); color: var(--text); display: grid; place-items: center; font-size: 13px; }
+  .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--border); }
+  .prog i { display: block; height: 100%; background: var(--accent); }
+  .bad { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+  /* sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.5); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 22px; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; background: var(--surface); }
+  .grip { width: 40px; height: 4px; border-radius: 999px; background: var(--border); margin: -6px auto 6px; }
+  .sheet-t { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { aspect-ratio: 1 / 1; border-radius: 22px; background: var(--surface2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 15px; color: var(--text); }
+  .tile:hover { background: color-mix(in srgb, var(--surface2) 80%, var(--text) 6%); }
+  .tile svg { color: var(--text); }
+  .opt { width: 100%; min-height: 52px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; text-align: left; }
+  .opt small { display: block; font-size: 12px; font-weight: 400; color: var(--faint); }
+  /* thread attachments */
+  .uimgs { display: flex; gap: 6px; justify-content: flex-end; }
+  .uimg { width: 92px; height: 92px; border-radius: 12px; background: linear-gradient(135deg, #2a3446, #1c222b); border: 1px solid var(--border); }
+  .udoc { align-self: flex-end; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); font-size: 13px; }
+  .udoc .sz { color: var(--faint); font-size: 12px; }
+  /* desktop strip */
+  .desk { width: 700px; }
+  .win { width: 700px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); overflow: hidden; }
+  .win .bar { padding: 10px 16px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px; color: var(--muted); }
+  .win .thr { padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+  .win .msg { align-self: flex-end; max-width: 70%; padding: 9px 14px; background: var(--tint); border-radius: 14px 14px 4px 14px; }
+  .win .att { align-self: flex-end; display: flex; gap: 8px; }
+  .win .att .uimg { width: 120px; height: 90px; }
+  .win .path { align-self: flex-end; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--faint); }
+  .tag { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Adjuntar imágenes y documentos desde el celular</h1>
+  <p>Una sola propuesta, mínima a propósito: reusa el compositor del chat tal como está (la fase de interfaz lo rediseña después). Un clip al lado del cuadro de texto abre una hoja con Foto, Cámara y Documento. Lo elegido aparece como una tira arriba del cuadro, con una ✕ para sacarlo; se manda junto con el texto. Las fotos se achican en el celular antes de viajar. Los documentos se guardan solo en una carpeta de la app en la computadora, nunca donde diga el celular.</p>
+</header>
+<main>
+  <section class="phone" aria-labelledby="s1">
+    <h2 class="state" id="s1">A · El compositor con el clip</h2>
+    <div class="scr">
+      <div class="stat"><span>15:10</span><span>5G · 82%</span></div>
+      <div class="pwa-top"><button class="pwa-back" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><div class="pwa-hd"><div class="pwa-title">gentle-desk: revisar el login</div><div class="pwa-ctx">dev · gentle-desk</div></div><span class="pwa-live"><i></i></span></div>
+      <div class="pwa-thread"><div class="pwa-a">Listo, ya tengo el contexto. ¿Qué querés que revise?</div></div>
+      <div class="pwa-dock">
+        <div class="entry"><button class="clip" aria-label="Adjuntar"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"/></svg></button><div class="ta ph">Escribí un mensaje</div><button class="sendb" disabled aria-label="Enviar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+      </div>
+    </div>
+    <p class="cap">El <b>clip</b> va a la izquierda del cuadro, del mismo tamaño que el botón de enviar (44px). Nada más cambia en el compositor.</p>
+  </section>
+
+  <section class="phone" aria-labelledby="s2">
+    <h2 class="state" id="s2">B · Qué adjuntar</h2>
+    <div class="scr">
+      <div class="stat"><span>15:10</span><span>5G · 82%</span></div>
+      <div class="pwa-top"><div class="pwa-hd"><div class="pwa-title">gentle-desk: revisar el login</div></div></div>
+      <div class="scrim"></div>
+      <div class="sheet" role="dialog" aria-label="Adjuntar">
+        <div class="grip" aria-hidden="true"></div>
+        <div class="tiles">
+          <button class="tile"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="3"/><circle cx="8.5" cy="9" r="1.6"/><path d="M19 14l-4-4-8 8"/><path d="M20 17v5M17.5 19.5h5"/></svg>Fotos</button>
+          <button class="tile"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="4"/><path d="M9 3h6"/><circle cx="12" cy="13" r="3.5"/></svg>Cámara</button>
+          <button class="tile"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>Documento</button>
+        </div>
+      </div>
+    </div>
+    <p class="cap">Minimalista: tres mosaicos con ícono y una sola palabra, sin título ni textos de ayuda. Los límites (8 adjuntos, documentos de hasta 10 MB y sus tipos) solo aparecen si algo no entra (estado E). Usa los selectores propios del celular, sin permisos nuevos.</p>
+  </section>
+
+  <section class="phone" aria-labelledby="s3">
+    <h2 class="state" id="s3">C · Listos para mandar (y subiendo)</h2>
+    <div class="scr">
+      <div class="stat"><span>15:11</span><span>5G · 82%</span></div>
+      <div class="pwa-top"><div class="pwa-hd"><div class="pwa-title">gentle-desk: revisar el login</div></div></div>
+      <div class="pwa-thread"><div class="pwa-a">Listo, ya tengo el contexto. ¿Qué querés que revise?</div></div>
+      <div class="pwa-dock">
+        <div class="strip" role="list" aria-label="Adjuntos">
+          <div class="thumb" role="listitem"><span class="lbl">foto 1</span><button class="x" aria-label="Quitar foto 1">✕</button></div>
+          <div class="thumb" role="listitem"><span class="lbl">foto 2</span><button class="x" aria-label="Quitar foto 2">✕</button><div class="prog" aria-label="Subiendo 60%"><i style="width:60%"></i></div></div>
+          <div class="doc" role="listitem"><span class="nm">error-login.pdf</span><span class="sz">420 KB</span><button class="x" aria-label="Quitar error-login.pdf">✕</button></div>
+        </div>
+        <div class="entry focus"><button class="clip" aria-label="Adjuntar"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"/></svg></button><div class="ta">Mirá estas capturas y el PDF del error</div><button class="sendb" disabled aria-label="Esperando que terminen de subir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <p class="hint">Subiendo 1 de 3…</p>
+      </div>
+    </div>
+    <p class="cap">Cada adjunto sube apenas lo elegís (las fotos ya achicadas). El botón de enviar espera a que terminen; la ✕ saca uno en cualquier momento.</p>
+  </section>
+
+  <section class="phone" aria-labelledby="s4">
+    <h2 class="state" id="s4">D · En el hilo</h2>
+    <div class="scr">
+      <div class="stat"><span>15:12</span><span>5G · 82%</span></div>
+      <div class="pwa-top"><div class="pwa-hd"><div class="pwa-title">gentle-desk: revisar el login</div></div></div>
+      <div class="pwa-thread">
+        <div class="pwa-a">Listo, ya tengo el contexto. ¿Qué querés que revise?</div>
+        <div class="uimgs"><div class="uimg" aria-label="foto 1"></div><div class="uimg" aria-label="foto 2"></div></div>
+        <div class="udoc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>error-login.pdf <span class="sz">420 KB</span></div>
+        <div class="pwa-u">Mirá estas capturas y el PDF del error</div>
+        <div class="pwa-a">Veo dos cosas en la captura y el PDF…</div>
+      </div>
+    </div>
+    <p class="cap">Tu mensaje se ve con sus fotos y documentos arriba del texto, igual que en la computadora.</p>
+  </section>
+
+  <section class="phone" aria-labelledby="s5">
+    <h2 class="state" id="s5">E · Cuando algo no entra</h2>
+    <div class="scr">
+      <div class="stat"><span>15:13</span><span>5G · 82%</span></div>
+      <div class="pwa-top"><div class="pwa-hd"><div class="pwa-title">gentle-desk: revisar el login</div></div></div>
+      <div class="pwa-thread"><div class="pwa-a">Listo, ya tengo el contexto.</div></div>
+      <div class="pwa-dock">
+        <div class="strip" role="list" aria-label="Adjuntos">
+          <div class="thumb" role="listitem"><span class="lbl">foto 1</span><button class="x" aria-label="Quitar foto 1">✕</button></div>
+          <div class="doc bad" role="listitem"><span class="nm">video-pantalla.mp4</span><span class="sz">no se puede</span><button class="x" aria-label="Quitar video-pantalla.mp4">✕</button></div>
+        </div>
+        <div class="entry"><button class="clip" aria-label="Adjuntar"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"/></svg></button><div class="ta">Mirá esto</div><button class="sendb" disabled aria-label="Enviar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <p class="note-warn" role="alert"><span aria-hidden="true">!</span>Ese tipo de archivo no se puede adjuntar. Sacalo para mandar el resto.</p>
+      </div>
+    </div>
+    <p class="cap">Los rechazos dicen el motivo: tipo no permitido, más de 10 MB, más de 8 adjuntos o sin conexión. El texto y los demás adjuntos no se pierden.</p>
+  </section>
+
+  <section class="desk" aria-labelledby="s6">
+    <h2 class="state" id="s6">F · Lo que ve la computadora</h2>
+    <div class="win">
+      <div class="bar">gentle-desk: revisar el login <span class="tag">desde el celular</span></div>
+      <div class="thr">
+        <div class="att"><div class="uimg"></div><div class="uimg"></div></div>
+        <div class="msg">Mirá estas capturas y el PDF del error</div>
+        <div class="path">…\gentle-desk\phone\attachments\error-login.pdf</div>
+      </div>
+    </div>
+    <p class="cap">Las <b>fotos</b> llegan al agente como si las hubieras pegado en la computadora (no se guardan como archivos). Los <b>documentos</b> se guardan en una carpeta de la app (<b>%APPDATA%\gentle-desk\phone\attachments</b>) y el agente recibe su ruta, igual que cuando adjuntás un archivo en la computadora. Esa carpeta se vacía sola: cada archivo se borra a los 7 días.</p>
+  </section>
+</main>
+</body>
+</html>

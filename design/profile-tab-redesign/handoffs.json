@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "chosen": "01-profile-tab.html",
+  "handoffs": {
+    "01-profile-tab.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-13T00:34:43.708Z",
+      "startedAt": null,
+      "implementedAt": "2026-12-13T02:43:05.815Z",
+      "feature": "odd/tasks/profile-management.md",
+      "note": "Implementado en main (PR #229, 1a1a8e6): la pestaña reordenada, un borrador por tarjeta con su pie (guardar aplica en el perfil en uso), acciones sobre el perfil de cada tarjeta, tooltips accesibles y las rutas sin uso eliminadas. Falta la mirada del mantenedor en la ventana real.",
+      "previewUrl": "http://localhost:1420/"
+    }
+  }
+}
