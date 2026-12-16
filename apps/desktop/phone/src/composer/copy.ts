@@ -30,13 +30,15 @@ export interface ComposerCopy {
   // session when it sends (phone-sessions S4, L7 «Escribir para retomar»). These
   // are the artboard's own words (design/phone-sessions/01-saved.html, B, C1, D1).
 
-  /** The empty box's own promise: what sending does. */
+  /** The empty box's placeholder, consistent with the chat composer. */
   resumePlaceholder: string
-  /** The quiet line under the box, and what it says while it works. */
-  resumeNote: string
+  /** What the optional composer does, said in plain words above the box. */
+  resumePurpose: string
+  /** The send button's own name: it sends the message and opens the session. */
+  resumeSend: string
+  /** The obvious primary action: resume without saying anything. */
+  openOnComputer: string
   opening: string
-  /** The secondary path: resume without saying anything. */
-  justOpen: string
   /** The one action a refusal leaves: the same call again, with the text kept. */
   retry: string
 
@@ -71,10 +73,11 @@ const ENGLISH: ComposerCopy = {
   placeholder: 'Write a message…',
   hint: 'It goes to this chat, as if you typed it on the computer.',
   workingHint: 'The agent is working. Send comes back when the turn ends.',
-  resumePlaceholder: 'Write to resume this session…',
-  resumeNote: 'Sending opens it on your computer, in the background',
+  resumePlaceholder: 'Write a message…',
+  resumePurpose: 'You can also write a message: it opens on your computer and is sent.',
+  resumeSend: 'Send and open',
+  openOnComputer: 'Open on your computer',
   opening: 'Opening on your computer…',
-  justOpen: 'Just open',
   retry: 'Retry',
   needsYou: 'Needs you',
   questionOf: (dialogs) => `Question 1 of ${dialogs}`,
@@ -113,10 +116,11 @@ const SPANISH: typeof ENGLISH = {
   placeholder: 'Escribe un mensaje…',
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
   workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
-  resumePlaceholder: 'Escribe para retomar esta sesión…',
-  resumeNote: 'Al enviar, se abre en tu computadora en segundo plano',
+  resumePlaceholder: 'Escribe un mensaje…',
+  resumePurpose: 'También puedes escribir un mensaje: se abre en tu computadora y se envía.',
+  resumeSend: 'Enviar y abrir',
+  openOnComputer: 'Abrir en tu computadora',
   opening: 'Abriendo en tu computadora…',
-  justOpen: 'Solo abrir',
   retry: 'Reintentar',
   needsYou: 'Te necesita',
   questionOf: (dialogs) => `Pregunta 1 de ${dialogs}`,

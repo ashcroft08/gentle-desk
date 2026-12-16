@@ -140,7 +140,8 @@ describe("the history's reads", () => {
     expect(screen.getByRole('heading', { name: 'Fix the sidebar mark' })).toBeTruthy()
     // The line under the title: the label and the last time it moved.
     expect(screen.getByText('gentle-desk \u00b7 última vez hace 3 d')).toBeTruthy()
-    expect(screen.getByText('Del historial \u00b7 solo lectura')).toBeTruthy()
+    expect(screen.getByText('Este chat está en tu computadora')).toBeTruthy()
+    expect(screen.getByText('Aquí lo ves en solo lectura.')).toBeTruthy()
     expect(screen.getByText('hola')).toBeTruthy()
   })
 
@@ -243,7 +244,7 @@ describe('the landing after a resume', () => {
     await settle()
 
     await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Ahora probá con 1200 px' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     expect(actions.seen).toEqual([
@@ -259,7 +260,7 @@ describe('the landing after a resume', () => {
     render(App)
     await settle()
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Solo abrir' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Abrir en tu computadora' }))
     await settle()
 
     expect(actions.seen).toEqual([{ kind: 'continue', session: '4f2a' }])

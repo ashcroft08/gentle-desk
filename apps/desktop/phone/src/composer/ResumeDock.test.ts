@@ -1,6 +1,7 @@
 // The dormant composer of a stored session (phone-sessions S4; artboard B, C1 and
-// D1): write to resume, "Solo abrir", the sending state that keeps the text, and
-// the one refusal that says the truth for a phone - the live cap, with the server's
+// D1): the obvious "open on your computer" action, the optional composer that says
+// in plain words what sending does, the sending state that keeps the text, and the
+// one refusal that says the truth for a phone - the live cap, with the server's
 // sentence in the reader's language and the text still where it was typed.
 
 import '../../../src/test-support/dom-env'
@@ -53,23 +54,28 @@ async function settle(): Promise<void> {
 }
 
 describe('the dormant composer', () => {
-  it('promises what sending does, and offers "Solo abrir" beside it', () => {
+  it('makes the primary action obvious and explains the composer in plain words', () => {
     render(ResumeDock, { session: 'a1b2c3', language: 'es', act: recorder().act, onDone: () => {} })
 
-    expect(screen.getByPlaceholderText('Escribe para retomar esta sesión…')).toBeTruthy()
-    expect(screen.getByText('Al enviar, se abre en tu computadora en segundo plano')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Solo abrir' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Abrir en tu computadora' })).toBeTruthy()
+    expect(screen.getByPlaceholderText('Escribe un mensaje…')).toBeTruthy()
+    expect(
+      screen.getByText('También puedes escribir un mensaje: se abre en tu computadora y se envía.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Solo abrir' })).toBeNull()
     // Nothing to send yet, so Send is not a target.
-    expect(screen.getByRole('button', { name: 'Enviar' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Enviar y abrir' }).hasAttribute('disabled')).toBe(
+      true,
+    )
   })
 
-  it('enables Send once something is written, and "Solo abrir" without writing anything', async () => {
+  it('enables Send once something is written, and opens without writing anything', async () => {
     const { act, seen } = recorder(OPENED)
     const onDone = vi.fn()
     render(ResumeDock, { session: 'a1b2c3', language: 'es', act, onDone })
 
     await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'hola' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Solo abrir' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Abrir en tu computadora' }))
     await settle()
 
     // Just open: `continue` alone, with no message of its own (S4).
@@ -88,7 +94,7 @@ describe('the dormant composer', () => {
 
     const box = screen.getByRole('textbox')
     await fireEvent.input(box, { target: { value: 'Ahora probá con 1200 px' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     // Text KEPT, send disabled and saying it is opening, and the quiet line says
@@ -98,7 +104,9 @@ describe('the dormant composer', () => {
     expect(screen.getByRole('button', { name: 'Abriendo en tu computadora…' }).hasAttribute('disabled')).toBe(
       true,
     )
-    expect(screen.getByRole('button', { name: 'Solo abrir' }).hasAttribute('disabled')).toBe(true)
+    expect(
+      screen.getByRole('button', { name: 'Abrir en tu computadora' }).hasAttribute('disabled'),
+    ).toBe(true)
 
     release(OPENED)
     await settle()
@@ -113,7 +121,7 @@ describe('the dormant composer', () => {
 
     const box = screen.getByRole('textbox')
     await fireEvent.input(box, { target: { value: 'Ahora probá con 1200 px' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     expect(
@@ -121,7 +129,9 @@ describe('the dormant composer', () => {
     ).toBeTruthy()
     expect((box as HTMLTextAreaElement).value).toBe('Ahora probá con 1200 px')
     expect(screen.getByRole('alert')).toBeTruthy()
-    // The one action a refusal leaves is enabled, and it is the same call again.
+    // The one action a refusal leaves is enabled, and it is the same call again;
+    // the regular primary action steps aside so there is one obvious choice.
+    expect(screen.queryByRole('button', { name: 'Abrir en tu computadora' })).toBeNull()
     const retry = screen.getByRole('button', { name: 'Reintentar' })
     expect(retry.hasAttribute('disabled')).toBe(false)
 
@@ -146,7 +156,7 @@ describe('the dormant composer', () => {
 
     const box = screen.getByRole('textbox')
     await fireEvent.input(box, { target: { value: 'hola' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     expect(screen.getByText('Esa sesión ya no está en tu computadora.')).toBeTruthy()
@@ -161,7 +171,7 @@ describe('the dormant composer', () => {
 
     const box = screen.getByRole('textbox')
     await fireEvent.input(box, { target: { value: 'hola' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     expect(screen.getByText(ES.refusals.network)).toBeTruthy()
@@ -184,9 +194,12 @@ describe('the dormant composer', () => {
   it('writes the same dock in English', () => {
     render(ResumeDock, { session: 'a1b2c3', language: 'en', act: recorder().act, onDone: () => {} })
 
-    expect(screen.getByPlaceholderText('Write to resume this session…')).toBeTruthy()
-    expect(screen.getByText('Sending opens it on your computer, in the background')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Just open' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open on your computer' })).toBeTruthy()
+    expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
+    expect(
+      screen.getByText('You can also write a message: it opens on your computer and is sent.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Send and open' })).toBeTruthy()
     expect(EN.refusals.cap).toBe('Your computer has 6 busy chats. Try again when one finishes.')
   })
 })

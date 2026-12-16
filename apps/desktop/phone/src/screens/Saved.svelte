@@ -2,11 +2,12 @@
   // One stored session, READ-ONLY, and the dormant composer that resumes it
   // (phone-sessions S2, S4; artboard B, C1, D1, E, E2, F2).
   //
-  // The screen says what it is before it says anything else: the quiet badge
-  // `Del historial · solo lectura` (nothing here starts a chat, a child or a model
-  // call - the app read a file), then the bounded tail in the very rows the open
-  // chat draws (`screens/Row.svelte`: the window's message, reasoning row and tool
-  // card, the collapsed tool card included), then the rows the window left out.
+  // The screen says what it is before it says anything else: a clear notice that
+  // the chat lives on the computer and is shown here read-only (nothing here
+  // starts a chat, a child or a model call - the app read a file), then the
+  // bounded tail in the very rows the open chat draws (`screens/Row.svelte`: the
+  // window's message, reasoning row and tool card, the collapsed tool card
+  // included), then the rows the window left out.
   //
   // Three states are said instead of guessed, because a silent empty thread would
   // read as "this session said nothing":
@@ -68,7 +69,6 @@
 
 <div class="pwa-scroll">
   {#if gone}
-    <p class="pwa-badge"><svg class="pwa-eye" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>{copy.savedBadge}</p>
     <div class="pwa-plain">
       <h2>{copy.savedGone}</h2>
       <p>{copy.savedGoneBody}</p>
@@ -86,7 +86,13 @@
       {/each}
     </div>
   {:else}
-    <p class="pwa-badge"><svg class="pwa-eye" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>{copy.savedBadge}</p>
+    <div class="pwa-readonly">
+      <svg class="pwa-eye" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>
+      <div>
+        <p class="pwa-readonly-title">{copy.savedNotice.title}</p>
+        <p class="pwa-readonly-body">{copy.savedNotice.body}</p>
+      </div>
+    </div>
     {#if unreadable}
       <div class="pwa-plain">
         <h2>{copy.savedTooLongTitle}</h2>
