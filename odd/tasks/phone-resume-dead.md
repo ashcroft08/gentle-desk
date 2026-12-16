@@ -12,7 +12,7 @@ mensaje ahora.» (the phone's `busy` refusal copy) with only Reintentar.
 
 ## Tasks
 
-- T1 (S1, S2) worker: send on the phone restarts an ended chat (restart-as-fallback with tests on the Rust side) and delivers the message; busy-with-working-chat refuses with honest copy (or queues per S2 choice) instead of the generic "no puede recibir el mensaje ahora"; phone copy es/en updated; Refusals mapping gets a distinct case so the screen explains what happens. Commit: -
+- T1 (S1, S2) worker: send on the phone restarts an ended chat (restart-as-fallback with tests on the Rust side) and delivers the message; busy-with-working-chat refuses with honest copy (or queues per S2 choice) instead of the generic "no puede recibir el mensaje ahora"; phone copy es/en updated; Refusals mapping gets a distinct case so the screen explains what happens. Commit: ed4d3f2
 
 ## Log
 
