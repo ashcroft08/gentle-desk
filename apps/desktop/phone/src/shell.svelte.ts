@@ -23,6 +23,7 @@ import type {
   PhoneInboxView_Serialize as InboxView,
 } from '../../src/phone/contract'
 import { urlOf } from './api'
+import { evictDraft, rekeyDraft } from './composer/draftStore.svelte'
 import { browserDeps, createStream } from './live'
 import { INBOX, isStream, parentOf, parseRoute, routeHash, type Route } from './routes'
 import type { ChatView } from './views'
@@ -124,6 +125,7 @@ export function createShell() {
   function follow(chat: string): void {
     if (route.kind !== 'chat' && route.kind !== 'agent') return
     if (route.chat === chat) return
+    if (route.kind === 'chat') rekeyDraft(route.chat, chat)
     const next: Route =
       route.kind === 'chat'
         ? { kind: 'chat', chat, view: route.view }
@@ -140,6 +142,9 @@ export function createShell() {
     if (routeHash(next) === routeHash(route)) return
     const hash = routeHash(next)
     if (push && window.location.hash !== hash) window.location.hash = hash
+    if (route.kind === 'chat' && next.kind === 'chat' && route.chat !== next.chat) {
+      evictDraft(route.chat)
+    }
     drop()
     route = next
     streamRoute = next

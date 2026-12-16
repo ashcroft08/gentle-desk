@@ -33,7 +33,7 @@
   } from '../attachments/upload'
   import ComposerEntry from './ComposerEntry.svelte'
   import { composerCopy } from './copy'
-  import { acquireDraft, releaseDraft, type HeldDraft } from './draftStore.svelte'
+  import { acquireDraft, releaseDraft, rekeyDraft, type HeldDraft } from './draftStore.svelte'
   import StopSheet from './StopSheet.svelte'
 
   let {
@@ -85,8 +85,10 @@
   let entryChat = initialChat
   $effect(() => {
     if (chat === entryChat) return
-    releaseDraft(entryChat, entry)
+    const previous = entryChat
     entryChat = chat
+    if (rekeyDraft(previous, chat, entry)) return
+    releaseDraft(previous, entry)
     entry = acquireDraft(chat, hostFor(chat))
   })
   onDestroy(() => releaseDraft(entryChat, entry))

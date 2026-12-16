@@ -118,8 +118,7 @@ export interface PhoneCopy extends PushCopy {
   backToHistory: string
   /** The line under a stored session's title: the label and when it last moved. */
   lastActive: (age: string) => string
-  /** The two lines the phone says once, after a resume landed. */
-  alreadyOpen: string
+  /** The line the phone says once, after a resume delivered a message. */
   landedSent: string
 
   // ------------------------------------------------- the workspace chips (S8)
@@ -194,7 +193,6 @@ const ENGLISH: BaseCopy = {
   savedGoneBody: 'It was deleted or moved after it was saved.',
   backToHistory: 'Back to the history',
   lastActive: (age) => `last active ${age} ago`,
-  alreadyOpen: 'It was already open',
   landedSent: 'It opened on your computer and your message was sent',
 
   all: 'All',
@@ -264,7 +262,6 @@ const SPANISH: typeof ENGLISH = {
   savedGoneBody: 'Se borró o se movió después de guardarla.',
   backToHistory: 'Volver al historial',
   lastActive: (age) => `última vez hace ${age}`,
-  alreadyOpen: 'Ya estaba abierta',
   landedSent: 'Se abrió en tu computadora y tu mensaje se envió',
 
   all: 'Todos',

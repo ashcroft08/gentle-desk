@@ -166,12 +166,14 @@ fn row(state: &AppState, chat: &ChatId) -> PhoneChatView {
 fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDetailView {
     let thread = state.chats.state(chat);
     let (items, dropped) = window_rows(chat, thread, images);
+    let rows_loaded = rows_loaded(state, chat, thread);
     PhoneChatDetailView {
         at_ms: now_ms() as f64,
         chat: row(state, chat),
         working: thread.is_some_and(|chat| chat.working),
         items,
         dropped,
+        rows_loaded,
         dialog: thread
             .and_then(|chat| chat.pending_dialogs.first())
             .map(dialogs::view_dialog),
@@ -182,6 +184,21 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         agents: agents(state, thread),
         chrome: chrome(state),
     }
+}
+
+/// Whether one chat's row list has reached its first settled state
+/// (phone-loading-thumbs T5/S6).
+///
+/// The honest fact the phone draws its loading screen from: a stored chat waits
+/// until its child answers `get_messages` (an empty answer counts) or already has
+/// rows of its own; a chat whose child is gone will never receive that answer, and
+/// a new chat has no stored history to wait for. Every other case - an opening
+/// stored chat with an empty thread - is still loading, whatever its mark says.
+fn rows_loaded(state: &AppState, chat: &ChatId, thread: Option<&ChatState>) -> bool {
+    state.chats.history_loaded(chat)
+        || state.chats.is_ended(chat)
+        || thread.is_some_and(|thread| !thread.items.is_empty())
+        || (chat.session_path().is_none() && !state.chats.is_opening(chat))
 }
 
 /// The thread's tail in the window's own row shapes, and how many older rows the

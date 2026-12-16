@@ -202,9 +202,17 @@ fn the_shell_carries_the_policy_the_built_app_satisfies_and_the_api_is_tighter()
         SHELL_POLICY.contains("default-src 'none'"),
         "everything the build does not name is closed: {SHELL_POLICY}"
     );
+    assert_eq!(
+        SHELL_POLICY,
+        "default-src 'none'; script-src 'self'; style-src 'self'; \
+         img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; \
+         worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "the shell's policy is pinned exactly: `blob:` is admitted for the attachment preview's image object URL and nowhere else"
+    );
     for named in [
         "script-src 'self'",
         "style-src 'self'",
+        "img-src 'self' blob:",
         "connect-src 'self'",
         "worker-src 'self'",
         "manifest-src 'self'",
@@ -215,6 +223,11 @@ fn the_shell_carries_the_policy_the_built_app_satisfies_and_the_api_is_tighter()
             "the shell's policy states `{named}`: {SHELL_POLICY}"
         );
     }
+    assert_eq!(
+        SHELL_POLICY.matches("blob:").count(),
+        1,
+        "no directive but img-src allows blob: URLs: {SHELL_POLICY}"
+    );
 
     // The placeholder is a page of this server too, and its one `<style>` block is
     // the ONLY inline style any answer carries - so it is the only one allowed.
@@ -254,7 +267,11 @@ fn the_bundle_this_binary_carries_needs_nothing_its_policy_forbids() {
     // The policy above is tight ONLY while the build stays what it is. This is the
     // guard: if a later change adds an inline style, an inline script, an `eval`,
     // a blob worker or a `data:` image, this test fails and the policy must be
-    // loosened WITH evidence - never the other way round.
+    // loosened WITH evidence - never the other way round. The one `blob:` URL
+    // the build legitimately creates at runtime is the attachment preview's
+    // image (`URL.createObjectURL`), which `img-src` admits; `worker-src` stays
+    // `'self'`, so a blob worker remains forbidden and `new Worker` is still
+    // refused here.
     if !built() {
         return;
     }
@@ -286,7 +303,6 @@ fn the_bundle_this_binary_carries_needs_nothing_its_policy_forbids() {
                 !text.contains("new Function("),
                 "`{path}` builds a function"
             );
-            assert!(!text.contains("blob:"), "`{path}` uses a blob URL");
             assert!(
                 !text.contains("new Worker("),
                 "`{path}` starts a worker beyond its service worker"
@@ -294,6 +310,10 @@ fn the_bundle_this_binary_carries_needs_nothing_its_policy_forbids() {
         }
         if path.ends_with(".css") {
             assert!(!text.contains("@import"), "`{path}` imports another sheet");
+            assert!(
+                !text.contains("blob:"),
+                "`{path}` names a blob URL in a stylesheet"
+            );
             assert!(
                 !text.contains("url("),
                 "`{path}` fetches a resource of its own"

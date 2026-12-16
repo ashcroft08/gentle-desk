@@ -7,6 +7,7 @@
     LanguageView,
     PhoneChatDetailView_Serialize as Chat,
   } from '../../../src/phone/contract'
+  import { rekeyDraft } from '../composer/draftStore.svelte'
   import type { PhoneCopy } from '../copy'
   import type { ChatView } from '../views'
   import Agents from './Agents.svelte'
@@ -34,14 +35,25 @@
 
   /**
    * Whether the snapshot's rows are still on their way (phone-loading-thumbs
-   * T1/S1): the first snapshot of an opening chat arrives with an empty row list
-   * and its mark `Opening`, so `chat === null` alone missed every real opening.
-   * A chat with rows, or a loaded zero-row chat (mark no longer `Opening`), draws
-   * the normal screen and its honest empty text.
+   * T5/S6): the phone projection states it as `rows_loaded`, false while a stored
+   * chat's history answer has not landed yet - whatever its mark says. A chat
+   * with rows, or a loaded zero-row chat, draws the normal screen and its honest
+   * empty text. An older snapshot without the field is treated as loaded.
    */
   function pending(detail: Chat): boolean {
-    return detail.chat.mark === 'Opening' && detail.items.length === 0 && detail.dropped === 0
+    return detail.rows_loaded === false && detail.items.length === 0 && detail.dropped === 0
   }
+
+  // A streaming snapshot may rekey the same chat from `new-N` to its session id
+  // while the Dock is swapped out for loading; move the held draft with it.
+  let shownChat: string | null = null
+  $effect.pre(() => {
+    const next = chat?.chat.id ?? null
+    if (shownChat !== null && next !== null && shownChat !== next) {
+      rekeyDraft(shownChat, next)
+    }
+    shownChat = next
+  })
 </script>
 
 {#if chat === null || pending(chat)}

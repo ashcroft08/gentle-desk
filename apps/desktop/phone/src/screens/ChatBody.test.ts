@@ -90,9 +90,16 @@ describe('a chat that is still opening (S6)', () => {
   })
 })
 
-describe('a chat snapshot whose rows are still pending (S1)', () => {
-  it('shows the loading screen when the opening snapshot has no rows yet', () => {
-    const view = body('chat', detail(ROW, { chat: chat('chat-one', { mark: 'Opening' }), items: [] }))
+describe('a chat snapshot whose rows are still pending (S1, S6)', () => {
+  it('shows the loading screen when the snapshot says the rows are not loaded yet, even without the Opening mark', () => {
+    const view = body(
+      'chat',
+      detail(ROW, {
+        chat: chat('chat-one', { mark: 'Idle' }),
+        items: [],
+        rows_loaded: false,
+      }),
+    )
 
     expect(screen.queryByText(ES.emptyThread)).toBeNull()
     expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy()
@@ -106,12 +113,13 @@ describe('a chat snapshot whose rows are still pending (S1)', () => {
     ).toBe(true)
   })
 
-  it('draws the rows as soon as they land, even if the chat is still marked opening', () => {
+  it('draws the rows as soon as they land, whatever rows_loaded says', () => {
     const view = body(
       'chat',
       detail(ROW, {
-        chat: chat('chat-one', { mark: 'Opening' }),
+        chat: chat('chat-one', { mark: 'Idle' }),
         items: [message('msg-1', 'User', 'Hola')],
+        rows_loaded: false,
       }),
     )
 
@@ -122,9 +130,9 @@ describe('a chat snapshot whose rows are still pending (S1)', () => {
     expect(box.disabled).toBe(false)
   })
 
-  it('keeps the opening snapshot pending on tasks and agents too', () => {
+  it('keeps the pending snapshot on tasks and agents too', () => {
     for (const viewName of ['tasks', 'agents'] as const) {
-      body(viewName, detail(ROW, { chat: chat('chat-one', { mark: 'Opening' }), items: [] }))
+      body(viewName, detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [], rows_loaded: false }))
       expect(screen.queryByText(ES.emptyTasks)).toBeNull()
       expect(screen.queryByText(ES.emptyAgents)).toBeNull()
       expect(screen.getByText('Cargando conversación...')).toBeTruthy()
@@ -132,8 +140,11 @@ describe('a chat snapshot whose rows are still pending (S1)', () => {
     }
   })
 
-  it('shows the honest empty message once a zero-row answer landed (mark no longer opening)', () => {
-    const view = body('chat', detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [] }))
+  it('shows the honest empty message once the rows are loaded with zero rows', () => {
+    const view = body(
+      'chat',
+      detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [], rows_loaded: true }),
+    )
 
     expect(screen.getByText(ES.emptyThread)).toBeTruthy()
     expect(view.container.querySelector('[aria-busy="true"]')).toBeNull()
@@ -142,7 +153,7 @@ describe('a chat snapshot whose rows are still pending (S1)', () => {
 
 describe('a chat that is loaded', () => {
   it('keeps the honest empty message when the snapshot has zero rows', () => {
-    const view = body('chat', detail(ROW, { items: [] }))
+    const view = body('chat', detail(ROW, { items: [], rows_loaded: true }))
 
     expect(screen.getByText(ES.emptyThread)).toBeTruthy()
     expect(view.container.querySelector('[aria-busy="true"]')).toBeNull()
