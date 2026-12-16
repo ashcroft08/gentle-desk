@@ -1,6 +1,6 @@
 {
   "productName": "Gentle Shell Desktop",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "identifier": "dev.gentle.desk",
   "build": {
     "beforeDevCommand": "npm run dev",
