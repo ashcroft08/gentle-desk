@@ -158,7 +158,7 @@ describe('the clip and the minimal sheet (A, B, L6)', () => {
     expect(docs.multiple).toBe(true)
   })
 
-  it('is not drawn on the dormant resume composer', () => {
+  it('is drawn on the resume composer too, with the same entry structure (T5, S8)', () => {
     render(ResumeDock, {
       session: 'a1b2c3',
       language: 'es',
@@ -166,7 +166,9 @@ describe('the clip and the minimal sheet (A, B, L6)', () => {
       onDone: () => {},
     })
 
-    expect(screen.queryByRole('button', { name: ES.clip })).toBeNull()
+    const clip = screen.getByRole('button', { name: ES.clip })
+    const box = screen.getByRole('textbox')
+    expect(clip.closest('.pwa-entry')).toBe(box.closest('.pwa-entry'))
   })
 
   it('words the same minimal sheet in English', async () => {

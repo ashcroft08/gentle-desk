@@ -34,12 +34,22 @@ export type ResumeDone =
   | {
       ok: false
       failure: Failure
-      /** Which step stopped: the session was never opened, or the text did not land. */
-      stage: 'continue' | 'send'
+      /**
+       * Which step stopped: the session was never opened, the attachments could
+       * not be uploaded, or the text did not land.
+       */
+      stage: 'continue' | 'upload' | 'send'
     }
 
 /** The success half of [`ResumeDone`]: what a screen draws the landing from. */
 export type Resumed = Extract<ResumeDone, { ok: true }>
+
+/**
+ * A step between the continue and the send: the resume composer uses it to
+ * upload held attachments to the chat the continue just named. `false` stops
+ * the flow before anything is said in the session.
+ */
+export type ResumePrepare = (chat: string) => Promise<boolean>
 
 /**
  * Opens `session` on the computer, and delivers `text` to it when there is text.
@@ -51,6 +61,7 @@ export async function resume(
   act: Act,
   session: string,
   text: string | null,
+  prepare?: ResumePrepare,
 ): Promise<ResumeDone> {
   const opened = await act({ kind: 'continue', session })
   if (!opened.ok) return { ok: false, failure: opened.failure, stage: 'continue' }
@@ -66,6 +77,9 @@ export async function resume(
   const state = opened.state ?? 'opened'
   const said = (text ?? '').trim()
   if (said === '') return { ok: true, chat, state, sent: false }
+  if (prepare !== undefined && !(await prepare(chat))) {
+    return { ok: false, failure: 'refused', stage: 'upload' }
+  }
   const sent = await act({ kind: 'send', chat, text: said })
   if (!sent.ok) return { ok: false, failure: sent.failure, stage: 'send' }
   return { ok: true, chat, state, sent: true }

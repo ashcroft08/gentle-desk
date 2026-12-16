@@ -5,7 +5,7 @@
   // hint), attach validated images and documents, and start the chat on the
   // computer. One action at a time, the text and attachments stay on every
   // refusal, and the sheet lands on the new chat when the server answers.
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import type { LanguageView } from '../../../src/phone/contract'
   import Icon from '../../../src/icons/Icon.svelte'
   import { WORKSPACES_URL } from '../api'
@@ -46,6 +46,7 @@
   const copy = $derived(newChatCopy(language))
   const attachCopy = $derived(attachmentCopy(language))
   const attachments = createAttachments({ deferred: true })
+  onDestroy(() => attachments.dispose())
   let workspaces = $state<KnownWorkspace[] | null>(null)
   let readFailure = $state<Failure | null>(null)
   let selected = $state<string | null>(null)

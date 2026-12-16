@@ -1,58 +1,24 @@
-// The composer's pending attachments (phone-attachments T4, S1, S2, S7): one
-// list for images and documents, at most 8 together, each uploaded as soon as it
-// is picked. Validation happens before anything leaves the phone; a refused item
-// stays in the strip until the user removes it, and Send waits for every upload
-// to finish and for no refused item to remain.
+// The composer's pending attachments (phone-attachments T4, S1, S2, S7;
+// phone-polish T5, T6): one list for images and documents, at most 8 together,
+// each uploaded as soon as it is picked and a chat exists. Validation happens
+// before anything leaves the phone; a refused item stays in the strip until the
+// user removes it, and Send waits for every upload to finish and for no refused
+// item to remain. Images carry an object URL preview of their downscaled JPEG,
+// revoked when the row is removed and when the owner unmounts (dispose).
 
 import { downscaleImage, jpegName } from './downscale'
-import {
-  documentProblem,
-  MAX_ATTACHMENTS,
-  type AttachmentKind,
-  type AttachmentProblem,
-} from './rules'
-import {
-  blobToBase64,
-  removeAttachment,
-  uploadAttachment,
-  type RemoveFn,
-  type UploadFn,
-} from './upload'
+import { previewUrlOf, revokePreview } from './preview'
+import { documentProblem, MAX_ATTACHMENTS } from './rules'
+import type { AttachmentKind, AttachmentProblem } from './rules'
+import type { AttachmentHost, AttachmentItem, DraftPayload } from './types'
+import { blobToBase64, removeAttachment, uploadAttachment } from './upload'
 
-export type AttachmentStatus = 'uploading' | 'done' | 'refused' | 'failed'
-
-/** One row in the strip, with its own upload progress. */
-export interface AttachmentItem {
-  key: number
-  kind: AttachmentKind
-  name: string
-  size: number
-  status: AttachmentStatus
-  progress: number
-  problem: AttachmentProblem | null
-  serverId: string | null
-  chat: string
-}
-
-export interface AttachmentHost {
-  /** The chat this dock sends to: read when a file is picked. Omitted for a draft queue. */
-  chat?: () => string
-  upload?: UploadFn
-  remove?: RemoveFn
-  /**
-   * When true (the new-chat sheet): validate and prepare locally, hold the bytes
-   * here, and never call `api/upload` - the caller sends them on `/api/new`
-   * through [`payloads`](ReturnType<typeof createAttachments>['payloads']).
-   */
-  deferred?: boolean
-}
-
-/** One prepared attachment ready to ride on a new-chat request. */
-export interface DraftPayload {
-  kind: AttachmentKind
-  name: string
-  data: string
-}
+export type {
+  AttachmentHost,
+  AttachmentItem,
+  AttachmentStatus,
+  DraftPayload,
+} from './types'
 
 const clamp = (value: number): number => Math.max(0, Math.min(100, Math.round(value)))
 
@@ -89,6 +55,7 @@ export function createAttachments(host: AttachmentHost) {
       problem: null,
       serverId: null,
       chat,
+      previewUrl: null,
     }
   }
 
@@ -133,9 +100,12 @@ export function createAttachments(host: AttachmentHost) {
       return
     }
     const name = jpegName(file.name)
-    patch(item.key, { name, size: blob.size })
-    if (deferred) {
-      if (items.some((entry) => entry.key === item.key)) {
+    const stillThere = items.some((entry) => entry.key === item.key)
+    if (stillThere) {
+      patch(item.key, { name, size: blob.size, previewUrl: previewUrlOf(blob) })
+    }
+    if (deferred || item.chat === '') {
+      if (stillThere) {
         blobs.set(item.key, blob)
         patch(item.key, { status: 'done', progress: 100 })
       }
@@ -160,7 +130,7 @@ export function createAttachments(host: AttachmentHost) {
           items = [...items, { ...item, status: 'refused', problem }]
           continue
         }
-        if (deferred) {
+        if (deferred || chat === '') {
           blobs.set(item.key, file)
           items = [...items, { ...item, status: 'done', progress: 100 }]
           continue
@@ -179,6 +149,7 @@ export function createAttachments(host: AttachmentHost) {
 
   /** Drops one row and, when the server had already stored it, asks it back off. */
   function remove(item: AttachmentItem): void {
+    revokePreview(items.find((entry) => entry.key === item.key)?.previewUrl ?? item.previewUrl)
     items = items.filter((entry) => entry.key !== item.key)
     blobs.delete(item.key)
     if (!deferred && item.serverId !== null) void removeFn(item.chat, item.serverId)
@@ -186,9 +157,40 @@ export function createAttachments(host: AttachmentHost) {
 
   /** Empties the strip after a send the server accepted (or a fresh start). */
   function clear(): void {
+    for (const item of items) revokePreview(item.previewUrl)
     items = []
     countNotice = false
     blobs.clear()
+  }
+
+  /** Revokes every preview when the owning composer unmounts. */
+  function dispose(): void {
+    clear()
+  }
+
+  /**
+   * Uploads every locally held item to the chat `continue` just opened, through
+   * the same validated upload path the chat composer uses. Answers whether every
+   * item is done and none failed.
+   */
+  async function flush(chat: string): Promise<boolean> {
+    const held = items.filter((item) => item.chat === '' && item.status === 'done')
+    let ok = true
+    for (const item of held) {
+      const blob = blobs.get(item.key)
+      if (blob === undefined) {
+        ok = false
+        continue
+      }
+      patch(item.key, { chat, status: 'uploading', progress: 0 })
+      await push(item.key, chat, item.kind, item.name, blob)
+      if (items.some((entry) => entry.key === item.key && entry.status === 'done')) {
+        blobs.delete(item.key)
+      } else {
+        ok = false
+      }
+    }
+    return ok && items.every((item) => item.status === 'done')
   }
 
   /**
@@ -229,6 +231,8 @@ export function createAttachments(host: AttachmentHost) {
     add,
     remove,
     clear,
+    dispose,
+    flush,
     payloads,
   }
 }

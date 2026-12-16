@@ -32,6 +32,9 @@
     {@const label = labelOf(item)}
     {#if item.kind === 'image'}
       <div class="pwa-thumb" class:pwa-bad={bad} role="listitem">
+        {#if item.previewUrl !== null}
+          <img class="pwa-thumb-img" src={item.previewUrl} alt="" />
+        {/if}
         <span class="pwa-thumb-lbl">{label}</span>
         <button
           class="pwa-x"
