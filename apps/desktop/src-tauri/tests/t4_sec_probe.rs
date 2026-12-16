@@ -190,7 +190,7 @@ impl Bridge {
             FakeTailnet::answering() as Arc<dyn Tailnet>,
             FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
             Config {
-                port: phone_seam::free_port(),
+                port: 0,
                 limits: Limits::default(),
             },
         ));

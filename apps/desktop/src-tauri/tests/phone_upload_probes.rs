@@ -32,7 +32,9 @@ use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES, MAX_UPLOAD_BODY_BYTES,
 };
-use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 const B: &str = "C:/dev/gentle/b.json";
 const A: &str = "C:/dev/gentle/a.json";
@@ -197,13 +199,16 @@ impl Probe {
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
         ))));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(dir.path().join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config { port, limits },
-        ));
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(dir.path().join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config { port, limits },
+            ));
+            service.start()?;
+            Ok(service)
+        });
         holder.set_phone_service(Arc::clone(&service));
         let commands = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&commands);
@@ -211,7 +216,6 @@ impl Probe {
             sink.lock().expect("the recorder").extend(batch);
         }));
         arm_phone_actions(&holder);
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix

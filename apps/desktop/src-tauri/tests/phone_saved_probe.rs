@@ -36,7 +36,9 @@ use gentle_desk_lib::phone::{
     confined, Config, Files, Limits, Refusal, Saved, SavedIndexView, SavedSession, ServeRead,
     ServeStatus, Service, Tailnet, ID_HEX_LEN,
 };
-use phone_seam::{body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 /// The opener seam as `Files` takes it: the module's `FileOpen` is not re-exported by
 /// `phone` (the bridge builds the opener itself), so the probe names the same shape.
@@ -384,16 +386,19 @@ impl Phone {
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
         ))));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(dir.path().join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config {
-                port,
-                limits: Limits::default(),
-            },
-        ));
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(dir.path().join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config {
+                    port,
+                    limits: Limits::default(),
+                },
+            ));
+            service.start()?;
+            Ok(service)
+        });
         holder.set_phone_service(Arc::clone(&service));
         let store = dir.path().join("sessions");
         std::fs::create_dir_all(&store).expect("store");
@@ -416,7 +421,6 @@ impl Phone {
                 open: Arc::clone(&open),
             })
         }));
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix

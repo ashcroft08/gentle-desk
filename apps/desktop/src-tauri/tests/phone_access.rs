@@ -17,12 +17,12 @@ use std::time::{Duration, Instant};
 
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::{ConfigSnapshot, ConfigWriter};
-use gentle_desk_lib::contract::{PhoneTailnetView, UiIntent};
+use gentle_desk_lib::contract::{PhoneTailnetView, UiIntent, ViewState};
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, TailnetFacts,
 };
 use gentle_runtime::app_config;
-use phone_seam::{free_port, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{candidate_ports, port_taken, FakeServe, FakeTailnet, DNS, OWNER};
 
 /// Every wait of these tests: a save of one small file or one read of the fakes,
 /// never a hang.
@@ -39,22 +39,52 @@ fn holder_at(path: &Path) -> (AppStateHolder, u16, Arc<FakeTailnet>, Arc<FakeSer
     (holder, port, tailnet, serve)
 }
 
-/// The service of one test, over the folder `base` and a free port.
-fn service(base: &Path) -> (Service, u16, Arc<FakeTailnet>, Arc<FakeServe>) {
-    let port = free_port();
-    let tailnet = FakeTailnet::answering();
-    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+/// The service of one test, over the folder `base` and `port`.
+fn service_at(
+    base: &Path,
+    port: u16,
+    tailnet: &Arc<FakeTailnet>,
+    serve: &Arc<FakeServe>,
+) -> Service {
     let dir: PathBuf = base.join("phone");
-    let service = Service::new(
+    Service::new(
         Some(dir),
-        Arc::clone(&tailnet) as Arc<dyn Tailnet>,
-        Arc::clone(&serve) as Arc<dyn ServeRead>,
+        Arc::clone(tailnet) as Arc<dyn Tailnet>,
+        Arc::clone(serve) as Arc<dyn ServeRead>,
         Config {
             port,
             limits: Limits::default(),
         },
-    );
+    )
+}
+
+/// The service of one test, over the folder `base` and a free port.
+fn service(base: &Path) -> (Service, u16, Arc<FakeTailnet>, Arc<FakeServe>) {
+    let port = candidate_ports().next().expect("a free port");
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let service = service_at(base, port, &tailnet, &serve);
     (service, port, tailnet, serve)
+}
+
+/// Turn the phone access switch on, replacing the service with one on the next
+/// free port when a sibling test took the probed port before the bind.
+fn turn_on(
+    holder: &AppStateHolder,
+    path: &Path,
+    tailnet: &Arc<FakeTailnet>,
+    serve: &Arc<FakeServe>,
+) -> (ViewState, u16) {
+    let base = path.parent().unwrap_or_else(|| Path::new("."));
+    for port in candidate_ports() {
+        holder.set_phone_service(Arc::new(service_at(base, port, tailnet, serve)));
+        let after = holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+        let taken = after.phone.notice.as_deref().is_some_and(port_taken);
+        if !taken {
+            return (after, port);
+        }
+    }
+    panic!("every candidate port was taken before the phone bridge could bind");
 }
 
 /// Whether `port` is free right now: bound, then released.
@@ -131,10 +161,10 @@ fn a_run_with_no_stored_switch_opens_no_port_and_saves_nothing() {
 fn turning_the_switch_on_starts_the_server_and_saves_the_switch() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, port, _tailnet, _serve) = holder_at(&path);
+    let (holder, _port, tailnet, serve) = holder_at(&path);
     let before = holder.view();
 
-    let after = holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let (after, port) = turn_on(&holder, &path, &tailnet, &serve);
 
     assert!(after.phone.on, "the push carries the choice");
     assert!(
@@ -159,9 +189,9 @@ fn the_switch_reads_the_machine_and_words_the_section_with_it() {
     // intent's thread and pushed when they land.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, port, tailnet, serve) = holder_at(&path);
+    let (holder, _port, tailnet, serve) = holder_at(&path);
 
-    holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let (_after, port) = turn_on(&holder, &path, &tailnet, &serve);
 
     let view = wait_for("the facts to answer", || {
         let view = holder.view();
@@ -192,8 +222,8 @@ fn the_switch_reads_the_machine_and_words_the_section_with_it() {
 fn turning_the_switch_off_stops_the_server_and_takes_the_key_out() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, port, _tailnet, _serve) = holder_at(&path);
-    holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let (holder, _port, tailnet, serve) = holder_at(&path);
+    let (_, port) = turn_on(&holder, &path, &tailnet, &serve);
     wait_for("the switch to reach the file", || {
         app_config::load(&path).config.phone_access.then_some(())
     });
@@ -220,9 +250,9 @@ fn turning_the_switch_off_stops_the_server_and_takes_the_key_out() {
 fn the_same_switch_again_changes_nothing_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, _port, _tailnet, _serve) = holder_at(&path);
+    let (holder, _port, tailnet, serve) = holder_at(&path);
     let landed = reads_landed(&holder);
-    holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let _ = turn_on(&holder, &path, &tailnet, &serve);
     wait_for("the switch to reach the file", || {
         app_config::load(&path).config.phone_access.then_some(())
     });
@@ -270,10 +300,29 @@ fn a_saved_switch_starts_the_server_at_launch() {
     )
     .unwrap();
     let holder = AppStateHolder::with_config(ConfigSnapshot::at(Some(&path)));
-    let (service, port, _tailnet, _serve) = service(dir.path());
-    holder.set_phone_service(Arc::new(service));
-
-    holder.start_phone_at_launch();
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let mut launched = None;
+    for candidate in candidate_ports() {
+        holder.set_phone_service(Arc::new(service_at(
+            dir.path(),
+            candidate,
+            &tailnet,
+            &serve,
+        )));
+        holder.start_phone_at_launch();
+        let view = holder.view();
+        if view.phone.running {
+            launched = Some(candidate);
+            break;
+        }
+        assert!(
+            view.phone.notice.as_deref().is_some_and(port_taken),
+            "the launch failed for something other than a taken port: {:?}",
+            view.phone.notice
+        );
+    }
+    let port = launched.expect("the phone bridge binds a free port at launch");
 
     let view = holder.view();
     assert!(view.phone.on, "the saved switch is on");
@@ -285,8 +334,12 @@ fn a_saved_switch_starts_the_server_at_launch() {
 fn a_start_that_fails_is_the_sections_line_and_not_a_crash() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, port, _tailnet, _serve) = holder_at(&path);
-    let held = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("the test holds the port");
+    let holder = AppStateHolder::with_config(ConfigSnapshot::at(Some(&path)));
+    holder.arm_config_saves(ConfigWriter::spawn(Some(path.clone())));
+    let tailnet = FakeTailnet::answering();
+    let serve = FakeServe::answering_with(Ok(ServeStatus::default()));
+    let (port, held) = phone_seam::held_port();
+    holder.set_phone_service(Arc::new(service_at(dir.path(), port, &tailnet, &serve)));
 
     let after = holder.dispatch(UiIntent::SetPhoneAccess { on: true });
 
@@ -300,10 +353,18 @@ fn a_start_that_fails_is_the_sections_line_and_not_a_crash() {
     drop(held);
 
     // Closing whatever held it is what the section's "Volver a comprobar" is
-    // for: the same ask starts the server now.
+    // for: the same ask starts the server now. If a sibling test takes the
+    // probed port first, a fresh service on the next free port recovers.
     let again = wait_for("the retry to open the port", || {
         let view = holder.recheck_phone_access();
-        view.phone.running.then_some(view)
+        if view.phone.running {
+            return Some(view);
+        }
+        if view.phone.notice.as_deref().is_some_and(port_taken) {
+            let fresh = candidate_ports().next().expect("a free port");
+            holder.set_phone_service(Arc::new(service_at(dir.path(), fresh, &tailnet, &serve)));
+        }
+        None
     });
     assert_eq!(again.phone.notice, None, "the failure line is gone");
 }
@@ -314,9 +375,9 @@ fn rotating_the_secret_sends_the_setup_steps_back() {
     // published and the steps return with the new line.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, port, _tailnet, serve) = holder_at(&path);
+    let (holder, _port, tailnet, serve) = holder_at(&path);
     let landed = reads_landed(&holder);
-    holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let (_, port) = turn_on(&holder, &path, &tailnet, &serve);
     let view = wait_for("the serve line", || {
         holder.view().phone.prefix.map(|p| (p, holder.view()))
     });
@@ -360,11 +421,11 @@ fn rechecking_reads_the_machine_again_and_pushes_what_it_found() {
     // opened, and the section has to be able to see that without a restart.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let (holder, _port, tailnet, _serve) = holder_at(&path);
+    let (holder, _port, tailnet, serve) = holder_at(&path);
     tailnet.answer_now(Err(
         "phone access needs Tailscale on this computer".to_owned()
     ));
-    holder.dispatch(UiIntent::SetPhoneAccess { on: true });
+    let _ = turn_on(&holder, &path, &tailnet, &serve);
     let unread = wait_for("the failing read", || {
         let view = holder.view();
         matches!(view.phone.tailnet, PhoneTailnetView::Unavailable { .. }).then_some(view)

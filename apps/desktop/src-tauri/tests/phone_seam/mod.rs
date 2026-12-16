@@ -193,6 +193,70 @@ pub fn free_port() -> u16 {
     panic!("the machine has no port free on both loopback addresses");
 }
 
+/// How many ports a harness tries when a bind loses a race to a sibling test.
+pub const PORT_ATTEMPTS: usize = 5;
+
+/// Whether `error` is the operating system refusing a bind because another
+/// process holds the address (EADDRINUSE: `os error 98` on Unix, `os error
+/// 10048` on Windows).
+pub fn port_taken(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    error.contains("os error 10048")
+        || error.contains("os error 98")
+        || error.contains("address already in use")
+        || error.contains("only one usage of each socket address")
+}
+
+/// Up to [`PORT_ATTEMPTS`] ports the operating system just said were free.
+pub fn candidate_ports() -> impl Iterator<Item = u16> {
+    (0..PORT_ATTEMPTS).map(|_| free_port())
+}
+
+/// Run `start` over `ports`, returning the first success with the port it bound.
+/// A port-taken error moves on to the next candidate; any other error returns at
+/// once.
+pub fn start_on_ports<T>(
+    ports: impl IntoIterator<Item = u16>,
+    mut start: impl FnMut(u16) -> Result<T, String>,
+) -> Result<(T, u16), String> {
+    let mut last = None;
+    for port in ports {
+        match start(port) {
+            Ok(value) => return Ok((value, port)),
+            Err(error) if port_taken(&error) => last = Some((port, error)),
+            Err(error) => return Err(error),
+        }
+    }
+    Err(match last {
+        Some((port, error)) => {
+            format!("every candidate port was taken; last was 127.0.0.1:{port}: {error}")
+        }
+        None => "no candidate ports were offered".to_owned(),
+    })
+}
+
+/// Run `start` on a fresh free port, retrying on another test taking the port
+/// between the probe and the bind. Panics with the last error after
+/// [`PORT_ATTEMPTS`] taken ports.
+pub fn start_on_free_port<T>(mut start: impl FnMut(u16) -> Result<T, String>) -> (T, u16) {
+    match start_on_ports(candidate_ports(), &mut start) {
+        Ok(started) => started,
+        Err(error) => panic!("the server could not start: {error}"),
+    }
+}
+
+/// A port and the IPv4 loopback listener holding it: for tests that prove what
+/// a taken port answers, with no window for a sibling test to take it first.
+pub fn held_port() -> (u16, TcpListener) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .expect("the machine has a free IPv4 loopback port");
+    let port = listener
+        .local_addr()
+        .expect("a bound listener has an address")
+        .port();
+    (port, listener)
+}
+
 /// One whole request over a fresh IPv4 loopback connection, answered to EOF.
 pub fn ask(port: u16, written: &str) -> String {
     ask_at(SocketAddr::from((Ipv4Addr::LOCALHOST, port)), written)

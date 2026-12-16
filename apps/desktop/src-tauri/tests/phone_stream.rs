@@ -21,7 +21,7 @@ use gentle_core::rpc::RpcEvent;
 use gentle_desk_lib::bridge::{arm_phone_live, AppStateHolder};
 use gentle_desk_lib::contract::{PhoneChatDetailView, PhoneInboxView, PhoneMarkView};
 use gentle_desk_lib::phone::{Access, Config, Limits, Server, Tailnet, Topic};
-use phone_seam::{free_port, request, store, FakeTailnet, DNS, OWNER};
+use phone_seam::{request, start_on_free_port, store, FakeTailnet, DNS, OWNER};
 
 const SESSION: &str = "/sessions/stream.jsonl";
 
@@ -41,19 +41,20 @@ impl Running {
         let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
         let prefix = store(dir.path());
         let current = prefix.current();
-        let port = free_port();
         let holder = Arc::new(AppStateHolder::default());
         let chat = ChatId::of_session(SESSION);
         holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
         holder.fold_input(Input::ChatOpened { chat: chat.clone() });
         arm_phone_live(&holder);
-        let access = Arc::new(Access::with_live(
-            Arc::clone(holder.phone().live_hub()),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            prefix,
-            limits,
-        ));
-        let server = Server::start(Config { port, limits }, access).expect("the server starts");
+        let (server, port) = start_on_free_port(|port| {
+            let access = Arc::new(Access::with_live(
+                Arc::clone(holder.phone().live_hub()),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                Arc::clone(&prefix),
+                limits,
+            ));
+            Server::start(Config { port, limits }, access)
+        });
         Self {
             server,
             port,

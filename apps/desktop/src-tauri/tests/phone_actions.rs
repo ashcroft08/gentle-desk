@@ -25,7 +25,9 @@ use gentle_desk_lib::contract::UiIntent;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_BODY_BYTES, MAX_TEXT_CHARS,
 };
-use phone_seam::{ask, body_of, free_port, request, status_of, FakeServe, FakeTailnet, DNS, OWNER};
+use phone_seam::{
+    ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
+};
 
 /// The session files of the two chats every test has open. `A` is the one the
 /// desktop is on; `B` is the one the phone acts on, and never the other way round.
@@ -62,13 +64,16 @@ impl Phone {
         let holder = Arc::new(AppStateHolder::with_config(ConfigSnapshot::at(Some(
             &config,
         ))));
-        let port = free_port();
-        let service = Arc::new(Service::new(
-            Some(dir.path().join("phone")),
-            FakeTailnet::answering() as Arc<dyn Tailnet>,
-            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-            Config { port, limits },
-        ));
+        let (service, port) = start_on_free_port(|port| {
+            let service = Arc::new(Service::new(
+                Some(dir.path().join("phone")),
+                FakeTailnet::answering() as Arc<dyn Tailnet>,
+                FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+                Config { port, limits },
+            ));
+            service.start()?;
+            Ok(service)
+        });
         holder.set_phone_service(Arc::clone(&service));
         // The runner the bridge installs at startup (`Bridge::arm_events`), with a
         // recorder in place of the child's pipe: what an action answers is exactly
@@ -80,7 +85,6 @@ impl Phone {
         }));
         // The actor the app arms: the holder's own fold of the three intents.
         gentle_desk_lib::bridge::arm_phone_actions(&holder);
-        service.start().expect("the server starts");
         let prefix = service
             .view(true)
             .prefix
@@ -677,17 +681,19 @@ fn an_action_on_a_run_that_armed_nothing_is_refused_and_does_nothing() {
     // answers exists (T4): a server that is already listening but has nothing to run
     // an action with says so instead of appending a message no child would receive.
     let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
-    let port = free_port();
-    let service = Service::new(
-        Some(dir.path().join("phone")),
-        FakeTailnet::answering() as Arc<dyn Tailnet>,
-        FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
-        Config {
-            port,
-            limits: Limits::default(),
-        },
-    );
-    service.start().expect("the server starts");
+    let (service, port) = start_on_free_port(|port| {
+        let service = Service::new(
+            Some(dir.path().join("phone")),
+            FakeTailnet::answering() as Arc<dyn Tailnet>,
+            FakeServe::answering_with(Ok(ServeStatus::default())) as Arc<dyn ServeRead>,
+            Config {
+                port,
+                limits: Limits::default(),
+            },
+        );
+        service.start()?;
+        Ok(service)
+    });
     let prefix = service
         .view(true)
         .prefix
