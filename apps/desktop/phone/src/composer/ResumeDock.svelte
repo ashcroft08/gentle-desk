@@ -20,10 +20,13 @@
   let {
     flow,
     language,
+    hint,
   }: {
-    /** The one flow shared with the preview strip above the thread. */
+    /** The one flow shared with the preview strip above the thread (or the card). */
     flow: ReturnType<typeof createResumeFlow>
     language: LanguageView
+    /** The line under the composer when the screen words it differently (T2/S5). */
+    hint?: string
   } = $props()
 
   const copy = $derived(composerCopy(language))
@@ -69,7 +72,7 @@
       {:else if flow.busy !== null}
         <p class="pwa-hint" role="status">{copy.opening}</p>
       {:else}
-        <p class="pwa-hint">{copy.resumeHint}</p>
+        <p class="pwa-hint">{hint ?? copy.resumeHint}</p>
       {/if}
     {/snippet}
   </ComposerEntry>

@@ -102,12 +102,12 @@ export interface PhoneCopy extends PushCopy {
   savedStrip: { label: string; loadAll: string; loadingAll: string }
   /** The rows the tail window left out, said instead of silently cut. */
   savedDropped: string
-  /** The honest block a transcript that cannot be drawn says instead. */
-  savedTooLongTitle: string
+  /** The centered card a transcript that cannot be previewed says instead (S5). */
+  savedNoPreviewTitle: string
   savedTooLongBody: string
   savedUnreadableBody: string
-  /** The same for both: the session can still be resumed, it just cannot be read. */
-  savedCanWrite: string
+  /** The card's one primary action (and its busy label) plus the composer hint below. */
+  savedCard: { open: string; opening: string; hint: string }
   /** The session left the computer's store: the screen's whole state. */
   savedGone: string
   savedGoneBody: string
@@ -182,10 +182,10 @@ const ENGLISH: BaseCopy = {
 
   savedStrip: { label: 'Quick view \u00b7 Latest turns', loadAll: 'Load all', loadingAll: 'Loading all\u2026' },
   savedDropped: 'Earlier turns are not shown',
-  savedTooLongTitle: 'This session cannot be shown',
-  savedTooLongBody: 'It is over 8 MiB, more than the phone can read.',
+  savedNoPreviewTitle: 'This cannot be previewed here',
+  savedTooLongBody: 'This session is over 8 MiB. Load it in full to see it and keep writing.',
   savedUnreadableBody: 'The session file could not be read on your computer.',
-  savedCanWrite: 'You can still resume it: sending opens it on your computer.',
+  savedCard: { open: 'Load full chat', opening: 'Loading full chat\u2026', hint: 'Or write a message to resume it.' },
   savedGone: 'That session is no longer on your computer',
   savedGoneBody: 'It was deleted or moved after it was saved.',
   backToHistory: 'Back to the history',
@@ -252,10 +252,10 @@ const SPANISH: typeof ENGLISH = {
 
   savedStrip: { label: 'Vista rápida \u00b7 Últimos turnos', loadAll: 'Cargar todo', loadingAll: 'Cargando todo\u2026' },
   savedDropped: 'No se muestran los turnos anteriores',
-  savedTooLongTitle: 'No se puede mostrar esta sesión',
-  savedTooLongBody: 'Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.',
+  savedNoPreviewTitle: 'No se puede previsualizar aquí',
+  savedTooLongBody: 'Esta sesión supera los 8 MiB. Cargala completa para verla y seguir escribiendo.',
   savedUnreadableBody: 'No se pudo leer el archivo de la sesión en tu computadora.',
-  savedCanWrite: 'Se puede retomar igual: al enviar se abre en tu computadora.',
+  savedCard: { open: 'Cargar chat completo', opening: 'Cargando chat completo\u2026', hint: 'O escribí un mensaje para retomarlo.' },
   savedGone: 'Esa sesión ya no está en tu computadora',
   savedGoneBody: 'Se borró o se movió después de guardarla.',
   backToHistory: 'Volver al historial',

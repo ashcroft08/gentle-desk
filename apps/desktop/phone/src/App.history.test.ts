@@ -145,6 +145,18 @@ describe("the history's reads", () => {
     expect(screen.getByText('hola')).toBeTruthy()
   })
 
+  it('says a too-long session cannot be previewed here, with the full-chat action', async () => {
+    wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { state: 'TooLong' }))
+    window.location.hash = '#/history/4f2a'
+    render(App)
+    await settle()
+
+    expect(screen.getByText('No se puede previsualizar aquí')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cargar chat completo' })).toBeTruthy()
+    expect(screen.queryByText('Vista rápida \u00b7 Últimos turnos')).toBeNull()
+    expect(screen.getByRole('textbox')).toBeTruthy()
+  })
+
   it('says a session that left the computer is gone, with the way back', async () => {
     wire.answers.set('api/session?id=4f2a', 'missing')
     window.location.hash = '#/history/4f2a'
