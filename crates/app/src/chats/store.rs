@@ -55,6 +55,12 @@ pub(crate) struct Entry {
     /// chat's alone - the desktop's chip keeps reading
     /// [`AppState::model`](crate::AppState::model) for the FOREGROUND chat.
     pub(crate) model: Option<ModelChoice>,
+    /// Whether this chat was allocated fresh and still holds no row of its own
+    /// (new-chat-hero S1, S2): the fact that keeps the rose hero on screen from
+    /// opening until the first own row, even after the rekey to its session id.
+    /// It belongs to the entry, so [`Chats::rekey`](super::lifecycle::Chats) carries
+    /// it to the stored id, and it is dropped as soon as the thread holds a row.
+    pub(crate) fresh: bool,
     /// The chat's child is getting one now: set when the chat is asked for and
     /// cleared when the child is up (or the start failed). Cleared the same way
     /// when the chat's child goes away, so it can never stick.

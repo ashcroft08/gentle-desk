@@ -66,6 +66,10 @@ import { NO_SHELL, sameImages, sameNotices, samePanel, sameShell, sameSlice, sam
 export type ChatViewState = {
   /** The foreground chat, or `null` while no chat is open. */
   chat: string | null
+  /** Whether Rust still marks the foreground chat as a new chat with no row of
+   * its own (new-chat-hero S1, S2): carried through the rekey, dropped on the
+   * first own row. `false` while no chat is open. */
+  fresh: boolean
   /** The header's title, or `null` while no chat is open. */
   title: string | null
   /** That chat's mark, or `null` when it is idle (or no chat is open). */
@@ -159,6 +163,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
   if (chat === null) {
     return {
       chat: null,
+      fresh: false,
       title: null,
       mark: null,
       notices: NO_NOTICES,
@@ -184,6 +189,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
   }
   return {
     chat,
+    fresh: view?.foreground_fresh === true,
     title: view?.foreground_title ?? null,
     mark: markOf(view, chat),
     notices: view?.notices ?? NO_NOTICES,
@@ -235,6 +241,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
   const store = deps.store ?? createSessionsStore()
   let state: ChatViewState = {
     chat: null,
+    fresh: false,
     title: null,
     mark: null,
     notices: [],
@@ -271,6 +278,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
     // (stream-perf S7): a delta that leaves the chrome alone emits nothing.
     if (
       next.chat === state.chat &&
+      next.fresh === state.fresh &&
       next.title === state.title &&
       next.mark === state.mark &&
       sameNotices(next.notices, state.notices) &&

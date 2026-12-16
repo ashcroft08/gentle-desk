@@ -65,6 +65,34 @@ fn last(pushed: &[ViewState]) -> &ViewState {
 }
 
 #[test]
+fn a_new_chat_keeps_its_fresh_mark_through_the_rekey_until_its_first_own_row() {
+    let (holder, fresh, runtime) = new_chat();
+    assert!(holder.view().foreground_fresh, "a new chat starts fresh");
+
+    let pump = Pump::start_over(&holder, Some(Arc::clone(&runtime)));
+    pump.send(state_reply(&fresh, STORED));
+    let pushed = pump.finish();
+
+    let stored = ChatId::of_session(STORED);
+    let rekeyed = last(&pushed);
+    assert_eq!(rekeyed.foreground_chat.as_deref(), Some(stored.as_str()));
+    assert!(rekeyed.items.is_empty(), "the rekeyed chat has no row yet");
+    assert!(
+        rekeyed.foreground_fresh,
+        "the rekey keeps the fresh mark, so the hero stays until the first row"
+    );
+
+    let after_row = holder.dispatch(UiIntent::SendPrompt {
+        text: "hola".to_owned(),
+    });
+    assert_eq!(after_row.items.len(), 1, "the user's message is a row");
+    assert!(
+        !after_row.foreground_fresh,
+        "the first own row drops the fresh mark"
+    );
+}
+
+#[test]
 fn a_new_chat_that_reports_its_session_file_takes_the_id_its_row_carries() {
     let (holder, fresh, runtime) = new_chat();
     let pump = Pump::start_over(&holder, Some(Arc::clone(&runtime)));

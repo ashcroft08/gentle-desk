@@ -288,6 +288,7 @@ describe('App', () => {
     const fixture = serveSidebar({
       view: viewState({
         foreground_chat: 'new-1',
+        foreground_fresh: true,
         foreground_folder: { name: 'gentle-desk', path },
       }),
     })
@@ -301,6 +302,7 @@ describe('App', () => {
 
     fixture.view = viewState({
       foreground_chat: 'new-1',
+      foreground_fresh: false,
       foreground_folder: { name: 'gentle-desk', path },
       items: [{ kind: 'Message', data: MESSAGE }],
     })

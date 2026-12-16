@@ -34,6 +34,9 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
       restart_needed: false,
     },
     foreground_chat: null,
+    // The foreground chat is not a freshly allocated chat: a stored chat never
+    // draws view B while its rows load (new-chat-hero S1, S2).
+    foreground_fresh: false,
     foreground_title: null,
     // A chat whose session is not listed yet has no folder to name (S2, R4).
     foreground_folder: null,

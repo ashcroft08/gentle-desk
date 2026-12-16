@@ -43,6 +43,16 @@ impl Chats {
         self.entries.get(chat).is_some_and(|entry| entry.ended)
     }
 
+    /// Whether that chat is still a NEW chat with no row of its own
+    /// (new-chat-hero S1, S2): its fresh mark, carried through the rekey to its
+    /// session id and dropped on the first own row. `false` for a stored chat,
+    /// for a chat with rows, and for a chat the app never heard of.
+    pub fn is_fresh(&self, chat: &ChatId) -> bool {
+        self.entries
+            .get(chat)
+            .is_some_and(|entry| entry.fresh && entry.state.items.is_empty())
+    }
+
     /// Whether that chat's child has answered `get_messages`, so what its thread
     /// holds IS its history (chat-open-latency T1). `false` for a chat the app
     /// never opened.

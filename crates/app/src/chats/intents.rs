@@ -393,6 +393,7 @@ fn send_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> 
         return Vec::new();
     }
     push_user_message(state.chats.chat_mut(chat), text);
+    state.chats.clear_fresh_if_rows(chat);
     if queue::has_room(&state.chats) {
         return vec![ChatCommand::Send {
             chat: chat.clone(),

@@ -101,12 +101,23 @@ afterEach(() => {
 describe('the hero of a new session', () => {
   it('draws the rose, the title and the folder a fresh chat has no rows in', () => {
     const { container } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1', foreground_folder: FOLDER }),
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true, foreground_folder: FOLDER }),
     })
 
     const copy = chatCopy('en')
     expect(screen.getByRole('heading', { level: 2, name: copy.newSessionTitle })).toBeTruthy()
     expect(screen.getByRole('img', { name: copy.roseLabel })).toBeTruthy()
+    expect(container.querySelector('.chat-pane')?.className).toBe('chat-pane is-fresh')
+  })
+
+  it('keeps the rose after the rekey to its session file while it still has no row', () => {
+    const { container } = render(ChatPane, {
+      props: slices({ foreground_chat: STORED, foreground_fresh: true }),
+    })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: chatCopy('en').newSessionTitle }),
+    ).toBeTruthy()
     expect(container.querySelector('.chat-pane')?.className).toBe('chat-pane is-fresh')
   })
 
@@ -125,9 +136,20 @@ describe('the hero of a new session', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy()
   })
 
+  it('never flashes the hero while a stored chat\u2019s rows are on their way', async () => {
+    const { container, rerender } = render(ChatPane, {
+      props: slices({ foreground_chat: STORED }),
+    })
+    expect(container.querySelector('.chat-pane')?.className).toBe('chat-pane')
+
+    await rerender(slices({ foreground_chat: STORED, items: ITEMS }))
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+    expect(container.querySelector('.chat-pane')?.className).toBe('chat-pane')
+  })
+
   it('draws no hero for a fresh chat that already has a row', () => {
     const { container } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1', items: ITEMS }),
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true, items: ITEMS }),
     })
 
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
@@ -136,7 +158,7 @@ describe('the hero of a new session', () => {
 
   it('draws no folder line when the chat has no folder to name', () => {
     const { container } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1' }),
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
     })
 
     expect(screen.getByRole('heading', { level: 2, name: 'New session' })).toBeTruthy()
@@ -147,7 +169,9 @@ describe('the hero of a new session', () => {
     // A maximised window: view A would draw 136 px, but the hero shares its pane
     // with the composer, so it stops at 116 (plus the canvas's own 8 px padding).
     mediaWindow(1600, 1000)
-    const { container } = render(ChatPane, { props: slices({ foreground_chat: 'new-1' }) })
+    const { container } = render(ChatPane, {
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
+    })
     const canvas = container.querySelector('canvas') as HTMLCanvasElement
 
     await waitFor(() => expect(canvas.style.height).toBe('132px'))
@@ -155,7 +179,7 @@ describe('the hero of a new session', () => {
 
   it('names the hero in the language of the moment', async () => {
     const { container } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1', foreground_folder: FOLDER }),
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true, foreground_folder: FOLDER }),
     })
 
     setLanguage('es')
@@ -181,14 +205,16 @@ describe('the lazy start of a new chat', () => {
   }
 
   it('asks Rust for the child of a new chat, once, as its box comes to the front', async () => {
-    const { rerender } = render(ChatPane, { props: slices({ foreground_chat: 'new-1' }) })
+    const { rerender } = render(ChatPane, {
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
+    })
     const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
 
     expect(intents()).toEqual([started('new-1')])
 
     // A push that names the same chat, and the user's own typing in the box: the
     // ask is behind the chat, so none of it asks again.
-    await rerender(slices({ foreground_chat: 'new-1' }))
+    await rerender(slices({ foreground_chat: 'new-1', foreground_fresh: true }))
     await fireEvent.input(box, { target: { value: 'una idea' } })
     await fireEvent.input(box, { target: { value: 'una idea entera' } })
 
@@ -208,10 +234,12 @@ describe('the lazy start of a new chat', () => {
   })
 
   it('asks for the second new chat too, and never for the first one twice', async () => {
-    const { rerender } = render(ChatPane, { props: slices({ foreground_chat: 'new-1' }) })
+    const { rerender } = render(ChatPane, {
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
+    })
 
-    await rerender(slices({ foreground_chat: 'new-2' }))
-    await rerender(slices({ foreground_chat: 'new-2' }))
+    await rerender(slices({ foreground_chat: 'new-2', foreground_fresh: true }))
+    await rerender(slices({ foreground_chat: 'new-2', foreground_fresh: true }))
 
     expect(intents()).toEqual([started('new-1'), started('new-2')])
   })
@@ -225,7 +253,11 @@ describe('the lazy start of a new chat', () => {
 
 describe('the composer that moves', () => {
   it('is the same element before and after the first row, with its draft', async () => {
-    const first = slices({ foreground_chat: 'new-1', foreground_folder: FOLDER })
+    const first = slices({
+      foreground_chat: 'new-1',
+      foreground_fresh: true,
+      foreground_folder: FOLDER,
+    })
     const { container, rerender } = render(ChatPane, { props: first })
     const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
     const form = container.querySelector('.composer')
@@ -234,6 +266,7 @@ describe('the composer that moves', () => {
     await rerender(
       slices({
         foreground_chat: 'new-1',
+        foreground_fresh: false,
         foreground_folder: FOLDER,
         items: ITEMS,
       }),
@@ -251,7 +284,7 @@ describe('the move to the bottom', () => {
   it('pushes the dock back to where it was and lets it travel in 240 ms', async () => {
     // No reduced-motion preference: this window animates.
     mediaWindow(1200, 900)
-    const first = slices({ foreground_chat: 'new-1' })
+    const first = slices({ foreground_chat: 'new-1', foreground_fresh: true })
     const { container, rerender } = render(ChatPane, { props: first })
     const pane = container.querySelector('.chat-pane') as HTMLElement
     const dock = container.querySelector('.chat-pane-dock') as HTMLElement
@@ -260,7 +293,7 @@ describe('the move to the bottom', () => {
     // again once it is gone.
     dock.getBoundingClientRect = () => rect(pane.classList.contains('is-fresh') ? 200 : 440)
 
-    await rerender(slices({ foreground_chat: 'new-1', items: ITEMS }))
+    await rerender(slices({ foreground_chat: 'new-1', foreground_fresh: false, items: ITEMS }))
 
     // The inverse of the distance it just fell: it starts at the old place.
     expect(dock.style.transform).toBe('translateY(-240px)')
@@ -276,13 +309,13 @@ describe('the move to the bottom', () => {
   it('moves nothing when the window asks for no motion', async () => {
     mediaWindow(1200, 900, { reducedMotion: true })
     const { container, rerender } = render(ChatPane, {
-      props: slices({ foreground_chat: 'new-1' }),
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
     })
     const pane = container.querySelector('.chat-pane') as HTMLElement
     const dock = container.querySelector('.chat-pane-dock') as HTMLElement
     dock.getBoundingClientRect = () => rect(pane.classList.contains('is-fresh') ? 200 : 440)
 
-    await rerender(slices({ foreground_chat: 'new-1', items: ITEMS }))
+    await rerender(slices({ foreground_chat: 'new-1', foreground_fresh: false, items: ITEMS }))
     await frame()
 
     // Instant: the composer is simply where it belongs.
@@ -292,7 +325,9 @@ describe('the move to the bottom', () => {
 
   it('moves nothing on the first paint, when there is no place to come from', async () => {
     mediaWindow(1200, 900)
-    const { container } = render(ChatPane, { props: slices({ foreground_chat: 'new-1' }) })
+    const { container } = render(ChatPane, {
+      props: slices({ foreground_chat: 'new-1', foreground_fresh: true }),
+    })
     const dock = container.querySelector('.chat-pane-dock') as HTMLElement
     dock.getBoundingClientRect = () => rect(200)
 

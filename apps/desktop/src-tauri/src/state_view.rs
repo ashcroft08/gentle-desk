@@ -263,6 +263,10 @@ pub(crate) fn view_state(
         phone,
         shell,
         foreground_chat: foreground.clone(),
+        foreground_fresh: state
+            .chats
+            .foreground()
+            .is_some_and(|chat| state.chats.is_fresh(chat)),
         foreground_title: state
             .chats
             .foreground()

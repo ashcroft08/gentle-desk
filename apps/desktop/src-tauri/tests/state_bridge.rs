@@ -103,6 +103,8 @@ fn the_view_state_slice_has_no_invented_fields() {
                 restart_needed: false,
             },
             foreground_chat: None,
+            // No chat is open, so no chat is still fresh either.
+            foreground_fresh: false,
             // No chat is open, so no header title is drawn either.
             foreground_title: None,
             // And no chat means no folder for the composer's chip.
