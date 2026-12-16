@@ -148,7 +148,7 @@
     subtitle={head.context}
     back={head.back}
     onBack={head.back === null ? null : shell.goBack}
-    live={shell.live}
+    live={route.kind === 'inbox' ? false : shell.live} status={route.kind === 'inbox' && shell.live ? copy.online : null}
     actions={route.kind === 'inbox' ? inboxActions : undefined}
     {copy}
   />

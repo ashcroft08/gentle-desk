@@ -12,9 +12,12 @@
 // taps the wrong chat.
 
 import type {
+  LanguageView,
   PhoneChatView_Serialize as Chat,
   PhoneMarkView,
 } from '../../src/phone/contract'
+import type { PhoneCopy } from './copy'
+import { agoIn } from './format'
 
 /** One card of the inbox. */
 export type GroupKey = 'need' | 'working' | 'new' | 'open'
@@ -81,4 +84,13 @@ export function visible(chats: readonly Chat[], filter: string | null): Chat[] {
  */
 export function foreign(chat: Chat, filter: string | null): boolean {
   return filter !== null && chat.workspace_id !== filter
+}
+
+/**
+ * The tag at the right of a card: a working chat says it is live, and every
+ * other one shows how long ago it moved. `null` when there is no age to show.
+ */
+export function cardTag(chat: Chat, language: LanguageView, copy: PhoneCopy): string | null {
+  if (chat.mark === 'Working' || chat.mark === 'Queued' || chat.mark === 'Opening') return copy.live
+  return agoIn(chat.age_ms, language)
 }

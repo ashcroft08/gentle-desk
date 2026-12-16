@@ -141,39 +141,48 @@
         {copy.pushRetry}
       </button>
     {:else if push.view === 'active'}
-      <div class="pwa-offer-h">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2" aria-hidden="true">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
-        <div>
+      <div class="pwa-notif-head">
+        <div class="pwa-notif-title">
+          <span class="pwa-notif-dot" data-on="true" aria-hidden="true"></span>
           <h2 class="pwa-offer-t">{copy.pushActiveTitle}</h2>
-          <p class="pwa-offer-p">{copy.pushActiveBody}</p>
         </div>
+        <button
+          class="pwa-toggle"
+          type="button"
+          aria-pressed="true"
+          aria-label={copy.pushDeactivate}
+          disabled={push.busy}
+          onclick={() => void push.deactivate()}
+        >
+          <span class="pwa-toggle-thumb" aria-hidden="true"></span>
+        </button>
       </div>
       {#if push.failure !== null}
         <p class="pwa-offer-err" role="alert">{messageOf(push.failure)}</p>
       {/if}
-      <button class="pwa-act pwa-ghost" type="button" disabled={push.busy} onclick={() => void push.deactivate()}>
-        {copy.pushDeactivate}
-      </button>
+      <p class="pwa-offer-p">{copy.pushActiveBody}</p>
       <p class="pwa-tiny">{copy.pushActiveNote}</p>
     {:else if push.view === 'offer'}
-      <div class="pwa-offer-h">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
-          <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
-          <path d="M10 20a2 2 0 0 0 4 0" />
-        </svg>
-        <div>
+      <div class="pwa-notif-head">
+        <div class="pwa-notif-title">
+          <span class="pwa-notif-dot" data-on="false" aria-hidden="true"></span>
           <h2 class="pwa-offer-t">{copy.pushOfferTitle}</h2>
-          <p class="pwa-offer-p">{copy.pushOfferBody}</p>
         </div>
+        <button
+          class="pwa-toggle"
+          type="button"
+          aria-pressed="false"
+          aria-label={copy.pushActivate}
+          disabled={push.busy}
+          onclick={() => void push.activate()}
+        >
+          <span class="pwa-toggle-thumb" aria-hidden="true"></span>
+        </button>
       </div>
       {#if push.failure !== null}
         <p class="pwa-offer-err" role="alert">{messageOf(push.failure)}</p>
       {/if}
-      <button class="pwa-act" type="button" disabled={push.busy} onclick={() => void push.activate()}>
-        {copy.pushActivate}
-      </button>
+      <p class="pwa-offer-p">{copy.pushOfferBody}</p>
       <p class="pwa-tiny">{copy.pushOfferNote}</p>
     {/if}
   </div>

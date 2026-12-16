@@ -150,7 +150,10 @@ describe('state E: installed, not activated', () => {
     fakeBrowser({ permission: 'granted', status: 429 })
     render(PushOffer, { copy: ES })
 
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: ES.pushActivate })))
+    const toggle = await waitFor(() => screen.getByRole('button', { name: ES.pushActivate }))
+    expect(toggle.classList.contains('pwa-toggle')).toBe(true)
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    await fireEvent.click(toggle)
 
     await waitFor(() => expect(screen.getByText(ES.pushTooMany)).toBeTruthy())
     expect(screen.queryByText(ES.pushActiveTitle)).toBeNull()
@@ -164,6 +167,8 @@ describe('state F: active or permission denied', () => {
     render(PushOffer, { copy: EN })
 
     const off = await waitFor(() => screen.getByRole('button', { name: EN.pushDeactivate }))
+    expect(off.classList.contains('pwa-toggle')).toBe(true)
+    expect(off.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText(EN.pushActiveTitle)).toBeTruthy()
     expect(screen.getByText(EN.pushActiveBody)).toBeTruthy()
     expect(screen.getByText(EN.pushActiveNote)).toBeTruthy()

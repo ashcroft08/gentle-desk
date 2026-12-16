@@ -5,6 +5,7 @@
   // every refusal, and the sheet lands on the new chat when the server answers.
   import { onMount } from 'svelte'
   import type { LanguageView } from '../../../src/phone/contract'
+  import Icon from '../../../src/icons/Icon.svelte'
   import { WORKSPACES_URL } from '../api'
   import { perform, type Act, type Failure } from '../act'
   import Sheet from '../chrome/Sheet.svelte'
@@ -45,6 +46,22 @@
   let draft = $state('')
   let busy = $state(false)
   let failure = $state<Failure | null>(null)
+  let pickerOpen = $state(false)
+  let query = $state('')
+
+  const chosen = $derived(workspaces?.find((workspace) => workspace.id === selected) ?? null)
+  const shown = $derived.by(() => {
+    if (workspaces === null) return []
+    const needle = query.trim().toLowerCase()
+    if (needle === '') return workspaces
+    return workspaces.filter((workspace) => workspace.label.toLowerCase().includes(needle))
+  })
+
+  function choose(id: string): void {
+    selected = id
+    pickerOpen = false
+    query = ''
+  }
 
   async function load(): Promise<void> {
     const answer = await read(WORKSPACES_URL)
@@ -100,22 +117,53 @@
     <p class="pwa-sheet-p">{copy.noWorkspaces}</p>
     <button class="pwa-act pwa-ghost" type="button" onclick={close}>{copy.understand}</button>
   {:else if workspaces !== null}
-    <div class="pwa-lbl">{copy.folder}</div>
-    <div class="pwa-wslist" role="radiogroup" aria-label={copy.folder}>
-      {#each workspaces as workspace (workspace.id)}
-        <button
-          class="pwa-ws-row"
-          type="button"
-          role="radio"
-          aria-checked={selected === workspace.id}
-          disabled={busy}
-          onclick={() => (selected = workspace.id)}
-        >
-          <span class="pwa-radio" aria-hidden="true"></span>
-          <span class="pwa-ws-label">{workspace.label}</span>
-        </button>
-      {/each}
-    </div>
+    <div class="pwa-lbl">{copy.workspace}</div>
+    <button
+      class="pwa-wsbtn"
+      type="button"
+      aria-label={`${copy.workspace}: ${chosen?.label ?? ''}`}
+      aria-expanded={pickerOpen}
+      aria-controls="pwa-ws-picker"
+      disabled={busy}
+      onclick={() => (pickerOpen = !pickerOpen)}
+    >
+      <span class="pwa-wsbtn-main">
+        <Icon name="folder" size={18} />
+        <span class="pwa-wsbtn-label">{chosen?.label ?? ''}</span>
+      </span>
+      <span class="pwa-wschev" aria-hidden="true"><Icon name="chevronDown" size={20} /></span>
+    </button>
+    {#if pickerOpen}
+      <div class="pwa-picker" id="pwa-ws-picker">
+        <div class="pwa-searchwrap">
+          <Icon name="search" size={16} />
+          <input
+            class="pwa-search"
+            type="search"
+            placeholder={copy.searchWorkspace}
+            aria-label={copy.searchWorkspace}
+            bind:value={query}
+          />
+        </div>
+        <div class="pwa-wslist" role="radiogroup" aria-label={copy.workspace}>
+          {#each shown as workspace (workspace.id)}
+            <button
+              class="pwa-ws-row"
+              type="button"
+              role="radio"
+              aria-checked={selected === workspace.id}
+              disabled={busy}
+              onclick={() => choose(workspace.id)}
+            >
+              <span class="pwa-ws-label">{workspace.label}</span>
+              {#if selected === workspace.id}
+                <span class="pwa-check" aria-hidden="true"><Icon name="check" size={18} /></span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div class="pwa-lbl">{copy.firstMessage}</div>
     <div class="pwa-entry">
       <textarea
