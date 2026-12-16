@@ -19,11 +19,13 @@
  * thread) plus, since phone-sessions S1, the history on a screen of its own and
  * one stored session read from it - both one level under the inbox.
  */
+import type { ChatView } from './views'
+
 export type Route =
   | { kind: 'inbox' }
   | { kind: 'history' }
   | { kind: 'saved'; session: string }
-  | { kind: 'chat'; chat: string; view: 'chat' | 'agents' }
+  | { kind: 'chat'; chat: string; view: ChatView }
   | { kind: 'agent'; chat: string; agent: string }
 
 /** The inbox, which is where a page with no route at all starts. */
@@ -47,6 +49,7 @@ export function parseRoute(hash: string): Route {
   }
   if (parts[0] !== 'chat' || parts[1] === undefined) return INBOX
   const chat = parts[1]
+  if (parts[2] === 'tasks') return { kind: 'chat', chat, view: 'tasks' }
   if (parts[2] !== 'agents') return { kind: 'chat', chat, view: 'chat' }
   const agent = parts[3]
   if (agent === undefined) return { kind: 'chat', chat, view: 'agents' }
@@ -65,7 +68,9 @@ export function routeHash(route: Route): string {
     case 'chat':
       return route.view === 'agents'
         ? `#/chat/${encode(route.chat)}/agents`
-        : `#/chat/${encode(route.chat)}`
+        : route.view === 'tasks'
+          ? `#/chat/${encode(route.chat)}/tasks`
+          : `#/chat/${encode(route.chat)}`
     case 'agent':
       return `#/chat/${encode(route.chat)}/agents/${encode(route.agent)}`
   }

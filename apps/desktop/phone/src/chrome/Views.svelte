@@ -1,48 +1,47 @@
 <script lang="ts">
-  // The chat's two views, Chat | Agentes (phone-access S5, artboard screens B and
-  // C): the phone's version of the desktop panel's own choice, at the top of a
-  // chat because the phone has no aside to put it in.
-  //
-  // A tablist, not two buttons: the selected view is `aria-selected` and the
-  // arrow keys / Home / End walk it, exactly as the panel's rail does. Each tab
-  // is at least 44px tall, which is the artboard's rule for every touch target.
+  // The conversation screen's three tabs, Chat | Tareas | Agentes (phone-redesign
+  // T3, S1): one tablist, the selected view marked for a screen reader, the task
+  // fraction and the agent count beside their words, and the keyboard walking the
+  // tabs as `role=tab` promises.
+  import type { PhoneAgentsView_Serialize as Agents } from '../../../src/phone/contract'
   import type { PhoneCopy } from '../copy'
+  import { taskBadge } from '../tasks'
+  import { CHAT_VIEWS, nextView, type ChatView } from '../views'
 
   let {
     view,
     agents,
+    tasks = null,
     copy,
     onSelect,
   }: {
     /** The view drawn right now. */
-    view: 'chat' | 'agents'
+    view: ChatView
     /** How many agents this chat lists, drawn beside the word. */
     agents: number
+    /** The chat's helper summary, for the Tareas tab's fraction badge. */
+    tasks?: Agents | null
     copy: PhoneCopy
-    onSelect: (view: 'chat' | 'agents') => void
+    onSelect: (view: ChatView) => void
   } = $props()
 
-  /** The two tabs, in the order they are drawn. */
-  const TABS = ['chat', 'agents'] as const
+  const TABS = CHAT_VIEWS
+  const taskText = $derived(tasks === null ? null : taskBadge(tasks))
+
+  function labelOf(tab: ChatView): string {
+    return tab === 'chat' ? copy.chat : tab === 'tasks' ? copy.tasks : copy.agents
+  }
 
   /** Walks the tablist with the keyboard, which is what `role=tab` promises. */
   function keydown(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    const target =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? TABS.length - 1
-          : step === 0
-            ? -1
-            : (index + step + TABS.length) % TABS.length
-    if (target < 0) return
+    const target = nextView(TABS[index], event.key)
+    if (target === null) return
     event.preventDefault()
-    onSelect(TABS[target])
+    onSelect(target)
     const buttons = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll(
       '[role="tab"]',
     )
-    ;(buttons?.[target] as HTMLElement | undefined)?.focus()
+    ;(buttons?.[TABS.indexOf(target)] as HTMLElement | undefined)?.focus()
   }
 </script>
 
@@ -57,8 +56,10 @@
       onclick={() => onSelect(tab)}
       onkeydown={(event) => keydown(event, index)}
     >
-      {tab === 'chat' ? copy.chat : copy.agents}
-      {#if tab === 'agents' && agents > 0}
+      {labelOf(tab)}
+      {#if tab === 'tasks' && taskText !== null}
+        <span class="pwa-n">{taskText}</span>
+      {:else if tab === 'agents' && agents > 0}
         <span class="pwa-n">{agents}</span>
       {/if}
     </button>
