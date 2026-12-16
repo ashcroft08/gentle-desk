@@ -112,7 +112,7 @@ describe("the history's reads", () => {
     // …and a stream event on a chat screen would not ask again: the list is read
     // by the ROUTE, not by a snapshot (S6).
     expect(screen.getByRole('heading', { name: 'Historial' })).toBeTruthy()
-    expect(screen.getByText('187 conversaciones')).toBeTruthy()
+    expect(screen.getByText('187 conversaciones en total')).toBeTruthy()
     expect(screen.getByText('Fix the sidebar mark')).toBeTruthy()
   })
 

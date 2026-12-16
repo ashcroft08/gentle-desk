@@ -37,6 +37,36 @@ export function savedLine(row: Saved, copy: PhoneCopy): string {
 }
 
 /**
+ * The rows the search pill keeps: the ones whose title or workspace label
+ * contains the query, ignoring case and the spaces around it. The artboard's
+ * search narrows the list the server already filtered by workspace; it never
+ * asks again.
+ */
+export function searchRows(rows: readonly Saved[], query: string): Saved[] {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return [...rows]
+  return rows.filter((row) => {
+    const title = row.title.toLowerCase()
+    const workspace = (row.workspace ?? '').trim().toLowerCase()
+    return title.includes(needle) || workspace.includes(needle)
+  })
+}
+
+/**
+ * The subtitle under `Historial`: how many conversations are on screen, and
+ * whether they are all of them (`en total`) or the ones of a chosen workspace.
+ */
+export function historySubtitle(
+  count: number,
+  label: string | null,
+  copy: PhoneCopy,
+): string {
+  const name = label?.trim()
+  if (name === undefined || name === '') return copy.historyCount(count)
+  return copy.historyCountIn(count, name)
+}
+
+/**
  * The foot of the list when it was bounded, `null` when everything the filter
  * matched is drawn: `shown` is how many rows arrived, `total` is the real count
  * the server sent beside them.
