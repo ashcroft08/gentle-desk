@@ -10,6 +10,7 @@ import './phone.css'
 
 import { mount } from 'svelte'
 import App from './App.svelte'
+import Splash from './splash/Splash.svelte'
 
 /** The phone's service worker: the shell offline, never the API (S5). */
 function installWorker(): void {
@@ -23,4 +24,9 @@ function installWorker(): void {
 }
 
 mount(App, { target: document.getElementById('app')! })
+// The opening splash is the page's own layer, mounted beside the app so the app
+// is ready at once and the splash only plays over it (phone-splash S3b).
+const splashTarget = document.createElement('div')
+document.body.appendChild(splashTarget)
+mount(Splash, { target: splashTarget })
 installWorker()

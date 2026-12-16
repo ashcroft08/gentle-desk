@@ -22,6 +22,7 @@ import type {
 } from '../../src/phone/contract'
 import { adoptLanguage } from '../../src/i18n/language.svelte'
 import { phoneCopy } from './copy'
+import { phoneLocale, resolvePhoneLanguage } from './language'
 import type { Route } from './routes'
 
 /** The look and the words the open screen's own snapshot carried. */
@@ -36,15 +37,17 @@ export type LookHost = {
 
 export function createLook(host: LookHost) {
   const chrome = $derived(chromeOf(host))
-  const copy = $derived(phoneCopy(chrome?.language ?? 'en'))
-  const language = $derived<LanguageView>(chrome?.language ?? 'en')
+  const language = $derived<LanguageView>(
+    resolvePhoneLanguage(chrome?.language, phoneLocale()),
+  )
+  const copy = $derived(phoneCopy(language))
 
   $effect(() => {
+    const next = language
+    adoptLanguage(next)
+    document.documentElement.lang = next
     const look = chrome
-    if (look === null) return
-    adoptLanguage(look.language)
-    document.documentElement.dataset.theme = look.theme
-    document.documentElement.lang = look.language
+    if (look !== null) document.documentElement.dataset.theme = look.theme
   })
 
   return {
