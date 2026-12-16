@@ -12,7 +12,7 @@ re-rendered.
 
 ## Tasks
 
-- T1 (S1, S2) worker: hold the chat composer draft + attachments per chat across Dock remounts (dialog snapshot, loading flip, rekey) with a reproduction test (mount Dock with attachments -> unmount/remount same chat -> attachments + draft + previews still there; other chat does not inherit; successful send clears). Commit: -
+- T1 (S1, S2) worker: hold the chat composer draft + attachments per chat across Dock remounts (dialog snapshot, loading flip, rekey) with a reproduction test (mount Dock with attachments -> unmount/remount same chat -> attachments + draft + previews still there; other chat does not inherit; successful send clears). Commit: 084a409
 
 ## Log
 
