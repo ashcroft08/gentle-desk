@@ -30,7 +30,8 @@ use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::UiIntent;
 use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::phone::{
-    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES, MAX_UPLOAD_BODY_BYTES,
+    Config, Limits, ServeRead, ServeStatus, Service, Tailnet, MAX_BODY_BYTES, MAX_NEW_BODY_BYTES,
+    MAX_UPLOAD_BODY_BYTES,
 };
 use phone_seam::{
     ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
@@ -375,13 +376,12 @@ fn every_body_route_keeps_its_own_bound_and_upload_alone_gets_the_big_one() {
     let probe = Probe::start();
     let chat = Probe::id(B);
 
-    // Every write route that is NOT api/upload keeps the 16 KiB bound.
+    // Every write route that is NOT an attachment carrier keeps the 16 KiB bound.
     for tail in [
         "/api/send",
         "/api/stop",
         "/api/answer",
         "/api/continue",
-        "/api/new",
         "/api/close",
         "/api/upload/remove",
     ] {
@@ -406,6 +406,16 @@ fn every_body_route_keeps_its_own_bound_and_upload_alone_gets_the_big_one() {
         &[],
     );
     assert_eq!(status_of(&over), 413, "`{over}`");
+
+    // A new chat carrying attachments has its own bounded envelope (S7), not a
+    // byte more than its declared limit.
+    let new_over = probe.post_with(
+        "/api/new",
+        "",
+        &[("Content-Length", &(MAX_NEW_BODY_BYTES + 1).to_string())],
+        &[],
+    );
+    assert_eq!(status_of(&new_over), 413, "`{new_over}`");
     // At exactly the bound the body is READ (not refused by length): an empty
     // one ends the connection, so the server answers its own 400 for a body
     // that ended before its declared length.

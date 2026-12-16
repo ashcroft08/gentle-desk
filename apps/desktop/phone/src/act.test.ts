@@ -258,6 +258,34 @@ describe('new chat', () => {
     expect(calls[0].init.body).toBe('{"workspace":"id-a","text":"hola"}')
   })
 
+  it('carries the validated attachments on the new-chat body, and omits the field when empty', async () => {
+    answering(200, '{"chat":"new-1","state":"opened"}')
+
+    await perform({
+      kind: 'new',
+      workspace: 'id-a',
+      text: 'hola',
+      attachments: [
+        { kind: 'image', name: 'foto.jpg', data: 'aGk=' },
+        { kind: 'document', name: 'nota.pdf', data: 'JVBERg==' },
+      ],
+    })
+
+    expect(calls[0].url).toBe('api/new')
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({
+      workspace: 'id-a',
+      text: 'hola',
+      attachments: [
+        { kind: 'image', name: 'foto.jpg', data: 'aGk=' },
+        { kind: 'document', name: 'nota.pdf', data: 'JVBERg==' },
+      ],
+    })
+
+    answering(200, '{"chat":"new-1","state":"opened"}')
+    await perform({ kind: 'new', workspace: 'id-a', text: 'hola', attachments: [] })
+    expect(calls[0].init.body).toBe('{"workspace":"id-a","text":"hola"}')
+  })
+
   it('reads the live cap as cap and an unknown workspace as its own 404 failure', async () => {
     answering(409, 'your computer has no room for another chat right now')
     expect(await perform({ kind: 'new', workspace: 'id-a', text: 'hola' })).toEqual({

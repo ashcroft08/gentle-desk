@@ -109,7 +109,7 @@ use super::push::{PushError, PushStore};
 use super::refusal::Refusal;
 use super::response::Response;
 use super::saved::{self, Saved};
-use super::server::{Limits, MAX_UPLOAD_BODY_BYTES};
+use super::server::{Limits, MAX_NEW_BODY_BYTES, MAX_UPLOAD_BODY_BYTES};
 use super::tailnet::{Tailnet, TailnetFacts};
 use super::workspace;
 use super::workspaces::Workspaces;
@@ -159,13 +159,14 @@ pub enum Route {
     /// id a saved row carried, never a path.
     Continue,
     /// `POST /<prefix>/api/new`: start a NEW chat in a known workspace
-    /// (phone-new-chat S2, T2), carrying its first message.
+    /// (phone-new-chat S2, T2), carrying its first message and optional
+    /// validated attachments (phone-polish S7).
     New,
     /// `POST /<prefix>/api/close`: close one open chat (phone-new-chat S5,
     /// T2b), with `force` refusing to close a busy one.
     Close,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
-    /// (phone-attachments S3, S5; T2). The one route with the larger body bound.
+    /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
     /// `POST /<prefix>/api/upload/remove`: take one pending image back off that
     /// chat (phone-attachments S3, S5; T2). Keeps the small body bound.
@@ -257,13 +258,14 @@ impl Route {
     }
 
     /// How large a declared body this route may carry (phone-attachments S5,
-    /// T2): `POST api/upload` alone gets [`MAX_UPLOAD_BODY_BYTES`]; every other
-    /// route keeps [`Limits::max_body_bytes`].
+    /// T2; phone-polish S7): `POST api/upload` gets [`MAX_UPLOAD_BODY_BYTES`],
+    /// `POST api/new` gets [`MAX_NEW_BODY_BYTES`] for a new chat's attachments,
+    /// and every other route keeps [`Limits::max_body_bytes`].
     pub fn body_limit(&self, limits: &Limits) -> usize {
-        if matches!(self, Self::Upload) {
-            MAX_UPLOAD_BODY_BYTES
-        } else {
-            limits.max_body_bytes
+        match self {
+            Self::Upload => MAX_UPLOAD_BODY_BYTES,
+            Self::New => MAX_NEW_BODY_BYTES,
+            _ => limits.max_body_bytes,
         }
     }
 }

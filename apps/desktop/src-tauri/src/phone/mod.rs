@@ -136,8 +136,8 @@ mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, Open, Outcome, UploadKind, ACTION_BURST,
-    ACTION_REFILL, MAX_TEXT_CHARS,
+    Action, Actions, Actor, Budget, Complaint, Kind, NewAttachment, Open, Outcome, UploadKind,
+    ACTION_BURST, ACTION_REFILL, MAX_TEXT_CHARS,
 };
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, route_body_length, samesite,
@@ -181,7 +181,8 @@ pub use saved::{
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
     Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,
-    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, MAX_UPLOAD_BODY_BYTES, PORT, STREAM_POLL,
+    MAX_CONNECTIONS, MAX_HEADERS, MAX_HEAD_BYTES, MAX_NEW_BODY_BYTES, MAX_UPLOAD_BODY_BYTES, PORT,
+    STREAM_POLL,
 };
 pub use service::{PruneSink, Service};
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};

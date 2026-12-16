@@ -19,10 +19,11 @@ use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input, Intent, SessionItem};
 use gentle_core::chat::limits::MAX_LIVE;
-use gentle_core::rpc::{RpcCommand, RpcEvent, UiRequest};
+use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::{arm_phone_actions, arm_phone_live, AppStateHolder};
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::{UiIntent, MAX_PHONE_WORKSPACES};
+use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::pending::PendingFolders;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_TEXT_CHARS,
@@ -155,6 +156,29 @@ impl Phone {
         self.post("/api/new", &body)
     }
 
+    fn new_chat_attachments(
+        &self,
+        workspace: &str,
+        text: &str,
+        attachments: serde_json::Value,
+    ) -> String {
+        let body = serde_json::json!({
+            "workspace": workspace,
+            "text": text,
+            "attachments": attachments,
+        })
+        .to_string();
+        self.post("/api/new", &body)
+    }
+
+    fn pending(&self, chat: &str) -> usize {
+        self.holder.images().pending(chat).len()
+    }
+
+    fn attachments_dir(&self) -> PathBuf {
+        self.dir.path().join("phone").join("attachments")
+    }
+
     fn close_chat(&self, chat: &str, force: bool) -> String {
         let body = if force {
             serde_json::json!({ "chat": chat, "force": true }).to_string()
@@ -240,6 +264,66 @@ impl Drop for Phone {
 fn json_of(answer: &str) -> serde_json::Value {
     serde_json::from_str(body_of(answer))
         .unwrap_or_else(|error| panic!("`{answer}` is not JSON: {error}"))
+}
+
+fn png_bytes(len: usize) -> Vec<u8> {
+    let mut bytes = vec![0x55; len.max(8)];
+    bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    bytes
+}
+
+fn pdf_bytes(extra: usize) -> Vec<u8> {
+    let mut bytes = b"%PDF-1.7\n".to_vec();
+    bytes.resize(bytes.len() + extra, b'x');
+    bytes
+}
+
+fn attachment(kind: &str, name: &str, bytes: &[u8]) -> serde_json::Value {
+    serde_json::json!({
+        "kind": kind,
+        "name": name,
+        "data": base64::encode(bytes),
+    })
+}
+
+fn attachment_base64(kind: &str, name: &str, data: &str) -> serde_json::Value {
+    serde_json::json!({
+        "kind": kind,
+        "name": name,
+        "data": data,
+    })
+}
+
+fn files_under(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    out.sort();
+    out
+}
+
+fn is_uuid_name(name: &str, extension: &str) -> bool {
+    let Some(stem) = name.strip_suffix(&format!(".{extension}")) else {
+        return false;
+    };
+    stem.len() == 36
+        && stem.chars().enumerate().all(|(at, glyph)| {
+            if [8, 13, 18, 23].contains(&at) {
+                glyph == '-'
+            } else {
+                glyph.is_ascii_hexdigit()
+            }
+        })
+}
+
+fn sorted_open(phone: &Phone) -> Vec<String> {
+    let mut ids = phone.open_ids();
+    ids.sort();
+    ids
 }
 
 // ---------------------------------------------------------- the workspaces read
@@ -659,6 +743,241 @@ fn a_run_that_cannot_start_a_child_answers_a_distinct_502_for_a_new_chat() {
     );
     assert_eq!(phone.taken(), Vec::new());
     assert!(!phone.open_ids().iter().any(|chat| chat.starts_with("new-")));
+}
+
+// ------------------------------------------------- new chat with attachments (S7)
+
+#[test]
+fn a_new_chat_attaches_validated_images_and_documents_before_its_first_message() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("attach-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("attach-space");
+    let png = png_bytes(32);
+    let pdf = pdf_bytes(32);
+
+    let answer = phone.new_chat_attachments(
+        &id,
+        "mirá estos adjuntos",
+        serde_json::json!([
+            attachment("image", "../evil/foto.png", &png),
+            attachment("document", "../../evil/report.pdf", &pdf),
+        ]),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("the chat id")
+        .to_owned();
+    let chat_id = ChatId::of_text(&chat).expect("a chat id");
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcessBackground {
+            chat: chat_id.clone()
+        }],
+        "the child starts once the attachments are already pending"
+    );
+    assert_eq!(phone.pending(&chat), 2);
+    let pending = phone.holder.images().pending(&chat);
+    assert_eq!(pending[0].name, "foto.png");
+    assert_eq!(pending[1].name, "report.pdf");
+    let files = files_under(&phone.attachments_dir());
+    assert_eq!(files.len(), 1, "one document stored: {files:?}");
+    assert!(
+        is_uuid_name(&files[0], "pdf"),
+        "stored under a server UUID name: {files:?}"
+    );
+    let doc_path = phone.attachments_dir().join(&files[0]);
+    assert_eq!(std::fs::read(&doc_path).expect("stored bytes"), pdf);
+    assert!(
+        !phone.dir.path().join("evil").exists(),
+        "no phone path became a file"
+    );
+    assert_eq!(
+        phone.said(&chat),
+        Vec::<String>::new(),
+        "the first message waits while the chat is Opening"
+    );
+
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    let commands = phone.taken();
+    let send = commands
+        .into_iter()
+        .find(|command| matches!(command, ChatCommand::Send { .. }))
+        .expect("the first message is delivered");
+    let attachments = phone.holder.take_images(&chat_id);
+    let merged = with_attachments(send, attachments);
+    assert_eq!(
+        merged,
+        ChatCommand::Send {
+            chat: chat_id,
+            rpc: RpcCommand::prompt_with_images(
+                format!(
+                    "mirá estos adjuntos\n\nAttached image: foto.png\nAttached file: {}",
+                    doc_path.display()
+                ),
+                vec![ImageContent {
+                    mime_type: "image/png".to_owned(),
+                    data: base64::encode(&png),
+                }],
+            ),
+        },
+        "the first prompt carries the image and the document path like the desktop"
+    );
+    assert_eq!(phone.pending(&chat), 0);
+}
+
+#[test]
+fn a_new_chat_refuses_bad_attachments_before_creating_anything() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("refuse-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("refuse-space");
+    let before_open = sorted_open(&phone);
+    phone.taken();
+
+    let bad_cases = vec![
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([attachment("image", "evil.png", b"<html>no</html>")]),
+        ),
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([attachment("document", "wrong.pdf", &png_bytes(32))]),
+        ),
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([attachment("document", "program.exe", &pdf_bytes(16))]),
+        ),
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([attachment_base64("image", "a.png", "not base64!!")]),
+        ),
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([attachment("video", "a.mp4", &png_bytes(32))]),
+        ),
+        (
+            400,
+            "the body is not what this action takes",
+            serde_json::json!([{
+                "kind": "image",
+                "name": "a.png",
+                "data": base64::encode(&png_bytes(32)),
+                "extra": 1,
+            }]),
+        ),
+        (
+            409,
+            "this message already has the most attachments it may carry",
+            serde_json::Value::Array(
+                (0..9)
+                    .map(|at| attachment("image", &format!("shot-{at}.png"), &png_bytes(32)))
+                    .collect(),
+            ),
+        ),
+    ];
+    for (status, reason, attachments) in bad_cases {
+        let answer = phone.new_chat_attachments(&id, "hola", attachments);
+        assert_eq!(status_of(&answer), status, "`{answer}`");
+        assert_eq!(body_of(&answer), reason);
+    }
+    assert_eq!(phone.taken(), Vec::new(), "no child was asked for");
+    assert_eq!(sorted_open(&phone), before_open, "no chat was created");
+    assert_eq!(files_under(&phone.attachments_dir()), Vec::<String>::new());
+}
+
+#[test]
+fn a_storage_refusal_on_a_new_chat_rolls_back_partial_files_and_creates_no_chat() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("full-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("full-space");
+    let store = phone.attachments_dir();
+    std::fs::create_dir_all(&store).expect("the scratch folder");
+    for at in 0..31 {
+        std::fs::write(store.join(format!("seed-{at}.txt")), b"x").expect("seed");
+    }
+    let before_open = sorted_open(&phone);
+    phone.taken();
+
+    // The first document fills the 32-file folder; the second is refused, and
+    // the first file is rolled back so no partial upload remains.
+    let answer = phone.new_chat_attachments(
+        &id,
+        "hola",
+        serde_json::json!([
+            attachment("document", "one.pdf", &pdf_bytes(16)),
+            attachment("document", "two.pdf", &pdf_bytes(16)),
+        ]),
+    );
+
+    assert_eq!(status_of(&answer), 507, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "this computer has no room for more uploaded documents right now"
+    );
+    assert_eq!(phone.taken(), Vec::new(), "no child was asked for");
+    assert_eq!(sorted_open(&phone), before_open, "no chat was created");
+    assert_eq!(
+        files_under(&store).len(),
+        31,
+        "the part already written was removed"
+    );
+    assert!(
+        files_under(&store)
+            .iter()
+            .all(|name| name.starts_with("seed-")),
+        "no partial stored document remains"
+    );
+}
+
+#[test]
+fn a_new_chat_body_with_attachments_uses_its_own_bounded_limit() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        body_deadline: std::time::Duration::from_secs(30),
+        ..Limits::default()
+    });
+    let folder = phone.dir.path().join("big-space");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("big-space");
+
+    // Two valid attachments whose combined JSON body is over the 16 KiB small
+    // bound and over the 16 MiB single-upload bound.
+    let doc = pdf_bytes(10 * 1024 * 1024 - 9);
+    let image = png_bytes(8 * 1024 * 1024 - 8);
+    let answer = phone.new_chat_attachments(
+        &id,
+        "grande",
+        serde_json::json!([
+            attachment("document", "ten.pdf", &doc),
+            attachment("image", "eight.png", &image),
+        ]),
+    );
+    assert_eq!(
+        status_of(&answer),
+        200,
+        "`{}`",
+        &answer[..answer.len().min(200)]
+    );
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("a chat")
+        .to_owned();
+    assert_eq!(phone.pending(&chat), 2);
 }
 
 // --------------------------------------------------------------------- close

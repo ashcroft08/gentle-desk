@@ -1,17 +1,21 @@
 <script lang="ts">
-  // The new-chat sheet (phone-new-chat S1, T3; artboard states B-F): choose one of
+  // The new-chat sheet (phone-new-chat S1, T3; phone-polish S7): choose one of
   // the workspaces the app already knows - never a path - write the first message
-  // and start the chat on the computer. One action at a time, the text stays on
-  // every refusal, and the sheet lands on the new chat when the server answers.
+  // with the same composer the chat screen uses (clip, strip, textarea, send,
+  // hint), attach validated images and documents, and start the chat on the
+  // computer. One action at a time, the text and attachments stay on every
+  // refusal, and the sheet lands on the new chat when the server answers.
   import { onMount } from 'svelte'
   import type { LanguageView } from '../../../src/phone/contract'
   import Icon from '../../../src/icons/Icon.svelte'
   import { WORKSPACES_URL } from '../api'
   import { perform, type Act, type Failure } from '../act'
+  import { attachmentCopy } from '../attachments/copy'
+  import { createAttachments } from '../attachments/queue.svelte'
   import Sheet from '../chrome/Sheet.svelte'
-  import { shouldSend } from '../../../src/composer/keys'
   import { get, type Read } from '../read'
   import { newChatCopy } from './copy'
+  import NewChatComposer from './NewChatComposer.svelte'
   import {
     preselect,
     readLastWorkspace,
@@ -40,6 +44,8 @@
   } = $props()
 
   const copy = $derived(newChatCopy(language))
+  const attachCopy = $derived(attachmentCopy(language))
+  const attachments = createAttachments({ deferred: true })
   let workspaces = $state<KnownWorkspace[] | null>(null)
   let readFailure = $state<Failure | null>(null)
   let selected = $state<string | null>(null)
@@ -56,6 +62,9 @@
     if (needle === '') return workspaces
     return workspaces.filter((workspace) => workspace.label.toLowerCase().includes(needle))
   })
+  const canSend = $derived(
+    draft.trim() !== '' && !busy && selected !== null && attachments.ready,
+  )
 
   function choose(id: string): void {
     selected = id
@@ -82,10 +91,21 @@
 
   async function send(): Promise<void> {
     const text = draft.trim()
-    if (text === '' || busy || selected === null) return
+    if (text === '' || busy || selected === null || !attachments.ready) return
     busy = true
     failure = null
-    const outcome = await act({ kind: 'new', workspace: selected, text })
+    const ready = attachments.items.length > 0 ? await attachments.payloads() : []
+    if (ready === null) {
+      busy = false
+      failure = 'refused'
+      return
+    }
+    const outcome = await act({
+      kind: 'new',
+      workspace: selected,
+      text,
+      ...(ready.length > 0 ? { attachments: ready } : {}),
+    })
     busy = false
     if (!outcome.ok) {
       failure = outcome.failure
@@ -96,14 +116,10 @@
       return
     }
     rememberWorkspace(selected)
+    attachments.clear()
     onDone(outcome.chat)
   }
 
-  function keyed(event: KeyboardEvent): void {
-    if (!shouldSend(event)) return
-    event.preventDefault()
-    void send()
-  }
 </script>
 
 <Sheet labelledby="pwa-newchat-title" {returnFocus} onClose={close}>
@@ -164,37 +180,15 @@
         </div>
       </div>
     {/if}
-    <div class="pwa-lbl">{copy.firstMessage}</div>
-    <div class="pwa-entry">
-      <textarea
-        class="pwa-ta"
-        rows="2"
-        aria-label={copy.firstMessage}
-        placeholder={copy.placeholder}
-        disabled={busy}
-        bind:value={draft}
-        onkeydown={keyed}
-      ></textarea>
-      <button
-        class="pwa-sendb"
-        type="button"
-        aria-label={busy ? copy.openingLabel : failure !== null ? copy.retry : copy.start}
-        disabled={busy || draft.trim() === ''}
-        onclick={() => void send()}
-      >
-        {#if busy}
-          <span class="pwa-spin" aria-hidden="true"></span>
-        {:else}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
-        {/if}
-      </button>
-    </div>
-    {#if failure !== null}
-      <p class="pwa-note-warn" role="alert">{copy.refusals[failure]}</p>
-    {:else}
-      <p class="pwa-hint" role={busy ? 'status' : undefined}>
-        {busy ? copy.opening : copy.hint}
-      </p>
-    {/if}
+    <NewChatComposer
+      {copy}
+      {attachCopy}
+      {attachments}
+      bind:draft
+      {busy}
+      {failure}
+      canSend={canSend && !busy}
+      onSend={() => void send()}
+    />
   {/if}
 </Sheet>

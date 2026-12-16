@@ -12,6 +12,7 @@ import {
   type AttachmentProblem,
 } from './rules'
 import {
+  blobToBase64,
   removeAttachment,
   uploadAttachment,
   type RemoveFn,
@@ -34,20 +35,35 @@ export interface AttachmentItem {
 }
 
 export interface AttachmentHost {
-  /** The chat this dock sends to: read when a file is picked. */
-  chat: () => string
+  /** The chat this dock sends to: read when a file is picked. Omitted for a draft queue. */
+  chat?: () => string
   upload?: UploadFn
   remove?: RemoveFn
+  /**
+   * When true (the new-chat sheet): validate and prepare locally, hold the bytes
+   * here, and never call `api/upload` - the caller sends them on `/api/new`
+   * through [`payloads`](ReturnType<typeof createAttachments>['payloads']).
+   */
+  deferred?: boolean
+}
+
+/** One prepared attachment ready to ride on a new-chat request. */
+export interface DraftPayload {
+  kind: AttachmentKind
+  name: string
+  data: string
 }
 
 const clamp = (value: number): number => Math.max(0, Math.min(100, Math.round(value)))
 
 export function createAttachments(host: AttachmentHost) {
+  const deferred = host.deferred === true
   const uploadFn = host.upload ?? uploadAttachment
   const removeFn = host.remove ?? removeAttachment
   let items = $state<AttachmentItem[]>([])
   let countNotice = $state(false)
   let nextKey = 1
+  const blobs = new Map<number, Blob>()
 
   const uploading = $derived(items.filter((item) => item.status === 'uploading').length)
   const blocked = $derived(items.some((item) => item.status === 'refused' || item.status === 'failed'))
@@ -118,13 +134,20 @@ export function createAttachments(host: AttachmentHost) {
     }
     const name = jpegName(file.name)
     patch(item.key, { name, size: blob.size })
+    if (deferred) {
+      if (items.some((entry) => entry.key === item.key)) {
+        blobs.set(item.key, blob)
+        patch(item.key, { status: 'done', progress: 100 })
+      }
+      return
+    }
     await push(item.key, item.chat, 'image', name, blob)
   }
 
   /** Validates and adds the picked files: refusals stay in the strip, valid ones upload now. */
   function add(kind: AttachmentKind, files: File[]): void {
     countNotice = false
-    const chat = host.chat()
+    const chat = deferred ? '' : (host.chat?.() ?? '')
     for (const file of files) {
       if (items.length >= MAX_ATTACHMENTS) {
         countNotice = true
@@ -135,6 +158,11 @@ export function createAttachments(host: AttachmentHost) {
         const item = makeItem('document', file.name, file.size, chat)
         if (problem !== null) {
           items = [...items, { ...item, status: 'refused', problem }]
+          continue
+        }
+        if (deferred) {
+          blobs.set(item.key, file)
+          items = [...items, { ...item, status: 'done', progress: 100 }]
           continue
         }
         items = [...items, item]
@@ -152,13 +180,34 @@ export function createAttachments(host: AttachmentHost) {
   /** Drops one row and, when the server had already stored it, asks it back off. */
   function remove(item: AttachmentItem): void {
     items = items.filter((entry) => entry.key !== item.key)
-    if (item.serverId !== null) void removeFn(item.chat, item.serverId)
+    blobs.delete(item.key)
+    if (!deferred && item.serverId !== null) void removeFn(item.chat, item.serverId)
   }
 
   /** Empties the strip after a send the server accepted (or a fresh start). */
   function clear(): void {
     items = []
     countNotice = false
+    blobs.clear()
+  }
+
+  /**
+   * The prepared items as base64 payloads for `/api/new`, in list order. `null`
+   * when any prepared bytes could not be read (the caller words a refusal).
+   */
+  async function payloads(): Promise<DraftPayload[] | null> {
+    const readyItems = items.filter((item) => item.status === 'done')
+    const out: DraftPayload[] = []
+    for (const item of readyItems) {
+      const blob = blobs.get(item.key)
+      if (blob === undefined) return null
+      try {
+        out.push({ kind: item.kind, name: item.name, data: await blobToBase64(blob) })
+      } catch {
+        return null
+      }
+    }
+    return out
   }
 
   return {
@@ -180,5 +229,6 @@ export function createAttachments(host: AttachmentHost) {
     add,
     remove,
     clear,
+    payloads,
   }
 }
