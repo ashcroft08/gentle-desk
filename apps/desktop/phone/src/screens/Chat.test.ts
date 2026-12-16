@@ -10,6 +10,7 @@ import { adoptLanguage } from '../../../src/i18n/language.svelte'
 import type { Act, ActRequest } from '../act'
 import { chat, chrome, confirmDialog, detail, message, thought, tool } from '../../../src/test-support/phone'
 import { composerCopy } from '../composer/copy'
+import { resetDrafts } from '../composer/draftStore.svelte'
 import { phoneCopy } from '../copy'
 import ChatScreen from './Chat.svelte'
 
@@ -21,7 +22,10 @@ const ROW = chat('chat-one', { title: 'Seguimos con gentle-desk' })
 // (`App.svelte`), which is what makes the reused components read Spanish too.
 beforeEach(() => adoptLanguage('es'))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetDrafts()
+})
 
 /** An `act` that records what it was asked and answers the one outcome. */
 function recorder() {

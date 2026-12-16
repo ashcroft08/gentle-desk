@@ -10,10 +10,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { composerCopy } from '../composer/copy'
 import { type Act, type ActOutcome, type ActRequest } from '../act'
 import Dock from '../composer/Dock.svelte'
+import { resetDrafts } from './draftStore.svelte'
 
 const ES = composerCopy('es')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetDrafts()
+})
 
 /** An `act` that records every request and answers `outcome`. */
 function recorder(outcome: ActOutcome = { ok: true, queued: false, stopped: false }) {

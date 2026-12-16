@@ -20,11 +20,11 @@
   // The key rules are the window's own (`src/composer/keys.ts`): Enter sends,
   // Shift+Enter is a newline, and an Enter that commits an IME composition
   // belongs to the candidate list.
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import type { LanguageView } from '../../../src/phone/contract'
   import { perform, type Act, type Failure } from '../act'
   import { attachmentCopy } from '../attachments/copy'
-  import { createAttachments } from '../attachments/queue.svelte'
+  import type { AttachmentHost } from '../attachments/queue.svelte'
   import {
     removeAttachment,
     uploadAttachment,
@@ -33,6 +33,7 @@
   } from '../attachments/upload'
   import ComposerEntry from './ComposerEntry.svelte'
   import { composerCopy } from './copy'
+  import { acquireDraft, releaseDraft, type HeldDraft } from './draftStore.svelte'
   import StopSheet from './StopSheet.svelte'
 
   let {
@@ -64,17 +65,33 @@
   /** The words, in the language the desktop's config says (D4). */
   const copy = $derived(composerCopy(language))
   const attachCopy = $derived(attachmentCopy(language))
-  const attachments = createAttachments({
-    chat: () => chat,
-    upload: (task, onProgress) =>
-      upload === undefined ? uploadAttachment(task, onProgress) : upload(task, onProgress),
-    remove: (chatId, id) =>
-      remove === undefined ? removeAttachment(chatId, id) : remove(chatId, id),
-  })
-  onDestroy(() => attachments.dispose())
 
-  /** What is typed, kept here and nowhere else: nothing of it is ever pushed. */
-  let draft = $state('')
+  function hostFor(chatId: string): AttachmentHost {
+    return {
+      chat: () => chatId,
+      upload: (task, onProgress) =>
+        upload === undefined ? uploadAttachment(task, onProgress) : upload(task, onProgress),
+      remove: (chatIdToRemove, id) =>
+        remove === undefined
+          ? removeAttachment(chatIdToRemove, id)
+          : remove(chatIdToRemove, id),
+    }
+  }
+
+  // The draft and attachment queue live per chat (`draftStore.svelte.ts`), so a
+  // Dock remount on the same chat keeps them; another chat never inherits them.
+  const initialChat = untrack(() => chat)
+  let entry = $state<HeldDraft>(acquireDraft(initialChat, hostFor(initialChat)))
+  let entryChat = initialChat
+  $effect(() => {
+    if (chat === entryChat) return
+    releaseDraft(entryChat, entry)
+    entryChat = chat
+    entry = acquireDraft(chat, hostFor(chat))
+  })
+  onDestroy(() => releaseDraft(entryChat, entry))
+  const attachments = $derived(entry.attachments)
+
   /** The action on the wire, so one tap cannot become two. */
   let busy = $state<'send' | 'stop' | null>(null)
   /** Why the last action did not happen, one word the copy words. */
@@ -82,7 +99,7 @@
   /** Whether the Stop confirmation is open (artboard H). */
   let asking = $state(false)
 
-  const filled = $derived(draft.trim() !== '')
+  const filled = $derived(entry.draft.trim() !== '')
   const canSend = $derived(
     !disabled && filled && !working && busy === null && attachments.ready,
   )
@@ -90,19 +107,21 @@
   /** Sends the trimmed draft to this chat, and clears it only if it landed. */
   async function send(): Promise<void> {
     if (disabled || !canSend) return
-    const text = draft.trim()
+    const target = entry
+    const chatId = chat
+    const text = target.draft.trim()
     busy = 'send'
     failure = null
-    const outcome = await act({ kind: 'send', chat, text })
+    const outcome = await act({ kind: 'send', chat: chatId, text })
     busy = null
     if (!outcome.ok) {
       failure = outcome.failure
       return
     }
     // What landed is what this dock sent; anything typed while it flew stays.
-    if (draft.trim() === text) draft = ''
+    if (target.draft.trim() === text) target.draft = ''
     // The server attached the pending uploads to the sent message: the strip is done.
-    attachments.clear()
+    target.attachments.clear()
   }
 
   /** Asks for the second tap, and only then stops the turn. */
@@ -123,7 +142,7 @@
     {attachments}
     label={placeholder ?? copy.placeholder}
     placeholder={placeholder ?? copy.placeholder}
-    bind:draft
+    bind:draft={entry.draft}
     {disabled}
     onSend={() => void send()}
   >
