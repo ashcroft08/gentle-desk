@@ -18,6 +18,7 @@ import type { RemoveFn, UploadFn, UploadResult, UploadTask } from '../attachment
 import { composerCopy } from './copy'
 import Dock from './Dock.svelte'
 import ResumeDock from './ResumeDock.svelte'
+import { createResumeFlow } from './resumeFlow.svelte'
 
 vi.mock('../attachments/downscale', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../attachments/downscale')>()
@@ -159,12 +160,12 @@ describe('the clip and the minimal sheet (A, B, L6)', () => {
   })
 
   it('is drawn on the resume composer too, with the same entry structure (T5, S8)', () => {
-    render(ResumeDock, {
-      session: 'a1b2c3',
-      language: 'es',
+    const flow = createResumeFlow({
+      session: () => 'a1b2c3',
       act: recorder().act,
       onDone: () => {},
     })
+    render(ResumeDock, { flow, language: 'es' })
 
     const clip = screen.getByRole('button', { name: ES.clip })
     const box = screen.getByRole('textbox')

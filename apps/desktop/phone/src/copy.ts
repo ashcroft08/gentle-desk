@@ -98,8 +98,8 @@ export interface PhoneCopy extends PushCopy {
   savedMessages: (count: number) => string
 
   // ---------------------------------------------- one stored session (S2, S4)
-  /** The notice over a read-only transcript: where the chat lives, and how it is shown here. */
-  savedNotice: { title: string; body: string }
+  /** The read-only preview strip: what this view is, and the action that opens the full chat (phone-chat-states S4). */
+  savedStrip: { label: string; loadAll: string; loadingAll: string }
   /** The rows the tail window left out, said instead of silently cut. */
   savedDropped: string
   /** The honest block a transcript that cannot be drawn says instead. */
@@ -180,7 +180,7 @@ const ENGLISH: BaseCopy = {
   loadingHistory: 'Loading the history\u2026',
   savedMessages: (count) => `${count} ${count === 1 ? 'message' : 'messages'}`,
 
-  savedNotice: { title: 'This chat is on your computer', body: 'Shown here read-only.' },
+  savedStrip: { label: 'Quick view \u00b7 Latest turns', loadAll: 'Load all', loadingAll: 'Loading all\u2026' },
   savedDropped: 'Earlier turns are not shown',
   savedTooLongTitle: 'This session cannot be shown',
   savedTooLongBody: 'It is over 8 MiB, more than the phone can read.',
@@ -250,7 +250,7 @@ const SPANISH: typeof ENGLISH = {
   loadingHistory: 'Cargando el historial\u2026',
   savedMessages: (count) => `${count} ${count === 1 ? 'mensaje' : 'mensajes'}`,
 
-  savedNotice: { title: 'Este chat está en tu computadora', body: 'Aquí lo ves en solo lectura.' },
+  savedStrip: { label: 'Vista rápida \u00b7 Últimos turnos', loadAll: 'Cargar todo', loadingAll: 'Cargando todo\u2026' },
   savedDropped: 'No se muestran los turnos anteriores',
   savedTooLongTitle: 'No se puede mostrar esta sesión',
   savedTooLongBody: 'Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.',
