@@ -14,7 +14,7 @@ import {
   handlable,
   isApiPath,
   NETWORK_TIMEOUT_MS,
-  NOTIFICATION_ICON_PATH,
+  NOTIFICATION_ICONS,
   notificationBody,
   notificationCopy,
   notificationOptions,
@@ -30,6 +30,31 @@ import {
 const SCOPE = 'https://desk.tail1234.ts.net/0123456789abcdef/'
 const ROOT = 'https://desk.tail1234.ts.net/'
 const ORIGIN = 'https://desk.tail1234.ts.net'
+
+/** The top-left pixel as RGBA: the first row has no prior predictor to read. */
+function firstPixel(bytes: Buffer): [number, number, number, number] {
+  let pos = 8
+  const idat: Buffer[] = []
+  let colorType = -1
+  let bitDepth = 0
+  while (pos < bytes.length) {
+    const len = bytes.readUInt32BE(pos)
+    const type = bytes.toString('ascii', pos + 4, pos + 8)
+    const data = bytes.subarray(pos + 8, pos + 8 + len)
+    pos += 12 + len
+    if (type === 'IHDR') {
+      bitDepth = data[8]
+      colorType = data[9]
+    } else if (type === 'IDAT') idat.push(data)
+    else if (type === 'IEND') break
+  }
+  expect(bitDepth).toBe(8)
+  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : -1
+  expect(bpp).toBeGreaterThan(0)
+  const raw = inflateSync(Buffer.concat(idat))
+  const pixel = raw.subarray(1, 1 + bpp)
+  return [pixel[0], pixel[1], pixel[2], bpp === 4 ? pixel[3] : 255]
+}
 
 /** One request the worker is asked about. */
 const get = (path: string, origin = ORIGIN) => ({ method: 'GET', url: `${origin}${path}` })
@@ -210,7 +235,7 @@ describe('the push handlers (web-push T5)', () => {
       const options = notificationOptions(payload, copy, SCOPE, now)
       expect(options).toEqual({
         body: copy.body,
-        icon: shellUrl(SCOPE, NOTIFICATION_ICON_PATH),
+        icon: shellUrl(SCOPE, NOTIFICATION_ICONS[kind]),
         badge: shellUrl(SCOPE, BADGE_PATH),
         tag: 'c1',
         renotify: true,
@@ -219,11 +244,35 @@ describe('the push handlers (web-push T5)', () => {
         data: { chatId: 'c1' },
       })
       // The artboard's actions row stays empty: no action buttons. The right
-      // side carries the app's dark-backed rose, not Android's host monogram.
+      // side carries the kind-marked dark-backed rose, not Android's monogram.
       expect(options).not.toHaveProperty('actions')
-      expect(options.icon).toBe(`${SCOPE}icons/icon-512.png`)
+      expect(options.icon).toBe(shellUrl(SCOPE, NOTIFICATION_ICONS[kind]))
       expect(options.badge).toBe(`${SCOPE}icons/rose-badge.png`)
     }
+  })
+
+  it('maps each moment to its own kind-marked rose large icon, precached by the worker', () => {
+    const kinds = ['needs-you', 'question', 'done'] as const
+    const icons = kinds.map((kind) => NOTIFICATION_ICONS[kind])
+    expect(new Set(icons).size).toBe(3)
+    expect(NOTIFICATION_ICONS).toEqual({
+      'needs-you': './icons/rose-kind-needs.png',
+      question: './icons/rose-kind-question.png',
+      done: './icons/rose-kind-done.png',
+    })
+    for (const icon of icons) {
+      expect(icon.startsWith('./icons/')).toBe(true)
+      expect(SHELL).toContain(icon)
+      const path = resolve(process.cwd(), 'phone/public', icon.replace(/^\.\//, ''))
+      expect(existsSync(path), `${icon} exists`).toBe(true)
+      const bytes = readFileSync(path)
+      expect(bytes.subarray(0, 8).toString('hex'), `${icon} png`).toBe('89504e470d0a1a0a')
+      expect(bytes.readUInt32BE(16), `${icon} width`).toBe(512)
+      expect(bytes.readUInt32BE(20), `${icon} height`).toBe(512)
+      expect(firstPixel(bytes), `${icon} dark background`).toEqual([0x0e, 0x11, 0x16, 0xff])
+    }
+    // The badge stays the single white silhouette, separate from the kind icons.
+    expect(icons).not.toContain(BADGE_PATH)
   })
 
   it('opens the PWA hash deep link to the chat, under the worker scope', () => {
@@ -239,7 +288,9 @@ describe('the push handlers (web-push T5)', () => {
   it('ships the status-bar badge as a real white-on-transparent PNG, precached by the worker', () => {
     expect(BADGE_PATH).toBe('./icons/rose-badge.png')
     expect(SHELL).toContain(BADGE_PATH)
-    expect(SHELL).toContain(NOTIFICATION_ICON_PATH)
+    for (const icon of Object.values(NOTIFICATION_ICONS)) {
+      expect(SHELL).toContain(icon)
+    }
     const path = resolve(process.cwd(), 'phone/public', BADGE_PATH.replace(/^\.\//, ''))
     expect(existsSync(path), 'rose-badge.png exists').toBe(true)
     const bytes = readFileSync(path)
