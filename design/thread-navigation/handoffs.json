@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "chosen": "01-thread-navigation.html",
+  "handoffs": {
+    "01-thread-navigation.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-13T05:53:49.547Z",
+      "startedAt": "2026-12-13T05:54:23.921Z",
+      "implementedAt": "2026-12-13T14:29:57.190Z",
+      "feature": "odd/tasks/thread-navigation.md",
+      "note": "Implementado y aprobado en la ventana real (L6): PR #235 en main. La flecha al último mensaje, el riel de todos los mensajes enviados con su posición real en la conversación, el tooltip oscuro y el salto a la historia.",
+      "previewUrl": "http://localhost:1420/"
+    }
+  }
+}

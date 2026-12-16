@@ -3,12 +3,13 @@
   "chosen": "01-typography.html",
   "handoffs": {
     "01-typography.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-13T04:18:58.990Z",
       "startedAt": "2026-12-13T04:19:34.332Z",
-      "implementedAt": null,
-      "note": "Implementación en tres tandas: (1) la config en Rust con el tema como modelo; (2) el seam (intent, bridge/font, snapshot, bindings); (3) la web: pintado antes del montaje y el bloque en el panel."
+      "implementedAt": "2026-12-13T05:20:41.306Z",
+      "note": "Implementado y aprobado en la ventana real (\"todo bien, continua\"): PR #234 en main. Config como el tema, pintado antes del montaje, selector de familia, pasos de tamaño y vista previa con el monoespaciado fijo.",
+      "previewUrl": "http://localhost:1420/"
     }
   }
 }
