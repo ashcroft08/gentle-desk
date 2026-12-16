@@ -268,7 +268,7 @@ describe('the landing after a resume', () => {
     expect(screen.getByText('Se abrió en tu computadora y tu mensaje se envió')).toBeTruthy()
   })
 
-  it('says "ya estaba abierta" once when the session was open already', async () => {
+  it('goes to the chat without an already-open notice when the session was open already', async () => {
     actions.answers.push({ ok: true, queued: false, stopped: false, chat: 'session:4f2a', state: 'already_open' })
     render(App)
     await settle()
@@ -277,10 +277,28 @@ describe('the landing after a resume', () => {
     await settle()
 
     expect(actions.seen).toEqual([{ kind: 'continue', session: '4f2a' }])
-    expect(screen.getByText('Ya estaba abierta')).toBeTruthy()
+    expect(window.location.hash).toBe(`#/chat/${encodeURIComponent('session:4f2a')}`)
+    expect(screen.queryByText('Ya estaba abierta')).toBeNull()
+    expect(screen.queryByText('It was already open')).toBeNull()
+    expect(document.querySelector('.pwa-said')).toBeNull()
+    expect(document.querySelector('.pwa-toast')).toBeNull()
   })
 
-  it('keeps the history row title and draws the loading screen until the chat snapshot lands', async () => {
+  it('draws no notice when Cargar todo only opens the session', async () => {
+    actions.answers.push({ ok: true, queued: false, stopped: false, chat: 'session:4f2a', state: 'opened' })
+    render(App)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar todo' }))
+    await settle()
+
+    expect(actions.seen).toEqual([{ kind: 'continue', session: '4f2a' }])
+    expect(screen.queryByText('Ya estaba abierta')).toBeNull()
+    expect(document.querySelector('.pwa-said')).toBeNull()
+    expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+  })
+
+  it('keeps the history row title and draws the loading screen until the chat rows are loaded', async () => {
     actions.answers.push({ ok: true, queued: false, stopped: false, chat: 'session:4f2a', state: 'opened' })
     render(App)
     await settle()
@@ -297,7 +315,25 @@ describe('the landing after a resume', () => {
     const stream = streams.at(-1)
     expect(stream).toBeDefined()
     stream?.handlers.onSnapshot(
-      JSON.stringify(detail(chat('session:4f2a', { title: 'Fix the sidebar mark' }), { items: [] })),
+      JSON.stringify(
+        detail(chat('session:4f2a', { title: 'Fix the sidebar mark' }), {
+          items: [],
+          rows_loaded: false,
+        }),
+      ),
+    )
+    await settle()
+
+    expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+    expect(screen.queryByText('Este chat todavía no tiene nada que mostrar')).toBeNull()
+
+    stream?.handlers.onSnapshot(
+      JSON.stringify(
+        detail(chat('session:4f2a', { title: 'Fix the sidebar mark' }), {
+          items: [],
+          rows_loaded: true,
+        }),
+      ),
     )
     await settle()
 

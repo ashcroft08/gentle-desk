@@ -642,6 +642,17 @@ export type PhoneChatDetailView_Deserialize = {
 	items: ChatItemView_Deserialize[],
 	/**  How many older rows the window left out. */
 	dropped: number,
+	/**
+	 *  Whether this chat's row list has reached its first settled state
+	 *  (phone-loading-thumbs T5/S6): `true` once the chat holds rows of its own,
+	 *  its child answered `get_messages` (an empty answer is an answer), its child
+	 *  is gone so no answer will come, or it is a new chat with no stored history
+	 *  to wait for. `false` while a stored chat's history is still on its way with
+	 *  an empty thread - the fact the phone draws its loading screen from instead
+	 *  of the empty-chat text. Absent in a payload written before this field
+	 *  existed, which reads as loaded.
+	 */
+	rows_loaded?: boolean,
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog?: DialogView_Deserialize | null,
 	/**
@@ -685,6 +696,17 @@ export type PhoneChatDetailView_Serialize = {
 	items: ChatItemView_Serialize[],
 	/**  How many older rows the window left out. */
 	dropped: number,
+	/**
+	 *  Whether this chat's row list has reached its first settled state
+	 *  (phone-loading-thumbs T5/S6): `true` once the chat holds rows of its own,
+	 *  its child answered `get_messages` (an empty answer is an answer), its child
+	 *  is gone so no answer will come, or it is a new chat with no stored history
+	 *  to wait for. `false` while a stored chat's history is still on its way with
+	 *  an empty thread - the fact the phone draws its loading screen from instead
+	 *  of the empty-chat text. Absent in a payload written before this field
+	 *  existed, which reads as loaded.
+	 */
+	rows_loaded?: boolean,
 	/**  The first question the chat waits on, in the shape the window answers. */
 	dialog: DialogView_Serialize | null,
 	/**

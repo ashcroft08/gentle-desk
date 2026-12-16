@@ -543,3 +543,112 @@ fn the_chat_says_how_many_questions_wait_behind_the_first() {
         "the snapshot still carries the FIRST question, and its count says another waits"
     );
 }
+
+/// One chat snapshot as the raw JSON value the phone receives, so a new contract
+/// field can be pinned by name before its typed accessor exists.
+fn detail_json(holder: &AppStateHolder, id: &ChatId) -> serde_json::Value {
+    let json = holder
+        .phone_snapshot(&Topic::Chat(id.as_str().to_owned()))
+        .expect("an open chat is a topic");
+    serde_json::from_str(&json).expect("a chat snapshot is JSON")
+}
+
+#[test]
+fn rows_loaded_follows_the_history_answer_not_the_opening_mark() {
+    // S6 (phone-loading-thumbs): the first snapshot of an opening chat arrives
+    // with no rows, and the Opening mark may already be gone (a `ChatOpened`
+    // confirmation, a `get_state` reply) while the history is still on its way.
+    let holder = AppStateHolder::default();
+    list(&holder);
+    let first = open(&holder, FIRST);
+
+    let opening = detail_json(&holder, &first);
+    assert_eq!(
+        opening["items"].as_array().map(Vec::len),
+        Some(0),
+        "the opening snapshot carries no rows"
+    );
+    assert_eq!(
+        opening["rows_loaded"],
+        serde_json::json!(false),
+        "opening a stored chat has not loaded its rows yet"
+    );
+    assert_ne!(
+        opening["chat"]["mark"],
+        serde_json::json!("Opening"),
+        "the mark alone cannot tell an opening chat from a loaded one"
+    );
+
+    // The child's empty `get_messages` answer is still an answer: rows loaded,
+    // zero rows, so the phone draws the honest empty text and not the spinner.
+    reply(
+        &holder,
+        &first,
+        r#"{"type":"response","command":"get_messages","success":true,"data":{"messages":[]}}"#,
+    );
+    let empty = detail_json(&holder, &first);
+    assert_eq!(empty["rows_loaded"], serde_json::json!(true));
+    assert_eq!(empty["items"].as_array().map(Vec::len), Some(0));
+
+    // A chat whose history brought rows is loaded too.
+    let second = open(&holder, SECOND);
+    reply(
+        &holder,
+        &second,
+        r#"{"type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"user","content":[{"type":"text","text":"hola"}]}]}}"#,
+    );
+    let with_rows = detail_json(&holder, &second);
+    assert_eq!(with_rows["rows_loaded"], serde_json::json!(true));
+    assert!(
+        !with_rows["items"]
+            .as_array()
+            .expect("items is an array")
+            .is_empty(),
+        "the history's row travels in the snapshot"
+    );
+}
+
+#[test]
+fn a_new_chat_and_an_ended_chat_do_not_stay_loading_forever() {
+    let holder = AppStateHolder::default();
+    holder.fold_input(Input::Intent(Intent::OpenNewChat));
+    let fresh_text = holder
+        .view()
+        .foreground_chat
+        .expect("the new chat is the foreground chat");
+    let fresh = ChatId::of_text(&fresh_text).expect("the foreground id is a chat id");
+    let opening = detail_json(&holder, &fresh);
+    assert_eq!(
+        opening["rows_loaded"],
+        serde_json::json!(false),
+        "a new chat whose child is still opening shows the loading screen"
+    );
+
+    holder.fold_input(Input::ChatOpened {
+        chat: fresh.clone(),
+    });
+    let ready = detail_json(&holder, &fresh);
+    assert_eq!(
+        ready["rows_loaded"],
+        serde_json::json!(true),
+        "a new chat has no stored history to wait for"
+    );
+    assert_eq!(ready["items"].as_array().map(Vec::len), Some(0));
+
+    // A stored chat whose child died before answering history is not left
+    // waiting for an answer that can never arrive.
+    let stored = open(&holder, FIRST);
+    assert_eq!(
+        detail_json(&holder, &stored)["rows_loaded"],
+        serde_json::json!(false)
+    );
+    holder.fold_input(Input::ChatClosed {
+        chat: stored.clone(),
+        expected: false,
+    });
+    assert_eq!(
+        detail_json(&holder, &stored)["rows_loaded"],
+        serde_json::json!(true),
+        "an ended chat will receive no history answer"
+    );
+}

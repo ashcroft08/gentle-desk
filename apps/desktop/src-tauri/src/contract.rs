@@ -500,6 +500,17 @@ pub struct PhoneChatDetailView {
     pub items: Vec<ChatItemView>,
     /// How many older rows the window left out.
     pub dropped: u32,
+    /// Whether this chat's row list has reached its first settled state
+    /// (phone-loading-thumbs T5/S6): `true` once the chat holds rows of its own,
+    /// its child answered `get_messages` (an empty answer is an answer), its child
+    /// is gone so no answer will come, or it is a new chat with no stored history
+    /// to wait for. `false` while a stored chat's history is still on its way with
+    /// an empty thread - the fact the phone draws its loading screen from instead
+    /// of the empty-chat text. Absent in a payload written before this field
+    /// existed, which reads as loaded.
+    #[serde(default = "rows_loaded_default")]
+    #[specta(optional)]
+    pub rows_loaded: bool,
     /// The first question the chat waits on, in the shape the window answers.
     pub dialog: Option<DialogView>,
     /// How many questions the chat waits on in all, `dialog` being the FIRST of
@@ -514,6 +525,12 @@ pub struct PhoneChatDetailView {
     /// (a deep link, a reload) never asks for the inbox, and it must still draw
     /// in this run's theme and language.
     pub chrome: PhoneChromeView,
+}
+
+/// The default of a snapshot written before `rows_loaded` existed: an older
+/// payload that carries no such field is a loaded snapshot, never a stuck spinner.
+fn rows_loaded_default() -> bool {
+    true
 }
 
 /// One agent's thread as screen D draws it (phone-access S4, T2): the panel's

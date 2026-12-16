@@ -72,3 +72,17 @@ describe('the chat loading screen words (phone-chat-states T3/S6)', () => {
     expect(phoneCopy('en').emptyThread).toBe('This chat has nothing to show yet')
   })
 })
+
+describe('the resume landing words (phone-loading-thumbs T4/S5)', () => {
+  it('no longer carries the already-open notice in either language', () => {
+    expect('alreadyOpen' in phoneCopy('es')).toBe(false)
+    expect('alreadyOpen' in phoneCopy('en')).toBe(false)
+  })
+
+  it('keeps the delivered-message line in both languages', () => {
+    expect(phoneCopy('es').landedSent).toBe('Se abrió en tu computadora y tu mensaje se envió')
+    expect(phoneCopy('en').landedSent).toBe(
+      'It opened on your computer and your message was sent',
+    )
+  })
+})

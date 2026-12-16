@@ -2,11 +2,12 @@
 // C2, F1).
 //
 // A resume opens the stored session as a live chat on the computer and delivers
-// what was typed, so the phone goes where the text went and says how it got there:
-// a band over the chat when it opened it and sent, a toast when the session was
-// already open (nothing was started, so the quiet note is the whole message). It
-// says it once, for the chat it names, and only while the reader is looking at
-// that chat.
+// what was typed, so the phone goes where the text went and, when it sent the
+// message, says how it got there: a band over the chat when it opened it, a toast
+// when the session was already open before the send. Opening alone - whether it
+// started the chat or found it open - says nothing: the loading screen is the
+// whole state while the rows arrive. The note is said once, for the chat it names,
+// and only while the reader is looking at that chat.
 //
 // It is a rune module (the same shape as `composer/voice.svelte.ts`), called once
 // during the component's init.
@@ -32,16 +33,15 @@ export function createLanding(host: LandingHost) {
 
   /**
    * A resume landed (S4): the phone goes to the chat it answered - a live chat now,
-   * with the composer of every chat - and says the one line that explains how it
-   * got there. `already_open` says it once, because nothing was started.
+   * with the composer of every chat. Only a message that was sent earns the note
+   * (phone-loading-thumbs T4/S5): opening alone draws no already-open band or
+   * toast, since the loading screen is already saying what is happening.
    */
   function landed(done: Resumed): void {
-    const copy = host.copy()
-    say(
-      done.chat,
-      done.sent ? copy.landedSent : copy.alreadyOpen,
-      done.state === 'already_open' ? 'toast' : 'band',
-    )
+    if (done.sent) {
+      const copy = host.copy()
+      say(done.chat, copy.landedSent, done.state === 'already_open' ? 'toast' : 'band')
+    }
     host.move({ kind: 'chat', chat: done.chat, view: 'chat' }, true)
   }
 

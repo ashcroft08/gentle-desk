@@ -9,7 +9,7 @@ import '../../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chat, confirmDialog, detail } from '../../../src/test-support/phone'
+import { chat, confirmDialog, detail, message } from '../../../src/test-support/phone'
 import type { Act, ActOutcome, ActRequest } from '../act'
 import { attachmentCopy } from '../attachments/copy'
 import { downscaleImage } from '../attachments/downscale'
@@ -26,6 +26,17 @@ vi.mock('../attachments/downscale', async (importOriginal) => {
   return {
     ...actual,
     downscaleImage: vi.fn(async (file: Blob) => file),
+  }
+})
+
+vi.mock('../attachments/upload', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../attachments/upload')>()
+  return {
+    ...actual,
+    uploadAttachment: vi.fn(async (_task, onProgress) => {
+      onProgress(100)
+      return { ok: true, id: 'att-default' }
+    }),
   }
 })
 
@@ -265,6 +276,87 @@ describe('the held chat draft survives Dock remounts (S1, S2)', () => {
     await settle()
     expect(revoke).toHaveBeenCalledTimes(1)
     expect(revoke).toHaveBeenCalledWith('blob:viva')
+  })
+
+  it('keeps the draft, two images and previews while the reply streams into a rekeyed new chat', async () => {
+    const { revoke } = stubPreviews('blob:uno', 'blob:dos')
+    const COPY = phoneCopy('es')
+    const NEW = chat('new-1', { title: 'Chat nuevo', mark: 'Working' })
+    const STORED = chat('session:/sessions/fresh.jsonl', { title: 'Chat nuevo', mark: 'Working' })
+    const view = render(ChatBody, {
+      view: 'chat' as const,
+      chat: detail(NEW, { items: [], working: true }),
+      now: 0,
+      language: 'es' as const,
+      copy: COPY,
+      onReload: () => {},
+      onOpenAgent: vi.fn(),
+    })
+    await type('Mirá estas fotos')
+    await openSheet()
+    await pick(PHOTOS, [file('foto-1.png', 'image/png', 1000)])
+    await openSheet()
+    await pick(PHOTOS, [file('foto-2.png', 'image/png', 1000)])
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    await settle()
+    expect(revoke).not.toHaveBeenCalled()
+
+    await view.rerender({
+      view: 'chat' as const,
+      chat: detail(STORED, {
+        items: [
+          message('m1', 'User', 'Mirá estas fotos'),
+          message('m2', 'Assistant', 'Ahí las veo'),
+        ],
+        working: true,
+      }),
+      now: 0,
+      language: 'es' as const,
+      copy: COPY,
+      onReload: () => {},
+      onOpenAgent: vi.fn(),
+    })
+    await settle()
+
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Mirá estas fotos')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    const previews = Array.from(document.querySelectorAll('.pwa-thumb img')).map((img) =>
+      img.getAttribute('src'),
+    )
+    expect(previews).toEqual(['blob:uno', 'blob:dos'])
+    expect(revoke).not.toHaveBeenCalled()
+  })
+
+  it('keeps the draft and its images across an ordinary streaming delta of the same chat', async () => {
+    const { revoke } = stubPreviews('blob:uno', 'blob:dos')
+    const COPY = phoneCopy('es')
+    const ROW = chat('chat-one', { title: 'Seguimos', mark: 'Working' })
+    const view = render(ChatScreen, {
+      detail: detail(ROW, { items: [], working: true }),
+      copy: COPY,
+      act: recorder().act,
+    })
+    await type('Otra vez')
+    await openSheet()
+    await pick(PHOTOS, [file('foto-1.png', 'image/png', 1000)])
+    await openSheet()
+    await pick(PHOTOS, [file('foto-2.png', 'image/png', 1000)])
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+    await settle()
+
+    await view.rerender({
+      detail: detail(ROW, {
+        items: [message('m1', 'User', 'hola'), message('m2', 'Assistant', 'respuesta')],
+        working: true,
+      }),
+      copy: COPY,
+      act: recorder().act,
+    })
+    await settle()
+
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Otra vez')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(revoke).not.toHaveBeenCalled()
   })
 
   it('keeps the typed draft through the real dialog snapshot and loading flip', async () => {

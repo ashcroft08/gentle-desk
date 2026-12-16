@@ -53,10 +53,13 @@ pub const API_POLICY: &str =
 /// writes is a CSS property (`.style.height`), which a policy does not govern. So
 /// `style-src` needs no `'unsafe-inline'` and nothing but this origin is named:
 /// `default-src 'none'` closes everything the build does not ask for.
+/// `img-src` admits `blob:` because the attachment strip paints its downscaled
+/// preview from an object URL (`URL.createObjectURL`); no other directive allows a
+/// blob, so a blob worker or a blob connection stays closed.
 /// `tests/phone_static.rs` guards that: a build that adds any of it fails there
 /// rather than at the phone.
 pub const SHELL_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-     img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
+     img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
      base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The policy of the placeholder page a build with no bundle answers
