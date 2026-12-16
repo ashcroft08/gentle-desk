@@ -25,7 +25,7 @@
 
 {#if phase !== 'done'}
   <div class="pwa-splash" class:pwa-splash-out={phase === 'out'} aria-hidden="true">
-    <img class="pwa-splash-rose" src="./icons/icon-512.png" alt="" draggable="false" />
+    <img class="pwa-splash-rose" src="./icons/rose-splash.png" alt="" draggable="false" />
     <div class="pwa-splash-word">
       <WordMark />
     </div>

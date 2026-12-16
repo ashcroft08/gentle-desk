@@ -25,6 +25,7 @@ export const SHELL: readonly string[] = [
   './manifest.webmanifest',
   './icons/icon-128.png',
   './icons/icon-256.png',
+  './icons/rose-splash.png',
   NOTIFICATION_ICON_PATH,
   BADGE_PATH,
 ]
