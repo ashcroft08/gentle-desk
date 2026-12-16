@@ -9,6 +9,7 @@
 // URL of it is RELATIVE to the worker's own scope, which is the tailnet's root:
 // the phone opens `https://<machine>/` and Tailscale adds the server's secret
 // path itself. Nothing here builds an absolute URL: the scope is the page's.
+import { ROSE_DOTS, ROSE_HEIGHT, ROSE_WIDTH } from '../../src/brand/rose'
 import type { NotificationKind } from './push/copy'
 
 export { notificationCopy } from './push/copy'
@@ -89,31 +90,89 @@ export function shellUrl(scope: string, path: string): string {
 /** The three S2 moments, named exactly as the encrypted payload carries them. */
 export type PushKind = NotificationKind
 
-/** One decrypted push payload: only the kind, the chat title and its id. */
+/**
+ * One decrypted push payload: the kind, the chat title and its id, plus the
+ * optional workspace label and dialog message the sender adds for the content
+ * the artboard draws (T5).
+ */
 export interface PushPayload {
   kind: PushKind
   chat: string
   chatId: string
+  workspace?: string
+  message?: string
+}
+
+/** A trimmed non-empty optional string, or absent when null/unknown/empty. */
+function optionalText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
 }
 
 /** Read one decrypted payload, refusing anything this build does not know. */
 export function parsePushPayload(raw: unknown): PushPayload | null {
   if (raw === null || typeof raw !== 'object') return null
-  const value = raw as { kind?: unknown; chat?: unknown; chatId?: unknown }
+  const value = raw as {
+    kind?: unknown
+    chat?: unknown
+    chatId?: unknown
+    workspace?: unknown
+    message?: unknown
+  }
   if (value.kind !== 'needs-you' && value.kind !== 'question' && value.kind !== 'done') return null
   if (typeof value.chat !== 'string' || value.chat === '') return null
   if (typeof value.chatId !== 'string' || value.chatId === '') return null
-  return { kind: value.kind, chat: value.chat, chatId: value.chatId }
+  const workspace = optionalText(value.workspace)
+  const message = optionalText(value.message)
+  return {
+    kind: value.kind,
+    chat: value.chat,
+    chatId: value.chatId,
+    ...(workspace === undefined ? {} : { workspace }),
+    ...(message === undefined ? {} : { message }),
+  }
 }
 
-/** The options `showNotification` receives for one push (artboard G). */
+/** The notification title is the chat's own title (artboard `Postulaciones trabajo`). */
+export function notificationTitle(payload: PushPayload): string {
+  return payload.chat
+}
+
+/**
+ * The notification body: the workspace label and the message, as the artboard
+ * draws them (`Curriculum · ¿Borro cv_php_junior.pdf …?`). A missing message
+ * falls back to the per-kind words; an absent/unknown workspace adds nothing,
+ * and a workspace already present in the message is never repeated.
+ */
+export function notificationBody(
+  payload: PushPayload,
+  copy: { body: string },
+): string {
+  const message = (payload.message ?? copy.body).trim()
+  const workspace = (payload.workspace ?? '').trim()
+  if (workspace === '') return message
+  const messageLower = message.toLocaleLowerCase()
+  const workspaceLower = workspace.toLocaleLowerCase()
+  if (
+    messageLower === workspaceLower ||
+    messageLower.startsWith(`${workspaceLower} \u00b7`) ||
+    messageLower.startsWith(`${workspaceLower}:`) ||
+    messageLower.startsWith(`${workspaceLower} -`)
+  ) {
+    return message
+  }
+  return `${workspace} \u00b7 ${message}`
+}
+
+/** The options `showNotification` receives for one push (artboard G/T5). */
 export type NotificationOptions = {
   body: string
-  icon: string
   badge: string
   tag: string
   renotify: true
   requireInteraction: false
+  timestamp: number
   data: { chatId: string }
 }
 
@@ -121,20 +180,23 @@ export type NotificationOptions = {
  * The system notification's options for one payload. The tag is the chat id,
  * so a newer notice replaces the previous one of that chat; `renotify` is what
  * makes Android sound, vibrate and show the banner on that replacement instead
- * of silently swapping it (renotify requires a tag).
+ * of silently swapping it (renotify requires a tag). `timestamp` is when the
+ * push was produced so the OS draws its time (`Ahora`). The artboard leaves
+ * the actions row empty, so there are no action buttons.
  */
 export function notificationOptions(
   payload: PushPayload,
-  copy: { titlePrefix: string; body: string },
+  copy: { body: string },
   scope: string,
+  timestamp: number = Date.now(),
 ): NotificationOptions {
   return {
-    body: copy.body,
-    icon: shellUrl(scope, './icons/icon-256.png'),
+    body: notificationBody(payload, copy),
     badge: BADGE_DATA_URI,
     tag: payload.chatId,
     renotify: true,
     requireInteraction: false,
+    timestamp,
     data: { chatId: payload.chatId },
   }
 }
@@ -188,12 +250,47 @@ export function shouldShowPush(chatId: string, clients: readonly PushClient[]): 
   return true
 }
 
-/** A monochrome badge glyph for the status bar, as an inline SVG data URI. */
-export const BADGE_DATA_URI =
-  'data:image/svg+xml,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path fill="#ffffff" d="M48 12c-13.3 0-24 10.7-24 24v16.6L16 64.6V72h64v-7.4L72 52.6V36c0-13.3-10.7-24-24-24zm0 76a12 12 0 0 0 12-12H36a12 12 0 0 0 12 12z"/></svg>',
-  )
+/**
+ * The Gentle Shell rose as a monochrome alpha silhouette for the status bar,
+ * derived from the brand rose dot geometry (`apps/desktop/src/brand/rose.ts`):
+ * every horizontal run of lit dots becomes one filled subpath, centered in a
+ * square viewBox on a transparent background. Android tints the white shape.
+ */
+function roseBadgeSvg(): string {
+  const rows = new Map<number, number[]>()
+  for (const dot of ROSE_DOTS) {
+    const xs = rows.get(dot.y) ?? []
+    xs.push(dot.x)
+    rows.set(dot.y, xs)
+  }
+  const side = Math.max(ROSE_WIDTH, ROSE_HEIGHT)
+  const offsetX = (side - ROSE_WIDTH) / 2
+  const offsetY = (side - ROSE_HEIGHT) / 2
+  let path = ''
+  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
+    const xs = [...new Set(rows.get(y) ?? [])].sort((a, b) => a - b)
+    if (xs.length === 0) continue
+    let start = xs[0]
+    let end = xs[0]
+    const flush = () => {
+      const width = end - start + 1
+      path += `M${start + offsetX} ${y + offsetY}h${width}v1h-${width}z`
+    }
+    for (let index = 1; index < xs.length; index += 1) {
+      if (xs[index] === end + 1) {
+        end = xs[index]
+      } else {
+        flush()
+        start = xs[index]
+        end = xs[index]
+      }
+    }
+    flush()
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}"><path fill="#ffffff" d="${path}"/></svg>`
+}
+
+export const BADGE_DATA_URI = 'data:image/svg+xml,' + encodeURIComponent(roseBadgeSvg())
 
 /** The worker's language tag, mapped to the two languages the app speaks. */
 export function languageOf(tag: string): 'es' | 'en' {

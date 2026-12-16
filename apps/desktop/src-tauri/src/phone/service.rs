@@ -317,6 +317,8 @@ impl Service {
                     kind: MomentKind::Done,
                     chat_id: "gentle-desk".to_owned(),
                     title: "gentle-desk".to_owned(),
+                    workspace: None,
+                    message: None,
                 };
                 let _ = sender.send_moment(&store, &moment);
             }

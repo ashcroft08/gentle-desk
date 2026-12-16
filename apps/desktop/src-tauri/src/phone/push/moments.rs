@@ -6,9 +6,11 @@
 //! - an `AgentEnd` without a retry (or `AgentSettled`) is "terminó una
 //!   respuesta" (`done`).
 //!
-//! Nothing else is a moment, and no dialog, prompt or message text ever enters
-//! this type: a [`Moment`] carries the kind, the chat id and the chat title,
-//! which is exactly the three fields the encrypted payload may carry.
+//! Nothing else is a moment. A [`Moment`] carries the kind, the chat id, the
+//! chat title, the optional workspace label and the pending dialog's own line:
+//! no dialog prompt, transcript or model output ever enters it beyond that one
+//! bounded line, which the sender cuts before it is encrypted (phone-redesign
+//! T5, S1).
 
 use gentle_core::chat::Dialog;
 use gentle_core::rpc::RpcEvent;
@@ -35,15 +37,19 @@ impl MomentKind {
     }
 }
 
-/// One push moment: the kind, the chat's opaque id and its title. Never any
-/// dialog or message text.
+/// One push moment: the kind, the chat's opaque id and title, plus the
+/// optional workspace label and the pending dialog's own line (T5 content).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moment {
     pub kind: MomentKind,
     /// The id the phone's own snapshots use (`ChatId::as_str`).
     pub chat_id: String,
-    /// The chat title only, never the chat's folder path or any message text.
+    /// The chat title only, never the chat's folder path.
     pub title: String,
+    /// The workspace label (`SessionItem::project`), never its folder path.
+    pub workspace: Option<String>,
+    /// The pending dialog's own line, absent for a finished reply.
+    pub message: Option<String>,
 }
 
 /// The mapping a `Dialog` kind takes (L3, L6).
@@ -53,6 +59,30 @@ pub(crate) fn dialog_kind(dialog: &Dialog) -> MomentKind {
         Dialog::Select { .. } | Dialog::Input { .. } | Dialog::Editor { .. } => {
             MomentKind::Question
         }
+    }
+}
+
+/// The one line a pending dialog shows for the notification body: a confirm's
+/// message (its title when the message is empty) and the title of the others.
+/// Trimmed, or absent when what it holds is only whitespace.
+pub(crate) fn dialog_message(dialog: &Dialog) -> Option<String> {
+    let text = match dialog {
+        Dialog::Confirm { title, message, .. } => {
+            if message.trim().is_empty() {
+                title
+            } else {
+                message
+            }
+        }
+        Dialog::Select { title, .. }
+        | Dialog::Input { title, .. }
+        | Dialog::Editor { title, .. } => title,
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
     }
 }
 

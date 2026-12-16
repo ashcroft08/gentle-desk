@@ -2,6 +2,7 @@
 // keep, and the one thing it may never cache - a path of the API.
 
 import { describe, expect, it } from 'vitest'
+import { ROSE_DOTS } from '../../src/brand/rose'
 import {
   BADGE_DATA_URI,
   CACHE,
@@ -11,8 +12,10 @@ import {
   handlable,
   isApiPath,
   NETWORK_TIMEOUT_MS,
+  notificationBody,
   notificationCopy,
   notificationOptions,
+  notificationTitle,
   originOf,
   parsePushPayload,
   SHELL,
@@ -101,14 +104,31 @@ describe('the shell it keeps', () => {
 })
 
 describe('the push handlers (web-push T5)', () => {
-  it('reads only the three-field payload the server encrypts', () => {
+  it('reads the required payload fields and the optional workspace and message', () => {
     expect(parsePushPayload({ kind: 'needs-you', chat: 'refactor-auth', chatId: 'c1' })).toEqual({
       kind: 'needs-you',
       chat: 'refactor-auth',
       chatId: 'c1',
     })
-    expect(parsePushPayload({ kind: 'question', chat: 'web', chatId: 'c2' })).not.toBeNull()
-    expect(parsePushPayload({ kind: 'done', chat: 'release', chatId: 'c3' })).not.toBeNull()
+    expect(
+      parsePushPayload({
+        kind: 'question',
+        chat: 'Postulaciones trabajo',
+        chatId: 'c2',
+        workspace: 'Curriculum',
+        message: '¿Borro cv_php_junior.pdf para no duplicar?',
+      }),
+    ).toEqual({
+      kind: 'question',
+      chat: 'Postulaciones trabajo',
+      chatId: 'c2',
+      workspace: 'Curriculum',
+      message: '¿Borro cv_php_junior.pdf para no duplicar?',
+    })
+    // Null, empty or unknown optional fields are simply absent, never a refusal.
+    expect(
+      parsePushPayload({ kind: 'done', chat: 'release', chatId: 'c3', workspace: null, message: '' }),
+    ).toEqual({ kind: 'done', chat: 'release', chatId: 'c3' })
     for (const bad of [
       null,
       'not an object',
@@ -118,6 +138,48 @@ describe('the push handlers (web-push T5)', () => {
     ]) {
       expect(parsePushPayload(bad)).toBeNull()
     }
+  })
+
+  it('uses the chat title as the notification title', () => {
+    expect(
+      notificationTitle({ kind: 'needs-you', chat: 'Postulaciones trabajo', chatId: 'c1' }),
+    ).toBe('Postulaciones trabajo')
+  })
+
+  it('builds the body as workspace and message, without repeating an unknown or present workspace', () => {
+    const needsYouEs = notificationCopy('needs-you', 'es')
+    const question = {
+      kind: 'question' as const,
+      chat: 'Postulaciones trabajo',
+      chatId: 'c1',
+      workspace: 'Curriculum',
+      message: '¿Borro cv_php_junior.pdf para no duplicar?',
+    }
+    expect(notificationBody(question, needsYouEs)).toBe(
+      'Curriculum · ¿Borro cv_php_junior.pdf para no duplicar?',
+    )
+    // Unknown/absent workspace: the message alone.
+    expect(notificationBody({ ...question, workspace: undefined }, needsYouEs)).toBe(
+      '¿Borro cv_php_junior.pdf para no duplicar?',
+    )
+    // Already present in the message: never duplicated.
+    expect(
+      notificationBody(
+        { ...question, message: 'Curriculum · ¿Borro cv_php_junior.pdf para no duplicar?' },
+        needsYouEs,
+      ),
+    ).toBe('Curriculum · ¿Borro cv_php_junior.pdf para no duplicar?')
+    // No message: the per-kind words in both languages, with and without workspace.
+    const done = { kind: 'done' as const, chat: 'release', chatId: 'c2', workspace: 'Curriculum' }
+    expect(notificationBody(done, notificationCopy('done', 'es'))).toBe(
+      'Curriculum · Terminó una respuesta.',
+    )
+    expect(notificationBody(done, notificationCopy('done', 'en'))).toBe(
+      'Curriculum · A reply finished.',
+    )
+    expect(notificationBody({ ...done, workspace: undefined }, notificationCopy('done', 'en'))).toBe(
+      'A reply finished.',
+    )
   })
 
   it('words the title and the artboard one-liner per kind in both languages', () => {
@@ -138,18 +200,24 @@ describe('the push handlers (web-push T5)', () => {
   })
 
   it('keeps the chat tag and asks Android to alert again on replacement', () => {
+    const now = 1_700_000_000_000
     for (const kind of ['needs-you', 'question', 'done'] as const) {
       const payload = { kind, chat: 'refactor-auth', chatId: 'c1' }
       const copy = notificationCopy(kind, 'es')
-      expect(notificationOptions(payload, copy, SCOPE)).toEqual({
+      const options = notificationOptions(payload, copy, SCOPE, now)
+      expect(options).toEqual({
         body: copy.body,
-        icon: `${SCOPE}icons/icon-256.png`,
         badge: BADGE_DATA_URI,
         tag: 'c1',
         renotify: true,
         requireInteraction: false,
+        timestamp: now,
         data: { chatId: 'c1' },
       })
+      // The artboard's actions row stays empty: no action buttons, and no
+      // large icon on the right of the card.
+      expect(options).not.toHaveProperty('actions')
+      expect(options).not.toHaveProperty('icon')
     }
   })
 
@@ -163,9 +231,32 @@ describe('the push handlers (web-push T5)', () => {
     expect(chatIdFrom({})).toBeNull()
   })
 
-  it('ships a monochrome SVG badge as a data URI', () => {
+  it('ships the Gentle Shell rose as a white-on-transparent square alpha badge, no longer the bell', () => {
     expect(BADGE_DATA_URI.startsWith('data:image/svg+xml,')).toBe(true)
-    expect(decodeURIComponent(BADGE_DATA_URI)).toContain('fill="#ffffff"')
+    const decoded = decodeURIComponent(BADGE_DATA_URI)
+    expect(decoded).toContain('viewBox="0 0 80 80"')
+    expect(decoded).toContain('fill="#ffffff"')
+    expect(decoded.match(/fill="#ffffff"/g)).toHaveLength(1)
+    // Pure alpha: no background rect and no bell glyph.
+    expect(decoded).not.toContain('<rect')
+    expect(decoded).not.toContain('M48 12')
+    expect(decoded).not.toContain('viewBox="0 0 96 96"')
+    // Derived from the brand rose geometry: one closed subpath per horizontal
+    // run of lit dots in ROSE_DOTS.
+    const rows = new Map<number, Set<number>>()
+    for (const dot of ROSE_DOTS) {
+      if (!rows.has(dot.y)) rows.set(dot.y, new Set())
+      rows.get(dot.y)?.add(dot.x)
+    }
+    let runs = 0
+    for (const xs of rows.values()) {
+      const sorted = [...xs].sort((a, b) => a - b)
+      runs += 1
+      for (let index = 1; index < sorted.length; index += 1) {
+        if (sorted[index] !== sorted[index - 1] + 1) runs += 1
+      }
+    }
+    expect((decoded.match(/z/g) ?? []).length).toBe(runs)
   })
 
   it('shows the push unless a visible client is already on that same chat', () => {

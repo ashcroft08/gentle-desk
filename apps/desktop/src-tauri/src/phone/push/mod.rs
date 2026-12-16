@@ -58,12 +58,14 @@ use base64::Engine;
 
 pub use encrypt::{encrypt_aes128gcm, AES128GCM_RECORD_SIZE};
 use keys::KeyMaterial;
-pub(crate) use moments::{dialog_kinds, event_signal, EventMoment, FoldMoments};
+pub(crate) use moments::{
+    dialog_kind, dialog_kinds, dialog_message, event_signal, EventMoment, FoldMoments,
+};
 pub use moments::{Moment, MomentKind};
 pub use send::{
-    HttpTransport, PushPost, PushSender, PushTransport, MAX_PUSH_TITLE_CHARS,
-    PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE, PUSH_TTL_SECS, PUSH_URGENCY_HIGH,
-    PUSH_URGENCY_NORMAL, RATE_LIMIT_BACKOFF,
+    HttpTransport, PushPost, PushSender, PushTransport, MAX_PUSH_MESSAGE_CHARS,
+    MAX_PUSH_TITLE_CHARS, MAX_PUSH_WORKSPACE_CHARS, PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE,
+    PUSH_TTL_SECS, PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, RATE_LIMIT_BACKOFF,
 };
 pub use subscriptions::{
     device_label, NetworkErrorKind, PushAttempt, PushOutcome, Subscription, SubscriptionKeys,
