@@ -12,6 +12,7 @@ import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { savedRow, savedView } from '../../../src/test-support/phone'
 import { phoneCopy } from '../copy'
+import type { Chip } from '../history'
 import History from './History.svelte'
 
 const ES = phoneCopy('es')
@@ -22,18 +23,78 @@ const ROWS = [
   savedRow('b', { title: 'Diagnose stremio streaming', workspace: 'kuska_soft_web', message_count: 12 }),
 ]
 
+const CHIPS: Chip[] = [
+  { id: 'id-a', label: 'gentle-desk', needsYou: false },
+  { id: 'id-b', label: 'kuska_soft_web', needsYou: false },
+]
+
 afterEach(cleanup)
 
 describe('the list of the history', () => {
-  it('draws one row per saved session: its title, its workspace label and its count', () => {
+  it('draws one row per saved session: its title, its count, its folder line and its age', () => {
     render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
 
     expect(screen.getByText('Fix the sidebar mark')).toBeTruthy()
-    // The LABEL and the count, never a path: the phone never receives one (S3).
-    expect(screen.getByText('gentle-desk \u00b7 41 mensajes')).toBeTruthy()
-    expect(screen.getByText('kuska_soft_web \u00b7 12 mensajes')).toBeTruthy()
+    // The count and the LABEL on their own lines, never a path (S3).
+    expect(screen.getByText('41 mensajes')).toBeTruthy()
+    expect(screen.getByText('12 mensajes')).toBeTruthy()
+    expect(screen.getByText('gentle-desk')).toBeTruthy()
+    expect(screen.getByText('kuska_soft_web')).toBeTruthy()
     // The age is the inbox cards' own rule (`format.agoIn`), so both rows read it.
     expect(screen.getAllByText('3 d')).toHaveLength(2)
+  })
+
+  it('draws the history header with the arrow back, the title and the live count', async () => {
+    const onBack = vi.fn()
+    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onBack, onOpen: () => {} })
+
+    expect(screen.getByRole('heading', { name: 'Historial' })).toBeTruthy()
+    expect(screen.getByText('2 conversaciones en total')).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Volver a los chats' }))
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('narrows the list by title as the search pill is typed, and updates the count', async () => {
+    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
+
+    const search = screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' })
+    await fireEvent.input(search, { target: { value: 'stremio' } })
+
+    expect(screen.queryByText('Fix the sidebar mark')).toBeNull()
+    expect(screen.getByText('Diagnose stremio streaming')).toBeTruthy()
+    expect(screen.getByText('1 conversaci\u00f3n en total')).toBeTruthy()
+  })
+
+  it('says no conversations match when the search leaves none', async () => {
+    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
+
+    const search = screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' })
+    await fireEvent.input(search, { target: { value: 'nothing here' } })
+
+    expect(screen.getByText('No hay conversaciones que coincidan.')).toBeTruthy()
+    expect(screen.queryByText('Fix the sidebar mark')).toBeNull()
+  })
+
+  it('draws the workspace filter pills and reports the chosen one', async () => {
+    const onFilter = vi.fn()
+    render(History, {
+      saved: savedView(ROWS),
+      language: 'es',
+      copy: ES,
+      chips: CHIPS,
+      filter: 'id-a',
+      onFilter,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByRole('group', { name: 'Filtrar por proyecto' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'gentle-desk' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
+    expect(onFilter).toHaveBeenCalledWith(null)
   })
 
   it('marks every row with the history glyph, and never with a chat state', () => {
@@ -81,10 +142,12 @@ describe('the list of the history', () => {
     expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'b' })
   })
 
-  it('writes the same rows in English', () => {
+  it('writes the same rows and count in English', () => {
     render(History, { saved: savedView(ROWS), language: 'en', copy: EN, onOpen: () => {} })
 
-    expect(screen.getByText('gentle-desk \u00b7 41 messages')).toBeTruthy()
+    expect(screen.getByText('2 conversations in total')).toBeTruthy()
+    expect(screen.getByText('41 messages')).toBeTruthy()
+    expect(screen.getByText('gentle-desk')).toBeTruthy()
   })
 })
 
@@ -95,7 +158,7 @@ describe('what the screen says when there is nothing to draw', () => {
     // One live region for a reader, and stable space (the skeleton) for the eye.
     expect(screen.getByRole('status').textContent).toBe('Cargando el historial…')
     expect(document.querySelectorAll('.pwa-skrow').length).toBeGreaterThan(0)
-    expect(screen.queryAllByRole('button')).toEqual([])
+    expect(document.querySelectorAll('.pwa-saved')).toHaveLength(0)
   })
 
   it('says the history is empty instead of drawing nothing', () => {

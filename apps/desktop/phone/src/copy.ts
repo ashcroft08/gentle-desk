@@ -83,6 +83,10 @@ export interface PhoneCopy extends PushCopy {
   /** The screen's subtitle: the real total of the filter that is on. */
   historyCount: (total: number) => string
   historyCountIn: (total: number, label: string) => string
+  /** The history search pill's own name. */
+  searchHistory: string
+  /** What the filtered or searched history says with no row left. */
+  noHistoryMatches: string
   /** How much of the list is drawn, and that these are the most recent. */
   historyLimit: (shown: number, total: number) => string
   historyLimitIn: (shown: number, total: number, label: string) => string
@@ -135,8 +139,7 @@ const ENGLISH: BaseCopy = {
   chat: 'Chat',
   tasks: 'Tasks',
   agents: 'Agents',
-  tasksSummary: (running, pending, done) =>
-    `${running} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
+  tasksSummary: (running, pending, done) => `${running} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
   tasksCurrent: 'In progress',
   emptyTasks: 'No tasks in this chat',
   backToChats: 'Back to the chats',
@@ -166,9 +169,11 @@ const ENGLISH: BaseCopy = {
   history: 'History',
   openHistory: (total) =>
     `Open the history, ${total} ${total === 1 ? 'conversation' : 'conversations'}`,
-  historyCount: (total) => `${total} ${total === 1 ? 'conversation' : 'conversations'}`,
+  historyCount: (total) => `${total} ${total === 1 ? 'conversation' : 'conversations'} in total`,
   historyCountIn: (total, label) =>
     `${total} ${total === 1 ? 'conversation' : 'conversations'} in ${label}`,
+  searchHistory: 'Search conversations\u2026',
+  noHistoryMatches: 'No conversations match.',
   historyLimit: (shown, total) => `${shown} of ${total}, the most recent`,
   historyLimitIn: (shown, total, label) => `${shown} of ${total}, the most recent in ${label}`,
   emptyHistory: 'There are no conversations in the history yet',
@@ -202,8 +207,7 @@ const SPANISH: typeof ENGLISH = {
   chat: 'Chat',
   tasks: 'Tareas',
   agents: 'Agentes',
-  tasksSummary: (running, pending, done) =>
-    `${running} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
+  tasksSummary: (running, pending, done) => `${running} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
   tasksCurrent: 'En curso',
   emptyTasks: 'Sin tareas en este chat',
   backToChats: 'Volver a los chats',
@@ -235,9 +239,11 @@ const SPANISH: typeof ENGLISH = {
   history: 'Historial',
   openHistory: (total) =>
     `Abrir el historial, ${total} ${total === 1 ? 'conversación' : 'conversaciones'}`,
-  historyCount: (total) => `${total} ${total === 1 ? 'conversación' : 'conversaciones'}`,
+  historyCount: (total) => `${total} ${total === 1 ? 'conversación' : 'conversaciones'} en total`,
   historyCountIn: (total, label) =>
     `${total} ${total === 1 ? 'conversación' : 'conversaciones'} de ${label}`,
+  searchHistory: 'Buscar conversaciones\u2026',
+  noHistoryMatches: 'No hay conversaciones que coincidan.',
   historyLimit: (shown, total) => `${shown} de ${total}, las más recientes`,
   historyLimitIn: (shown, total, label) => `${shown} de ${total}, las más recientes de ${label}`,
   emptyHistory: 'Todavía no hay conversaciones en el historial',

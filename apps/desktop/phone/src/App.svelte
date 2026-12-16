@@ -144,18 +144,20 @@
 {/snippet}
 
 <div class="pwa-app">
-  <Header
-    title={head.title}
-    subtitle={head.context}
-    back={head.back}
-    onBack={head.back === null ? null : shell.goBack}
-    live={route.kind === 'inbox' || route.kind === 'chat' ? false : shell.live}
-    status={route.kind === 'inbox' || route.kind === 'chat' ? (shell.live ? copy.online : copy.reconnectingChip) : null}
-    actions={route.kind === 'inbox' ? inboxActions : undefined}
-    {copy}
-  />
+  {#if route.kind !== 'history'}
+    <Header
+      title={head.title}
+      subtitle={head.context}
+      back={head.back}
+      onBack={head.back === null ? null : shell.goBack}
+      live={route.kind === 'inbox' || route.kind === 'chat' ? false : shell.live}
+      status={route.kind === 'inbox' || route.kind === 'chat' ? (shell.live ? copy.online : copy.reconnectingChip) : null}
+      actions={route.kind === 'inbox' ? inboxActions : undefined}
+      {copy}
+    />
+  {/if}
   <Band live={band} silent={shell.silent} {copy} shown={route.kind !== 'inbox' && route.kind !== 'chat'} />
-  {#if chips.shown}
+  {#if chips.shown && route.kind !== 'history'}
     <Chips chips={chips.list} {filter} {copy} onFilter={chips.choose} />
   {/if}
   {#if route.kind === 'chat'}
@@ -186,14 +188,7 @@
     />
   {:else if route.kind === 'history'}
     <History
-      {saved}
-      label={chips.label}
-      {language}
-      {copy}
-      scrollTop={chips.scroll}
-      focusRow={chips.focus}
-      onScroll={chips.scrolled}
-      onOpen={chips.open}
+      {saved} label={chips.label} chips={chips.list} {filter} onFilter={chips.choose} onBack={shell.goBack} {language} {copy} scrollTop={chips.scroll} focusRow={chips.focus} onScroll={chips.scrolled} onOpen={chips.open}
     />
   {:else if route.kind === 'saved'}
     <Saved

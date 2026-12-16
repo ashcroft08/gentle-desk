@@ -20,11 +20,12 @@ the code. This is the UI phase after 0.10.0.
 - T1 (S1, S2, S4, S5) worker: `principal.html` - the Chats home: sticky header with title + bell + new chat + connection chip, workspace pills with counts, the four status sections (te necesitan / working / unread / open) with chat cards and their menu, the Historial entry, and the four bottom sheets (notifications toggle, new chat with workspace picker + composer, attachments, chat actions). Reuse the existing phone projection/chrome; keep the mockups' visual intent with our tokens and Svelte. Commit: 2d587c8
 - T2 (S1, S2) worker: `principal_reconectando.html` - the offline/reconnecting state of the same screen (subconjunto de T1). Commit: 76d12c8
 - T3 (S1, S2, S3) worker: `chat.html` - conversation screen with the segmented Chat / Tareas / Agentes tabs, the Tareas compact card ("N de M", progress, in-progress task), the agent cards, the sticky composer footer with attachments. Commit: 7983394
-- T4 (S1, S2, S6) worker: `historial.html` - history list filtered by project with the search pill drawn and working. Commit: -
-- T5 (S6): `notificacion_celular.html` - PENDING maintainer decision on scope (reference only vs in-app card). Commit: -
+- T4 (S1, S2, S6) worker: `historial.html` - history list filtered by project with the search pill drawn and working. Commit: 6ca036d
+- T5 (S1, S2) worker: align the CONTENT of the phone push with `notificacion_celular.html` (the card style is OS-drawn and cannot be styled): chat title as title, workspace + message as body, timestamp, large icon the rose or logo, optional actions row; touches the push sender (Rust) and sw.ts with pure payload-rule tests. Commit: -
 
 ## Log
 
 - L1 (2026-12-16, maintainer, verbatim): «una cosa los mockups es solo para que sigas el diseño pero no copies el codigo tal como esta eso no es optimo y la paleta de colores es la nuestra»
 - L2 (2026-12-16, maintainer, earlier): «Para el celular decidimos que la única sección nueva del panel es Tareas (tarjeta compacta con "N de M", progreso y la tarea en curso); lo demás del panel queda en la compu.»
 - L3 (2026-12-16, maintainer, earlier): «Minimalismo: es la dirección permanente de la PWA.»
+- L4 (2026-12-16, maintainer, verbatim): «aahh ya, en si mas queria que siguiera el diseño del contenido de lo que se muestra eso si es posible?» - the notification content (workspace, title, message, timestamp, icon) should follow the mockup; the visual card style stays with Android. Default: workspace in the body as `Curriculum · ...`.

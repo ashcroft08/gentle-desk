@@ -14,6 +14,7 @@ import type {
 } from '../../src/phone/contract'
 import type { PhoneCopy } from './copy'
 import { agentMeta, contextLine, savedContext } from './format'
+import { historySubtitle } from './history'
 import type { Route } from './routes'
 
 /** One screen's header: the title, the line under it, and the arrow's word. */
@@ -39,15 +40,9 @@ export function headOf(here: Route, world: HeadWorld): Head {
   const { copy, language, now, label, inbox, chat, agent, saved, thread } = world
   if (here.kind === 'inbox') return { title: copy.chats, context: null, back: null }
   if (here.kind === 'history') {
-    const total = saved?.total ?? 0
     return {
       title: copy.history,
-      context:
-        saved === null
-          ? null
-          : label === null
-            ? copy.historyCount(total)
-            : copy.historyCountIn(total, label),
+      context: saved === null ? null : historySubtitle(saved.total, label, copy),
       back: copy.backToChats,
     }
   }
