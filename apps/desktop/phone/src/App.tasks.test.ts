@@ -92,9 +92,8 @@ async function mountChat() {
 async function switchTab(name: string): Promise<void> {
   await fireEvent.click(screen.getByRole('tab', { name }))
   await settle()
-  // A tab is its own route, so the shell opens the chat's stream again and the
-  // first event of that stream is a fresh snapshot.
-  await pushSnapshot()
+  // A tab is a view of the same chat: the held snapshot and stream stay, so no
+  // fresh snapshot is needed for the new view to draw.
 }
 
 describe('the conversation screen (T3)', () => {

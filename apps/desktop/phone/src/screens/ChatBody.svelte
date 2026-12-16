@@ -5,6 +5,7 @@
   // where they are.
   import type {
     LanguageView,
+    PhoneAgentView_Serialize as Agent,
     PhoneChatDetailView_Serialize as Chat,
   } from '../../../src/phone/contract'
   import { rekeyDraft } from '../composer/draftStore.svelte'
@@ -44,6 +45,10 @@
     return detail.rows_loaded === false && detail.items.length === 0 && detail.dropped === 0
   }
 
+  function openAgent(row: Agent): void {
+    onOpenAgent(chat, row.id)
+  }
+
   // A streaming snapshot may rekey the same chat from `new-N` to its session id
   // while the Dock is swapped out for loading; move the held draft with it.
   let shownChat: string | null = null
@@ -58,16 +63,20 @@
 
 {#if chat === null || pending(chat)}
   <ChatLoading {language} {copy} />
-{:else if view === 'agents'}
-  <Agents
-    agents={chat.agents}
-    {now}
-    {language}
-    {copy}
-    onOpen={(row) => onOpenAgent(chat, row.id)}
-  />
-{:else if view === 'tasks'}
-  <Tasks agents={chat.agents} {language} {copy} />
 {:else}
-  <ChatScreen detail={chat} {copy} {onReload} />
+  <div class="pwa-view" hidden={view !== 'chat'}>
+    <ChatScreen detail={chat} {copy} {onReload} />
+  </div>
+  <div class="pwa-view" hidden={view !== 'tasks'}>
+    <Tasks agents={chat.agents} {language} {copy} />
+  </div>
+  <div class="pwa-view" hidden={view !== 'agents'}>
+    <Agents
+      agents={chat.agents}
+      {now}
+      {language}
+      {copy}
+      onOpen={openAgent}
+    />
+  </div>
 {/if}
