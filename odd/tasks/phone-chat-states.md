@@ -20,7 +20,7 @@ and asked for them to be implemented before a few small fixes.
 
 - T1 (S1, S2) worker: read-only preview state from `chat_solo_lectura_pc.html`. Commit: 3e4a57b
 - T2 (S1, S2) worker: too-large (over 8 MiB) session state from `chat_sesion_grande_8_mib.html`. Commit: 374e58c
-- T3 (S1, S2) worker: chat loading screen from `chat_cargando.html`. Commit: -
+- T3 (S1, S2) worker: chat loading screen from `chat_cargando.html`. Commit: 7e04c94
 
 ## Log
 
