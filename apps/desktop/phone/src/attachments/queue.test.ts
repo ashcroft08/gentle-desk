@@ -57,4 +57,20 @@ describe('the attachment preview lifecycle', () => {
     attachments.dispose()
     expect(revoke).toHaveBeenCalledWith('blob:foto-2')
   })
+
+  it('ignores a repeated removal of an item already gone, revoking and asking once', async () => {
+    const revoke = vi.fn()
+    const remove = vi.fn(async () => true)
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:foto-3'), revokeObjectURL: revoke })
+    const attachments = createAttachments({ chat: () => 'chat-one', upload, remove })
+
+    attachments.add('image', [photo()])
+    await settle()
+    const item = attachments.items[0]
+    attachments.remove(item)
+    attachments.remove(item)
+
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
 })

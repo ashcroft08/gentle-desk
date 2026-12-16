@@ -31,9 +31,20 @@
     onReload: () => void
     onOpenAgent: (of: Chat | null, agent: string) => void
   } = $props()
+
+  /**
+   * Whether the snapshot's rows are still on their way (phone-loading-thumbs
+   * T1/S1): the first snapshot of an opening chat arrives with an empty row list
+   * and its mark `Opening`, so `chat === null` alone missed every real opening.
+   * A chat with rows, or a loaded zero-row chat (mark no longer `Opening`), draws
+   * the normal screen and its honest empty text.
+   */
+  function pending(detail: Chat): boolean {
+    return detail.chat.mark === 'Opening' && detail.items.length === 0 && detail.dropped === 0
+  }
 </script>
 
-{#if chat === null}
+{#if chat === null || pending(chat)}
   <ChatLoading {language} {copy} />
 {:else if view === 'agents'}
   <Agents

@@ -149,10 +149,11 @@ export function createAttachments(host: AttachmentHost) {
 
   /** Drops one row and, when the server had already stored it, asks it back off. */
   function remove(item: AttachmentItem): void {
-    revokePreview(items.find((entry) => entry.key === item.key)?.previewUrl ?? item.previewUrl)
-    items = items.filter((entry) => entry.key !== item.key)
-    blobs.delete(item.key)
-    if (!deferred && item.serverId !== null) void removeFn(item.chat, item.serverId)
+    const current = items.find((entry) => entry.key === item.key)
+    if (current === undefined) return
+    revokePreview(current.previewUrl)
+    items = items.filter((entry) => entry.key !== current.key); blobs.delete(current.key)
+    if (!deferred && current.serverId !== null) void removeFn(current.chat, current.serverId)
   }
 
   /** Empties the strip after a send the server accepted (or a fresh start). */

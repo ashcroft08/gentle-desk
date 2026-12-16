@@ -11,7 +11,7 @@ import { adoptLanguage } from '../../../src/i18n/language.svelte'
 import { attachmentCopy } from '../attachments/copy'
 import { composerCopy } from '../composer/copy'
 import { phoneCopy } from '../copy'
-import { chat, detail } from '../../../src/test-support/phone'
+import { chat, detail, message } from '../../../src/test-support/phone'
 import ChatBody from './ChatBody.svelte'
 
 const ES = phoneCopy('es')
@@ -87,6 +87,56 @@ describe('a chat that is still opening (S6)', () => {
       expect(screen.getByText('Cargando conversación...')).toBeTruthy()
       cleanup()
     }
+  })
+})
+
+describe('a chat snapshot whose rows are still pending (S1)', () => {
+  it('shows the loading screen when the opening snapshot has no rows yet', () => {
+    const view = body('chat', detail(ROW, { chat: chat('chat-one', { mark: 'Opening' }), items: [] }))
+
+    expect(screen.queryByText(ES.emptyThread)).toBeNull()
+    expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(screen.getByRole('status').textContent?.trim()).toBe('Cargando conversación...')
+    expect(view.container.querySelector('.pwa-spin')).toBeTruthy()
+    expect(view.container.querySelector('.pwa-load-sk')).toBeTruthy()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: composerCopy('es').send }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('draws the rows as soon as they land, even if the chat is still marked opening', () => {
+    const view = body(
+      'chat',
+      detail(ROW, {
+        chat: chat('chat-one', { mark: 'Opening' }),
+        items: [message('msg-1', 'User', 'Hola')],
+      }),
+    )
+
+    expect(screen.getByText('Hola')).toBeTruthy()
+    expect(screen.queryByText(ES.emptyThread)).toBeNull()
+    expect(view.container.querySelector('[aria-busy="true"]')).toBeNull()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.disabled).toBe(false)
+  })
+
+  it('keeps the opening snapshot pending on tasks and agents too', () => {
+    for (const viewName of ['tasks', 'agents'] as const) {
+      body(viewName, detail(ROW, { chat: chat('chat-one', { mark: 'Opening' }), items: [] }))
+      expect(screen.queryByText(ES.emptyTasks)).toBeNull()
+      expect(screen.queryByText(ES.emptyAgents)).toBeNull()
+      expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  it('shows the honest empty message once a zero-row answer landed (mark no longer opening)', () => {
+    const view = body('chat', detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [] }))
+
+    expect(screen.getByText(ES.emptyThread)).toBeTruthy()
+    expect(view.container.querySelector('[aria-busy="true"]')).toBeNull()
   })
 })
 
