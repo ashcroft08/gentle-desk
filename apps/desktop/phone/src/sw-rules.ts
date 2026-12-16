@@ -13,8 +13,12 @@ import type { NotificationKind } from './push/copy'
 
 export { notificationCopy } from './push/copy'
 
-/** The app's rose icon, dark-backed, for the notification's large icon. */
-export const NOTIFICATION_ICON_PATH = './icons/icon-512.png'
+/** The dark-backed rose tile with a kind marker, per moment (S10/T7). */
+export const NOTIFICATION_ICONS: Record<NotificationKind, string> = {
+  'needs-you': './icons/rose-kind-needs.png',
+  question: './icons/rose-kind-question.png',
+  done: './icons/rose-kind-done.png',
+}
 
 /** The white rose silhouette on transparent, for the status-bar badge. */
 export const BADGE_PATH = './icons/rose-badge.png'
@@ -26,7 +30,7 @@ export const SHELL: readonly string[] = [
   './icons/icon-128.png',
   './icons/icon-256.png',
   './icons/rose-splash.png',
-  NOTIFICATION_ICON_PATH,
+  ...Object.values(NOTIFICATION_ICONS),
   BADGE_PATH,
 ]
 
@@ -41,7 +45,7 @@ export const API_MARK = '/api/'
 export const NETWORK_TIMEOUT_MS = 3000
 
 /** The cache's own name, versioned so an update can drop the one before it. */
-export const CACHE = 'gentle-phone-shell-v5'
+export const CACHE = 'gentle-phone-shell-v6'
 
 /** The prefix every cache of this worker starts with, so nothing else is dropped. */
 export const CACHE_PREFIX = 'gentle-phone-shell-'
@@ -200,7 +204,7 @@ export function notificationOptions(
 ): NotificationOptions {
   return {
     body: notificationBody(payload, copy),
-    icon: shellUrl(scope, NOTIFICATION_ICON_PATH),
+    icon: shellUrl(scope, NOTIFICATION_ICONS[payload.kind]),
     badge: shellUrl(scope, BADGE_PATH),
     tag: payload.chatId,
     renotify: true,
