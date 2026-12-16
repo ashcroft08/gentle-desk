@@ -2115,6 +2115,81 @@ body {
   }
 }
 
+/* The chat opening (phone-chat-states T3/S6, artboard chat_cargando.html): the
+   quiet status row, the two user bubbles and two assistant blocks that hold the
+   thread's space, and the composer drawn disabled under them. The bars reuse
+   `.pwa-sk` and its pulse, which only runs when motion is allowed. */
+.pwa-load {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 16px 24px;
+}
+
+.pwa-load-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.pwa-load-status .pwa-spin {
+  width: 16px;
+  height: 16px;
+}
+
+.pwa-load-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.pwa-sk-u {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pwa-sk-a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-sk.pwa-skb {
+  max-width: 75%;
+  height: 44px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--surface2);
+}
+
+.pwa-sk.pwa-skl {
+  height: 16px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+/* The dock while the chat opens: the same composer, quiet and inert. */
+.pwa-dock.pwa-off .pwa-entry {
+  opacity: 0.75;
+}
+
+.pwa-dock.pwa-off .pwa-clip:disabled,
+.pwa-dock.pwa-off .pwa-ta:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
 /* ------------------------------------------- the dormant composer of S4
    The resume dock: the obvious primary "Abrir en tu computadora" action, the
    optional composer whose purpose is said in plain words, and the one line a

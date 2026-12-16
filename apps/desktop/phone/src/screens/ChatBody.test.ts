@@ -1,0 +1,103 @@
+// The conversation body while the chat's first snapshot has not arrived
+// (phone-chat-states T3/S6, artboard chat_cargando.html): the body is busy, a
+// quiet status row says the conversation is loading, a pulsing skeleton holds
+// the space, and the composer stays drawn but disabled. A loaded chat with no
+// rows keeps its honest empty message.
+
+import '../../../src/test-support/dom-env'
+import { cleanup, render, screen } from '@testing-library/svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { adoptLanguage } from '../../../src/i18n/language.svelte'
+import { attachmentCopy } from '../attachments/copy'
+import { composerCopy } from '../composer/copy'
+import { phoneCopy } from '../copy'
+import { chat, detail } from '../../../src/test-support/phone'
+import ChatBody from './ChatBody.svelte'
+
+const ES = phoneCopy('es')
+const EN = phoneCopy('en')
+const ROW = chat('chat-one', { title: 'Seguimos con gentle-desk' })
+
+beforeEach(() => adoptLanguage('es'))
+
+afterEach(cleanup)
+
+function body(view: 'chat' | 'tasks' | 'agents', chatValue = null as ReturnType<typeof detail> | null, copy = ES, language: 'es' | 'en' = 'es') {
+  return render(ChatBody, {
+    view,
+    chat: chatValue,
+    now: 0,
+    language,
+    copy,
+    onReload: () => {},
+    onOpenAgent: vi.fn(),
+  })
+}
+
+describe('a chat that is still opening (S6)', () => {
+  it('replaces the empty thread with the busy loading body and skeleton', () => {
+    const view = body('chat')
+
+    expect(screen.queryByText(ES.emptyThread)).toBeNull()
+    expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(screen.getByRole('status').textContent?.trim()).toBe('Cargando conversación...')
+    expect(view.container.querySelector('.pwa-spin')).toBeTruthy()
+
+    const skeleton = view.container.querySelector('.pwa-load-sk')
+    expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+    // Two user bubbles on the right and two assistant blocks of three lines.
+    expect(skeleton?.querySelectorAll('.pwa-sk-u')).toHaveLength(2)
+    const blocks = skeleton?.querySelectorAll('.pwa-sk-a') ?? []
+    expect(blocks).toHaveLength(2)
+    for (const block of blocks) {
+      expect(block.querySelectorAll('.pwa-skl')).toHaveLength(3)
+    }
+    expect(skeleton?.querySelectorAll('.pwa-skl')).toHaveLength(6)
+  })
+
+  it('draws the composer disabled with the loading placeholder', () => {
+    body('chat')
+
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.tagName).toBe('TEXTAREA')
+    expect(box.disabled).toBe(true)
+    expect(box.getAttribute('placeholder')).toBe('Escribe un mensaje...')
+    expect(
+      (screen.getByRole('button', { name: attachmentCopy('es').clip }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: composerCopy('es').send }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('mirrors the loading words in English', () => {
+    body('chat', null, EN, 'en')
+
+    expect(screen.getByRole('status').textContent?.trim()).toBe('Loading conversation...')
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.disabled).toBe(true)
+    expect(box.getAttribute('placeholder')).toBe('Write a message...')
+  })
+
+  it('shows the loading state on Tareas and Agentes too, never their stale empty text', () => {
+    for (const viewName of ['tasks', 'agents'] as const) {
+      body(viewName)
+      expect(screen.queryByText(ES.emptyTasks)).toBeNull()
+      expect(screen.queryByText(ES.emptyAgents)).toBeNull()
+      expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+      cleanup()
+    }
+  })
+})
+
+describe('a chat that is loaded', () => {
+  it('keeps the honest empty message when the snapshot has zero rows', () => {
+    const view = body('chat', detail(ROW, { items: [] }))
+
+    expect(screen.getByText(ES.emptyThread)).toBeTruthy()
+    expect(view.container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(view.container.querySelector('.pwa-load-sk')).toBeNull()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.disabled).toBe(false)
+  })
+})

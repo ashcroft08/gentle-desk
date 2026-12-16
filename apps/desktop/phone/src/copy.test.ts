@@ -2,6 +2,7 @@
 // artboard's states and keep the machine's labels in their own language.
 
 import { describe, expect, it } from 'vitest'
+import { phoneCopy } from './copy'
 import { pushCopy } from './push/copy'
 
 describe('the push offer copy', () => {
@@ -52,5 +53,22 @@ describe('the push offer copy', () => {
       expect(es[word].trim(), word).not.toBe('')
       expect(en[word].trim(), word).not.toBe('')
     }
+  })
+})
+
+describe('the chat loading screen words (phone-chat-states T3/S6)', () => {
+  it('has the artboard status and disabled-composer placeholder in both languages', () => {
+    const es = phoneCopy('es')
+    const en = phoneCopy('en')
+
+    expect(es.loadingChat).toBe('Cargando conversación...')
+    expect(en.loadingChat).toBe('Loading conversation...')
+    expect(es.loadingChatPlaceholder).toBe('Escribe un mensaje...')
+    expect(en.loadingChatPlaceholder).toBe('Write a message...')
+  })
+
+  it('keeps the loaded-chat empty message for a known snapshot with zero rows', () => {
+    expect(phoneCopy('es').emptyThread).toBe('Este chat todavía no tiene nada que mostrar')
+    expect(phoneCopy('en').emptyThread).toBe('This chat has nothing to show yet')
   })
 })

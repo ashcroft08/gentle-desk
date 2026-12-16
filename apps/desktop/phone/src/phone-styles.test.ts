@@ -114,3 +114,14 @@ describe('the in-app splash (phone-splash S3b)', () => {
     )
   })
 })
+
+describe('the chat loading skeleton (phone-chat-states T3/S6)', () => {
+  it('uses the theme tokens and only pulses when motion is allowed', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-sk.pwa-skb')).toContain('var(--surface2)')
+    expect(ruleIn(PHONE_CSS, '.pwa-sk.pwa-skl')).toContain('var(--surface)')
+    expect(PHONE_CSS).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.pwa-sk\s*\{[^}]*pwa-pulse/,
+    )
+    expect(ruleIn(PHONE_CSS, '.pwa-load-status .pwa-spin')).toContain('width: 16px')
+  })
+})

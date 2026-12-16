@@ -53,6 +53,10 @@ export interface PhoneCopy extends PushCopy {
   emptyInbox: string
   emptyThread: string
   emptyAgents: string
+  /** The chat opening's quiet status, while its first snapshot is on its way (phone-chat-states S6). */
+  loadingChat: string
+  /** The disabled composer's placeholder while that chat opens (S6). */
+  loadingChatPlaceholder: string
   /** The agent's thread: the prompt it was given, folded to a glance. */
   askedTitle: string
   /**
@@ -157,7 +161,7 @@ const ENGLISH: BaseCopy = {
     count === 1 ? 'Go to the latest, 1 new message' : `Go to the latest, ${count} new messages`,
   emptyInbox: 'No chat is open on the computer',
   emptyThread: 'This chat has nothing to show yet',
-  emptyAgents: 'This chat has no agents',
+  emptyAgents: 'This chat has no agents', loadingChat: 'Loading conversation...', loadingChatPlaceholder: 'Write a message...',
   askedTitle: 'What it was asked',
   agentsRunning: 'Running',
   agentsFinished: 'Finished',
@@ -227,7 +231,7 @@ const SPANISH: typeof ENGLISH = {
       : `Ir a lo último, ${count} mensajes nuevos`,
   emptyInbox: 'No hay ningún chat abierto en la computadora',
   emptyThread: 'Este chat todavía no tiene nada que mostrar',
-  emptyAgents: 'Este chat no tiene agentes',
+  emptyAgents: 'Este chat no tiene agentes', loadingChat: 'Cargando conversación...', loadingChatPlaceholder: 'Escribe un mensaje...',
   askedTitle: 'Lo que se le pidió',
   agentsRunning: 'En marcha',
   agentsFinished: 'Terminados',

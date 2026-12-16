@@ -12,6 +12,7 @@ import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   chat,
+  detail,
   inbox,
   message,
   savedRow,
@@ -277,6 +278,31 @@ describe('the landing after a resume', () => {
 
     expect(actions.seen).toEqual([{ kind: 'continue', session: '4f2a' }])
     expect(screen.getByText('Ya estaba abierta')).toBeTruthy()
+  })
+
+  it('keeps the history row title and draws the loading screen until the chat snapshot lands', async () => {
+    actions.answers.push({ ok: true, queued: false, stopped: false, chat: 'session:4f2a', state: 'opened' })
+    render(App)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar todo' }))
+    await settle()
+
+    expect(screen.getByRole('heading', { name: 'Fix the sidebar mark' })).toBeTruthy()
+    expect(screen.getByText('gentle-desk \u00b7 última vez hace 3 d')).toBeTruthy()
+    expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(screen.queryByText('Este chat todavía no tiene nada que mostrar')).toBeNull()
+
+    const stream = streams.at(-1)
+    expect(stream).toBeDefined()
+    stream?.handlers.onSnapshot(
+      JSON.stringify(detail(chat('session:4f2a', { title: 'Fix the sidebar mark' }), { items: [] })),
+    )
+    await settle()
+
+    expect(screen.queryByText('Cargando conversación...')).toBeNull()
+    expect(screen.getByText('Este chat todavía no tiene nada que mostrar')).toBeTruthy()
   })
 })
 

@@ -42,6 +42,8 @@
     act = perform,
     upload,
     remove,
+    disabled = false,
+    placeholder,
   }: {
     /** The chat this dock sends to: the one the snapshot is about. */
     chat: string
@@ -53,6 +55,10 @@
     upload?: UploadFn
     /** The remove client; tests inject their own. */
     remove?: RemoveFn
+    /** The chat is still opening: the whole composer is drawn, and inert (S6). */
+    disabled?: boolean
+    /** What the empty box says when this dock words it differently (S6). */
+    placeholder?: string
   } = $props()
 
   /** The words, in the language the desktop's config says (D4). */
@@ -78,12 +84,12 @@
 
   const filled = $derived(draft.trim() !== '')
   const canSend = $derived(
-    filled && !working && busy === null && attachments.ready,
+    !disabled && filled && !working && busy === null && attachments.ready,
   )
 
   /** Sends the trimmed draft to this chat, and clears it only if it landed. */
   async function send(): Promise<void> {
-    if (!canSend) return
+    if (disabled || !canSend) return
     const text = draft.trim()
     busy = 'send'
     failure = null
@@ -111,17 +117,18 @@
   }
 </script>
 
-<div class="pwa-dock">
+<div class="pwa-dock" class:pwa-off={disabled}>
   <ComposerEntry
     {attachCopy}
     {attachments}
-    label={copy.placeholder}
-    placeholder={copy.placeholder}
+    label={placeholder ?? copy.placeholder}
+    placeholder={placeholder ?? copy.placeholder}
     bind:draft
+    {disabled}
     onSend={() => void send()}
   >
     {#snippet actions()}
-      {#if working}
+      {#if working && !disabled}
         <button
           class="pwa-stopb"
           type="button"
@@ -136,7 +143,7 @@
           class="pwa-sendb"
           type="button"
           aria-label={busy === 'send' ? copy.sending : copy.send}
-          disabled={!canSend}
+          disabled={disabled || !canSend}
           onclick={() => void send()}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
@@ -144,15 +151,17 @@
       {/if}
     {/snippet}
     {#snippet status()}
-      {#if attachments.uploading > 0}
-        <p class="pwa-hint" role="status">
-          {attachCopy.uploading(attachments.uploading, attachments.items.length)}
-        </p>
-      {:else}
-        <p class="pwa-hint">{working ? copy.workingHint : copy.hint}</p>
-      {/if}
-      {#if failure !== null}
-        <p class="pwa-note" role="status">{copy.refusals[failure]}</p>
+      {#if !disabled}
+        {#if attachments.uploading > 0}
+          <p class="pwa-hint" role="status">
+            {attachCopy.uploading(attachments.uploading, attachments.items.length)}
+          </p>
+        {:else}
+          <p class="pwa-hint">{working ? copy.workingHint : copy.hint}</p>
+        {/if}
+        {#if failure !== null}
+          <p class="pwa-note" role="status">{copy.refusals[failure]}</p>
+        {/if}
       {/if}
     {/snippet}
   </ComposerEntry>
