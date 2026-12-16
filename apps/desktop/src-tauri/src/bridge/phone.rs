@@ -67,7 +67,9 @@ pub(super) fn fold_push_moments(
     state: &AppState,
     event: Option<&(ChatId, crate::phone::EventMoment)>,
 ) -> crate::phone::FoldMoments {
-    use crate::phone::{dialog_kinds, EventMoment, FoldMoments, Moment, MomentKind};
+    use crate::phone::{
+        dialog_kind, dialog_kinds, dialog_message, EventMoment, FoldMoments, Moment, MomentKind,
+    };
 
     let mut signals = FoldMoments::default();
     // Every chat working after the fold forgets its previous done latch; a
@@ -96,11 +98,19 @@ pub(super) fn fold_push_moments(
             continue;
         }
         let title = crate::sessions::view::header_title(state, chat);
+        let workspace = crate::state_view::folder_of(state, chat).map(|folder| folder.name);
+        let dialogs = state.chats.dialogs(chat);
         for kind in appeared {
+            let message = dialogs
+                .iter()
+                .find(|dialog| dialog_kind(dialog) == kind)
+                .and_then(dialog_message);
             signals.moments.push(Moment {
                 kind,
                 chat_id: chat.as_str().to_owned(),
                 title: title.clone(),
+                workspace: workspace.clone(),
+                message,
             });
         }
     }
@@ -111,6 +121,8 @@ pub(super) fn fold_push_moments(
                 kind: MomentKind::Done,
                 chat_id: chat.as_str().to_owned(),
                 title: crate::sessions::view::header_title(state, chat),
+                workspace: crate::state_view::folder_of(state, chat).map(|folder| folder.name),
+                message: None,
             });
         }
     }

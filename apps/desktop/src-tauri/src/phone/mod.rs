@@ -164,12 +164,14 @@ pub use push::{
     device_label, encrypt_aes128gcm, HttpTransport, Moment, MomentKind, NetworkErrorKind,
     PushAttempt, PushError, PushOutcome, PushPost, PushSender, PushStore, PushTransport,
     Subscription, SubscriptionKeys, AES128GCM_RECORD_SIZE, MAX_ENDPOINT_BYTES,
-    MAX_PUSH_TITLE_CHARS, MAX_SUBSCRIPTIONS, PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE,
-    PUSH_STORE_VERSION, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS, PUSH_URGENCY_HIGH,
-    PUSH_URGENCY_NORMAL, PUSH_WRITE_BURST, PUSH_WRITE_REFILL, RATE_LIMIT_BACKOFF,
-    VAPID_EXPIRY_SECS, VAPID_KEY_FILE, VAPID_SUBJECT,
+    MAX_PUSH_MESSAGE_CHARS, MAX_PUSH_TITLE_CHARS, MAX_PUSH_WORKSPACE_CHARS, MAX_SUBSCRIPTIONS,
+    PUSH_CONTENT_ENCODING, PUSH_CONTENT_TYPE, PUSH_STORE_VERSION, PUSH_SUBSCRIPTIONS_FILE,
+    PUSH_TTL_SECS, PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, PUSH_WRITE_BURST, PUSH_WRITE_REFILL,
+    RATE_LIMIT_BACKOFF, VAPID_EXPIRY_SECS, VAPID_KEY_FILE, VAPID_SUBJECT,
 };
-pub(crate) use push::{dialog_kinds, event_signal, EventMoment, FoldMoments};
+pub(crate) use push::{
+    dialog_kind, dialog_kinds, dialog_message, event_signal, EventMoment, FoldMoments,
+};
 pub use refusal::Refusal;
 pub use response::{Response, API_POLICY, PLACEHOLDER_POLICY, SHELL_POLICY};
 pub use saved::{

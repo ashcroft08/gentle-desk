@@ -50,6 +50,13 @@ pub const PUSH_URGENCY_NORMAL: &str = "normal";
 /// bounded by characters (never bytes, so UTF-8 is never cut in mid-scalar).
 pub const MAX_PUSH_TITLE_CHARS: usize = 120;
 
+/// How much of a workspace label may enter the payload (phone-redesign T5).
+pub const MAX_PUSH_WORKSPACE_CHARS: usize = 80;
+
+/// How much of the pending dialog's line may enter the payload (T5). The body
+/// is workspace + message, so the message stays one short line.
+pub const MAX_PUSH_MESSAGE_CHARS: usize = 200;
+
 /// How long one endpoint is skipped after a `429`.
 pub const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(60);
 
@@ -127,6 +134,10 @@ struct PushPayload<'a> {
     chat: &'a str,
     #[serde(rename = "chatId")]
     chat_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'a str>,
 }
 
 /// One sender over a transport with its own per-endpoint `429` backoff map.
@@ -252,14 +263,37 @@ fn network_error_token(error: &reqwest::Error) -> String {
     kind.as_str().to_owned()
 }
 
-/// The payload is deliberately only three fields: kind, chat title and chat
-/// id. No dialog text, message text, model output or folder path enters it.
+/// The payload carries the kind, chat title and chat id, plus the optional
+/// workspace label and bounded pending-dialog line the phone's notification
+/// content draws (phone-redesign T5). No folder path, transcript or model
+/// output enters it.
 fn payload_json(moment: &Moment) -> Option<Vec<u8>> {
     let title: String = moment.title.chars().take(MAX_PUSH_TITLE_CHARS).collect();
+    let workspace = moment
+        .workspace
+        .as_deref()
+        .and_then(|value| bounded_text(value, MAX_PUSH_WORKSPACE_CHARS));
+    let message = moment
+        .message
+        .as_deref()
+        .and_then(|value| bounded_text(value, MAX_PUSH_MESSAGE_CHARS));
     serde_json::to_vec(&PushPayload {
         kind: moment.kind.as_str(),
         chat: &title,
         chat_id: &moment.chat_id,
+        workspace: workspace.as_deref(),
+        message: message.as_deref(),
     })
     .ok()
+}
+
+/// A trimmed, bounded optional text field: empty text is omitted, and cutting
+/// is by characters so UTF-8 is never split mid-scalar.
+fn bounded_text(value: &str, max_chars: usize) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.chars().take(max_chars).collect())
+    }
 }

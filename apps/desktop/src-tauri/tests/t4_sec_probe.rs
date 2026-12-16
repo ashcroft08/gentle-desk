@@ -2,6 +2,7 @@
 //! verifier outside the repo and pasted in the handoff. Covers:
 //! - P1: no event type outside the three S2 moments can produce a push, and
 //!   hostile text riding those events never reaches an (encrypted) payload;
+//!   only the moment's own bounded dialog line travels (phone-redesign T5);
 //! - P2: the VAPID `aud` is the endpoint's origin only, and endpoints with
 //!   userinfo, a non-443 port or a non-https scheme are refused for signing;
 //! - P3: a `done` moment while the phone views the chat is still sent, and
@@ -263,7 +264,7 @@ const CHAT: &str = "C:/dev/gentle/chat.json";
 // -------------------------------------------------------------------- P1
 
 /// Every RpcEvent variant outside the three moments, each carrying the marker,
-/// fires NO push. If one did, the decrypted payload must still not contain it.
+/// fires NO push. Only the moment's own bounded dialog line travels (T5).
 #[test]
 fn no_other_event_type_produces_a_moment_or_leaks_text() {
     let bridge = Bridge::start(true);
@@ -339,12 +340,13 @@ fn no_other_event_type_produces_a_moment_or_leaks_text() {
         }),
     );
     let posts = bridge.transport.wait_for(1);
-    let text = String::from_utf8(receiver.decrypt(&posts[0].body)).expect("utf8");
-    assert!(
-        !text.contains(MARKER),
-        "the dialog text itself never reaches the payload"
+    let payload: serde_json::Value =
+        serde_json::from_slice(&receiver.decrypt(&posts[0].body)).expect("JSON payload");
+    assert_eq!(payload["kind"], "needs-you", "the control fires needs-you");
+    assert_eq!(
+        payload["message"], MARKER,
+        "only the moment's own dialog line travels"
     );
-    assert!(text.contains("needs-you"), "the control fires needs-you");
 }
 
 // -------------------------------------------------------------------- P2

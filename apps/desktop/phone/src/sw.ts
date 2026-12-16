@@ -32,6 +32,7 @@ import {
   languageOf,
   notificationCopy,
   notificationOptions,
+  notificationTitle,
   originOf,
   parsePushPayload,
   shellEntry,
@@ -116,10 +117,13 @@ worker.addEventListener('fetch', (event) => {
 })
 
 // Web Push (web-push S2, T5): the browser has already decrypted the payload, so
-// this worker reads the three fields the server sent - kind, chat title and id -
-// and draws the system notification the artboard approved (state G). The tag is
-// the chat id, so a newer notice of the same chat replaces the previous one,
-// and `renotify` keeps that replacement audible and visible on Android.
+// this worker reads the kind, chat title, id and the optional workspace and
+// message the server sent, and draws the system notification with the artboard's
+// content hierarchy (phone-redesign T5): the chat title is the title, workspace
+// and message are the body, the rose is the icon and the timestamp is when the
+// push was produced. The tag is the chat id, so a newer notice of the same chat
+// replaces the previous one, and `renotify` keeps that replacement audible and
+// visible on Android.
 worker.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
@@ -143,8 +147,8 @@ worker.addEventListener('push', (event) => {
       const language = languageOf(worker.navigator?.language ?? 'en')
       const copy = notificationCopy(payload.kind, language)
       await worker.registration.showNotification(
-        `${copy.titlePrefix} \u00b7 ${payload.chat}`,
-        notificationOptions(payload, copy, base),
+        notificationTitle(payload),
+        notificationOptions(payload, copy, base, Date.now()),
       )
     })(),
   )

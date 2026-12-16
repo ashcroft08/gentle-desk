@@ -23,8 +23,8 @@ use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::phone::{
     encrypt_aes128gcm, Config, HttpTransport, Limits, Moment, MomentKind, NetworkErrorKind,
     PushError, PushOutcome, PushPost, PushSender, PushStore, PushTransport, ServeRead, ServeStatus,
-    Service, Subscription, Tailnet, Topic, PUSH_SUBSCRIPTIONS_FILE, PUSH_TTL_SECS,
-    PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, VAPID_KEY_FILE, VAPID_SUBJECT,
+    Service, Subscription, Tailnet, Topic, MAX_PUSH_MESSAGE_CHARS, PUSH_SUBSCRIPTIONS_FILE,
+    PUSH_TTL_SECS, PUSH_URGENCY_HIGH, PUSH_URGENCY_NORMAL, VAPID_KEY_FILE, VAPID_SUBJECT,
 };
 use phone_seam::{start_on_free_port, FakeServe, FakeTailnet};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
@@ -410,6 +410,8 @@ fn sender_sets_the_wire_headers_and_records_last_push_only_on_201() {
         kind: MomentKind::NeedsYou,
         chat_id: "session:C:/dev/gentle/a.json".to_owned(),
         title: "Mi chat".to_owned(),
+        workspace: Some("Curriculum".to_owned()),
+        message: Some("¿Borro cv_php_junior.pdf para no duplicar?".to_owned()),
     };
 
     sender
@@ -431,7 +433,9 @@ fn sender_sets_the_wire_headers_and_records_last_push_only_on_201() {
         serde_json::json!({
             "kind": "needs-you",
             "chat": "Mi chat",
-            "chatId": "session:C:/dev/gentle/a.json"
+            "chatId": "session:C:/dev/gentle/a.json",
+            "workspace": "Curriculum",
+            "message": "¿Borro cv_php_junior.pdf para no duplicar?"
         })
     );
     let stored = store.subscriptions().expect("readable");
@@ -454,6 +458,8 @@ fn sender_removes_the_subscription_permanently_on_404_and_410() {
             kind: MomentKind::Question,
             chat_id: "session:C:/x".to_owned(),
             title: "Pregunta".to_owned(),
+            workspace: None,
+            message: None,
         };
 
         sender.send_moment(&store, &moment).expect("send loop");
@@ -496,6 +502,8 @@ fn sender_backs_off_on_429_without_a_retry_loop() {
         kind: MomentKind::Done,
         chat_id: "session:C:/x".to_owned(),
         title: "Listo".to_owned(),
+        workspace: None,
+        message: None,
     };
 
     sender.send_moment(&store, &moment).expect("first send");
@@ -531,6 +539,8 @@ fn sender_keeps_the_subscription_and_does_not_record_on_other_refusals() {
             kind: MomentKind::Question,
             chat_id: "session:C:/x".to_owned(),
             title: "Pregunta".to_owned(),
+            workspace: None,
+            message: None,
         };
 
         sender.send_moment(&store, &moment).expect("send loop");
@@ -563,6 +573,8 @@ fn sender_records_each_last_attempt_outcome_in_the_store() {
             kind: MomentKind::Question,
             chat_id: "session:C:/x".to_owned(),
             title: "Pregunta".to_owned(),
+            workspace: None,
+            message: None,
         };
 
         sender.send_moment(&store, &moment).expect("send loop");
@@ -620,6 +632,8 @@ fn sender_records_the_network_error_kind_without_persisting_the_error_text() {
             kind: MomentKind::NeedsYou,
             chat_id: "session:C:/x".to_owned(),
             title: "Mi chat".to_owned(),
+            workspace: None,
+            message: None,
         };
 
         sender.send_moment(&store, &moment).expect("send loop");
@@ -668,6 +682,8 @@ fn sender_sets_high_urgency_for_dialog_moments_and_normal_for_done() {
             kind,
             chat_id: "session:C:/x".to_owned(),
             title: "Mi chat".to_owned(),
+            workspace: None,
+            message: None,
         };
         sender.send_moment(&store, &moment).expect("send loop");
         let posts = transport.posts();
@@ -843,6 +859,8 @@ fn dialog_kinds_map_to_needs_you_and_question_once_per_moment() {
         assert_eq!(payload["kind"], expected_kind, "{name} maps its own kind");
         assert_eq!(payload["chat"], "Mi chat");
         assert_eq!(payload["chatId"], chat.as_str());
+        assert_eq!(payload["workspace"], "gentle");
+        assert_eq!(payload["message"], "¿Seguimos?");
 
         // A duplicate of the same dialog while that kind is still pending is the
         // same moment for (chat, kind): no second push.
@@ -887,6 +905,11 @@ fn done_moment_fires_once_for_agent_end_and_agent_settled_without_retry() {
     let payload = decode_json(&receiver.decrypt(&posts[0].body));
     assert_eq!(payload["kind"], "done");
     assert_eq!(payload["chat"], "Mi chat");
+    assert_eq!(payload["workspace"], "gentle");
+    assert!(
+        payload.get("message").is_none(),
+        "a done moment has no dialog message"
+    );
 
     // AgentSettled after the same AgentEnd is the same (chat, kind) moment.
     bridge.event(&chat, RpcEvent::AgentSettled);
@@ -918,26 +941,41 @@ fn done_moment_fires_once_for_agent_end_and_agent_settled_without_retry() {
 }
 
 #[test]
-fn a_dialog_payload_carries_no_dialog_text_and_stays_small() {
+fn a_confirm_moment_carries_its_message_and_workspace_label() {
+    let bridge = Bridge::start(true);
+    let mut receiver = bridge.subscribe();
+    let chat = bridge.open_chat(CHAT, "Postulaciones trabajo");
+    bridge.dialog(
+        &chat,
+        confirm(
+            "confirm-1",
+            "¿Sí?",
+            "¿Borro cv_php_junior.pdf para no duplicar?",
+        ),
+    );
+    let posts = bridge.transport.wait_for(1);
+    let payload = decode_json(&receiver.decrypt(&posts[0].body));
+    assert_eq!(payload["kind"], "needs-you");
+    assert_eq!(payload["chat"], "Postulaciones trabajo");
+    assert_eq!(payload["workspace"], "gentle");
+    assert_eq!(
+        payload["message"],
+        "¿Borro cv_php_junior.pdf para no duplicar?"
+    );
+}
+
+#[test]
+fn a_dialog_payload_bounds_its_message_and_stays_small() {
     let bridge = Bridge::start(true);
     let mut receiver = bridge.subscribe();
     let chat = bridge.open_chat(CHAT, "Revisar deploy");
-    let marker = "HOSTILE-DIALOG-TEXT-NEVER-IN-PUSH";
+    let marker = "HOSTILE-DIALOG-TEXT";
     let hostile = format!("{marker}{}", " x".repeat(4000));
     bridge.dialog(&chat, confirm("big", &hostile, &hostile));
     let posts = bridge.transport.wait_for(1);
     let plaintext = receiver.decrypt(&posts[0].body);
-    let text = String::from_utf8(plaintext.clone()).expect("JSON is UTF-8");
     assert!(
-        !text.contains(marker),
-        "dialog text never enters the payload"
-    );
-    assert!(
-        !text.contains("HOSTILE"),
-        "dialog text never enters the payload"
-    );
-    assert!(
-        plaintext.len() < 512,
+        plaintext.len() < 1024,
         "the payload stays small: {} bytes",
         plaintext.len()
     );
@@ -945,10 +983,23 @@ fn a_dialog_payload_carries_no_dialog_text_and_stays_small() {
     assert_eq!(payload["kind"], "needs-you");
     assert_eq!(payload["chat"], "Revisar deploy");
     assert_eq!(payload["chatId"], chat.as_str());
+    assert_eq!(payload["workspace"], "gentle");
+    let message = payload["message"]
+        .as_str()
+        .expect("the dialog message travels");
+    assert!(
+        message.chars().count() <= MAX_PUSH_MESSAGE_CHARS,
+        "the message is cut to the bound: {} chars",
+        message.chars().count()
+    );
+    assert!(
+        message.starts_with(marker),
+        "the bounded dialog message is carried"
+    );
     assert_eq!(
         payload.as_object().expect("object").len(),
-        3,
-        "only kind, chat and chatId travel"
+        5,
+        "kind, chat, chatId, workspace and bounded message travel"
     );
 }
 
@@ -1167,6 +1218,8 @@ fn dialog_moments_fire_for_session_and_fresh_new_chat_ids() {
     let payload = decode_json(&receiver.decrypt(&posts[0].body));
     assert_eq!(payload["kind"], "question");
     assert_eq!(payload["chatId"], session_chat.as_str());
+    assert_eq!(payload["workspace"], "gentle");
+    assert_eq!(payload["message"], "¿Elegir?");
 
     // A brand-new chat carries `new-N`.
     let bridge = Bridge::start(true);
@@ -1184,6 +1237,11 @@ fn dialog_moments_fire_for_session_and_fresh_new_chat_ids() {
     let payload = decode_json(&receiver.decrypt(&posts[0].body));
     assert_eq!(payload["kind"], "question");
     assert_eq!(payload["chatId"], fresh.as_str());
+    assert!(
+        payload.get("workspace").is_none(),
+        "a fresh chat with no session yet has no workspace label"
+    );
+    assert_eq!(payload["message"], "¿Elegir?");
 }
 
 #[test]
@@ -1195,6 +1253,8 @@ fn test_button_uses_the_services_sender_and_records_the_attempt() {
     let payload = decode_json(&receiver.decrypt(&posts[0].body));
     assert_eq!(payload["kind"], "done");
     assert_eq!(payload["chat"], "gentle-desk");
+    assert!(payload.get("workspace").is_none());
+    assert!(payload.get("message").is_none());
 
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {

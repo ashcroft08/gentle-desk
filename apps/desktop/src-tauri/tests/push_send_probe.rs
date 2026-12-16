@@ -18,7 +18,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use gentle_desk_lib::phone::{
     encrypt_aes128gcm, Moment, MomentKind, PushPost, PushSender, PushStore, PushTransport,
-    MAX_PUSH_TITLE_CHARS, PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
+    MAX_PUSH_MESSAGE_CHARS, MAX_PUSH_TITLE_CHARS, MAX_PUSH_WORKSPACE_CHARS,
+    PUSH_SUBSCRIPTIONS_FILE, VAPID_KEY_FILE,
 };
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
 use ring::agreement::{self, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
@@ -214,6 +215,8 @@ fn signing_fails_closed_without_creating_or_replacing_the_key_or_dropping_the_su
         kind: MomentKind::Done,
         chat_id: "session:C:/x".to_owned(),
         title: "Listo".to_owned(),
+        workspace: None,
+        message: None,
     };
 
     // Missing key: signing refuses, no key file appears, the subscription stays.
@@ -291,6 +294,8 @@ fn a_huge_chat_title_is_bounded_in_the_encrypted_payload() {
                 kind: MomentKind::Question,
                 chat_id: "session:C:/x".to_owned(),
                 title: "T".repeat(100_000),
+                workspace: Some("W".repeat(100_000)),
+                message: Some("M".repeat(100_000)),
             },
         )
         .expect("send loop");
@@ -308,5 +313,23 @@ fn a_huge_chat_title_is_bounded_in_the_encrypted_payload() {
     assert!(
         payload["chat"].as_str().expect("title").chars().count() <= MAX_PUSH_TITLE_CHARS,
         "the title is cut to the bound"
+    );
+    assert!(
+        payload["workspace"]
+            .as_str()
+            .expect("workspace")
+            .chars()
+            .count()
+            <= MAX_PUSH_WORKSPACE_CHARS,
+        "the workspace label is cut to the bound"
+    );
+    assert!(
+        payload["message"]
+            .as_str()
+            .expect("message")
+            .chars()
+            .count()
+            <= MAX_PUSH_MESSAGE_CHARS,
+        "the message is cut to the bound"
     );
 }
