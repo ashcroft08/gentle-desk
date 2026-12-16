@@ -59,6 +59,17 @@ describe('the header of a screen', () => {
 
     expect(screen.getByText('Live')).toBeTruthy()
   })
+
+  it('draws the online chip the inbox asks for, and nothing on screens that omit it', () => {
+    render(Header, { title: 'Chats', onBack: null, status: ES.online, copy: ES })
+
+    const chip = screen.getByText(ES.online).closest('.pwa-online')
+    expect(chip).toBeTruthy()
+    expect(chip?.querySelector('.pwa-online-dot')).toBeTruthy()
+    cleanup()
+    render(Header, { title: 'Chats', onBack: null, copy: ES })
+    expect(screen.queryByText(ES.online)).toBeNull()
+  })
 })
 
 describe('the reconnect band', () => {

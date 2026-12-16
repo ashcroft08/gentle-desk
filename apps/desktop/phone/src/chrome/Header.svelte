@@ -16,6 +16,7 @@
     back = null,
     onBack = null,
     live = false,
+    status = null,
     actions = undefined,
     copy,
   }: {
@@ -28,6 +29,8 @@
     onBack?: (() => void) | null
     /** Whether the stream is open right now. */
     live?: boolean
+    /** The inbox's connection chip: a green dot and one word, or `null`. */
+    status?: string | null
     /** Optional trailing controls (the inbox's notification bell). */
     actions?: Snippet
     copy: PhoneCopy
@@ -55,6 +58,12 @@
     <span class="pwa-live">
       <i aria-hidden="true"></i>
       <span class="pwa-vh">{copy.live}</span>
+    </span>
+  {/if}
+  {#if status !== null}
+    <span class="pwa-online">
+      <span class="pwa-online-dot" aria-hidden="true"></span>
+      {status}
     </span>
   {/if}
 </header>

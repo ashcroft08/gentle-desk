@@ -100,6 +100,13 @@ async function type(text: string): Promise<HTMLTextAreaElement> {
   return box
 }
 
+/** Opens the collapsed workspace picker in the sheet. */
+async function openPicker(): Promise<void> {
+  const trigger = screen.getByRole('button', { name: /^Workspace:/ })
+  await fireEvent.click(trigger)
+  await tick()
+}
+
 describe('the sheet with workspaces (B)', () => {
   it('lists the known workspaces as radios, with the chip filter preselected', async () => {
     mount({ filter: B.id })
@@ -107,6 +114,9 @@ describe('the sheet with workspaces (B)', () => {
 
     const dialog = screen.getByRole('dialog', { name: ES.title })
     expect(dialog).toBeTruthy()
+    // The picker is collapsed until the selector is tapped.
+    expect(screen.queryAllByRole('radio')).toEqual([])
+    await openPicker()
     expect(screen.getAllByRole('radio').map((radio) => radio.textContent?.trim())).toEqual([
       'gentle-desk',
       'Curriculum',
@@ -124,6 +134,7 @@ describe('the sheet with workspaces (B)', () => {
     rememberWorkspace(C.id)
     mount()
     await settle()
+    await openPicker()
 
     expect(screen.getByRole('radio', { name: 'Proyecto' }).getAttribute('aria-checked')).toBe(
       'true',
@@ -151,6 +162,9 @@ describe('the sheet with workspaces (B)', () => {
     const onDone = vi.fn()
     mount({ filter: B.id, act: pending.act, onDone })
     await settle()
+    await openPicker()
+    await fireEvent.click(screen.getByRole('radio', { name: 'Curriculum' }))
+    await tick()
     await type('Revisá por qué no llegan los avisos al celular')
 
     await fireEvent.click(screen.getByRole('button', { name: ES.start }))
@@ -162,7 +176,7 @@ describe('the sheet with workspaces (B)', () => {
     expect(screen.getByText(ES.opening)).toBeTruthy()
     const opening = screen.getByRole('button', { name: ES.openingLabel }) as HTMLButtonElement
     expect(opening.disabled).toBe(true)
-    expect(screen.getByRole('radio', { name: 'Curriculum' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: /^Workspace: Curriculum/ }).hasAttribute('disabled')).toBe(true)
 
     // A second tap cannot start a second chat while the first is on the wire.
     await fireEvent.click(opening)
@@ -179,8 +193,27 @@ describe('the sheet with workspaces (B)', () => {
     await settle()
 
     expect(screen.getByRole('dialog', { name: EN.title })).toBeTruthy()
-    expect(screen.getByRole('radiogroup', { name: EN.folder })).toBeTruthy()
+    await openPicker()
+    expect(screen.getByRole('radiogroup', { name: EN.workspace })).toBeTruthy()
     expect(screen.getByRole('button', { name: EN.start })).toBeTruthy()
+  })
+
+  it('searches the picker, selects one folder and collapses it again', async () => {
+    mount()
+    await settle()
+    await openPicker()
+
+    const search = screen.getByRole('searchbox', { name: ES.searchWorkspace })
+    await fireEvent.input(search, { target: { value: 'cur' } })
+    await tick()
+    expect(screen.getAllByRole('radio').map((radio) => radio.textContent?.trim())).toEqual([
+      'Curriculum',
+    ])
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Curriculum' }))
+    await tick()
+    expect(screen.queryAllByRole('radio')).toEqual([])
+    expect(screen.getByRole('button', { name: /^Workspace: Curriculum/ })).toBeTruthy()
   })
 })
 

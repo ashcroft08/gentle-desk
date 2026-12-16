@@ -117,6 +117,8 @@ describe('the + in the Chats header (A)', () => {
     await settle()
 
     expect(screen.getByRole('dialog', { name: 'Nuevo chat' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: /^Workspace:/ }))
+    await tick()
     expect(screen.getByRole('radio', { name: 'Curriculum' })).toBeTruthy()
   })
 })
@@ -128,7 +130,10 @@ describe('starting a new chat from the shell', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Nuevo chat' }))
     await settle()
+    await fireEvent.click(screen.getByRole('button', { name: /^Workspace:/ }))
+    await tick()
     await fireEvent.click(screen.getByRole('radio', { name: 'Curriculum' }))
+    await tick()
     await fireEvent.input(screen.getByRole('textbox'), {
       target: { value: 'Revisá por qué no llegan los avisos' },
     })

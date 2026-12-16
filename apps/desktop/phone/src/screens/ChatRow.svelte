@@ -7,17 +7,15 @@
     LanguageView,
     PhoneChatView_Serialize as Chat,
   } from '../../../src/phone/contract'
-  import { markLabelsCopy, type MarkKind } from '../../../src/icons/shapes'
-  import Mark from '../../../src/icons/Mark.svelte'
+  import Icon from '../../../src/icons/Icon.svelte'
+  import { markLabelsCopy } from '../../../src/icons/shapes'
   import { panelCopy } from '../../../src/panel/copy'
   import type { PhoneCopy } from '../copy'
   import Bubble from '../chrome/Bubble.svelte'
-  import { agoIn, SEP } from '../format'
-  import { foreign } from '../inbox'
+  import { cardTag } from '../inbox'
 
   let {
     chat,
-    filter = null,
     language,
     copy,
     optionsLabel,
@@ -26,7 +24,6 @@
     onOptions,
   }: {
     chat: Chat
-    filter?: string | null
     language: LanguageView
     copy: PhoneCopy
     optionsLabel: string
@@ -37,10 +34,11 @@
 
   const marks = $derived(markLabelsCopy(language))
   const panel = $derived(panelCopy(language))
-
-  function kindOf(mark: Chat['mark']): MarkKind | null {
-    return mark === 'Idle' ? null : mark
-  }
+  const workspace = $derived(chat.workspace?.trim() ?? '')
+  const tag = $derived(cardTag(chat, language, copy))
+  const working = $derived(
+    chat.mark === 'Working' || chat.mark === 'Queued' || chat.mark === 'Opening',
+  )
 
   function line(chat: Chat): string {
     if (chat.preview !== null && chat.preview !== '') return chat.preview
@@ -53,22 +51,40 @@
   <Bubble label={optionsLabel} grow onLongPress={() => onOptions(chat)}>
     <button class="pwa-open" type="button" onclick={() => onOpen(chat)}>
       <span class="pwa-mk">
-        {#if kindOf(chat.mark) !== null}
-          <Mark kind={kindOf(chat.mark) as MarkKind} label={marks[kindOf(chat.mark) as MarkKind]} />
+        {#if working}
+          <svg
+            class="pwa-work"
+            viewBox="0 0 24 24"
+            role="img"
+            aria-label={marks[chat.mark as 'Working' | 'Queued' | 'Opening']}
+          >
+            <title>{marks[chat.mark as 'Working' | 'Queued' | 'Opening']}</title>
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+        {:else if chat.mark === 'NeedsAttention'}
+          <span class="pwa-dot pwa-dot-need" role="img" aria-label={marks.NeedsAttention}></span>
+        {:else if chat.mark === 'NewReply'}
+          <span class="pwa-dot pwa-dot-new" role="img" aria-label={marks.NewReply}></span>
         {:else}
-          <span class="pwa-idle" role="img" aria-label={copy.idle}></span>
+          <span
+            class="pwa-dot pwa-dot-open"
+            role="img"
+            aria-label={chat.mark === 'Idle' ? copy.idle : marks.Ended}
+          ></span>
         {/if}
       </span>
       <span class="pwa-body">
         <span class="pwa-t">{chat.title}</span>
-        <span class="pwa-s">
-          {#if foreign(chat, filter)}
-            <span class="pwa-ws">{chat.workspace} {SEP} </span>
-          {/if}{line(chat)}
-        </span>
+        <span class="pwa-s">{line(chat)}</span>
+        {#if workspace !== ''}
+          <span class="pwa-folder">
+            <Icon name="folder" size={14} />
+            <span>{workspace}</span>
+          </span>
+        {/if}
       </span>
-      {#if agoIn(chat.age_ms, language) !== null}
-        <span class="pwa-ago">{agoIn(chat.age_ms, language)}</span>
+      {#if tag !== null}
+        <span class="pwa-ago">{tag}</span>
       {/if}
     </button>
   </Bubble>

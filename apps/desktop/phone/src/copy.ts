@@ -32,6 +32,8 @@ export interface PhoneCopy extends PushCopy {
   backToAgents: string
   /** The connection: one green dot while live, one thin band otherwise (S5). */
   live: string
+  /** The inbox header's connection chip while the stream is open. */
+  online: string
   reconnecting: string
   reconnectingNote: string
   /** The watchdog's band after 30 s with no event from the computer. */
@@ -129,6 +131,7 @@ const ENGLISH: BaseCopy = {
   backToChat: 'Back to the chat',
   backToAgents: 'Back to the agents',
   live: 'Live',
+  online: 'Online',
   reconnecting: 'Reconnecting…',
   reconnectingNote: 'what last arrived is still shown',
   noSignal: 'No signal from the computer for 30 s',
@@ -189,6 +192,7 @@ const SPANISH: typeof ENGLISH = {
   backToChat: 'Volver al chat',
   backToAgents: 'Volver a los agentes',
   live: 'En vivo',
+  online: 'En línea',
   reconnecting: 'Reconectando…',
   reconnectingNote: 'lo último que llegó se sigue viendo',
   noSignal: 'Sin señal de la computadora hace 30 s',

@@ -75,7 +75,7 @@ describe('the inbox', () => {
     expect(screen.getByText('Primera captura (la mejor)')).toBeTruthy()
     expect(screen.getByText('12 min')).toBeTruthy()
     expect(screen.getByText('9 d')).toBeTruthy()
-    expect(screen.getByText('ahora')).toBeTruthy()
+    expect(screen.getByText('En vivo')).toBeTruthy()
   })
 
   it("wears the desktop's own mark, and names it, for every state", () => {
@@ -117,6 +117,28 @@ describe('the inbox', () => {
     render(Inbox, { chats: CHATS, total: 70, language: 'es', copy: ES, onOpen: () => {} })
 
     expect(screen.getByText('66 chats más no se muestran')).toBeTruthy()
+  })
+
+  it('draws the workspace of every card as its own folder line', () => {
+    render(Inbox, { chats: CHATS, total: CHATS.length, language: 'es', copy: ES, onOpen: () => {} })
+
+    const row = screen.getByText('Revisa la migracion del perfil').closest('.pwa-chat') as HTMLElement
+    expect(row.textContent).toContain('gentle-desk')
+    expect(row.querySelector('.pwa-folder')).toBeTruthy()
+  })
+
+  it('keeps the history entry and the bounded foot unchanged by the card redesign', () => {
+    render(Inbox, {
+      chats: CHATS,
+      total: 70,
+      savedTotal: 12,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    expect(screen.getByText('66 chats más no se muestran')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Abrir el historial, 12 conversaciones' })).toBeTruthy()
   })
 })
 

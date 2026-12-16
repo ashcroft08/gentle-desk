@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { chat } from '../../src/test-support/phone'
-import { foreign, GROUP_ORDER, groupOf, groups, hiddenChats, visible } from './inbox'
+import { phoneCopy } from './copy'
+import { cardTag, foreign, GROUP_ORDER, groupOf, groups, hiddenChats, visible } from './inbox'
 
 describe('the cards of the inbox', () => {
   it("puts every mark of the contract in the artboard's own card", () => {
@@ -96,5 +97,20 @@ describe('the workspace filter', () => {
     expect(foreign(rows[2], 'id-a')).toBe(true)
     expect(foreign(rows[2], 'id-b')).toBe(false)
     expect(foreign(rows[2], null)).toBe(false)
+  })
+})
+
+describe('the tag at the right of an inbox card', () => {
+  it('says live for a working chat and the age for every other state', () => {
+    const copy = phoneCopy('es')
+    const now = { age_ms: 0 }
+    expect(cardTag(chat('working', { mark: 'Working', ...now }), 'es', copy)).toBe('En vivo')
+    expect(cardTag(chat('queued', { mark: 'Queued', ...now }), 'es', copy)).toBe('En vivo')
+    expect(cardTag(chat('opening', { mark: 'Opening', ...now }), 'es', copy)).toBe('En vivo')
+    expect(cardTag(chat('needs', { mark: 'NeedsAttention', ...now }), 'es', copy)).toBe('ahora')
+    expect(cardTag(chat('new', { mark: 'NewReply', age_ms: 12 * 60 * 1000 }), 'es', copy)).toBe(
+      '12 min',
+    )
+    expect(cardTag(chat('open', { mark: 'Idle', age_ms: null }), 'es', copy)).toBeNull()
   })
 })

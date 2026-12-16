@@ -65,7 +65,11 @@
     <p class="pwa-empty">{copy.emptyInbox}</p>
   {:else}
     {#each cards as card (card.key)}
-      <section class="pwa-box" class:need={card.key === 'need'} aria-label={copy.groups[card.key]}>
+      <section
+        class="pwa-box pwa-group-{card.key}"
+        class:need={card.key === 'need'}
+        aria-label={copy.groups[card.key]}
+      >
         <div class="pwa-bh">
           {copy.groups[card.key]}
           <span class="pwa-c">{card.chats.length}</span>
@@ -73,7 +77,6 @@
         {#each card.chats as chat (chat.id)}
           <ChatRow
             {chat}
-            {filter}
             {language}
             {copy}
             optionsLabel={opts.trigger}

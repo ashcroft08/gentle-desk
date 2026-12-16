@@ -9,6 +9,9 @@ import { composerCopy } from '../composer/copy'
 export interface NewChatCopy {
   title: string
   folder: string
+  /** The workspace picker's heading and its accessible name. */
+  workspace: string
+  searchWorkspace: string
   firstMessage: string
   placeholder: string
   start: string
@@ -26,6 +29,8 @@ export interface NewChatCopy {
 const ENGLISH: NewChatCopy = {
   title: 'New chat',
   folder: 'Folder',
+  workspace: 'Workspace',
+  searchWorkspace: 'Search workspace…',
   firstMessage: 'First message',
   placeholder: 'Write the first message…',
   start: 'Start the chat',
@@ -48,6 +53,8 @@ const ENGLISH: NewChatCopy = {
 const SPANISH: typeof ENGLISH = {
   title: 'Nuevo chat',
   folder: 'Carpeta',
+  workspace: 'Workspace',
+  searchWorkspace: 'Buscar workspace…',
   firstMessage: 'Primer mensaje',
   placeholder: 'Escribí el primer mensaje…',
   start: 'Empezar el chat',
