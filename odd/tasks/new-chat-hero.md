@@ -13,7 +13,7 @@ with the composer at the bottom.
 
 ## Tasks
 
-- T1 (S1, S2) worker: carry the fresh-chat fact through the rekey (Rust contract + regenerated bindings.ts) and let `isNewSession` use it so the rose hero stays until the first own row; RED/GREEN tests both sides. Commit: -
+- T1 (S1, S2) worker: carry the fresh-chat fact through the rekey (Rust contract + regenerated bindings.ts) and let `isNewSession` use it so the rose hero stays until the first own row; RED/GREEN tests both sides. Commit: 61442be
 
 ## Log
 
