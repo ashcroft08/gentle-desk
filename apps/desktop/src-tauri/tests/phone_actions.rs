@@ -18,10 +18,11 @@ mod phone_seam;
 use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input};
-use gentle_core::rpc::{RpcCommand, RpcEvent, UiRequest};
+use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::UiIntent;
+use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_BODY_BYTES, MAX_TEXT_CHARS,
 };
@@ -118,6 +119,14 @@ impl Phone {
         self.holder.fold_input(Input::ChatEvent {
             chat: ChatId::of_session(path),
             event: RpcEvent::AgentStart,
+        });
+    }
+
+    /// `path`'s chat child died unexpectedly: `ended` in the app state.
+    fn died(&self, path: &str) {
+        self.holder.fold_input(Input::ChatClosed {
+            chat: ChatId::of_session(path),
+            expected: false,
         });
     }
 
@@ -418,7 +427,7 @@ fn a_send_that_waits_for_a_working_slot_says_so() {
 }
 
 #[test]
-fn a_send_to_a_chat_that_is_working_is_refused_and_changes_nothing() {
+fn a_send_to_a_chat_that_is_working_is_refused_honestly_and_changes_nothing() {
     let phone = Phone::start();
     phone.working(B);
 
@@ -427,14 +436,169 @@ fn a_send_to_a_chat_that_is_working_is_refused_and_changes_nothing() {
         &format!(r#"{{"chat":"{}","text":"otra cosa"}}"#, Phone::id(B)),
     );
 
-    assert_eq!(status_of(&answer), 409, "`{answer}`");
-    assert_eq!(body_of(&answer), "this chat cannot take a prompt right now");
+    assert_eq!(status_of(&answer), 423, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "the agent is working; try again when the turn ends"
+    );
     assert_eq!(phone.taken(), Vec::new());
     assert_eq!(
         phone.said(B),
         Vec::<String>::new(),
         "nothing was written into a chat that took nothing"
     );
+}
+
+#[test]
+fn a_send_while_a_prompt_waits_for_a_slot_is_refused_as_working() {
+    let phone = Phone::start();
+    phone.holder.fold_input(Input::SetWorkingCap(1));
+    phone.working(A);
+    let first = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"primero"}}"#, Phone::id(B)),
+    );
+    assert_eq!(body_of(&first), r#"{"ok":true,"queued":true}"#);
+    phone.taken();
+
+    let second = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"segundo"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&second), 423, "`{second}`");
+    assert_eq!(
+        body_of(&second),
+        "the agent is working; try again when the turn ends"
+    );
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(phone.said(B), vec!["primero".to_owned()]);
+}
+
+#[test]
+fn a_send_to_an_ended_chat_restarts_it_and_delivers_the_prompt_once() {
+    let phone = Phone::start();
+    phone.died(B);
+    let chat = ChatId::of_session(B);
+    let prompt = "seguí donde quedamos";
+    phone.taken();
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"{prompt}"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcess { chat: chat.clone() }],
+        "the desktop's own RestartChat asks for the child again"
+    );
+    assert_eq!(
+        phone.said(B),
+        Vec::<String>::new(),
+        "the prompt waits for the fresh child like a new chat's first message"
+    );
+
+    phone
+        .holder
+        .fold_input(Input::ChatOpened { chat: chat.clone() });
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::Prompt {
+                message: prompt.to_owned(),
+            },
+        }],
+        "the prompt is delivered when the child is up"
+    );
+    assert_eq!(phone.said(B), vec![prompt.to_owned()]);
+
+    phone.holder.fold_input(Input::ChatOpened { chat });
+    assert_eq!(phone.taken(), Vec::new(), "a second open sends nothing");
+    assert_eq!(phone.said(B), vec![prompt.to_owned()]);
+}
+
+#[test]
+fn a_send_with_attachments_to_an_ended_chat_restarts_and_delivers_them() {
+    let phone = Phone::start();
+    phone.died(B);
+    let chat = ChatId::of_session(B);
+    let chat_text = chat.as_str().to_owned();
+    let mut png = vec![0x55; 32];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    let uploaded = phone.post(
+        "/api/upload",
+        &serde_json::json!({
+            "chat": chat_text,
+            "kind": "image",
+            "name": "foto.png",
+            "data": base64::encode(&png),
+        })
+        .to_string(),
+    );
+    assert_eq!(status_of(&uploaded), 200, "`{uploaded}`");
+    phone.taken();
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{chat_text}","text":"mirá esta foto"}}"#),
+    );
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::OpenProcess { chat: chat.clone() }],
+        "the ended chat is restarted through the desktop's RestartChat"
+    );
+
+    phone
+        .holder
+        .fold_input(Input::ChatOpened { chat: chat.clone() });
+    let commands = phone.taken();
+    assert_eq!(commands.len(), 1, "one send command");
+    let attachments = phone.holder.take_images(&chat);
+    let merged = with_attachments(
+        commands.into_iter().next().expect("one command"),
+        attachments,
+    );
+    assert_eq!(
+        merged,
+        ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::prompt_with_images(
+                "mirá esta foto\n\nAttached image: foto.png".to_owned(),
+                vec![ImageContent {
+                    mime_type: "image/png".to_owned(),
+                    data: base64::encode(&png),
+                }],
+            ),
+        }
+    );
+    assert_eq!(
+        phone.holder.images().pending(&chat_text).len(),
+        0,
+        "the attachment was sent with the prompt"
+    );
+}
+
+#[test]
+fn a_send_to_a_closed_chat_still_refuses_honestly_and_changes_nothing() {
+    let phone = Phone::start();
+    let closed = phone.post("/api/close", &format!(r#"{{"chat":"{}"}}"#, Phone::id(B)));
+    assert_eq!(status_of(&closed), 200, "`{closed}`");
+    phone.taken();
+
+    let answer = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"hola"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 404, "`{answer}`");
+    assert_eq!(body_of(&answer), "not found");
+    assert_eq!(phone.taken(), Vec::new());
 }
 
 // ------------------------------------------------------------------- stopping

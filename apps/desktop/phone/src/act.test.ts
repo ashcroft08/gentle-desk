@@ -132,6 +132,12 @@ describe('a refusal is a typed value, never a thrown error', () => {
     })
   })
 
+  it('reads a 423 on a prompt as the agent still working, with its own sentence', async () => {
+    answering(423, 'the agent is working; try again when the turn ends')
+
+    expect(await perform(SEND)).toEqual({ ok: false, failure: 'working', status: 423 })
+  })
+
   it('reads a dropped connection as its own failure, with no status', async () => {
     unreachable()
 

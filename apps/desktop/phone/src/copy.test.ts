@@ -2,6 +2,7 @@
 // artboard's states and keep the machine's labels in their own language.
 
 import { describe, expect, it } from 'vitest'
+import { composerCopy } from './composer/copy'
 import { phoneCopy } from './copy'
 import { pushCopy } from './push/copy'
 
@@ -84,5 +85,17 @@ describe('the resume landing words (phone-loading-thumbs T4/S5)', () => {
     expect(phoneCopy('en').landedSent).toBe(
       'It opened on your computer and your message was sent',
     )
+  })
+})
+
+describe('the agent-working refusal copy (phone-resume-dead S2/T1)', () => {
+  it('says why the message cannot go right now, in both languages', () => {
+    const es = composerCopy('es')
+    const en = composerCopy('en')
+
+    expect(es.refusals.working).toBe('El agente está trabajando; probá cuando termine el turno.')
+    expect(en.refusals.working).toBe('The agent is working; try again when the turn ends.')
+    expect(es.refusals.working).not.toBe(es.refusals.busy)
+    expect(en.refusals.working).not.toBe(en.refusals.busy)
   })
 })

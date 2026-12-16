@@ -57,6 +57,7 @@ export type Failure =
   | 'forbidden'
   | 'gone'
   | 'busy'
+  | 'working'
   | 'stale'
   | 'cap'
   | 'noSession'
@@ -166,7 +167,9 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
  * The failure one refused status is. `busy`, `stale` and `cap` share 409 because
  * the server tells them apart by what was asked: a question that is no longer
  * waiting is stale, a chat that cannot take a prompt is busy, and a `continue`
- * with every live chat busy hit the cap (phone-sessions S5, L9).
+ * with every live chat busy hit the cap (phone-sessions S5, L9). A working
+ * agent is its own 423, so the screen can say it is working and when to try
+ * again (phone-resume-dead S2, T1).
  */
 function failureOf(status: number, kind: ActRequest['kind']): Failure {
   switch (status) {
@@ -181,6 +184,8 @@ function failureOf(status: number, kind: ActRequest['kind']): Failure {
     case 409:
       if (kind === 'answer') return 'stale'
       return kind === 'continue' || kind === 'new' ? 'cap' : 'busy'
+    case 423:
+      return 'working'
     case 413:
       return 'tooLong'
     case 429:

@@ -457,6 +457,76 @@ fn a_continued_chat_takes_pending_attachments_and_sends_them_with_the_message() 
 }
 
 #[test]
+fn a_send_while_the_continued_chat_is_opening_waits_and_then_delivers_with_attachments() {
+    // S1/S2 (phone-resume-dead): the resume flow continues and sends right away;
+    // while the child is still coming up the prompt waits in the new-chat queue
+    // and goes out once, with the pending upload, when the child opens.
+    let phone = Phone::start();
+    let saved = phone.write("opening.jsonl");
+    phone.listed(vec![phone.session(&saved, 1)]);
+    let id = phone.opaque_id(&saved, 1);
+    let answer = phone.continue_id(&id);
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("the chat id")
+        .to_owned();
+    let chat_id = ChatId::of_text(&chat).expect("a chat id");
+    phone.taken();
+
+    let mut png = vec![0x55; 32];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    let uploaded = phone.post(
+        "/api/upload",
+        &serde_json::json!({
+            "chat": chat,
+            "kind": "image",
+            "name": "foto.png",
+            "data": base64::encode(&png),
+        })
+        .to_string(),
+    );
+    assert_eq!(status_of(&uploaded), 200, "`{uploaded}`");
+    phone.taken();
+
+    let sent = phone.post(
+        "/api/send",
+        &serde_json::json!({ "chat": chat, "text": "mirá esto" }).to_string(),
+    );
+    assert_eq!(status_of(&sent), 200, "`{sent}`");
+    assert_eq!(body_of(&sent), r#"{"ok":true,"queued":true}"#);
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "the child is still opening, so nothing goes out yet"
+    );
+
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    let commands = phone.taken();
+    assert_eq!(commands.len(), 1, "one send command when the child is up");
+    let attachments = phone.holder.take_images(&chat_id);
+    let merged = with_attachments(
+        commands.into_iter().next().expect("one command"),
+        attachments,
+    );
+    let gentle_app::ChatCommand::Send { chat: named, rpc } = merged else {
+        panic!("the send is a chat command");
+    };
+    assert_eq!(named, chat_id);
+    assert!(rpc
+        .prompt_text()
+        .expect("a prompt")
+        .contains("Attached image: foto.png"));
+    let RpcCommand::PromptWithImages { images, .. } = rpc else {
+        panic!("the prompt carries the uploaded image");
+    };
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].data, base64::encode(&png));
+}
+
+#[test]
 fn a_second_continue_of_the_same_session_is_already_open_and_starts_nothing() {
     let phone = Phone::start();
     let saved = phone.write("saved.jsonl");

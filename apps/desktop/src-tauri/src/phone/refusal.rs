@@ -37,9 +37,14 @@ pub enum Refusal {
     /// A workspace the app does not know (phone-new-chat S2, T2): an opaque id
     /// that maps to no known workspace is the same bare 404 an unknown route is.
     Workspace,
-    /// A chat that cannot take a prompt right now: working, already waiting for a
-    /// slot, coming up, or gone (T4).
+    /// A chat that cannot take a prompt right now: already waiting for a slot,
+    /// coming up with a queued message, or gone (T4).
     ChatBusy,
+    /// The chat's agent is mid-turn (working or its prompt already waits for a
+    /// working slot). Answered 423, distinct from [`Self::ChatBusy`], so the PWA
+    /// can say why the message cannot go right now and when to try again
+    /// (phone-resume-dead S2, T1).
+    ChatWorking,
     /// A question that chat is not waiting on: answered already, or another chat's
     /// (T4).
     StaleDialog,
@@ -123,6 +128,7 @@ impl Refusal {
             Self::StorageFull => 507,
             Self::StorageUnavailable => 503,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
+            Self::ChatWorking => 423,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
             Self::LengthRequired => 411,
@@ -167,6 +173,7 @@ impl Refusal {
             Self::Chat => "not found",
             Self::Workspace => "not found",
             Self::ChatBusy => "this chat cannot take a prompt right now",
+            Self::ChatWorking => "the agent is working; try again when the turn ends",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
             // One line, and the truth for a phone: from the phone a chat cannot be
