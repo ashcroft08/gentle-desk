@@ -78,9 +78,7 @@
       onclick={() => (sheetOpen = true)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M21 12.5l-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 7.6"
-        />
+        <path d="M12 5v14M5 12h14" />
       </svg>
     </button>
   </Bubble>
