@@ -21,9 +21,9 @@ use gentle_app::{ChatCommand, ChatId, Input, Intent, SessionItem};
 use gentle_core::chat::limits::MAX_LIVE;
 use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::{arm_phone_actions, arm_phone_live, AppStateHolder};
-use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::{UiIntent, MAX_PHONE_WORKSPACES};
+use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::pending::PendingFolders;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, MAX_TEXT_CHARS,
@@ -791,7 +791,10 @@ fn a_new_chat_attaches_validated_images_and_documents_before_its_first_message()
     );
     let doc_path = phone.attachments_dir().join(&files[0]);
     assert_eq!(std::fs::read(&doc_path).expect("stored bytes"), pdf);
-    assert!(!phone.dir.path().join("evil").exists(), "no phone path became a file");
+    assert!(
+        !phone.dir.path().join("evil").exists(),
+        "no phone path became a file"
+    );
     assert_eq!(
         phone.said(&chat),
         Vec::<String>::new(),
@@ -933,7 +936,9 @@ fn a_storage_refusal_on_a_new_chat_rolls_back_partial_files_and_creates_no_chat(
         "the part already written was removed"
     );
     assert!(
-        files_under(&store).iter().all(|name| name.starts_with("seed-")),
+        files_under(&store)
+            .iter()
+            .all(|name| name.starts_with("seed-")),
         "no partial stored document remains"
     );
 }
@@ -968,7 +973,10 @@ fn a_new_chat_body_with_attachments_uses_its_own_bounded_limit() {
         "`{}`",
         &answer[..answer.len().min(200)]
     );
-    let chat = json_of(&answer)["chat"].as_str().expect("a chat").to_owned();
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("a chat")
+        .to_owned();
     assert_eq!(phone.pending(&chat), 2);
 }
 

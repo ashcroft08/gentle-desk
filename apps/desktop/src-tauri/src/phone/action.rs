@@ -929,14 +929,23 @@ mod tests {
             ]}}"#
         );
         let parsed = answer_kind(Kind::New, &body).expect("a new chat with attachments");
-        let Action::New { workspace, text, attachments } = parsed else {
+        let Action::New {
+            workspace,
+            text,
+            attachments,
+        } = parsed
+        else {
             panic!("the action is a new chat");
         };
         assert_eq!(workspace, "ws");
         assert_eq!(text, "hola");
         assert_eq!(attachments.len(), 2);
-        assert!(matches!(attachments[0], NewAttachment::Image { ref name, mime: Mime::Png, .. } if name == "shot.png"));
-        assert!(matches!(attachments[1], NewAttachment::Document { ref name, document: DocumentType::Txt, .. } if name == "note.txt"));
+        assert!(
+            matches!(attachments[0], NewAttachment::Image { ref name, mime: Mime::Png, .. } if name == "shot.png")
+        );
+        assert!(
+            matches!(attachments[1], NewAttachment::Document { ref name, document: DocumentType::Txt, .. } if name == "note.txt")
+        );
 
         let nine = (0..9)
             .map(|at| format!(r#"{{"kind":"image","name":"s{at}.png","data":"{png}"}}"#))

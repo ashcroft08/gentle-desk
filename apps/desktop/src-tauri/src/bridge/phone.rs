@@ -753,8 +753,13 @@ impl AppStateHolder {
         for attachment in &attachments {
             match attachment {
                 NewAttachment::Image { .. } => stored.push(None),
-                NewAttachment::Document { document, bytes, .. } => {
-                    let StoreOutcome { result, pruned: old } = store
+                NewAttachment::Document {
+                    document, bytes, ..
+                } => {
+                    let StoreOutcome {
+                        result,
+                        pruned: old,
+                    } = store
                         .as_ref()
                         .expect("the store was resolved for every document")
                         .store(*document, bytes);
@@ -788,11 +793,7 @@ impl AppStateHolder {
         }
 
         let (view, folded_commands) = self.apply(gentle_app::Input::Intent(Intent::OpenNewChat));
-        let Some(chat) = view
-            .foreground_chat
-            .as_deref()
-            .and_then(ChatId::of_text)
-        else {
+        let Some(chat) = view.foreground_chat.as_deref().and_then(ChatId::of_text) else {
             remove_stored(&stored);
             self.deliver_chat_commands(folded_commands);
             return Err(Complaint::NotReady);
@@ -805,11 +806,7 @@ impl AppStateHolder {
         let mut attach_failure: Option<Complaint> = None;
         for (attachment, stored_path) in attachments.iter().zip(stored.iter()) {
             let placed = match attachment {
-                NewAttachment::Image {
-                    name,
-                    mime,
-                    bytes,
-                } => self.images.attach_bytes_named(
+                NewAttachment::Image { name, mime, bytes } => self.images.attach_bytes_named(
                     language,
                     chat.as_str(),
                     name,
