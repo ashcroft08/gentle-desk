@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "chosen": "03-pwa-actions.html",
+  "handoffs": {
+    "01-settings.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-14T00:06:00.111Z",
+      "startedAt": "2026-12-14T00:06:21.961Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/phone-access.md"
+    },
+    "02-pwa.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-14T02:11:11.659Z",
+      "startedAt": "2026-12-14T02:11:28.244Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/phone-access.md"
+    },
+    "03-pwa-actions.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-14T03:11:24.833Z",
+      "startedAt": "2026-12-14T03:11:37.728Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/phone-access.md"
+    }
+  }
+}

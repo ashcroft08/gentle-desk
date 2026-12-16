@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "1ctgb09a",
+      "file": "01-attachments.html",
+      "selector": "body > main > section:nth-of-type(2) > div > div:nth-of-type(4)",
+      "excerpt": "Adjuntar Foto de la galería Hasta 8 por mensaje Sacar una foto Documento PDF, texto, Markdown, CSV, JSON, Word, Excel · hasta 10 MB",
+      "comment": "quiero que manejemos minimalismo como en la imagen que te paso",
+      "createdAt": "2026-12-15T20:56:27.795Z",
+      "status": "resolved",
+      "sentAt": "2026-12-15T20:56:27.823Z",
+      "resolvedAt": "2026-12-15T20:56:50.419Z",
+      "screenshot": ".screenshots/1ctgb09a.png",
+      "resolution": "La hoja B ahora son tres mosaicos grandes y redondeados (Fotos, Cámara, Documento) con ícono y una palabra, sin título ni textos de ayuda; los límites solo aparecen en un rechazo."
+    }
+  ]
+}

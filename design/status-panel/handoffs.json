@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "chosen": "04-tab-counts.html",
+  "handoffs": {
+    "01-panel.html": {
+      "status": "in_progress",
+      "queued": true,
+      "sentAt": "2026-12-13T18:53:45.062Z",
+      "startedAt": "2026-12-13T18:55:26.500Z",
+      "implementedAt": null
+    },
+    "02-header-icons.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-13T21:41:52.064Z",
+      "startedAt": "2026-12-13T21:42:06.351Z",
+      "implementedAt": "2026-12-13T22:17:29.004Z",
+      "feature": "odd/tasks/status-panel.md",
+      "note": "Implemented on feat/status-panel (6503c97, PR #244); battery green; running in the real window for the maintainer's look."
+    },
+    "03-agent-thread.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-13T22:44:28.160Z",
+      "startedAt": "2026-12-13T22:44:39.532Z",
+      "implementedAt": "2026-12-13T23:40:25.544Z",
+      "feature": "odd/tasks/status-panel.md",
+      "note": "Implemented on feat/agent-thread-polish (PR #246); battery green; rebuilding for the maintainer's look."
+    },
+    "04-tab-counts.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-15T00:53:14.639Z",
+      "startedAt": "2026-12-15T00:53:25.786Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/status-panel.md"
+    }
+  }
+}

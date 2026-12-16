@@ -3,13 +3,13 @@
   "chosen": "01-new-chat.html",
   "handoffs": {
     "01-new-chat.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-15T16:20:49.908Z",
       "startedAt": "2026-12-15T16:21:02.108Z",
-      "implementedAt": null,
+      "implementedAt": "2026-12-15T20:49:32.620Z",
       "feature": "odd/tasks/phone-new-chat.md",
-      "note": "Aprobado. Arranca T2 (servidor: nuevo chat + cerrar chat) apenas termine el diagnóstico de los avisos, para no correr dos compilaciones a la vez."
+      "note": "Probado en el celular real con la 0.9.9: + y hoja de carpetas, chat nuevo que sigue su renombre, opciones y cierre de chat, campanita."
     }
   }
 }

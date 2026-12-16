@@ -1,0 +1,8 @@
+{
+  "title": "Adjuntar imágenes y documentos desde el celular",
+  "brief": "Send images and documents from the phone PWA: a clip in the chat composer opens a sheet (gallery, camera, document); chosen items show as a strip above the box with remove, upload right away (photos downscaled on the phone), and go with the text. Images reach the agent like a desktop paste; documents are stored only in an app-owned folder that cleans itself after 7 days. Minimal UI on purpose, reusing the existing composer.",
+  "feature": "odd/tasks/phone-attachments.md",
+  "artboards": [
+    { "file": "01-attachments.html", "title": "Una sola propuesta: el clip, qué adjuntar, la tira subiendo, en el hilo, rechazos y lo que ve la computadora (seis estados)", "tradeoff": "Minimal and safe (reuses the composer, uploads per item, documents only in an app folder that self-cleans after 7 days), but documents are not kept forever on the computer and the visual design waits for the UI phase", "width": 1440, "height": 1480 }
+  ]
+}
