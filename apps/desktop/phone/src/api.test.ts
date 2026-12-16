@@ -71,6 +71,7 @@ describe("the phone's endpoints", () => {
   it('answers one stream per screen, and the inbox for the inbox', () => {
     expect(urlOf({ kind: 'inbox' })).toBe(INBOX_URL)
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'chat' })).toBe(chatUrl('c'))
+    expect(urlOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'agents' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
   })

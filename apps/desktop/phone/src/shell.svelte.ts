@@ -25,6 +25,7 @@ import type {
 import { urlOf } from './api'
 import { browserDeps, createStream } from './live'
 import { INBOX, isStream, parentOf, parseRoute, routeHash, type Route } from './routes'
+import type { ChatView } from './views'
 
 export function createShell() {
   let route = $state<Route>(INBOX)
@@ -171,7 +172,7 @@ export function createShell() {
   }
 
   /** A chat's other view, on the same chat. */
-  function select(view: 'chat' | 'agents'): void {
+  function select(view: ChatView): void {
     if (route.kind !== 'chat') return
     move({ kind: 'chat', chat: route.chat, view }, true)
   }

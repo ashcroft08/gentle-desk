@@ -22,10 +22,15 @@ export interface PhoneCopy extends PushCopy {
   groups: Record<GroupKey, string>
   /** The quiet mark's name: the one state the window's badge list never draws. */
   idle: string
-  /** The tablist that chooses a chat's view (Chat | Agentes). */
+  /** The tablist that chooses a chat's view (Chat | Tareas | Agentes). */
   views: string
   chat: string
+  tasks: string
   agents: string
+  /** The Tareas card's counts line and the heading of its in-progress task. */
+  tasksSummary: (running: number, pending: number, done: number) => string
+  tasksCurrent: string
+  emptyTasks: string
   /** The arrow's names, one per level it goes up. */
   backToChats: string
   backToChat: string
@@ -128,7 +133,12 @@ const ENGLISH: BaseCopy = {
   idle: 'Quiet',
   views: 'Chat view',
   chat: 'Chat',
+  tasks: 'Tasks',
   agents: 'Agents',
+  tasksSummary: (running, pending, done) =>
+    `${running} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
+  tasksCurrent: 'In progress',
+  emptyTasks: 'No tasks in this chat',
   backToChats: 'Back to the chats',
   backToChat: 'Back to the chat',
   backToAgents: 'Back to the agents',
@@ -190,7 +200,12 @@ const SPANISH: typeof ENGLISH = {
   idle: 'Sin actividad',
   views: 'Vista del chat',
   chat: 'Chat',
+  tasks: 'Tareas',
   agents: 'Agentes',
+  tasksSummary: (running, pending, done) =>
+    `${running} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
+  tasksCurrent: 'En curso',
+  emptyTasks: 'Sin tareas en este chat',
   backToChats: 'Volver a los chats',
   backToChat: 'Volver al chat',
   backToAgents: 'Volver a los agentes',

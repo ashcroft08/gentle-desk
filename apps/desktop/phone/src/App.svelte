@@ -33,9 +33,8 @@
   import { createReads } from './reads.svelte'
   import { HISTORY, isStream } from './routes'
   import AgentScreen from './screens/Agent.svelte'
-  import Agents from './screens/Agents.svelte'
+  import ChatBody from './screens/ChatBody.svelte'
   import ChatOptions from './screens/ChatOptions.svelte'
-  import ChatScreen from './screens/Chat.svelte'
   import History from './screens/History.svelte'
   import Inbox from './screens/Inbox.svelte'
   import Saved from './screens/Saved.svelte'
@@ -150,16 +149,23 @@
     subtitle={head.context}
     back={head.back}
     onBack={head.back === null ? null : shell.goBack}
-    live={route.kind === 'inbox' ? false : shell.live} status={route.kind === 'inbox' ? (shell.live ? copy.online : copy.reconnectingChip) : null}
+    live={route.kind === 'inbox' || route.kind === 'chat' ? false : shell.live}
+    status={route.kind === 'inbox' || route.kind === 'chat' ? (shell.live ? copy.online : copy.reconnectingChip) : null}
     actions={route.kind === 'inbox' ? inboxActions : undefined}
     {copy}
   />
-  <Band live={band} silent={shell.silent} {copy} shown={route.kind !== 'inbox'} />
+  <Band live={band} silent={shell.silent} {copy} shown={route.kind !== 'inbox' && route.kind !== 'chat'} />
   {#if chips.shown}
     <Chips chips={chips.list} {filter} {copy} onFilter={chips.choose} />
   {/if}
   {#if route.kind === 'chat'}
-    <Views view={route.view} agents={chat?.agents.total ?? 0} {copy} onSelect={shell.select} />
+    <Views
+      view={route.view}
+      agents={chat?.agents.total ?? 0}
+      tasks={chat?.agents ?? null}
+      {copy}
+      onSelect={shell.select}
+    />
   {/if}
   {#if landing.said !== null}
     <div class="pwa-said" role="status">{landing.said}</div>
@@ -199,24 +205,16 @@
       onBack={shell.goBack}
       onDone={landing.landed}
     />
-  {:else if route.kind === 'chat' && route.view === 'agents'}
-    {#if chat === null}
-      <p class="pwa-empty">{copy.emptyAgents}</p>
-    {:else}
-      <Agents
-        agents={chat.agents}
-        now={shell.now}
-        {language}
-        {copy}
-        onOpen={(row) => shell.openAgent(chat, row.id)}
-      />
-    {/if}
   {:else if route.kind === 'chat'}
-    {#if chat === null}
-      <p class="pwa-empty">{copy.emptyThread}</p>
-    {:else}
-      <ChatScreen detail={chat} {copy} onReload={shell.reload} />
-    {/if}
+    <ChatBody
+      view={route.view}
+      {chat}
+      now={shell.now}
+      {language}
+      {copy}
+      onReload={shell.reload}
+      onOpenAgent={shell.openAgent}
+    />
   {:else if agent === null}
     <p class="pwa-empty">{copy.agentGone}</p>
   {:else}

@@ -2186,3 +2186,107 @@ body {
   font-size: 12px;
   line-height: 1.45;
 }
+
+/* ------------------------------------------- the conversation's Tareas card (T3)
+   S3: the one panel section the phone gets, compact - "N de M", the progress
+   bar, the three counts and the task in progress. The mockup's accents map to
+   the theme's tokens; the type scale and radii follow the artboard. */
+.pwa-tasks {
+  padding: 4px 16px 24px;
+}
+
+.pwa-task-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pwa-task-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pwa-task-n {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-task-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+
+.pwa-task-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.pwa-task-meta {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-task-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.pwa-task-h {
+  margin: 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pwa-task-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface2);
+}
+
+.pwa-task-card .pwa-spin {
+  margin-top: 2px;
+}
+
+.pwa-task-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pwa-task-t {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.pwa-task-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}

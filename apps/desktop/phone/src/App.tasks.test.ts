@@ -1,0 +1,138 @@
+// The conversation screen's three tabs on the phone (phone-redesign T3, S1-S4):
+// the header's online chip, the segmented Chat | Tareas | Agentes control, the
+// Tareas card, and the composer footer that only the Chat tab draws.
+
+import '../../src/test-support/dom-env'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { tick } from 'svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agent, agents, chat, detail, message } from '../../src/test-support/phone'
+import App from './App.svelte'
+
+const streams = vi.hoisted(
+  () =>
+    [] as {
+      handlers: {
+        onSnapshot: (data: string) => void
+        onLive: (live: boolean) => void
+        onSilent?: (silent: boolean) => void
+      }
+    }[],
+)
+
+vi.mock('./live', () => ({
+  browserDeps: () => ({}),
+  createStream: (_url: string, handlers: (typeof streams)[number]['handlers']) => {
+    streams.push({ handlers })
+    return { start: () => {}, stop: () => {}, live: () => false }
+  },
+}))
+
+const ROW = chat('chat-one', { title: 'Postulaciones trabajo', workspace: 'Curriculum' })
+
+const TASKS = agents(
+  [
+    agent('h1', {
+      status: 'Running',
+      title: 'Adjuntos: T5 verificador de seguridad independiente',
+      status_label: 'running',
+      last_step: 'bash \u00b7 verificando',
+    }),
+    agent('h2', { status: 'Queued', title: 'Adjuntos: T6 release' }),
+    agent('h3', { status: 'Queued', title: 'Fix Uso sin commandcode' }),
+    agent('h4', { status: 'Waiting', title: 'Fase de interfaz' }),
+    agent('h5', { status: 'Waiting', title: 'Flake de puertos' }),
+    agent('h6', { status: 'Done', title: 'Adjuntos: T2 im\u00e1genes' }),
+    agent('h7', { status: 'Failed', title: 'Adjuntos: T3 documentos' }),
+  ],
+  { total: 7, running: 1, queued: 2, waiting: 2, finished: 2, ended_at: null },
+)
+
+beforeEach(() => {
+  streams.length = 0
+  window.location.hash = '#/chat/chat-one'
+})
+
+afterEach(() => {
+  cleanup()
+  window.location.hash = ''
+})
+
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 4; turn += 1) {
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
+  }
+}
+
+function snapshotText(): string {
+  return JSON.stringify(
+    detail(ROW, {
+      items: [message('m1', 'User', 'como pdf'), message('m2', 'Assistant', 'Listo')],
+      agents: TASKS,
+    }),
+  )
+}
+
+async function pushSnapshot(): Promise<void> {
+  const stream = streams.at(-1)
+  expect(stream).toBeDefined()
+  stream?.handlers.onLive(true)
+  stream?.handlers.onSnapshot(snapshotText())
+  await settle()
+}
+
+async function mountChat() {
+  render(App)
+  await settle()
+  await pushSnapshot()
+}
+
+async function switchTab(name: string): Promise<void> {
+  await fireEvent.click(screen.getByRole('tab', { name }))
+  await settle()
+  // A tab is its own route, so the shell opens the chat's stream again and the
+  // first event of that stream is a fresh snapshot.
+  await pushSnapshot()
+}
+
+describe('the conversation screen (T3)', () => {
+  it('draws the header chip, the three tabs and their badges', async () => {
+    await mountChat()
+
+    expect(screen.getByRole('heading', { name: 'Postulaciones trabajo' })).toBeTruthy()
+    expect(screen.getByText('En línea')).toBeTruthy()
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/7', 'Agentes 7'])
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('switches to Tareas, draws the compact card and hides the composer', async () => {
+    await mountChat()
+    expect(screen.getByRole('textbox')).toBeTruthy()
+
+    await switchTab('Tareas 2/7')
+
+    expect(window.location.hash).toBe('#/chat/chat-one/tasks')
+    expect(screen.getByText('2 de 7')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: '2 de 7' })).toBeTruthy()
+    expect(screen.getByText('1 en curso \u00b7 4 pendientes \u00b7 2 completadas')).toBeTruthy()
+    expect(screen.getByText('Adjuntos: T5 verificador de seguridad independiente')).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    await switchTab('Chat')
+    expect(window.location.hash).toBe('#/chat/chat-one')
+    expect(screen.getByRole('textbox')).toBeTruthy()
+  })
+
+  it('opens the agent cards from the Agentes tab', async () => {
+    await mountChat()
+
+    await switchTab('Agentes 7')
+
+    expect(window.location.hash).toBe('#/chat/chat-one/agents')
+    expect(screen.getByRole('heading', { name: 'En marcha' })).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
