@@ -79,3 +79,18 @@ describe("the shell keeps out of the system's bars", () => {
     expect(PHONE_CSS).not.toMatch(/height:\s*100vh/)
   })
 })
+
+describe('the in-app splash (phone-splash S3b)', () => {
+  it('is drawn from theme tokens and stops moving when motion is reduced', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-splash')).toContain('var(--bg)')
+    expect(PHONE_CSS).toContain('.pwa-splash .wm-cell')
+    const reduced = [
+      ...PHONE_CSS.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/g),
+    ]
+      .map((match) => match[1])
+      .join('\n')
+    expect(reduced).toContain('.pwa-splash')
+    expect(reduced).toContain('.pwa-splash-rose')
+    expect(reduced).toContain('.wm-cell')
+  })
+})
