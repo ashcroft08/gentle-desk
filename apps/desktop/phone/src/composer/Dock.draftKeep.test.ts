@@ -239,6 +239,34 @@ describe('the held chat draft survives Dock remounts (S1, S2)', () => {
     expect(revoke).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a held image preview valid through the loading Dock and remount, then revokes on removal', async () => {
+    const { revoke } = stubPreviews('blob:viva')
+    const up = instantUpload()
+    const remove = removeSpy()
+    const first = renderDock('chat-one', recorder().act, { upload: up.upload, remove })
+    await type('mirá')
+    await openSheet()
+    await pick(PHOTOS, [file('foto.png', 'image/png', 1000)])
+    await vi.waitFor(() => expect(up.tasks).toHaveLength(1))
+    await settle()
+
+    first.unmount()
+    // The loading screen's own indexed Dock mounts and unmounts between them.
+    const loading = renderDock('', recorder().act, { upload: up.upload, remove })
+    loading.unmount()
+    expect(revoke).not.toHaveBeenCalled()
+
+    const second = renderDock('chat-one', recorder().act, { upload: up.upload, remove })
+    const thumb = second.container.querySelector('.pwa-thumb img') as HTMLImageElement | null
+    expect(thumb?.getAttribute('src')).toBe('blob:viva')
+    expect(revoke).not.toHaveBeenCalled()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.remove(ES.photo(1)) }))
+    await settle()
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith('blob:viva')
+  })
+
   it('keeps the typed draft through the real dialog snapshot and loading flip', async () => {
     const ROW = chat('chat-one', { title: 'Seguimos' })
     const COPY = phoneCopy('es')

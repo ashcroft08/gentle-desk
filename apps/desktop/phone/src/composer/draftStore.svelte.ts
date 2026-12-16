@@ -43,7 +43,7 @@ export function acquireDraft(chat: string, host: AttachmentHost): HeldDraft {
  * mount; an ephemeral or already-evicted one revokes its previews here.
  */
 export function releaseDraft(chat: string, entry: HeldDraft): void {
-  if (chat !== '' && held.get(chat) === entry) return
+  if (chat !== '' && held.has(chat)) return
   entry.dispose()
 }
 
