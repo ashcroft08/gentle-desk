@@ -55,13 +55,25 @@ export function headOf(here: Route, world: HeadWorld): Head {
     }
   }
   if (here.kind === 'chat') {
-    const row = chat?.chat ?? inbox?.chats.find((entry) => entry.id === here.chat)
+    // The agents are a view OF this chat, so the arrow there goes back to the
+    // chat and says so; the chat's own arrow goes to the inbox.
+    const back = here.view === 'agents' ? copy.backToChat : copy.backToChats
+    if (chat !== null) {
+      return { title: chat.chat.title, context: contextLine(chat.chat), back }
+    }
+    const inboxRow = inbox?.chats.find((entry) => entry.id === here.chat)
+    if (inboxRow !== undefined) {
+      return { title: inboxRow.title, context: contextLine(inboxRow), back }
+    }
+    // While the chat's first snapshot is on its way, the history row names it
+    // when it was opened from there (phone-chat-states S6).
+    const savedRow = saved?.rows.find(
+      (entry) => entry.id === here.chat || `session:${entry.id}` === here.chat,
+    )
     return {
-      title: row?.title ?? copy.chats,
-      context: row === undefined ? null : contextLine(row),
-      // The agents are a view OF this chat, so the arrow there goes back to the
-      // chat and says so; the chat's own arrow goes to the inbox.
-      back: here.view === 'agents' ? copy.backToChat : copy.backToChats,
+      title: savedRow?.title ?? copy.chats,
+      context: savedRow === undefined ? null : savedContext(savedRow, language, copy),
+      back,
     }
   }
   // Screen D: the agent's name, and under it the approved meta the agents card

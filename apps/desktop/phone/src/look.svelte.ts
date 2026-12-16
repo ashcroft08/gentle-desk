@@ -73,7 +73,9 @@ export function createLook(host: LookHost) {
 function chromeOf(host: LookHost): PhoneChromeView | null {
   const here = host.route()
   if (here.kind === 'inbox') return host.inbox()?.chrome ?? null
-  if (here.kind === 'chat') return host.chat()?.chrome ?? null
+  // While a chat's first snapshot is on its way, the saved list it may have been
+  // opened from carries the same desktop look, so the loading screen keeps it.
+  if (here.kind === 'chat') return host.chat()?.chrome ?? host.saved()?.chrome ?? null
   if (here.kind === 'agent') return host.agent()?.chrome ?? null
   if (here.kind === 'history') return host.saved()?.chrome ?? null
   return host.thread()?.chrome ?? host.saved()?.chrome ?? null

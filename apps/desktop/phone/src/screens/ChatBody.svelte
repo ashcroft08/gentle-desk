@@ -10,6 +10,7 @@
   import type { PhoneCopy } from '../copy'
   import type { ChatView } from '../views'
   import Agents from './Agents.svelte'
+  import ChatLoading from './ChatLoading.svelte'
   import ChatScreen from './Chat.svelte'
   import Tasks from './Tasks.svelte'
 
@@ -33,9 +34,7 @@
 </script>
 
 {#if chat === null}
-  <p class="pwa-empty">
-    {view === 'agents' ? copy.emptyAgents : view === 'tasks' ? copy.emptyTasks : copy.emptyThread}
-  </p>
+  <ChatLoading {language} {copy} />
 {:else if view === 'agents'}
   <Agents
     agents={chat.agents}
