@@ -70,6 +70,30 @@ describe('the header of a screen', () => {
     render(Header, { title: 'Chats', onBack: null, copy: ES })
     expect(screen.queryByText(ES.online)).toBeNull()
   })
+
+  it('draws the reconnecting chip, in both languages, with its own marker', () => {
+    render(Header, {
+      title: 'Chats',
+      onBack: null,
+      status: ES.reconnectingChip,
+      copy: ES,
+    })
+
+    const chip = screen.getByText('Reconectando').closest('.pwa-online')
+    expect(chip).toBeTruthy()
+    expect(chip?.classList.contains('reconnecting')).toBe(true)
+    expect(chip?.querySelector('.pwa-online-dot')).toBeTruthy()
+
+    cleanup()
+    const EN = phoneCopy('en')
+    render(Header, {
+      title: 'Chats',
+      onBack: null,
+      status: EN.reconnectingChip,
+      copy: EN,
+    })
+    expect(screen.getByText('Reconnecting')).toBeTruthy()
+  })
 })
 
 describe('the reconnect band', () => {

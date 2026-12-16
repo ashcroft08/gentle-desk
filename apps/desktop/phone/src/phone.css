@@ -257,6 +257,12 @@ body {
   background: var(--success);
 }
 
+/* The inbox chip while the stream is closed (phone-redesign T2, S2): the
+   mockup's tertiary role maps to the theme's warning token. */
+.pwa-online.reconnecting .pwa-online-dot {
+  background: var(--warning);
+}
+
 .pwa-band {
   display: flex;
   align-items: center;
@@ -750,6 +756,16 @@ body {
   color: var(--muted);
   font-size: 13px;
   text-align: center;
+}
+
+/* The reconnecting inbox's centered message (phone-redesign T2): the page's
+   own margin, the artboard's 24px air above and below, and body-md type. */
+.pwa-inbox .pwa-empty {
+  margin: 0 0 24px;
+  padding: 24px 0;
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: pretty;
 }
 
 /* The pill back to the last row: it FLOATS over the thread, so it never moves

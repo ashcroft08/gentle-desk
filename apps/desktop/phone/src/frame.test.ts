@@ -111,6 +111,12 @@ describe('the header bell (T9)', () => {
   })
 })
 
+describe('the reconnecting Chats chip (phone-redesign T2)', () => {
+  it('maps the reconnecting marker to the theme warning token', () => {
+    expect(rule('.pwa-online.reconnecting .pwa-online-dot')).toContain('background: var(--warning)')
+  })
+})
+
 describe('the new chat and options targets (phone-new-chat T3)', () => {
   it('draws the header + and the row three dots as 44px targets', () => {
     const plus = rule('.pwa-new')

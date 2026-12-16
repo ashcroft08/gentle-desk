@@ -132,7 +132,9 @@
   )
   /**
    * Whether the connection is up, for the band: the stream's own word on a
-   * streaming screen, and the last read's on the two that read once.
+   * streaming screen, and the last read's on the two that read once. The inbox
+   * says its connection in the header chip instead (phone-redesign T2), so its
+   * band is never drawn twice.
    */
   const band = $derived(isStream(route) ? shell.live : !reads.failed)
 </script>
@@ -148,11 +150,11 @@
     subtitle={head.context}
     back={head.back}
     onBack={head.back === null ? null : shell.goBack}
-    live={route.kind === 'inbox' ? false : shell.live} status={route.kind === 'inbox' && shell.live ? copy.online : null}
+    live={route.kind === 'inbox' ? false : shell.live} status={route.kind === 'inbox' ? (shell.live ? copy.online : copy.reconnectingChip) : null}
     actions={route.kind === 'inbox' ? inboxActions : undefined}
     {copy}
   />
-  <Band live={band} silent={shell.silent} {copy} />
+  <Band live={band} silent={shell.silent} {copy} shown={route.kind !== 'inbox'} />
   {#if chips.shown}
     <Chips chips={chips.list} {filter} {copy} onFilter={chips.choose} />
   {/if}
