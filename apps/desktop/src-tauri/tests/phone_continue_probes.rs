@@ -622,11 +622,11 @@ impl ChatExecutor for Failing {
 }
 
 /// PROBE P10 (F2): an open whose child cannot be started is a DEATH and not a
-/// failed command. The chat is ended, so a send to it refuses instead of being
-/// appended behind a child that never existed, and the phone's next tap reopens
-/// it instead of answering `already_open` for ever.
+/// failed command. The chat is ended; the phone's send to it runs the desktop's
+/// own RestartChat as a fallback and holds the prompt in the new-chat queue
+/// until the fresh child opens, instead of refusing it forever.
 #[test]
-fn a_failed_open_marks_the_chat_ended_so_the_next_tap_reopens_and_a_send_refuses() {
+fn a_failed_open_marks_the_chat_ended_so_a_send_restarts_it_and_queues_the_prompt() {
     let phone = Phone::start();
     let saved = phone.write("saved.jsonl");
     phone.listed(vec![phone.session(&saved, 1)]);
@@ -656,30 +656,30 @@ fn a_failed_open_marks_the_chat_ended_so_the_next_tap_reopens_and_a_send_refuses
         "a start that never happened ends the chat, exactly as a dead child does"
     );
 
-    // A send to a chat whose child never came up is refused, and it writes
-    // nothing: the prompt is not appended behind a child that is not there.
+    // A send to a chat whose child never came up restarts it through the
+    // desktop's RestartChat and queues the prompt until the fresh child is up.
     let body = serde_json::json!({ "chat": chat.as_str(), "text": "hola" }).to_string();
     let sent = phone.post("/api/send", &body);
-    assert_eq!(status_of(&sent), 409, "`{sent}`");
+    assert_eq!(status_of(&sent), 200, "`{sent}`");
+    assert_eq!(body_of(&sent), r#"{"ok":true,"queued":true}"#);
     assert_eq!(
         phone.taken(),
-        Vec::new(),
-        "no prompt was handed to any child"
+        vec![ChatCommand::OpenProcess { chat: chat.clone() }],
+        "the restart is the desktop's own RestartChat ask"
     );
 
-    // And the next tap is a fresh open, not `already_open`: the session is
-    // stored again, and the app's own reopen rule asks for one child.
-    let again = phone.continue_id(&id);
-    assert_eq!(status_of(&again), 200, "`{again}`");
-    assert_eq!(
-        json_of(&again)["state"].as_str(),
-        Some("opened"),
-        "a chat whose start failed is not `already_open`"
-    );
+    phone
+        .holder
+        .fold_input(Input::ChatOpened { chat: chat.clone() });
     assert_eq!(
         phone.taken(),
-        vec![ChatCommand::OpenProcessBackground { chat }],
-        "exactly one fresh child for the second tap"
+        vec![ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: gentle_core::rpc::RpcCommand::Prompt {
+                message: "hola".to_owned(),
+            },
+        }],
+        "the queued prompt goes out once the fresh child opens"
     );
 }
 

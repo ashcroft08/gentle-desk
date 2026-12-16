@@ -259,6 +259,16 @@ enum Plan {
     },
     /// Nothing is folded, because the action is already answered.
     Done(Outcome),
+    /// A prompt to a chat that cannot take it yet but will: an ENDED chat is
+    /// restarted first (the desktop's own RestartChat), and an OPENING chat is
+    /// already coming up. The prompt waits in the same queue a new chat's first
+    /// message uses and goes out once the child is up (phone-resume-dead S1, S2;
+    /// T1).
+    SendWhenReady {
+        chat: ChatId,
+        text: String,
+        restart: bool,
+    },
     /// A NEW chat in a known workspace (phone-new-chat S2, T2; phone-polish S7):
     /// the path was resolved from the app's own workspace source, its validated
     /// attachments are ready to attach, and the plan has not touched the state yet.
@@ -312,6 +322,23 @@ impl AppStateHolder {
     pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
         let (chat, intent, fallback) = match self.plan_action(action)? {
             Plan::Done(outcome) => return Ok(outcome),
+            Plan::SendWhenReady {
+                chat,
+                text,
+                restart,
+            } => {
+                // Hold the prompt before the restart fold: the fresh child starts
+                // Opening and the new-chat queue delivers the message once it is
+                // up, with the chat's pending attachments taken at that send.
+                self.queue_new_chat_prompt(&chat, text);
+                if restart {
+                    let (_slice, commands) =
+                        self.apply(gentle_app::Input::Intent(Intent::RestartChat(chat)));
+                    self.push_phone();
+                    self.deliver_chat_commands(commands);
+                }
+                return Ok(Outcome::Queued);
+            }
             Plan::New {
                 path,
                 text,
@@ -432,17 +459,50 @@ impl AppStateHolder {
             Action::Send { chat, text } => {
                 let chat = self.phone_chat(&chat)?;
                 // The composer's own rule, read before the fold so a refused prompt
-                // leaves the state exactly as it was: one turn at a time, a child
-                // that is still coming up, and a child that is gone take nothing.
-                let busy = {
+                // leaves the state exactly as it was, with the phone's two honest
+                // exceptions (phone-resume-dead S1, S2; T1):
+                // - an ENDED chat's child is gone: restart it exactly as the
+                //   desktop's RestartChat does, after the same spawn and live-cap
+                //   checks every open takes, and queue the prompt until the fresh
+                //   child is up;
+                // - an OPENING chat is already coming up: queue the prompt like a
+                //   new chat's first message instead of refusing the resume send;
+                // - a WORKING or QUEUED chat is mid-turn: refuse with its own
+                //   complaint so the screen says the agent is working and when to
+                //   try again, never the generic busy line.
+                let (ended, opening, mid_turn, room) = {
                     let app = lock(&self.app);
-                    app.chats.is_working(&chat)
-                        || app.chats.is_queued(&chat)
-                        || app.chats.is_opening(&chat)
-                        || app.chats.is_ended(&chat)
+                    (
+                        app.chats.is_ended(&chat),
+                        app.chats.is_opening(&chat),
+                        app.chats.is_working(&chat) || app.chats.is_queued(&chat),
+                        !self.live_cap_refuses(&app),
+                    )
                 };
-                if busy {
-                    return Err(Complaint::Busy);
+                if ended || opening {
+                    if ended {
+                        if self.cannot_spawn() {
+                            return Err(Complaint::OpenFailed);
+                        }
+                        if !room {
+                            return Err(Complaint::ChatCap);
+                        }
+                    }
+                    // An opening chat already holds the new-chat queue's one slot
+                    // for its first message: a second prompt is refused rather
+                    // than overwriting it. An ended chat may replace a prompt
+                    // whose child never came up.
+                    if !ended && lock(&self.phone_new_prompts).contains_key(&chat) {
+                        return Err(Complaint::Busy);
+                    }
+                    return Ok(Plan::SendWhenReady {
+                        chat,
+                        text,
+                        restart: ended,
+                    });
+                }
+                if mid_turn {
+                    return Err(Complaint::Working);
                 }
                 Ok(Plan::Act {
                     chat: chat.clone(),
@@ -893,7 +953,8 @@ impl AppStateHolder {
         })
     }
 
-    /// Queues the first message of a new chat until it leaves Opening.
+    /// Queues a chat's first message (a new chat's, or the phone's send while
+    /// the chat is restarted/opening) until it leaves Opening.
     pub(super) fn queue_new_chat_prompt(&self, chat: &ChatId, text: String) {
         lock(&self.phone_new_prompts).insert(chat.clone(), text);
     }

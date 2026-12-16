@@ -243,6 +243,25 @@ describe('the dormant composer', () => {
     expect((box as HTMLTextAreaElement).value).toBe('hola')
   })
 
+  it('explains that the agent is working when the send is refused mid-turn, and keeps the text', async () => {
+    const { act, seen } = recorder(OPENED, { ok: false, failure: 'working', status: 423 })
+    const onDone = vi.fn()
+    mount({ session: 'a1b2c3', language: 'es', act, onDone })
+
+    const box = screen.getByRole('textbox')
+    await fireEvent.input(box, { target: { value: 'cuando termines, seguimos' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
+    await settle()
+
+    expect(
+      screen.getByText('El agente está trabajando; probá cuando termine el turno.'),
+    ).toBeTruthy()
+    expect(screen.queryByText(ES.refusals.busy)).toBeNull()
+    expect((box as HTMLTextAreaElement).value).toBe('cuando termines, seguimos')
+    expect(onDone).not.toHaveBeenCalled()
+    expect(seen.map((ask) => ask.kind)).toEqual(['continue', 'send'])
+  })
+
   it('never loses the text when the send step is what failed', async () => {
     // The session opened, and the message did not land: the text stays, and a
     // retry opens the same chat (idempotent) and sends once.

@@ -252,9 +252,13 @@ pub enum Complaint {
     /// The app has no such chat open. Answered as the same bare 404 an unknown
     /// route is.
     NoChat,
-    /// The chat cannot take a prompt right now: it is working, its prompt already
-    /// waits for a slot, its child is coming up or it is gone.
+    /// The chat cannot take a prompt right now: its prompt already waits for a
+    /// slot, its child is coming up with a queued message or it is gone.
     Busy,
+    /// The agent is mid-turn (working or waiting for a working slot): the phone
+    /// refuses with the honest sentence instead of the generic busy line
+    /// (phone-resume-dead S2, T1).
+    Working,
     /// The question named is not the one that chat is waiting on: it was answered
     /// already, or it belongs to another chat.
     StaleDialog,
@@ -573,6 +577,7 @@ impl Complaint {
         match self {
             Self::NoChat => Refusal::Chat,
             Self::Busy => Refusal::ChatBusy,
+            Self::Working => Refusal::ChatWorking,
             Self::StaleDialog => Refusal::StaleDialog,
             Self::WrongAnswer => Refusal::WrongAnswer,
             Self::NoSession => Refusal::Chat,
