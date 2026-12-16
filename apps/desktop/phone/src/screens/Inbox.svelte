@@ -60,7 +60,7 @@
   const opts = $derived(optionsCopy(language))
 </script>
 
-<div class="pwa-list">
+<div class="pwa-list pwa-inbox">
   {#if cards.length === 0}
     <p class="pwa-empty">{copy.emptyInbox}</p>
   {:else}

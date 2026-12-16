@@ -6,7 +6,10 @@
   // The live mark is a dot and nothing else, and it exists ONLY while the stream
   // is open: the artboard's rule for the phone. When it is not, the band below the
   // header says so (chrome/Band.svelte), so the state is never carried by a colour
-  // alone - the dot's own name travels for a screen reader either way.
+  // alone - the dot's own name travels for a screen reader either way. The inbox's
+  // own chip says either state in words: En línea with a green dot while live, or
+  // Reconectando with the warning dot while the stream is closed (phone-redesign
+  // T2).
   import type { Snippet } from 'svelte'
   import type { PhoneCopy } from '../copy'
 
@@ -29,12 +32,16 @@
     onBack?: (() => void) | null
     /** Whether the stream is open right now. */
     live?: boolean
-    /** The inbox's connection chip: a green dot and one word, or `null`. */
+    /** The inbox's connection chip: a dot and one word, or `null`. */
     status?: string | null
     /** Optional trailing controls (the inbox's notification bell). */
     actions?: Snippet
     copy: PhoneCopy
   } = $props()
+
+  // The chip has two states and each has its own word (phone-redesign T2): the
+  // reconnecting label is the one that takes the warning dot.
+  const reconnecting = $derived(status === copy.reconnectingChip)
 </script>
 
 <header class="pwa-top">
@@ -61,7 +68,7 @@
     </span>
   {/if}
   {#if status !== null}
-    <span class="pwa-online">
+    <span class="pwa-online" class:reconnecting>
       <span class="pwa-online-dot" aria-hidden="true"></span>
       {status}
     </span>
