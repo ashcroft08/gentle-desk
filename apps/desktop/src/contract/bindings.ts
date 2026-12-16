@@ -5808,6 +5808,15 @@ export type ViewState_Deserialize = {
 	shell: ShellView_Deserialize,
 	foreground_chat?: string | null,
 	/**
+	 *  Whether the foreground chat is still a NEW chat with no row of its own
+	 *  (new-chat-hero S1, S2): Rust allocated it fresh, carried that mark
+	 *  through the rekey to its session id, and drops it on the first row the
+	 *  thread holds. The web side draws view B only while this is true and
+	 *  `items` is empty, so a stored chat - never fresh - never flashes the hero
+	 *  while its rows load.
+	 */
+	foreground_fresh: boolean,
+	/**
 	 *  The title the chat header draws for the foreground chat: the stored
 	 *  session's own title, which is the text a sidebar row draws (and the same
 	 *  source), untruncated here because the header cuts it for its own width and
@@ -6166,6 +6175,15 @@ export type ViewState_Serialize = {
 	/**  The shell and home this run sees (shell-choice). */
 	shell: ShellView_Serialize,
 	foreground_chat: string | null,
+	/**
+	 *  Whether the foreground chat is still a NEW chat with no row of its own
+	 *  (new-chat-hero S1, S2): Rust allocated it fresh, carried that mark
+	 *  through the rekey to its session id, and drops it on the first row the
+	 *  thread holds. The web side draws view B only while this is true and
+	 *  `items` is empty, so a stored chat - never fresh - never flashes the hero
+	 *  while its rows load.
+	 */
+	foreground_fresh: boolean,
 	/**
 	 *  The title the chat header draws for the foreground chat: the stored
 	 *  session's own title, which is the text a sidebar row draws (and the same

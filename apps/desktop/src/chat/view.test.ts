@@ -35,6 +35,7 @@ describe('chatOf', () => {
 
     expect(chatOf(state)).toEqual({
       chat: 'chat-1',
+      fresh: false,
       title: 'Tauri skeleton: window and bridge',
       mark: 'Working',
       notices: [],
@@ -171,6 +172,7 @@ describe('chatOf', () => {
 
     expect(chatOf(state)).toEqual({
       chat: null,
+      fresh: false,
       title: null,
       mark: null,
       notices: [],

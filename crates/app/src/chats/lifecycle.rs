@@ -22,9 +22,13 @@ impl Chats {
         if let Some(entry) = left.and_then(|left| self.entries.get_mut(&left)) {
             entry.refresh(false);
         }
+        // A chat opened under a fresh id is the NEW chat until its first own row
+        // (new-chat-hero S1, S2); a stored chat opened from the sidebar never is.
+        let fresh = chat.session_path().is_none();
         let entry = self.entries.entry(chat).or_default();
         entry.ended = false;
         entry.stderr.clear();
+        entry.fresh = fresh && entry.state.items.is_empty();
         entry.refresh(true);
         &mut entry.state
     }
@@ -98,6 +102,18 @@ impl Chats {
         };
         entry.opening = false;
         entry.refresh(foreground);
+    }
+
+    /// Drops the fresh mark once `chat` holds a row of its own (new-chat-hero
+    /// S1, S2): the first user message or any row a child event reduced in.
+    /// Clearing a chat with no row yet changes nothing.
+    pub(crate) fn clear_fresh_if_rows(&mut self, chat: &ChatId) {
+        let Some(entry) = self.entries.get_mut(chat) else {
+            return;
+        };
+        if !entry.state.items.is_empty() {
+            entry.fresh = false;
+        }
     }
 
     /// Records that `chat`'s child died: it runs nothing until it is restarted.

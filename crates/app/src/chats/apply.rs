@@ -123,6 +123,9 @@ impl Chats {
             }
             _ => Vec::new(),
         };
+        // Any row the event or a history answer put in the thread ends the fresh
+        // mark (new-chat-hero S1, S2), whichever id the chat has by then.
+        self.clear_fresh_if_rows(chat);
         (commands, released)
     }
 }

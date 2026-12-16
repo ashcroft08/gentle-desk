@@ -1,16 +1,17 @@
 // Which chat draws view B, and how far the composer travels to leave it
-// (welcome-screen T3, S1, S3, R1). Two rules, both answered from what the page
-// already holds, so nothing here asks Rust for a new field:
+// (welcome-screen T3, S1, S3, R1, new-chat-hero S1, S2). Two rules:
 //
-// - a NEW chat is the one whose id is `ChatId::fresh`'s form: `crates/app/src/
-//   chats/id.rs` builds `new-<counter>` and `ChatId::session_path` answers `None`
-//   for exactly that form, so the id text the page holds is enough to tell a chat
-//   with no session file yet from a stored one. A stored chat stays a stored chat
-//   while its rows are still on their way, which is what keeps view B from
-//   flashing over a history that is about to paint;
+// - a NEW chat is one Rust still marks fresh (`ViewState.foreground_fresh`): the
+//   mark is set when the chat is allocated, survives the rekey from `new-<n>` to
+//   its session id, and is dropped on its first own row. A stored chat opened
+//   from the sidebar is never fresh, which is what keeps view B from flashing
+//   over a history that is about to paint;
 // - view B stands while the thread has NO rows at all in `items` (the provisional
 //   file rows count: they are rows). The first send adds the reader's own message,
 //   and that is what ends it.
+//
+// `isFreshChat` remains the id-text rule the lazy start and the sidebar rows need
+// (a `new-<n>` chat with no session file yet).
 //
 // The move itself is the FLIP the pane applies: `flipOffset` is how far the dock
 // must be pushed back so it starts where it was, and `DOCK_MOVE_MS` is how long
@@ -30,8 +31,8 @@ export function isFreshChat(chat: string | null): boolean {
 }
 
 /** Whether the pane draws view B: a new chat that holds no row at all yet. */
-export function isNewSession(chat: string | null, items: readonly ChatItem[]): boolean {
-  return isFreshChat(chat) && items.length === 0
+export function isNewSession(fresh: boolean, items: readonly ChatItem[]): boolean {
+  return fresh && items.length === 0
 }
 
 /**

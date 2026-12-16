@@ -45,8 +45,9 @@
     scrollTop?: number
   } = $props()
 
-  /** View B is this chat with no row at all yet (welcome-screen T3). */
-  const fresh = $derived(isNewSession(chat.chat, thread.items))
+  /** View B is this chat with no row at all yet (welcome-screen T3, new-chat-hero
+   * S1, S2): Rust's fresh mark, which survives the rekey, plus the empty thread. */
+  const fresh = $derived(isNewSession(chat.fresh, thread.items))
 
   /**
    * The chats whose child this pane already asked Rust to start (welcome-screen
