@@ -14,7 +14,7 @@ Four maintainer-reported issues on the installed phone PWA (0.11.0).
 
 ## Tasks
 
-- T1 (S1, S2) worker: manifest name/short_name + dark maskable icon; splash shows the rose + wordmark directly with a readable, single-family colored wordmark (no clip, no pixelation). Commit: -
+- T1 (S1, S2) worker: manifest name/short_name + dark maskable icon; splash shows the rose + wordmark directly with a readable, single-family colored wordmark (no clip, no pixelation). Commit: 534d7e5
 - T2 (S3) worker: redesign the read-only saved-session screen copy and actions so the state and the primary action are obvious. Commit: -
 - T3 (S4) worker: fix the phone photo attachment refusal from the gallery. Commit: -
 - T4 (S7) worker: images and documents from the new-chat sheet (same tiles/composer as the chat composer; the upload path reuses the existing validated image/document storage, bounded, app-owned folder; one security-facing change so it gets independent verification). Commit: -
@@ -27,3 +27,7 @@ Four maintainer-reported issues on the installed phone PWA (0.11.0).
 - L4 (2026-12-16, maintainer, verbatim): «probe lo nuevo de mandar imagenes y me salen estos errores»
 - L5 (2026-12-16, maintainer, verbatim): «una duda en nuevo chat no podria mandar documentos o imagenes?»
 - L6 (2026-12-16, maintainer, verbatim): «si se va hacer entonces hay donde se escribe el nuevo mensaje debe seguir el mismo diseño que en chat»
+- L7 (2026-12-16, parent exploration evidence):
+  - T1: `public/manifest.webmanifest` already has name/short_name Gentle Shell and `#0e1116` colours; `icon-512.png` is the rose on a transparent/white-looking background (used by `splash/Splash.svelte:28` and the launcher) while `icon-512-maskable.png` is the rose on dark - the white square is that transparent PNG; `index.html:10` title is still "Gentle Desk". Splash wordmark reuses desktop `brand/WordMark.svelte` whose cells are `var(--accent)` (blue `#7aa2f7`), while the rose PNG is pink (hue 326). Typing animation of the ~120-column mask starts columns up to ~1666 ms but the splash holds only 1700 ms then fades 250 ms (`splash/timing.ts:5-6`), so the rightmost letters animate while the overlay is already fading -> cut at "Gentle Sh".
+  - T2: `screens/Saved.svelte`, `composer/ResumeDock.svelte`, copy in `copy.ts` (es lines ~116-120, 253; en ~74-77, 183): badge "Del historial - solo lectura", placeholder "Escribe para retomar esta sesion...", hint "Al enviar, se abre en tu computadora en segundo plano" and ghost button "Solo abrir" (calls `resume(..., null)` = open only).
+  - T3: `AttachSheet.svelte:64-91` pickers (`accept="image/*"`); client gate in `attachments/queue.svelte.ts:141-143` refuses any non-empty non-`image/*` `File.type`, and 108-113 maps any `downscaleImage` throw (decode/encode failure) to the SAME `problem: 'type'` warning; images go through canvas -> JPEG (`downscale.ts`). No MIME is uploaded (`upload.ts:108-110`). Server `src-tauri/src/phone/upload.rs` allows PNG/JPEG/WebP by magic bytes only (GIF/HEIC refused 400 -> a different copy, "La computadora no acepto..."). So the observed copy means the CLIENT refused: Android returned a non-image MIME (e.g. `application/octet-stream`) or an image the canvas could not decode (HEIC/HEIF gallery photos).
