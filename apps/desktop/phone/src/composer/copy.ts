@@ -32,12 +32,10 @@ export interface ComposerCopy {
 
   /** The empty box's placeholder, consistent with the chat composer. */
   resumePlaceholder: string
-  /** What the optional composer does, said in plain words above the box. */
-  resumePurpose: string
+  /** The one line under the composer of a read-only preview (phone-chat-states S4). */
+  resumeHint: string
   /** The send button's own name: it sends the message and opens the session. */
   resumeSend: string
-  /** The obvious primary action: resume without saying anything. */
-  openOnComputer: string
   opening: string
   /** The one action a refusal leaves: the same call again, with the text kept. */
   retry: string
@@ -74,9 +72,8 @@ const ENGLISH: ComposerCopy = {
   hint: 'It goes to this chat, as if you typed it on the computer.',
   workingHint: 'The agent is working. Send comes back when the turn ends.',
   resumePlaceholder: 'Write a message…',
-  resumePurpose: 'You can also write a message: it opens on your computer and is sent.',
+  resumeHint: 'Write a message to resume it.',
   resumeSend: 'Send and open',
-  openOnComputer: 'Open on your computer',
   opening: 'Opening on your computer…',
   retry: 'Retry',
   needsYou: 'Needs you',
@@ -117,9 +114,8 @@ const SPANISH: typeof ENGLISH = {
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
   workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
   resumePlaceholder: 'Escribe un mensaje…',
-  resumePurpose: 'También puedes escribir un mensaje: se abre en tu computadora y se envía.',
+  resumeHint: 'Escribí un mensaje para retomarlo.',
   resumeSend: 'Enviar y abrir',
-  openOnComputer: 'Abrir en tu computadora',
   opening: 'Abriendo en tu computadora…',
   retry: 'Reintentar',
   needsYou: 'Te necesita',

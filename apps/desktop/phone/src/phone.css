@@ -1876,42 +1876,66 @@ body {
 }
 
 /* ------------------------------------------------ the read-only transcript
-   S2/S3: the notice that says where the chat lives and that this view is
-   read-only, the honest block a transcript that cannot be drawn says instead,
-   and nothing that starts anything. */
-.pwa-readonly {
+   S2/S3; phone-chat-states S4: the quiet preview strip with the eye icon, what
+   this view is, and the one action that opens the full chat on the computer; the
+   honest block a transcript that cannot be drawn says instead; and nothing that
+   starts anything. */
+.pwa-quick {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 10px 16px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 16px 0;
+  padding: 0 12px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
 }
 
-.pwa-readonly-title {
-  margin: 0;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
+.pwa-quick-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 
-.pwa-readonly-body {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.4;
+.pwa-quick-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.pwa-eye {
+.pwa-quick svg {
   flex: none;
-  margin-top: 2px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pwa-quick-load {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-quick-load:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .pwa-plain {
@@ -1999,13 +2023,6 @@ body {
    mark, then the single action that is left. */
 .pwa-dock.pwa-warn {
   border-top-color: color-mix(in srgb, var(--warning) 55%, transparent);
-}
-
-.pwa-purpose {
-  margin: 10px 2px 6px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.4;
 }
 
 .pwa-act:disabled {

@@ -1,12 +1,12 @@
 <script lang="ts">
   // One stored session, READ-ONLY, and the dormant composer that resumes it
-  // (phone-sessions S2, S4; artboard B, C1, D1, E, E2, F2).
+  // (phone-sessions S2, S4; phone-chat-states T1/S4, artboard chat_solo_lectura_pc).
   //
-  // The screen says what it is before it says anything else: a clear notice that
-  // the chat lives on the computer and is shown here read-only (nothing here
-  // starts a chat, a child or a model call - the app read a file), then the
-  // bounded tail in the very rows the open chat draws (`screens/Row.svelte`: the
-  // window's message, reasoning row and tool card, the collapsed tool card
+  // The screen says what it is before it says anything else: a quiet preview strip
+  // with the eye icon, «Vista rápida · Últimos turnos» and the one primary action,
+  // «Cargar todo», that opens the full chat on the computer (`resume(..., null)`),
+  // then the bounded tail in the very rows the open chat draws (`screens/Row.svelte`:
+  // the window's message, reasoning row and tool card, the collapsed tool card
   // included), then the rows the window left out.
   //
   // Three states are said instead of guessed, because a silent empty thread would
@@ -17,12 +17,14 @@
   //   because a session can be resumed without being read;
   // - the session that left the computer's store is the 404 of its route: the
   //   screen says so and offers the one way out, back to the history.
+  import { onDestroy } from 'svelte'
   import type {
     LanguageView,
     PhoneSavedThreadView_Serialize as SavedThread,
   } from '../../../src/phone/contract'
   import { perform, type Act } from '../act'
   import ResumeDock from '../composer/ResumeDock.svelte'
+  import { createResumeFlow } from '../composer/resumeFlow.svelte'
   import type { PhoneCopy } from '../copy'
   import { retain } from '../markdown'
   import type { Resumed } from '../resume'
@@ -52,6 +54,14 @@
     /** The resume landed: the shell goes to the chat it answered. */
     onDone: (done: Resumed) => void
   } = $props()
+
+  /** The strip and the dock share one flow, so «Cargar todo» is the same open path. */
+  const flow = createResumeFlow({
+    session: () => session,
+    act: (request) => act(request),
+    onDone: (done) => onDone(done),
+  })
+  onDestroy(() => flow.dispose())
 
   /** The ids of the rows on screen, so the markdown cache keeps only those. */
   const ids = $derived((thread?.items ?? []).map((item) => item.data.id))
@@ -86,12 +96,25 @@
       {/each}
     </div>
   {:else}
-    <div class="pwa-readonly">
-      <svg class="pwa-eye" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" /><circle cx="12" cy="12" r="2.4" /></svg>
-      <div>
-        <p class="pwa-readonly-title">{copy.savedNotice.title}</p>
-        <p class="pwa-readonly-body">{copy.savedNotice.body}</p>
+    <div class="pwa-quick">
+      <div class="pwa-quick-label">
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+          <circle cx="12" cy="12" r="2.4" />
+        </svg>
+        <span>{copy.savedStrip.label}</span>
       </div>
+      <button
+        class="pwa-quick-load"
+        type="button"
+        disabled={flow.busy !== null || flow.failure !== null}
+        onclick={() => void flow.openOnly()}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />
+        </svg>
+        <span>{flow.busy === 'open' ? copy.savedStrip.loadingAll : copy.savedStrip.loadAll}</span>
+      </button>
     </div>
     {#if unreadable}
       <div class="pwa-plain">
@@ -117,7 +140,7 @@
     <button class="pwa-act pwa-ghost" type="button" onclick={onBack}>{copy.backToHistory}</button>
   </div>
 {:else if thread !== null}
-  <ResumeDock {session} {language} {act} {onDone} />
+  <ResumeDock {flow} {language} />
 {:else}
   <!-- Nothing to resume yet: the transcript's read is what says whether this id
        still names a session. The dock arrives with the answer, so the screen keeps

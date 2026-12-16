@@ -7,7 +7,7 @@ import '../../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { adoptLanguage } from '../../../src/i18n/language.svelte'
-import type { Act, ActRequest } from '../act'
+import type { Act, ActOutcome, ActRequest } from '../act'
 import { message, savedRow, savedThread, tool } from '../../../src/test-support/phone'
 import { phoneCopy } from '../copy'
 import Saved from './Saved.svelte'
@@ -43,7 +43,7 @@ function recorder() {
 }
 
 describe('a stored session, read only', () => {
-  it('says what the screen is before it says anything else', () => {
+  it('draws the read-only preview strip instead of the old notice', () => {
     render(Saved, {
       session: 'a1b2c3',
       thread: savedThread(ROW, { items: ITEMS }),
@@ -53,8 +53,47 @@ describe('a stored session, read only', () => {
       onDone: () => {},
     })
 
-    expect(screen.getByText('Este chat está en tu computadora')).toBeTruthy()
-    expect(screen.getByText('Aquí lo ves en solo lectura.')).toBeTruthy()
+    expect(screen.getByText('Vista rápida \u00b7 Últimos turnos')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cargar todo' })).toBeTruthy()
+    expect(screen.queryByText('Este chat está en tu computadora')).toBeNull()
+    expect(screen.queryByText('Aquí lo ves en solo lectura.')).toBeNull()
+  })
+
+  it('opens the full chat from the strip, and disables it while that runs', async () => {
+    const seen: ActRequest[] = []
+    let release: (outcome: ActOutcome) => void = () => {}
+    const act: Act = (request) => {
+      seen.push(request)
+      return new Promise<ActOutcome>((resolve) => {
+        release = resolve
+      })
+    }
+    const onDone = vi.fn()
+    render(Saved, {
+      session: 'a1b2c3',
+      thread: savedThread(ROW, { items: ITEMS }),
+      copy: ES,
+      language: 'es',
+      act,
+      onBack: () => {},
+      onDone,
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar todo' }))
+    expect(screen.getByRole('button', { name: 'Cargando todo…' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+
+    release({ ok: true, queued: false, stopped: false, chat: 'session:a1b2c3', state: 'opened' })
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'continue', session: 'a1b2c3' }])
+    expect(onDone).toHaveBeenCalledWith({
+      ok: true,
+      chat: 'session:a1b2c3',
+      state: 'opened',
+      sent: false,
+    })
   })
 
   it("draws the tail with the window's own rows, the tool card included", () => {
@@ -152,13 +191,15 @@ describe('a stored session, read only', () => {
       onDone,
     })
 
-    // The screen says the chat is on the computer, the primary action is to open
-    // it, and the optional composer says in plain words what sending does (S3).
+    // The strip carries the one primary action, and the composer says what
+    // sending does in the artboard's hint (S4).
     expect(screen.getByPlaceholderText('Escribe un mensaje…')).toBeTruthy()
+    expect(screen.getByText('Escribí un mensaje para retomarlo.')).toBeTruthy()
     expect(
-      screen.getByText('También puedes escribir un mensaje: se abre en tu computadora y se envía.'),
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Abrir en tu computadora' })).toBeTruthy()
+      screen.queryByText('También puedes escribir un mensaje: se abre en tu computadora y se envía.'),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cargar todo' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Abrir en tu computadora' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Continuar/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Solo abrir' })).toBeNull()
 
@@ -188,10 +229,13 @@ describe('a stored session, read only', () => {
       onDone: () => {},
     })
 
-    expect(screen.getByText('This chat is on your computer')).toBeTruthy()
-    expect(screen.getByText('Shown here read-only.')).toBeTruthy()
+    expect(screen.getByText('Quick view \u00b7 Latest turns')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Load all' })).toBeTruthy()
+    expect(screen.queryByText('This chat is on your computer')).toBeNull()
+    expect(screen.queryByText('Shown here read-only.')).toBeNull()
     expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Open on your computer' })).toBeTruthy()
+    expect(screen.getByText('Write a message to resume it.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open on your computer' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Just open' })).toBeNull()
   })
 })
