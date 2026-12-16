@@ -33,10 +33,11 @@ use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input, SessionItem};
 use gentle_core::chat::limits::MAX_LIVE;
-use gentle_core::rpc::RpcEvent;
+use gentle_core::rpc::{base64, RpcCommand, RpcEvent};
 use gentle_desk_lib::bridge::{arm_phone_actions, arm_phone_live, AppStateHolder};
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::UiIntent;
+use gentle_desk_lib::images::with_attachments;
 use gentle_desk_lib::phone::{
     Config, Limits, ServeRead, ServeStatus, Service, Tailnet, Topic, ID_HEX_LEN,
 };
@@ -373,6 +374,86 @@ fn a_continue_opens_the_saved_session_in_the_background_and_answers_its_chat() {
         !body_of(&answer).contains(&id),
         "the answer hands back the CHAT's id, never the opaque name the row carried"
     );
+}
+
+#[test]
+fn a_continued_chat_takes_pending_attachments_and_sends_them_with_the_message() {
+    // T5 (phone-polish S8): once continue named the chat, the resume composer
+    // uploads through the existing validated /api/upload route and the ordinary
+    // send carries those pending attachments with the typed message.
+    let phone = Phone::start();
+    let saved = phone.write("saved.jsonl");
+    phone.listed(vec![phone.session(&saved, 1)]);
+    let id = phone.opaque_id(&saved, 1);
+    let answer = phone.continue_id(&id);
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("the chat id")
+        .to_owned();
+    let chat_id = ChatId::of_text(&chat).expect("a chat id");
+    phone.taken();
+
+    let mut png = vec![0x55; 32];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    let pdf = b"%PDF-1.7\nphone resume".to_vec();
+    let image = phone.post(
+        "/api/upload",
+        &serde_json::json!({
+            "chat": chat,
+            "kind": "image",
+            "name": "foto.png",
+            "data": base64::encode(&png),
+        })
+        .to_string(),
+    );
+    assert_eq!(status_of(&image), 200, "`{image}`");
+    let document = phone.post(
+        "/api/upload",
+        &serde_json::json!({
+            "chat": chat,
+            "kind": "document",
+            "name": "nota.pdf",
+            "data": base64::encode(&pdf),
+        })
+        .to_string(),
+    );
+    assert_eq!(status_of(&document), 200, "`{document}`");
+
+    // The child opens, then the message is sent: the existing send picks the
+    // chat's pending attachments up, exactly like the chat composer's send.
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    phone.taken();
+    let sent = phone.post(
+        "/api/send",
+        &serde_json::json!({ "chat": chat, "text": "mirá esto" }).to_string(),
+    );
+    assert_eq!(status_of(&sent), 200, "`{sent}`");
+    assert_eq!(body_of(&sent), r#"{"ok":true,"queued":false}"#);
+    let commands = phone.taken();
+    assert_eq!(commands.len(), 1, "one send command");
+    let attachments = phone.holder.take_images(&chat_id);
+    let merged = with_attachments(
+        commands.into_iter().next().expect("one command"),
+        attachments,
+    );
+    let gentle_app::ChatCommand::Send { chat: named, rpc } = merged else {
+        panic!("the send is a chat command");
+    };
+    assert_eq!(named, chat_id);
+    let text = rpc.prompt_text().expect("a prompt");
+    assert!(text.contains("mirá esto"), "`{text}`");
+    assert!(text.contains("Attached image: foto.png"), "`{text}`");
+    assert!(text.contains("Attached file:"), "`{text}`");
+    assert!(text.contains(".pdf"), "`{text}`");
+    let RpcCommand::PromptWithImages { images, .. } = rpc else {
+        panic!("the prompt carries the uploaded image");
+    };
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].mime_type, "image/png");
+    assert_eq!(images[0].data, base64::encode(&png));
 }
 
 #[test]

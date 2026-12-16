@@ -106,6 +106,38 @@ describe('write to resume', () => {
     expect(seen.map((ask) => ask.kind)).toEqual(['continue', 'send'])
   })
 
+  it('runs the prepare step with the chat it opened, before sending the text', async () => {
+    const { act, seen } = recorder(OPENED, SENT)
+    const steps: string[] = []
+    const prepare = async (chat: string): Promise<boolean> => {
+      steps.push(chat)
+      return true
+    }
+
+    const done = await resume(act, 'a1b2c3', 'hola', prepare)
+
+    expect(steps).toEqual(['session:C:\\sessions\\a.jsonl'])
+    expect(seen).toEqual([
+      { kind: 'continue', session: 'a1b2c3' },
+      { kind: 'send', chat: 'session:C:\\sessions\\a.jsonl', text: 'hola' },
+    ])
+    expect(done).toEqual({
+      ok: true,
+      chat: 'session:C:\\sessions\\a.jsonl',
+      state: 'opened',
+      sent: true,
+    })
+  })
+
+  it('stops before sending when the prepare step (attachments) refused', async () => {
+    const { act, seen } = recorder(OPENED)
+
+    const done = await resume(act, 'a1b2c3', 'hola', async () => false)
+
+    expect(done).toEqual({ ok: false, failure: 'refused', stage: 'upload' })
+    expect(seen).toEqual([{ kind: 'continue', session: 'a1b2c3' }])
+  })
+
   it('refuses a continue answer that names no chat, because there is nowhere to send', async () => {
     const { act, seen } = recorder({ ok: true, queued: false, stopped: false })
 
