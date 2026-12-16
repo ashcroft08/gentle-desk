@@ -2087,11 +2087,12 @@ body {
   }
 }
 
-/* ------------------------------------------------- the in-app splash (S3b)
+/* ------------------------------------------------- the in-app splash (S3b, T1 S2)
    The rose blooms on the dark background while the desktop's wordmark types
-   itself in below it (its cells and keyframes are the window's own, reused by
-   `WordMark.svelte` and sped up only enough to finish inside the splash). The
-   overlay fades out on its own and never blocks the app underneath. */
+   itself in below it (its cells are the window's own, reused by
+   `WordMark.svelte`). The typing is recoloured to the rose family through
+   `--rose` and its stagger is shortened so the whole wordmark has settled
+   before the overlay fades out; it never blocks the app underneath. */
 .pwa-splash {
   position: fixed;
   inset: 0;
@@ -2123,16 +2124,51 @@ body {
 }
 
 .pwa-splash-word {
-  width: min(270px, 72vw);
+  width: min(300px, 78vw);
 }
 
 .pwa-splash .wordmark {
   padding: 0;
 }
 
-.pwa-splash .wm-cell,
+/* The wordmark is vector cell art; smooth its edges instead of snapping them
+   to whole device pixels, so the phone's width scaling does not look blocky. */
+.pwa-splash .wordmark svg {
+  shape-rendering: geometricPrecision;
+}
+
+.pwa-splash .wm-cell {
+  fill: var(--rose);
+  animation: pwa-splash-type 270ms ease-out calc(var(--d) * 0.55) backwards;
+}
+
 .pwa-splash .wm-shadow {
-  animation-duration: 270ms;
+  fill: color-mix(in srgb, var(--rose) 24%, transparent);
+  animation: pwa-splash-shadow 270ms ease-out calc(var(--d) * 0.55) backwards;
+}
+
+@keyframes pwa-splash-type {
+  0% {
+    opacity: 0;
+    fill: #fff;
+  }
+  35% {
+    opacity: 1;
+    fill: color-mix(in srgb, var(--rose) 35%, #fff);
+  }
+  100% {
+    opacity: 1;
+    fill: var(--rose);
+  }
+}
+
+@keyframes pwa-splash-shadow {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
 @keyframes pwa-splash-bloom {

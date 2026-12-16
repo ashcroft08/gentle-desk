@@ -9,10 +9,15 @@
 // URL of it is RELATIVE to the worker's own scope, which is the tailnet's root:
 // the phone opens `https://<machine>/` and Tailscale adds the server's secret
 // path itself. Nothing here builds an absolute URL: the scope is the page's.
-import { ROSE_DOTS, ROSE_HEIGHT, ROSE_WIDTH } from '../../src/brand/rose'
 import type { NotificationKind } from './push/copy'
 
 export { notificationCopy } from './push/copy'
+
+/** The app's rose icon, dark-backed, for the notification's large icon. */
+export const NOTIFICATION_ICON_PATH = './icons/icon-512.png'
+
+/** The white rose silhouette on transparent, for the status-bar badge. */
+export const BADGE_PATH = './icons/rose-badge.png'
 
 /** Every file the worker keeps, relative to its scope. */
 export const SHELL: readonly string[] = [
@@ -20,7 +25,8 @@ export const SHELL: readonly string[] = [
   './manifest.webmanifest',
   './icons/icon-128.png',
   './icons/icon-256.png',
-  './icons/icon-512.png',
+  NOTIFICATION_ICON_PATH,
+  BADGE_PATH,
 ]
 
 /**
@@ -34,7 +40,7 @@ export const API_MARK = '/api/'
 export const NETWORK_TIMEOUT_MS = 3000
 
 /** The cache's own name, versioned so an update can drop the one before it. */
-export const CACHE = 'gentle-phone-shell-v4'
+export const CACHE = 'gentle-phone-shell-v5'
 
 /** The prefix every cache of this worker starts with, so nothing else is dropped. */
 export const CACHE_PREFIX = 'gentle-phone-shell-'
@@ -168,6 +174,7 @@ export function notificationBody(
 /** The options `showNotification` receives for one push (artboard G/T5). */
 export type NotificationOptions = {
   body: string
+  icon: string
   badge: string
   tag: string
   renotify: true
@@ -192,7 +199,8 @@ export function notificationOptions(
 ): NotificationOptions {
   return {
     body: notificationBody(payload, copy),
-    badge: BADGE_DATA_URI,
+    icon: shellUrl(scope, NOTIFICATION_ICON_PATH),
+    badge: shellUrl(scope, BADGE_PATH),
     tag: payload.chatId,
     renotify: true,
     requireInteraction: false,
@@ -249,48 +257,6 @@ export function shouldShowPush(chatId: string, clients: readonly PushClient[]): 
   }
   return true
 }
-
-/**
- * The Gentle Shell rose as a monochrome alpha silhouette for the status bar,
- * derived from the brand rose dot geometry (`apps/desktop/src/brand/rose.ts`):
- * every horizontal run of lit dots becomes one filled subpath, centered in a
- * square viewBox on a transparent background. Android tints the white shape.
- */
-function roseBadgeSvg(): string {
-  const rows = new Map<number, number[]>()
-  for (const dot of ROSE_DOTS) {
-    const xs = rows.get(dot.y) ?? []
-    xs.push(dot.x)
-    rows.set(dot.y, xs)
-  }
-  const side = Math.max(ROSE_WIDTH, ROSE_HEIGHT)
-  const offsetX = (side - ROSE_WIDTH) / 2
-  const offsetY = (side - ROSE_HEIGHT) / 2
-  let path = ''
-  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
-    const xs = [...new Set(rows.get(y) ?? [])].sort((a, b) => a - b)
-    if (xs.length === 0) continue
-    let start = xs[0]
-    let end = xs[0]
-    const flush = () => {
-      const width = end - start + 1
-      path += `M${start + offsetX} ${y + offsetY}h${width}v1h-${width}z`
-    }
-    for (let index = 1; index < xs.length; index += 1) {
-      if (xs[index] === end + 1) {
-        end = xs[index]
-      } else {
-        flush()
-        start = xs[index]
-        end = xs[index]
-      }
-    }
-    flush()
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}"><path fill="#ffffff" d="${path}"/></svg>`
-}
-
-export const BADGE_DATA_URI = 'data:image/svg+xml,' + encodeURIComponent(roseBadgeSvg())
 
 /** The worker's language tag, mapped to the two languages the app speaks. */
 export function languageOf(tag: string): 'es' | 'en' {

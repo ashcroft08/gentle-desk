@@ -11,6 +11,7 @@
 // the page under its bar.
 
 import { describe, expect, it } from 'vitest'
+import THEME_CSS from '../../src/theme.css?raw'
 import INDEX from '../index.html?raw'
 import MANIFEST from '../public/manifest.webmanifest?raw'
 import PHONE_CSS from './phone.css?raw'
@@ -92,5 +93,24 @@ describe('the in-app splash (phone-splash S3b)', () => {
     expect(reduced).toContain('.pwa-splash')
     expect(reduced).toContain('.pwa-splash-rose')
     expect(reduced).toContain('.wm-cell')
+  })
+
+  it('colours the splash wordmark in the rose family, not the theme accent', () => {
+    const cell = ruleIn(PHONE_CSS, '.pwa-splash .wm-cell')
+    const shadow = ruleIn(PHONE_CSS, '.pwa-splash .wm-shadow')
+    expect(cell).toContain('var(--rose)')
+    expect(shadow).toContain('var(--rose)')
+    expect(cell).toContain('pwa-splash-type')
+    const frames = PHONE_CSS.match(/@keyframes pwa-splash-type\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(frames).toContain('var(--rose)')
+    expect(frames).not.toContain('var(--accent)')
+    // The rose token exists in every theme, so the wordmark matches the art.
+    expect(THEME_CSS.match(/--rose:\s*#ff76c4;/g)?.length).toBe(6)
+  })
+
+  it('does not snap the splash wordmark to coarse pixel edges', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-splash .wordmark svg')).toContain(
+      'shape-rendering: geometricPrecision',
+    )
   })
 })
