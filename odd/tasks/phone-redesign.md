@@ -19,7 +19,7 @@ the code. This is the UI phase after 0.10.0.
 
 - T1 (S1, S2, S4, S5) worker: `principal.html` - the Chats home: sticky header with title + bell + new chat + connection chip, workspace pills with counts, the four status sections (te necesitan / working / unread / open) with chat cards and their menu, the Historial entry, and the four bottom sheets (notifications toggle, new chat with workspace picker + composer, attachments, chat actions). Reuse the existing phone projection/chrome; keep the mockups' visual intent with our tokens and Svelte. Commit: 2d587c8
 - T2 (S1, S2) worker: `principal_reconectando.html` - the offline/reconnecting state of the same screen (subconjunto de T1). Commit: 76d12c8
-- T3 (S1, S2, S3) worker: `chat.html` - conversation screen with the segmented Chat / Tareas / Agentes tabs, the Tareas compact card ("N de M", progress, in-progress task), the agent cards, the sticky composer footer with attachments. Commit: -
+- T3 (S1, S2, S3) worker: `chat.html` - conversation screen with the segmented Chat / Tareas / Agentes tabs, the Tareas compact card ("N de M", progress, in-progress task), the agent cards, the sticky composer footer with attachments. Commit: 7983394
 - T4 (S1, S2, S6) worker: `historial.html` - history list filtered by project with the search pill drawn and working. Commit: -
 - T5 (S6): `notificacion_celular.html` - PENDING maintainer decision on scope (reference only vs in-app card). Commit: -
 
