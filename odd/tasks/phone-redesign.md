@@ -21,7 +21,7 @@ the code. This is the UI phase after 0.10.0.
 - T2 (S1, S2) worker: `principal_reconectando.html` - the offline/reconnecting state of the same screen (subconjunto de T1). Commit: 76d12c8
 - T3 (S1, S2, S3) worker: `chat.html` - conversation screen with the segmented Chat / Tareas / Agentes tabs, the Tareas compact card ("N de M", progress, in-progress task), the agent cards, the sticky composer footer with attachments. Commit: 7983394
 - T4 (S1, S2, S6) worker: `historial.html` - history list filtered by project with the search pill drawn and working. Commit: 6ca036d
-- T5 (S1, S2) worker: align the CONTENT of the phone push with `notificacion_celular.html` (the card style is OS-drawn and cannot be styled): chat title as title, workspace + message as body, timestamp, large icon the rose or logo, optional actions row; touches the push sender (Rust) and sw.ts with pure payload-rule tests. Commit: -
+- T5 (S1, S2) worker: align the CONTENT of the phone push with `notificacion_celular.html` (the card style is OS-drawn and cannot be styled): chat title as title, workspace + message as body, timestamp, large icon the rose or logo, optional actions row; touches the push sender (Rust) and sw.ts with pure payload-rule tests. Commit: cad3fad
 
 ## Log
 
