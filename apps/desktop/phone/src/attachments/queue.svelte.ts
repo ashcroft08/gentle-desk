@@ -31,18 +31,18 @@ export function createAttachments(host: AttachmentHost) {
   let nextKey = 1
   const blobs = new Map<number, Blob>()
 
-  const uploading = $derived(items.filter((item) => item.status === 'uploading').length)
-  const blocked = $derived(items.some((item) => item.status === 'refused' || item.status === 'failed'))
-  const ready = $derived(uploading === 0 && !blocked)
-  const badItem = $derived(
-    items.find((item) => item.status === 'refused' || item.status === 'failed'),
-  )
-  const warning = $derived.by<AttachmentProblem | null>(() => {
-    if (badItem?.problem) return badItem.problem
-    if (countNotice && items.length >= MAX_ATTACHMENTS) return 'count'
-    return null
-  })
-  const warningName = $derived(badItem?.problem ? badItem.name : '')
+  const badItem = () => items.find((item) => item.status === 'refused' || item.status === 'failed')
+  const uploading = () => items.filter((item) => item.status === 'uploading').length
+  const ready = () => uploading() === 0 && badItem() === undefined
+  const warning = (): AttachmentProblem | null => {
+    const bad = badItem()
+    if (bad?.problem) return bad.problem
+    return countNotice && items.length >= MAX_ATTACHMENTS ? 'count' : null
+  }
+  const warningName = (): string => {
+    const bad = badItem()
+    return bad?.problem ? bad.name : ''
+  }
 
   function makeItem(kind: AttachmentKind, name: string, size: number, chat: string): AttachmentItem {
     return {
@@ -217,16 +217,16 @@ export function createAttachments(host: AttachmentHost) {
       return items
     },
     get uploading() {
-      return uploading
+      return uploading()
     },
     get ready() {
-      return ready
+      return ready()
     },
     get warning() {
-      return warning
+      return warning()
     },
     get warningName() {
-      return warningName
+      return warningName()
     },
     add,
     remove,

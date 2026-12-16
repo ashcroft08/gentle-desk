@@ -17,6 +17,7 @@ import { downscaleImage } from '../attachments/downscale'
 import type { RemoveFn, UploadFn, UploadResult, UploadTask } from '../attachments/upload'
 import { composerCopy } from './copy'
 import Dock from './Dock.svelte'
+import { resetDrafts } from './draftStore.svelte'
 import ResumeDock from './ResumeDock.svelte'
 import { createResumeFlow } from './resumeFlow.svelte'
 
@@ -35,6 +36,7 @@ const ROWS = composerCopy('es')
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  resetDrafts()
 })
 
 async function settle(): Promise<void> {
