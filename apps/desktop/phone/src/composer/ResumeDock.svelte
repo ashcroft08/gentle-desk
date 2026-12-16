@@ -2,9 +2,10 @@
   // The dormant composer of a stored session (phone-sessions S4; artboard B, C1,
   // D1, E, E2, F2): the composer's place on a screen that may not write yet.
   //
-  // What it promises, and nothing more: write here and send, and the session OPENS
-  // on the computer (in the background - the desktop's foreground chat does not
-  // move) and that text goes into it. "Solo abrir" is the same call without text.
+  // What it promises, and nothing more: "Abrir en tu computadora" opens the saved
+  // session there; writing here and sending does the same and delivers that text
+  // into it. The primary action is a full-width button, and the optional composer
+  // says its purpose in plain words instead of a footnote.
   //
   // The rules the shipped dock already follows are the same ones here:
   //
@@ -93,7 +94,7 @@
     onDone(done)
   }
 
-  /** "Solo abrir": the same call, with nothing to say in the session. */
+  /** Opening without a message: the same call, with nothing to say in the session. */
   async function openOnly(): Promise<void> {
     if (busy !== null) return
     busy = 'open'
@@ -128,7 +129,17 @@
       <p>{copy.refusals[failure]}</p>
     </div>
     <button class="pwa-act" type="button" onclick={retry}>{copy.retry}</button>
+  {:else}
+    <button
+      class="pwa-act"
+      type="button"
+      disabled={busy !== null}
+      onclick={() => void openOnly()}
+    >
+      {busy === 'open' ? copy.opening : copy.openOnComputer}
+    </button>
   {/if}
+  <p class="pwa-purpose">{copy.resumePurpose}</p>
   <div class="pwa-entry">
     <textarea
       class="pwa-ta"
@@ -143,7 +154,7 @@
     <button
       class="pwa-sendb"
       type="button"
-      aria-label={busy === 'send' ? copy.opening : copy.send}
+      aria-label={busy === 'send' ? copy.opening : copy.resumeSend}
       disabled={!canSend}
       onclick={() => void send()}
     >
@@ -154,15 +165,7 @@
       {/if}
     </button>
   </div>
-  <div class="pwa-dockrow">
-    <p class="pwa-hint">{busy === null ? copy.resumeNote : copy.opening}</p>
-    <button
-      class="pwa-solo"
-      type="button"
-      disabled={busy !== null}
-      onclick={() => void openOnly()}
-    >
-      {copy.justOpen}
-    </button>
-  </div>
+  {#if busy !== null}
+    <p class="pwa-hint" role="status">{copy.opening}</p>
+  {/if}
 </div>

@@ -98,8 +98,8 @@ export interface PhoneCopy extends PushCopy {
   savedMessages: (count: number) => string
 
   // ---------------------------------------------- one stored session (S2, S4)
-  /** The badge over a read-only transcript. */
-  savedBadge: string
+  /** The notice over a read-only transcript: where the chat lives, and how it is shown here. */
+  savedNotice: { title: string; body: string }
   /** The rows the tail window left out, said instead of silently cut. */
   savedDropped: string
   /** The honest block a transcript that cannot be drawn says instead. */
@@ -180,12 +180,12 @@ const ENGLISH: BaseCopy = {
   loadingHistory: 'Loading the history\u2026',
   savedMessages: (count) => `${count} ${count === 1 ? 'message' : 'messages'}`,
 
-  savedBadge: 'From history \u00b7 read-only',
+  savedNotice: { title: 'This chat is on your computer', body: 'Shown here read-only.' },
   savedDropped: 'Earlier turns are not shown',
   savedTooLongTitle: 'This session cannot be shown',
   savedTooLongBody: 'It is over 8 MiB, more than the phone can read.',
   savedUnreadableBody: 'The session file could not be read on your computer.',
-  savedCanWrite: 'You can still write: sending opens it on your computer.',
+  savedCanWrite: 'You can still resume it: sending opens it on your computer.',
   savedGone: 'That session is no longer on your computer',
   savedGoneBody: 'It was deleted or moved after it was saved.',
   backToHistory: 'Back to the history',
@@ -250,12 +250,12 @@ const SPANISH: typeof ENGLISH = {
   loadingHistory: 'Cargando el historial\u2026',
   savedMessages: (count) => `${count} ${count === 1 ? 'mensaje' : 'mensajes'}`,
 
-  savedBadge: 'Del historial \u00b7 solo lectura',
+  savedNotice: { title: 'Este chat está en tu computadora', body: 'Aquí lo ves en solo lectura.' },
   savedDropped: 'No se muestran los turnos anteriores',
   savedTooLongTitle: 'No se puede mostrar esta sesión',
   savedTooLongBody: 'Ocupa más de 8 MiB, más de lo que se puede leer desde el celular.',
   savedUnreadableBody: 'No se pudo leer el archivo de la sesión en tu computadora.',
-  savedCanWrite: 'Se puede escribir igual: al enviar se abre en tu computadora.',
+  savedCanWrite: 'Se puede retomar igual: al enviar se abre en tu computadora.',
   savedGone: 'Esa sesión ya no está en tu computadora',
   savedGoneBody: 'Se borró o se movió después de guardarla.',
   backToHistory: 'Volver al historial',

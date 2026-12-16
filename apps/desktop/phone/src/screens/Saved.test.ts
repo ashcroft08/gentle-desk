@@ -53,7 +53,8 @@ describe('a stored session, read only', () => {
       onDone: () => {},
     })
 
-    expect(screen.getByText('Del historial \u00b7 solo lectura')).toBeTruthy()
+    expect(screen.getByText('Este chat está en tu computadora')).toBeTruthy()
+    expect(screen.getByText('Aquí lo ves en solo lectura.')).toBeTruthy()
   })
 
   it("draws the tail with the window's own rows, the tool card included", () => {
@@ -151,14 +152,18 @@ describe('a stored session, read only', () => {
       onDone,
     })
 
-    // The box promises what sending does, and it does not say "Continue": a stored
-    // session is not reopened by a button (S4, L7).
-    expect(screen.getByPlaceholderText('Escribe para retomar esta sesión…')).toBeTruthy()
-    expect(screen.getByText('Al enviar, se abre en tu computadora en segundo plano')).toBeTruthy()
+    // The screen says the chat is on the computer, the primary action is to open
+    // it, and the optional composer says in plain words what sending does (S3).
+    expect(screen.getByPlaceholderText('Escribe un mensaje…')).toBeTruthy()
+    expect(
+      screen.getByText('También puedes escribir un mensaje: se abre en tu computadora y se envía.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Abrir en tu computadora' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continuar/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Solo abrir' })).toBeNull()
 
     await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Ahora probá con 1200 px' } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Enviar y abrir' }))
     await settle()
 
     expect(seen).toEqual([
@@ -183,9 +188,11 @@ describe('a stored session, read only', () => {
       onDone: () => {},
     })
 
-    expect(screen.getByText('From history \u00b7 read-only')).toBeTruthy()
-    expect(screen.getByPlaceholderText('Write to resume this session…')).toBeTruthy()
-    expect(screen.getByText('Just open')).toBeTruthy()
+    expect(screen.getByText('This chat is on your computer')).toBeTruthy()
+    expect(screen.getByText('Shown here read-only.')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open on your computer' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Just open' })).toBeNull()
   })
 })
 
