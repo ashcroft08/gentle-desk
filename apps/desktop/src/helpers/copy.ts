@@ -32,6 +32,8 @@ export const DOT = '\u00b7'
 export interface HelpersCopy {
   /** The thread's accessible name, so the region says what it is. */
   threadLabel: string
+  /** The drawer's own close control (modals-views T1). */
+  closeThread: string
   /**
    * The label of the box the agent's prompt is read in (status-panel S12). The
    * prompt itself is the child's own words and is drawn as markdown.
@@ -72,6 +74,7 @@ export interface HelpersCopy {
 /** English: the words the thread already drew. */
 const ENGLISH: HelpersCopy = {
   threadLabel: 'Agent thread',
+  closeThread: 'Close agent thread',
   promptLabel: 'What it was asked',
   showMore: 'Show more',
   showLess: 'Show less',
@@ -91,6 +94,7 @@ const ENGLISH: HelpersCopy = {
  */
 const SPANISH: typeof ENGLISH = {
   threadLabel: 'Hilo del agente',
+  closeThread: 'Cerrar hilo del agente',
   promptLabel: 'Lo que se le pidió',
   showMore: 'Ver más',
   showLess: 'Ver menos',

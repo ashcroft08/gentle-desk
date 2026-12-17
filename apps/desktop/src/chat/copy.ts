@@ -71,6 +71,8 @@ export interface ChatCopy {
   usageToggle: string
   /** The same button once pressed: the tooltip says the click goes back (S1). */
   usageBack: string
+  /** The view modal's close control (modals-views T1). */
+  close: string
 }
 
 /** English: the words 01b already drew. */
@@ -88,6 +90,7 @@ const ENGLISH: ChatCopy = {
   profileBack: 'Back to chat',
   usageToggle: 'Usage',
   usageBack: 'Back to chat',
+  close: 'Close',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -104,6 +107,7 @@ const SPANISH: typeof ENGLISH = {
   profileBack: 'Volver al chat',
   usageToggle: 'Uso',
   usageBack: 'Volver al chat',
+  close: 'Cerrar',
 }
 
 /**

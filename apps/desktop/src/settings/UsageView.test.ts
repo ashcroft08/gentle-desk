@@ -118,6 +118,12 @@ describe('the header Usage view (S1)', () => {
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
   })
 
+  it('can hide its own heading when a modal title names it (modals-views T1)', () => {
+    render(UsageViewComponent, { props: { active: false, heading: false } })
+
+    expect(screen.queryByRole('heading', { name: 'Usage' })).toBeNull()
+  })
+
   it('draws its heading in the language the app holds', async () => {
     setLanguage('es')
     render(UsageViewComponent, { props: { active: false } })

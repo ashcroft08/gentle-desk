@@ -14,8 +14,10 @@ import type { PanelAgentClockView_Serialize as AgentClock } from '../contract/bi
  */
 export function closesThread(event: KeyboardEvent): boolean {
   if (event.key !== 'Escape') return false
+  // A layer that already claimed Escape (a bits-ui modal, a nested dialog) owns it.
+  if (event.defaultPrevented) return false
   // A dialog is the topmost layer: it closes, and the thread stays under it.
-  if (document.querySelector('[role="dialog"]') !== null) return false
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return false
   const target = event.target
   if (
     target instanceof HTMLElement &&
@@ -35,7 +37,13 @@ export function focusAgentCard(id: string): void {
   const card = Array.from(document.querySelectorAll<HTMLElement>('[data-agent-id]')).find(
     (element) => element.dataset.agentId === id,
   )
-  card?.focus()
+  if (card !== undefined) {
+    card.focus()
+    return
+  }
+  // No card on screen (the panel is folded): the header's panel toggle is the
+  // control that brings the agents back.
+  document.querySelector<HTMLElement>('[data-panel-toggle]')?.focus()
 }
 
 /**
