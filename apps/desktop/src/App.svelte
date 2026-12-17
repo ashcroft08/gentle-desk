@@ -32,6 +32,7 @@
   import type { Update } from '@tauri-apps/plugin-updater'
   import UpdateNotice from './update/UpdateNotice.svelte'
   import { downloadAndInstall, findUpdate } from './update/plugin'
+  import { watchUpdates } from './update/live'
   import { stillIdle, available, downloading, dismissed, failed, ready, type UpdateState } from './update/state'
   import { updateCopy } from './update/copy'
   import { createThreadView } from './thread/view'
@@ -152,14 +153,14 @@
   let pending: Update | null = null
   let update = $state<UpdateState>(stillIdle())
 
-  /** Asked once, when the window opens: a failure says nothing (S2). */
+  // Live while the window stays open: mount, focus/visibility and interval (S1).
   $effect(() => {
-    void (async () => {
-      const found = await findUpdate()
-      if (found === null) return
-      pending = found
-      update = available(found.version)
-    })()
+    const watch = watchUpdates(
+      findUpdate,
+      () => pending !== null,
+      (found) => { pending = found; update = available(found.version) },
+    )
+    return () => watch.dispose()
   })
 
   async function install(): Promise<void> {

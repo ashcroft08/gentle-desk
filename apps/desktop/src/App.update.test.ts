@@ -1,8 +1,10 @@
-// The updater check the window runs BY ITSELF when it opens, pinned before the
-// Settings dialog grew its own Check now button (settings-dialog S6: the
-// automatic check is unchanged). It is the same one plugin call the button
-// makes - `update/plugin`'s seam - asked here once, with the answer drawn in the
-// update line the app has always drawn, and never installed by itself.
+// The updater check the window runs BY ITSELF, pinned before the Settings dialog
+// grew its own Check now button (settings-dialog S6: the automatic check is
+// unchanged). It is the same one plugin call the button makes - `update/plugin`'s
+// seam - asked on mount and again while the window stays open: on focus, when the
+// document becomes visible, and on a periodic interval (update-live S1). The
+// answer is drawn in the update line the app has always drawn, and never
+// installed by itself.
 //
 // The plugin's `check` is the module seam mocked here, so no test reaches the
 // network: what it answers is the whole of what the app sees.
@@ -39,8 +41,13 @@ function updateLine(): HTMLElement | null {
   return document.querySelector('.update')
 }
 
+/** Lets an already-resolved check finish and clear its in-flight flag. */
+async function settle(): Promise<void> {
+  for (let round = 0; round < 8; round += 1) await Promise.resolve()
+}
+
 describe('the update check of a run that opens', () => {
-  it('asks the release server once when the window opens', async () => {
+  it('asks the release server on mount and stays quiet when nothing newer exists', async () => {
     check.mockResolvedValue(null)
     serveSidebar({ view: viewState() })
     render(App)
@@ -72,5 +79,129 @@ describe('the update check of a run that opens', () => {
     await Promise.resolve()
     expect(updateLine()).toBeNull()
     expect(document.body.textContent).not.toContain('no network')
+  })
+})
+
+describe('the live update check while the window stays open (S1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+  })
+
+  it('re-checks on a later focus and surfaces a release that was not there before', async () => {
+    check
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ version: '0.4.0', downloadAndInstall: vi.fn() })
+    serveSidebar({ view: viewState() })
+    render(App)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(updateLine()).toBeNull()
+
+    window.dispatchEvent(new Event('focus'))
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('button', { name: 'Install update' })).toBeTruthy()
+    expect(document.body.textContent).toContain('0.4.0')
+  })
+
+  it('re-checks when the document becomes visible again', async () => {
+    let hidden = true
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    check
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ version: '0.4.0', downloadAndInstall: vi.fn() })
+    serveSidebar({ view: viewState() })
+    render(App)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    await settle()
+
+    // A hidden window's visibility change does not check.
+    document.dispatchEvent(new Event('visibilitychange'))
+    await Promise.resolve()
+    expect(check).toHaveBeenCalledTimes(1)
+
+    hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('button', { name: 'Install update' })).toBeTruthy()
+    expect(document.body.textContent).toContain('0.4.0')
+  })
+
+  it('re-checks on the periodic interval', async () => {
+    check
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ version: '0.5.0', downloadAndInstall: vi.fn() })
+    serveSidebar({ view: viewState() })
+    render(App)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+    expect(document.body.textContent).toContain('0.5.0')
+  })
+
+  it('never overlaps a check already in flight', async () => {
+    const gate: { release?: (value: null) => void } = {}
+    check.mockImplementationOnce(
+      () => new Promise<null>((resolve) => {
+        gate.release = resolve
+      }),
+    )
+    check.mockResolvedValueOnce(null)
+    serveSidebar({ view: viewState() })
+    render(App)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+    expect(check).toHaveBeenCalledTimes(1)
+
+    gate.release?.(null)
+    await settle()
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not re-check or replace an update already offered', async () => {
+    check.mockResolvedValue({ version: '0.6.0', downloadAndInstall: vi.fn() })
+    serveSidebar({ view: viewState() })
+    render(App)
+
+    expect(await screen.findByRole('button', { name: 'Install update' })).toBeTruthy()
+
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('0.6.0')
+  })
+
+  it('stops listening and stops the interval when the app is destroyed', async () => {
+    check.mockResolvedValue(null)
+    serveSidebar({ view: viewState() })
+    const { unmount } = render(App)
+
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+
+    unmount()
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+    await Promise.resolve()
+
+    expect(check).toHaveBeenCalledTimes(1)
   })
 })
