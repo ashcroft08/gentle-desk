@@ -25,9 +25,9 @@ const KEYS_ES = 'Enter para enviar \u00b7 Shift+Enter para una línea nueva \u00
 
 /** The same line while the chat works, where the Enter it names is off. */
 const KEYS_WORKING_EN =
-  'Enter is off while Gentle works \u00b7 Shift+Enter for a new line \u00b7 Esc to stop'
+  'Enter queues a message while Gentle works \u00b7 Shift+Enter for a new line \u00b7 Esc to stop'
 const KEYS_WORKING_ES =
-  'Enter no envía mientras Gentle trabaja \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener'
+  'Enter envía en cola mientras Gentle trabaja \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener'
 
 /** A model list the child failed to send, in the child's own words (D7). */
 const FAILED: ModelChipView = {

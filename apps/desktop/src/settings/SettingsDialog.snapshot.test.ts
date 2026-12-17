@@ -16,8 +16,8 @@ import {
   setHandler,
   viewState,
 } from '../test-support/tauri-mock'
-import { usageCopy } from './usage-copy'
 import { accountCopy } from './account-copy'
+import { updatesCopy } from './updates-copy'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -30,17 +30,16 @@ const RAIL = [
   'Shell home',
   'Updates',
   'Account',
-  'Usage',
   'Language',
   'Notifications',
   'Phone',
   'About',
 ]
-const USAGE = 'Usage'
+const UPDATES = 'Updates'
 const ACCOUNT = 'Account'
 const CLOSE = 'Close'
-/** The quiet line a pane draws while a load is on its way. */
-const READING = usageCopy('en').reading
+/** The quiet line the Updates pane draws while a load is on its way. */
+const CHECKING = updatesCopy('en').checking
 
 afterEach(cleanup)
 
@@ -93,38 +92,25 @@ describe('the Settings dialog and its one read', () => {
   it('draws what the push carried until the load lands, then the loaded data', async () => {
     const held = deferred<SettingsSnapshot>()
     const dialog = await openSettings({}, '0.1.9', {
-      // The push knows nothing about the usage yet: the pane says it is reading.
-      usage: { status: { type: 'Unknown' }, providers: [] },
+      auth: {
+        status: { type: 'Ready' },
+        providers: [{ name: 'anthropic', status: 'Ready', reason: null }],
+      },
     }, held.promise)
 
-    await pick(dialog, USAGE)
-    expect(within(pane(dialog)).getByText(READING)).toBeTruthy()
+    await pick(dialog, ACCOUNT)
+    expect(within(pane(dialog)).getByText('anthropic')).toBeTruthy()
 
     held.resolve(
       answered({
-        usage: {
-          status: { type: 'Installed' },
-          providers: [
-            {
-              provider: 'commandcode',
-              status: 'Ok',
-              plan: 'individual goat',
-              error: null,
-              limits: [
-                {
-                  name: 'command code',
-                  limit_reached: false,
-                  windows: [{ label: '5h', used_percent: 4.7, resets_in: 'resets in 2h' }],
-                },
-              ],
-            },
-          ],
+        auth: {
+          status: { type: 'Ready' },
+          providers: [{ name: 'openai', status: 'Ready', reason: null }],
         },
       }),
     )
 
-    await vi.waitFor(() => expect(pane(dialog).textContent).toContain('individual goat'))
-    expect(pane(dialog).textContent).toContain('5%')
+    await vi.waitFor(() => expect(within(pane(dialog)).getByText('openai')).toBeTruthy())
     // The one object answered for the pane: no second read was needed.
     expect(loads()).toBe(1)
   })
@@ -147,10 +133,8 @@ describe('the Settings dialog and its one read', () => {
   })
 
   it('asks for one more load when a section checks again, and says it is reading', async () => {
-    const dialog = await openSettings({}, '0.1.9', {
-      usage: { status: { type: 'Missing', data: 'not installed' }, providers: [] },
-    })
-    await pick(dialog, USAGE)
+    const dialog = await openSettings({}, '0.1.9')
+    await pick(dialog, UPDATES)
     expect(loads()).toBe(1)
 
     const held = deferred<SettingsSnapshot>()
@@ -159,12 +143,10 @@ describe('the Settings dialog and its one read', () => {
 
     // The ask is visible: the same quiet line the first read drew.
     expect(loads()).toBe(2)
-    await vi.waitFor(() => expect(pane(dialog).textContent).toContain(READING))
+    await vi.waitFor(() => expect(pane(dialog).textContent).toContain(CHECKING))
 
-    held.resolve(
-      answered({ usage: { status: { type: 'Installed' }, providers: [] } }),
-    )
-    await vi.waitFor(() => expect(pane(dialog).textContent).not.toContain(READING))
+    held.resolve(answered({ updates: { status: 'Ready', desk: { current: '0.1.12', latest: '0.1.12', update_available: false }, pi: { current: '1.5.2', latest: '1.5.2', update_available: false }, shell: { current: '4.8.0', latest: '4.8.0', update_available: false }, packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null } } }))
+    await vi.waitFor(() => expect(pane(dialog).textContent).not.toContain(CHECKING))
     // Still one path: the click was the load, not an intent of its own.
     expect(intents()).toEqual([])
   })

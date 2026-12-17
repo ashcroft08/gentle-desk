@@ -2571,10 +2571,55 @@ export type PanelReviewEffective = "enabled" | "disabled" |
 /**  The layer that decided the review mode (S7). */
 export type PanelReviewSource = "default" | "global" | "clone" | "unknown";
 
-/**  The Revisión tab (S7): the mode in effect and the layer it came from. */
-export type PanelReviewView = {
+/**
+ *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
+ *  the live review state the session's sidebar reports (S1).
+ * 
+ *  `state`, `label` and `scope` are the child's own sidebar review state from
+ *  snapshots and `session_snapshot` events. They are additive and optional so a
+ *  payload written before they existed, or a session that never reported one,
+ *  still reads as a whole review mode with its existing meaning.
+ */
+export type PanelReviewView = PanelReviewView_Serialize | PanelReviewView_Deserialize;
+
+/**
+ *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
+ *  the live review state the session's sidebar reports (S1).
+ * 
+ *  `state`, `label` and `scope` are the child's own sidebar review state from
+ *  snapshots and `session_snapshot` events. They are additive and optional so a
+ *  payload written before they existed, or a session that never reported one,
+ *  still reads as a whole review mode with its existing meaning.
+ */
+export type PanelReviewView_Deserialize = {
 	effective: PanelReviewEffective,
 	source: PanelReviewSource,
+	/**  The child's own sidebar review state word, when it reported one. */
+	state?: string | null,
+	/**  The label the session reports for its review state, verbatim. */
+	label?: string | null,
+	/**  The scope the review covers, when the session reported one. */
+	scope?: string | null,
+};
+
+/**
+ *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
+ *  the live review state the session's sidebar reports (S1).
+ * 
+ *  `state`, `label` and `scope` are the child's own sidebar review state from
+ *  snapshots and `session_snapshot` events. They are additive and optional so a
+ *  payload written before they existed, or a session that never reported one,
+ *  still reads as a whole review mode with its existing meaning.
+ */
+export type PanelReviewView_Serialize = {
+	effective: PanelReviewEffective,
+	source: PanelReviewSource,
+	/**  The child's own sidebar review state word, when it reported one. */
+	state?: string,
+	/**  The label the session reports for its review state, verbatim. */
+	label?: string,
+	/**  The scope the review covers, when the session reported one. */
+	scope?: string,
 };
 
 /**
@@ -2705,7 +2750,7 @@ export type PanelView_Deserialize = {
 	todo?: PanelTodoView_Deserialize | null,
 	changes?: PanelChangesView | null,
 	jobs?: PanelJobsView_Deserialize | null,
-	review?: PanelReviewView | null,
+	review?: PanelReviewView_Deserialize | null,
 	/**
 	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
 	 *  id of the helpers row that draws the card. The cards themselves stay the
@@ -2735,7 +2780,7 @@ export type PanelView_Serialize = {
 	todo: PanelTodoView_Serialize | null,
 	changes: PanelChangesView | null,
 	jobs: PanelJobsView_Serialize | null,
-	review: PanelReviewView | null,
+	review: PanelReviewView_Serialize | null,
 	/**
 	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
 	 *  id of the helpers row that draws the card. The cards themselves stay the

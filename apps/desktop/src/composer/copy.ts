@@ -30,11 +30,14 @@ export interface ComposerCopy {
   /** The line under the box that lists the three keys it answers to. */
   keysHint: string
   /**
-   * The same line while the chat works or waits for a slot: Enter sends
-   * nothing there (one turn at a time), so the hint says it is off instead of
-   * promising a send the composer will not do.
+   * The same line while the chat works: Enter queues the message for the turn
+   * after this one (S3), so the hint says that instead of the idle promise.
    */
   keysHintWorking: string
+  /** The line while this chat already holds one queued prompt. */
+  keysHintQueued: string
+  /** The honest status line while a queued prompt waits for the turn to end. */
+  queuedHint: string
   /** The two buttons, each its own accessible name. */
   send: string
   stop: string
@@ -88,7 +91,9 @@ const ENGLISH: ComposerCopy = {
   messagePlaceholder: 'Tell Gentle what you need...',
   keysHint: 'Enter to send \u00b7 Shift+Enter for a new line \u00b7 Esc to stop',
   keysHintWorking:
-    'Enter is off while Gentle works \u00b7 Shift+Enter for a new line \u00b7 Esc to stop',
+    'Enter queues a message while Gentle works \u00b7 Shift+Enter for a new line \u00b7 Esc to stop',
+  keysHintQueued: 'Message queued \u00b7 Shift+Enter for a new line \u00b7 Esc to stop',
+  queuedHint: 'Message queued. It will be sent when the current turn ends.',
   send: 'Send',
   stop: 'Stop',
   openingReason: 'Send is available once the chat is ready.',
@@ -133,7 +138,9 @@ const SPANISH: typeof ENGLISH = {
   // The three key names are the keyboard's own, so they are not translated.
   keysHint: 'Enter para enviar \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener',
   keysHintWorking:
-    'Enter no envía mientras Gentle trabaja \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener',
+    'Enter envía en cola mientras Gentle trabaja \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener',
+  keysHintQueued: 'Mensaje en cola \u00b7 Shift+Enter para una línea nueva \u00b7 Esc para detener',
+  queuedHint: 'Mensaje en cola. Se enviará cuando termine el turno actual.',
   send: 'Enviar',
   stop: 'Detener',
   openingReason: 'Enviar estará disponible cuando el chat esté listo.',

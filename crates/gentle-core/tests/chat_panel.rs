@@ -56,8 +56,16 @@ fn the_answer_to_the_desks_own_snapshot_read_lands_in_the_panel() {
     assert_eq!(todo.current.as_deref(), Some("Wire the desktop channel"));
     assert_eq!(todo.progress.done, 1);
     assert_eq!(todo.progress.total, 4);
-    // The answer's `review` member is the feed's sidebar state, not the mode, so
-    // the Revisión tab is untouched by a snapshot (S7 reads `get_review_mode`).
+    // The answer's `review` member is the feed's live sidebar state (S1), kept
+    // apart from the review mode (S7 reads `get_review_mode`).
+    let status = state
+        .panel
+        .review_status
+        .as_ref()
+        .expect("the live review state the snapshot carried");
+    assert_eq!(status.state, "ready");
+    assert_eq!(status.label, "Not reviewed yet");
+    assert_eq!(status.scope.as_deref(), Some("Candidate scope unavailable"));
     assert!(
         state.panel.review.is_none(),
         "a snapshot never sets the review mode"
@@ -129,6 +137,14 @@ fn the_childrens_events_update_the_panel_live() {
         .clone()
         .expect("the todo the event carried");
     assert_eq!(todo.current.as_deref(), Some("Draw the tabs"));
+    let status = state
+        .panel
+        .review_status
+        .as_ref()
+        .expect("the live review state the event carried");
+    assert_eq!(status.state, "in_review");
+    assert_eq!(status.label, "Review in progress");
+    assert_eq!(status.scope.as_deref(), Some("status-panel.md"));
     assert_eq!(
         state.panel.review.expect("the mode").effective,
         ReviewEffective::Enabled,
@@ -208,4 +224,33 @@ fn a_desktop_frame_carries_no_conversation_row() {
         assert_eq!(state.pending_dialogs.len(), 0);
         assert_eq!(state.last_error, None);
     }
+}
+
+#[test]
+fn a_null_review_section_clears_the_live_review_status_not_the_mode() {
+    let state = fold(ChatState::default(), &frame("get_snapshot_panel"));
+    assert!(state.panel.review_status.is_some());
+
+    let state = fold(state, &frame("get_review_mode_answer"));
+    assert_eq!(
+        state.panel.review.expect("mode").effective,
+        ReviewEffective::Enabled
+    );
+
+    let state = fold(state, &frame("session_snapshot_event"));
+    assert_eq!(
+        state.panel.review_status.as_ref().expect("status").label,
+        "Review in progress"
+    );
+
+    let cleared = json!({
+        "schema": "gentle-shell.desktop-rpc/v1", "kind": "event", "seq": 16,
+        "event": "session_snapshot", "data": {"sections": {"review": null}}
+    });
+    let state = fold(state, &cleared);
+    assert!(state.panel.review_status.is_none());
+    assert_eq!(
+        state.panel.review.expect("mode kept").effective,
+        ReviewEffective::Enabled
+    );
 }

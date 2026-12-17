@@ -1,0 +1,37 @@
+# Review tab live status, review dialog layout, queued composer sends and draft survival
+
+Feature branch: `feat/review-queue-drafts`. Scope: desktop + phone UI and the Rust backend that feeds them.
+
+## Specs
+
+- **S1 (verbatim):** "Primero cuando hace review en la pestaña de revision no mustra nada y deberia mostrar como lo hace en la terminal"
+  The Revisión panel tab must show the review status the agent session reports (sidebar review state: `state`, `label`, `scope` such as "Reviewers running…", "Review in progress", "Needs your consent", "✓ Approved"), live from snapshots and `session_snapshot` events, in addition to the review mode. Nothing about a running review may be silently dropped.
+- **S2 (verbatim):** "Cuando pregunto sobre el review es muy grande la informacion en desktop deberia hacerse mas ancho el modal y en telefono es imposible bajar lo bueno que puedo darla a la opcion 1 pero no a las otras"
+  The desktop review question dialog must be wider than today's 440px and its body must scroll when the text exceeds the viewport. On the phone, the ask/consent zone must be scrollable so every option (1, 2, 3 and any later one) is reachable and clickable on a narrow screen.
+- **S3 (verbatim):** "tambien quiero que hagamos como en la terminal que mientras trabajo puedo mandar un mensaje que queda en espera hasta que termine de responder, sin tener que esperar que terminar y luego escribir"
+  While a chat's turn is running, the composer (desktop and phone) stays typeable and can send: the message is queued for that chat and dispatched automatically when the current turn ends, without waiting for the turn to finish before writing.
+- **S4 (verbatim):** "tambien revisa que si escribo y pego imagenes mientras esta respondiendo y cuando termina de responder se eliminan las fotos"
+  Text and pasted/attached images composed while the agent is responding stay with the queued message, are sent when the turn ends, and are cleared from the composer and the pending-images store only when that queued message is actually dispatched.
+- **S5 (verbatim):** "y si es un chat limpio se elimina imagenes y texto cuando carga todo los modelos"
+  In a clean/new chat, typed text and pasted/attached images must survive model/child loading (chat rekey `new-N` -> `session:*` and any loading screen) and must not be wiped when all models finish loading; they clear only after the message is sent or the chat is closed.
+
+## Tasks
+
+- T1 — S1 — Revisión tab renders live review state/label/scope from the session snapshots and events — route: worker — commit: a303492
+- T2 — S2 — Desktop review dialog wider + scrollable; phone ask zone scrollable with all options reachable — route: parent inline — commit: d8b48ee
+- T3 — S3, S4 — Send while busy queues per chat (desktop + phone), queued send carries pending images and clears composer/images only on dispatch — route: worker — commit: c398852
+- T4 — S5 — New-chat draft text + images survive model loading/rekey on desktop and phone — route: worker (same surfaces as T3) — commit: this commit
+
+## Log
+
+- L1 (verbatim user request):
+  Quiero trabajar en unas cosillas te cuenta: 
+  - Primero cuando hace review en la pestaña de revision no mustra nada y deberia mostrar como lo hace en la terminal
+  - Cuando pregunto sobre el review es muy grande la informacion en desktop deberia hacerse mas ancho el modal y en telefono es imposible bajar lo bueno que puedo darla a la opcion 1 pero no a las otras
+  - tambien quiero que hagamos como en la terminal que mientras trabajo puedo mandar un mensaje que queda en espera hasta que termine de responder, sin tener que esperar que terminar y luego escribir, tambien revisa que si escribo y pego imagenes mientras esta respondiendo y cuando termina de responder se eliminan las fotos y si es un chat limpio se elimina imagenes y texto cuando carga todo los modelos
+- L2 (evidence, diagnosis): panel vs terminal — desktop panel keeps only `get_review_mode` `{effective,source}`; child snapshot/`session_snapshot` `sections.review = {state,label,scope}` is discarded by `PanelSnapshot::answer` (`crates/gentle-core/src/rpc/panel.rs:549-593`); desktop renderer `apps/desktop/src/panel/ReviewTab.svelte:14-23` only draws mode/source. Phone ask zone `.pwa-ask` has no max-height/overflow (`apps/desktop/phone/src/phone.css:1330-1336`) and global `body/#app { overflow: clip }` (`app.css:16-27,75-83`) clips lower options; desktop `.dlg` is `width: min(440px, calc(100vw - 32px))` with no height limit (`app.css:2269-2281`).
+- L7 (evidence, T3+T4 done): busy chat prompts queue in `crates/app/src/chats/queue.rs`/`intents.rs` (one queued prompt per chat, FIFO among eligible, release skips still-working chats; abort cancels queued + stops working; close/death drops queued). Phone `/api/send` in `bridge/phone.rs` accepts working sends into the queue (already-queued still refused). `effects/runtime.rs` binds pending images to the queued user message via `note_images_sent_for_prompt`; the old unused `bridge/images.rs::note_images_sent` was deleted by the parent. Desktop `Composer.svelte` keeps per-chat chips, migrates text+chips on `new-N` -> `session:*`, keeps Send enabled while working and shows queued state; phone Dock allows working sends, shows queued hint, clears text/attachments only after acceptance. Parent re-ran: vitest composer+phone suites 33 files/301 tests passed; cargo gentle-app queue/working-cap/intents/phone_actions and gentle-desk-app lib/images/chat_images/phone_actions all passed (lib 243, chat_images 16, images 2, phone_actions 33).
+- L5 (evidence, T1 done): `PanelSnapshot.review_status` folds `{state,label,scope}` from `get_snapshot` answers and `session_snapshot` events with explicit-null clear; `PanelReviewView` gained optional `state`/`label`/`scope`; bindings regenerated via `GENTLE_DESK_REGEN_BINDINGS=1`; `ReviewTab.svelte` + `format.reviewStatus` render the reported label and scope beside mode/source. Parent re-ran tests: gentle-core panel/panel_wire/chat_panel 21+2+9 passed, state_view 14 passed, contract_bindings 1 passed, vitest `src/panel` 6 files / 98 tests passed. Commit a303492.
+- L6 (slice boundary): the branch holds three work units past the ~400-line review slice (d8b48ee T2, a303492 T1, c398852 T3+T4); a delivery shape (chained PR) must be chosen before publishing.
+- L4 (evidence, T2 done): desktop `.dlg` gained max-height/overflow-y/overscroll-behavior and `.dlg.wide` (`min(760px, calc(100vw - 48px))`) applied to Select dialogs; phone `.pwa-ask` gained `max-height: 60dvh`, `overflow-y: auto`, `overscroll-behavior: contain`, `-webkit-overflow-scrolling: touch`. Tests `src/dialogs/dialogs-styles.test.ts`, `src/dialogs/Dialogs.test.ts`, `phone/src/ask-styles.test.ts`; regression run `src/dialogs src/settings src/whatsnew phone styles` = 49 files / 408 tests passed. Commit d8b48ee.
+- L3 (evidence, diagnosis): send-while-busy does not exist in either UI (`Composer.svelte:89-100,168-182`, `phone/src/composer/Dock.svelte:104-106`); backend queue (`crates/app/src/chats/queue.rs`) only serves the global working cap and `intents.rs:383-407` drops prompts for a working chat; `queue::release` builds a plain `RpcCommand::Prompt` so queued sends never take the chat's pending images (`queue.rs:100-103`). Desktop file chips clear on any `chat` prop change including rekey (`Composer.svelte:105-115`); phone drafts survive rekey (`draftStore.svelte.ts:44-78`) except explicit navigation eviction.

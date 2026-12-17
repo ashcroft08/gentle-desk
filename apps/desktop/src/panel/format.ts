@@ -15,6 +15,33 @@ import type { PanelTab } from './tabs'
 /** The one mark a tab and a body draw where the child sent nothing (S7). */
 export const DASH = '\u2014'
 
+/** The review fields the live sidebar status is read from (S1). */
+export interface ReviewStatusSource {
+  state?: string | null
+  label?: string | null
+  scope?: string | null
+}
+
+/** The live review status line the Revisión tab draws (S1). */
+export interface ReviewStatusLine {
+  label: string
+  scope: string | null
+}
+
+/**
+ * The live review status a session reported, ready to draw (S1): the label
+ * verbatim (falling back to the state word only when no label came) and the
+ * scope verbatim when present. A session that reported neither has no status,
+ * so the tab keeps its mode-only view instead of inventing a line.
+ */
+export function reviewStatus(review: ReviewStatusSource | null | undefined): ReviewStatusLine | null {
+  if (review === null || review === undefined) return null
+  const label = review.label ?? review.state ?? ''
+  if (label.trim() === '') return null
+  const scope = review.scope ?? ''
+  return { label, scope: scope.trim() === '' ? null : scope }
+}
+
 /** The shell's own status letter per changed file (S5). */
 export const CHANGE_LETTERS: Record<PanelChangeMark, string> = {
   modified: 'M',

@@ -15,7 +15,8 @@ import type { UiIntent } from './contract/bindings'
 import { serveSidebar } from './test-support/sidebar'
 import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
-import { resetTauriMock, viewState } from './test-support/tauri-mock'
+import { snapshotOf } from './test-support/settings'
+import { handlerArgs, resetTauriMock, setHandler, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
 import { agentClock, changesView, panelView } from './test-support/panel'
 import { chatCopy } from './chat/copy'
@@ -64,6 +65,11 @@ function intentTypes(intents: UiIntent[]): string[] {
 /** The Perfil icon button (S11): a button, never a tab. */
 function profileButton(): HTMLElement {
   return screen.getByRole('button', { name: headerWords.profileToggle })
+}
+
+/** The Usage icon button (header-usage S1): a button beside Perfil. */
+function usageButton(): HTMLElement {
+  return screen.getByRole('button', { name: headerWords.usageToggle })
 }
 
 /** The status panel's toggle: its name carries how many agents run (S11). */
@@ -203,6 +209,62 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     // The chat was never unmounted, so both its draft and its place are here.
     expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
     expect(screen.getByRole('region', { name: 'Chat thread' }).scrollTop).toBe(120)
+  })
+})
+
+describe('the header Usage view (header-usage S1)', () => {
+  it('opens the usage view from the header, keeps the chat mounted, and returns by button or Escape', async () => {
+    const fixture = serveSidebar({
+      view: open({
+        usage: {
+          status: { type: 'Installed' },
+          providers: [
+            {
+              provider: 'commandcode',
+              status: 'Ok',
+              plan: 'individual goat',
+              error: null,
+              limits: [
+                {
+                  name: 'command code',
+                  limit_reached: false,
+                  windows: [{ label: '5h', used_percent: 4.7, resets_in: 'resets in 2h' }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    })
+    setHandler('settings_snapshot', () => snapshotOf(fixture.view))
+    render(App)
+
+    const button = await waitFor(() => usageButton())
+    const box = await screen.findByRole('textbox', { name: 'Message' })
+    await fireEvent.input(box, { target: { value: 'half a prompt' } })
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
+
+    await fireEvent.click(button)
+
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.getAttribute('data-tip')).toBe(headerWords.usageBack)
+    expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    await waitFor(() => expect(screen.getByText('commandcode')).toBeTruthy())
+    expect(handlerArgs('settings_snapshot')).toHaveLength(1)
+
+    await fireEvent.click(button)
+
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
+
+    await fireEvent.click(button)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(composer()).toBeTruthy()
+    expect(document.activeElement).toBe(button)
   })
 })
 

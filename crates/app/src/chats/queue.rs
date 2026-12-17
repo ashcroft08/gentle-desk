@@ -1,12 +1,15 @@
-//! The working cap and the FIFO queue of prompts that wait for a slot (S7).
+//! The working cap and the FIFO queue of prompts that wait for a slot (S7) or
+//! for their own chat's running turn to end (S3).
 //!
 //! Over the cap nothing is lost and nothing is refused (user decision,
 //! "Ponerlo en cola"): the prompt waits here and goes out the moment a slot
-//! frees. The cap is plain data (`Chats::max_working`, set by
-//! `Input::SetWorkingCap` at boot from the host's `Limits::max_working`);
-//! `0` means no cap. Because both the check and the slot-taking happen in one
-//! reducer step, two prompts starting together cannot both take the same slot
-//! the way the host's `may_start_work` / `set_working` pair could.
+//! frees. A prompt sent to a chat that is mid-turn waits for that chat's turn
+//! to end and is dispatched automatically by the same release. The cap is plain
+//! data (`Chats::max_working`, set by `Input::SetWorkingCap` at boot from the
+//! host's `Limits::max_working`); `0` means no cap. Because both the check and
+//! the slot-taking happen in one reducer step, two prompts starting together
+//! cannot both take the same slot the way the host's `may_start_work` /
+//! `set_working` pair could.
 
 use gentle_core::rpc::RpcCommand;
 
@@ -86,16 +89,22 @@ pub(crate) fn drop_of(chats: &mut Chats, chat: &ChatId) -> bool {
     remove_of(chats, chat)
 }
 
-/// Fills every freed slot with the oldest queued prompt, marking that chat
-/// Working right away, so the next reducer step sees the slot as taken.
+/// Fills every freed slot with the oldest queued prompt whose chat can take a
+/// turn right now, marking that chat Working right away, so the next reducer
+/// step sees the slot as taken. A prompt queued behind its own chat's running
+/// turn (S3) stays in the queue while another chat frees a slot, and follows
+/// its chat's own turn end: FIFO only among prompts that are eligible now.
 pub(crate) fn release(chats: &mut Chats) -> Vec<ChatCommand> {
     let mut sent = Vec::new();
     while has_room(chats) {
-        let Some((chat, message)) = chats.queue.first() else {
+        let Some(at) = chats
+            .queue
+            .iter()
+            .position(|(chat, _)| eligible(chats, chat))
+        else {
             break;
         };
-        let (chat, message) = (chat.clone(), message.clone());
-        chats.queue.remove(0);
+        let (chat, message) = chats.queue.remove(at);
         chats.mark_working(&chat);
         sent.push(ChatCommand::Send {
             chat,
@@ -103,6 +112,15 @@ pub(crate) fn release(chats: &mut Chats) -> Vec<ChatCommand> {
         });
     }
     sent
+}
+
+/// Whether that chat can take its queued prompt now: it is still open, its
+/// child is not opening or gone, and it is not already running a turn.
+fn eligible(chats: &Chats, chat: &ChatId) -> bool {
+    chats
+        .entries
+        .get(chat)
+        .is_some_and(|entry| !entry.ended && !entry.opening && !entry.state.working)
 }
 
 /// Removes that chat's first queued prompt, if any.

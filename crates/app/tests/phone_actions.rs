@@ -127,7 +127,7 @@ fn a_prompt_sent_to_a_named_chat_reaches_that_chat_and_not_the_one_on_screen() {
 }
 
 #[test]
-fn a_prompt_sent_to_a_working_chat_changes_nothing() {
+fn a_prompt_sent_to_a_working_chat_is_queued_for_that_chat() {
     let state = working(two_chats(), "b");
 
     let (state, effects) = step(
@@ -141,12 +141,19 @@ fn a_prompt_sent_to_a_working_chat_changes_nothing() {
     assert_eq!(
         effects.chat_commands,
         Vec::new(),
-        "one turn at a time: a working chat takes no prompt"
+        "the running turn keeps its child; the prompt waits in the queue"
     );
     assert_eq!(
         said(&state, "b"),
-        Vec::<String>::new(),
-        "and no message is invented for it"
+        vec!["otra cosa".to_owned()],
+        "the message is accepted into that chat's thread as waiting"
+    );
+    assert!(state.chats.is_queued(&chat("b")));
+    assert_eq!(state.chats.activity(&chat("b")), Some(ChatActivity::Queued));
+    assert_eq!(
+        state.chats.foreground(),
+        Some(&chat("a")),
+        "and the desktop still did not switch chats"
     );
 }
 

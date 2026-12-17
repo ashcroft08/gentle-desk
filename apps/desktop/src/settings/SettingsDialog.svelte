@@ -50,7 +50,6 @@
     PhoneView_Serialize as PhoneView,
     ShellView_Serialize as ShellView,
     UpdatesView_Serialize as UpdatesView,
-    UsageView_Serialize as UsageView,
   } from '../contract/bindings'
   import type { Appearance } from './appearance'
   import Icon from '../icons/Icon.svelte'
@@ -67,7 +66,6 @@
   import RailDot from './RailDot.svelte'
   import ThemeCards from './ThemeCards.svelte'
   import UpdatesPane from './UpdatesPane.svelte'
-  import UsagePane from './UsagePane.svelte'
   import { settingsCopy } from './copy'
   import { visibleSections } from './search'
   import { createSettingsRead } from './snapshot.svelte'
@@ -81,7 +79,7 @@
     notifications,
     phone = null,
     version = null, auth = null,
-    updates = null, usage = null,
+    updates = null,
     openChats = 0, workingChats = 0,
   }: {
     /** Whether the dialog is open. */
@@ -114,8 +112,6 @@
     auth?: AuthView | null
     /** The Updates slice, until the one read of this open answers. */
     updates?: UpdatesView | null
-    /** The Usage slice, until the one read of this open answers. */
-    usage?: UsageView | null
     /** How many chats are open (the Updates gate, S4) and how many are mid-turn (close-chats S3). */
     openChats?: number; workingChats?: number
   } = $props()
@@ -163,7 +159,6 @@
    * say different things.
    */
   const updatesView = $derived(updatesDrawn(updates, read.snapshot?.updates ?? null))
-  const usageView = $derived(read.snapshot?.usage ?? usage)
 
   /**
    * Whether a load the USER asked for is in flight: the first load of the open
@@ -305,8 +300,6 @@
               {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />
-              {:else if selected === 'usage'}
-                <UsagePane usage={usageView} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'language'}
                 <!-- The app's own words (0.2.0, S2): the two languages, each named in its own language. -->
                 <LanguagePane />

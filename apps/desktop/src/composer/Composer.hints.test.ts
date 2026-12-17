@@ -29,7 +29,7 @@ function draw(props: Props) {
 
 // The two lines read through the dictionary, in English: what a run that has not
 // been told otherwise draws.
-const { keysHint: KEYS_IDLE, keysHintWorking: KEYS_WORKING } = composerCopy('en')
+const { keysHint: KEYS_IDLE, keysHintWorking: KEYS_WORKING, keysHintQueued: KEYS_QUEUED } = composerCopy('en')
 
 afterEach(cleanup)
 
@@ -39,17 +39,17 @@ beforeEach(() => {
 })
 
 describe('Composer keys hint', () => {
-  it('says Enter is off while the chat works, and drops the send promise', () => {
+  it('says Enter queues while the chat works, and drops the idle promise', () => {
     draw({ chat: 'chat-1', mark: 'Working' })
 
     expect(screen.getByText(KEYS_WORKING)).toBeTruthy()
     expect(screen.queryByText(KEYS_IDLE)).toBeNull()
   })
 
-  it('says Enter is off while the chat waits for a slot, and drops the send promise', () => {
+  it('says the message is queued while the chat waits for a slot', () => {
     draw({ chat: 'chat-1', mark: 'Queued' })
 
-    expect(screen.getByText(KEYS_WORKING)).toBeTruthy()
+    expect(screen.getByText(KEYS_QUEUED)).toBeTruthy()
     expect(screen.queryByText(KEYS_IDLE)).toBeNull()
   })
 

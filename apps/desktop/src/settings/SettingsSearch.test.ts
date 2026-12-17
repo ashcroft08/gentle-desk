@@ -35,7 +35,6 @@ const RAIL_EN = [
   'Shell home',
   'Updates',
   'Account',
-  'Usage',
   'Language',
   'Notifications',
   'Phone',
@@ -47,7 +46,6 @@ const RAIL_ES = [
   'Home del shell',
   'Actualizaciones',
   'Cuenta',
-  'Uso',
   'Idioma',
   'Notificaciones',
   'Celular',
@@ -219,13 +217,26 @@ describe('the Settings search field', () => {
   it('opens the pane of the result the user picks', async () => {
     const dialog = await openSettings()
 
-    await search(dialog, 'usage')
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Usage' }))
+    await search(dialog, 'account')
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Account' }))
 
-    expect(within(pane(dialog)).getByRole('heading', { level: 3 }).textContent).toBe('Usage')
-    expect(within(dialog).getByRole('tab', { name: 'Usage' }).getAttribute('aria-selected')).toBe(
+    expect(within(pane(dialog)).getByRole('heading', { level: 3 }).textContent).toBe('Account')
+    expect(within(dialog).getByRole('tab', { name: 'Account' }).getAttribute('aria-selected')).toBe(
       'true',
     )
+  })
+
+  it('no longer lists Usage in the rail or finds it by its words (S1)', async () => {
+    const dialog = await openSettings()
+
+    await search(dialog, 'usage')
+    expect(names(dialog)).toEqual([])
+
+    setLanguage('es')
+    await tick()
+    await search(dialog, 'uso')
+    expect(names(dialog)).toEqual([])
+    setLanguage('en')
   })
 
   it('keeps the open pane when the query stops matching it', async () => {

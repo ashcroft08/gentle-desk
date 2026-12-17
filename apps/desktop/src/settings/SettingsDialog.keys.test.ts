@@ -33,11 +33,11 @@ describe('the Settings dialog keys', () => {
     const dialog = await openSettings()
 
     // Only the selected entry takes the tab: the rest are reached by key.
-    // Ten entries since General opens the rail (general S1) and the phone's
-    // section joined it (phone-access T1b).
+    // Nine entries since General opens the rail (general S1), the phone's
+    // section joined it (phone-access T1b) and Usage moved to the chat header
+    // (header-usage S1).
     expect(rail(dialog).map((entry) => entry.getAttribute('tabindex'))).toEqual([
       '0',
-      '-1',
       '-1',
       '-1',
       '-1',

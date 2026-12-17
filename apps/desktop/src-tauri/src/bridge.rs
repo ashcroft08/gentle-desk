@@ -1362,6 +1362,33 @@ impl AppStateHolder {
         }
     }
 
+    /// Binds the images a prompt send carries to the last USER message of that
+    /// chat, so a prompt queued while a previous turn was running binds them to
+    /// its own already-appended row instead of the reply that ended the turn
+    /// (S4). A prompt with nothing to bind changes nothing.
+    pub(crate) fn note_images_sent_for_prompt(
+        &self,
+        chat: &ChatId,
+        attachments: &[crate::images::Attachment],
+    ) {
+        if attachments.is_empty() {
+            return;
+        }
+        let message = {
+            let app = lock(&self.app);
+            app.chats.state(chat).and_then(|thread| {
+                thread
+                    .text_items()
+                    .rev()
+                    .find(|message| message.role == gentle_core::chat::ChatRole::User)
+                    .map(|message| message.id.clone())
+            })
+        };
+        if let Some(message) = message {
+            self.images.bind(chat.as_str(), &message, attachments);
+        }
+    }
+
     /// Everything the slice carries beside the state: the lines and slices the
     /// shell owns, read together and before any state lock.
     fn shell_parts(&self) -> ShellParts<'_> {
@@ -2015,6 +2042,51 @@ mod tests {
         assert!(
             panel_requests(&commands).is_empty(),
             "only a settled turn refetches: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn queued_images_bind_to_the_user_message_not_the_reply_before_dispatch() {
+        use crate::images::{Attachment, AttachmentKind, Mime};
+
+        let (holder, chat) = opened();
+        // A turn runs, the user's follow-up is queued (its user row appended
+        // now), and the running turn writes the assistant reply that ends it.
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::AgentStart,
+        });
+        holder.fold_input(Input::Intent(Intent::SendPrompt("con imagen".into())));
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::MessageStart(gentle_core::rpc::RpcMessage {
+                role: "assistant".into(),
+                raw: serde_json::json!({ "role": "assistant", "content": [] }),
+            }),
+        });
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::MessageUpdate(gentle_core::rpc::AssistantMessageEvent::TextDelta {
+                content_index: 0,
+                delta: "respuesta anterior".into(),
+            }),
+        });
+        let attachment = Attachment {
+            id: "img-1".into(),
+            name: "captura.png".into(),
+            path: None,
+            mime: AttachmentKind::Image(Mime::Png),
+            size: 0,
+            data: String::new(),
+        };
+
+        holder.note_images_sent_for_prompt(&chat, std::slice::from_ref(&attachment));
+
+        let sent = holder.images().sent(chat.as_str());
+        assert_eq!(
+            sent.keys().map(String::as_str).collect::<Vec<_>>(),
+            vec!["msg-0"],
+            "the queued user message keeps its thumbnails, not the reply"
         );
     }
 }

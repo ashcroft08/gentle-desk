@@ -6,10 +6,10 @@
   //
   // The whole of it is four rules:
   //
-  // - while the chat works the button IS Stop, the box stays editable, and Send
-  //   comes back when the turn ends - L13's ruling, the desktop's own behaviour.
-  //   The phone keeps no queue: what was typed waits in the box, and nothing is
-  //   sent behind a running turn;
+  // - while the chat works Stop stays available AND Send stays available: a
+  //   message sent there is queued for that chat and dispatched when the turn
+  //   ends, exactly as the desktop composer does (S3). A chat that already holds
+  //   a queued prompt says so and waits for it to dispatch (one queued per chat);
   // - nothing is shown as done before the server said so: the draft is cleared
   //   only from a `{"ok":true}` answer, and every refusal keeps it exactly where
   //   it was, with one line saying what happened and nothing a user cannot act on;
@@ -39,6 +39,7 @@
   let {
     chat,
     working,
+    queued = false,
     language,
     act = perform,
     upload,
@@ -50,6 +51,8 @@
     chat: string
     /** Whether that chat is running a turn right now (the snapshot's own word). */
     working: boolean
+    /** Whether that chat already holds a queued prompt (S3). */
+    queued?: boolean
     language: LanguageView
     act?: Act
     /** The upload client; tests inject their own. */
@@ -103,7 +106,7 @@
 
   const filled = $derived(entry.draft.trim() !== '')
   const canSend = $derived(
-    !disabled && filled && !working && busy === null && attachments.ready,
+    !disabled && filled && !queued && busy === null && attachments.ready,
   )
 
   /** Sends the trimmed draft to this chat, and clears it only if it landed. */
@@ -149,7 +152,7 @@
     onSend={() => void send()}
   >
     {#snippet actions()}
-      {#if working && !disabled}
+      {#if (working || queued) && !disabled}
         <button
           class="pwa-stopb"
           type="button"
@@ -159,7 +162,8 @@
         >
           <i aria-hidden="true"></i>
         </button>
-      {:else}
+      {/if}
+      {#if !working || filled || queued || disabled}
         <button
           class="pwa-sendb"
           type="button"
@@ -178,7 +182,9 @@
             {attachCopy.uploading(attachments.uploading, attachments.items.length)}
           </p>
         {:else}
-          <p class="pwa-hint">{working ? copy.workingHint : copy.hint}</p>
+          <p class="pwa-hint">
+            {queued ? copy.queuedHint : working ? copy.workingHint : copy.hint}
+          </p>
         {/if}
         {#if failure !== null}
           <p class="pwa-note" role="status">{copy.refusals[failure]}</p>

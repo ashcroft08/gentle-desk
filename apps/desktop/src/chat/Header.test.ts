@@ -29,6 +29,11 @@ function profile(): HTMLElement {
   return screen.getByRole('button', { name: chatCopy('en').profileToggle })
 }
 
+/** The Usage button of the header (header-usage S1): a gauge, never a tab. */
+function usage(): HTMLElement {
+  return screen.getByRole('button', { name: chatCopy('en').usageToggle })
+}
+
 /** The status panel's toggle. */
 function panelToggle(): HTMLElement {
   return screen.getByRole('button', { name: chatCopy('en').panelToggle })
@@ -60,24 +65,80 @@ describe('Header', () => {
 
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('tab')).toBeNull()
-    // The row's four controls: sidebar toggle, pencil, Perfil, panel toggle.
-    expect(screen.getAllByRole('button')).toHaveLength(4)
+    // The row's five controls: sidebar toggle, pencil, Usage, Perfil, panel toggle.
+    expect(screen.getAllByRole('button')).toHaveLength(5)
+    expect(usage()).toBeTruthy()
     expect(profile()).toBeTruthy()
     expect(panelToggle()).toBeTruthy()
   })
 
-  it('keeps the artboard order: sidebar, title, Perfil, a hairline, the panel (S11)', () => {
+  it('keeps the artboard order: sidebar, title, Usage, Perfil, a hairline, the panel (S11, S1)', () => {
     render(Header, { props: { title: 'Idle one' } })
 
     const children = [...screen.getByRole('banner').children]
     expect(children[0].getAttribute('aria-label')).toBe('Toggle sidebar')
     expect(children[1].tagName).toBe('H1')
-    // The right edge: the Perfil icon, the separator, the panel's icon last.
+    // The right edge: Usage, the Perfil icon, the separator, the panel's icon last.
     expect(children.at(-1)?.getAttribute('aria-label')).toBe(chatCopy('en').panelToggle)
     expect(children.at(-2)?.getAttribute('aria-hidden')).toBe('true')
     expect(children.at(-3)?.getAttribute('aria-label')).toBe(chatCopy('en').profileToggle)
+    expect(children.at(-4)?.getAttribute('aria-label')).toBe(chatCopy('en').usageToggle)
     // The one flexible spacer sits right before them, so the title gives way.
-    expect(children.at(-4)?.classList.contains('sp')).toBe(true)
+    expect(children.at(-5)?.classList.contains('sp')).toBe(true)
+  })
+
+  it('draws the Usage button unpressed while the chat is the view (S1)', () => {
+    render(Header, { props: { title: 'Idle one' } })
+
+    const button = usage()
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.getAttribute('data-tip')).toBe('Usage')
+    expect(button.querySelector('svg')).toBeTruthy()
+  })
+
+  it('reports the Usage button the user pressed and never its own state (S1)', async () => {
+    const onToggleUsage = vi.fn()
+    render(Header, { props: { title: 'Idle one', onToggleUsage } })
+
+    await fireEvent.click(usage())
+
+    expect(onToggleUsage).toHaveBeenCalledTimes(1)
+    // The shell owns which view replaces the chat, so nothing moved here.
+    expect(usage().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('presses the Usage button while that view replaces the chat, tipped with the way back (S1)', () => {
+    render(Header, { props: { title: 'Idle one', usageOpen: true } })
+
+    const button = usage()
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.getAttribute('data-tip')).toBe(chatCopy('en').usageBack)
+  })
+
+  it('returns to the chat on Escape while the usage view is open, focus and all (S1)', async () => {
+    const onToggleUsage = vi.fn()
+    render(Header, { props: { title: 'Idle one', usageOpen: true, onToggleUsage } })
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(onToggleUsage).toHaveBeenCalledTimes(1)
+    // The control the key stood for holds the focus once the view is gone.
+    expect(document.activeElement).toBe(usage())
+  })
+
+  it('leaves Escape to a dialog that is open while the usage view is open (S1)', async () => {
+    const onToggleUsage = vi.fn()
+    render(Header, { props: { title: 'Idle one', usageOpen: true, onToggleUsage } })
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    try {
+      await fireEvent.keyDown(document.body, { key: 'Escape' })
+    } finally {
+      dialog.remove()
+    }
+
+    expect(onToggleUsage).not.toHaveBeenCalled()
   })
 
   it('draws the Perfil button unpressed while the chat is the view (S11)', () => {

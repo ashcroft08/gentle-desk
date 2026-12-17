@@ -24,29 +24,32 @@ export type ComposerState = {
   disabled: boolean
   /** Why Send is disabled, as the visible line Send is described by. */
   reason: string | null
+  /** A prompt of this chat is already waiting for its turn to end (S3). */
+  queued: boolean
 }
 
 /**
  * The composer for a chat with `mark` (its activity, `null` when idle), in the
  * language of `copy`.
  *
- * Working turns the button into Stop, because the one thing a running turn takes
- * is a stop. A queued chat shows the same Stop, as iced does: its prompt waits
- * for a slot and a stop cancels it (the reducer's `Abort` on a queued chat drops
- * the queued prompt and sends nothing to the process). An opening chat takes no
- * prompt yet, and an ended chat takes none until it is restarted; each says so. A finished reply and a pending dialog
+ * Working keeps Stop available AND leaves Send enabled: Enter queues the next
+ * prompt for this chat while the running turn continues (S3). A chat that
+ * already holds a queued prompt shows Stop too, but Send waits until that
+ * queued prompt dispatches (one queued prompt per chat). Opening and Ended take
+ * no prompt until ready; each says so. A finished reply and a pending dialog
  * change nothing here: both leave the composer ready for the next prompt.
  */
 export function composerStateOf(mark: ChatActivityMark | null, copy: ComposerCopy): ComposerState {
   switch (mark) {
     case 'Working':
+      return { mode: 'stop', disabled: false, reason: null, queued: false }
     case 'Queued':
-      return { mode: 'stop', disabled: false, reason: null }
+      return { mode: 'stop', disabled: false, reason: null, queued: true }
     case 'Opening':
-      return { mode: 'send', disabled: true, reason: copy.openingReason }
+      return { mode: 'send', disabled: true, reason: copy.openingReason, queued: false }
     case 'Ended':
-      return { mode: 'send', disabled: true, reason: copy.endedReason }
+      return { mode: 'send', disabled: true, reason: copy.endedReason, queued: false }
     default:
-      return { mode: 'send', disabled: false, reason: null }
+      return { mode: 'send', disabled: false, reason: null, queued: false }
   }
 }

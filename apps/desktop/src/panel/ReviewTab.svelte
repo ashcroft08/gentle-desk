@@ -1,34 +1,67 @@
 <script lang="ts">
-  // The panel's Revisión section (status-panel S7): the receipt-driven-development
-  // mode in effect and the layer that decided it, as the child answered. A child
-  // that did not answer draws the dash and never a guess - the tab's count is the
+  // The panel's Revisión section (status-panel S7, S1): the live review state
+  // the session reports (its label and scope) beside the receipt-driven-
+  // development mode in effect and the layer that decided it. A child that
+  // answered neither draws the dash and never a guess - the tab's count is the
   // same dash, so the section says the same thing above and inside.
   import type { PanelView_Serialize as PanelView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
-  import { DASH } from './format'
+  import { DASH, reviewStatus } from './format'
 
   let { panel = null }: { panel?: PanelView | null } = $props()
 
   const copy = $derived(panelCopy(language.current))
   const review = $derived(panel?.review ?? null)
+  const status = $derived(reviewStatus(review))
 </script>
 
 {#if review === null}
   <p class="sp-empty">{DASH}</p>
 {:else}
-  <p class="sp-review">
-    <span class="sp-review-mode">{copy.reviewModes[review.effective]}</span>
-    <span class="sp-review-source">{copy.reviewSources[review.source]}</span>
-  </p>
+  <div class="sp-review">
+    {#if status !== null}
+      <p class="sp-review-status">
+        <span class="sp-review-label">{status.label}</span>
+        {#if status.scope !== null}
+          <span class="sp-review-scope">{status.scope}</span>
+        {/if}
+      </p>
+    {/if}
+    <p class="sp-review-mode-line">
+      <span class="sp-review-mode">{copy.reviewModes[review.effective]}</span>
+      <span class="sp-review-source">{copy.reviewSources[review.source]}</span>
+    </p>
+  </div>
 {/if}
 
 <style>
   .sp-review {
     display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 2px 4px;
+  }
+
+  .sp-review-status,
+  .sp-review-mode-line {
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
-    margin: 2px 4px;
+    margin: 0;
+  }
+
+  /* The label the session itself reports for its review - drawn verbatim. */
+  .sp-review-label {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .sp-review-scope {
+    color: var(--faint);
+    font-size: 12px;
   }
 
   .sp-review-mode {

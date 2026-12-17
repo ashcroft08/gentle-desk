@@ -315,8 +315,10 @@ impl RuntimeExecutor {
             return command;
         };
         // Before the merged command is built: the thread draws them from now on,
-        // and the composer stops holding them.
-        self.holder.note_images_sent(&chat, &attachments);
+        // and the composer stops holding them. Bound to the chat's last USER
+        // row, so a queued prompt's images attach to the message they were
+        // composed with rather than to the reply that ended the previous turn.
+        self.holder.note_images_sent_for_prompt(&chat, &attachments);
         images::with_attachments(command, attachments)
     }
 }

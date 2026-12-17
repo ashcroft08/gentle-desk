@@ -38,7 +38,6 @@ export type Section =
   | 'home'
   | 'updates'
   | 'account'
-  | 'usage'
   | 'language'
   // The tone and the toast (notifications T4): after Language and before About.
   | 'notifications'
@@ -107,16 +106,8 @@ export const SECTIONS: SectionEntry[] = [
       'credentials', 'cuenta', 'proveedor', 'proveedores', 'sesión', 'iniciar', 'cerrar', 'clave',
     ],
   },
-  {
-    id: 'usage',
-    icon: 'gauge',
-    keywords: [
-      'usage', 'limits', 'plan', 'subscription', 'tokens', 'consumed', 'sources', 'uso', 'límites',
-      'suscripción', 'consumido', 'fuentes',
-    ],
-  },
-  // The language of the app's own words (0.2.0): beside Usage and before About,
-  // which stays the last entry Home and End walk to. Its glyph is the speech
+  // The language of the app's own words (0.2.0): before About, which stays the
+  // last entry Home and End walk to. Its glyph is the speech
   // bubble the house already draws (`message-square`), since the rail's set has
   // no letterform of its own.
   {
@@ -170,7 +161,6 @@ export const TAB_IDS: Record<Section, string> = {
   home: 'settings-tab-home',
   updates: 'settings-tab-updates',
   account: 'settings-tab-account',
-  usage: 'settings-tab-usage',
   language: 'settings-tab-language',
   notifications: 'settings-tab-notifications',
   phone: 'settings-tab-phone',

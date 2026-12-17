@@ -128,5 +128,11 @@
     />
   {/key}
 {:else}
-  <Dock chat={detail.chat.id} working={detail.working} language={detail.chrome.language} {act} />
+  <Dock
+    chat={detail.chat.id}
+    working={detail.working}
+    queued={detail.chat.mark === 'Queued'}
+    language={detail.chrome.language}
+    {act}
+  />
 {/if}

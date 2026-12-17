@@ -95,11 +95,16 @@ function removeSpy() {
 
 function renderDock(
   act: Act,
-  options: { upload?: UploadFn; remove?: RemoveFn; language?: 'es' | 'en' } = {},
+  options: {
+    upload?: UploadFn
+    remove?: RemoveFn
+    language?: 'es' | 'en'
+    working?: boolean
+  } = {},
 ) {
   return render(Dock, {
     chat: 'chat-one',
-    working: false,
+    working: options.working ?? false,
     language: options.language ?? ('es' as const),
     act,
     upload: options.upload ?? instantUpload().upload,
@@ -405,6 +410,26 @@ describe('send with attachments (C -> D)', () => {
     expect(screen.getByText(ROWS.refusals.busy)).toBeTruthy()
     expect(screen.getByRole('list', { name: ES.strip }).textContent).toContain('error-login.pdf')
     expect((box as HTMLTextAreaElement).value).toBe('no lo pierdas')
+  })
+
+  it('sends text and the uploaded strip while the agent works, clearing only after queued acceptance', async () => {
+    const up = instantUpload()
+    const { act, seen } = recorder({ ok: true, queued: true, stopped: false })
+    renderDock(act, { upload: up.upload, working: true })
+    const box = await type('mirá mientras trabajás')
+    await openSheet()
+    await pick(PHOTOS, [file('foto.png', 'image/png', 1000)])
+    await vi.waitFor(() => expect(up.tasks).toHaveLength(1))
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ROWS.send }))
+    await settle()
+
+    expect(seen).toEqual([
+      { kind: 'send', chat: 'chat-one', text: 'mirá mientras trabajás' },
+    ])
+    expect(screen.queryByRole('list', { name: ES.strip })).toBeNull()
+    expect((box as HTMLTextAreaElement).value).toBe('')
   })
 })
 

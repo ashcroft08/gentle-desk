@@ -7,7 +7,7 @@ import type {
   PanelFileView,
   PanelJobView_Serialize as PanelJob,
   PanelJobsView_Serialize as PanelJobs,
-  PanelReviewView,
+  PanelReviewView_Serialize as PanelReviewView,
   PanelTodoItemView_Serialize as PanelTodoItem,
   PanelTodoView_Serialize as PanelTodo,
   PanelView_Serialize as PanelView,
@@ -73,9 +73,18 @@ export function jobView(id: string, over: Partial<PanelJob> = {}): PanelJob {
   }
 }
 
+/** The fields a Revisión tab fixture may override, nullable in tests. */
+type ReviewViewOver = Partial<{
+  effective: PanelReviewView['effective']
+  source: PanelReviewView['source']
+  state: string | null
+  label: string | null
+  scope: string | null
+}>
+
 /** The Revisión tab. */
-export function reviewView(over: Partial<PanelReviewView> = {}): PanelReviewView {
-  return { effective: 'enabled', source: 'global', ...over }
+export function reviewView(over: ReviewViewOver = {}): PanelReviewView {
+  return { effective: 'enabled', source: 'global', ...over } as PanelReviewView
 }
 
 /** An epoch millisecond for the clock at `hour:minute` of a fixed local day. */

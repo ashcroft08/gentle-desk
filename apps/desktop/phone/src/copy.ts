@@ -27,9 +27,11 @@ export interface PhoneCopy extends PushCopy {
   chat: string
   tasks: string
   agents: string
-  /** The Tareas card's counts line and the heading of its in-progress task. */
+  /** The Tareas card's counts line and the three group headings. */
   tasksSummary: (running: number, pending: number, done: number) => string
   tasksCurrent: string
+  tasksPending: string
+  tasksCompleted: string
   emptyTasks: string
   /** The arrow's names, one per level it goes up. */
   backToChats: string
@@ -139,11 +141,11 @@ const ENGLISH: BaseCopy = {
   groups: { need: 'Needs you', working: 'Working', new: 'New reply', open: 'Open' },
   idle: 'Quiet',
   views: 'Chat view',
-  chat: 'Chat',
-  tasks: 'Tasks',
-  agents: 'Agents',
+  chat: 'Chat', tasks: 'Tasks', agents: 'Agents',
   tasksSummary: (running, pending, done) => `${running} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
   tasksCurrent: 'In progress',
+  tasksPending: 'Pending',
+  tasksCompleted: 'Completed',
   emptyTasks: 'No tasks in this chat',
   backToChats: 'Back to the chats',
   backToChat: 'Back to the chat',
@@ -206,11 +208,11 @@ const SPANISH: typeof ENGLISH = {
   groups: { need: 'Te necesitan', working: 'Trabajando', new: 'Respuesta nueva', open: 'Abiertos' },
   idle: 'Sin actividad',
   views: 'Vista del chat',
-  chat: 'Chat',
-  tasks: 'Tareas',
-  agents: 'Agentes',
+  chat: 'Chat', tasks: 'Tareas', agents: 'Agentes',
   tasksSummary: (running, pending, done) => `${running} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
   tasksCurrent: 'En curso',
+  tasksPending: 'Pendientes',
+  tasksCompleted: 'Completadas',
   emptyTasks: 'Sin tareas en este chat',
   backToChats: 'Volver a los chats',
   backToChat: 'Volver al chat',

@@ -23,6 +23,9 @@ const ENGLISH = {
   // press (or Escape) does - back to the chat.
   profileToggle: 'Profile',
   profileBack: 'Back to chat',
+  // The Usage icon button (header-usage S1): the view it opens and the way back.
+  usageToggle: 'Usage',
+  usageBack: 'Back to chat',
   // The status panel's toggle (status-panel S3): one word for the tooltip and
   // the accessible name, and no shortcut in it (S9 ships none).
   panelToggle: 'Status panel',
@@ -48,6 +51,8 @@ const SPANISH = {
   renameReason: 'Ningún chat abierto para renombrar.',
   profileToggle: 'Perfil',
   profileBack: 'Volver al chat',
+  usageToggle: 'Uso',
+  usageBack: 'Volver al chat',
   panelToggle: 'Panel de estado',
 }
 
@@ -60,6 +65,8 @@ function words(language: 'en' | 'es'): unknown {
     renameReason: copy.renameReason,
     profileToggle: copy.profileToggle,
     profileBack: copy.profileBack,
+    usageToggle: copy.usageToggle,
+    usageBack: copy.usageBack,
     panelToggle: copy.panelToggle,
   }
 }
