@@ -15,6 +15,7 @@ fn script_launcher(dir: &Path, source: &str) -> Launcher {
     Launcher {
         program: "node".into(),
         args: vec![script.into()],
+        env: Vec::new(),
     }
 }
 
@@ -209,10 +210,39 @@ fn dropping_the_process_leaves_no_orphans() {
 }
 
 #[test]
+fn spawned_child_receives_the_launchers_env_additions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut launcher = script_launcher(
+        dir.path(),
+        "console.log('PREFIX=' + process.env.npm_config_prefix + ';MARK=' + process.env.GENTLE_DESK_TEST_ENV);",
+    );
+    launcher.env = vec![
+        (
+            OsString::from("npm_config_prefix"),
+            OsString::from("C:/bundled/app"),
+        ),
+        (
+            OsString::from("GENTLE_DESK_TEST_ENV"),
+            OsString::from("from-launcher"),
+        ),
+    ];
+
+    let process = RpcProcess::spawn(&launcher, &SpawnOptions::default()).unwrap();
+
+    assert_eq!(
+        next(&process),
+        ProcessEvent::Output(Decoded::Unknown(
+            "PREFIX=C:/bundled/app;MARK=from-launcher".into()
+        ))
+    );
+}
+
+#[test]
 fn spawning_a_missing_program_is_an_error() {
     let launcher = Launcher {
         program: "definitely-not-a-real-program".into(),
         args: vec![],
+        env: Vec::new(),
     };
     assert!(RpcProcess::spawn(&launcher, &SpawnOptions::default()).is_err());
 }

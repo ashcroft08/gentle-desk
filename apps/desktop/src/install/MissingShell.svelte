@@ -1,11 +1,11 @@
 <script lang="ts">
   // The screen for a machine with no gentle-shell. It replaces the app, because
-  // nothing here can work without it, and it asks for permission: the install
-  // command runs only after the user presses the install button. It says what
-  // the command installs (the program, with its size). It follows the install
-  // the button started -
-  // running, done or failed - and offers to look for gentle-shell again, which
-  // is how it moves on once it is there.
+  // nothing here can work without it, and it starts the repair install by
+  // itself once on mount (gentle-shell-only T2): never a question, then honest
+  // progress, error and retry. It says what the command installs and follows
+  // the install - running, done or failed - and offers to look for
+  // gentle-shell again, which is how it moves on once it is there.
+  import { onMount } from 'svelte'
   import { dispatchIntent } from '../bridge'
   import type { InstallView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
@@ -50,6 +50,12 @@
     asked = true
     void dispatchIntent({ type: 'InstallShell' })
   }
+
+  // The first run of a machine with no launcher repairs itself silently: no
+  // permission screen, just the install started once.
+  onMount(() => {
+    if (install.type === 'Idle') ask()
+  })
 
   function again(): void {
     void dispatchIntent({ type: 'CheckShellAgain' })

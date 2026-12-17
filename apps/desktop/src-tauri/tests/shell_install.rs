@@ -137,6 +137,20 @@ fn the_installer_reports_the_last_lines_of_a_failed_command() {
 }
 
 #[test]
+fn the_installer_applies_the_launchers_env_additions() {
+    let installer = CommandInstaller::new(
+        "node",
+        [
+            "-e",
+            "process.exit(process.env.npm_config_prefix === 'C:/bundled/app' ? 0 : 7)",
+        ],
+    )
+    .with_env(vec![("npm_config_prefix".into(), "C:/bundled/app".into())]);
+
+    assert_eq!(installer.install(Language::En), Ok(()));
+}
+
+#[test]
 fn a_command_that_cannot_start_says_so() {
     let installer = CommandInstaller::new("definitely-not-a-real-program-xyz", ["install"]);
 

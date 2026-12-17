@@ -638,9 +638,10 @@ impl Bridge {
         self.accepting_work()?;
         // The one push of this call, cloned out before any thread is given it.
         let emit = self.emitter();
-        // Installing gentle-shell: only the permission screen's button sends
-        // this, and the install runs on a thread of its own, so the window keeps
-        // answering and shows its progress through the next push.
+        // Installing gentle-shell: the repair screen sends this once on mount
+        // (or a retry after a failure), and the install runs on a thread of its
+        // own, so the window keeps answering and shows its progress through the
+        // next push.
         if matches!(intent, UiIntent::InstallShell) {
             if self.holder.begin_install() {
                 let holder = Arc::clone(&self.holder);

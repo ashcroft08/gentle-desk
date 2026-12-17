@@ -696,8 +696,8 @@ pub struct PhoneSavedThreadView {
     pub chrome: PhoneChromeView,
 }
 
-/// Where installing gentle-shell stands (shell-choice S4). It only leaves `Idle`
-/// when the user gave permission on the permission screen.
+/// Where installing gentle-shell stands (shell-choice S4, gentle-shell-only T2).
+/// It leaves `Idle` when the repair screen starts the install silently on mount.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", content = "data")]
 pub enum InstallView {
@@ -810,8 +810,9 @@ pub enum UiIntent {
     SetNotifications {
         mode: NotificationsMode,
     },
-    /// The user gave permission to install gentle-shell (the button of the
-    /// permission screen). Nothing installs without this intent.
+    /// Start the silent repair install of gentle-shell (the missing-shell
+    /// screen sends this once on mount, and again on a retry after failure).
+    /// Nothing installs without this intent.
     InstallShell,
     /// Look for the `gentle-shell` launcher once more ("Check again").
     CheckShellAgain,

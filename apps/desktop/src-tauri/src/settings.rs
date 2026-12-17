@@ -231,11 +231,23 @@ pub fn web_get() -> WebGet {
 fn run(language: Language, args: &[OsString]) -> Result<std::process::Output, String> {
     let launcher = launcher::resolve(&LauncherEnv::from_process())
         .map_err(|error| messages::shell_could_not_be_resolved(language, &error.to_string()))?;
+    run_with(language, &launcher, args)
+}
+
+/// Runs `args` through an already resolved launcher, applying its environment
+/// additions (bundled Node/npm PATH and npm prefix) so every Settings probe sees
+/// the same runtime as the chats and update commands.
+fn run_with(
+    language: Language,
+    launcher: &gentle_backend::launcher::Launcher,
+    args: &[OsString],
+) -> Result<std::process::Output, String> {
     let mut command = std::process::Command::new(&launcher.program);
     command
         .args(&launcher.args)
         .args(args)
         .stdin(std::process::Stdio::null());
+    launcher.apply_env(&mut command);
     without_console(&mut command)
         .output()
         .map_err(|error| messages::shell_could_not_run(language, &error.to_string()))
@@ -295,6 +307,29 @@ mod tests {
                 OsString::from("--no-refresh"),
             ]
         );
+    }
+
+    #[test]
+    fn a_probe_child_receives_the_launchers_env_additions() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("env.mjs");
+        std::fs::write(
+            &script,
+            "process.stdout.write(process.env.npm_config_prefix ?? '')",
+        )
+        .unwrap();
+        let launcher = gentle_backend::launcher::Launcher {
+            program: "node".into(),
+            args: vec![script.into()],
+            env: vec![(
+                OsString::from("npm_config_prefix"),
+                OsString::from("C:/bundled/app"),
+            )],
+        };
+
+        let output = run_with(Language::En, &launcher, &[]).unwrap();
+
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "C:/bundled/app");
     }
 
     #[test]

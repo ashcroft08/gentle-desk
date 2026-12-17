@@ -44,6 +44,7 @@ pub(super) fn host_for(script: &str, dir: &Path) -> ChatHost {
     let launcher = Launcher {
         program: "node".into(),
         args: vec![file.into()],
+        env: Vec::new(),
     };
     ChatHost::with_parts(
         Limits::default(),

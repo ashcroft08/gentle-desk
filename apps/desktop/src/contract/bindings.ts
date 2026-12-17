@@ -188,10 +188,9 @@ export const commands = {
 	 *  login or logout, or its own update.
 	 * 
 	 *  Opening a window waits for nothing - the command answers as soon as the
-	 *  window exists, and the terminal keeps running on its own. Under "Mi pi" it
-	 *  first runs one bounded `pi --version` (pi-health S2), which is why the command
-	 *  is async and that probe is on a blocking worker: no lock of the bridge is held
-	 *  meanwhile.
+	 *  window exists, and the terminal keeps running on its own. The command is
+	 *  async because the bridge's open path runs off the window's thread without
+	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
 	/**
@@ -1952,8 +1951,8 @@ export type ImageView = {
 };
 
 /**
- *  Where installing gentle-shell stands (shell-choice S4). It only leaves `Idle`
- *  when the user gave permission on the permission screen.
+ *  Where installing gentle-shell stands (shell-choice S4, gentle-shell-only T2).
+ *  It leaves `Idle` when the repair screen starts the install silently on mount.
  */
 export type InstallView = { type: "Idle" } | { type: "Running" } | { type: "Done" } | 
 /**
@@ -3977,8 +3976,9 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	mode: NotificationsMode,
 } } | 
 /**
- *  The user gave permission to install gentle-shell (the button of the
- *  permission screen). Nothing installs without this intent.
+ *  Start the silent repair install of gentle-shell (the missing-shell
+ *  screen sends this once on mount, and again on a retry after failure).
+ *  Nothing installs without this intent.
  */
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */
@@ -4649,8 +4649,9 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	mode: NotificationsMode,
 } } | 
 /**
- *  The user gave permission to install gentle-shell (the button of the
- *  permission screen). Nothing installs without this intent.
+ *  Start the silent repair install of gentle-shell (the missing-shell
+ *  screen sends this once on mount, and again on a retry after failure).
+ *  Nothing installs without this intent.
  */
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */

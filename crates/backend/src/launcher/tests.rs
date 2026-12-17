@@ -22,6 +22,7 @@ fn on_path(dirs: &[&Path]) -> LauncherEnv {
         gentle_shell_bin: None,
         path: Some(std::env::join_paths(dirs).unwrap()),
         extra_dirs: Vec::new(),
+        bundled_runtime: None,
     }
 }
 
@@ -30,6 +31,7 @@ fn with_bin(bin: &Path) -> LauncherEnv {
         gentle_shell_bin: Some(bin.into()),
         path: None,
         extra_dirs: Vec::new(),
+        bundled_runtime: None,
     }
 }
 
@@ -38,7 +40,158 @@ fn searching(path: &[&Path], extra: &[&Path]) -> LauncherEnv {
         gentle_shell_bin: None,
         path: Some(std::env::join_paths(path).unwrap()),
         extra_dirs: extra.iter().map(|d| d.to_path_buf()).collect(),
+        bundled_runtime: None,
     }
+}
+
+/// A fake runtime/shell tree: node.exe, bundled npm, and the gentle-pi package
+/// whose package.json names the entry (the real package's shape).
+fn bundled_runtime(bin_rel: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let node = dir.path().join("node");
+    fs::create_dir_all(&node).unwrap();
+    fs::write(node.join("node.exe"), "").unwrap();
+    let npm = node.join("node_modules/npm/bin");
+    fs::create_dir_all(&npm).unwrap();
+    fs::write(npm.join("npm-cli.js"), "").unwrap();
+    let package = dir.path().join("app/node_modules/gentle-pi");
+    let entry = package.join(bin_rel);
+    fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    fs::write(&entry, "").unwrap();
+    fs::write(
+        package.join("package.json"),
+        format!(
+            r#"{{"name":"gentle-pi","bin":{{"gentle-shell":"{}"}}}}"#,
+            bin_rel.replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn bundled_runtime_is_preferred_over_env_override_path_and_extra_folders() {
+    let bundled = bundled_runtime("bin/gentle-shell.mjs");
+    let override_dir = tempfile::tempdir().unwrap();
+    let override_entry = override_dir.path().join("override.mjs");
+    fs::write(&override_entry, "").unwrap();
+    let on_path_dir = npm_dir(true);
+    let extra = npm_dir(true);
+    let env = LauncherEnv {
+        gentle_shell_bin: Some(override_entry.into_os_string()),
+        path: Some(std::env::join_paths([on_path_dir.path()]).unwrap()),
+        extra_dirs: vec![extra.path().to_path_buf()],
+        bundled_runtime: Some(bundled.path().to_path_buf()),
+    };
+
+    let launcher = resolve_for(&env, true).unwrap();
+
+    assert_eq!(launcher.program, bundled.path().join("node/node.exe"));
+    assert_eq!(
+        launcher.args,
+        vec![OsString::from(
+            bundled
+                .path()
+                .join("app")
+                .join("node_modules")
+                .join("gentle-pi")
+                .join("bin")
+                .join("gentle-shell.mjs")
+        )]
+    );
+}
+
+#[test]
+fn bundled_runtime_reads_the_entry_from_package_json_bin() {
+    let bundled = bundled_runtime("dist/custom-shell.mjs");
+    let env = LauncherEnv {
+        bundled_runtime: Some(bundled.path().to_path_buf()),
+        ..LauncherEnv::default()
+    };
+
+    let launcher = resolve_for(&env, true).unwrap();
+
+    assert_eq!(
+        launcher.args,
+        vec![OsString::from(
+            bundled
+                .path()
+                .join("app")
+                .join("node_modules")
+                .join("gentle-pi")
+                .join("dist")
+                .join("custom-shell.mjs")
+        )]
+    );
+}
+
+#[test]
+fn bundled_runtime_builds_path_and_npm_prefix_env_additions() {
+    let bundled = bundled_runtime("bin/gentle-shell.mjs");
+    let existing = tempfile::tempdir().unwrap();
+    let old_path = std::env::join_paths([existing.path()]).unwrap();
+    let env = LauncherEnv {
+        path: Some(old_path.clone()),
+        bundled_runtime: Some(bundled.path().to_path_buf()),
+        ..LauncherEnv::default()
+    };
+
+    let launcher = resolve_for(&env, true).unwrap();
+    let values: std::collections::BTreeMap<OsString, OsString> =
+        launcher.env.iter().cloned().collect();
+    let path_value = values.get(&OsString::from("PATH")).expect("PATH is added");
+    let parts: Vec<PathBuf> = std::env::split_paths(path_value).collect();
+    assert_eq!(
+        parts,
+        vec![
+            bundled.path().join("node"),
+            bundled.path().join("app"),
+            existing.path().to_path_buf(),
+        ],
+        "the bundled node and npm prefix directories come first"
+    );
+    assert_eq!(
+        values.get(&OsString::from("npm_config_prefix")),
+        Some(&bundled.path().join("app").into_os_string()),
+        "npm installs global packages into the bundled app prefix"
+    );
+}
+
+#[test]
+fn bundled_node_without_the_package_falls_back_to_the_existing_lookup() {
+    let bundled = bundled_runtime("bin/gentle-shell.mjs");
+    fs::remove_dir_all(bundled.path().join("app")).unwrap();
+    let npm = npm_dir(true);
+    let env = LauncherEnv {
+        path: Some(std::env::join_paths([npm.path()]).unwrap()),
+        bundled_runtime: Some(bundled.path().to_path_buf()),
+        ..LauncherEnv::default()
+    };
+
+    let launcher = resolve_for(&env, true).unwrap();
+
+    assert_eq!(launcher.program, PathBuf::from("node"));
+    assert_eq!(launcher.args, vec![OsString::from(npm.path().join(ENTRY))]);
+    assert!(
+        launcher.env.is_empty(),
+        "no packaged runtime means no bundled env additions"
+    );
+}
+
+#[test]
+fn bundled_runtime_root_uses_the_seam_override_then_runtime_shell_next_to_the_exe() {
+    assert_eq!(
+        bundled_runtime_root(
+            Some(OsString::from("C:/test/runtime")),
+            Some(Path::new("C:/install/gentle-desk.exe"))
+        ),
+        Some(PathBuf::from("C:/test/runtime"))
+    );
+    assert_eq!(
+        bundled_runtime_root(None, Some(Path::new("C:/install/gentle-desk.exe"))),
+        Some(PathBuf::from("C:/install/runtime/shell"))
+    );
+    assert_eq!(bundled_runtime_root(Some(OsString::new()), None), None);
 }
 
 #[test]
@@ -104,7 +257,8 @@ fn env_override_with_plain_binary_runs_directly() {
         resolve_for(&with_bin(&bin), false).unwrap(),
         Launcher {
             program: bin,
-            args: vec![]
+            args: vec![],
+            env: Vec::new(),
         }
     );
 }
@@ -192,13 +346,15 @@ fn the_env_override_still_wins_over_path_and_extra_folders() {
         gentle_shell_bin: Some(entry.clone().into_os_string()),
         path: Some(std::env::join_paths([on_path_dir.path()]).unwrap()),
         extra_dirs: vec![extra.path().to_path_buf()],
+        bundled_runtime: None,
     };
 
     assert_eq!(
         resolve_for(&env, true).unwrap(),
         Launcher {
             program: PathBuf::from("node"),
-            args: vec![entry.into()]
+            args: vec![entry.into()],
+            env: Vec::new(),
         }
     );
 }

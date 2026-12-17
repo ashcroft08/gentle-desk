@@ -9,6 +9,7 @@ fn spawner() -> ProcessSpawner {
     ProcessSpawner::new(crate::launcher::Launcher {
         program: "gentle-shell".into(),
         args: vec![],
+        env: Vec::new(),
     })
 }
 
@@ -217,6 +218,7 @@ fn the_mode_replaces_an_entry_the_environment_already_had() {
         crate::launcher::Launcher {
             program: "gentle-shell".into(),
             args: vec![],
+            env: Vec::new(),
         },
         vec![
             (
@@ -284,6 +286,7 @@ fn a_child_environment_without_the_marker_is_not_an_interactive_host() {
         crate::launcher::Launcher {
             program: "gentle-shell".into(),
             args: vec![],
+            env: Vec::new(),
         },
         vec![],
     );
@@ -293,6 +296,7 @@ fn a_child_environment_without_the_marker_is_not_an_interactive_host() {
         crate::launcher::Launcher {
             program: "gentle-shell".into(),
             args: vec![],
+            env: Vec::new(),
         },
         vec![(
             OsString::from("GENTLE_SHELL_INTERACTIVE_HOST"),
@@ -305,6 +309,7 @@ fn a_child_environment_without_the_marker_is_not_an_interactive_host() {
         crate::launcher::Launcher {
             program: "gentle-shell".into(),
             args: vec![],
+            env: Vec::new(),
         },
         vec![(
             OsString::from("GENTLE_SHELL_INTERACTIVE_HOST"),

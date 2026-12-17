@@ -27,8 +27,8 @@ describe('the first-start screens', () => {
     expect(screen.queryByRole('region', { name: 'Chat thread' })).toBeNull()
   })
 
-  it('shows the install screen when gentle-shell is missing', async () => {
-    serveSidebar({
+  it('shows the repair screen and starts the install when gentle-shell is missing', async () => {
+    const fixture = serveSidebar({
       view: viewState({
         shell: { launcher_found: false, install: { type: 'Idle' } },
       }),
@@ -37,10 +37,13 @@ describe('the first-start screens', () => {
 
     expect(await screen.findByRole('heading', { name: 'gentle-shell is not installed' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    await vi.waitFor(() =>
+      expect(fixture.intents()).toContainEqual({ type: 'InstallShell' }),
+    )
   })
 
   it('draws the app and never a home question when the launcher resolves', async () => {
-    serveSidebar({
+    const fixture = serveSidebar({
       view: viewState({
         shell: { launcher_found: true, install: { type: 'Idle' } },
       }),
@@ -49,5 +52,6 @@ describe('the first-start screens', () => {
 
     expect(await screen.findByText('No chat open')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Welcome to gentle shell' })).toBeNull()
+    expect(fixture.intents()).not.toContainEqual({ type: 'InstallShell' })
   })
 })

@@ -38,6 +38,9 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Desktop client for gentle-shell",
+    "resources": {
+      "runtime/shell/": "runtime/shell/"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

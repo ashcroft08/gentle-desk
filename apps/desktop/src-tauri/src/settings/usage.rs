@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::{messages, Language};
 use gentle_runtime::usage as rule;
 
@@ -158,6 +159,19 @@ fn child_env(home: Option<&Path>) -> Vec<(&'static str, OsString)> {
         .collect()
 }
 
+/// The node program and environment additions for the sources' script: the
+/// bundled runtime's node.exe with its PATH/npm prefix when present, otherwise
+/// bare `node` with the process environment unchanged.
+fn node_invocation(env: &LauncherEnv) -> (OsString, Vec<(OsString, OsString)>) {
+    match launcher::bundled_runtime(env) {
+        Some(runtime) => {
+            let additions = runtime.env_additions(env.path.as_deref());
+            (runtime.node.into_os_string(), additions)
+        }
+        None => (OsString::from("node"), Vec::new()),
+    }
+}
+
 /// Runs the sources' script and answers the document line it printed.
 ///
 /// A run that cannot start, exits non-zero (the package's own contract: a
@@ -173,9 +187,12 @@ fn run(
 ) -> Result<String, String> {
     use std::process::{Command, Stdio};
 
-    let mut command = Command::new("node");
+    let launcher_env = LauncherEnv::from_process();
+    let (program, additions) = node_invocation(&launcher_env);
+    let mut command = Command::new(program);
     command
         .arg(script)
+        .envs(additions.iter().map(|(name, value)| (name, value)))
         .envs(child_env(home))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -552,6 +569,43 @@ mod tests {
             UsageStatusView::Failed(reason) => assert!(reason.contains("someone/else"), "{reason}"),
             other => panic!("a wrong document must say why, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn node_invocation_prefers_the_bundled_runtime_and_its_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime_root = dir.path().join("runtime/shell");
+        std::fs::create_dir_all(runtime_root.join("node")).unwrap();
+        std::fs::write(
+            runtime_root
+                .join("node")
+                .join(if cfg!(windows) { "node.exe" } else { "node" }),
+            "",
+        )
+        .unwrap();
+        let env = LauncherEnv {
+            bundled_runtime: Some(runtime_root.clone()),
+            path: Some(OsString::from("C:/Windows")),
+            ..LauncherEnv::default()
+        };
+
+        let (program, additions) = node_invocation(&env);
+
+        assert_eq!(
+            PathBuf::from(&program),
+            runtime_root
+                .join("node")
+                .join(if cfg!(windows) { "node.exe" } else { "node" })
+        );
+        let map: std::collections::BTreeMap<_, _> = additions.into_iter().collect();
+        assert_eq!(
+            map.get(&OsString::from("npm_config_prefix")),
+            Some(&runtime_root.join("app").into_os_string())
+        );
+
+        let (fallback_program, fallback_additions) = node_invocation(&LauncherEnv::default());
+        assert_eq!(fallback_program, OsString::from("node"));
+        assert!(fallback_additions.is_empty());
     }
 
     #[test]

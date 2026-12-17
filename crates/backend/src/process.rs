@@ -80,7 +80,12 @@ impl RpcProcess {
         command
             .args(&launcher.args)
             .args(["--mode", "rpc"])
-            .args(&options.args)
+            .args(&options.args);
+        // The launcher's own env additions (bundled Node/npm PATH and the local
+        // npm prefix) apply first; options.env may override a variable of its
+        // own (the spawner adds the chat-specific ones).
+        launcher.apply_env(&mut command);
+        command
             .envs(options.env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

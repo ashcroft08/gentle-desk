@@ -1,7 +1,8 @@
-// The words of the missing gentle-shell screen (shell-choice S4). It says what
-// will run and what it changes before it asks, because the permission only
-// means something if the user knows what they are allowing. The desk always
-// runs gentle-shell on its own isolated home, so no home question follows.
+// The words of the missing gentle-shell repair screen (shell-choice S4,
+// gentle-shell-only T2). The install starts silently on mount; these words say
+// what it runs, what it changes, and how to retry if it did not finish. The
+// desk always runs gentle-shell on its own isolated home, so no home question
+// or pi/separate choice exists here.
 //
 // 0.2.0 (S3, D4): those words are written in BOTH languages here - one dictionary
 // per language and a builder that answers the whole object, so the parametrized

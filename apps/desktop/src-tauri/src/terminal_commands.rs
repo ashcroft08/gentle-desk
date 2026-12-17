@@ -14,10 +14,9 @@ use crate::contract::TerminalActionView;
 /// login or logout, or its own update.
 ///
 /// Opening a window waits for nothing - the command answers as soon as the
-/// window exists, and the terminal keeps running on its own. Under "Mi pi" it
-/// first runs one bounded `pi --version` (pi-health S2), which is why the command
-/// is async and that probe is on a blocking worker: no lock of the bridge is held
-/// meanwhile.
+/// window exists, and the terminal keeps running on its own. The command is
+/// async because the bridge's open path runs off the window's thread without
+/// holding a lock meanwhile.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_terminal(

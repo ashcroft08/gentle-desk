@@ -15,10 +15,13 @@
 //! answer: no path, no command line and no stderr travels up (S5), only the
 //! token the tool printed and one of the three states the web words itself.
 
+use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::Language;
 
 use super::ToolProbe;
@@ -55,11 +58,37 @@ pub enum ToolAnswer {
 /// never asked here: its row is the version read the Updates row already made,
 /// and asking would start that launch twice.
 pub fn probe() -> ToolProbe {
-    Arc::new(|tool: ToolKind, _language: Language| match tool {
-        ToolKind::Node => read("node", TOOL_TIMEOUT, &["--version"], node_version),
-        ToolKind::Git => read("git", TOOL_TIMEOUT, &["--version"], git_version),
-        // Never asked by the load; answered honestly if it ever were.
-        ToolKind::GentleShell => ToolAnswer::Unreadable,
+    Arc::new(|tool: ToolKind, _language: Language| {
+        let env = LauncherEnv::from_process();
+        let runtime = launcher::bundled_runtime(&env);
+        let additions = runtime
+            .as_ref()
+            .map(|runtime| runtime.env_additions(env.path.as_deref()))
+            .unwrap_or_default();
+        match tool {
+            ToolKind::Node => {
+                let program = runtime
+                    .as_ref()
+                    .map(|runtime| runtime.node.as_path())
+                    .unwrap_or_else(|| Path::new("node"));
+                read_env(
+                    program.as_os_str(),
+                    &additions,
+                    TOOL_TIMEOUT,
+                    &["--version"],
+                    node_version,
+                )
+            }
+            ToolKind::Git => read_env(
+                OsStr::new("git"),
+                &additions,
+                TOOL_TIMEOUT,
+                &["--version"],
+                git_version,
+            ),
+            // Never asked by the load; answered honestly if it ever were.
+            ToolKind::GentleShell => ToolAnswer::Unreadable,
+        }
     })
 }
 
@@ -152,8 +181,22 @@ fn unreadable(tool: ToolKind) -> ToolRow {
 /// else that goes wrong (another spawn error, a non-zero exit, a budget outrun,
 /// words that are not a version) is [`ToolAnswer::Unreadable`]. Nothing of the
 /// failure is carried: no error string, no path, no stderr (S5).
+#[cfg(test)]
 fn read(
     program: &str,
+    budget: Duration,
+    args: &[&str],
+    version: fn(&str) -> Option<String>,
+) -> ToolAnswer {
+    read_env(OsStr::new(program), &[], budget, args, version)
+}
+
+/// The same bounded run with the launcher's environment additions (bundled Node
+/// on PATH and the bundled npm prefix), so the environment check reads the
+/// runtime this app actually ships and uses.
+fn read_env(
+    program: &OsStr,
+    env: &[(OsString, OsString)],
     budget: Duration,
     args: &[&str],
     version: fn(&str) -> Option<String>,
@@ -161,6 +204,7 @@ fn read(
     let mut command = std::process::Command::new(program);
     command
         .args(args)
+        .envs(env.iter().map(|(name, value)| (name, value)))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
@@ -517,6 +561,27 @@ mod tests {
             ),
             "the three rows, state and version only"
         );
+    }
+
+    /// The environment additions reach the probe's child, so the tool probes
+    /// run with the bundled Node/npm and prefix.
+    #[test]
+    fn a_probe_child_receives_the_launchers_env_additions() {
+        let script = "process.stdout.write(process.env.npm_config_prefix === 'C:/bundled/app' ? 'v24.11.1' : '')";
+        let env = vec![(
+            OsString::from("npm_config_prefix"),
+            OsString::from("C:/bundled/app"),
+        )];
+
+        let answer = read_env(
+            OsStr::new("node"),
+            &env,
+            TOOL_TIMEOUT,
+            &["-e", script],
+            node_version,
+        );
+
+        assert_eq!(answer, ToolAnswer::Installed("v24.11.1".to_owned()));
     }
 
     /// The one bounded run every real probe is: a program that is not on this

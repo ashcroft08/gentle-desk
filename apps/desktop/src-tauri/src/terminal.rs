@@ -145,7 +145,7 @@ pub fn open(
     let launcher = launcher::resolve(&LauncherEnv::from_process())
         .map_err(|error| messages::terminal_shell_not_found(language, &error.to_string()))?;
     let (program, args) = command_for(action, &launcher, home_args);
-    launch(language, action, &program, &args)
+    launch(language, action, &program, &args, &launcher.env)
 }
 
 /// The plain label one action's window and tab wear, in the pane's own words and
@@ -282,6 +282,7 @@ fn launch(
     action: TerminalActionView,
     program: &Path,
     args: &[OsString],
+    env: &[(OsString, OsString)],
 ) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
@@ -303,6 +304,7 @@ fn launch(
         })?;
         let started = std::process::Command::new(wt)
             .args(windows_terminal_args(language, action, &wrapper))
+            .envs(env.iter().map(|(name, value)| (name, value)))
             .creation_flags(DETACHED_PROCESS)
             .spawn();
         if started.is_ok() {
@@ -312,6 +314,7 @@ fn launch(
 
     std::process::Command::new(program)
         .args(args)
+        .envs(env.iter().map(|(name, value)| (name, value)))
         .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()
         .map(|_| ())
@@ -328,9 +331,11 @@ fn launch(
     _action: TerminalActionView,
     program: &Path,
     args: &[OsString],
+    env: &[(OsString, OsString)],
 ) -> Result<(), String> {
     std::process::Command::new(program)
         .args(args)
+        .envs(env.iter().map(|(name, value)| (name, value)))
         .spawn()
         .map(|_| ())
         .map_err(|error| messages::terminal_open_failed(language, &error.to_string()))
@@ -345,6 +350,7 @@ mod tests {
         Launcher {
             program: PathBuf::from("C:/node/node.exe"),
             args: vec![OsString::from("C:/npm/gentle-shell.mjs")],
+            env: Vec::new(),
         }
     }
 
@@ -648,6 +654,7 @@ mod tests {
         let launcher = Launcher {
             program: PathBuf::from("gentle-shell"),
             args: Vec::new(),
+            env: Vec::new(),
         };
         let expected = [
             (
