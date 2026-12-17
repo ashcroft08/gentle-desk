@@ -578,3 +578,79 @@ fn encoded(id: &str) -> String {
     }
     out
 }
+
+/// The `setWidget` frame pi pushes for one desk panel snapshot carrying a todo.
+fn panel_widget(todo: serde_json::Value) -> RpcEvent {
+    let payload = serde_json::json!({
+        "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+        "requestId": "desk-panel-get_snapshot-1", "ok": true,
+        "data": { "todo": todo },
+    });
+    let request = serde_json::json!({
+        "type": "extension_ui_request", "id": "ui-1", "method": "setWidget",
+        "widgetKey": "gentle-desktop-rpc",
+        "widgetLines": [payload.to_string()],
+    });
+    match gentle_core::rpc::decode_line(&request.to_string()) {
+        gentle_core::rpc::Decoded::Event(event) => event,
+        gentle_core::rpc::Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+    }
+}
+
+#[test]
+fn a_chat_stream_pushes_the_todos_folded_snapshot_live() {
+    let running = Running::started(limits());
+    let mut stream = Sse::open(
+        running.port,
+        &running.path(&format!("/api/chat?id={}", encoded(running.chat.as_str()))),
+    )
+    .expect("the stream opens");
+    let first = stream.block().expect("the snapshot on connect");
+    let initial: PhoneChatDetailView =
+        serde_json::from_str(payload(&first)).expect("the contract's shape");
+    assert!(initial.todo.is_none(), "no todo has been folded yet");
+
+    let todo = serde_json::json!({
+        "items": [
+            {"id": 1, "title": "Read it", "state": "done", "note": null},
+            {"id": 2, "title": "Wire it", "state": "in_progress", "note": "the channel"}
+        ],
+        "progress": {"done": 1, "total": 2, "open": 1},
+        "current": "Wire it",
+        "truncated": false
+    });
+    running.happened(panel_widget(todo));
+    let pushed = stream.block_until("the todo snapshot", |block| {
+        block.starts_with("data: ") && block.contains("\"todo\":{")
+    });
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(payload(&pushed)).expect("the contract's shape");
+    let todo = detail.todo.expect("the pushed snapshot carries the todo");
+    assert_eq!(todo.done, 1);
+    assert_eq!(todo.total, 2);
+    assert_eq!(todo.open, 1);
+    assert_eq!(todo.current.as_deref(), Some("Wire it"));
+
+    let done = serde_json::json!({
+        "items": [
+            {"id": 1, "title": "Read it", "state": "done", "note": null},
+            {"id": 2, "title": "Wire it", "state": "done", "note": null}
+        ],
+        "progress": {"done": 2, "total": 2, "open": 0},
+        "current": null,
+        "truncated": false
+    });
+    running.happened(panel_widget(done));
+    let pushed = stream.block_until("the updated todo snapshot", |block| {
+        block.starts_with("data: ") && block.contains("\"done\":2")
+    });
+    let detail: PhoneChatDetailView =
+        serde_json::from_str(payload(&pushed)).expect("the contract's shape");
+    let todo = detail
+        .todo
+        .expect("the pushed snapshot still carries the todo");
+    assert_eq!(todo.done, 2);
+    assert_eq!(todo.current, None);
+
+    running.server.stop();
+}

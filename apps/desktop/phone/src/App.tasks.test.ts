@@ -6,7 +6,7 @@ import '../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agent, agents, chat, detail, message } from '../../src/test-support/phone'
+import { agent, agents, chat, detail, message, todoItem, todoView } from '../../src/test-support/phone'
 import App from './App.svelte'
 
 const streams = vi.hoisted(
@@ -48,6 +48,21 @@ const TASKS = agents(
   { total: 7, running: 1, queued: 2, waiting: 2, finished: 2, ended_at: null },
 )
 
+const TODO = todoView({
+  items: [
+    todoItem(1, { title: 'Leer el contrato', mark: 'done' }),
+    todoItem(2, { title: 'Dibujar el tablist', mark: 'in-progress', note: 'el tablist' }),
+    todoItem(3, { title: 'Escribir las pruebas', mark: 'pending' }),
+    todoItem(4, { title: 'Esperar revisión', mark: 'blocked', note: 'falta el visto bueno' }),
+    todoItem(5, { title: 'Publicar', mark: 'dropped' }),
+  ],
+  current: 'Dibujar el tablist',
+  done: 2,
+  total: 5,
+  open: 3,
+  truncated: false,
+})
+
 beforeEach(() => {
   streams.length = 0
   window.location.hash = '#/chat/chat-one'
@@ -71,6 +86,7 @@ function snapshotText(): string {
     detail(ROW, {
       items: [message('m1', 'User', 'como pdf'), message('m2', 'Assistant', 'Listo')],
       agents: TASKS,
+      todo: TODO,
     }),
   )
 }
@@ -103,7 +119,7 @@ describe('the conversation screen (T3)', () => {
     expect(screen.getByRole('heading', { name: 'Postulaciones trabajo' })).toBeTruthy()
     expect(screen.getByText('En lÃ­nea')).toBeTruthy()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/7', 'Agentes 7'])
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/5', 'Agentes 7'])
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
   })
 
@@ -111,13 +127,17 @@ describe('the conversation screen (T3)', () => {
     await mountChat()
     expect(screen.getByRole('textbox')).toBeTruthy()
 
-    await switchTab('Tareas 2/7')
+    await switchTab('Tareas 2/5')
 
     expect(window.location.hash).toBe('#/chat/chat-one/tasks')
-    expect(screen.getByText('2 de 7')).toBeTruthy()
-    expect(screen.getByRole('progressbar', { name: '2 de 7' })).toBeTruthy()
-    expect(screen.getByText('1 en curso \u00b7 4 pendientes \u00b7 2 completadas')).toBeTruthy()
-    expect(screen.getByText('Adjuntos: T5 verificador de seguridad independiente')).toBeTruthy()
+    expect(screen.getByText('2 de 5')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: '2 de 5' })).toBeTruthy()
+    expect(document.querySelector('.pwa-task-current')?.textContent).toContain(
+      'Dibujar el tablist',
+    )
+    expect(screen.getByText('Leer el contrato')).toBeTruthy()
+    expect(screen.getByText('el tablist')).toBeTruthy()
+    expect(screen.queryByText('1 en curso \u00b7 4 pendientes \u00b7 2 completadas')).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
 
     await switchTab('Chat')

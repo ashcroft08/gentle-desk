@@ -18,6 +18,8 @@ import type {
   PhoneChatView_Serialize as Chat,
   PhoneChromeView,
   PhoneInboxView_Serialize,
+  PanelTodoItemView_Serialize as PanelTodoItem,
+  PanelTodoView_Serialize as PanelTodo,
   ToolCallItemView_Serialize as Tool,
 } from '../../src/phone/contract'
 
@@ -104,9 +106,23 @@ export function detail(
     dialog: null,
     dialogs: 0,
     agents: agents([]),
+    todo: null,
     chrome: chrome(),
     ...over,
   }
+}
+
+/** The Tareas tab, with the child's own todo counts. */
+export function todoView(over: Partial<PanelTodo> = {}): PanelTodo {
+  return { items: [], current: null, done: 0, total: 0, open: 0, truncated: false, ...over }
+}
+
+/** One task of that tab: its id, title, mark and note. */
+export function todoItem(
+  id: number | null,
+  over: Partial<PanelTodoItem> = {},
+): PanelTodoItem {
+  return { id, title: `${id ?? 'a'} task`, mark: 'pending', note: null, ...over }
 }
 
 /** A user or assistant message row. */

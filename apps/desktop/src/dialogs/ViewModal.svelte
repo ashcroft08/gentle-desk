@@ -1,0 +1,82 @@
+<script lang="ts">
+  // The shared modal for a main view (modals-views T1, S2): Uso and Perfil open
+  // over the chat instead of replacing it. It reuses the house's bits-ui Dialog
+  // (role dialog, aria-modal, focus trapped) with the wide, window-bounded card
+  // and its own scrolling body. Escape and the close control close it; while a
+  // nested dialog, popover or field above it owns Escape, the modal yields.
+  import { Dialog } from 'bits-ui'
+  import type { Snippet } from 'svelte'
+  import Icon from '../icons/Icon.svelte'
+
+  let {
+    open = $bindable(false),
+    title,
+    closeLabel,
+    onClose = () => {},
+    children,
+  }: {
+    /** Whether this modal is open; the shell owns the state. */
+    open?: boolean
+    /** The dialog's own title, also its accessible name. */
+    title: string
+    /** The close control's accessible word and tooltip. */
+    closeLabel: string
+    /** The shell's callback once the dialog has asked to close. */
+    onClose?: () => void
+    /** The view drawn inside the modal. */
+    children: Snippet
+  } = $props()
+
+  /**
+   * Whether a layer above this modal owns Escape: a nested dialog/alertdialog, an
+   * open popover/menu, or a field holding the caret. The outer modal must not
+   * close under them.
+   */
+  function aboveOwnsEscape(): boolean {
+    const modal = document.querySelector('.view-modal')
+    const active = document.activeElement
+    if (
+      modal !== null &&
+      active instanceof HTMLElement &&
+      modal.contains(active) &&
+      active.closest(
+        'input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], .route-pop',
+      ) !== null
+    ) {
+      return true
+    }
+    return document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length > 1
+  }
+
+  function escape(event: Event): void {
+    if (aboveOwnsEscape()) event.preventDefault()
+  }
+
+  /** The primitive's close (Escape, its close control) reaches the shell here. */
+  function changed(next: boolean): void {
+    if (next) return
+    onClose()
+  }
+</script>
+
+<Dialog.Root bind:open onOpenChange={changed}>
+  <Dialog.Portal>
+    <Dialog.Overlay class="ovl" />
+    <Dialog.Content
+      class="dlg wide view-modal"
+      interactOutsideBehavior="ignore"
+      onEscapeKeydown={escape}
+      onCloseAutoFocus={(event) => event.preventDefault()}
+    >
+      <div class="vm-head">
+        <Dialog.Title class="dt">{title}</Dialog.Title>
+        <Dialog.Close class="ic vm-close" aria-label={closeLabel} title={closeLabel}>
+          <Icon name="x" size={16} />
+        </Dialog.Close>
+      </div>
+      <div class="vm-body">
+        {@render children()}
+      </div>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>

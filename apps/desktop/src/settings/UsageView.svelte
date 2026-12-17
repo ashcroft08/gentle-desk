@@ -13,9 +13,12 @@
 
   let {
     active = false,
+    heading = true,
   }: {
     /** Whether this view is on screen: a read happens only while it is. */
     active?: boolean
+    /** Whether it draws its own heading: a modal title already names it (T1). */
+    heading?: boolean
   } = $props()
 
   const copy = $derived(chatCopy(language.current))
@@ -54,7 +57,7 @@
 
 <div class="settings-pane usage-view">
   <div class="pane-body">
-    <h3>{copy.usageToggle}</h3>
+    {#if heading}<h3>{copy.usageToggle}</h3>{/if}
     <UsagePane
       usage={usage}
       refreshing={busy && usage !== null}

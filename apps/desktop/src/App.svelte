@@ -1,34 +1,30 @@
 <script lang="ts">
   // The app shell: the workspace sidebar on the left and the main area on the
   // right. With a foreground chat the main area is that chat's chrome (the header
-  // with its icon buttons, its notices), then the view the header names: the
-  // thread and its composer (T5b), this chat's own profile (profiles-editor T2c)
-  // or an agent's thread (status-panel S11). With none it stays the placeholder
-  // that names what to do next. Over all of it sit the two T7a layers: the fatal
-  // launcher bar at the top, which belongs to no chat, and the blocking extension
-  // dialog as a modal.
+  // with its icon buttons, its notices), its thread and its composer (T5b). The
+  // chat is never replaced (modals-views T1, S1-S2): Uso and Perfil open over it
+  // as modal dialogs, and a selected agent's thread opens in a lateral drawer
+  // beside it (status-panel S11). With no chat it stays the placeholder that names
+  // what to do next. Over all of it sit the two T7a layers: the fatal launcher bar
+  // at the top, which belongs to no chat, and the blocking extension dialog as a
+  // modal.
   //
-  // status-panel S11 removed the Chat | Agentes | Perfil tablist: the shell keeps
-  // which of the two VIEWS it shows ('chat' or 'profile', the header's person icon
-  // switches) and the agent thread needs no state of its own - a panel card's
-  // SelectHelper answer is what draws it.
-  //
-  // status-panel S12 gave the thread three ways back and no arrow: the pressed card
-  // that opened it (its own second click sends iced's CloseHelper), Escape, and
-  // hiding the panel, which takes its thread with it. Escape yields to an open
-  // dialog and to a text field, exactly as the header's Perfil guard does, and the
-  // focus lands on the card - the control the reader just used.
+  // status-panel S12 gave the thread ways back and no arrow: the pressed card that
+  // opened it (its own second click sends iced's CloseHelper), the drawer's close
+  // control, Escape, and hiding the panel, which takes its thread with it. Escape
+  // yields to an open dialog and to a text field, and the focus lands on the card
+  // - or the header's panel toggle when the panel is folded.
   import ChatHeader from './chat/Header.svelte'
   import ChatPane from './chat/ChatPane.svelte'
   import FatalBanner from './chat/FatalBanner.svelte'
   import { createChatView } from './chat/view'
   import Dialogs from './dialogs/Dialogs.svelte'
-  import HelperThread from './helpers/HelperThread.svelte'
+  import ViewSurfaces from './dialogs/ViewSurfaces.svelte'
+  import { createViewSurfaces } from './dialogs/surfaces.svelte'
+  import ThreadDrawer from './helpers/ThreadDrawer.svelte'
   import { closesThread, focusAgentCard, startedAtOf } from './helpers/close'
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
-  import ProfilePanel from './profile/ProfilePanel.svelte'
-  import UsageView from './settings/UsageView.svelte'
   import StatePanel from './panel/StatePanel.svelte'
   import Sidebar from './sidebar/Sidebar.svelte'
   import SidebarToggle from './chat/SidebarToggle.svelte'
@@ -36,6 +32,7 @@
   import type { Update } from '@tauri-apps/plugin-updater'
   import UpdateNotice from './update/UpdateNotice.svelte'
   import { downloadAndInstall, findUpdate } from './update/plugin'
+  import { watchUpdates } from './update/live'
   import { stillIdle, available, downloading, dismissed, failed, ready, type UpdateState } from './update/state'
   import { updateCopy } from './update/copy'
   import { createThreadView } from './thread/view'
@@ -66,28 +63,19 @@
   // because the sentence it completes is the line's (`update/copy.ts`).
   const updateWords = $derived(updateCopy(language.current))
 
-  // Which view replaces the chat (status-panel S11; header-usage S1): the
-  // shell's own choice, never Rust's state, so it survives a push and a chat
-  // switch, and the next start begins on the chat.
-  let view = $state<'chat' | 'profile' | 'usage'>('chat')
+  // Each surface over the chat has its own state (modals-views T1): the chat is
+  // never replaced - its draft and thread stay mounted - while Usage and Profile
+  // open as modal dialogs and the selected agent's thread opens in a lateral
+  // drawer. Neither state is Rust's, so both survive a push and a chat switch.
+  const surfaces = createViewSurfaces()
 
   /**
-   * The agent thread the chat makes room for (status-panel S11): an agents card in
-   * the panel opens it through the EXISTING SelectHelper intent, so the selection
-   * is Rust's. Only the selected card's own thread is drawn - a missing one, or one
-   * that names another helper, leaves the chat where it is - and the thread
-   * outranks the profile view.
+   * The agent thread the drawer draws (status-panel S11): an agents card in the
+   * panel opens it through the EXISTING SelectHelper intent, so the selection is
+   * Rust's. Only the selected card's own thread is drawn - a missing one, or one
+   * that names another helper, closes the drawer.
    */
   const openThread = $derived(chat.helperThread?.id === chat.selectedHelper ? chat.helperThread : null)
-
-  /** Whether the profile view is the one on screen: the thread outranks it (S11). */
-  const profileShown = $derived(view === 'profile' && openThread === null)
-
-  /** Whether the usage view is the one on screen: the thread outranks it (S1). */
-  const usageShown = $derived(view === 'usage' && openThread === null)
-
-  /** Whether the chat itself is on screen: the thread takes its place (S11). */
-  const chatShown = $derived(view === 'chat' && openThread === null)
 
   /** Back from an agent's thread (S11, S12): iced's CloseHelper, whose answer is the chat. */
   const backToChat = (): void => void dispatchIntent({ type: 'CloseHelper' })
@@ -98,15 +86,22 @@
    */
   const threadStartedAt = $derived(startedAtOf(openThread?.id ?? null, chat.panel?.agents ?? null))
 
+  /** Closes the drawer from its own control or from Escape (S12, T1). */
+  function closeThread(): void {
+    if (openThread === null) return
+    const id = openThread.id
+    backToChat()
+    focusAgentCard(id)
+  }
+
   /**
-   * Escape closes the open thread (S12), yielding to a dialog or a text field
-   * (`./helpers/close`), and leaves the focus on the card that opened it.
+   * Escape closes the open drawer (S12), yielding to a dialog or a text field
+   * (`./helpers/close`), and leaves the focus on the control that opened it.
    */
   function escapeKey(event: KeyboardEvent): void {
     if (openThread === null || !closesThread(event)) return
     event.preventDefault()
-    backToChat()
-    focusAgentCard(openThread.id)
+    closeThread()
   }
 
   /** The thread bar's stop square: that helper alone, never its neighbour. */
@@ -149,8 +144,8 @@
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   })
-  // Where the reader was in the thread. The thread stays mounted while the
-  // Helpers view covers it, so this is what puts them back in the same place.
+  // Where the reader was in the thread. The chat stays mounted behind the modals
+  // and beside the drawer, so its place is kept.
   let threadScroll = $state(0)
 
   // The update the plugin handed us, kept out of `$state`: the notice draws the
@@ -158,14 +153,14 @@
   let pending: Update | null = null
   let update = $state<UpdateState>(stillIdle())
 
-  /** Asked once, when the window opens: a failure says nothing (S2). */
+  // Live while the window stays open: mount, focus/visibility and interval (S1).
   $effect(() => {
-    void (async () => {
-      const found = await findUpdate()
-      if (found === null) return
-      pending = found
-      update = available(found.version)
-    })()
+    const watch = watchUpdates(
+      findUpdate,
+      () => pending !== null,
+      (found) => { pending = found; update = available(found.version) },
+    )
+    return () => watch.dispose()
   })
 
   async function install(): Promise<void> {
@@ -243,39 +238,29 @@
       <!-- One pair per line: the header's props are a list, not a paragraph. -->
       <ChatHeader
         title={chat.title ?? ''} running={chat.helpers?.running ?? 0}
-        collapsed={sidebarCollapsed} panelOpen={panelOpen} profileOpen={profileShown}
-        usageOpen={usageShown}
+        collapsed={sidebarCollapsed} panelOpen={panelOpen} profileOpen={surfaces.state.profileOpen}
+        usageOpen={surfaces.state.usageOpen}
         onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)} onTogglePanel={togglePanel}
-        onToggleProfile={() => (view = profileShown ? 'chat' : 'profile')}
-        onToggleUsage={() => (view = usageShown ? 'chat' : 'usage')}
+        onToggleProfile={surfaces.toggleProfile} onToggleUsage={surfaces.toggleUsage}
         onRename={renameChat} canRename={chat.chat !== null}
       />
       {#if shownNotices.length > 0}
         <div class="notices"><Notices notices={shownNotices} /></div>
       {/if}
-      <!-- The chat stays mounted under whichever view replaces it: the composer
-           keeps its draft and the thread keeps its place (S11). -->
-      <div class="views">
-        <div class="view chat" hidden={!chatShown}>
+      <!-- The chat is always here: the modals sit over it and the agent thread
+           opens in a drawer beside it, so the composer keeps its draft and the
+           thread keeps its place (modals-views T1, S2). -->
+      <div class="views" class:has-thread={openThread !== null}>
+        <div class="view chat">
           <!-- One tree for both faces of a chat: never a second composer. -->
-          <ChatPane chat={chat} thread={model} visible={chatShown} bind:scrollTop={threadScroll} />
-        </div>
-        <!-- The chat's own profile (profiles-editor T2c), read while open only. -->
-        <div class="view" hidden={!profileShown}>
-          <ProfilePanel
-            chatId={chat.chat} view={chat.chatProfile}
-            models={chat.modelChip?.models ?? []} active={profileShown}
-          />
-        </div>
-        <!-- The header's usage view (header-usage S1), read while open only. -->
-        <div class="view" hidden={!usageShown}>
-          <UsageView active={usageShown} />
+          <ChatPane chat={chat} thread={model} visible={true} bind:scrollTop={threadScroll} />
         </div>
         {#if openThread !== null}
           <!-- An agent's thread, opened from its card in the panel (S2, S11). -->
-          <div class="view">
-            <HelperThread thread={openThread} startedAt={threadStartedAt} onStop={stopHelper} />
-          </div>
+          <ThreadDrawer
+            thread={openThread} startedAt={threadStartedAt}
+            onStop={stopHelper} onClose={closeThread}
+          />
         {/if}
       </div>
     {/if}
@@ -284,10 +269,17 @@
     <!-- The status panel (S1): the third column, only beside an open chat. -->
     <StatePanel
       panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper}
-      onShowChat={() => (view = 'chat')}
     />
   {/if}
 </div>
+{#if model.chat !== null}
+  <!-- Uso and Perfil open over the chat as modals, active only while open (T1). -->
+  <ViewSurfaces
+    bind:usageOpen={surfaces.state.usageOpen} bind:profileOpen={surfaces.state.profileOpen}
+    chatId={chat.chat} profile={chat.chatProfile} models={chat.modelChip?.models ?? []}
+    onCloseUsage={surfaces.closeUsage} onCloseProfile={surfaces.closeProfile}
+  />
+{/if}
 <Dialogs dialog={chat.dialog} />
 <!-- The run's own notes (S4): the slice decides WHETHER it stands, so it is a
      modal of its own, not a notice and not a dialog of any chat. -->

@@ -42,6 +42,7 @@ const ENGLISH = {
   noActivity: 'No activity yet',
   stop: 'Stop',
   stopped: 'Stopped',
+  closeThread: 'Close agent thread',
 }
 
 /** The Spanish dictionary: neutral Spanish, no voseo and no regionalisms. */
@@ -54,6 +55,7 @@ const SPANISH = {
   noActivity: 'Todavía no hay actividad',
   stop: 'Detener',
   stopped: 'Detenido',
+  closeThread: 'Cerrar hilo del agente',
 }
 
 /** The words of one language, as the thread draws them. */
@@ -66,6 +68,7 @@ const WORDS = [
   'noActivity',
   'stop',
   'stopped',
+  'closeThread',
 ] as const
 
 // The testing library only cleans up on its own with vitest globals on.

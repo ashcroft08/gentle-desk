@@ -444,6 +444,100 @@ export type MessageView_Serialize = {
 };
 
 /**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView = PanelTodoItemView_Serialize | PanelTodoItemView_Deserialize;
+
+/**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView_Deserialize = {
+	/**
+	 *  The child's own task number. An `f64` rather than the core's `i64` because
+	 *  the generated bindings refuse a 64-bit integer on the wire; a task number
+	 *  is exact in a double.
+	 */
+	id: number | null,
+	title: string,
+	mark: PanelTodoMark,
+	note?: string | null,
+};
+
+/**
+ *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
+ *  the note it carries (the reason a blocked task waits, the active form of a
+ *  running one).
+ */
+export type PanelTodoItemView_Serialize = {
+	/**
+	 *  The child's own task number. An `f64` rather than the core's `i64` because
+	 *  the generated bindings refuse a 64-bit integer on the wire; a task number
+	 *  is exact in a double.
+	 */
+	id: number | null,
+	title: string,
+	mark: PanelTodoMark,
+	note: string | null,
+};
+
+/**
+ *  The mark one task of the panel's Tareas tab draws (status-panel S4).
+ * 
+ *  The child's own list spells five states; the six names here keep them and add
+ *  `other`, which is a state this build does not know yet: the row still draws,
+ *  with a neutral mark, instead of vanishing from a list the child sent.
+ */
+export type PanelTodoMark = "pending" | "in-progress" | "blocked" | "done" | "dropped" | "other";
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView = PanelTodoView_Serialize | PanelTodoView_Deserialize;
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView_Deserialize = {
+	items: PanelTodoItemView_Deserialize[],
+	/**  The title of the task in progress, drawn above the list when there is one. */
+	current?: string | null,
+	/**  The child's own counts: the "N of M" and the bar. */
+	done: number,
+	total: number,
+	open: number,
+	/**
+	 *  The child cut its own list, so the panel says so instead of drawing the
+	 *  rows it holds as all of them.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  The Tareas tab (S4): "N of M", the bar under it, the task in progress and one
+ *  row per task.
+ */
+export type PanelTodoView_Serialize = {
+	items: PanelTodoItemView_Serialize[],
+	/**  The title of the task in progress, drawn above the list when there is one. */
+	current: string | null,
+	/**  The child's own counts: the "N of M" and the bar. */
+	done: number,
+	total: number,
+	open: number,
+	/**
+	 *  The child cut its own list, so the panel says so instead of drawing the
+	 *  rows it holds as all of them.
+	 */
+	truncated: boolean,
+};
+
+/**
  *  One agent's thread as screen D draws it (phone-access S4, T2): the panel's
  *  own thread slice, the chat it belongs to, and that agent's own card.
  * 
@@ -665,6 +759,14 @@ export type PhoneChatDetailView_Deserialize = {
 	dialogs: number,
 	agents: PhoneAgentsView_Deserialize,
 	/**
+	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
+	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelTodoView`]): the phone and the window show one list, never a
+	 *  second count. `None` until the child answered a todo; an answer with no
+	 *  items is an empty list, which the phone draws as its empty state.
+	 */
+	todo?: PanelTodoView_Deserialize | null,
+	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat
 	 *  (a deep link, a reload) never asks for the inbox, and it must still draw
@@ -718,6 +820,14 @@ export type PhoneChatDetailView_Serialize = {
 	 */
 	dialogs: number,
 	agents: PhoneAgentsView_Serialize,
+	/**
+	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
+	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelTodoView`]): the phone and the window show one list, never a
+	 *  second count. `None` until the child answered a todo; an answer with no
+	 *  items is an empty list, which the phone draws as its empty state.
+	 */
+	todo: PanelTodoView_Serialize | null,
 	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat

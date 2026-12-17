@@ -7,7 +7,7 @@ import '../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agent, agents, chat, detail, inbox, message } from '../../src/test-support/phone'
+import { agent, agents, chat, detail, inbox, message, todoItem, todoView } from '../../src/test-support/phone'
 import App from './App.svelte'
 
 const streams = vi.hoisted(
@@ -65,9 +65,20 @@ const TASKS = agents(
   { total: 3, running: 1, queued: 1, finished: 1, ended_at: null },
 )
 const ITEMS = [message('m1', 'User', 'como pdf'), message('m2', 'Assistant', 'Listo')]
+const TODO = todoView({
+  items: [
+    todoItem(1, { title: 'Read it', mark: 'done' }),
+    todoItem(2, { title: 'Wire it', mark: 'in-progress', note: 'the channel' }),
+  ],
+  current: 'Wire it',
+  done: 1,
+  total: 5,
+  open: 4,
+  truncated: false,
+})
 
-function snapshot(row = ROW, items = ITEMS, tasks = TASKS): string {
-  return JSON.stringify(detail(row, { items, agents: tasks }))
+function snapshot(row = ROW, items = ITEMS, tasks = TASKS, todo = TODO): string {
+  return JSON.stringify(detail(row, { items, agents: tasks, todo }))
 }
 
 beforeEach(() => {
@@ -127,20 +138,22 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
       context: 'Curriculum \u00b7 Claude Sonnet 5.5',
       status: 'En línea',
     })
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/3', 'Agentes 3'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
 
-    await tab('Tareas 1/3')
+    await tab('Tareas 1/5')
     expect(window.location.hash).toBe('#/chat/chat-one/tasks')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/3', 'Agentes 3'])
-    expect(screen.getByRole('progressbar', { name: '1 de 3' })).toBeTruthy()
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
+    expect(screen.getByRole('progressbar', { name: '1 de 5' })).toBeTruthy()
+    expect(screen.getByText('Read it')).toBeTruthy()
+    expect(document.querySelector('.pwa-task-current')?.textContent).toContain('Wire it')
     expect(streams).toHaveLength(opened)
     expect(stream.stopped).toBe(false)
 
     await tab('Agentes 3')
     expect(window.location.hash).toBe('#/chat/chat-one/agents')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/3', 'Agentes 3'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
     expect(screen.getByRole('heading', { name: 'En marcha' })).toBeTruthy()
     expect(streams).toHaveLength(opened)
     expect(stream.stopped).toBe(false)
@@ -164,7 +177,7 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     expect(thread && scroller && box && tasksCard && agentCard).toBeTruthy()
     scroller.scrollTop = 140
 
-    await tab('Tareas 1/3')
+    await tab('Tareas 1/5')
     expect(thread.isConnected).toBe(true)
     expect(thread.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
     expect(tasksCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(false)

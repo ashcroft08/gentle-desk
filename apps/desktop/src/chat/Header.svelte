@@ -16,8 +16,9 @@
   // S11 drew the rest of the row: the sidebar toggle, the title, the Perfil button
   // (the person glyph that replaces the tablist's third tab), a hairline, and the
   // status panel's toggle. The Perfil button is `aria-pressed` while that view
-  // replaces the chat and a second press - or Escape - comes back; the panel's
-  // icon paints its column while the panel is drawn and carries the running
+  // opens that chat's profile modal and a second press closes it (the modal owns
+  // Escape and returns focus here); the panel's icon paints its column while the
+  // panel is drawn and carries the running
   // agents' count as its badge, in its name too, so the number is never read off a
   // picture. No shortcut and no footer hint anywhere (S9).
   //
@@ -56,10 +57,10 @@
     /** Whether the status panel is drawn beside the chat, for the toggle's
      * `aria-pressed` and its two glyphs (status-panel S3). */
     panelOpen?: boolean
-    /** Whether the profile view replaces the chat, for the Perfil button's
+    /** Whether the profile modal is open, for the Perfil button's
      * `aria-pressed` and the way-back tip it draws (status-panel S11). */
     profileOpen?: boolean
-    /** Whether the usage view replaces the chat, for the Usage button's
+    /** Whether the usage modal is open, for the Usage button's
      * `aria-pressed` and the way-back tip it draws (header-usage S1). */
     usageOpen?: boolean
     onToggleSidebar?: () => void
@@ -67,9 +68,9 @@
     onRename?: (name: string) => void
     /** The user asked for the status panel to open or close (S3). */
     onTogglePanel?: () => void
-    /** The user asked for the profile view, or for the chat back (S11). */
+    /** The user asked for the profile modal to open or close (S11). */
     onToggleProfile?: () => void
-    /** The user asked for the usage view, or for the chat back (S1). */
+    /** The user asked for the usage modal to open or close (S1). */
     onToggleUsage?: () => void
   } = $props()
 
@@ -174,6 +175,7 @@
   <button
     type="button"
     class="ic tip-r"
+    data-panel-toggle
     aria-label={panelName}
     aria-pressed={panelOpen}
     data-tip={panelName}

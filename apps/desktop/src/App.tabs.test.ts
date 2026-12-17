@@ -1,13 +1,9 @@
-// The shell's views (T7b-1, profiles-editor T2c), one test per rule - reshaped by
-// status-panel S11, when the Chat | Agentes | Perfil tablist went, and by S12,
-// when the agent thread lost its back arrow: no chat means no view buttons, the
-// header's Perfil icon draws that chat's own profile in the chat's place and its
-// second press (or Escape) brings the chat back, an agent thread opened from a
-// status panel card takes the chat's place and THAT card - pressed while the
-// thread is open - is also what closes it, with Escape and hiding the panel as
-// the other two ways back, and the panel's icon still folds the aside beside
-// whichever view is drawn.
-
+// The shell's surfaces over the chat (modals-views T1, S1-S2): no chat means no
+// surface buttons; Uso and Perfil open as modal dialogs with a title, close
+// control, Escape and focus return while the chat stays mounted; an agent thread
+// opens from a panel card in a lateral, non-modal drawer beside the chat with its
+// own header, close control and Escape, and the chat's draft and thread place are
+// never lost.
 import './test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
@@ -81,9 +77,24 @@ function panelAside(): HTMLElement {
   return screen.getByRole('complementary', { name: panelWords.label })
 }
 
-/** The chat's own composer, which only the chat view draws. */
+/** The chat's own composer, which stays mounted behind every surface. */
 function composer(): HTMLElement {
   return screen.getByRole('textbox', { name: 'Message' })
+}
+
+/** The Usage modal over the chat (modals-views T1). */
+function usageDialog(): HTMLElement {
+  return screen.getByRole('dialog', { name: headerWords.usageToggle })
+}
+
+/** The Profile modal over the chat (modals-views T1). */
+function profileDialog(): HTMLElement {
+  return screen.getByRole('dialog', { name: headerWords.profileToggle })
+}
+
+/** The agent thread's lateral drawer beside the chat (modals-views T1). */
+function threadDrawer(): HTMLElement {
+  return screen.getByRole('complementary', { name: threadWords.threadLabel })
 }
 
 afterEach(cleanup)
@@ -120,7 +131,7 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     expect(profileButton().getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('draws the chat profile in the chat place when the Perfil icon is pressed', async () => {
+  it('opens the chat profile in a modal over the chat when the Perfil icon is pressed', async () => {
     const fixture = serveSidebar({ view: open({ foreground_chat: 'foreground_chat' }) })
     render(App)
     const button = await waitFor(() => profileButton())
@@ -128,6 +139,11 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     await fireEvent.click(button)
 
     expect(button.getAttribute('aria-pressed')).toBe('true')
+    const dialog = profileDialog()
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    // The chat stays mounted behind the modal.
+    expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
+    expect(composer()).toBeTruthy()
     await waitFor(() =>
       expect(intentTypes(fixture.intents()).filter((type) => type === 'RefreshChatProfile')).toHaveLength(1),
     )
@@ -136,14 +152,14 @@ describe('the chat, the profile and an agent thread (S11)', () => {
       data: { chat_id: 'foreground_chat' },
     })
 
-    // Rust answers with that chat's view, drawn where the chat is.
+    // Rust answers with that chat's view, drawn inside the modal.
     fixture.view = open({
       foreground_chat: 'foreground_chat',
       chat_profile: chatProfile({ chat_id: 'foreground_chat' }),
     })
     fixture.push()
 
-    const heading = await waitFor(() => screen.getByRole('heading', { level: 2, name: /team/ }))
+    const heading = await waitFor(() => within(dialog).getByRole('heading', { level: 2, name: /team/ }))
     // L25: the approximation is the name's TOOLTIP, not a printed line - the name
     // carries it as its accessible description, and no paragraph repeats it.
     const control = heading.querySelector('[aria-describedby]')
@@ -151,32 +167,84 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     expect(
       document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent,
     ).toBe(profileCopy('en').approximation)
-    // The Profile view has no COMPOSER: it is a view of the chat, not it.
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    // The modal has a title and its own close control.
+    expect(within(dialog).getByRole('heading', { name: headerWords.profileToggle })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: headerWords.close })).toBeTruthy()
+    // The composer behind the modal was never unmounted.
+    expect(composer()).toBeTruthy()
   })
 
-  it('returns to the chat on the Perfil icon again, and on Escape', async () => {
+  it('closes the profile modal on the Perfil icon again, on its close control, and on Escape', async () => {
     serveSidebar({ view: open() })
     render(App)
     const button = await waitFor(() => profileButton())
 
     await fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
-
-    await fireEvent.click(button)
-
-    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(profileDialog()).toBeTruthy()
     expect(composer()).toBeTruthy()
 
-    // Escape is the same way back, wherever the focus is in the view.
+    await fireEvent.click(button)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(composer()).toBeTruthy()
+
+    // The modal's own close control returns the focus to the header button.
+    await fireEvent.click(button)
+    const dialog = profileDialog()
+    await fireEvent.click(within(dialog).getByRole('button', { name: headerWords.close }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(document.activeElement).toBe(button))
+
+    // Escape closes it too, and returns the focus there as well.
     await fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
-
     await fireEvent.keyDown(document.body, { key: 'Escape' })
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(button.getAttribute('aria-pressed')).toBe('false')
     expect(composer()).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it('keeps its own nested dialogs and menus on top without closing the profile modal (S2)', async () => {
+    serveSidebar({
+      view: open({
+        foreground_chat: 'foreground_chat',
+        chat_profile: chatProfile({ chat_id: 'foreground_chat' }),
+      }),
+    })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(profileButton())
+    const dialog = profileDialog()
+    await within(dialog).findByRole('heading', { level: 2, name: /team/ })
+
+    // A nested dialog opens over the modal; Escape closes only that inner one.
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: profileCopy('en').create.newProfile }),
+    )
+    const inner = await screen.findByRole('dialog', { name: profileCopy('en').create.title })
+    await fireEvent.keyDown(inner, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: profileCopy('en').create.title })).toBeNull(),
+    )
+    expect(profileDialog()).toBeTruthy()
+
+    // The profile actions menu is a popover of its own; Escape closes it, not the modal.
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Profile actions for team' }),
+    )
+    const menu = await screen.findByRole('menu', { name: 'Profile actions for team' })
+    await fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(profileDialog()).toBeTruthy()
+
+    // With no nested layer left, Escape closes the modal itself.
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('keeps the composer draft and the thread place across a trip to the profile', async () => {
@@ -202,7 +270,8 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     await fireEvent.scroll(region)
 
     await fireEvent.click(profileButton())
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    expect(profileDialog()).toBeTruthy()
+    expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
     await fireEvent.click(profileButton())
 
     // The chat was never unmounted, so both its draft and its place are here.
@@ -211,8 +280,8 @@ describe('the chat, the profile and an agent thread (S11)', () => {
   })
 })
 
-describe('the header Usage view (header-usage S1)', () => {
-  it('opens the usage view from the header, keeps the chat mounted, and returns by button or Escape', async () => {
+describe('the header Usage modal (header-usage S1)', () => {
+  it('opens the usage modal from the header, keeps the chat mounted, and returns by button or Escape', async () => {
     const fixture = serveSidebar({
       view: open({
         usage: {
@@ -248,48 +317,83 @@ describe('the header Usage view (header-usage S1)', () => {
 
     expect(button.getAttribute('aria-pressed')).toBe('true')
     expect(button.getAttribute('data-tip')).toBe(headerWords.usageBack)
-    expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
-    await waitFor(() => expect(screen.getByText('commandcode')).toBeTruthy())
+    const dialog = usageDialog()
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(within(dialog).getByRole('heading', { name: 'Usage' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: headerWords.close })).toBeTruthy()
+    // The chat stays mounted and its draft is untouched behind the modal.
+    expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
+    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
     expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
 
     await fireEvent.click(button)
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(button.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(document.activeElement).toBe(button))
     expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
 
     await fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     await fireEvent.keyDown(document.body, { key: 'Escape' })
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(button.getAttribute('aria-pressed')).toBe('false')
     expect(composer()).toBeTruthy()
-    expect(document.activeElement).toBe(button)
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it('closes the usage modal from its close control and returns the focus to the header', async () => {
+    const fixture = serveSidebar({
+      view: open({
+        usage: {
+          status: { type: 'Installed' },
+          providers: [],
+        },
+      }),
+    })
+    setHandler('usage_snapshot', () => fixture.view.usage)
+    render(App)
+    const button = await waitFor(() => usageButton())
+
+    await fireEvent.click(button)
+    const dialog = usageDialog()
+    await fireEvent.click(within(dialog).getByRole('button', { name: headerWords.close }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(composer()).toBeTruthy()
   })
 })
 
 describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
-  it('shows the thread in the chat place even when the profile was the view (S11)', async () => {
+  it('keeps the chat and an open profile modal when an agent drawer opens (S1-S2)', async () => {
     const fixture = serveSidebar({
       view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
     })
     render(App)
     await waitFor(() => profileButton())
     await fireEvent.click(profileButton())
+    expect(profileDialog()).toBeTruthy()
     await fireEvent.click(panelToggle())
 
     await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
 
     fixture.view = withPanel({
+      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
       selected_helper: 'h1',
       helper_thread: helperThread({ id: 'h1' }),
     })
     fixture.push()
 
-    // The card's thread is what the chat's place shows, never the profile under it.
+    // Each surface keeps its own state: the drawer joins the chat and the modal.
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-    expect(profileButton().getAttribute('aria-pressed')).toBe('false')
+    expect(profileDialog()).toBeTruthy()
+    expect(profileButton().getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
+    expect(composer()).toBeTruthy()
   })
 
   it('stays folded until the header icon asks for it, and folds again (S3)', async () => {
@@ -335,7 +439,7 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     await waitFor(() => expect(panelToggle().querySelector('.sp-count')).toBeNull())
   })
 
-  it('opens that agent thread where the chat is when a card there is clicked (S2, S11)', async () => {
+  it('opens an agent thread in a lateral drawer while the chat stays visible and usable (S1-S2)', async () => {
     const fixture = serveSidebar({
       view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
     })
@@ -358,12 +462,83 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     fixture.push()
 
-    // The thread takes the chat's place; the panel stays beside it.
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
+    // The thread draws in its own side drawer, not as a modal and not in place
+    // of the chat: the chat, its composer and the panel all stay there.
+    const drawer = await waitFor(() => threadDrawer())
+    expect(drawer.getAttribute('aria-modal')).toBeNull()
+    expect(within(drawer).getByRole('heading', { name: threadWords.threadLabel })).toBeTruthy()
+    expect(within(drawer).getByRole('button', { name: threadWords.closeThread })).toBeTruthy()
+    expect(within(drawer).getByRole('region', { name: threadWords.threadLabel })).toBeTruthy()
     expect(screen.getByText('Reading the crate.')).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Chat thread' })).toBeNull()
     expect(panelAside()).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
+    const box = composer() as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'still typing while the agent works' } })
+    expect(box.value).toBe('still typing while the agent works')
+  })
+
+  it('closes the drawer from its close control and leaves the focus on its card (S2)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
+    const drawer = await waitFor(() => threadDrawer())
+
+    await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
+
+    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
+    expect(document.activeElement).toBe(
+      within(panelAside()).getByRole('button', { name: /explore/ }),
+    )
+  })
+
+  it('returns focus to the header panel toggle when the drawer closes with its panel folded (S2)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+    const drawer = await waitFor(() => threadDrawer())
+
+    await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
+
+    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
+    expect(document.activeElement).toBe(panelToggle())
+  })
+
+  it('lets an open view modal own Escape before the drawer (S1-S2)', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1' }),
+      }),
+    })
+    render(App)
+    await waitFor(() => profileButton())
+    await fireEvent.click(panelToggle())
+    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
+    await fireEvent.click(usageButton())
+    expect(usageDialog()).toBeTruthy()
+
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(threadDrawer()).toBeTruthy()
+    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
+
+    // The drawer's own Escape comes next, once the modal is gone.
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
   })
 
   it('toggles the thread with its own card, and goes back on a second click (S12)', async () => {

@@ -2570,10 +2570,10 @@ body {
   line-height: 1.45;
 }
 
-/* ------------------------------------------- the conversation's Tareas card (T3)
-   S3: the one panel section the phone gets, compact - "N de M", the progress
-   bar, the three counts and the task in progress. The mockup's accents map to
-   the theme's tokens; the type scale and radii follow the artboard. */
+/* ------------------------------------------- the conversation's Tareas tab (T3)
+   S3 + phone-todo T1/S1: the chat's own panel.todo, drawn like the desktop
+   TasksTab - "N de M", the progress bar, the current item and every task row
+   with its mark and note. The mockup's accents map to the theme's tokens. */
 .pwa-tasks {
   padding: 4px 16px 24px;
 }
@@ -2581,7 +2581,7 @@ body {
 .pwa-task-sum {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .pwa-task-head {
@@ -2612,98 +2612,93 @@ body {
   background: var(--accent);
 }
 
-.pwa-task-meta {
+.pwa-task-current {
+  display: flex;
+  gap: 6px;
   margin: 0;
-  color: var(--faint);
   font-size: 12px;
   line-height: 16px;
-  font-variant-numeric: tabular-nums;
 }
 
-.pwa-task-sec {
+.pwa-task-current-w {
+  color: var(--faint);
+}
+
+.pwa-task-current-t {
+  color: var(--muted);
+}
+
+.pwa-todo-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.pwa-task-h {
-  margin: 0;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.pwa-task-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface2);
-}
-
-.pwa-task-card .pwa-spin {
-  margin-top: 2px;
-}
-
-.pwa-task-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.pwa-todo-item {
   padding: 10px 2px;
   border-bottom: 1px solid var(--border);
 }
 
-.pwa-task-row:last-child {
+.pwa-todo-item:last-child {
   border-bottom: 0;
 }
 
-.pwa-task-row .pwa-mark {
-  margin-top: 3px;
-  color: var(--faint);
-}
-
-.pwa-task-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.pwa-task-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.pwa-task-state {
-  flex: none;
-  color: var(--faint);
-  font-size: 11px;
-  line-height: 16px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.pwa-task-t {
+.pwa-todo-title {
   margin: 0;
+  color: var(--text);
   font-size: 15px;
   line-height: 20px;
   font-weight: 600;
   text-wrap: pretty;
 }
 
-.pwa-task-note {
-  margin: 0;
-  color: var(--muted);
+.pwa-todo-mark {
+  display: inline-block;
+  width: 14px;
+  color: var(--faint);
+}
+
+.pwa-todo-item[data-mark='done'] .pwa-todo-mark {
+  color: var(--success);
+}
+
+.pwa-todo-item[data-mark='in-progress'] .pwa-todo-mark {
+  color: var(--accent);
+}
+
+.pwa-todo-item[data-mark='blocked'] .pwa-todo-mark {
+  color: var(--warning);
+}
+
+.pwa-todo-note {
+  margin: 2px 0 0 14px;
+  color: var(--faint);
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;
+}
+
+/* A line only a screen reader reads: the mark's own word, so the glyph beside
+   the title is never the only signal of a task's state. */
+.pwa-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.pwa-task-truncated {
+  margin: 12px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
 }

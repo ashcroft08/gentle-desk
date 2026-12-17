@@ -29,6 +29,8 @@ const ENGLISH = {
   // The status panel's toggle (status-panel S3): one word for the tooltip and
   // the accessible name, and no shortcut in it (S9 ships none).
   panelToggle: 'Status panel',
+  // The view modal's own close control (modals-views T1).
+  close: 'Close',
 }
 
 /** The new-session view's words (welcome-screen T3): the hero's title and the
@@ -54,6 +56,7 @@ const SPANISH = {
   usageToggle: 'Uso',
   usageBack: 'Volver al chat',
   panelToggle: 'Panel de estado',
+  close: 'Cerrar',
 }
 
 /** The plain words of one language: the badge's name is a line, not a word. */
@@ -68,6 +71,7 @@ function words(language: 'en' | 'es'): unknown {
     usageToggle: copy.usageToggle,
     usageBack: copy.usageBack,
     panelToggle: copy.panelToggle,
+    close: copy.close,
   }
 }
 

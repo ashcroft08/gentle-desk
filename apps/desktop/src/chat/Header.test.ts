@@ -115,28 +115,12 @@ describe('Header', () => {
     expect(button.getAttribute('data-tip')).toBe(chatCopy('en').usageBack)
   })
 
-  it('returns to the chat on Escape while the usage view is open, focus and all (S1)', async () => {
+  it('leaves Escape to the shell while the usage modal is open (S1)', async () => {
     const onToggleUsage = vi.fn()
     render(Header, { props: { title: 'Idle one', usageOpen: true, onToggleUsage } })
 
+    // The modal owns Escape and returns focus; the header is only its toggle.
     await fireEvent.keyDown(document.body, { key: 'Escape' })
-
-    expect(onToggleUsage).toHaveBeenCalledTimes(1)
-    // The control the key stood for holds the focus once the view is gone.
-    expect(document.activeElement).toBe(usage())
-  })
-
-  it('leaves Escape to a dialog that is open while the usage view is open (S1)', async () => {
-    const onToggleUsage = vi.fn()
-    render(Header, { props: { title: 'Idle one', usageOpen: true, onToggleUsage } })
-    const dialog = document.createElement('div')
-    dialog.setAttribute('role', 'dialog')
-    document.body.append(dialog)
-    try {
-      await fireEvent.keyDown(document.body, { key: 'Escape' })
-    } finally {
-      dialog.remove()
-    }
 
     expect(onToggleUsage).not.toHaveBeenCalled()
   })
@@ -168,38 +152,12 @@ describe('Header', () => {
     expect(button.getAttribute('data-tip')).toBe(chatCopy('en').profileBack)
   })
 
-  it('returns to the chat on Escape while the profile view is open, focus and all (S11)', async () => {
+  it('leaves Escape to the shell while the profile modal is open (S11)', async () => {
     const onToggleProfile = vi.fn()
     render(Header, { props: { title: 'Idle one', profileOpen: true, onToggleProfile } })
 
+    // The modal owns Escape and returns focus; the header is only its toggle.
     await fireEvent.keyDown(document.body, { key: 'Escape' })
-
-    expect(onToggleProfile).toHaveBeenCalledTimes(1)
-    // The control the key stood for holds the focus once the view is gone.
-    expect(document.activeElement).toBe(profile())
-  })
-
-  it('leaves Escape alone while the chat is the view', async () => {
-    const onToggleProfile = vi.fn()
-    render(Header, { props: { title: 'Idle one', onToggleProfile } })
-
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
-
-    expect(onToggleProfile).not.toHaveBeenCalled()
-  })
-
-  it('leaves Escape to a dialog that is open (S11)', async () => {
-    const onToggleProfile = vi.fn()
-    render(Header, { props: { title: 'Idle one', profileOpen: true, onToggleProfile } })
-    // A dialog brings its own Escape: the key closes it, never the view under it.
-    const dialog = document.createElement('div')
-    dialog.setAttribute('role', 'dialog')
-    document.body.append(dialog)
-    try {
-      await fireEvent.keyDown(document.body, { key: 'Escape' })
-    } finally {
-      dialog.remove()
-    }
 
     expect(onToggleProfile).not.toHaveBeenCalled()
   })

@@ -520,6 +520,12 @@ pub struct PhoneChatDetailView {
     /// case and `0` means nothing waits.
     pub dialogs: u32,
     pub agents: PhoneAgentsView,
+    /// The chat's own Tareas tab (phone-todo T1/S1), projected from the same
+    /// `panel.todo` the desktop panel draws and in the desktop's own shapes
+    /// ([`PanelTodoView`]): the phone and the window show one list, never a
+    /// second count. `None` until the child answered a todo; an answer with no
+    /// items is an empty list, which the phone draws as its empty state.
+    pub todo: Option<PanelTodoView>,
     /// The look and the words the phone's chrome draws with (S5). Carried by
     /// every snapshot, not only the inbox's: a page opened straight at a chat
     /// (a deep link, a reload) never asks for the inbox, and it must still draw

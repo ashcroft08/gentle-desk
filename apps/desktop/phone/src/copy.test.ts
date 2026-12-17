@@ -2,6 +2,7 @@
 // artboard's states and keep the machine's labels in their own language.
 
 import { describe, expect, it } from 'vitest'
+import { panelCopy } from '../../src/panel/copy'
 import { composerCopy } from './composer/copy'
 import { phoneCopy } from './copy'
 import { pushCopy } from './push/copy'
@@ -88,12 +89,41 @@ describe('the resume landing words (phone-loading-thumbs T4/S5)', () => {
   })
 })
 
-describe('the tasks group headings (phone-tasks-list T1/S1)', () => {
-  it('names the pending and completed groups in both languages', () => {
-    expect(phoneCopy('es').tasksPending).toBe('Pendientes')
-    expect(phoneCopy('en').tasksPending).toBe('Pending')
-    expect(phoneCopy('es').tasksCompleted).toBe('Completadas')
-    expect(phoneCopy('en').tasksCompleted).toBe('Completed')
+describe('the todo tab copy (phone-todo T1/S1)', () => {
+  it('names the todo marks in both languages, matching the desktop panel', () => {
+    const es = phoneCopy('es')
+    const en = phoneCopy('en')
+    expect(es.todoMarks).toEqual(panelCopy('es').todoMarks)
+    expect(en.todoMarks).toEqual(panelCopy('en').todoMarks)
+    expect(es.todoMarks).toEqual({
+      pending: 'Pendiente',
+      'in-progress': 'En curso',
+      blocked: 'Bloqueada',
+      done: 'Hecha',
+      dropped: 'Descartada',
+      other: 'Desconocida',
+    })
+    expect(en.todoMarks).toEqual({
+      pending: 'Pending',
+      'in-progress': 'In progress',
+      blocked: 'Blocked',
+      done: 'Done',
+      dropped: 'Dropped',
+      other: 'Unknown',
+    })
+  })
+
+  it('names the empty list and the truncated note like the desktop panel', () => {
+    const es = phoneCopy('es')
+    const en = phoneCopy('en')
+    expect(es.emptyTasks).toBe('Sin tareas en este chat')
+    expect(en.emptyTasks).toBe('No tasks in this chat')
+    expect(es.tasksCurrent).toBe('En curso')
+    expect(en.tasksCurrent).toBe('In progress')
+    expect(es.tasksTruncated).toBe(panelCopy('es').listNote(true, false))
+    expect(en.tasksTruncated).toBe(panelCopy('en').listNote(true, false))
+    expect(es.tasksTruncated).toBe('El hijo cortó la lista')
+    expect(en.tasksTruncated).toBe('The child cut the list')
   })
 })
 

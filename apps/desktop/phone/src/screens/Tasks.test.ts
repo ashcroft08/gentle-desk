@@ -1,167 +1,141 @@
-// The Tareas tab (phone-redesign T3, S3): the compact card with "N de M", the
-// progress bar and the task in progress, from the helper data the agent cards
-// already carry.
+// The Tareas tab (phone-todo T1/S1): the chat's own `panel.todo`, drawn like
+// desktop `panel/TasksTab.svelte` - "N de M", the progress bar, the current item
+// and every task with its mark, state word and note.
 
 import '../../../src/test-support/dom-env'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { PhoneAgentsView_Serialize as Agents } from '../../../src/phone/contract'
-import { agent, agents } from '../../../src/test-support/phone'
+import type { PanelTodoView_Serialize as Todo } from '../../../src/phone/contract'
+import { todoItem, todoView } from '../../../src/test-support/phone'
+import { TODO_GLYPHS } from '../../../src/panel/format'
 import { phoneCopy } from '../copy'
 import Tasks from './Tasks.svelte'
 
 const ES = phoneCopy('es')
 const EN = phoneCopy('en')
 
-function seven(): Agents {
-  return agents(
-    [
-      agent('h1', {
-        status: 'Running',
-        title: 'Adjuntos: T5 verificador de seguridad independiente',
-        status_label: 'running',
-        last_step: 'bash \u00b7 verificando los commits',
-      }),
-      agent('h2', { status: 'Queued', title: 'Adjuntos: T6 release' }),
-      agent('h3', { status: 'Queued', title: 'Fix Uso sin commandcode' }),
-      agent('h4', { status: 'Waiting', title: 'Fase de interfaz' }),
-      agent('h5', { status: 'Waiting', title: 'Flake de puertos' }),
-      agent('h6', { status: 'Done', title: 'Adjuntos: T2 im\u00e1genes' }),
-      agent('h7', {
-        status: 'Failed',
-        title: 'Adjuntos: T3 documentos',
-        status_label: 'failed',
-        last_step: null,
-        error: 'fall\u00f3 el chequeo',
-      }),
+function five(): Todo {
+  return todoView({
+    items: [
+      todoItem(1, { title: 'Leer el contrato', mark: 'done' }),
+      todoItem(2, { title: 'Dibujar el tablist', mark: 'in-progress', note: 'el tablist' }),
+      todoItem(3, { title: 'Escribir las pruebas', mark: 'pending' }),
+      todoItem(4, { title: 'Esperar revisión', mark: 'blocked', note: 'falta el visto bueno' }),
+      todoItem(5, { title: 'Publicar', mark: 'dropped', note: 'ya no hace falta' }),
     ],
-    { total: 7, running: 1, queued: 2, waiting: 2, finished: 2 },
-  )
+    current: 'Dibujar el tablist',
+    done: 2,
+    total: 5,
+    open: 3,
+    truncated: false,
+  })
 }
 
 afterEach(cleanup)
 
-describe('the Tareas tab', () => {
-  it('draws 2 de 7, its bar and the counts line', () => {
-    render(Tasks, { agents: seven(), language: 'es', copy: ES })
+function rowOf(id: number): HTMLElement {
+  const row = document.querySelector(`[data-task-id="${id}"]`)
+  expect(row).toBeTruthy()
+  return row as HTMLElement
+}
 
-    expect(screen.getByText('2 de 7')).toBeTruthy()
-    const bar = screen.getByRole('progressbar', { name: '2 de 7' })
+describe('the Tareas tab', () => {
+  it('draws 2 de 5, its bar, the current item and every task with its mark and note', () => {
+    render(Tasks, { todo: five(), language: 'es', copy: ES })
+
+    expect(screen.getByText('2 de 5')).toBeTruthy()
+    const bar = screen.getByRole('progressbar', { name: '2 de 5' })
     expect(bar.getAttribute('aria-valuenow')).toBe('2')
     expect(bar.getAttribute('aria-valuemin')).toBe('0')
-    expect(bar.getAttribute('aria-valuemax')).toBe('7')
-    expect(bar.querySelector('i')?.getAttribute('style')).toContain('29%')
-    expect(screen.getByText('1 en curso \u00b7 4 pendientes \u00b7 2 completadas')).toBeTruthy()
-  })
+    expect(bar.getAttribute('aria-valuemax')).toBe('5')
+    expect(bar.querySelector('i')?.getAttribute('style')).toContain('40%')
 
-  it('draws the task in progress with its title, note and running mark', () => {
-    render(Tasks, { agents: seven(), language: 'es', copy: ES })
+    const current = document.querySelector('.pwa-task-current') as HTMLElement
+    expect(current.textContent).toContain('En curso')
+    expect(current.textContent).toContain('Dibujar el tablist')
 
-    expect(screen.getByRole('heading', { name: 'En curso' })).toBeTruthy()
-    expect(screen.getByText('Adjuntos: T5 verificador de seguridad independiente')).toBeTruthy()
-    expect(screen.getByText('bash \u00b7 verificando los commits')).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'running' })).toBeTruthy()
-    const running = document.querySelector('[data-task-id="h1"]') as HTMLElement
-    expect(running.className).toContain('pwa-task-card')
-  })
-
-  it('lists all seven tasks grouped under running, pending and completed', () => {
-    render(Tasks, { agents: seven(), language: 'es', copy: ES })
-
-    const running = screen.getByRole('region', { name: 'En curso' })
-    expect(within(running).getByText('Adjuntos: T5 verificador de seguridad independiente')).toBeTruthy()
-    expect(within(running).queryByText('Adjuntos: T6 release')).toBeNull()
-
-    const pending = screen.getByRole('region', { name: 'Pendientes' })
     for (const title of [
-      'Adjuntos: T6 release',
-      'Fix Uso sin commandcode',
-      'Fase de interfaz',
-      'Flake de puertos',
+      'Leer el contrato',
+      'Dibujar el tablist',
+      'Escribir las pruebas',
+      'Esperar revisión',
+      'Publicar',
     ]) {
-      expect(within(pending).getByText(title)).toBeTruthy()
+      expect(screen.getAllByText(title).length).toBeGreaterThan(0)
     }
-    expect(within(pending).getAllByText('queued')).toHaveLength(2)
-    expect(within(pending).getAllByText('waiting')).toHaveLength(2)
-    expect(within(pending).queryByText('Adjuntos: T5 verificador de seguridad independiente')).toBeNull()
-    for (const id of ['h2', 'h3', 'h4', 'h5']) {
-      const row = document.querySelector(`[data-task-id="${id}"]`) as HTMLElement
-      expect(row).toBeTruthy()
-      expect(row.className).toContain('pwa-task-row')
+    expect(screen.getByText('el tablist')).toBeTruthy()
+    expect(screen.getByText('falta el visto bueno')).toBeTruthy()
+    expect(screen.getByText('ya no hace falta')).toBeTruthy()
+
+    const marks: [number, string, string, string | null][] = [
+      [1, 'done', 'Hecha', null],
+      [2, 'in-progress', 'En curso', 'el tablist'],
+      [3, 'pending', 'Pendiente', null],
+      [4, 'blocked', 'Bloqueada', 'falta el visto bueno'],
+      [5, 'dropped', 'Descartada', 'ya no hace falta'],
+    ]
+    for (const [id, mark, label, note] of marks) {
+      const row = rowOf(id)
+      expect(row.dataset.mark).toBe(mark)
+      expect(within(row).getByText(label)).toBeTruthy()
+      expect(row.querySelector('.pwa-todo-mark')?.textContent).toBe(
+        TODO_GLYPHS[mark as keyof typeof TODO_GLYPHS],
+      )
+      if (note !== null) {
+        expect(within(row).getByText(note)).toBeTruthy()
+      }
     }
-
-    const completed = screen.getByRole('region', { name: 'Completadas' })
-    expect(within(completed).getByText('Adjuntos: T2 im\u00e1genes')).toBeTruthy()
-    expect(within(completed).getByText('Adjuntos: T3 documentos')).toBeTruthy()
-    const failed = document.querySelector('[data-task-id="h7"]') as HTMLElement
-    expect(within(failed).getByText('failed')).toBeTruthy()
-    expect(within(failed).getByText('fall\u00f3 el chequeo')).toBeTruthy()
-    expect(within(failed).getByRole('img', { name: 'failed' })).toBeTruthy()
-    expect(within(completed).queryByText('Adjuntos: T6 release')).toBeNull()
   })
 
-  it('puts a cancelled task in the completed group with its own state', () => {
-    const rows = agents(
-      [
-        agent('c1', {
-          status: 'Cancelled',
-          title: 'Tarea cancelada',
-          status_label: 'cancelled',
-          last_step: null,
-          error: 'cancelled: stopped from desktop',
-        }),
-      ],
-      { total: 1, running: 0, queued: 0, waiting: 0, finished: 1 },
-    )
-    render(Tasks, { agents: rows, language: 'es', copy: ES })
+  it('speaks English for the same todo, with its marks and states', () => {
+    render(Tasks, { todo: five(), language: 'en', copy: EN })
 
-    const completed = screen.getByRole('region', { name: 'Completadas' })
-    expect(within(completed).getByText('Tarea cancelada')).toBeTruthy()
-    expect(within(completed).getByRole('img', { name: 'cancelled' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'En curso' })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Pendientes' })).toBeNull()
+    expect(screen.getByText('2 of 5')).toBeTruthy()
+    const bar = screen.getByRole('progressbar', { name: '2 of 5' })
+    expect(bar.getAttribute('aria-valuemax')).toBe('5')
+    const current = document.querySelector('.pwa-task-current') as HTMLElement
+    expect(current.textContent).toContain('In progress')
+    expect(current.textContent).toContain('Dibujar el tablist')
+
+    const marks: [number, string, string][] = [
+      [1, 'done', 'Done'],
+      [2, 'in-progress', 'In progress'],
+      [3, 'pending', 'Pending'],
+      [4, 'blocked', 'Blocked'],
+      [5, 'dropped', 'Dropped'],
+    ]
+    for (const [id, mark, label] of marks) {
+      const row = rowOf(id)
+      expect(row.dataset.mark).toBe(mark)
+      expect(within(row).getByText(label)).toBeTruthy()
+    }
   })
 
-  it('speaks English for the same card, groups and state labels', () => {
-    render(Tasks, { agents: seven(), language: 'en', copy: EN })
+  it('draws no current line when the todo names none', () => {
+    const todo = five()
+    render(Tasks, { todo: { ...todo, current: null }, language: 'es', copy: ES })
 
-    expect(screen.getByText('2 of 7')).toBeTruthy()
-    expect(screen.getByText('1 in progress \u00b7 4 pending \u00b7 2 completed')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'In progress' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Pending' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Completed' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Pending' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Completed' })).toBeTruthy()
+    expect(document.querySelector('.pwa-task-current')).toBeNull()
   })
 
-  it('draws the counts with no En curso section when nothing runs, but still lists pending tasks', () => {
-    const quiet = agents([agent('h2', { status: 'Queued', title: 'Tarea en espera' })], {
-      total: 1,
-      running: 0,
-      queued: 1,
-      waiting: 0,
-      finished: 0,
-    })
-    render(Tasks, { agents: quiet, language: 'es', copy: ES })
+  it('says the child cut the list when the todo is truncated', () => {
+    render(Tasks, { todo: { ...five(), truncated: true }, language: 'es', copy: ES })
+    expect(screen.getByText('El hijo cortó la lista')).toBeTruthy()
 
-    expect(screen.getByText('0 de 1')).toBeTruthy()
-    expect(screen.getByText('0 en curso \u00b7 1 pendiente \u00b7 0 completadas')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'En curso' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'En curso' })).toBeNull()
-    const pending = screen.getByRole('region', { name: 'Pendientes' })
-    expect(within(pending).getByText('Tarea en espera')).toBeTruthy()
-    expect(within(pending).getByText('queued')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Completadas' })).toBeNull()
+    cleanup()
+    render(Tasks, { todo: { ...five(), truncated: true }, language: 'en', copy: EN })
+    expect(screen.getByText('The child cut the list')).toBeTruthy()
   })
 
-  it('says the chat has no tasks, and draws no bar over nothing', () => {
-    render(Tasks, {
-      agents: agents([], { total: 0, running: 0, queued: 0, waiting: 0, finished: 0 }),
-      language: 'es',
-      copy: ES,
-    })
-
+  it('says the chat has no tasks when the todo is absent or has no items, and draws no bar', () => {
+    render(Tasks, { todo: null, language: 'es', copy: ES })
     expect(screen.getByText('Sin tareas en este chat')).toBeTruthy()
     expect(screen.queryByRole('progressbar')).toBeNull()
+
+    cleanup()
+    render(Tasks, { todo: todoView(), language: 'en', copy: EN })
+    expect(screen.getByText('No tasks in this chat')).toBeTruthy()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.queryByText('0 of 0')).toBeNull()
   })
 })
