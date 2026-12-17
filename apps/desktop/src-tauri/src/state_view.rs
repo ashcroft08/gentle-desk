@@ -427,25 +427,7 @@ fn panel_view(state: &AppState) -> PanelView {
     };
     let panel = &chat.panel;
     PanelView {
-        todo: panel.todo.as_ref().map(|todo| PanelTodoView {
-            items: todo
-                .items
-                .iter()
-                .map(|item| PanelTodoItemView {
-                    // The wire refuses a 64-bit integer, and a task number is
-                    // exact in a double (status-panel S4).
-                    id: item.id as f64,
-                    title: item.title.clone(),
-                    mark: view_todo_mark(item.state),
-                    note: item.note.clone(),
-                })
-                .collect(),
-            current: todo.current.clone(),
-            done: todo.progress.done,
-            total: todo.progress.total,
-            open: todo.progress.open,
-            truncated: todo.truncated,
-        }),
+        todo: panel.todo.as_ref().map(todo_view),
         changes: panel.changes.as_ref().map(|changes| PanelChangesView {
             roots: changes
                 .roots
@@ -512,6 +494,31 @@ pub(crate) fn agent_clocks(chat_state: &ChatState) -> Vec<PanelAgentClockView> {
             ended_at: task.ended_at_ms.map(|ms| ms as f64),
         })
         .collect()
+}
+
+/// The Tareas tab as the contract names it (status-panel S4): the desktop panel
+/// and the phone's chat snapshot both map the chat's own `panel.todo` through
+/// this one function, so the two screens draw the same list.
+pub(crate) fn todo_view(todo: &gentle_core::rpc::panel::TodoPanel) -> PanelTodoView {
+    PanelTodoView {
+        items: todo
+            .items
+            .iter()
+            .map(|item| PanelTodoItemView {
+                // The wire refuses a 64-bit integer, and a task number is
+                // exact in a double (status-panel S4).
+                id: item.id as f64,
+                title: item.title.clone(),
+                mark: view_todo_mark(item.state),
+                note: item.note.clone(),
+            })
+            .collect(),
+        current: todo.current.clone(),
+        done: todo.progress.done,
+        total: todo.progress.total,
+        open: todo.progress.open,
+        truncated: todo.truncated,
+    }
 }
 
 /// The task mark as the contract names it.

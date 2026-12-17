@@ -10,7 +10,8 @@
 // as it arrives (D7), and the thread's words for its rows - those are
 // `thread/copy.ts`, because the phone draws a row with the very component the
 // window draws it with.
-import type { LanguageView } from '../../src/phone/contract'
+import { panelCopy } from '../../src/panel/copy'
+import type { LanguageView, PanelTodoMark } from '../../src/phone/contract'
 import type { GroupKey } from './inbox'
 import { pushCopy, type PushCopy } from './push/copy'
 
@@ -27,12 +28,13 @@ export interface PhoneCopy extends PushCopy {
   chat: string
   tasks: string
   agents: string
-  /** The Tareas card's counts line and the three group headings. */
-  tasksSummary: (running: number, pending: number, done: number) => string
+  /** The Tareas tab's current-task word and empty line. */
   tasksCurrent: string
-  tasksPending: string
-  tasksCompleted: string
   emptyTasks: string
+  /** The line the panel writes when the child cut its own todo list. */
+  tasksTruncated: string
+  /** The word each todo mark carries, so the glyph is never the only signal. */
+  todoMarks: Record<PanelTodoMark, string>
   /** The arrow's names, one per level it goes up. */
   backToChats: string
   backToChat: string
@@ -142,11 +144,10 @@ const ENGLISH: BaseCopy = {
   idle: 'Quiet',
   views: 'Chat view',
   chat: 'Chat', tasks: 'Tasks', agents: 'Agents',
-  tasksSummary: (running, pending, done) => `${running} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
   tasksCurrent: 'In progress',
-  tasksPending: 'Pending',
-  tasksCompleted: 'Completed',
   emptyTasks: 'No tasks in this chat',
+  tasksTruncated: panelCopy('en').listNote(true, false),
+  todoMarks: panelCopy('en').todoMarks,
   backToChats: 'Back to the chats',
   backToChat: 'Back to the chat',
   backToAgents: 'Back to the agents',
@@ -209,11 +210,10 @@ const SPANISH: typeof ENGLISH = {
   idle: 'Sin actividad',
   views: 'Vista del chat',
   chat: 'Chat', tasks: 'Tareas', agents: 'Agentes',
-  tasksSummary: (running, pending, done) => `${running} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
   tasksCurrent: 'En curso',
-  tasksPending: 'Pendientes',
-  tasksCompleted: 'Completadas',
   emptyTasks: 'Sin tareas en este chat',
+  tasksTruncated: panelCopy('es').listNote(true, false),
+  todoMarks: panelCopy('es').todoMarks,
   backToChats: 'Volver a los chats',
   backToChat: 'Volver al chat',
   backToAgents: 'Volver a los agentes',

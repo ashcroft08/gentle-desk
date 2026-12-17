@@ -68,7 +68,7 @@
     <ChatScreen detail={chat} {copy} {onReload} />
   </div>
   <div class="pwa-view" hidden={view !== 'tasks'}>
-    <Tasks agents={chat.agents} {language} {copy} />
+    <Tasks todo={chat.todo} {language} {copy} />
   </div>
   <div class="pwa-view" hidden={view !== 'agents'}>
     <Agents

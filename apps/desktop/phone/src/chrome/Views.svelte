@@ -3,7 +3,10 @@
   // T3, S1): one tablist, the selected view marked for a screen reader, the task
   // fraction and the agent count beside their words, and the keyboard walking the
   // tabs as `role=tab` promises.
-  import type { PhoneAgentsView_Serialize as Agents } from '../../../src/phone/contract'
+  import type {
+    PanelTodoView_Serialize as Todo,
+    PhoneAgentsView_Serialize as Agents,
+  } from '../../../src/phone/contract'
   import type { PhoneCopy } from '../copy'
   import { taskBadge } from '../tasks'
   import { CHAT_VIEWS, nextView, type ChatView } from '../views'
@@ -12,6 +15,7 @@
     view,
     agents,
     tasks = null,
+    todo = null,
     copy,
     onSelect,
   }: {
@@ -19,14 +23,23 @@
     view: ChatView
     /** How many agents this chat lists, drawn beside the word. */
     agents: number
-    /** The chat's helper summary, for the Tareas tab's fraction badge. */
+    /** A pre-phone-todo caller's helper summary; `todo` is the live source. */
     tasks?: Agents | null
+    /** The chat's todo, for the Tareas tab's fraction badge. */
+    todo?: Todo | null
     copy: PhoneCopy
     onSelect: (view: ChatView) => void
   } = $props()
 
   const TABS = CHAT_VIEWS
-  const taskText = $derived(tasks === null ? null : taskBadge(tasks))
+  const taskText = $derived(
+    todo !== null ? taskBadge(todo) : tasks === null ? null : legacyBadge(tasks),
+  )
+
+  /** The badge a helper-summary fixture draws; the live app hands `todo`. */
+  function legacyBadge(summary: Agents): string | null {
+    return summary.total > 0 ? `${summary.finished}/${summary.total}` : null
+  }
 
   function labelOf(tab: ChatView): string {
     return tab === 'chat' ? copy.chat : tab === 'tasks' ? copy.tasks : copy.agents

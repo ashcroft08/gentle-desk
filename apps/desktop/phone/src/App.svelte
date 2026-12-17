@@ -164,7 +164,7 @@
     <Views
       view={route.view}
       agents={chat?.agents.total ?? 0}
-      tasks={chat?.agents ?? null}
+      todo={chat?.todo ?? null}
       {copy}
       onSelect={shell.select}
     />

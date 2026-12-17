@@ -11,8 +11,8 @@ use gentle_app::{ChatId, Input, Intent, SessionItem};
 use gentle_core::rpc::{decode_line, Decoded, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
-    ChatItemView, PhoneAgentThreadView, PhoneChatDetailView, PhoneInboxView, PhoneMarkView,
-    MAX_PHONE_CHATS,
+    ChatItemView, PanelTodoMark, PhoneAgentThreadView, PhoneChatDetailView, PhoneInboxView,
+    PhoneMarkView, MAX_PHONE_CHATS,
 };
 use gentle_desk_lib::phone::{Topic, PREVIEW_CHARS, THREAD_ITEMS};
 
@@ -650,5 +650,193 @@ fn a_new_chat_and_an_ended_chat_do_not_stay_loading_forever() {
         detail_json(&holder, &stored)["rows_loaded"],
         serde_json::json!(true),
         "an ended chat will receive no history answer"
+    );
+}
+
+/// The `setWidget` frame pi pushes for one desk panel snapshot: the child's
+/// Tareas section travels inside its own desktop-rpc response.
+fn panel_widget(todo: serde_json::Value) -> RpcEvent {
+    let payload = serde_json::json!({
+        "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+        "requestId": "desk-panel-get_snapshot-1", "ok": true,
+        "data": { "todo": todo },
+    });
+    let request = serde_json::json!({
+        "type": "extension_ui_request", "id": "ui-1", "method": "setWidget",
+        "widgetKey": "gentle-desktop-rpc",
+        "widgetLines": [payload.to_string()],
+    });
+    match decode_line(&request.to_string()) {
+        Decoded::Event(event) => event,
+        Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+    }
+}
+
+#[test]
+fn a_chats_todo_is_projected_like_the_desktop_with_every_mark_and_note() {
+    let holder = AppStateHolder::default();
+    list(&holder);
+    let first = open(&holder, FIRST);
+
+    let before = detail(&holder, &first).expect("the chat is served");
+    assert!(
+        before.todo.is_none(),
+        "a child that answered no todo carries none"
+    );
+    assert!(holder.view().panel.todo.is_none());
+
+    let todo = serde_json::json!({
+        "items": [
+            {"id": 1, "title": "Read it", "state": "done", "note": null},
+            {"id": 2, "title": "Wire it", "state": "in_progress", "note": "the channel"},
+            {"id": 3, "title": "Review it", "state": "blocked", "note": "waiting on QA"},
+            {"id": 4, "title": "Ship it", "state": "pending", "note": null},
+            {"id": 5, "title": "Old one", "state": "dropped", "note": null},
+            {"id": 6, "title": "Mystery", "state": "future-state", "note": "still shown"}
+        ],
+        "progress": {"done": 1, "total": 6, "open": 4},
+        "current": "Wire it",
+        "truncated": true
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: panel_widget(todo),
+    });
+
+    let desktop = holder
+        .view()
+        .panel
+        .todo
+        .clone()
+        .expect("the desktop panel carries the todo");
+    let phone = detail(&holder, &first)
+        .expect("the chat is served")
+        .todo
+        .expect("the phone carries the todo");
+    assert_eq!(
+        phone, desktop,
+        "the phone carries the desktop's own todo projection"
+    );
+    assert_eq!(phone.done, 1);
+    assert_eq!(phone.total, 6);
+    assert_eq!(phone.open, 4);
+    assert_eq!(phone.current.as_deref(), Some("Wire it"));
+    assert!(phone.truncated);
+    let marks: Vec<_> = phone.items.iter().map(|item| item.mark).collect();
+    assert_eq!(
+        marks,
+        vec![
+            PanelTodoMark::Done,
+            PanelTodoMark::InProgress,
+            PanelTodoMark::Blocked,
+            PanelTodoMark::Pending,
+            PanelTodoMark::Dropped,
+            PanelTodoMark::Other,
+        ]
+    );
+    assert_eq!(phone.items[0].id, 1.0);
+    assert_eq!(phone.items[0].title, "Read it");
+    assert_eq!(phone.items[0].note, None);
+    assert_eq!(phone.items[1].note.as_deref(), Some("the channel"));
+    assert_eq!(phone.items[2].note.as_deref(), Some("waiting on QA"));
+    assert_eq!(phone.items[5].note.as_deref(), Some("still shown"));
+}
+
+#[test]
+fn a_todo_with_no_items_travels_as_an_empty_list_not_absent() {
+    let holder = AppStateHolder::default();
+    let first = open(&holder, FIRST);
+    let empty = serde_json::json!({
+        "items": [],
+        "progress": {"done": 0, "total": 0, "open": 0},
+        "current": null,
+        "truncated": false
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: panel_widget(empty),
+    });
+
+    let todo = detail(&holder, &first)
+        .expect("the chat is served")
+        .todo
+        .expect("the child answered a todo");
+    assert!(todo.items.is_empty());
+    assert_eq!(todo.done, 0);
+    assert_eq!(todo.total, 0);
+    assert_eq!(todo.open, 0);
+    assert_eq!(todo.current, None);
+    assert!(!todo.truncated);
+}
+
+#[test]
+fn the_todo_updates_live_as_the_child_folds_snapshots_and_stays_on_its_chat() {
+    let holder = AppStateHolder::default();
+    list(&holder);
+    let first = open(&holder, FIRST);
+    let second = open(&holder, SECOND);
+
+    let first_snapshot = serde_json::json!({
+        "items": [
+            {"id": 1, "title": "Read it", "state": "done", "note": null},
+            {"id": 2, "title": "Wire it", "state": "in_progress", "note": "the channel"}
+        ],
+        "progress": {"done": 1, "total": 2, "open": 1},
+        "current": "Wire it",
+        "truncated": false
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: panel_widget(first_snapshot),
+    });
+    let updated = detail(&holder, &first).expect("the first chat is served");
+    let todo = updated.todo.expect("the first chat carries its todo");
+    assert_eq!(todo.done, 1);
+    assert_eq!(todo.total, 2);
+    assert_eq!(todo.current.as_deref(), Some("Wire it"));
+    assert!(
+        detail(&holder, &second)
+            .expect("the second chat is served")
+            .todo
+            .is_none(),
+        "another chat never receives the first chat's todo"
+    );
+    assert!(
+        holder.view().panel.todo.is_none(),
+        "the foreground chat's own panel is still the second chat's"
+    );
+
+    let next_snapshot = serde_json::json!({
+        "items": [
+            {"id": 1, "title": "Read it", "state": "done", "note": null},
+            {"id": 2, "title": "Wire it", "state": "done", "note": null}
+        ],
+        "progress": {"done": 2, "total": 2, "open": 0},
+        "current": null,
+        "truncated": false
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: panel_widget(next_snapshot),
+    });
+    let updated = detail(&holder, &first).expect("the first chat is served");
+    let todo = updated.todo.expect("the first chat still carries its todo");
+    assert_eq!(todo.done, 2, "the folded snapshot replaces the old counts");
+    assert_eq!(todo.total, 2);
+    assert_eq!(todo.open, 0);
+    assert_eq!(todo.current, None);
+    assert_eq!(todo.items[1].mark, PanelTodoMark::Done);
+    assert!(detail(&holder, &second)
+        .expect("the second chat is served")
+        .todo
+        .is_none());
+
+    holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+    assert_eq!(
+        holder.view().panel.todo,
+        detail(&holder, &first)
+            .expect("the first chat is served")
+            .todo,
+        "the desktop panel and the phone snapshot still agree after the update"
     );
 }
