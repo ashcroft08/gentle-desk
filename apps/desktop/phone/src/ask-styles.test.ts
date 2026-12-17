@@ -28,4 +28,14 @@ describe('the question zone can scroll', () => {
     // A static viewport unit would be taller than the visible screen on Android.
     expect(ask).not.toMatch(/max-height:[^;]*\b100vh\b/)
   })
+
+  it('shrinks as a flex item so it never pushes past the frame', () => {
+    const ask = ruleIn(PHONE_CSS, '.pwa-ask')
+
+    // `flex: none` made the zone keep its content height even when header, chrome
+    // and 60dvh exceeded the frame, pushing the lower options under the nav bar.
+    expect(ask).toContain('flex: 0 1 auto')
+    expect(ask).toContain('min-height: 0')
+    expect(ask).not.toContain('flex: none')
+  })
 })

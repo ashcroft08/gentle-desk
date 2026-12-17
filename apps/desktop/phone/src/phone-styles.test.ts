@@ -60,7 +60,7 @@ describe("the shell keeps out of the system's bars", () => {
     expect(PHONE_CSS).toMatch(/--pwa-bottom: max\(env\(safe-area-inset-bottom, 0px\), \d+px\)/)
     expect(PHONE_CSS).toMatch(/--pwa-top: max\(env\(safe-area-inset-top, 0px\), \d+px\)/)
     // …and a browser without `env()` keeps the plain floor instead of nothing.
-    expect(ruleIn(PHONE_CSS, ':root')).toContain('--pwa-bottom: 20px')
+    expect(ruleIn(PHONE_CSS, ':root')).toContain('--pwa-bottom: 48px')
   })
 
   it('gives the floor to every element anchored to an edge, not only the shell', () => {
