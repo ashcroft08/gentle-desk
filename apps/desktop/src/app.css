@@ -2272,12 +2272,25 @@ p {
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(440px, calc(100vw - 32px));
+  /* A question can be longer than the window (a review consent carries the whole
+     change summary), and the frame itself is clipped: without a height bound the
+     card grows past the bottom edge and its own answers leave the reachable
+     area. The card scrolls instead, and never chains the wheel to the thread. */
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 18px;
   box-shadow: var(--shadow);
   z-index: 41;
+}
+
+/* The wider card for questions whose body is long text (review consent): a
+   readable line length instead of a narrow column squeezed to many lines. */
+.dlg.wide {
+  width: min(760px, calc(100vw - 48px));
 }
 
 .dlg .dt {

@@ -53,7 +53,7 @@
     <Dialog.Portal>
       <Dialog.Overlay class="ovl" />
       <Dialog.Content
-        class="dlg"
+        class="dlg {dialog.kind === 'Select' ? 'wide' : ''}"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onEscapeKeydown={escape}
         onInteractOutside={(event) => event.preventDefault()}

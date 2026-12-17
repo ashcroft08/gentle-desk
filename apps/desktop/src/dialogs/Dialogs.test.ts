@@ -128,6 +128,20 @@ describe('nothing pending', () => {
   })
 })
 
+describe('the select dialog width', () => {
+  it('draws a select question in the wider card, so long options read at a reasonable line length', async () => {
+    await open(selectDialog('d1', ['one', 'two']))
+
+    expect(screen.getByRole('dialog').classList.contains('wide')).toBe(true)
+  })
+
+  it('keeps the generic card for a confirm question', async () => {
+    await open(confirmDialog('d1'))
+
+    expect(screen.getByRole('dialog').classList.contains('wide')).toBe(false)
+  })
+})
+
 describe('the focus', () => {
   it('stays inside the modal, never in the composer behind it', async () => {
     render(Dialogs, { props: { dialog: confirmDialog('d1') } })

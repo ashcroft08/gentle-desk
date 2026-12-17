@@ -1333,6 +1333,13 @@ body {
   border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
   background: var(--surface);
   box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35);
+  /* A long question (review consent) must never push its lower options past
+     the clipped frame: the zone takes at most most of the screen and scrolls
+     itself, so every option stays reachable with a thumb. */
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pwa-ask-k {

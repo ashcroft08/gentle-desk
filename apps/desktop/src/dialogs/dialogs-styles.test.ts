@@ -1,0 +1,34 @@
+// The review consent question carries a long explanation, so on desktop its
+// modal must be wider than the generic 440px card and no dialog may grow past
+// the window (maintainer's report: «es muy grande la informacion en desktop
+// deberia hacerse mas ancho el modal»). The window clips (`overflow: clip` on
+// html/body/#app), so a card with no height bound loses its own buttons past the
+// bottom edge.
+//
+// jsdom lays nothing out, so the rules the sheet states are read as TEXT.
+
+import { describe, expect, it } from 'vitest'
+import APP_CSS from '../app.css?raw'
+
+/** The body of the first rule whose selector is exactly `selector`. */
+function ruleIn(sheet: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
+
+describe('the dialog card stays inside the window', () => {
+  it('bounds its height and scrolls its content', () => {
+    const dlg = ruleIn(APP_CSS, '.dlg')
+
+    expect(dlg).toContain('max-height:')
+    expect(dlg).toContain('overflow-y: auto')
+    expect(dlg).toContain('overscroll-behavior: contain')
+  })
+
+  it('offers a wider variant for long questions', () => {
+    const wide = ruleIn(APP_CSS, '.dlg.wide')
+
+    expect(wide).toContain('width: min(760px, calc(100vw - 48px))')
+  })
+})
