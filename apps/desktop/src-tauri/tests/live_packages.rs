@@ -17,13 +17,10 @@
 //! same recorder, the production packages trigger
 //! ([`Bridge::arm_packages_check`](gentle_desk_lib::commands::Bridge::arm_packages_check)),
 //! a fresh `new-N` chat opened and started the lazy way (`OpenNewChat`, then the
-//! composer's own `EnsureStarted`) - and the two homes the app can run with:
+//! composer's own `EnsureStarted`) - on the isolated gentle-shell home:
 //!
-//! - [`the_real_chain_lists_extensions_in_an_isolated_home`] - `--home <scratch>`,
-//!   so no pi home of the user's is touched.
-//! - [`the_real_chain_names_the_extension_that_is_behind_in_a_link_home`] - the
-//!   maintainer's own setup (`shell_home: link`): the user's `~/.pi/agent`, where
-//!   `@estebanforge/pi-antigravity-bridge` is behind (L3).
+//! - [`the_real_chain_lists_extensions_in_an_isolated_home`] - `GENTLE_SHELL_HOME`
+//!   at a scratch folder, so no pi home of the user's is touched.
 //!
 //! What they prove is the RUST half: the trigger fires on the child's first
 //! event, the gate names the chat, the child answers the channel, `PackagesView`
@@ -60,9 +57,7 @@ struct Harness {
 }
 
 impl Harness {
-    /// `home` is `None` for the isolated run (a scratch `--home`), `Some("link")`
-    /// for the user's own pi.
-    fn new(home: Option<&str>) -> Self {
+    fn new() -> Self {
         let serial = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
         let root = scratch_root();
         std::fs::create_dir_all(root.join("appdata")).expect("the scratch APPDATA is creatable");
@@ -75,34 +70,16 @@ impl Harness {
         // folder. An override left in the environment would not be the app's own
         // resolution, and this run must be it.
         std::env::remove_var("GENTLE_SHELL_BIN");
-        match home {
-            None => {
-                // A scratch home is a FIRST run for the shell, which would install
-                // its companion packages there (one network round trip per test).
-                // This run reads a package listing, it does not provision a home.
-                std::env::set_var("GENTLE_SHELL_NO_AUTO_SETUP", "1");
-                set.push("GENTLE_SHELL_NO_AUTO_SETUP");
-                let home = root.join("home");
-                std::fs::create_dir_all(&home).expect("the scratch home is creatable");
-                std::env::set_var("GENTLE_SHELL_HOME", &home);
-                std::env::set_var("PI_CODING_AGENT_DIR", root.join("pi"));
-                set.extend(["GENTLE_SHELL_HOME", "PI_CODING_AGENT_DIR"]);
-            }
-            Some(choice) => {
-                // The app's home choice is the config's, and the environment must
-                // not name a home of its own: `--link` reads the user's pi.
-                std::env::remove_var("GENTLE_SHELL_HOME");
-                std::env::remove_var("PI_CODING_AGENT_DIR");
-                set.extend(["GENTLE_SHELL_HOME", "PI_CODING_AGENT_DIR"]);
-                let dir = root.join("appdata").join("gentle-desk");
-                std::fs::create_dir_all(&dir).expect("the scratch config folder is creatable");
-                std::fs::write(
-                    dir.join("config.json"),
-                    format!("{{\"shell_home\":\"{choice}\"}}"),
-                )
-                .expect("the scratch config is writable");
-            }
-        }
+        // A scratch home is a FIRST run for the shell, which would install its
+        // companion packages there (one network round trip per test). This run
+        // reads a package listing, it does not provision a home.
+        std::env::set_var("GENTLE_SHELL_NO_AUTO_SETUP", "1");
+        set.push("GENTLE_SHELL_NO_AUTO_SETUP");
+        let home = root.join("home");
+        std::fs::create_dir_all(&home).expect("the scratch home is creatable");
+        std::env::set_var("GENTLE_SHELL_HOME", &home);
+        std::env::set_var("PI_CODING_AGENT_DIR", root.join("pi"));
+        set.extend(["GENTLE_SHELL_HOME", "PI_CODING_AGENT_DIR"]);
         Self {
             _serial: serial,
             root,
@@ -363,10 +340,10 @@ impl Drop for Live {
     }
 }
 
-/// The chain both tests run: allocate and start a fresh chat, then wait for the
+/// The chain the test runs: allocate and start a fresh chat, then wait for the
 /// pushed slice to carry a real listing, then ask again explicitly.
-fn run_chain(home: Option<&str>, label: &str) -> (PackagesView, PackagesView) {
-    let _harness = Harness::new(home);
+fn run_chain(label: &str) -> (PackagesView, PackagesView) {
+    let _harness = Harness::new();
     let trace = Arc::new(Trace::default());
     let live = Live::new(Arc::clone(&trace));
     trace.begin();
@@ -416,7 +393,7 @@ fn run_chain(home: Option<&str>, label: &str) -> (PackagesView, PackagesView) {
 #[test]
 #[ignore = "needs the real gentle-shell on PATH; run by hand"]
 fn the_real_chain_lists_extensions_in_an_isolated_home() {
-    let (held, pushed) = run_chain(None, "isolated home");
+    let (held, pushed) = run_chain("isolated home");
 
     assert!(
         held.available,
@@ -435,36 +412,6 @@ fn the_real_chain_lists_extensions_in_an_isolated_home() {
     );
 }
 
-/// packages-status T7, S7, L3: the maintainer's own setup - the user's pi
-/// (`--link`), where `@estebanforge/pi-antigravity-bridge` is behind. This is the
-/// one run that reproduces the report with the real extension list.
-#[test]
-#[ignore = "needs the real gentle-shell, the user's pi home and the extension behind; run by hand"]
-fn the_real_chain_names_the_extension_that_is_behind_in_a_link_home() {
-    let (held, pushed) = run_chain(Some("link"), "link home (the user's pi)");
-
-    assert!(
-        held.available && pushed.available,
-        "the check produced a listing and it was pushed: held={} pushed={}",
-        show(&held),
-        show(&pushed)
-    );
-    assert!(
-        !pushed.unchecked,
-        "pi's own check ran, so no item is still unknown: {}",
-        show(&pushed)
-    );
-    assert!(
-        pushed
-            .behind
-            .iter()
-            .any(|item| item.name.contains("antigravity")),
-        "the extension the maintainer sees in the terminal is in `behind`; this assertion is \
-         the machine's own state (run `gentle-shell` and read pi's notice if it fails): {}",
-        show(&pushed)
-    );
-}
-
 /// packages-status T7, L3 - the maintainer's "I opened several chats" and the
 /// phantom of the second report, against the real shell:
 ///
@@ -479,7 +426,7 @@ fn the_real_chain_names_the_extension_that_is_behind_in_a_link_home() {
 #[test]
 #[ignore = "needs the real gentle-shell on PATH; run by hand"]
 fn the_gate_reaches_a_live_chat_with_a_never_started_chat_in_front() {
-    let _harness = Harness::new(None);
+    let _harness = Harness::new();
     let trace = Arc::new(Trace::default());
     let live = Live::new(Arc::clone(&trace));
     trace.begin();

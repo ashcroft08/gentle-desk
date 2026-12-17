@@ -2,20 +2,18 @@
 //! what this machine runs and what is published for it.
 //!
 //! The comparison itself is [`gentle_runtime::updates`]'s (strict `x.y.z`, a
-//! version that is not that shape is never older); this module gathers the four
-//! facts through the seams and lays them out as rows:
+//! version that is not that shape is never older); this module gathers the facts
+//! through the seams and lays them out as rows:
 //!
 //! - the desk, from the release manifest the updater already reads;
-//! - pi, from `gentle-shell --version`'s `pi` line against the npm registry;
-//! - gentle-shell, from the same probe's `gentle-shell` line against npm's
-//!   STABLE `gentle-pi` entry (S6). The channel rule the row used to keep is
-//!   still a rule, worn as a safety valve: only an installed version that is
+//! - gentle-shell, from `gentle-shell --version`'s `gentle-shell` line against
+//!   npm's STABLE `gentle-pi` entry (S6). The channel rule the row used to keep
+//!   is still a rule, worn as a safety valve: only an installed version that is
 //!   itself a stable `x.y.z` is measured, because a main-channel shell compares
 //!   GitHub commit SHAs and no npm version is its newer one.
 //!
-//! `--version` is the ONE probe: gentle-shell prints its own version and the
-//! version of the pi it runs, so the pane needs no second process and no
-//! `pi` on `PATH`.
+//! `--version` is the ONE probe: gentle-shell prints its own version, so the pane
+//! needs no second process and no `pi` on `PATH`.
 //!
 //! The Extensions block is the fourth piece and it is NOT a probe of this module
 //! (packages-status T1): it is one open chat's own child answering pi's own
@@ -38,21 +36,16 @@ use gentle_runtime::chat_runtime::PackagesRead;
 use gentle_runtime::updates::{self as rule, ShellVersions};
 use gentle_runtime::whats_new::Latest;
 
-use std::path::Path;
-
-use super::{FileRead, VersionProbe, WebGet};
+use super::{VersionProbe, WebGet};
 use crate::contract::{
     PackagesBehindView, PackagesView, UpdateReasonView, UpdatesStatusView, UpdatesView,
     VersionRowView,
 };
 
-/// Where pi's published version lives: the registry entry gentle-pi's own update
-/// check reads.
-pub const PI_REGISTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
-
 /// Where gentle-shell's published version lives (0.8.1 settings-polish S6): the
 /// npm package that installs the shell, whose `latest` dist-tag is the stable
-/// channel's version. One GET through the same seam as pi's, with the same budget.
+/// channel's version. One GET through the same seam as the manifest, with the
+/// same budget.
 pub const SHELL_REGISTRY: &str = "https://registry.npmjs.org/gentle-pi/latest";
 
 /// The pane's slice, from the facts the seams answer. Every failure is local to
@@ -68,14 +61,9 @@ pub const SHELL_REGISTRY: &str = "https://registry.npmjs.org/gentle-pi/latest";
 ///
 /// `packages` is the one open chat's extensions read (packages-status T1, S1-S7),
 /// carried beside the rows as [`PackagesView`] and never instead of them: a chat
-/// that could not answer leaves the three version rows exactly as they are.
+/// that could not answer leaves the two version rows exactly as they are.
 ///
-/// `package` is the version of the gentle-pi PACKAGE inside the user's own pi
-/// (pi-health S5), `Some` only under "Mi pi": the update button there changes
-/// that package, not the launcher `gentle-shell --version` reports, so the shell
-/// row measures it instead. `None` keeps the launcher's version, as before.
-///
-/// Nine arguments, one per seam of ONE check, and no grouping type: the callers
+/// Eight arguments, one per seam of ONE check, and no grouping type: the callers
 /// are the bridge's two check paths, and a struct for the sake of one call would
 /// be a type they each build only to take apart here.
 #[allow(clippy::too_many_arguments)]
@@ -88,17 +76,13 @@ pub fn view(
     skipped: Option<&str>,
     now_ms: u64,
     packages: &PackagesRead,
-    package: Option<&str>,
 ) -> UpdatesView {
     let ShellVersions {
-        shell: launcher_installed,
-        pi: pi_installed,
+        shell: shell_installed,
     } = versions.as_ref()(language)
         .map(|text| rule::parse_version_output(&text))
         .unwrap_or_default();
-    let shell_installed = package.map(str::to_owned).or(launcher_installed);
     let desk = Published::of(web, manifest, manifest_version);
-    let pi = Published::of(web, Some(PI_REGISTRY), registry_version);
     let shell = Published::of(web, Some(SHELL_REGISTRY), registry_version);
     UpdatesView {
         status: UpdatesStatusView::Ready,
@@ -110,11 +94,7 @@ pub fn view(
             rule::row(desk_version, desk.version.as_deref()),
             desk.reason,
         ),
-        pi: row_view(
-            rule::row(pi_installed.as_deref(), pi.version.as_deref()),
-            pi.reason,
-        ),
-        // The shell's row is the ONE that consults the channel: an installed
+        // The shell's row is the one that consults the channel: an installed
         // version that is not a stable `x.y.z` is never measured against npm.
         shell: row_view(
             rule::stable_row(shell_installed.as_deref(), shell.version.as_deref()),
@@ -122,32 +102,6 @@ pub fn view(
         ),
         packages: PackagesView::of(packages),
     }
-}
-
-/// The version of the gentle-pi package inside the agent home the user's own pi
-/// uses (pi-health S5): first the package's own `package.json`, then the pin
-/// `npm:gentle-pi@X` in that home's `settings.json` (an entry is a string or an
-/// object with a `source`). `None` when neither says, and the caller falls back to
-/// the launcher. Read-only, through the same file seam the other panes use.
-pub fn package_version(
-    files: &FileRead,
-    agent: Option<&Path>,
-    language: Language,
-) -> Option<String> {
-    let agent = agent?;
-    let read = |relative: &str| files(&agent.join(relative), language).ok().flatten();
-    let own = read("npm/node_modules/gentle-pi/package.json")
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|doc| doc.get("version")?.as_str().map(|v| v.trim().to_owned()))
-        .filter(|version| !version.is_empty());
-    own.or_else(|| {
-        let doc = serde_json::from_str::<serde_json::Value>(&read("settings.json")?).ok()?;
-        doc.get("packages")?.as_array()?.iter().find_map(|entry| {
-            let source = entry.as_str().or_else(|| entry.get("source")?.as_str())?;
-            let version = source.strip_prefix("npm:gentle-pi@")?.trim();
-            (!version.is_empty()).then(|| version.to_owned())
-        })
-    })
 }
 
 /// The Extensions block's slice, from what the one chat's child answered
@@ -238,7 +192,6 @@ pub fn without_skipped(view: UpdatesView) -> UpdatesView {
     let skipped = view.skipped.clone();
     UpdatesView {
         desk: row_without_skip(view.desk, skipped.as_deref()),
-        pi: row_without_skip(view.pi, skipped.as_deref()),
         shell: row_without_skip(view.shell, skipped.as_deref()),
         ..view
     }
@@ -246,10 +199,10 @@ pub fn without_skipped(view: UpdatesView) -> UpdatesView {
 
 /// Whether the check learned nothing at all: no row carries a published
 /// version, so there is nothing to offer and nothing to say (S3). The shell's own
-/// row is part of the answer since S6 - it is measured against npm like pi - so a
-/// check that learned only the shell's version has something to say.
+/// row is measured against npm, so a check that learned only the shell's version
+/// has something to say.
 pub fn learned_nothing(view: &UpdatesView) -> bool {
-    view.desk.latest.is_none() && view.pi.latest.is_none() && view.shell.latest.is_none()
+    view.desk.latest.is_none() && view.shell.latest.is_none()
 }
 
 /// One row as the startup pass carries it: the version the user skipped is not
@@ -608,7 +561,7 @@ mod tests {
         let checked = view(
             Some("0.1.12"),
             None,
-            &web(None, None, None),
+            &web(None, None),
             &versions(shell_output("1.5.2")),
             Language::En,
             None,
@@ -621,7 +574,6 @@ mod tests {
                     PackagesState::UpdateAvailable,
                 )],
             ),
-            None,
         );
 
         assert_eq!(checked.packages.behind.len(), 1);
@@ -630,24 +582,20 @@ mod tests {
 
     const MANIFEST: &str = "https://releases.test/latest.json";
 
-    /// The registry answers this test's three addresses, each with the body it was
+    /// The registry answers this test's two addresses, each with the body it was
     /// given, and a machine with no network fails with the client's own words.
-    fn web(
-        manifest: Option<&'static str>,
-        registry: Option<&'static str>,
-        shell: Option<&'static str>,
-    ) -> WebGet {
+    fn web(manifest: Option<&'static str>, shell: Option<&'static str>) -> WebGet {
         Arc::new(move |url: &str| {
             if url == MANIFEST {
                 return manifest
                     .map(str::to_owned)
                     .ok_or_else(|| "the manifest did not answer".to_owned());
             }
-            let body = if url == PI_REGISTRY { registry } else { shell };
-            if url != PI_REGISTRY && url != SHELL_REGISTRY {
+            if url != SHELL_REGISTRY {
                 return Err(format!("no answer for {url}"));
             }
-            body.map(str::to_owned)
+            shell
+                .map(str::to_owned)
                 .ok_or_else(|| format!("{url} did not answer"))
         })
     }
@@ -661,17 +609,17 @@ mod tests {
         Arc::new(move |_language: Language| text.clone())
     }
 
-    /// The real `gentle-shell --version` output of a linked home.
+    /// The real `gentle-shell --version` output of an isolated home.
     fn shell_output(pi: &str) -> Result<String, String> {
         Ok(format!(
-            "gentle-shell 4.7.0\npi {pi}\nhome linked C:\\Users\\u\\.pi\\agent\n"
+            "gentle-shell 4.7.0\npi {pi}\nhome isolated C:\\Users\\u\\.gentle-shell\\agent\n"
         ))
     }
 
     /// The same output, with the shell's own version chosen by the test.
     fn installed(shell: &str, pi: &str) -> Result<String, String> {
         Ok(format!(
-            "gentle-shell {shell}\npi {pi}\nhome linked C:\\Users\\u\\.pi\\agent\n"
+            "gentle-shell {shell}\npi {pi}\nhome isolated C:\\Users\\u\\.gentle-shell\\agent\n"
         ))
     }
 
@@ -691,16 +639,14 @@ mod tests {
             None,
             1_700_000_000_000,
             &nothing_asked(),
-            None,
         )
     }
 
     #[test]
-    fn the_three_rows_carry_the_versions_the_seams_answered() {
+    fn the_two_rows_carry_the_versions_the_seams_answered() {
         let view = check(
             &web(
                 Some(r#"{"version":"0.1.12","notes":"..."}"#),
-                Some(r#"{"name":"@earendil-works/pi-coding-agent","version":"2.0.5"}"#),
                 Some(r#"{"name":"gentle-pi","version":"4.7.0"}"#),
             ),
             &versions(shell_output("1.5.2")),
@@ -714,12 +660,6 @@ mod tests {
         assert_eq!(view.desk.update_available, Some(false));
         assert_eq!(view.desk.reason, None, "an answered row says nothing");
 
-        // The verified pending update of the user's machine: pi 1.5.2 -> 2.0.5.
-        assert_eq!(view.pi.current.as_deref(), Some("1.5.2"));
-        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5"));
-        assert_eq!(view.pi.update_available, Some(true));
-        assert_eq!(view.pi.reason, None);
-
         // gentle-shell, measured against npm's stable entry (S6).
         assert_eq!(view.shell.current.as_deref(), Some("4.7.0"));
         assert_eq!(view.shell.latest.as_deref(), Some("4.7.0"));
@@ -731,7 +671,7 @@ mod tests {
     #[test]
     fn a_newer_shell_on_npm_makes_the_shell_row_behind() {
         let view = check(
-            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.8.0", "1.5.2")),
             None,
             None,
@@ -749,7 +689,7 @@ mod tests {
     #[test]
     fn a_main_channel_shell_is_never_measured_against_npm() {
         let view = check(
-            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.9.0-main.abc123", "1.5.2")),
             None,
             None,
@@ -777,7 +717,7 @@ mod tests {
     fn an_installed_version_that_is_not_a_version_is_never_measured() {
         for shell in ["dev", "4.9", "v4.9.2", "4.9.2-beta.1", ""] {
             let view = check(
-                &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
+                &web(None, Some(r#"{"version":"4.9.2"}"#)),
                 &versions(installed(shell, "1.5.2")),
                 None,
                 None,
@@ -790,24 +730,22 @@ mod tests {
     #[test]
     fn a_registry_that_did_not_answer_says_which_row_and_why() {
         let view = check(
-            &offline("error sending request for url (https://registry.npmjs.org/pi)"),
+            &offline("error sending request for url (https://registry.npmjs.org/gentle-pi)"),
             &versions(shell_output("1.5.2")),
             Some("0.1.12"),
             None,
         );
 
-        assert_eq!(view.pi.current.as_deref(), Some("1.5.2"));
-        assert_eq!(view.pi.latest, None);
-        assert_eq!(view.pi.update_available, None, "unknown is not an update");
+        assert_eq!(view.shell.current.as_deref(), Some("4.7.0"));
+        assert_eq!(view.shell.latest, None);
         assert_eq!(
-            view.pi.reason,
-            Some(UpdateReasonView::Offline),
-            "the row says its own lookup never reached the network"
+            view.shell.update_available, None,
+            "unknown is not an update"
         );
         assert_eq!(
             view.shell.reason,
             Some(UpdateReasonView::Offline),
-            "and so does the shell's, which asks the same seam"
+            "the row says its own lookup never reached the network"
         );
         assert_eq!(
             view.desk.reason, None,
@@ -822,15 +760,13 @@ mod tests {
         let view = check(
             &web(
                 None,
-                Some("https://registry.npmjs.org/pi answered 503"),
-                None,
+                Some("https://registry.npmjs.org/gentle-pi answered 503"),
             ),
             &versions(shell_output("1.5.2")),
             Some("0.1.12"),
             Some(MANIFEST),
         );
 
-        assert_eq!(view.pi.reason, Some(UpdateReasonView::NoAnswer));
         assert_eq!(view.shell.reason, Some(UpdateReasonView::NoAnswer));
         assert_eq!(
             view.desk.reason,
@@ -839,43 +775,40 @@ mod tests {
         );
 
         let unreadable = check(
-            &web(Some("not json at all"), Some(r#"{"name":"pi"}"#), None),
+            &web(Some("not json at all"), Some(r#"{"name":"gentle-pi"}"#)),
             &versions(shell_output("1.5.2")),
             None,
             Some(MANIFEST),
         );
         assert_eq!(
-            unreadable.pi.reason,
+            unreadable.shell.reason,
             Some(UpdateReasonView::NoAnswer),
             "a body with no version is not an answer either"
         );
     }
 
     #[test]
-    fn a_version_probe_that_failed_leaves_both_its_versions_unknown() {
+    fn a_version_probe_that_failed_leaves_the_shell_row_unknown() {
         let view = check(
-            &web(
-                None,
-                Some(r#"{"version":"2.0.5"}"#),
-                Some(r#"{"version":"4.9.2"}"#),
-            ),
+            &web(None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(Err("gentle-shell is not installed".to_owned())),
             Some("0.1.12"),
             None,
         );
-        assert_eq!(view.pi.current, None);
-        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5"));
+        assert_eq!(view.shell.current, None);
         assert_eq!(
-            view.pi.update_available, None,
+            view.shell.latest, None,
+            "a stable row with no installed version carries no comparison"
+        );
+        assert_eq!(
+            view.shell.update_available, None,
             "a published version without an installed one is no update"
         );
-        assert_eq!(view.pi.reason, Some(UpdateReasonView::InstalledUnreadable));
-        assert_eq!(view.shell.current, None);
-        assert_eq!(view.shell.update_available, None);
         assert_eq!(
             view.shell.reason,
             Some(UpdateReasonView::InstalledUnreadable)
         );
+        assert_eq!(view.desk.latest, None);
     }
 
     /// S8: the slice says when it last read the machine, as the epoch
@@ -883,7 +816,7 @@ mod tests {
     #[test]
     fn a_check_carries_the_instant_it_finished() {
         let view = check(
-            &web(None, None, None),
+            &web(None, None),
             &versions(shell_output("1.5.2")),
             None,
             None,
@@ -894,19 +827,19 @@ mod tests {
     #[test]
     fn a_prerelease_published_version_is_no_update() {
         let view = check(
-            &web(None, Some(r#"{"version":"2.0.5-beta.1"}"#), None),
-            &versions(shell_output("1.5.2")),
+            &web(None, Some(r#"{"version":"4.10.0-beta.1"}"#)),
+            &versions(installed("4.9.2", "1.5.2")),
             None,
             None,
         );
-        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5-beta.1"));
-        assert_eq!(view.pi.update_available, Some(false));
+        assert_eq!(view.shell.latest.as_deref(), Some("4.10.0-beta.1"));
+        assert_eq!(view.shell.update_available, Some(false));
     }
 
     #[test]
     fn a_manifest_of_another_version_is_the_desks_own_update() {
         let view = check(
-            &web(Some(r#"{"version":"0.1.12"}"#), None, None),
+            &web(Some(r#"{"version":"0.1.12"}"#), None),
             &versions(shell_output("1.5.2")),
             Some("0.1.11"),
             Some(MANIFEST),
@@ -917,7 +850,7 @@ mod tests {
     #[test]
     fn a_manifest_with_no_version_announces_nothing() {
         let view = check(
-            &web(Some(r#"{"notes":"..."}"#), None, None),
+            &web(Some(r#"{"notes":"..."}"#), None),
             &versions(shell_output("1.5.2")),
             Some("0.1.11"),
             Some(MANIFEST),
@@ -926,31 +859,30 @@ mod tests {
         assert_eq!(view.desk.update_available, None);
     }
 
-    /// pi's registry answer for a machine whose pi is behind at 2.0.5.
-    const REGISTRY_2_0_5: &str = r#"{"version":"2.0.5"}"#;
+    /// The registry answer for a machine whose shell is behind at 4.9.2.
+    const REGISTRY_4_9_2: &str = r#"{"version":"4.9.2"}"#;
 
     /// The check's answer for that machine, with `skipped` beside the rows.
     fn skipped_check(skipped: Option<&str>) -> UpdatesView {
         view(
             Some("0.1.12"),
             None,
-            &web(None, Some(REGISTRY_2_0_5), None),
-            &versions(shell_output("1.5.2")),
+            &web(None, Some(REGISTRY_4_9_2)),
+            &versions(installed("4.8.0", "1.5.2")),
             Language::En,
             skipped,
             1,
             &nothing_asked(),
-            None,
         )
     }
 
     #[test]
     fn the_version_the_user_skipped_is_carried_beside_the_rows() {
-        let checked = skipped_check(Some("2.0.5"));
+        let checked = skipped_check(Some("4.9.2"));
 
-        assert_eq!(checked.skipped.as_deref(), Some("2.0.5"));
+        assert_eq!(checked.skipped.as_deref(), Some("4.9.2"));
         assert_eq!(
-            checked.pi.update_available,
+            checked.shell.update_available,
             Some(true),
             "the check itself reports the real state; not offering it is the startup pass's rule"
         );
@@ -959,43 +891,42 @@ mod tests {
 
     #[test]
     fn the_check_that_runs_at_open_does_not_offer_the_skipped_version() {
-        let offered = without_skipped(skipped_check(Some("2.0.5")));
+        let offered = without_skipped(skipped_check(Some("4.9.2")));
 
         assert_eq!(
-            offered.pi.latest.as_deref(),
-            Some("2.0.5"),
+            offered.shell.latest.as_deref(),
+            Some("4.9.2"),
             "the row keeps what is published"
         );
-        assert_eq!(offered.pi.current.as_deref(), Some("1.5.2"));
+        assert_eq!(offered.shell.current.as_deref(), Some("4.8.0"));
         assert_eq!(
-            offered.pi.update_available,
+            offered.shell.update_available,
             Some(false),
             "and it is not offered again"
         );
         assert_eq!(
             offered.skipped.as_deref(),
-            Some("2.0.5"),
+            Some("4.9.2"),
             "the pane is told which version was skipped"
         );
         assert_eq!(offered.desk, skipped_check(None).desk, "no other row moves");
-        assert_eq!(offered.shell, skipped_check(None).shell);
     }
 
     #[test]
     fn a_version_newer_than_the_skipped_one_is_offered_as_usual() {
-        let offered = without_skipped(skipped_check(Some("2.0.4")));
+        let offered = without_skipped(skipped_check(Some("4.9.1")));
 
-        assert_eq!(offered.pi.update_available, Some(true));
-        assert_eq!(offered.skipped.as_deref(), Some("2.0.4"));
+        assert_eq!(offered.shell.update_available, Some(true));
+        assert_eq!(offered.skipped.as_deref(), Some("4.9.1"));
     }
 
     #[test]
     fn a_skip_is_compared_as_a_version_and_never_as_text() {
         // Two spellings of one version are the version the user skipped, while a
         // string comparison would see two.
-        let offered = without_skipped(skipped_check(Some("02.0.5")));
+        let offered = without_skipped(skipped_check(Some("04.09.2")));
 
-        assert_eq!(offered.pi.update_available, Some(false));
+        assert_eq!(offered.shell.update_available, Some(false));
     }
 
     #[test]
@@ -1006,7 +937,7 @@ mod tests {
             offered.skipped, None,
             "a value that is not a version is no skip at all"
         );
-        assert_eq!(offered.pi.update_available, Some(true));
+        assert_eq!(offered.shell.update_available, Some(true));
     }
 
     #[test]
@@ -1019,10 +950,10 @@ mod tests {
         assert!(learned_nothing(&nothing));
         assert!(
             !learned_nothing(&skipped_check(None)),
-            "pi is published, so there is something to say"
+            "the shell is published, so there is something to say"
         );
         let desk_only = check(
-            &web(Some(r#"{"version":"0.1.12"}"#), None, None),
+            &web(Some(r#"{"version":"0.1.12"}"#), None),
             &versions(shell_output("1.5.2")),
             Some("0.1.12"),
             Some(MANIFEST),
@@ -1030,129 +961,11 @@ mod tests {
         assert!(!learned_nothing(&desk_only));
         // S6: the shell's row is an answer of its own now, so it alone is enough.
         let shell_only = check(
-            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.8.0", "1.5.2")),
             None,
             None,
         );
-        assert!(shell_only.pi.latest.is_none());
         assert!(!learned_nothing(&shell_only));
-    }
-
-    /// A file seam that answers by the file's trailing path, as the machine would.
-    fn agent_files(entries: &'static [(&'static str, &'static str)]) -> FileRead {
-        Arc::new(move |path: &Path, _language: Language| {
-            let path = path.to_string_lossy().replace('\\', "/");
-            Ok(entries
-                .iter()
-                .find(|(suffix, _)| path.ends_with(suffix))
-                .map(|(_, text)| (*text).to_owned()))
-        })
-    }
-
-    /// pi-health S5: the package's own `package.json` wins over the pin, and the
-    /// pin (string or `{source}` entry) is the next word.
-    #[test]
-    fn the_installed_package_is_read_from_its_json_then_from_its_pin() {
-        let agent = Path::new("C:/home/.pi/agent");
-        let json = agent_files(&[
-            (
-                "npm/node_modules/gentle-pi/package.json",
-                r#"{"version":"5.0.0"}"#,
-            ),
-            ("settings.json", r#"{"packages":["npm:gentle-pi@4.9.0"]}"#),
-        ]);
-        assert_eq!(
-            package_version(&json, Some(agent), Language::En).as_deref(),
-            Some("5.0.0")
-        );
-
-        let string_pin = agent_files(&[(
-            "settings.json",
-            r#"{"packages":["npm:other@1.0.0","npm:gentle-pi@4.9.0"]}"#,
-        )]);
-        assert_eq!(
-            package_version(&string_pin, Some(agent), Language::En).as_deref(),
-            Some("4.9.0")
-        );
-
-        let object_pin = agent_files(&[(
-            "settings.json",
-            r#"{"packages":[{"source":"npm:gentle-pi@4.8.0","extensions":[]}]}"#,
-        )]);
-        assert_eq!(
-            package_version(&object_pin, Some(agent), Language::En).as_deref(),
-            Some("4.8.0")
-        );
-
-        // An unreadable package.json falls through to the pin.
-        let broken = agent_files(&[
-            ("npm/node_modules/gentle-pi/package.json", "{not json"),
-            ("settings.json", r#"{"packages":["npm:gentle-pi@4.9.0"]}"#),
-        ]);
-        assert_eq!(
-            package_version(&broken, Some(agent), Language::En).as_deref(),
-            Some("4.9.0")
-        );
-    }
-
-    /// And nothing to read is nothing: the launcher stays the answer.
-    #[test]
-    fn no_package_and_no_pin_reads_nothing() {
-        let agent = Path::new("C:/home/.pi/agent");
-        for entries in [
-            &[][..],
-            &[("settings.json", r#"{"packages":["npm:gentle-pi"]}"#)][..],
-            &[("settings.json", r#"{"packages":["/local/gentle-pi"]}"#)][..],
-            &[("settings.json", "nope")][..],
-        ] {
-            let files = agent_files(Box::leak(entries.to_vec().into_boxed_slice()));
-            assert_eq!(package_version(&files, Some(agent), Language::En), None);
-        }
-        let files = agent_files(&[]);
-        assert_eq!(package_version(&files, None, Language::En), None);
-    }
-
-    /// pi-health S5: with a package version the Gentle Shell row measures IT, and
-    /// the stable rule still applies; without one the launcher's version stays.
-    #[test]
-    fn the_shell_row_measures_the_package_when_there_is_one() {
-        let registry = web(
-            None,
-            None,
-            Some(r#"{"name":"gentle-pi","version":"5.0.0"}"#),
-        );
-        let launcher = versions(installed("4.9.0", "1.6.0"));
-        let run = |package: Option<&str>| {
-            view(
-                None,
-                None,
-                &registry,
-                &launcher,
-                Language::En,
-                None,
-                1,
-                &nothing_asked(),
-                package,
-            )
-        };
-
-        assert_eq!(
-            run(None).shell.update_available,
-            Some(true),
-            "the launcher is behind"
-        );
-        let measured = run(Some("5.0.0"));
-        assert_eq!(measured.shell.current.as_deref(), Some("5.0.0"));
-        assert_eq!(
-            measured.shell.update_available,
-            Some(false),
-            "the package is current"
-        );
-        // A channel build is never measured against npm, package or not.
-        assert_ne!(
-            run(Some("5.1.0-main.abc")).shell.update_available,
-            Some(true)
-        );
     }
 }

@@ -76,7 +76,7 @@ Drag saved image files (png, jpg, jpeg, webp, gif; up to 8 and 64 MB per message
 
 ### Settings, in ten sections
 
-The gear at the bottom of the sidebar opens Settings: **General** (what this app needs on the machine), **Appearance** (the theme), **Shell home** (which pi this window runs on), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), **Notifications** (a tone and a system notification while the window is not in front), **Phone** (your chats and agents live from the phone, over Tailscale) and **About** (the name and the version this run runs as). The arrow keys walk the rail.
+The gear at the bottom of the sidebar opens Settings: **General** (what this app needs on the machine), **Appearance** (the theme), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), **Notifications** (a tone and a system notification while the window is not in front), **Phone** (your chats and agents live from the phone, over Tailscale) and **About** (the name and the version this run runs as). The arrow keys walk the rail.
 
 **Profiles are not a section.** They live in each chat's own Profile tab: a settings section made them look global, and a profile is what that chat runs. The tab names the profile the chat uses, and edits the used profile's orchestration mode, its fallback chains and the pin of the chat's worktree; it also applies the profile, here or as the default for new chats. Creating a profile and adding agents are still the shell's (`/gentle:profiles`), and the tab's one button opens it there.
 
@@ -106,22 +106,18 @@ The composer shows how much of the model's window the chat is using, as a percen
 
 **Your phone, too.** Settings > Phone, switched on, publishes this app to your own Tailscale network while it is open: the install, the one `tailscale serve` line and the limits are in [`docs/phone-access.md`](docs/phone-access.md).
 
-## First start: which home
+## First start
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/welcome.png" alt="Welcome screen: we found pi on this machine, with two choices, Use my pi setup (recommended) and Keep it separate"></td>
     <td width="50%"><img src="docs/assets/screenshots/missing-shell.png" alt="Screen shown when gentle-shell is not installed: it names the command npm install -g gentle-pi and offers Install gentle-shell and Check again"></td>
   </tr>
 </table>
 
-At the first start the app looks, for existence only and never at the contents, for the folder of your pi (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`) and for the `gentle-shell` launcher. The launcher is looked for in this order: `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows, where `npm install -g` puts `gentle-shell.cmd`).
+At the first start the app looks for the `gentle-shell` launcher in this order: `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows, where `npm install -g` puts `gentle-shell.cmd`).
 
 - **No `gentle-shell` found:** a screen says it is required, says where it looked (the folders of `PATH` and the npm global folder, `%APPDATA%\npm`), shows the command it would run (`npm install -g gentle-pi`) and installs it **only when you press "Install gentle-shell"**. It needs Node and npm. If you close the app while it installs, the install keeps running to the end on its own.
-- **pi found, nothing chosen yet and `gentle-shell` resolved:** a welcome screen asks whether to use your pi ("Use my pi setup", `--link`) or keep gentle shell separate (`--isolated`, `~/.gentle-shell/agent`). While the launcher is missing the install screen is what you see, and the question comes once it resolves. The app saves the answer and starts again so it applies at once. The app never touches your pi files, with two exceptions, both from a chat row's own menu: the name you give a chat on rename, appended to that chat's own session file as one `session_info` line, which is where pi reads a chat's title; and a chat you delete, whose session file is removed after a dialog that names the file.
-- **No pi:** the question is skipped and gentle shell runs in its own space.
-
-You can change the choice later in **Settings → Shell home**; it applies after **Restart now**.
+- **`gentle-shell` resolved:** the app opens directly. gentle-shell always runs on its own isolated home at `~/.gentle-shell/agent` (or `GENTLE_SHELL_HOME` when set); any `~/.pi/agent` folder on the machine is left untouched and no screen asks whether to use pi or a separate home.
 
 <p align="right"><a href="#top">Back to top</a></p>
 

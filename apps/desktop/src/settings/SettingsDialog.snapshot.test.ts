@@ -27,7 +27,6 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 const RAIL = [
   'General',
   'Appearance',
-  'Shell home',
   'Updates',
   'Account',
   'Language',
@@ -145,7 +144,7 @@ describe('the Settings dialog and its one read', () => {
     expect(loads()).toBe(2)
     await vi.waitFor(() => expect(pane(dialog).textContent).toContain(CHECKING))
 
-    held.resolve(answered({ updates: { status: 'Ready', desk: { current: '0.1.12', latest: '0.1.12', update_available: false }, pi: { current: '1.5.2', latest: '1.5.2', update_available: false }, shell: { current: '4.8.0', latest: '4.8.0', update_available: false }, packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null } } }))
+    held.resolve(answered({ updates: { status: 'Ready', desk: { current: '0.1.12', latest: '0.1.12', update_available: false }, shell: { current: '4.8.0', latest: '4.8.0', update_available: false }, packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null } } }))
     await vi.waitFor(() => expect(pane(dialog).textContent).not.toContain(CHECKING))
     // Still one path: the click was the load, not an intent of its own.
     expect(intents()).toEqual([])

@@ -25,16 +25,15 @@ function packages(over: Partial<PackagesView> = {}): PackagesView {
   return { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null, ...over }
 }
 
-/** The pushed check, with pi behind or level. */
+/** The pushed check, with Gentle Shell behind or level. */
 function updates(behind: boolean, packagesView: PackagesView = packages()): UpdatesView {
   const row = behind
-    ? { current: '1.5.2', latest: '2.0.5', update_available: true }
-    : { current: '2.0.5', latest: '2.0.5', update_available: false }
+    ? { current: '4.7.0', latest: '4.8.0', update_available: true }
+    : { current: '4.8.0', latest: '4.8.0', update_available: false }
   return {
     status: 'Ready',
     desk: { current: '0.1.14', latest: '0.1.14', update_available: false },
-    pi: row,
-    shell: { current: '0.4.0', latest: null, update_available: null },
+    shell: row,
 
     packages: packagesView,
   }
@@ -86,7 +85,7 @@ describe('The gear that promises an update', () => {
 
   it('draws the dot for a package pi reports as behind (packages-status T3)', async () => {
     // The packages slice joins the waiting rule: a behind extension is a promise
-    // exactly like a behind pi or shell row.
+    // exactly like a behind shell row.
     const container = draw(
       updates(false, packages({ available: true, behind: [{ name: 'pi-hud' }] })),
     )

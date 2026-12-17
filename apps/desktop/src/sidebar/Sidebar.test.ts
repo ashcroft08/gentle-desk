@@ -119,19 +119,11 @@ describe('Sidebar', () => {
   })
 
   it('keeps the footer to the Preview chip and the Settings gear', async () => {
-    // A pi is on the machine, so the home setting would be drawn if it still
-    // lived here: the footer draws the chip and the gear and nothing else (S1).
+    // The footer draws the chip and the gear and nothing else (S1).
     fixture = serveSidebar({
       view: viewState({
         total_sessions: 0,
-        shell: {
-          pi_path: 'C:/Users/someone/.pi/agent',
-          choice: 'link',
-          ask: false,
-          launcher_found: true,
-          install: { type: 'Idle' },
-          restart_needed: false,
-        },
+        shell: { launcher_found: true, install: { type: 'Idle' } },
       }),
     })
     const { container } = render(Sidebar)

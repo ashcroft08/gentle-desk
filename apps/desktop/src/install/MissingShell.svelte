@@ -2,9 +2,8 @@
   // The screen for a machine with no gentle-shell. It replaces the app, because
   // nothing here can work without it, and it asks for permission: the install
   // command runs only after the user presses the install button. It says what
-  // the command installs (the program, with its size) and that where chats and
-  // sign-ins live is the question after it, so the install is not mistaken for
-  // the whole of gentle-shell. It follows the install the button started -
+  // the command installs (the program, with its size). It follows the install
+  // the button started -
   // running, done or failed - and offers to look for gentle-shell again, which
   // is how it moves on once it is there.
   import { dispatchIntent } from '../bridge'
@@ -68,7 +67,6 @@
       <p class="welcome-path">{COMMAND}</p>
     </section>
     <p class="welcome-intro">{copy.installs}</p>
-    <p class="welcome-intro">{copy.home}</p>
     <p class="welcome-skip">{copy.warning}</p>
 
     {#if failure !== null}

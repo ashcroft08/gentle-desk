@@ -25,7 +25,6 @@ const ENGLISH = {
   upToDate: 'Everything is up to date',
   notCheckedTag: 'Not checked',
   appLabel: 'This app',
-  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'unknown',
   updateInTerminal:
@@ -33,7 +32,6 @@ const ENGLISH = {
   extensionsNote:
     'There is no way to tell which ones are behind with this Gentle Shell. Update extensions updates all of them, so this button is always offered and safe to use any time.',
   appUpdatesItself: 'This app updates itself: use the update banner at the top.',
-  noStableLatest: 'Without a measured stable version, nothing is installed.',
   checkedNever: 'Last checked: never',
   packagesUpToDate: 'The extensions are up to date.',
   packagesUnchecked: 'It has not been checked yet whether any extension has an update.',
@@ -54,7 +52,6 @@ const SPANISH = {
   upToDate: 'Todo está al día',
   notCheckedTag: 'Sin comprobar',
   appLabel: 'Esta app',
-  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'desconocida',
   updateInTerminal:
@@ -62,7 +59,6 @@ const SPANISH = {
   extensionsNote:
     'No se puede saber cuáles están desactualizadas con este Gentle Shell. Actualizar extensiones las actualiza todas, así que este botón se ofrece siempre y es seguro usarlo en cualquier momento.',
   appUpdatesItself: 'Esta app se actualiza sola: usa el aviso de actualización de la parte superior.',
-  noStableLatest: 'Sin una versión estable medida, no se instala nada.',
   checkedNever: 'Última comprobación: nunca',
   packagesUpToDate: 'Las extensiones están al día.',
   packagesUnchecked: 'Todavía no se comprobó si hay extensiones por actualizar.',
@@ -73,10 +69,9 @@ const SPANISH = {
 const WORDS = Object.keys(ENGLISH) as (keyof typeof ENGLISH)[]
 
 /**
- * `pi` is the name the terminal gives that piece, `Gentle Shell` is the product's
- * (D10), and the two versions are facts: none of the three is translated.
+ * `Gentle Shell` is the product's name (D10), so it is not translated.
  */
-const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['piLabel', 'shellLabel'])
+const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['shellLabel'])
 
 /** The words of one language, as a template reads them. */
 function words(language: 'en' | 'es'): Record<string, string> {
@@ -115,31 +110,22 @@ describe('the updates copy', () => {
     expect(english.rowReason('shell', 'Offline')).toBe(
       'Could not check the latest gentle-shell version on npm: offline.',
     )
-    expect(english.rowReason('pi', 'Offline')).toBe(
-      'Could not check the latest pi version on npm: offline.',
-    )
     expect(english.rowReason('app', 'NoAnswer')).toBe(
       'Could not check the latest version of this app: the release manifest did not answer.',
     )
     expect(spanish.rowReason('shell', 'Offline')).toBe(
       'No se pudo comprobar la última versión de gentle-shell en npm: sin conexión.',
     )
-    expect(spanish.rowReason('pi', 'Offline')).toBe(
-      'No se pudo comprobar la última versión de pi en npm: sin conexión.',
-    )
     expect(spanish.rowReason('app', 'NoAnswer')).toBe(
       'No se pudo comprobar la última versión de esta app: el manifiesto de versiones no respondió.',
     )
     // D12: the second clause, the one a read that answered nothing gets.
-    expect(english.rowReason('pi', 'NoAnswer')).toBe(
-      'Could not check the latest pi version on npm: the registry did not answer.',
-    )
     // The installed-version probe is a sentence of its own, with no clause: the row
     // draws the unknown word beside it.
     expect(english.rowReason('shell', 'InstalledUnreadable')).toBe(
       'Could not read the installed version.',
     )
-    expect(spanish.rowReason('pi', 'InstalledUnreadable')).toBe(
+    expect(spanish.rowReason('shell', 'InstalledUnreadable')).toBe(
       'No se pudo leer la versión instalada.',
     )
   })
@@ -148,7 +134,7 @@ describe('the updates copy', () => {
     // Nothing of an address, a status code or an English client error can appear:
     // the builder only ever sees the enum.
     for (const reason of ['Offline', 'NoAnswer', 'InstalledUnreadable'] as const) {
-      for (const row of ['app', 'pi', 'shell'] as const) {
+      for (const row of ['app', 'shell'] as const) {
         const sentence = updatesCopy('es').rowReason(row, reason)
         expect(sentence).not.toMatch(/https?:|answered \d|error|npmjs/)
         expect(sentence.endsWith('.')).toBe(true)

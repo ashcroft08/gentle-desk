@@ -35,7 +35,6 @@ export type Section =
   // asked, which is why it goes above the pane that changes what it reports.
   | 'general'
   | 'appearance'
-  | 'home'
   | 'updates'
   | 'account'
   | 'language'
@@ -64,7 +63,7 @@ export const SECTIONS: SectionEntry[] = [
     id: 'general',
     icon: 'activity',
     keywords: [
-      'general', 'environment', 'tools', 'node', 'git', 'pi', 'version', 'check',
+      'general', 'environment', 'tools', 'node', 'git', 'version', 'check',
       'entorno', 'herramientas', 'versión', 'comprobación',
     ],
   },
@@ -78,15 +77,6 @@ export const SECTIONS: SectionEntry[] = [
       // words the pane does not draw, so a search for them lands on Apariencia.
       'typography', 'font', 'size', 'tipografía', 'fuente', 'letra', 'tamaño',
       'ventana',
-    ],
-  },
-  {
-    id: 'home',
-    icon: 'house',
-    keywords: [
-      'home', 'shell', 'pi', 'installation', 'machine', 'terminal', 'signin', 'signout', 'models',
-      'chats', 'restart', 'isolated', 'separate', 'hogar', 'inicio', 'instalación', 'máquina',
-      'sesión', 'modelos', 'reiniciar', 'aislado', 'separado',
     ],
   },
   {
@@ -158,7 +148,6 @@ export const DEFAULT_SECTION: Section = SECTIONS[0].id
 export const TAB_IDS: Record<Section, string> = {
   general: 'settings-tab-general',
   appearance: 'settings-tab-appearance',
-  home: 'settings-tab-home',
   updates: 'settings-tab-updates',
   account: 'settings-tab-account',
   language: 'settings-tab-language',

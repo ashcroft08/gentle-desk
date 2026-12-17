@@ -11,10 +11,8 @@
 //! the safe direction: a false "you are up to date" is a line, a false "update
 //! available" is a wrong instruction to the user.
 //!
-//! What is compared, and what deliberately is not:
+//! What is compared:
 //!
-//! - pi: `pi --version` (read from `gentle-shell --version`, which prints both)
-//!   against `registry.npmjs.org/@earendil-works/pi-coding-agent/latest`.
 //! - gentle-shell: its channel used to decide, and the desk could not tell the
 //!   channel, so its `latest` stayed unknown. 0.8.1 (settings-polish S6) measures
 //!   it against npm's STABLE `latest` instead (`registry.npmjs.org/gentle-pi`),
@@ -113,13 +111,12 @@ pub fn stable_row(current: Option<&str>, latest: Option<&str>) -> VersionRow {
     row(current, latest)
 }
 
-/// What `gentle-shell --version` printed, split into the two versions it names.
-/// The tool prints a line per fact (`gentle-shell 4.7.0`, `pi 1.5.2`, and the
-/// home), so each line is read by its first word.
+/// What `gentle-shell --version` printed: the shell's own version. The tool
+/// prints a line per fact (`gentle-shell 4.7.0`, `pi 1.5.2`, and the home), so
+/// each line is read by its first word and only the shell's is kept.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShellVersions {
     pub shell: Option<String>,
-    pub pi: Option<String>,
 }
 
 pub fn parse_version_output(text: &str) -> ShellVersions {
@@ -129,14 +126,12 @@ pub fn parse_version_output(text: &str) -> ShellVersions {
         let (Some(tool), Some(version)) = (words.next(), words.next()) else {
             continue;
         };
-        let slot = match tool {
-            "gentle-shell" => &mut versions.shell,
-            "pi" => &mut versions.pi,
-            _ => continue,
-        };
+        if tool != "gentle-shell" {
+            continue;
+        }
         // The first answer wins: a later repetition is not a second version.
-        if slot.is_none() {
-            *slot = Some(version.to_owned());
+        if versions.shell.is_none() {
+            versions.shell = Some(version.to_owned());
         }
     }
     versions
@@ -231,34 +226,24 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_version_output_names_both_versions() {
-        // The real output of `gentle-shell --version` on a linked home.
+    fn the_shell_version_output_names_the_shell_version() {
+        // The real output of `gentle-shell --version` on an isolated home.
         let output =
             "gentle-shell 4.7.0\npi 1.5.2\nhome isolated C:\\Users\\u\\.gentle-shell\\agent\n";
         assert_eq!(
             parse_version_output(output),
             ShellVersions {
                 shell: Some("4.7.0".to_owned()),
-                pi: Some("1.5.2".to_owned()),
             }
         );
     }
 
     #[test]
-    fn an_output_without_the_lines_leaves_both_unknown() {
+    fn an_output_without_the_shell_line_leaves_it_unknown() {
+        assert_eq!(parse_version_output(""), ShellVersions { shell: None });
         assert_eq!(
-            parse_version_output(""),
-            ShellVersions {
-                shell: None,
-                pi: None
-            }
-        );
-        assert_eq!(
-            parse_version_output("gentle-shell\npi\nwarning: something\n"),
-            ShellVersions {
-                shell: None,
-                pi: None
-            }
+            parse_version_output("pi 1.5.2\ngentle-shell\nwarning: something\n"),
+            ShellVersions { shell: None }
         );
     }
 
@@ -323,10 +308,9 @@ mod tests {
     }
 
     #[test]
-    fn the_first_answer_of_each_tool_wins() {
-        let output = "pi 1.5.2\ngentle-shell 4.7.0\npi 9.9.9\n";
+    fn the_first_shell_answer_wins() {
+        let output = "pi 1.5.2\ngentle-shell 4.7.0\ngentle-shell 9.9.9\n";
         let versions = parse_version_output(output);
-        assert_eq!(versions.pi.as_deref(), Some("1.5.2"));
         assert_eq!(versions.shell.as_deref(), Some("4.7.0"));
     }
 }

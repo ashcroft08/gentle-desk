@@ -280,46 +280,36 @@ fn the_saved_document_carries_the_theme_as_the_stylesheet_names_it() {
 
 /// A v1 document written BEFORE the shell home choice existed.
 #[test]
-fn a_config_without_the_shell_home_field_loads_with_no_choice() {
+fn a_config_without_the_shell_home_field_loads() {
     let data =
         br#"{"version":1,"theme":"dark","workspaces":[{"path":"C:/dev/p","collapsed":false}]}"#;
     let loaded = super::document::parse(data).expect("an older v1 document loads");
 
-    assert_eq!(loaded.shell_home, None);
     assert_eq!(loaded.workspaces.len(), 1);
 }
 
+/// T1: old configs that still carry `shell_home: "link"` load fine, the old
+/// value is ignored, and the document written back no longer carries it.
 #[test]
-fn a_shell_home_choice_round_trips_and_is_not_written_while_unset() {
-    for choice in [
-        gentle_backend::home::HomeChoice::Link,
-        gentle_backend::home::HomeChoice::Isolated,
-    ] {
-        let mut config = crate::app_config::AppConfig::default();
-        assert!(config.set_shell_home(choice));
-        let bytes = super::document::bytes(&config).expect("serialises");
-        let back = super::document::parse(&bytes).expect("parses");
-        assert_eq!(back.shell_home, Some(choice));
-    }
-    let bytes = super::document::bytes(&crate::app_config::AppConfig::default()).unwrap();
-    assert!(!String::from_utf8(bytes).unwrap().contains("shell_home"));
+fn a_legacy_shell_home_link_is_ignored_and_not_written_back() {
+    let data = br#"{"version":1,"theme":"dark","shell_home":"link","workspaces":[{"path":"C:/dev/p","collapsed":false}]}"#;
+    let loaded = super::document::parse(data).expect("a legacy config with shell_home still loads");
+
+    assert_eq!(loaded.workspaces.len(), 1);
+    let bytes = super::document::bytes(&loaded).expect("serialises");
+    let written = String::from_utf8(bytes).unwrap();
+    assert!(
+        !written.contains("shell_home"),
+        "the removed home choice is never written back: {written}"
+    );
 }
 
 #[test]
-fn an_unknown_shell_home_loads_as_no_choice_and_keeps_the_workspaces() {
+fn an_unknown_shell_home_loads_and_keeps_the_workspaces() {
     let data = br#"{"version":1,"shell_home":"cloud","workspaces":[{"path":"C:/dev/p","collapsed":false}]}"#;
-    let loaded = super::document::parse(data).expect("an unknown choice is not a damaged file");
+    let loaded = super::document::parse(data).expect("a legacy value is not a damaged file");
 
-    assert_eq!(loaded.shell_home, None);
     assert_eq!(loaded.workspaces.len(), 1);
-}
-
-#[test]
-fn choosing_the_same_shell_home_again_changes_nothing() {
-    let mut config = crate::app_config::AppConfig::default();
-    assert!(config.set_shell_home(gentle_backend::home::HomeChoice::Link));
-    assert!(!config.set_shell_home(gentle_backend::home::HomeChoice::Link));
-    assert!(config.set_shell_home(gentle_backend::home::HomeChoice::Isolated));
 }
 
 /// A v1 document as the version BEFORE the notifications setting wrote it.
@@ -389,10 +379,6 @@ fn an_unknown_notifications_value_loads_as_the_default_and_keeps_the_rest_of_the
     assert_eq!(
         loaded.config.language,
         Some(gentle_core::i18n::Language::Es)
-    );
-    assert_eq!(
-        loaded.config.shell_home,
-        Some(gentle_backend::home::HomeChoice::Isolated)
     );
     assert_eq!(
         loaded.config.workspaces.len(),
@@ -617,10 +603,6 @@ fn a_rewrite_for_the_skip_keeps_every_other_setting() {
     assert_eq!(
         back.config.notifications,
         crate::app_config::Notifications::Off
-    );
-    assert_eq!(
-        back.config.shell_home,
-        Some(gentle_backend::home::HomeChoice::Isolated)
     );
     assert_eq!(back.config.workspaces.len(), 1);
     assert!(back.config.workspaces[0].collapsed);

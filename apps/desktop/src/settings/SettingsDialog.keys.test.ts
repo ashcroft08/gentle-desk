@@ -15,11 +15,9 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 /** The words this file keys on, quoted so a change of copy is a change here. */
 const GENERAL = 'General'
 const APPEARANCE = 'Appearance'
-const HOME = 'Shell home'
 const ABOUT = 'About'
-/** The two-home line, drawn by the section the arrows land on. */
-const EXPLAIN =
-  'My pi uses the pi installation already on the machine: sign-ins, local models and chats appear in the terminal. Separate creates a clean space at ~/.gentle-shell/agent and touches nothing else.'
+/** The Updates hint, drawn by the section after Appearance now. */
+const UPDATES_HINT = 'What this machine runs, and whether something newer is out.'
 
 // The testing library only cleans up on its own with vitest globals on.
 afterEach(cleanup)
@@ -33,12 +31,11 @@ describe('the Settings dialog keys', () => {
     const dialog = await openSettings()
 
     // Only the selected entry takes the tab: the rest are reached by key.
-    // Nine entries since General opens the rail (general S1), the phone's
-    // section joined it (phone-access T1b) and Usage moved to the chat header
-    // (header-usage S1).
+    // Eight entries since General opens the rail (general S1), the phone's
+    // section joined it (phone-access T1b), Usage moved to the chat header
+    // (header-usage S1) and the Shell home section was removed (gentle-shell-only T1).
     expect(rail(dialog).map((entry) => entry.getAttribute('tabindex'))).toEqual([
       '0',
-      '-1',
       '-1',
       '-1',
       '-1',
@@ -60,13 +57,13 @@ describe('the Settings dialog keys', () => {
     await fireEvent.keyDown(within(dialog).getByRole('tab', { name: APPEARANCE }), {
       key: 'ArrowDown',
     })
-    expect(within(dialog).getByRole('tab', { name: HOME }).getAttribute('aria-selected')).toBe(
+    expect(within(dialog).getByRole('tab', { name: 'Updates' }).getAttribute('aria-selected')).toBe(
       'true',
     )
-    expect(document.activeElement).toBe(within(dialog).getByRole('tab', { name: HOME }))
-    expect(within(pane(dialog)).getByText(EXPLAIN)).toBeTruthy()
+    expect(document.activeElement).toBe(within(dialog).getByRole('tab', { name: 'Updates' }))
+    expect(within(pane(dialog)).getByText(UPDATES_HINT)).toBeTruthy()
 
-    await fireEvent.keyDown(within(dialog).getByRole('tab', { name: HOME }), { key: 'End' })
+    await fireEvent.keyDown(within(dialog).getByRole('tab', { name: 'Updates' }), { key: 'End' })
     expect(within(dialog).getByRole('tab', { name: ABOUT }).getAttribute('aria-selected')).toBe(
       'true',
     )

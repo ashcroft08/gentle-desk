@@ -1933,16 +1933,6 @@ export type HelpersView_Serialize = {
 };
 
 /**
- *  The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),
- *  spelled the way the app config stores them.
- */
-export type HomeChoiceView = 
-/**  Use the user's own pi (`~/.pi/agent`). */
-"link" | 
-/**  Keep a space of its own (`~/.gentle-shell/agent`). */
-"isolated";
-
-/**
  *  One image a chat holds, as the composer and the thread draw it.
  * 
  *  It is a NAME and a URL, never a byte of the image: the shell reads the file
@@ -3390,11 +3380,8 @@ export type SettingsSnapshot_Deserialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
-	/**
-	 *  The shell, its home and where installing it stands: what the Home section
-	 *  draws. Live, like the theme.
-	 */
-	shell: ShellView_Deserialize,
+	/**  The shell and where installing it stands. Live, like the theme. */
+	shell: ShellView,
 	/**
 	 *  The version this run runs as, which the About section draws, or `None`
 	 *  for a run that never named one.
@@ -3413,7 +3400,7 @@ export type SettingsSnapshot_Deserialize = {
 	 */
 	auth: AuthView_Deserialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk, pi and
+	 *  What the machine runs and what is published for it: the desk and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -3472,11 +3459,8 @@ export type SettingsSnapshot_Serialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
-	/**
-	 *  The shell, its home and where installing it stands: what the Home section
-	 *  draws. Live, like the theme.
-	 */
-	shell: ShellView_Serialize,
+	/**  The shell and where installing it stands. Live, like the theme. */
+	shell: ShellView,
 	/**
 	 *  The version this run runs as, which the About section draws, or `None`
 	 *  for a run that never named one.
@@ -3495,7 +3479,7 @@ export type SettingsSnapshot_Serialize = {
 	 */
 	auth: AuthView_Serialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk, pi and
+	 *  What the machine runs and what is published for it: the desk and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -3514,32 +3498,10 @@ export type SettingsSnapshot_Serialize = {
 };
 
 /**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
+ *  What the app knows about the shell: whether the launcher resolves and where
+ *  installing it stands (shell-choice S1-S4).
  */
-export type ShellView = ShellView_Serialize | ShellView_Deserialize;
-
-/**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
- */
-export type ShellView_Deserialize = {
-	/**
-	 *  The folder of the user's pi, when it exists on this machine. Only its
-	 *  existence was checked, never its contents.
-	 */
-	pi_path?: string | null,
-	/**  The home the user chose, `None` until they do. */
-	choice?: HomeChoiceView | null,
-	/**
-	 *  Whether the welcome question is due: pi was found, nothing is chosen
-	 *  yet, and the `gentle-shell` launcher resolves. All three must hold, so
-	 *  the question is only ever asked of a run that can start: with no pi there
-	 *  is nothing to choose between, and with no launcher there is nothing to
-	 *  run, so a machine still missing gentle-shell sees the install screen and
-	 *  is asked nothing.
-	 */
-	ask: boolean,
+export type ShellView = {
 	/**
 	 *  Whether the `gentle-shell` launcher resolves on this machine. `true`
 	 *  until the app has looked, so a run that did not look never claims it is
@@ -3548,49 +3510,6 @@ export type ShellView_Deserialize = {
 	launcher_found: boolean,
 	/**  Where installing gentle-shell stands. */
 	install: InstallView,
-	/**
-	 *  Whether the home chosen differs from the one this run started with. A
-	 *  choice only applies to a new run, so while this is true the sidebar says
-	 *  "restart to apply" and offers the restart.
-	 */
-	restart_needed: boolean,
-};
-
-/**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
- */
-export type ShellView_Serialize = {
-	/**
-	 *  The folder of the user's pi, when it exists on this machine. Only its
-	 *  existence was checked, never its contents.
-	 */
-	pi_path: string | null,
-	/**  The home the user chose, `None` until they do. */
-	choice: HomeChoiceView | null,
-	/**
-	 *  Whether the welcome question is due: pi was found, nothing is chosen
-	 *  yet, and the `gentle-shell` launcher resolves. All three must hold, so
-	 *  the question is only ever asked of a run that can start: with no pi there
-	 *  is nothing to choose between, and with no launcher there is nothing to
-	 *  run, so a machine still missing gentle-shell sees the install screen and
-	 *  is asked nothing.
-	 */
-	ask: boolean,
-	/**
-	 *  Whether the `gentle-shell` launcher resolves on this machine. `true`
-	 *  until the app has looked, so a run that did not look never claims it is
-	 *  missing.
-	 */
-	launcher_found: boolean,
-	/**  Where installing gentle-shell stands. */
-	install: InstallView,
-	/**
-	 *  Whether the home chosen differs from the one this run started with. A
-	 *  choice only applies to a new run, so while this is true the sidebar says
-	 *  "restart to apply" and offers the restart.
-	 */
-	restart_needed: boolean,
 };
 
 /**
@@ -3870,15 +3789,13 @@ export type ToolCallItemView_Serialize = {
  *  One tool the app and the shell depend on, as the General page's environment
  *  check draws it (0.9.0 general S2).
  * 
- *  The order of the members IS the order of the rows: the shell first, the pi it
- *  runs second, then the two tools the shell's own work needs. The web draws the
+ *  The order of the members IS the order of the rows: the shell first, then the
+ *  two tools the shell's own work needs. The web draws the
  *  name, the words and the fix hint (S5); nothing of that is on the wire.
  */
 export type ToolKind = 
 /**  `gentle-shell`, resolved through the launcher. */
 "GentleShell" | 
-/**  The `pi` the shell runs, named by the same `--version` run. */
-"Pi" | 
 /**  `node`, which the usage sources' script needs. */
 "Node" | 
 /**  `git`, which the folder chips read branch names with (S6). */
@@ -4059,19 +3976,6 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 { type: "SetNotifications"; data: {
 	mode: NotificationsMode,
 } } | 
-/**
- *  Choose which home `gentle-shell` runs on (the welcome screen and the
- *  sidebar footer). Remembered in the app config; it applies from the next
- *  start of the app.
- */
-{ type: "SetShellHome"; data: {
-	choice: HomeChoiceView,
-} } | 
-/**
- *  Start the app again after the orderly close (config and cache flushed
- *  first): a home chosen at the welcome question applies to a new run.
- */
-{ type: "RestartApp" } | 
 /**
  *  The user gave permission to install gentle-shell (the button of the
  *  permission screen). Nothing installs without this intent.
@@ -4745,19 +4649,6 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	mode: NotificationsMode,
 } } | 
 /**
- *  Choose which home `gentle-shell` runs on (the welcome screen and the
- *  sidebar footer). Remembered in the app config; it applies from the next
- *  start of the app.
- */
-{ type: "SetShellHome"; data: {
-	choice: HomeChoiceView,
-} } | 
-/**
- *  Start the app again after the orderly close (config and cache flushed
- *  first): a home chosen at the welcome question applies to a new run.
- */
-{ type: "RestartApp" } | 
-/**
  *  The user gave permission to install gentle-shell (the button of the
  *  permission screen). Nothing installs without this intent.
  */
@@ -5370,8 +5261,8 @@ export type UpdatesStatusView =
 "Ready";
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5380,8 +5271,8 @@ export type UpdatesStatusView =
 export type UpdatesView = UpdatesView_Serialize | UpdatesView_Deserialize;
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5420,8 +5311,6 @@ export type UpdatesView_Deserialize = {
 	checked_ms?: number | null,
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Deserialize,
-	/**  pi, against the npm registry's published version. */
-	pi: VersionRowView_Deserialize,
 	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
@@ -5443,8 +5332,8 @@ export type UpdatesView_Deserialize = {
 };
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5483,8 +5372,6 @@ export type UpdatesView_Serialize = {
 	checked_ms?: number | null,
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Serialize,
-	/**  pi, against the npm registry's published version. */
-	pi: VersionRowView_Serialize,
 	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
@@ -5847,7 +5734,7 @@ export type ViewState_Deserialize = {
 	 */
 	notifications: NotificationsMode,
 	/**  The shell and home this run sees (shell-choice). */
-	shell: ShellView_Deserialize,
+	shell: ShellView,
 	foreground_chat?: string | null,
 	/**
 	 *  Whether the foreground chat is still a NEW chat with no row of its own
@@ -6215,7 +6102,7 @@ export type ViewState_Serialize = {
 	 */
 	notifications: NotificationsMode,
 	/**  The shell and home this run sees (shell-choice). */
-	shell: ShellView_Serialize,
+	shell: ShellView,
 	foreground_chat: string | null,
 	/**
 	 *  Whether the foreground chat is still a NEW chat with no row of its own

@@ -173,15 +173,11 @@ pub struct AppStateHolder {
     /// bar) follow the chosen theme. Before it exists the theme is still the
     /// user's, and the page is colored by it either way.
     window_theme: Mutex<Option<Arc<dyn WindowTheme>>>,
-    /// The folder of the user's pi when it was found at startup (`bridge::shell`).
-    pi_path: Mutex<Option<String>>,
     /// Set when the launcher was looked for and not found (`bridge::shell`); a
     /// run that never looked has it unset, so it never claims one is missing.
     launcher_missing: std::sync::atomic::AtomicBool,
     /// Where installing gentle-shell stands (`bridge::shell`).
     install: Mutex<crate::contract::InstallView>,
-    /// The home choice this run started with (`bridge::shell`).
-    started_with: Mutex<Option<gentle_backend::home::HomeChoice>>,
     /// The flattened tree of the last built revision, so a page of rows never
     /// regroups 50 000 sessions again (see [`TreeCache`]).
     tree: TreeCache,
@@ -1469,7 +1465,6 @@ impl AppStateHolder {
             UiIntent::SetFont { font, font_size } => Some(self.set_font(*font, *font_size)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
-            UiIntent::SetShellHome { choice } => Some(self.set_shell_home(*choice)),
             UiIntent::SkipUpdate { version } => Some(self.skip_update(version)),
             UiIntent::UnskipUpdate => Some(self.unskip_update()),
             // The phone section (phone-access T1b): the switch is a config field

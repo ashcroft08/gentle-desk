@@ -1,6 +1,6 @@
 // A General pane DRAWN from its dictionary (0.9.0 general S5): choosing Español
 // redraws every word the pane owns in the same tick the language changes - no
-// push, no restart - while the four tool names, the versions the check read and
+// push, no restart - while the three tool names, the versions the check read and
 // the `—` of a row nobody read yet keep arriving exactly as they are.
 //
 // The English words are asserted literally: they are the G4 table's, so a change
@@ -23,8 +23,7 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 function mixed(): GeneralView {
   return {
     tools: [
-      { tool: 'GentleShell', state: 'Installed', version: '4.9.0' },
-      { tool: 'Pi', state: 'Unreadable' },
+      { tool: 'GentleShell', state: 'Unreadable' },
       { tool: 'Node', state: 'Missing' },
       { tool: 'Git', state: 'Installed', version: '2.51.0' },
     ],
@@ -71,12 +70,9 @@ describe('a drawn General pane in either language', () => {
     // The commands and the versions are facts, so they read the same twice.
     expect(pane.textContent).toContain('npm install -g gentle-pi')
     expect(pane.textContent).toContain('winget install OpenJS.NodeJS.LTS')
-    expect(pane.textContent).toContain('4.9.0')
-    expect(pane.textContent).toContain('2.51.0')
     // The tool names are the terminal's own words, never respelled per language.
     expect([...pane.querySelectorAll('.tname')].map((one) => one.textContent?.trim())).toEqual([
       'Gentle Shell',
-      'pi',
       'node',
       'git',
     ])

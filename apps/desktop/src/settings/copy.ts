@@ -47,13 +47,6 @@ export interface SettingsCopy {
   /** Each section's one-line hint, drawn at the top of its pane (L4). */
   hints: Record<Section, string>
   /**
-   * The full two-home explanation, the same two answers the welcome screen gives
-   * (shell-choice S2) now that the control lives where a restart-needing choice is
-   * not clicked by accident. The restart line itself is the home setting's own,
-   * drawn while a change waits.
-   */
-  homeExplain: string
-  /**
    * The app's name, as the About section says it (S5): the same name the window's
    * title and the installer carry, and a name is never translated.
    */
@@ -89,7 +82,6 @@ const ENGLISH: SettingsCopy = {
   titles: {
     general: 'General',
     appearance: 'Appearance',
-    home: 'Shell home',
     updates: 'Updates',
     account: 'Account',
     language: 'Language',
@@ -101,7 +93,6 @@ const ENGLISH: SettingsCopy = {
     // Verbatim from the approved artboard's G4 table (0.9.0 general S2).
     general: 'What this app needs on the machine, and how to fix what is missing.',
     appearance: 'The look of this window.',
-    home: 'Which pi this shell runs on.',
     updates: 'What this machine runs, and whether something newer is out.',
     account: 'Which providers are signed in, and where to sign in or out.',
     language: 'The words this app says, in English or Spanish.',
@@ -112,8 +103,6 @@ const ENGLISH: SettingsCopy = {
     phone: 'Watch your chats and agents live from the phone, over your Tailscale network. Only while this app is open.',
     about: 'Which build this is.',
   },
-  homeExplain:
-    'My pi uses the pi installation already on the machine: sign-ins, local models and chats appear in the terminal. Separate creates a clean space at ~/.gentle-shell/agent and touches nothing else.',
   appName: 'Gentle Shell Desktop',
   version: (version) => `Version ${version}`,
   versionUnknown: 'Version unknown',
@@ -135,7 +124,6 @@ const SPANISH: typeof ENGLISH = {
   titles: {
     general: 'General',
     appearance: 'Apariencia',
-    home: 'Home del shell',
     updates: 'Actualizaciones',
     account: 'Cuenta',
     language: 'Idioma',
@@ -146,7 +134,6 @@ const SPANISH: typeof ENGLISH = {
   hints: {
     general: 'Lo que esta app necesita en la máquina, y cómo se arregla lo que falta.',
     appearance: 'El aspecto de esta ventana.',
-    home: 'En qué pi corre este shell.',
     updates: 'Lo que corre en esta máquina y si hay algo más nuevo.',
     account: 'Qué proveedores tienen sesión abierta y dónde iniciar o cerrar sesión.',
     language: 'Las palabras de esta app, en inglés o en español.',
@@ -155,10 +142,6 @@ const SPANISH: typeof ENGLISH = {
       'Mira tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.',
     about: 'Qué versión es esta.',
   },
-  // The two answers keep the names the home setting itself draws in Spanish
-  // (`sidebar/home-copy.ts`): one word, one owner.
-  homeExplain:
-    'Mi pi usa la instalación de pi que ya está en la máquina: los inicios de sesión, los modelos locales y los chats aparecen en la terminal. Separado crea un espacio limpio en ~/.gentle-shell/agent y no toca nada más.',
   appName: 'Gentle Shell Desktop',
   version: (version) => `Versión ${version}`,
   versionUnknown: 'Versión desconocida',

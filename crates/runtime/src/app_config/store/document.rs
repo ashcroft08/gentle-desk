@@ -6,7 +6,6 @@
 
 use serde::Serialize;
 
-use gentle_backend::home::HomeChoice;
 use gentle_core::i18n::Language;
 
 use super::super::config::{AppConfig, WorkspaceEntry, CONFIG_VERSION};
@@ -54,10 +53,6 @@ struct DocumentRef<'a> {
     /// wrote, and an absent key reads as off (web-push S3, T3).
     #[serde(skip_serializing_if = "is_phone_push_off")]
     phone_push: bool,
-    /// Written only once the user chose, so a file of a user who never saw the
-    /// welcome screen stays byte-for-byte what older builds wrote.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    shell_home: Option<HomeChoice>,
     /// How the window was closed, written only once a close recorded it, for the
     /// same reason: a run that never closed a window writes the document older
     /// builds wrote. It reads back leniently through the field's own
@@ -116,7 +111,6 @@ pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
         notifications: config.notifications,
         phone_access: config.phone_access,
         phone_push: config.phone_push,
-        shell_home: config.shell_home,
         window: config.window,
         last_run_version: config.last_run_version.as_deref(),
         skipped_update: config.skipped_update.as_deref(),

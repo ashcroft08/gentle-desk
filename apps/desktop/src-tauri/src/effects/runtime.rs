@@ -19,7 +19,7 @@ use gentle_app::ChatCommand;
 use gentle_backend::chat_host::{
     ChatHost, Clock, Limits, ProcessSpawner, Spawner, SystemClock, TaggedEvent,
 };
-use gentle_backend::home::{with_home_flag, HomeChoice, HomeEnv};
+use gentle_backend::home::{with_home_flag, HomeEnv};
 use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
@@ -56,9 +56,6 @@ pub struct RuntimeExecutor {
     /// Set by the close before anything else: from then on no command resolves a
     /// launcher, builds a host or starts a child.
     closed: AtomicBool,
-    /// The home the user chose on the welcome screen, as the config said when
-    /// the app started: a later change takes effect on the next start.
-    home_choice: Option<HomeChoice>,
     /// The spawner once the host was built, so the orchestrator mode can reach
     /// the children started from now on (0.1.12, S1, T4): the host holds it as
     /// `Arc<dyn Spawner>`, and this is the same spawner.
@@ -81,7 +78,6 @@ impl RuntimeExecutor {
             folders,
             holder,
             closed: AtomicBool::new(false),
-            home_choice: None,
             spawner: Mutex::new(None),
             forwarded_args: Mutex::new(None),
         }
@@ -94,12 +90,6 @@ impl RuntimeExecutor {
     /// child.
     pub fn set_forwarded_args(&self, args: Vec<OsString>) {
         *lock(&self.forwarded_args) = Some(args);
-    }
-
-    /// The home the children are started with (the user's choice).
-    pub fn with_home_choice(mut self, choice: Option<HomeChoice>) -> Self {
-        self.home_choice = choice;
-        self
     }
 
     /// Stops accepting new work: the close flow's first step, and the reason a
@@ -180,11 +170,7 @@ impl RuntimeExecutor {
     /// `gentle_backend::chat_host::spawner`; this run simply never arms it.
     fn spawner(&self) -> Result<Arc<ProcessSpawner>, String> {
         let forwarded = lock(&self.forwarded_args).clone();
-        let spawner = Arc::new(spawner(
-            self.holder.language(),
-            self.home_choice,
-            forwarded,
-        )?);
+        let spawner = Arc::new(spawner(self.holder.language(), forwarded)?);
         *lock(&self.spawner) = Some(Arc::clone(&spawner));
         Ok(spawner)
     }
@@ -505,17 +491,10 @@ fn unasked_session_mode(chat: gentle_app::ChatId, change: Option<SessionMode>) -
 /// The spawner of one child per chat, with the launcher this run resolves and
 /// the arguments this process was started with (a home flag is added when they
 /// name none).
-fn spawner(
-    language: Language,
-    choice: Option<HomeChoice>,
-    forwarded: Option<Vec<OsString>>,
-) -> Result<ProcessSpawner, String> {
+fn spawner(language: Language, forwarded: Option<Vec<OsString>>) -> Result<ProcessSpawner, String> {
     let args: Vec<OsString> = with_home_flag(
         forwarded.unwrap_or_else(|| std::env::args_os().skip(1).collect()),
-        &HomeEnv {
-            choice,
-            ..HomeEnv::from_process()
-        },
+        &HomeEnv::from_process(),
     );
     let launcher = launcher::resolve(&LauncherEnv::from_process()).map_err(|error| {
         // Logged once, here: a notice saying "not available" is for the user,

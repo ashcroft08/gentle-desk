@@ -17,10 +17,10 @@
 //! - the Account pane's auth view and the Updates pane's update view, each of
 //!   which IS a read (the Usage view reads its own dedicated cached command);
 //! - the General pane's environment check (0.9.0 general T2, S2-S6): one row per
-//!   tool the app and the shell depend on. The shell's and pi's rows are the
-//!   versions read the Updates slice already made - the same one
-//!   `gentle-shell --version` run, never a second one - and node and git are the
-//!   load's only two extra bounded probes.
+//!   tool the app and the shell depend on. The shell's row is the version read
+//!   the Updates slice already made - the same one `gentle-shell --version` run,
+//!   never a second one - and node and git are the load's only two extra bounded
+//!   probes.
 //!
 //! What it deliberately does not carry: a chat's profiles, session mode or
 //! images. Those are per chat, they are read through that chat's own child, and
@@ -43,8 +43,8 @@ use gentle_core::i18n::Language;
 use gentle_runtime::chat_runtime::PackagesRead;
 
 use crate::contract::{
-    AuthView, FontSizeView, FontView, GeneralView, HomeChoiceView, LanguageView, NotificationsMode,
-    ShellView, ThemeView, UpdatesView,
+    AuthView, FontSizeView, FontView, GeneralView, LanguageView, NotificationsMode, ShellView,
+    ThemeView, UpdatesView,
 };
 use crate::settings::{self, FileRead, ProviderProbe, ToolProbe, VersionProbe, WebGet};
 
@@ -73,7 +73,8 @@ pub struct SettingsConfig {
     /// carried and never applied - the load reports the real state, which is what
     /// offers to stop skipping.
     pub skipped_update: Option<String>,
-    /// The shell and the home this run sees, which the Home section draws.
+    /// The shell this run sees: whether the launcher resolves and where the
+    /// install stands.
     pub shell: ShellView,
     /// The version this run RUNS as, which the About section draws.
     pub app_version: Option<String>,
@@ -95,20 +96,17 @@ pub struct Reads {
     /// `auth.json` in the agent directory, `None` when no agent directory
     /// resolves.
     pub auth: Option<PathBuf>,
-    /// The agent directory itself, where the package read looks for the
-    /// installed gentle-pi package under "Mi pi".
-    pub agent: Option<PathBuf>,
     /// One `auth check --no-refresh` per provider.
     pub probe: ProviderProbe,
     /// `gentle-shell --version`, the one process that names both versions.
     pub versions: VersionProbe,
-    /// The release manifest and pi's registry, one GET each.
+    /// The release manifest and the shell's registry, one GET each.
     pub web: WebGet,
     /// One bounded `node --version` / `git --version` run each: the General
     /// page's environment check (0.9.0 general T2, S3). One ask per tool per
     /// load, never on the window's thread, because the whole gather is on a
-    /// blocking worker. The shell's and pi's rows are NOT asked here: they are the
-    /// versions read the Updates rows already made from the same load.
+    /// blocking worker. The shell's row is NOT asked here: it is the version read
+    /// the Updates row already made from the same load.
     pub tools: ToolProbe,
     /// The extensions read over ONE open chat's child (packages-status T1, S1-S5):
     /// `Unasked` when no chat is open, so a load with nothing to ask touches no
@@ -155,8 +153,7 @@ pub struct SettingsSnapshot {
     /// When the app notifies the user, live like the theme and carried for the
     /// same reason: the Settings pane draws the mode this run holds.
     pub notifications: NotificationsMode,
-    /// The shell, its home and where installing it stands: what the Home section
-    /// draws. Live, like the theme.
+    /// The shell and where installing it stands. Live, like the theme.
     pub shell: ShellView,
     /// The version this run runs as, which the About section draws, or `None`
     /// for a run that never named one.
@@ -169,7 +166,7 @@ pub struct SettingsSnapshot {
     /// Where the shell's authentication stands: one row per provider the store
     /// lists, with its own check's answer. Names only, never a key or a token.
     pub auth: AuthView,
-    /// What the machine runs and what is published for it: the desk, pi and
+    /// What the machine runs and what is published for it: the desk and
     /// gentle-shell, each row with its own answer and its own reason for having
     /// none.
     pub updates: UpdatesView,
@@ -203,22 +200,12 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
     // Whether this machine has the shell at all, which the environment check takes
     // from the shell view instead of resolving the launcher a second time (S3).
     let launcher_found = config.shell.launcher_found;
-    // The home the update buttons run against (no choice is the separate home, the
-    // rule the shell view and the config apply).
-    let home = config.shell.choice.unwrap_or(HomeChoiceView::Isolated);
-    // pi-health S5: under "Mi pi" the Gentle Shell row measures the gentle-pi
-    // package the button changes, read from the linked agent home.
-    let package = (home == HomeChoiceView::Link)
-        .then(|| {
-            settings::updates_package_version(&reads.files, reads.agent.as_deref(), reads.language)
-        })
-        .flatten();
     // The one chat's extensions, read ONCE here (S2): the ask blocks on the
     // channel's own deadline, which is why the caller gathers off the window's
     // thread, and `Unasked` costs nothing at all.
     let packages = (reads.packages)();
-    // The Updates rows first: their two version rows ARE the environment check's
-    // shell and pi, from the one `gentle-shell --version` run of this load.
+    // The Updates rows first: their shell row IS the environment check's shell,
+    // from the one `gentle-shell --version` run of this load.
     let updates = settings::updates_view(
         reads.desk_version.as_deref(),
         reads.desk_manifest.as_deref(),
@@ -229,14 +216,12 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
         // The dialog's own load IS a check, so its rows were read just now.
         now_ms,
         &packages,
-        package.as_deref(),
     );
-    // The environment check, from the versions read just above plus one bounded
+    // The environment check, from the version read just above plus one bounded
     // probe per tool that prints its own (S3). git's row exists whatever its
     // probe answers (S6).
     let general = settings::general_view(
         &updates,
-        home,
         launcher_found,
         &reads.tools,
         reads.language,

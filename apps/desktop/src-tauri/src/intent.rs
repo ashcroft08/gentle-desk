@@ -41,8 +41,6 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // So is the notifications mode (notifications S4): a field of the config,
         // answered by `bridge::notifications` the same way.
         UiIntent::SetNotifications { .. } => return None,
-        // So is the chosen home (shell-choice): a field of the config.
-        UiIntent::SetShellHome { .. } => return None,
         // And so is the version the user skipped (0.8.0 settings-polish S1): a
         // field of the config, answered by `bridge::settings` the same way.
         UiIntent::SkipUpdate { .. } | UiIntent::UnskipUpdate => return None,
@@ -60,8 +58,6 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // same seam the thread's Copy writes through), so the command layer
         // answers it before asking this.
         UiIntent::CopyText { .. } => return None,
-        // The relaunch is the bridge's: it needs the window handle.
-        UiIntent::RestartApp => return None,
         // So are the install and the look for the launcher.
         UiIntent::InstallShell | UiIntent::CheckShellAgain => return None,
         UiIntent::RestartChat { chat_id } => {

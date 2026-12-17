@@ -39,7 +39,6 @@
   import MissingShell from './install/MissingShell.svelte'
   import Home from './home/Home.svelte'
   import { homeCopy } from './home/copy'
-  import Welcome from './welcome/Welcome.svelte'
   import WhatsNewDialog from './whats-new/WhatsNewDialog.svelte'
   import { appCopy } from './app-copy'
   import { dispatchIntent, renameSession } from './bridge'
@@ -202,16 +201,9 @@
   state={update} onInstall={() => void install()} onRetry={() => void retry()}
   onDismiss={() => (update = dismissed(update))}
 />
-{#if chat.shell.ask}
-  <!-- The home question comes first among the things that can be asked, but
-       Rust only reports it once the app can run (the launcher resolves), so it
-       is never put to someone whose gentle-shell is still missing
-       (shell-choice S2, S4). -->
-  <Welcome piPath={chat.shell.pi_path ?? ''} />
-{:else if !chat.shell.launcher_found}
+{#if !chat.shell.launcher_found}
   <!-- Nothing here works without gentle-shell, so while the launcher is missing
-       the install screen is what the window holds; the home question only
-       appears once the app can run. -->
+       the install screen is what the window holds. -->
   <MissingShell install={chat.shell.install} />
 {:else}
 <a class="skip" href="#main">{copy.skipToChat}</a>

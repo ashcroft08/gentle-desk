@@ -1,7 +1,8 @@
 // The About pane (settings-redesign S9, L5, L6, L7): the maintainer's "aquí lo
 // siento muy vacío" answered with the real facts only - the app and its version,
-// the two installed versions the Updates read ALREADY knows, when that read last
-// ran (D8), and the repository - never an invented number and never a new read.
+// the installed Gentle Shell version the Updates read ALREADY knows, when that
+// read last ran (D8), and the repository - never an invented number and never a
+// new read.
 //
 // The what's-new button (D6, D7, T5's read): the pane owns the click, asks the
 // shell for the notes of the version this run RUNS as, and draws NOTHING when
@@ -40,7 +41,6 @@ function read(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.8.1', latest: '0.8.1', update_available: false },
-    pi: { current: '4.8.0', latest: '4.8.0', update_available: false },
     shell: { current: '4.8.0', latest: '4.8.0', update_available: false },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -78,29 +78,30 @@ describe('the About pane', () => {
     expect(pane.querySelector('.atitle .aver')?.textContent).toBe('Version 0.8.1')
   })
 
-  it('draws the two installed versions the Updates read already knew', () => {
+  it('draws the installed Gentle Shell version the Updates read already knew', () => {
     const pane = draw()
 
-    // The rows are named by the Updates pane's own dictionary - one word, one
-    // owner - and carry the versions that read reported, verbatim.
+    // The row is named by the Updates pane's own dictionary - one word, one
+    // owner - and carries the version that read reported, verbatim.
     expect(fact(pane, 'Gentle Shell').value).toBe('4.8.0')
-    expect(fact(pane, 'pi').value).toBe('4.8.0')
+    // And no pi row is drawn.
+    expect([...pane.querySelectorAll('.afact dt')].map((dt) => dt.textContent?.trim())).toEqual([
+      'Gentle Shell',
+      'Repository',
+    ])
   })
 
   it('says unknown, never a guess, when the read named no version', () => {
     const pane = draw('0.8.1', read({
-      pi: { current: null, latest: null, update_available: null },
       shell: { current: null, latest: null, update_available: null },
     }))
 
     expect(fact(pane, 'Gentle Shell').value).toBe('unknown')
-    expect(fact(pane, 'pi').value).toBe('unknown')
 
-    // And before any read answered at all, both rows say the same word.
+    // And before any read answered at all, the row says the same word.
     cleanup()
     const none = draw('0.8.1', null)
     expect(fact(none, 'Gentle Shell').value).toBe('unknown')
-    expect(fact(none, 'pi').value).toBe('unknown')
   })
 
   // D8: the same Updates read names when it last ran, in the age rule the pane

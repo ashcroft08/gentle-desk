@@ -1,9 +1,9 @@
 //! The environment check (0.9.0 general T2, S2-S6): one row per tool this app
-//! and the shell depend on - Gentle Shell, pi, node, git - each with the state
-//! it is in and the version it printed.
+//! and the shell depend on - Gentle Shell, node, git - each with the state it is
+//! in and the version it printed.
 //!
-//! Every fact is a read the app already knows how to run (S3): the shell's and
-//! pi's versions are the Updates rows' own, taken from the SAME one
+//! Every fact is a read the app already knows how to run (S3): the shell's
+//! version is the Updates row's own, taken from the SAME one
 //! `gentle-shell --version` run, so the page never starts that probe a second
 //! time; node and git are two bounded `--version` runs of the shape
 //! `settings::run` already has - `without_console`, stdin null, an 8 s budget,
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use gentle_core::i18n::Language;
 
 use super::ToolProbe;
-use crate::contract::{GeneralView, HomeChoiceView, ToolKind, ToolRow, ToolState, UpdatesView};
+use crate::contract::{GeneralView, ToolKind, ToolRow, ToolState, UpdatesView};
 
 /// How long one tool's own `--version` may take: the same 8 s budget the version
 /// probe and the update check's GETs work to. A run that outlives it is killed
@@ -51,17 +51,13 @@ pub enum ToolAnswer {
 }
 
 /// The real probe: one bounded `node --version` / `git --version` run each,
-/// without a console window and without a stdin to wait on (S3), and the user's
-/// own `pi --version` under "Mi pi" (pi-health S1). The shell is never asked
-/// here, and under "Separado" neither is pi: those rows are the versions read
-/// the Updates rows already made, and asking would start that launch twice.
+/// without a console window and without a stdin to wait on (S3). The shell is
+/// never asked here: its row is the version read the Updates row already made,
+/// and asking would start that launch twice.
 pub fn probe() -> ToolProbe {
     Arc::new(|tool: ToolKind, _language: Language| match tool {
         ToolKind::Node => read("node", TOOL_TIMEOUT, &["--version"], node_version),
         ToolKind::Git => read("git", TOOL_TIMEOUT, &["--version"], git_version),
-        // The user's OWN `pi`, as this machine's `PATH` answers it: the one the
-        // "Mi pi" update buttons run (pi-health S1). Asked only under that home.
-        ToolKind::Pi => read_pi(),
         // Never asked by the load; answered honestly if it ever were.
         ToolKind::GentleShell => ToolAnswer::Unreadable,
     })
@@ -73,14 +69,13 @@ pub fn probe() -> ToolProbe {
 ///
 /// `launcher_found` is the shell view's own answer - the launcher the bridge
 /// resolved - so the check never resolves it again: a machine where it does not
-/// resolve has no shell, and the pi it carries comes with it.
+/// resolve has no shell.
 ///
 /// `now_ms` is the load's ONE reading of the clock (S4): the same instant the
 /// Updates rows were worded from, so the two pages can never disagree about when
 /// they last read the machine.
 pub fn view(
     updates: &UpdatesView,
-    home: HomeChoiceView,
     launcher_found: bool,
     tools: &ToolProbe,
     language: Language,
@@ -93,14 +88,6 @@ pub fn view(
                 updates.shell.current.as_deref(),
                 launcher_found,
             ),
-            match home {
-                // pi-health S1: the buttons run the user's own `pi`, so the row is
-                // what THAT `pi` answers, whatever the shell carries.
-                HomeChoiceView::Link => row(ToolKind::Pi, tools.as_ref()(ToolKind::Pi, language)),
-                HomeChoiceView::Isolated => {
-                    carried(ToolKind::Pi, updates.pi.current.as_deref(), launcher_found)
-                }
-            },
             row(ToolKind::Node, tools.as_ref()(ToolKind::Node, language)),
             row(ToolKind::Git, tools.as_ref()(ToolKind::Git, language)),
         ],
@@ -156,48 +143,6 @@ fn unreadable(tool: ToolKind) -> ToolRow {
         state: ToolState::Unreadable,
         version: None,
     }
-}
-
-/// The user's own `pi --version`, resolved the way the terminal wrapper resolves
-/// it. On Windows `pi` is a `.cmd` shim (npm and pnpm both install one), which a
-/// direct spawn never finds - it only looks for `pi.exe` - so it runs through
-/// `cmd /C`, which applies `PATHEXT`. `cmd` exits 1 for a name it cannot find, the
-/// same as for a run that failed, so whether `pi` is on the `PATH` at all is asked
-/// first and answers [`ToolAnswer::Missing`].
-fn read_pi() -> ToolAnswer {
-    if !on_path("pi") {
-        return ToolAnswer::Missing;
-    }
-    if cfg!(windows) {
-        read("cmd", TOOL_TIMEOUT, &["/C", "pi", "--version"], pi_version)
-    } else {
-        read("pi", TOOL_TIMEOUT, &["--version"], pi_version)
-    }
-}
-
-/// Whether `name` is a file in a `PATH` directory, under any of the extensions the
-/// platform runs (`PATHEXT` on Windows, none elsewhere). A lookup only: nothing is
-/// run and nothing of the machine's paths leaves this function.
-fn on_path(name: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-    let extensions: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT")
-            .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_owned())
-            .split(';')
-            .filter(|ext| !ext.is_empty())
-            .map(str::to_owned)
-            .collect()
-    } else {
-        Vec::new()
-    };
-    std::env::split_paths(&path).any(|dir| {
-        dir.join(name).is_file()
-            || extensions
-                .iter()
-                .any(|ext| dir.join(format!("{name}{ext}")).is_file())
-    })
 }
 
 /// One bounded `<program> <args>` run, read by `version`'s own rule.
@@ -280,24 +225,6 @@ fn node_version(text: &str) -> Option<String> {
     shaped.then(|| token.to_owned())
 }
 
-/// pi's rule (pi-health S1): the first word that is digits and dots with at
-/// least one dot, so `1.6.0`, `v1.6.0` and `pi 1.6.0` all read `1.6.0`. The `v`
-/// is tolerated and dropped; a bare `pi`, an error line or an empty answer is no
-/// version.
-fn pi_version(text: &str) -> Option<String> {
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())?
-        .split_whitespace()
-        .find_map(|word| {
-            let digits = word.strip_prefix('v').unwrap_or(word);
-            (digits.starts_with(|c: char| c.is_ascii_digit())
-                && digits.contains('.')
-                && digits.chars().all(|c| c.is_ascii_digit() || c == '.'))
-            .then(|| digits.to_owned())
-        })
-}
-
 /// git's rule: `git --version` prints `git version 2.51.0.windows.1`, so the
 /// version is what follows git's own name, cut at the first character that is
 /// not a digit or a dot: the build tag is the platform's, not the version's, and
@@ -334,15 +261,11 @@ mod tests {
             .collect()
     }
 
-    /// A versions read's answer with the two rows the Updates pane draws from it.
-    fn updates(shell: Option<&str>, pi: Option<&str>) -> UpdatesView {
+    /// A versions read's answer with the shell row the Updates pane draws from it.
+    fn updates(shell: Option<&str>) -> UpdatesView {
         UpdatesView {
             shell: VersionRowView {
                 current: shell.map(str::to_owned),
-                ..VersionRowView::default()
-            },
-            pi: VersionRowView {
-                current: pi.map(str::to_owned),
                 ..VersionRowView::default()
             },
             ..UpdatesView::default()
@@ -363,70 +286,11 @@ mod tests {
         });
         view(
             updates,
-            HomeChoiceView::Isolated,
             launcher_found,
             &tools,
             Language::En,
             1_700_000_000_000,
         )
-    }
-
-    /// pi-health S1: the pi row under "Mi pi", over a probe that answers `pi`.
-    fn check_link(updates: &UpdatesView, pi: ToolAnswer) -> GeneralView {
-        let tools: ToolProbe = Arc::new(move |tool: ToolKind, _language: Language| match tool {
-            ToolKind::Pi => pi.clone(),
-            ToolKind::Node | ToolKind::Git => ToolAnswer::Missing,
-            other => panic!("the environment check never spawns {other:?}"),
-        });
-        view(
-            updates,
-            HomeChoiceView::Link,
-            true,
-            &tools,
-            Language::En,
-            1_700_000_000_000,
-        )
-    }
-
-    /// S1: the user's own `pi` is read by the first digits-and-dots word, with a
-    /// leading `v` and a `pi ` prefix tolerated.
-    #[test]
-    fn pi_prints_the_version_in_any_of_its_shapes() {
-        for (text, expected) in [
-            ("1.6.0\n", Some("1.6.0")),
-            ("v1.6.0", Some("1.6.0")),
-            ("pi 1.6.0\n", Some("1.6.0")),
-            ("pi v1.6.0", Some("1.6.0")),
-            ("\n  1.6.0  \n", Some("1.6.0")),
-            ("", None),
-            ("pi", None),
-            ("1", None),
-            ("pi: command not found", None),
-            ("Cannot find module 'C:\\x\\cli.js'", None),
-        ] {
-            assert_eq!(pi_version(text).as_deref(), expected, "{text:?}");
-        }
-    }
-
-    /// S1: under "Mi pi" the row is the user's own pi, not the shell's, and a pi
-    /// that is broken or absent says so even when the shell printed a version.
-    #[test]
-    fn under_mi_pi_the_pi_row_is_the_users_own_pi() {
-        let updates = updates(Some("4.9.0"), Some("1.6.1"));
-
-        let own = check_link(&updates, ToolAnswer::Installed("1.6.0".to_owned()));
-        assert_eq!(
-            (own.tools[1].state, own.tools[1].version.as_deref()),
-            (ToolState::Installed, Some("1.6.0"))
-        );
-        assert_eq!(own.tools[0].version.as_deref(), Some("4.9.0"));
-
-        let broken = check_link(&updates, ToolAnswer::Unreadable);
-        assert_eq!(broken.tools[1].state, ToolState::Unreadable);
-        assert_eq!(broken.tools[1].version, None);
-
-        let absent = check_link(&updates, ToolAnswer::Missing);
-        assert_eq!(absent.tools[1].state, ToolState::Missing);
     }
 
     /// node's rule: the first word it prints, `v` and all, because that is what
@@ -509,7 +373,7 @@ mod tests {
     #[test]
     fn a_probe_that_answered_draws_installed_with_its_version() {
         let view = check(
-            &updates(Some("4.9.0"), Some("1.6.0")),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Installed("v24.11.1".to_owned()),
             ToolAnswer::Installed("2.51.0".to_owned()),
@@ -523,7 +387,6 @@ mod tests {
                     ToolState::Installed,
                     Some("4.9.0".to_owned())
                 ),
-                (ToolKind::Pi, ToolState::Installed, Some("1.6.0".to_owned())),
                 (
                     ToolKind::Node,
                     ToolState::Installed,
@@ -543,35 +406,34 @@ mod tests {
     #[test]
     fn a_tool_that_is_not_there_is_missing_and_one_that_did_not_answer_is_unreadable() {
         let missing = check(
-            &updates(Some("4.9.0"), Some("1.6.0")),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Missing,
             ToolAnswer::Missing,
         );
+        assert_eq!(missing.tools[1].state, ToolState::Missing);
+        assert_eq!(missing.tools[1].version, None);
         assert_eq!(missing.tools[2].state, ToolState::Missing);
-        assert_eq!(missing.tools[2].version, None);
-        assert_eq!(missing.tools[3].state, ToolState::Missing);
 
         // A probe that ran out of its budget cannot be told apart from one that
         // answered nonsense: both are the same "could not be read" state.
         let unreadable = check(
-            &updates(Some("4.9.0"), Some("1.6.0")),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Unreadable,
             ToolAnswer::Unreadable,
         );
+        assert_eq!(unreadable.tools[1].state, ToolState::Unreadable);
+        assert_eq!(unreadable.tools[1].version, None);
         assert_eq!(unreadable.tools[2].state, ToolState::Unreadable);
-        assert_eq!(unreadable.tools[2].version, None);
-        assert_eq!(unreadable.tools[3].state, ToolState::Unreadable);
     }
 
-    /// S3: the shell's and pi's rows are the versions the Updates read already
-    /// answered, and each row follows its own version - one tool missing its
-    /// version does not blank the other.
+    /// S3: the shell's row is the version the Updates read already answered,
+    /// and it follows its own version without blanking the other rows.
     #[test]
-    fn the_shell_and_pi_rows_follow_the_versions_read() {
+    fn the_shell_row_follows_the_versions_read() {
         let view = check(
-            &updates(Some("4.9.0"), None),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Installed("v24.11.1".to_owned()),
             ToolAnswer::Installed("2.51.0".to_owned()),
@@ -579,12 +441,24 @@ mod tests {
 
         assert_eq!(view.tools[0].state, ToolState::Installed);
         assert_eq!(view.tools[0].version.as_deref(), Some("4.9.0"));
-        assert_eq!(
-            view.tools[1].state,
-            ToolState::Unreadable,
-            "the run printed the shell's version and nothing for pi"
+        assert_eq!(view.tools[1].version.as_deref(), Some("v24.11.1"));
+        assert_eq!(view.tools[2].version.as_deref(), Some("2.51.0"));
+    }
+
+    /// S3: when the run printed nothing for the shell, only the shell row says
+    /// unreadable; node and git keep their own answers.
+    #[test]
+    fn a_shell_with_no_version_leaves_the_other_rows_alone() {
+        let view = check(
+            &updates(None),
+            true,
+            ToolAnswer::Installed("v24.11.1".to_owned()),
+            ToolAnswer::Installed("2.51.0".to_owned()),
         );
-        assert_eq!(view.tools[1].version, None);
+
+        assert_eq!(view.tools[0].state, ToolState::Unreadable);
+        assert_eq!(view.tools[0].version, None);
+        assert_eq!(view.tools[1].state, ToolState::Installed);
     }
 
     /// The one failure that means "this machine does not have the shell": the
@@ -593,7 +467,7 @@ mod tests {
     #[test]
     fn a_machine_without_the_launcher_is_missing_and_never_unreadable() {
         let view = check(
-            &updates(None, None),
+            &updates(None),
             false,
             ToolAnswer::Installed("v24.11.1".to_owned()),
             ToolAnswer::Installed("2.51.0".to_owned()),
@@ -601,10 +475,8 @@ mod tests {
 
         assert_eq!(view.tools[0].state, ToolState::Missing);
         assert_eq!(view.tools[0].version, None);
-        assert_eq!(view.tools[1].state, ToolState::Missing);
-        assert_eq!(view.tools[1].version, None);
         assert_eq!(
-            view.tools[2].state,
+            view.tools[1].state,
             ToolState::Installed,
             "node has nothing to do with the shell's launcher"
         );
@@ -614,7 +486,7 @@ mod tests {
     #[test]
     fn the_check_carries_the_instant_it_read() {
         let view = check(
-            &updates(Some("4.9.0"), Some("1.6.0")),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Missing,
             ToolAnswer::Missing,
@@ -627,7 +499,7 @@ mod tests {
     #[test]
     fn a_row_never_carries_a_path_or_a_tools_stderr() {
         let view = check(
-            &updates(Some("4.9.0"), Some("1.6.0")),
+            &updates(Some("4.9.0")),
             true,
             ToolAnswer::Installed("v24.11.1".to_owned()),
             ToolAnswer::Installed("2.51.0".to_owned()),
@@ -639,12 +511,11 @@ mod tests {
             concat!(
                 r#"{"tools":["#,
                 r#"{"tool":"GentleShell","state":"Installed","version":"4.9.0"},"#,
-                r#"{"tool":"Pi","state":"Installed","version":"1.6.0"},"#,
                 r#"{"tool":"Node","state":"Installed","version":"v24.11.1"},"#,
                 r#"{"tool":"Git","state":"Installed","version":"2.51.0"}"#,
                 r#"],"checked_ms":1700000000000.0}"#,
             ),
-            "the four rows, state and version only"
+            "the three rows, state and version only"
         );
     }
 
@@ -710,15 +581,6 @@ mod tests {
         });
 
         assert_eq!(answer, ToolAnswer::Installed("1.2.3".to_owned()));
-    }
-
-    /// pi-health S1: a name on no `PATH` is not there, and one that is, is.
-    #[test]
-    fn on_path_finds_a_program_only_when_it_is_there() {
-        assert!(!on_path("gentle-desk-no-such-tool-anywhere"));
-        if cfg!(windows) {
-            assert!(on_path("cmd"), "cmd.exe is on every Windows PATH");
-        }
     }
 
     /// And a run that exits badly is unreadable even when it printed something:

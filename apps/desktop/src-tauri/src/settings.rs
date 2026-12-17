@@ -25,7 +25,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gentle_backend::home::HomeChoice;
 use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::{messages, Language};
 
@@ -43,8 +42,8 @@ pub use auth::view as auth_view;
 pub use general::{view as general_view, ToolAnswer};
 pub use paths::SettingsPaths;
 pub use updates::{
-    learned_nothing as updates_learned_nothing, package_version as updates_package_version,
-    view as updates_view, without_skipped as updates_without_skipped, PI_REGISTRY, SHELL_REGISTRY,
+    learned_nothing as updates_learned_nothing, view as updates_view,
+    without_skipped as updates_without_skipped, SHELL_REGISTRY,
 };
 pub use usage::view as usage_view;
 pub use watch::{Changed, Dirs, SettingsWatch};
@@ -70,9 +69,8 @@ pub struct ProviderAnswer {
 pub type ProviderProbe =
     Arc<dyn Fn(&str, Language) -> Result<ProviderAnswer, String> + Send + Sync>;
 
-/// Runs `gentle-shell --version` and answers what it printed: the line for the
-/// shell and the line for the pi it runs, both read by
-/// [`gentle_runtime::updates::parse_version_output`].
+/// Runs `gentle-shell --version` and answers what it printed: the shell's own
+/// version line, read by [`gentle_runtime::updates::parse_version_output`].
 ///
 /// The failure is worded in the language it is asked in like its siblings even
 /// though the Updates pane has no row for it: the version probe and the provider
@@ -81,7 +79,7 @@ pub type ProviderProbe =
 pub type VersionProbe = Arc<dyn Fn(Language) -> Result<String, String> + Send + Sync>;
 
 /// One GET of an https address, answering the body. Used for the release
-/// manifest (the desk's own version), for pi's npm entry and for the shell's
+/// manifest (the desk's own version) and for the shell's npm entry
 /// (0.8.1 settings-polish S6).
 pub type WebGet = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
 
@@ -114,11 +112,17 @@ pub struct SettingsSeams {
     pub tools: ToolProbe,
 }
 
+impl Default for SettingsSeams {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SettingsSeams {
-    /// The real seams of this run: the files and flags the home choice resolves,
-    /// the launcher this machine has, and one bounded GET.
-    pub fn new(choice: Option<HomeChoice>) -> Self {
-        let paths = paths::resolve(choice);
+    /// The real seams of this run: the files and flags the isolated home
+    /// resolves, the launcher this machine has, and one bounded GET.
+    pub fn new() -> Self {
+        let paths = paths::resolve();
         let home_args = Arc::new(paths.home_args.clone());
         let agent = paths.agent.clone();
         Self {
@@ -193,15 +197,15 @@ pub type NodeProbe =
 /// T2, S3): the tool it is asked about, and the typed answer - installed with the
 /// version it printed, missing from the machine, or unreadable.
 ///
-/// Only `node` and `git` are ever asked: the shell's and pi's rows are the
-/// versions read the Updates rows already made, and a second launch of that probe
-/// is exactly what this seam exists to avoid. The answer is typed rather than a
+/// Only `node` and `git` are ever asked: the shell's row is the version read the
+/// Updates rows already made, and a second launch of that probe is exactly what
+/// this seam exists to avoid. The answer is typed rather than a
 /// message because nothing of a tool's own words may travel (S5): no raw stderr,
 /// no path, no command line.
 pub type ToolProbe = Arc<dyn Fn(ToolKind, Language) -> ToolAnswer + Send + Sync>;
 
 /// The real version probe: `gentle-shell --version`, which prints the shell's
-/// version and the version of the pi it runs, with the same home flags.
+/// version, with the same home flags.
 pub fn version_probe(home_args: Arc<Vec<OsString>>) -> VersionProbe {
     Arc::new(move |language: Language| {
         let mut args = (*home_args).clone();

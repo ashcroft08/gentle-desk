@@ -1,7 +1,6 @@
 // The screen for a machine with no gentle-shell (shell-choice S4). It explains
-// that the app cannot work without it, says what the command installs and that
-// where chats and sign-ins live is the choice after it, and asks for
-// permission: nothing is installed until the user presses the install button,
+// that the app cannot work without it, says what the command installs, and asks
+// for permission: nothing is installed until the user presses the install button,
 // and the screen follows the install it started (running, done, failed) and
 // offers to look again.
 
@@ -43,16 +42,6 @@ describe('the missing gentle-shell screen', () => {
     expect(
       screen.getByText(
         'This installs the gentle-shell program only, about 250 MB, in the npm global folder. It makes no place for chats or sign-ins.',
-      ),
-    ).toBeTruthy()
-  })
-
-  it('says where chats and sign-ins live is a separate choice, made next', () => {
-    draw()
-
-    expect(
-      screen.getByText(
-        'Where your chats and sign-ins live is a separate choice, made next: your own pi, or a space of its own.',
       ),
     ).toBeTruthy()
   })

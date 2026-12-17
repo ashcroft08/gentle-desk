@@ -4,9 +4,9 @@
   // (settings-snapshot). Nothing here checks on its own, so a pane that is visited
   // while the load is still on its way says so quietly and never blocks.
   //
-  // The first card is the three rows - this app, pi and Gentle Shell - each with
-  // what it runs, what is published and its own action, the tag that summarises
-  // them, the sentence of a read that failed, and when it all was last read (S8).
+  // The first card is the two rows - this app and Gentle Shell - each with what
+  // it runs, what is published and its own action, the tag that summarises them,
+  // the sentence of a read that failed, and when it all was last read (S8).
   // The rules that pick a shape live in `./updates`; the rows are drawn by
   // `UpdateRows.svelte`.
   //
@@ -29,12 +29,10 @@
   // dialog's one coalesced load, and pi's own explicit check, whose answer arrives
   // as a pushed packages slice.
   //
-  // WHICH command an action runs is the home's (updates-by-home S4): under each
-  // button is one quiet mono line with the exact line Rust will start -
-  // `gentle-shell ...` on Separado, `pi ...` on Mi pi - read from the one table in
-  // `./update-commands`, and never a guess when Mi pi has no measured stable
-  // version to install. A terminal that refuses answers with its own line, drawn
-  // here as it always was, under the button that asked and cleared by the next one.
+  // Under each button is one quiet mono line with the exact line Rust will start -
+  // `gentle-shell ...` - read from the one table in `./update-commands`. A
+  // terminal that refuses answers with its own line, drawn here as it always was,
+  // under the button that asked and cleared by the next one.
   //
   // "Skip this version" (S1, S2, D9) is the quiet one: a plain secondary `.btn` on
   // the row whose version is the newest on offer, and "Stop skipping" once that row
@@ -43,7 +41,6 @@
   // the skip it just made.
   import { checkPackages, dispatchIntent, openTerminal } from '../bridge'
   import type {
-    HomeChoiceView,
     PackagesView_Serialize as PackagesView,
     TerminalActionView,
     UpdatesView_Serialize as UpdatesView,
@@ -53,7 +50,7 @@
   import ExtensionsBlock from './ExtensionsBlock.svelte'
   import ChatsGate from './ChatsGate.svelte'
   import UpdateRows from './UpdateRows.svelte'
-  import { commandAction, commandLine, drawnLine } from './update-commands'
+  import { commandAction, commandLine } from './update-commands'
   import { cardOf, type RowAction } from './updates'
   import { updatesCopy } from './updates-copy'
 
@@ -62,7 +59,6 @@
     openChats = 0,
     workingChats = 0,
     refreshing = false,
-    home = null,
     onRefresh = () => {},
   }: {
     /** The check as the dialog's one load answered, or null before any read. */
@@ -73,12 +69,6 @@
     workingChats?: number
     /** Whether a load the user asked for is in flight: the checking line. */
     refreshing?: boolean
-    /**
-     * The home the live push carries (`shell.choice`), which decides WHICH command
-     * every terminal action runs (updates-by-home S4): it is drawn under each
-     * button, so the choice is never a surprise.
-     */
-    home?: HomeChoiceView | null
     /** Asks the dialog for one more load: the pane's only read path. */
     onRefresh?: () => void
   } = $props()
@@ -114,15 +104,9 @@
   const hint = $derived(copy.gateHint(openChats))
   const hintId = 'updates-gate'
 
-  /**
-   * The measured Gentle Shell version the Mi pi install names (the same
-   * `updates.shell.latest` the row is drawn from), and the extensions line - which
-   * needs no version, so a dialog that has not checked yet still says it.
-   */
-  const shellLatest = $derived(updates?.shell.latest ?? null)
-  const extensionsLine = $derived(
-    drawnLine(commandLine('UpdateExtensions', home, shellLatest), copy.noStableLatest),
-  )
+  /** The extensions line, which needs no version, so a dialog that has not
+   * checked yet still says it. */
+  const extensionsLine = commandLine('UpdateExtensions')
 
   /** The packages slice the dialog's one read answered, or null when it read none. */
   const packages = $derived(updates?.packages ?? null)
@@ -230,8 +214,6 @@
       {copy}
       {blocked}
       {hintId}
-      {home}
-      {shellLatest}
       onAction={(action) => void open(action)}
       onSkip={(version) => void skip(version)}
       onUnskip={() => void unskip()}
