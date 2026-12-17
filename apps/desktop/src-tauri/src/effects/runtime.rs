@@ -318,8 +318,7 @@ impl RuntimeExecutor {
         // and the composer stops holding them. Bound to the chat's last USER
         // row, so a queued prompt's images attach to the message they were
         // composed with rather than to the reply that ended the previous turn.
-        self.holder
-            .note_images_sent_for_prompt(&chat, &attachments);
+        self.holder.note_images_sent_for_prompt(&chat, &attachments);
         images::with_attachments(command, attachments)
     }
 }

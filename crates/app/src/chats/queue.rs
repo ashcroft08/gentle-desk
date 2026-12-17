@@ -97,7 +97,11 @@ pub(crate) fn drop_of(chats: &mut Chats, chat: &ChatId) -> bool {
 pub(crate) fn release(chats: &mut Chats) -> Vec<ChatCommand> {
     let mut sent = Vec::new();
     while has_room(chats) {
-        let Some(at) = chats.queue.iter().position(|(chat, _)| eligible(chats, chat)) else {
+        let Some(at) = chats
+            .queue
+            .iter()
+            .position(|(chat, _)| eligible(chats, chat))
+        else {
             break;
         };
         let (chat, message) = chats.queue.remove(at);
@@ -113,9 +117,10 @@ pub(crate) fn release(chats: &mut Chats) -> Vec<ChatCommand> {
 /// Whether that chat can take its queued prompt now: it is still open, its
 /// child is not opening or gone, and it is not already running a turn.
 fn eligible(chats: &Chats, chat: &ChatId) -> bool {
-    chats.entries.get(chat).is_some_and(|entry| {
-        !entry.ended && !entry.opening && !entry.state.working
-    })
+    chats
+        .entries
+        .get(chat)
+        .is_some_and(|entry| !entry.ended && !entry.opening && !entry.state.working)
 }
 
 /// Removes that chat's first queued prompt, if any.

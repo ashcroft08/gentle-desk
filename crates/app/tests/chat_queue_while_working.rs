@@ -82,7 +82,11 @@ fn a_prompt_for_a_working_chat_is_queued_and_written_to_its_thread() {
 
     let (state, effects) = send(state, &chat("a"), "seguí con esto");
 
-    assert_eq!(sends(&effects), Vec::new(), "nothing is written to the child yet");
+    assert_eq!(
+        sends(&effects),
+        Vec::new(),
+        "nothing is written to the child yet"
+    );
     assert_eq!(texts(&state, &chat("a")), vec!["seguí con esto".to_owned()]);
     assert!(state.chats.is_queued(&chat("a")));
     assert_eq!(
@@ -161,7 +165,10 @@ fn aborting_a_working_chat_also_cancels_its_queued_prompt() {
         }],
         "the running turn is stopped"
     );
-    assert!(!state.chats.is_queued(&chat("a")), "and its wait is dropped");
+    assert!(
+        !state.chats.is_queued(&chat("a")),
+        "and its wait is dropped"
+    );
     let (_, later) = agent_end(state, &chat("a"));
     assert_eq!(sends(&later), Vec::new(), "nothing goes out after an abort");
 }
@@ -171,8 +178,7 @@ fn a_named_stop_of_a_working_chat_also_cancels_its_queued_prompt() {
     let state = working(open(AppState::default(), &chat("b")), &chat("b"));
     let (state, _) = send(state, &chat("b"), "en espera");
 
-    let (state, effects) =
-        update_chats(state, Input::Intent(Intent::AbortChat(chat("b"))));
+    let (state, effects) = update_chats(state, Input::Intent(Intent::AbortChat(chat("b"))));
 
     assert_eq!(
         effects.chat_commands,
@@ -197,10 +203,7 @@ fn a_working_chat_whose_child_dies_drops_its_queued_prompt() {
         },
     );
 
-    assert_eq!(
-        state.chats.activity(&chat("a")),
-        Some(ChatActivity::Ended)
-    );
+    assert_eq!(state.chats.activity(&chat("a")), Some(ChatActivity::Ended));
     assert!(!state.chats.is_queued(&chat("a")));
     let (_, later) = agent_end(state, &chat("a"));
     assert_eq!(sends(&later), Vec::new());

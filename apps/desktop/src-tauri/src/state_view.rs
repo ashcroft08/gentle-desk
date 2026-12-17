@@ -1136,9 +1136,7 @@ mod tests {
         holder.fold_input(Input::Intent(Intent::CloseChat(first.clone())));
         assert!(holder.view().panel.review.is_none());
         holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
-        holder.fold_input(Input::ChatOpened {
-            chat: first,
-        });
+        holder.fold_input(Input::ChatOpened { chat: first });
         assert!(holder.view().panel.review.is_none());
     }
 

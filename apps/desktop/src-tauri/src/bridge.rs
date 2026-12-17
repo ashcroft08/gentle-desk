@@ -1385,8 +1385,7 @@ impl AppStateHolder {
             })
         };
         if let Some(message) = message {
-            self.images
-                .bind(chat.as_str(), &message, attachments);
+            self.images.bind(chat.as_str(), &message, attachments);
         }
     }
 
@@ -2067,12 +2066,10 @@ mod tests {
         });
         holder.fold_input(Input::ChatEvent {
             chat: chat.clone(),
-            event: RpcEvent::MessageUpdate(
-                gentle_core::rpc::AssistantMessageEvent::TextDelta {
-                    content_index: 0,
-                    delta: "respuesta anterior".into(),
-                },
-            ),
+            event: RpcEvent::MessageUpdate(gentle_core::rpc::AssistantMessageEvent::TextDelta {
+                content_index: 0,
+                delta: "respuesta anterior".into(),
+            }),
         });
         let attachment = Attachment {
             id: "img-1".into(),
