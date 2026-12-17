@@ -1,15 +1,9 @@
 <script lang="ts">
-  // ONE profile's card, in the redesign's order (profile-management T6a, L15,
-  // L19; T6b, L20, L24): the head (name, both quiet tags, summary, `...` menu), then
-  // its Orquestador - first, because it is chosen there - its Fallback, its
-  // Subagents (the orchestrator row leaves that table), its orchestration mode, and
-  // LAST its foot.
-  //
-  // The card is ONE DRAFT (L20): the four sections above answer it and nothing
-  // writes until the foot's own action. The foot carries the count of changed
-  // members and the card's actions; on the card of the profile THIS chat uses,
-  // saving also applies it here (L24), and every other card offers "Use in this
-  // chat", which saves first while the draft is dirty (L23).
+  // ONE profile's card, in the redesign's order (T6a, L15, L19; T6b, L20, L24;
+  // profile-controlled T1): head/menu, then the Orchestrator and Controlled
+  // engineering option rows at the TOP, the Orchestrator pickers, Fallback,
+  // Subagents, and LAST the foot. The whole card is ONE draft (L20): the foot's
+  // action saves every changed member; on the card in use saving also applies it.
   //
   // A write that did not happen is drawn ONCE on the card whose profile it named
   // (L8), in the foot, one honest line per write of the bundle.
@@ -23,9 +17,11 @@
     beginFallback,
     changeCount,
     chainOf,
+    controlledFor,
     modeFor,
     rowOf,
     stepsFor,
+    withControlled,
     withMode,
     withRow,
     withSteps,
@@ -35,6 +31,7 @@
   } from './card-draft'
   import { profileSummary, type ProfileCopy } from './copy'
   import ProfileAgents from './ProfileAgents.svelte'
+  import ProfileControlled from './ProfileControlled.svelte'
   import ProfileFallback from './ProfileFallback.svelte'
   import ProfileFoot from './ProfileFoot.svelte'
   import ProfileGroup from './ProfileGroup.svelte'
@@ -62,6 +59,7 @@
     chainFailed = false,
     newChainFailed = false,
     modeFailed = false,
+    controlledFailed = false,
     applyFailed = false,
     onToggle,
     onSave,
@@ -87,6 +85,7 @@
     chainFailed?: boolean
     newChainFailed?: boolean
     modeFailed?: boolean
+    controlledFailed?: boolean
     /** The save landed and the apply to this chat did not (L24). */
     applyFailed?: boolean
     onToggle: () => void
@@ -124,6 +123,7 @@
     if (chainFailed) lines.push(copy.chainNotSaved)
     if (newChainFailed) lines.push(copy.newChain.notSaved)
     if (modeFailed) lines.push(copy.modeNotSaved)
+    if (controlledFailed) lines.push(copy.controlledNotSaved)
     return lines
   })
 
@@ -170,6 +170,18 @@
       <ProfileMenu {chatId} {profile} {view} {copy} {saving} {applying} {onApply} />
     {/snippet}
 
+    <ProfileMode
+      {profile}
+      mode={modeFor(draft, profile)}
+      {copy}
+      {saving}
+      onPick={(mode) => (draft = withMode(draft, mode))}
+    />
+    <ProfileControlled {profile} controlled={controlledFor(draft, profile)}
+      {copy}
+      {saving}
+      onPick={(controlled) => (draft = withControlled(draft, controlled))}
+    />
     <ProfileOrchestrator
       profile={profile.name}
       row={orchestrator}
@@ -206,16 +218,6 @@
         {models}
         {saving}
         onEdit={(agent, next) => (draft = withRow(draft, agent, next))}
-      />
-    </section>
-
-    <section class="pvsec" aria-label={copy.modeLabel}>
-      <ProfileMode
-        {profile}
-        mode={modeFor(draft, profile)}
-        {copy}
-        {saving}
-        onPick={(mode) => (draft = withMode(draft, mode))}
       />
     </section>
 

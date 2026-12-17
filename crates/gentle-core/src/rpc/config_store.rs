@@ -342,6 +342,18 @@ impl OrchestratorMode {
     }
 }
 
+/// One profile's sibling `workflow` entry: the orchestration mode and the
+/// controlled-engineering switch, as gentle-pi persists them (`ProfileWorkflow`).
+///
+/// Only non-default values are written: `organic` omits `orchestratorMode`, and
+/// controlled engineering off omits `controlledEngineering` (only exact `true`
+/// reads on). An entry with neither meaningful member is removed entirely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProfileWorkflow {
+    pub mode: OrchestratorMode,
+    pub controlled_engineering: bool,
+}
+
 /// One agent's routing row: every member is optional because the file allows a
 /// partial row.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -360,9 +372,10 @@ pub struct ProfilesDocument {
     pub active: Option<String>,
     /// profile name -> agent name -> its routing row.
     pub profiles: BTreeMap<String, BTreeMap<String, AgentRoute>>,
-    /// profile name -> the orchestration mode it prefers. Non-default modes only,
-    /// which is what the owner persists.
-    pub workflow: BTreeMap<String, OrchestratorMode>,
+    /// profile name -> its persisted workflow entry. Only meaningful entries are
+    /// recorded by gentle-pi; a missing entry is `organic` with controlled
+    /// engineering off.
+    pub workflow: BTreeMap<String, ProfileWorkflow>,
 }
 
 /// One step of a fallback chain: the model, and the effort gentle-pi switches to
@@ -735,36 +748,105 @@ pub fn with_profile_mode(verbatim: &Value, profile: &str, mode: OrchestratorMode
     if !profiles.contains_key(profile) {
         return None;
     }
-    match mode {
-        OrchestratorMode::FullDelegation => {
-            let workflow = document
-                .entry("workflow")
-                .or_insert_with(|| Value::Object(serde_json::Map::new()))
-                .as_object_mut()?;
-            let mut entry = serde_json::Map::new();
-            entry.insert(
-                "orchestratorMode".to_owned(),
-                Value::String(mode.as_str().to_owned()),
-            );
-            workflow.insert(profile.to_owned(), Value::Object(entry));
-        }
-        OrchestratorMode::Organic => {
-            let emptied = match document.get_mut("workflow") {
-                Some(Value::Object(workflow)) => {
-                    workflow.remove(profile);
-                    workflow.is_empty()
-                }
-                // No workflow at all is the same answer as an absent entry.
-                None => false,
-                // A `workflow` this rule cannot read is not a document to write.
-                Some(_) => return None,
-            };
-            if emptied {
-                document.remove("workflow");
-            }
-        }
-    }
+    let controlled_engineering = match document.get("workflow") {
+        None => false,
+        Some(Value::Object(workflow)) => workflow
+            .get(profile)
+            .and_then(Value::as_object)
+            .is_some_and(entry_controlled_engineering),
+        // A `workflow` this rule cannot read is not a document to write.
+        Some(_) => return None,
+    };
+    set_profile_workflow(&mut document, profile, mode, controlled_engineering)?;
     Some(Value::Object(document))
+}
+
+/// The `profiles` document `verbatim` with ONLY
+/// `workflow.<profile>.controlledEngineering` set to `enabled` (exact `true`
+/// when on; absent when off), preserving the sibling `orchestratorMode`, or
+/// `None` when there is nothing this rule may write.
+///
+/// The mode and the flag travel in ONE entry, and gentle-pi's own
+/// `persistedWorkflow` / `isMeaningfulWorkflow` rules decide its shape:
+/// `organic` omits `orchestratorMode`, controlled engineering off omits
+/// `controlledEngineering`, and an entry with neither is removed - as is a
+/// `workflow` map the removal empties. Every other member of the document is
+/// kept verbatim, because `set_config` writes the COMPLETE store.
+pub fn with_profile_controlled_engineering(
+    verbatim: &Value,
+    profile: &str,
+    enabled: bool,
+) -> Option<Value> {
+    let mut document = verbatim.as_object()?.clone();
+    let profiles = document.get("profiles")?.as_object()?;
+    if !profiles.contains_key(profile) {
+        return None;
+    }
+    let mode = match document.get("workflow") {
+        None => OrchestratorMode::Organic,
+        Some(Value::Object(workflow)) => match workflow.get(profile) {
+            None => OrchestratorMode::Organic,
+            Some(Value::Object(entry)) => match entry.get("orchestratorMode") {
+                None | Some(Value::Null) => OrchestratorMode::Organic,
+                Some(Value::String(mode)) => OrchestratorMode::parse(mode)?,
+                // A mode shape this rule cannot read is not one to rewrite.
+                Some(_) => return None,
+            },
+            // A profile entry shape this rule cannot read is not one to rewrite.
+            Some(_) => return None,
+        },
+        Some(_) => return None,
+    };
+    set_profile_workflow(&mut document, profile, mode, enabled)?;
+    Some(Value::Object(document))
+}
+
+/// Whether one workflow entry carries the controlled-engineering flag: only the
+/// exact JSON boolean `true` reads on; unknown or missing reads off.
+fn entry_controlled_engineering(entry: &serde_json::Map<String, Value>) -> bool {
+    matches!(entry.get("controlledEngineering"), Some(Value::Bool(true)))
+}
+
+/// Writes one profile's workflow entry in gentle-pi's persisted shape and removes
+/// it (and a `workflow` map it empties) when neither member is meaningful.
+fn set_profile_workflow(
+    document: &mut serde_json::Map<String, Value>,
+    profile: &str,
+    mode: OrchestratorMode,
+    controlled_engineering: bool,
+) -> Option<()> {
+    let mut entry = serde_json::Map::new();
+    if mode != OrchestratorMode::Organic {
+        entry.insert(
+            "orchestratorMode".to_owned(),
+            Value::String(mode.as_str().to_owned()),
+        );
+    }
+    if controlled_engineering {
+        entry.insert("controlledEngineering".to_owned(), Value::Bool(true));
+    }
+    if entry.is_empty() {
+        let emptied = match document.get_mut("workflow") {
+            Some(Value::Object(workflow)) => {
+                workflow.remove(profile);
+                workflow.is_empty()
+            }
+            // No workflow at all is the same answer as an absent entry.
+            None => false,
+            // A `workflow` this rule cannot read is not a document to write.
+            Some(_) => return None,
+        };
+        if emptied {
+            document.remove("workflow");
+        }
+    } else {
+        let workflow = document
+            .entry("workflow")
+            .or_insert_with(|| Value::Object(serde_json::Map::new()))
+            .as_object_mut()?;
+        workflow.insert(profile.to_owned(), Value::Object(entry));
+    }
+    Some(())
 }
 
 /// Why one fallback chain is not a chain the owner would keep.
@@ -1141,8 +1223,19 @@ fn parse_profiles(
     if let Some(entries) = optional_object(object, "workflow")? {
         for (name, entry) in entries {
             let entry = as_object(entry, "workflow")?;
-            let mode = required_str(entry, "orchestratorMode")?;
-            workflow.insert(name.clone(), parse_orchestrator_mode(&mode)?);
+            let mode = match optional_str(entry, "orchestratorMode")? {
+                Some(mode) => parse_orchestrator_mode(&mode)?,
+                // gentle-pi omits the default mode; an entry that only names
+                // controlled engineering still reads as organic.
+                None => OrchestratorMode::Organic,
+            };
+            workflow.insert(
+                name.clone(),
+                ProfileWorkflow {
+                    mode,
+                    controlled_engineering: entry_controlled_engineering(entry),
+                },
+            );
         }
     }
     Ok(ProfilesDocument {

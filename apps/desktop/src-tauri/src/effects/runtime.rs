@@ -25,8 +25,9 @@ use gentle_core::i18n::{messages, Language};
 use gentle_core::rpc::permission::{PermissionOutcome, SessionMode};
 use gentle_core::rpc::NoAnswer;
 use gentle_runtime::chat_runtime::{
-    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatManageWrite, ChatModeWrite,
-    ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply, ChatRuntime, Outcome,
+    ChatAgentWrite, ChatChainWrite, ChatConfigRead, ChatControlledWrite, ChatManageWrite,
+    ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite, ChatProfileApply,
+    ChatRuntime, Outcome,
 };
 
 use super::ChatExecutor;
@@ -199,6 +200,7 @@ impl ChatExecutor for RuntimeExecutor {
             | ChatCommand::StopHelper { .. }
             | ChatCommand::ReadChatProfile { .. }
             | ChatCommand::SetChatProfileMode { .. }
+            | ChatCommand::SetChatProfileControlledEngineering { .. }
             | ChatCommand::ApplyChatProfile { .. }
             | ChatCommand::SetChatProfileChain { .. }
             | ChatCommand::SetChatProfileAgent { .. }
@@ -239,6 +241,9 @@ impl ChatExecutor for RuntimeExecutor {
                 // written, and the page hears the not-connected reason a read of
                 // that chat would report (profiles-editor T3-mode).
                 ChatCommand::SetChatProfileMode { chat, .. } => unasked_mode(chat),
+                ChatCommand::SetChatProfileControlledEngineering { chat, .. } => {
+                    unasked_controlled(chat)
+                }
                 // Nor is there a child to apply a profile to: nothing was
                 // applied and nothing is re-read (profiles-editor T3b).
                 ChatCommand::ApplyChatProfile { chat, .. } => unasked_apply(chat),
@@ -334,6 +339,7 @@ fn refuse(language: Language, command: ChatCommand) -> Outcome {
         // The window is closing and its children go with it: a mode write that
         // arrives now never reaches a store (profiles-editor T3-mode).
         ChatCommand::SetChatProfileMode { chat, .. } => unasked_mode(chat),
+        ChatCommand::SetChatProfileControlledEngineering { chat, .. } => unasked_controlled(chat),
         // Nor does an apply: its child is going away, so nothing is applied and
         // nothing is read (profiles-editor T3b).
         ChatCommand::ApplyChatProfile { chat, .. } => unasked_apply(chat),
@@ -371,6 +377,17 @@ fn refuse(language: Language, command: ChatCommand) -> Outcome {
 fn unasked_mode(chat: gentle_app::ChatId) -> Outcome {
     let write = ChatModeWrite::unasked();
     Outcome::ChatMode {
+        chat,
+        result: write.result,
+        read: Box::new(write.read),
+    }
+}
+
+/// The controlled-engineering save a run with no host - or a window that is
+/// closing - answers: no child to ask, so nothing was written and nothing read.
+fn unasked_controlled(chat: gentle_app::ChatId) -> Outcome {
+    let write = ChatControlledWrite::unasked();
+    Outcome::ChatControlled {
         chat,
         result: write.result,
         read: Box::new(write.read),

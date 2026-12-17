@@ -56,6 +56,11 @@ pub struct Ran {
     /// Shell-owned like [`Self::chat_profile`]: whether the write failed is a
     /// state of the tab's own, not the reducer's.
     pub chat_mode: Vec<(ChatId, ModeWriteResult, ChatConfigRead)>,
+    /// Every controlled-engineering save one run answered, with the chat it
+    /// belongs to and the profile configuration the save re-read
+    /// (profile-controlled T1). Shell-owned like the mode save's: whether the
+    /// write failed is a state of the tab's own, not the reducer's.
+    pub chat_controlled: Vec<(ChatId, ModeWriteResult, ChatConfigRead)>,
     /// Every profile APPLY one run answered, with the chat it belongs to
     /// (profiles-editor T3b): the channel's own dialog, a typed refusal, or an
     /// attempt that ran together with the configuration it re-read. Shell-owned
@@ -189,6 +194,12 @@ fn run_into(command: ChatCommand, executor: &dyn ChatExecutor, ran: &mut Ran) {
         // beside the read so the tab can say the mode could not be saved and
         // draw the truth the re-read brought.
         Outcome::ChatMode { chat, result, read } => ran.chat_mode.push((chat, result, *read)),
+        // One profile's controlled-engineering switch was saved, or it was not
+        // and the result says why (profile-controlled T1): the same shell-owned
+        // shape as the mode's, kept apart so its notice never lights the mode's.
+        Outcome::ChatControlled { chat, result, read } => {
+            ran.chat_controlled.push((chat, result, *read))
+        }
         // One saved profile was applied, or the answer is the child's own dialog
         // or a typed refusal (profiles-editor T3b): the shell's own state, kept
         // whole so the page can draw the dialog verbatim and the notice.

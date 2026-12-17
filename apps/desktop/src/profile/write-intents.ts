@@ -25,6 +25,7 @@ export type ProfileWrite =
   | { kind: 'chain'; agent: string; steps: Step[] }
   | { kind: 'new-chain'; key: string; steps: Step[] }
   | { kind: 'mode'; mode: OrchestratorModeView }
+  | { kind: 'controlled'; controlled_engineering: boolean }
 
 /** The kind of a profile write: one notice per kind, never a shared one (L8). */
 export type WriteKind = ProfileWrite['kind']
@@ -61,12 +62,26 @@ export function profileWrite(chat: string, profile: string, write: ProfileWrite)
       }
     case 'mode':
       return modeWrite(chat, profile, write.mode)
+    case 'controlled':
+      return controlledWrite(chat, profile, write.controlled_engineering)
   }
 }
 
 /** Saves one profile's orchestration mode (profiles-editor T3-mode). */
 export function modeWrite(chat: string, profile: string, mode: OrchestratorModeView): UiIntent {
   return { type: 'SaveChatProfileMode', data: { chat_id: chat, profile, mode } }
+}
+
+/** Saves one profile's controlled-engineering switch (profile-controlled T1). */
+export function controlledWrite(
+  chat: string,
+  profile: string,
+  controlled_engineering: boolean,
+): UiIntent {
+  return {
+    type: 'SaveChatProfileControlledEngineering',
+    data: { chat_id: chat, profile, controlled_engineering },
+  }
 }
 
 /** Applies `profile` to this chat (`session`) or globally (`default`, T3b). */

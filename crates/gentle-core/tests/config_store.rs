@@ -16,10 +16,10 @@ use std::sync::{Arc, Mutex};
 use gentle_core::rpc::config_store::{
     parse_config_projection, parse_set_config_written, parse_store_value, read_config,
     set_config_params, write_config, AgentRoute, ConfigLayer, ConfigProjection, FallbackStep,
-    GetConfigOutcome, LayerSource, OrchestratorMode, PinLayer, PinSource, PinsValue, ReadOnlyStore,
-    SetConfigOutcome, SetConfigWritten, StoreId, StoreScope, StoreValue, WritableStore,
-    WriteTarget, WriteTargetName, FALLBACKS_KIND, GET_CONFIG, PROFILES_KIND, SET_CONFIG,
-    WORKTREE_UNRESOLVED,
+    GetConfigOutcome, LayerSource, OrchestratorMode, PinLayer, PinSource, PinsValue,
+    ProfileWorkflow, ReadOnlyStore, SetConfigOutcome, SetConfigWritten, StoreId, StoreScope,
+    StoreValue, WritableStore, WriteTarget, WriteTargetName, FALLBACKS_KIND, GET_CONFIG,
+    PROFILES_KIND, SET_CONFIG, WORKTREE_UNRESOLVED,
 };
 use gentle_core::rpc::{
     AnswerError, ChannelReply, DesktopChannel, DesktopClient, DesktopError, DesktopRequest,
@@ -259,7 +259,10 @@ mod get_config_answer {
         );
         assert_eq!(
             profiles.workflow["team"],
-            OrchestratorMode::FullDelegation,
+            ProfileWorkflow {
+                mode: OrchestratorMode::FullDelegation,
+                controlled_engineering: false,
+            },
             "workflow.orchestratorMode is typed, not a string"
         );
     }
@@ -1101,7 +1104,9 @@ mod projection_helpers {
 /// with what gentle-pi itself stored.
 mod profile_mode {
     use super::*;
-    use gentle_core::rpc::config_store::{parse_config_verbatim, with_profile_mode};
+    use gentle_core::rpc::config_store::{
+        parse_config_verbatim, with_profile_controlled_engineering, with_profile_mode,
+    };
 
     /// The probe's frames: what the real child answered in L24.
     fn probe() -> Value {
@@ -1362,6 +1367,202 @@ mod profile_mode {
                 .collect::<Vec<_>>(),
             ["data", "expectedRevision", "store"],
             "the params are exactly the contract's three"
+        );
+    }
+
+    /// The sibling `workflow.<profile>` entry holds TWO members now, and the
+    /// mode write must preserve `controlledEngineering` instead of rebuilding the
+    /// entry without it (gentle-pi `persistedWorkflow` / `isMeaningfulWorkflow`).
+    #[test]
+    fn full_delegation_preserves_an_existing_controlled_engineering_flag() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({"controlledEngineering": true});
+
+        let edited = with_profile_mode(&original, "team", OrchestratorMode::FullDelegation)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["team"],
+            json!({"orchestratorMode": "full-delegation", "controlledEngineering": true}),
+            "the mode write keeps the sibling controlledEngineering flag"
+        );
+    }
+
+    #[test]
+    fn organic_keeps_controlled_engineering_and_removes_only_the_mode() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({
+            "orchestratorMode": "full-delegation",
+            "controlledEngineering": true
+        });
+
+        let edited = with_profile_mode(&original, "team", OrchestratorMode::Organic)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["team"],
+            json!({"controlledEngineering": true}),
+            "organic omits orchestratorMode but keeps controlledEngineering"
+        );
+
+        original["workflow"]["team"] = json!({"orchestratorMode": "full-delegation"});
+        let edited = with_profile_mode(&original, "team", OrchestratorMode::Organic)
+            .expect("the document defines the profile");
+        assert!(
+            edited["workflow"].get("team").is_none(),
+            "organic with controlled engineering off removes the profile's whole entry"
+        );
+    }
+
+    #[test]
+    fn a_non_true_controlled_engineering_reads_off_when_the_mode_is_written() {
+        for value in [json!(false), json!("true"), json!(1), json!(null)] {
+            let mut original = document();
+            original["workflow"]["team"] = json!({
+                "orchestratorMode": "full-delegation",
+                "controlledEngineering": value
+            });
+
+            let edited = with_profile_mode(&original, "team", OrchestratorMode::FullDelegation)
+                .expect("the document defines the profile");
+
+            assert_eq!(
+                edited["workflow"]["team"],
+                json!({"orchestratorMode": "full-delegation"}),
+                "only exact true is persisted: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn parsing_reads_controlled_engineering_as_exact_true_only() {
+        let mut document = document();
+        document["workflow"] = json!({
+            "team": {"orchestratorMode": "full-delegation", "controlledEngineering": true},
+            "busy": {"controlledEngineering": "true"},
+            "quiet": {"orchestratorMode": "organic", "controlledEngineering": false},
+            "missing": {"orchestratorMode": "full-delegation"}
+        });
+
+        let StoreValue::Profiles(profiles) =
+            parse_store_value(StoreId::Profiles, &document).expect("the document parses")
+        else {
+            panic!("a profiles store carries a profiles value");
+        };
+
+        assert_eq!(
+            profiles.workflow["team"],
+            ProfileWorkflow {
+                mode: OrchestratorMode::FullDelegation,
+                controlled_engineering: true,
+            }
+        );
+        assert!(!profiles.workflow["busy"].controlled_engineering);
+        assert_eq!(profiles.workflow["busy"].mode, OrchestratorMode::Organic);
+        assert!(!profiles.workflow["quiet"].controlled_engineering);
+        assert!(!profiles.workflow["missing"].controlled_engineering);
+    }
+
+    #[test]
+    fn controlled_engineering_write_enables_it_and_preserves_the_sibling_mode() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({"orchestratorMode": "full-delegation"});
+
+        let edited = with_profile_controlled_engineering(&original, "team", true)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["team"],
+            json!({"orchestratorMode": "full-delegation", "controlledEngineering": true}),
+            "enabling controlled engineering preserves orchestratorMode and every other member"
+        );
+        assert_eq!(edited["profiles"], original["profiles"]);
+        assert_eq!(edited["future"], original["future"]);
+    }
+
+    #[test]
+    fn controlled_engineering_write_on_organic_stores_only_the_flag() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({"orchestratorMode": "organic"});
+
+        let edited = with_profile_controlled_engineering(&original, "team", true)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["team"],
+            json!({"controlledEngineering": true}),
+            "organic is omitted, as gentle-pi's persisted workflow omits the default mode"
+        );
+    }
+
+    #[test]
+    fn disabling_controlled_engineering_removes_an_all_default_entry() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({"controlledEngineering": true});
+
+        let edited = with_profile_controlled_engineering(&original, "team", false)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"],
+            json!({"busy": {"orchestratorMode": "full-delegation"}}),
+            "disabling removes the profile's entry and keeps another profile's"
+        );
+
+        let only = json!({
+            "kind": "gentle-pi.agent_model_profiles",
+            "version": 1,
+            "profiles": {"team": {}},
+            "workflow": {"team": {"controlledEngineering": true}}
+        });
+        let edited = with_profile_controlled_engineering(&only, "team", false)
+            .expect("the document defines the profile");
+        assert!(edited.get("workflow").is_none());
+    }
+
+    #[test]
+    fn disabling_controlled_engineering_preserves_full_delegation() {
+        let mut original = document();
+        original["workflow"]["team"] = json!({
+            "orchestratorMode": "full-delegation",
+            "controlledEngineering": true
+        });
+
+        let edited = with_profile_controlled_engineering(&original, "team", false)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["team"],
+            json!({"orchestratorMode": "full-delegation"}),
+            "the mode stays when controlled engineering is switched off"
+        );
+    }
+
+    #[test]
+    fn controlled_engineering_never_guesses_an_unknown_profile_or_workflow_shape() {
+        assert_eq!(
+            with_profile_controlled_engineering(&document(), "gone", true),
+            None
+        );
+        let broken = json!({
+            "kind": "gentle-pi.agent_model_profiles",
+            "version": 1,
+            "profiles": {"team": {}},
+            "workflow": "organic"
+        });
+        assert_eq!(
+            with_profile_controlled_engineering(&broken, "team", true),
+            None
+        );
+        let bad_mode = json!({
+            "kind": "gentle-pi.agent_model_profiles",
+            "version": 1,
+            "profiles": {"team": {}},
+            "workflow": {"team": {"orchestratorMode": "future-mode"}}
+        });
+        assert_eq!(
+            with_profile_controlled_engineering(&bad_mode, "team", true),
+            None
         );
     }
 

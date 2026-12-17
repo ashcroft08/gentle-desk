@@ -97,7 +97,10 @@ describe("a card's orchestrator and fallback", () => {
       within(switchOf).getByRole('radio', { name: copy.modeFullDelegation }).getAttribute('aria-checked'),
     ).toBe('true')
     // The scope is the mode title's tooltip, never a printed line (L26).
-    const title = within(card).getByRole('heading', { level: 4, name: copy.modeLabel })
+    const title = within(switchOf.parentElement as HTMLElement).getByRole('heading', {
+      level: 4,
+      name: copy.modeLabel,
+    })
     const id = title.getAttribute('aria-describedby') ?? ''
     expect(document.getElementById(id)?.textContent).toBe(copy.modeNote('both'))
   })

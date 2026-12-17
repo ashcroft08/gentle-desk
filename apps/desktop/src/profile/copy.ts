@@ -13,6 +13,7 @@ import type { LanguageView } from '../contract/bindings'
 import { AGENT_ENGLISH, AGENT_SPANISH, type AgentCopy } from './agent-draft'
 import { applyCopy, type ApplyCopy } from './apply-copy'
 import { CARD_ENGLISH, CARD_SPANISH, type CardCopy } from './card-copy'
+import { CONTROLLED_ENGLISH, CONTROLLED_SPANISH, type ControlledCopy } from './controlled-copy'
 import { DOT } from '../helpers/copy'
 import { CHAIN_ENGLISH, CHAIN_SPANISH, type ChainCopy } from './chain-copy'
 import { CREATE_ENGLISH, CREATE_SPANISH, type CreateCopy } from './create-copy'
@@ -33,7 +34,7 @@ import { DEFAULT_CHAIN, ORCHESTRATOR_ROLE, type StoreName } from './rules'
  * ([`PinCopy`](pin-copy)), spread in so a component names one object - D4's
  * whole-dictionary builder - and still fits the file lint.
  */
-export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, TabCopy {
+export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, TabCopy, ControlledCopy {
   /**
    * One card's draft and its foot (profile-management T6b, L20, L23, L24), in
    * their own module so this dictionary stays a readable read-only one.
@@ -60,7 +61,7 @@ export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, 
   orchestratorLabel: string
   fallbackLabel: string
   /** The profile's own orchestration mode: what `workflow.<profile>` stores, and
-   * the words the Settings pane uses for its two values. */
+   * the words gentle-pi's profile editor uses for its two values. */
   modeLabel: string
   modeOrganic: string
   modeFullDelegation: string
@@ -130,6 +131,7 @@ export interface ProfileCopy extends ChainCopy, PinCopy, AgentCopy, ManageCopy, 
 /** English: the artboard's copy, and the house's own words where it has none. */
 const ENGLISH: ProfileCopy = {
   ...CHAIN_ENGLISH,
+  ...CONTROLLED_ENGLISH,
   ...PIN_ENGLISH,
   ...AGENT_ENGLISH,
   ...TAB_ENGLISH,
@@ -144,7 +146,7 @@ const ENGLISH: ProfileCopy = {
   routesLabel: 'Routes',
   orchestratorLabel: 'Orchestrator',
   fallbackLabel: 'Fallback',
-  modeLabel: 'Orchestrator mode',
+  modeLabel: 'Orchestrator',
   modeOrganic: 'Organic',
   modeFullDelegation: 'Full delegation',
   modeNote: (name) =>
@@ -188,6 +190,7 @@ const ENGLISH: ProfileCopy = {
  */
 const SPANISH: ProfileCopy = {
   ...CHAIN_SPANISH,
+  ...CONTROLLED_SPANISH,
   ...PIN_SPANISH,
   ...AGENT_SPANISH,
   ...TAB_SPANISH,
@@ -203,9 +206,9 @@ const SPANISH: ProfileCopy = {
   orchestratorLabel: 'Orquestador',
   // "Fallback" stays in English, as the Settings pane draws it in both languages.
   fallbackLabel: 'Fallback',
-  modeLabel: 'Modo de orquestación',
-  modeOrganic: 'Orgánico',
-  modeFullDelegation: 'Delegación total',
+  modeLabel: 'Orquestador',
+  modeOrganic: 'Organico',
+  modeFullDelegation: 'Delegación completa',
   modeNote: (name) =>
     `Es workflow.${name}: lo usan todos los chats con ese perfil. El chat que ya está en marcha no cambia.`,
   modeNotSaved: 'No se pudo guardar el modo. No se escribió nada.',

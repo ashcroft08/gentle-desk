@@ -111,6 +111,7 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // with a command of its own (`AppStateHolder::dispatch_commands`).
         UiIntent::RefreshChatProfile { .. }
         | UiIntent::SaveChatProfileMode { .. }
+        | UiIntent::SaveChatProfileControlledEngineering { .. }
         | UiIntent::ApplyChatProfile { .. }
         | UiIntent::SaveChatProfileChain { .. }
         | UiIntent::SaveChatProfileAgent { .. }

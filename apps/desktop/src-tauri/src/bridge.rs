@@ -610,6 +610,25 @@ impl AppStateHolder {
             }
             return (self.push_view(), vec![command]);
         }
+        // Saving one profile's controlled-engineering switch is the same kind of
+        // per-chat command and takes the same one-save slot.
+        if let UiIntent::SaveChatProfileControlledEngineering {
+            chat_id,
+            profile,
+            controlled_engineering,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileControlledEngineering {
+                chat,
+                profile: profile.clone(),
+                controlled_engineering: *controlled_engineering,
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.push_view(), Vec::new());
+            }
+            return (self.push_view(), vec![command]);
+        }
         // Applying a profile (profiles-editor T3b, S4, S8, S9) is the same kind
         // of per-chat command: the chat's own child is the only one that can bind
         // the profile to THIS chat (`session`) or run the channel's global apply

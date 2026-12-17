@@ -278,13 +278,13 @@ fn the_reread_shows_the_mode_the_store_now_holds() {
         panic!("the re-read answers the profiles store: {read:?}");
     };
     assert_eq!(
-        profiles.workflow.get("team"),
-        Some(&OrchestratorMode::FullDelegation),
+        profiles.workflow.get("team").map(|workflow| workflow.mode),
+        Some(OrchestratorMode::FullDelegation),
         "the mode the tab draws is the one the child stored"
     );
     assert_eq!(
-        profiles.workflow.get("busy"),
-        Some(&OrchestratorMode::FullDelegation),
+        profiles.workflow.get("busy").map(|workflow| workflow.mode),
+        Some(OrchestratorMode::FullDelegation),
         "the other profile's entry came back with the document"
     );
 }
@@ -421,6 +421,27 @@ fn every_refusal_writes_nothing_more_and_re_reads() {
             "{code}: the failure still re-reads the truth the tab shows"
         );
     }
+}
+
+#[test]
+fn a_mode_save_preserves_the_controlled_engineering_flag_in_the_same_entry() {
+    let mut stored = document();
+    stored["workflow"]["team"] = json!({"controlledEngineering": true});
+    let (script, _document_after, writes) = scripted(stored, None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    let outcome = runtime.execute(ChatCommand::SetChatProfileMode {
+        chat: chat.clone(),
+        profile: "team".to_owned(),
+        mode: OrchestratorMode::FullDelegation,
+    });
+
+    assert_eq!(result(&outcome), &ModeWriteResult::Saved, "{outcome:?}");
+    assert_eq!(
+        writes.lock().unwrap()[0]["data"]["workflow"]["team"],
+        json!({"orchestratorMode": "full-delegation", "controlledEngineering": true}),
+        "the sibling controlledEngineering flag is preserved by a mode write"
+    );
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // The Profile tab's ONE card draft (profile-management T6b, L20, L24): what one
 // profile's card holds while the user edits it - its orchestrator, its fallback,
-// every subagent row and its mode - before the card's own Save asks the shell for
-// anything.
+// every subagent row, its mode and its controlled-engineering switch - before the
+// card's own Save asks the shell for anything.
 //
 // It is a SPARSE draft: a row, the chain and the mode are absent until the user
 // touches them, and what is absent is read from the store as it arrives. That is
@@ -47,10 +47,18 @@ export interface CardDraft {
   creating: boolean
   /** The mode the user picked, or `null` while it is the one the store holds. */
   mode: OrchestratorModeView | null
+  /** The controlled-engineering switch the user picked, or `null` while stored. */
+  controlled: boolean | null
 }
 
 /** A card nobody touched: everything is drawn from the store. */
-export const NO_DRAFT: CardDraft = { rows: {}, steps: null, creating: false, mode: null }
+export const NO_DRAFT: CardDraft = {
+  rows: {},
+  steps: null,
+  creating: false,
+  mode: null,
+  controlled: null,
+}
 
 /** One row as the card holds it: the user's draft, else the stored route. */
 export function rowOf(draft: CardDraft, row: Agent): AgentDraft {
@@ -111,14 +119,31 @@ export function modeChanged(draft: CardDraft, profile: Definition): boolean {
   return draft.mode !== null && draft.mode !== profile.mode
 }
 
+/** The controlled-engineering switch the card draws: draft, else store. */
+export function controlledFor(draft: CardDraft, profile: Definition): boolean {
+  return draft.controlled ?? profile.controlled_engineering
+}
+
+/** The card's draft with its controlled-engineering switch picked. */
+export function withControlled(draft: CardDraft, controlled: boolean): CardDraft {
+  return { ...draft, controlled }
+}
+
+/** Whether the controlled-engineering switch differs from the store's. */
+export function controlledChanged(draft: CardDraft, profile: Definition): boolean {
+  return draft.controlled !== null && draft.controlled !== profile.controlled_engineering
+}
+
 /**
- * The count the foot draws (L20): one per changed row, one for the fallback and
- * one for the mode - the members of THIS card, never a section's own flag.
+ * The count the foot draws (L20): one per changed row, one for the fallback, one
+ * for the mode and one for controlled engineering - the members of THIS card,
+ * never a section's own flag.
  */
 export function changeCount(draft: CardDraft, profile: Definition): number {
   let count = profile.agents.filter((row) => rowChanged(draft, row)).length
   if (fallbackChanged(draft, profile)) count += 1
   if (modeChanged(draft, profile)) count += 1
+  if (controlledChanged(draft, profile)) count += 1
   return count
 }
 
@@ -155,6 +180,9 @@ export function writesOf(draft: CardDraft, profile: Definition): ProfileWrite[] 
     writes.push({ kind: 'agent', agent: row.agent, route: routeOf(rowOf(draft, row)) })
   }
   if (modeChanged(draft, profile)) writes.push({ kind: 'mode', mode: modeFor(draft, profile) })
+  if (controlledChanged(draft, profile)) {
+    writes.push({ kind: 'controlled', controlled_engineering: controlledFor(draft, profile) })
+  }
   const chain = chainOf(profile)
   if (chain !== null) {
     if (fallbackChanged(draft, profile)) {

@@ -54,6 +54,9 @@ pub struct Profile {
     /// The orchestrator mode this profile prefers, from the sibling `workflow`
     /// map of the envelope. `None` for a profile that names none.
     pub workflow: Option<OrchestratorMode>,
+    /// The sibling `workflow.<profile>.controlledEngineering` switch: only exact
+    /// `true` reads on; absent or any other value reads off.
+    pub controlled_engineering: bool,
     /// agent name (or `*`) -> the ordered fallbacks it may move to, from the
     /// sibling `profile-fallbacks.json`. Empty for a profile that file does not
     /// name, or when there is no chain file at all.
@@ -287,11 +290,13 @@ pub fn parse(language: Language, text: &str) -> Result<Profiles, String> {
         .profiles
         .into_iter()
         .map(|(name, roles)| {
-            let workflow = envelope
-                .workflow
-                .get(&name)
+            let entry = envelope.workflow.get(&name);
+            let workflow = entry
                 .and_then(|workflow| workflow.orchestrator_mode.as_deref())
                 .and_then(OrchestratorMode::parse);
+            let controlled_engineering = entry
+                .and_then(|workflow| workflow.controlled_engineering.as_ref())
+                .is_some_and(|value| matches!(value, serde_json::Value::Bool(true)));
             let roles = roles
                 .into_iter()
                 .map(|(role, entry)| {
@@ -310,6 +315,7 @@ pub fn parse(language: Language, text: &str) -> Result<Profiles, String> {
                 Profile {
                     roles,
                     workflow,
+                    controlled_engineering,
                     fallbacks: BTreeMap::new(),
                 },
             )
@@ -396,6 +402,10 @@ struct RoleEntry {
 struct WorkflowEntry {
     #[serde(rename = "orchestratorMode", default)]
     orchestrator_mode: Option<String>,
+    /// Kept as JSON so only exact `true` reads on and an unknown value never
+    /// refuses the whole profiles file.
+    #[serde(rename = "controlledEngineering", default)]
+    controlled_engineering: Option<serde_json::Value>,
 }
 
 /// The chain envelope as it is written. Unknown keys are refused, because
@@ -464,6 +474,7 @@ mod tests {
         let profiles = parse(Language::En, &document()).expect("the document reads");
         let plain = &profiles.profiles["Plain"];
         assert_eq!(plain.workflow, None);
+        assert!(!plain.controlled_engineering);
         assert_eq!(
             plain
                 .orchestrator()
@@ -471,6 +482,19 @@ mod tests {
             None,
             "a partial row stays partial"
         );
+    }
+
+    #[test]
+    fn controlled_engineering_reads_only_exact_true_and_keeps_the_sibling_mode() {
+        let with = document().replace(
+            r#""Claude-CommandCode": {"orchestratorMode": "full-delegation"}"#,
+            r#""Claude-CommandCode": {"orchestratorMode": "full-delegation", "controlledEngineering": true}, "Plain": {"controlledEngineering": "true"}"#,
+        );
+        let profiles = parse(Language::En, &with).expect("the document reads");
+        let active = &profiles.profiles["Claude-CommandCode"];
+        assert_eq!(active.workflow, Some(OrchestratorMode::FullDelegation));
+        assert!(active.controlled_engineering);
+        assert!(!profiles.profiles["Plain"].controlled_engineering);
     }
 
     #[test]

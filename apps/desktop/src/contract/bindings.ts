@@ -666,6 +666,12 @@ export type ChatProfileDefinitionView_Deserialize = {
 	 *  is defaulted rather than optional: the page always has a word to draw.
 	 */
 	mode?: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering?: boolean,
 };
 
 /**
@@ -686,6 +692,12 @@ export type ChatProfileDefinitionView_Serialize = {
 	 *  is defaulted rather than optional: the page always has a word to draw.
 	 */
 	mode: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering: boolean,
 };
 
 /**
@@ -1023,6 +1035,14 @@ export type ChatProfileView_Deserialize = {
 	 */
 	save_failed: boolean,
 	/**
+	 *  Whether the last attempt to save this profile's controlled-engineering
+	 *  switch FAILED, and nothing was written (profile-controlled T1): the parallel
+	 *  of [`Self::save_failed`] - one notice per control, never one for both -
+	 *  with the same lifecycle: cleared by the next successful read, by a save
+	 *  that worked, and never set by the read itself.
+	 */
+	controlled_failed: boolean,
+	/**
 	 *  Whether an APPLY of the used profile is in flight right now (profiles-editor
 	 *  T3b): both buttons - `Use in this chat` and `Make default` - are DISABLED
 	 *  while it is, so one click cannot become two applies. Shell-owned and
@@ -1206,6 +1226,14 @@ export type ChatProfileView_Serialize = {
 	 *  worked, and never set by the read itself.
 	 */
 	save_failed: boolean,
+	/**
+	 *  Whether the last attempt to save this profile's controlled-engineering
+	 *  switch FAILED, and nothing was written (profile-controlled T1): the parallel
+	 *  of [`Self::save_failed`] - one notice per control, never one for both -
+	 *  with the same lifecycle: cleared by the next successful read, by a save
+	 *  that worked, and never set by the read itself.
+	 */
+	controlled_failed: boolean,
 	/**
 	 *  Whether an APPLY of the used profile is in flight right now (profiles-editor
 	 *  T3b): both buttons - `Use in this chat` and `Make default` - are DISABLED
@@ -4115,6 +4143,26 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	mode: OrchestratorModeView,
 } } | 
 /**
+ *  Save ONE profile's controlled-engineering switch, the way gentle-pi's
+ *  `workflow.<profile>.controlledEngineering` stores it: exact `true` when
+ *  on, absent when off, preserving the sibling `orchestratorMode`
+ *  (profile-controlled T1, S1).
+ * 
+ *  The write is the whole `profiles` document as this chat's own child read
+ *  it, preconditioned on the read's `writeTargets[global].writeRevision`,
+ *  and followed by a fresh read of that chat's configuration. A write that
+ *  did not happen changes nothing and leaves
+ *  [`ChatProfileView::controlled_failed`] set, cleared on the next successful
+ *  read.
+ */
+{ type: "SaveChatProfileControlledEngineering"; data: {
+	chat_id: string,
+	/**  The profiles store's own key for the profile. */
+	profile: string,
+	/**  Whether controlled engineering is on. */
+	controlled_engineering: boolean,
+} } | 
+/**
  *  Apply one saved profile over THIS chat's own child (profiles-editor T3b,
  *  S4, S8, S9): the terminal's other two outcomes, which a save never
  *  reaches.
@@ -4799,6 +4847,26 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	profile: string,
 	/**  The mode to store. `organic` is stored as the ABSENCE of the entry. */
 	mode: OrchestratorModeView,
+} } | 
+/**
+ *  Save ONE profile's controlled-engineering switch, the way gentle-pi's
+ *  `workflow.<profile>.controlledEngineering` stores it: exact `true` when
+ *  on, absent when off, preserving the sibling `orchestratorMode`
+ *  (profile-controlled T1, S1).
+ * 
+ *  The write is the whole `profiles` document as this chat's own child read
+ *  it, preconditioned on the read's `writeTargets[global].writeRevision`,
+ *  and followed by a fresh read of that chat's configuration. A write that
+ *  did not happen changes nothing and leaves
+ *  [`ChatProfileView::controlled_failed`] set, cleared on the next successful
+ *  read.
+ */
+{ type: "SaveChatProfileControlledEngineering"; data: {
+	chat_id: string,
+	/**  The profiles store's own key for the profile. */
+	profile: string,
+	/**  Whether controlled engineering is on. */
+	controlled_engineering: boolean,
 } } | 
 /**
  *  Apply one saved profile over THIS chat's own child (profiles-editor T3b,

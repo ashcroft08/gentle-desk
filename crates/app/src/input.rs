@@ -308,6 +308,18 @@ pub enum ChatCommand {
         profile: String,
         mode: gentle_core::rpc::config_store::OrchestratorMode,
     },
+    /// Save the controlled-engineering switch of ONE profile, over that chat's
+    /// own child (profile-controlled T1, S1):
+    /// `profiles.json`'s `workflow.<profile>.controlledEngineering`. The write is
+    /// the WHOLE profiles document as this chat's child read it, preserving the
+    /// sibling `orchestratorMode`, preconditioned on the read's own
+    /// `writeRevision` (`set_config`), and followed by the same read
+    /// `ReadChatProfile` makes so the tab draws the store's truth.
+    SetChatProfileControlledEngineering {
+        chat: ChatId,
+        profile: String,
+        controlled_engineering: bool,
+    },
     /// Apply one saved profile over that chat's own child (profiles-editor T3b,
     /// S4, S8, S9): the terminal's other two outcomes, which a save alone never
     /// reaches.
@@ -522,6 +534,7 @@ impl ChatCommand {
             Self::StopHelper { chat, .. } => chat,
             Self::ReadChatProfile { chat } => chat,
             Self::SetChatProfileMode { chat, .. } => chat,
+            Self::SetChatProfileControlledEngineering { chat, .. } => chat,
             Self::ApplyChatProfile { chat, .. } => chat,
             Self::SetChatProfileChain { chat, .. } => chat,
             Self::SetChatProfileAgent { chat, .. } => chat,

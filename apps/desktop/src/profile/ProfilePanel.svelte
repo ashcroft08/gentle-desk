@@ -228,6 +228,7 @@
             newChainFailed={view.new_chain_failed}
             agentsFailed={view.agents_failed}
             modeFailed={view.save_failed}
+            controlledFailed={view.controlled_failed}
             pinFailed={view.pin_failed}
             applyFailedIn={applyAfterSaveFailed ? (afterSave?.profile ?? null) : null}
             onSave={save}

@@ -1548,6 +1548,9 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileMode { chat, .. } => {
             holder.note_chat_mode_unstarted(chat)
         }
+        gentle_app::ChatCommand::SetChatProfileControlledEngineering { chat, .. } => {
+            holder.note_chat_controlled_unstarted(chat)
+        }
         // An apply that never started applied nothing: both buttons come back
         // and one short line says why (profiles-editor T3b, L17(a)).
         gentle_app::ChatCommand::ApplyChatProfile { chat, .. } => {
@@ -1633,6 +1636,13 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     // and installs the configuration the attempt re-read.
     for (chat, result, read) in ran.chat_mode {
         if let Some(view) = holder.note_chat_mode(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    // One profile's controlled-engineering switch was saved, or it was not: the
+    // same answer as a mode save's, in its own notice.
+    for (chat, result, read) in ran.chat_controlled {
+        if let Some(view) = holder.note_chat_controlled(&chat, &result, &read) {
             push(emit, view);
         }
     }

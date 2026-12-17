@@ -37,8 +37,8 @@ pub use packages::{
 };
 pub use profile::{
     AgentWriteResult, ChainWriteResult, ChatAgentWrite, ChatChainWrite, ChatConfigRead,
-    ChatManageWrite, ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite, ChatPinWrite,
-    ChatProfileApply, ManageInvalid, ManageStep, ManageWriteResult, ModeWriteResult,
+    ChatControlledWrite, ChatManageWrite, ChatModeWrite, ChatNewChainWrite, ChatNewProfileWrite,
+    ChatPinWrite, ChatProfileApply, ManageInvalid, ManageStep, ManageWriteResult, ModeWriteResult,
     NewChainWriteResult, NewProfileWriteResult, PinLayerState, PinSlot, PinWriteResult, PinsRead,
     StoreRead,
 };
