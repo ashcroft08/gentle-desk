@@ -23,7 +23,8 @@
   import { dispatchIntent, pasteImage, removeImage } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import { promptWithPaths } from './attach'
-  import { emptyDraft, attachPaths, withoutPath, type AttachmentDraft } from './attachment-draft'
+  import { emptyDraft, attachPaths, withoutPath } from './attachment-draft'
+  import { createDraftState, isRekey } from './draft-state.svelte'
   import type { ComposerProps } from './props'
   import AttachButton from './AttachButton.svelte'
   import ImageShots from './ImageShots.svelte'
@@ -49,11 +50,8 @@
   /** The composer's own words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(composerCopy(language.current))
 
-  /** The drafts, one per chat id, kept for as long as the box is on screen. */
-  let drafts = $state<Record<string, string>>({})
-  /** The attachment draft, one per chat id (S5: chips survive a rekey and a
-   * switch, and clear only when that chat's message is sent). */
-  let chipDrafts = $state<Record<string, AttachmentDraft>>({})
+  /** The drafts, one text and one attachment draft per chat id. */
+  const draftStore = createDraftState()
   /** The textarea itself, for the focus and the height measurement. */
   let box = $state<HTMLTextAreaElement | null>(null)
   /** The chat whose draft the box holds, so a switch loads the new one once. */
@@ -64,12 +62,10 @@
   let dropping = $state(false)
 
   const rule = $derived(composerStateOf(mark, copy))
-  const text = $derived(chat === null ? '' : (drafts[chat] ?? ''))
+  const text = $derived(draftStore.text(chat))
   /** The chips of the message being written in THIS chat, and why the last
    * attach refused anything, as one draft (`./attachment-draft`). */
-  const draft = $derived(
-    chat === null ? emptyDraft() : (chipDrafts[chat] ?? emptyDraft()),
-  )
+  const draft = $derived(draftStore.draft(chat))
 
   /**
    * This chat's dictation (voice-dictation T2): the states, the clock of a
@@ -77,14 +73,9 @@
    * all live in `./voice.svelte`, and this is the box it writes into.
    */
   const dictation = createDictation({
-    voice: () => voice,
-    chat: () => chat,
-    draft: () => text,
-    write: (value) => {
-      if (chat !== null) drafts = { ...drafts, [chat]: value }
-    },
-    box: () => box,
-    copy: () => copy,
+    voice: () => voice, chat: () => chat, draft: () => text,
+    write: (value) => { if (chat !== null) draftStore.setText(chat, value) },
+    box: () => box, copy: () => copy,
   })
 
   /** A recording and a transcription both hold the send back, as the artboard draws. */
@@ -96,26 +87,7 @@
    * (S3); a chat that already holds one queued prompt waits for it to dispatch,
    * so Send stays disabled and the draft stays where it is.
    */
-  const sendable = $derived(
-    chat !== null &&
-      !rule.disabled &&
-      !rule.queued &&
-      !busy &&
-      (text.trim() !== '' || draft.attached.length > 0),
-  )
-
-  /** A fresh chat's `new-N` becoming the stored chat it opened: the same chat. */
-  function isRekey(from: string, to: string): boolean {
-    return /^new-\d+$/.test(from) && to.startsWith('session:')
-  }
-
-  /** Writes one chat's chip draft, forgetting an empty one so no chat leaks a row. */
-  function setChips(chatId: string, next: AttachmentDraft): void {
-    const all = { ...chipDrafts }
-    if (next.attached.length === 0 && next.attachNotice === null) delete all[chatId]
-    else all[chatId] = next
-    chipDrafts = all
-  }
+  const sendable = $derived(chat !== null && !rule.disabled && !rule.queued && !busy && (text.trim() !== '' || draft.attached.length > 0))
 
   // A new chat's rekey from `new-N` to its stored session id moves its text and
   // chips instead of orphaning them under the old id (S5). Another chat starts
@@ -126,20 +98,7 @@
     const previous = lastChat
     lastChat = open
     if (previous !== null && open !== null && isRekey(previous, open)) {
-      if (drafts[previous] !== undefined) {
-        const moved = { ...drafts }
-        const value = moved[previous]
-        delete moved[previous]
-        if (moved[open] === undefined) moved[open] = value
-        drafts = moved
-      }
-      if (chipDrafts[previous] !== undefined) {
-        const moved = { ...chipDrafts }
-        const value = moved[previous]
-        delete moved[previous]
-        if (moved[open] === undefined) moved[open] = value
-        chipDrafts = moved
-      }
+      draftStore.rekey(previous, open)
     }
     // The dictation's own one-shots belong to a chat too: the card, the note and
     // the sequence already inserted are forgotten with it.
@@ -192,7 +151,7 @@
     // key typed after it says the person read it and moved on.
     dictation.typed()
     const value = (event.currentTarget as HTMLTextAreaElement).value
-    drafts = { ...drafts, [chat]: value }
+    draftStore.setText(chat, value)
   }
 
   function keyed(event: KeyboardEvent): void {
@@ -224,7 +183,7 @@
     const chosenFor = chat
     const next = await attachPaths(draft, chat, paths, folder?.path ?? null, copy.attachFailed)
     if (chat !== chosenFor || next === null) return
-    setChips(chosenFor, next)
+    draftStore.setChips(chosenFor, next)
   }
 
   /**
@@ -245,7 +204,7 @@
    * a file outside the chat's folder is attached like any other (R5). */
   function remove(path: string): void {
     if (chat === null) return
-    setChips(chat, withoutPath(draft, path))
+    draftStore.setChips(chat, withoutPath(draft, path))
   }
 
   /**
@@ -261,8 +220,8 @@
       draft.attached.map((view) => view.path),
     )
     if (value === '') return
-    drafts = { ...drafts, [chat]: '' }
-    setChips(chat, emptyDraft())
+    draftStore.setText(chat, '')
+    draftStore.setChips(chat, emptyDraft())
     void dispatchIntent({ type: 'SendPrompt', data: { text: value } })
     box?.focus()
   }

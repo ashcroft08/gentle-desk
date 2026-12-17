@@ -61,9 +61,7 @@
   // welcome WITH a last workspace. Every other no-chat state keeps the old
   // words, because view A's title is not on the page then.
   const homeWords = $derived(homeCopy(language.current))
-  const noChatTitle = $derived(
-    chat.welcome?.last != null ? homeWords.homeTitle : copy.noChatOpen,
-  )
+  const noChatTitle = $derived(chat.welcome?.last != null ? homeWords.homeTitle : copy.noChatOpen)
   // The update line's own words: the retry's reason is one of them (0.2.0, T9),
   // because the sentence it completes is the line's (`update/copy.ts`).
   const updateWords = $derived(updateCopy(language.current))
@@ -80,9 +78,7 @@
    * that names another helper, leaves the chat where it is - and the thread
    * outranks the profile view.
    */
-  const openThread = $derived(
-    chat.helperThread?.id === chat.selectedHelper ? chat.helperThread : null,
-  )
+  const openThread = $derived(chat.helperThread?.id === chat.selectedHelper ? chat.helperThread : null)
 
   /** Whether the profile view is the one on screen: the thread outranks it (S11). */
   const profileShown = $derived(view === 'profile' && openThread === null)

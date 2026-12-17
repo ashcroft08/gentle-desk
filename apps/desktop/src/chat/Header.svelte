@@ -26,6 +26,7 @@
   // that says why, so it stays reachable by the keyboard and NOTHING is silently
   // dropped - the field never opens, so no typed name is committed into a void.
   import SidebarToggle from './SidebarToggle.svelte'
+  import HeaderViewToggles from './HeaderViewToggles.svelte'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { RENAME_WHY_ID, chatCopy, panelToggleName } from './copy'
@@ -77,31 +78,6 @@
 
   /** The panel toggle's name and tip: the panel's word, then the count (S11). */
   const panelName = $derived(panelToggleName(copy, running))
-
-  /** The Perfil button itself, so Escape can leave the focus on it (S11). */
-  let profile = $state<HTMLButtonElement | null>(null)
-  /** The Usage button itself, so Escape can leave the focus on it (S1). */
-  let usage = $state<HTMLButtonElement | null>(null)
-
-  /**
-   * Escape returns to the chat while the profile or usage view is open
-   * (status-panel S11; header-usage S1). Two keys keep their own meaning first:
-   * an open dialog owns Escape (the views' dialogs and the extension request
-   * close, the view stays), and the rename field stops the key before it ever
-   * arrives here.
-   */
-  function escapeKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || (!profileOpen && !usageOpen)) return
-    if (document.querySelector('[role="dialog"]') !== null) return
-    event.preventDefault()
-    if (usageOpen) {
-      onToggleUsage()
-      usage?.focus()
-      return
-    }
-    onToggleProfile()
-    profile?.focus()
-  }
 
   /** Whether the title is a field right now. */
   let renaming = $state(false)
@@ -155,8 +131,6 @@
   }
 </script>
 
-<svelte:window onkeydown={escapeKey} />
-
 <header class="mh" class:renaming>
   <SidebarToggle {collapsed} onToggle={onToggleSidebar} />
   {#if renaming}
@@ -195,30 +169,7 @@
     {/if}
   {/if}
   <span class="sp"></span>
-  <!-- The Usage button (header-usage S1): the quota view beside Perfil. -->
-  <button
-    type="button"
-    class="ic"
-    aria-label={copy.usageToggle}
-    aria-pressed={usageOpen}
-    data-tip={usageOpen ? copy.usageBack : copy.usageToggle}
-    bind:this={usage}
-    onclick={onToggleUsage}
-  >
-    <Icon name="gauge" size={18} />
-  </button>
-  <!-- The Perfil button (S11): the chat's profile in the chat's place. -->
-  <button
-    type="button"
-    class="ic"
-    aria-label={copy.profileToggle}
-    aria-pressed={profileOpen}
-    data-tip={profileOpen ? copy.profileBack : copy.profileToggle}
-    bind:this={profile}
-    onclick={onToggleProfile}
-  >
-    <Icon name="user" size={18} />
-  </button>
+  <HeaderViewToggles {usageOpen} {profileOpen} {onToggleUsage} {onToggleProfile} />
   <span class="mh-sep" aria-hidden="true"></span>
   <button
     type="button"
