@@ -6,7 +6,7 @@
 // that is gone, a name Windows would not take) or `ViewState.config_notice`
 // (what became of the config file) in the next push, which the sidebar draws.
 
-import { commands, type AttachmentView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type UiIntent, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
+import { commands, type AttachmentView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type UiIntent, type UsageView_Serialize as UsageView, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
 
 /** Sends one user intent; the answer is drawn through the next pushed state. */
 export async function dispatchIntent(intent: UiIntent): Promise<void> {
@@ -186,6 +186,23 @@ export async function settingsSnapshot(): Promise<SettingsSnapshot | null> {
   try {
     const answer = await commands.settingsSnapshot()
     // The command answers its refusals in the envelope, so a load that did not
+    // run is the same here as one that said nothing: `null`.
+    return answer.status === 'ok' ? answer.data : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The Usage view's dedicated read (usage-fast T1, S1): only the shell's usage
+ * sources, answered from the bridge's in-memory cache when fresh (`force`
+ * bypasses it for "Check again"). `null` is a read that did not answer at all
+ * - refused or broken - and the pane keeps the previous reading it held.
+ */
+export async function usageSnapshot(force: boolean): Promise<UsageView | null> {
+  try {
+    const answer = await commands.usageSnapshot(force)
+    // The command answers its refusals in the envelope, so a read that did not
     // run is the same here as one that said nothing: `null`.
     return answer.status === 'ok' ? answer.data : null
   } catch {

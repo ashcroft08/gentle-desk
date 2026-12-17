@@ -14,8 +14,8 @@
 //!   holds (theme, language, the notifications mode, the skipped update version,
 //!   home, running version, the open-chat gate and what became of the config
 //!   file), which costs no read at all;
-//! - the Account pane's auth view, the Usage pane's usage view and the Updates
-//!   pane's update view, each of which IS a read;
+//! - the Account pane's auth view and the Updates pane's update view, each of
+//!   which IS a read (the Usage view reads its own dedicated cached command);
 //! - the General pane's environment check (0.9.0 general T2, S2-S6): one row per
 //!   tool the app and the shell depend on. The shell's and pi's rows are the
 //!   versions read the Updates slice already made - the same one
@@ -44,9 +44,9 @@ use gentle_runtime::chat_runtime::PackagesRead;
 
 use crate::contract::{
     AuthView, FontSizeView, FontView, GeneralView, HomeChoiceView, LanguageView, NotificationsMode,
-    ShellView, ThemeView, UpdatesView, UsageView,
+    ShellView, ThemeView, UpdatesView,
 };
-use crate::settings::{self, FileRead, NodeProbe, ProviderProbe, ToolProbe, VersionProbe, WebGet};
+use crate::settings::{self, FileRead, ProviderProbe, ToolProbe, VersionProbe, WebGet};
 
 /// The half of the snapshot this run already holds in memory: the things the
 /// dialog draws that cost no read, taken from the slice the last push carried.
@@ -95,8 +95,8 @@ pub struct Reads {
     /// `auth.json` in the agent directory, `None` when no agent directory
     /// resolves.
     pub auth: Option<PathBuf>,
-    /// The agent directory itself, where the Usage read looks for the shell's
-    /// settings and the sources' checkout.
+    /// The agent directory itself, where the package read looks for the
+    /// installed gentle-pi package under "Mi pi".
     pub agent: Option<PathBuf>,
     /// One `auth check --no-refresh` per provider.
     pub probe: ProviderProbe,
@@ -104,8 +104,6 @@ pub struct Reads {
     pub versions: VersionProbe,
     /// The release manifest and pi's registry, one GET each.
     pub web: WebGet,
-    /// One run of the usage sources' own script.
-    pub node: NodeProbe,
     /// One bounded `node --version` / `git --version` run each: the General
     /// page's environment check (0.9.0 general T2, S3). One ask per tool per
     /// load, never on the window's thread, because the whole gather is on a
@@ -175,9 +173,6 @@ pub struct SettingsSnapshot {
     /// gentle-shell, each row with its own answer and its own reason for having
     /// none.
     pub updates: UpdatesView,
-    /// The subscription usage the shell's own sources report, or the reason they
-    /// could not be read. Nothing here touches a chat.
-    pub usage: UsageView,
     /// The General page's environment check (0.9.0 general T2, S2-S6): one row per
     /// tool the app and the shell depend on, state and version only, and the
     /// instant this load read them.
@@ -264,13 +259,6 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
             reads.language,
         ),
         updates,
-        usage: settings::usage_view(
-            &reads.files,
-            reads.agent.as_deref(),
-            &reads.node,
-            now_ms,
-            reads.language,
-        ),
         general,
     }
 }

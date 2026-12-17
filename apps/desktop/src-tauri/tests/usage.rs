@@ -11,11 +11,14 @@
 //! time.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_core::i18n::Language;
+use gentle_desk_lib::commands::Bridge;
 use gentle_desk_lib::contract::{UsageProviderStatusView, UsageStatusView, UsageView};
 use gentle_desk_lib::settings::{usage_view, FileRead, NodeProbe, SettingsSeams};
+use gentle_desk_lib::usage_cache::{UsageCache, USAGE_TTL_MS};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -248,6 +251,169 @@ fn a_run_that_failed_says_why_and_draws_no_provider() {
         UsageStatusView::Failed("node is not installed".to_owned())
     );
     assert!(view.providers.is_empty());
+}
+
+/// A minimal installed view: what a successful reading of the sources answers.
+fn installed_view() -> UsageView {
+    UsageView {
+        status: UsageStatusView::Installed,
+        providers: Vec::new(),
+    }
+}
+
+/// A node probe that counts every run and answers `answer`.
+fn counting_node(ran: &Arc<AtomicUsize>, answer: Result<&'static str, &'static str>) -> NodeProbe {
+    let ran = Arc::clone(ran);
+    Arc::new(move |_script: &Path, _language: Language| {
+        ran.fetch_add(1, Ordering::SeqCst);
+        answer.map(str::to_owned).map_err(str::to_owned)
+    })
+}
+
+#[test]
+fn the_usage_cache_is_fresh_only_inside_its_ttl_and_force_skips_it() {
+    let mut cache = UsageCache::new(1_000);
+    let view = installed_view();
+
+    assert_eq!(cache.get(false, 100), None, "nothing cached yet");
+    assert!(cache.record(&view, 100));
+    assert_eq!(
+        cache.get(false, 1_099),
+        Some(view.clone()),
+        "inside the TTL the cached reading answers"
+    );
+    assert_eq!(cache.get(false, 1_100), None, "at the TTL it expired");
+    assert_eq!(
+        cache.get(true, 100),
+        None,
+        "force bypasses a fresh cached reading"
+    );
+    assert_eq!(cache.get(false, 100), Some(view));
+    assert_eq!(
+        USAGE_TTL_MS,
+        5 * 60 * 1_000,
+        "the app keeps the last reading for five minutes"
+    );
+}
+
+#[test]
+fn the_usage_cache_ignores_a_failed_reading_and_keeps_the_last_good_one() {
+    let mut cache = UsageCache::new(1_000);
+    let good = installed_view();
+    let failed = UsageView {
+        status: UsageStatusView::Failed("node is not installed".to_owned()),
+        providers: Vec::new(),
+    };
+
+    assert!(cache.record(&good, 100));
+    assert!(
+        !cache.record(&failed, 200),
+        "a failed refresh is not recorded as a reading"
+    );
+    assert_eq!(cache.last(), Some(good.clone()));
+    assert_eq!(cache.get(false, 200), Some(good));
+}
+
+#[test]
+fn the_usage_command_caches_a_fresh_reading_and_reruns_on_force_or_expiry() {
+    let harness = Harness::new();
+    harness.write_settings(SETTINGS);
+    harness.write_script();
+    let ran = Arc::new(AtomicUsize::new(0));
+    let bridge = Bridge::new()
+        .with_settings_files(files())
+        .with_node_probe(counting_node(&ran, Ok(DOCUMENT)));
+
+    let now = 1_000_000;
+    let first = bridge.usage_snapshot_at(false, now);
+    assert_eq!(first.status, UsageStatusView::Installed);
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+
+    let hit = bridge.usage_snapshot_at(false, now + USAGE_TTL_MS - 1);
+    assert_eq!(hit, first);
+    assert_eq!(
+        ran.load(Ordering::SeqCst),
+        1,
+        "a fresh cache hit avoids a second node run"
+    );
+
+    let forced = bridge.usage_snapshot_at(true, now);
+    assert_eq!(forced.status, UsageStatusView::Installed);
+    assert_eq!(ran.load(Ordering::SeqCst), 2, "force re-runs node");
+
+    let expired = bridge.usage_snapshot_at(false, now + USAGE_TTL_MS);
+    assert_eq!(expired.status, UsageStatusView::Installed);
+    assert_eq!(
+        ran.load(Ordering::SeqCst),
+        3,
+        "an expired cache re-runs node"
+    );
+}
+
+#[test]
+fn a_failed_usage_refresh_keeps_the_previous_good_value() {
+    let harness = Harness::new();
+    harness.write_settings(SETTINGS);
+    harness.write_script();
+    let ran = Arc::new(AtomicUsize::new(0));
+    let fail = Arc::new(AtomicBool::new(false));
+    let node: NodeProbe = {
+        let ran = Arc::clone(&ran);
+        let fail = Arc::clone(&fail);
+        Arc::new(move |_script: &Path, _language: Language| {
+            ran.fetch_add(1, Ordering::SeqCst);
+            if fail.load(Ordering::SeqCst) {
+                Err("node is not installed".to_owned())
+            } else {
+                Ok(DOCUMENT.to_owned())
+            }
+        })
+    };
+    let bridge = Bridge::new()
+        .with_settings_files(files())
+        .with_node_probe(node);
+
+    let good = bridge.usage_snapshot_at(false, 1_000);
+    assert_eq!(good.status, UsageStatusView::Installed);
+    fail.store(true, Ordering::SeqCst);
+
+    let kept = bridge.usage_snapshot_at(true, 1_000);
+    assert_eq!(
+        kept, good,
+        "a failed refresh answers the previous good reading"
+    );
+    assert_eq!(ran.load(Ordering::SeqCst), 2, "the refresh did run node");
+    let hit = bridge.usage_snapshot_at(false, 1_001);
+    assert_eq!(hit, good);
+    assert_eq!(
+        ran.load(Ordering::SeqCst),
+        2,
+        "the previous good reading still sits in the cache"
+    );
+}
+
+#[test]
+fn start_usage_warm_gathers_once_off_the_caller_thread_and_warms_the_cache() {
+    let harness = Harness::new();
+    harness.write_settings(SETTINGS);
+    harness.write_script();
+    let ran = Arc::new(AtomicUsize::new(0));
+    let bridge = Bridge::new()
+        .with_settings_files(files())
+        .with_node_probe(counting_node(&ran, Ok(DOCUMENT)));
+    assert_eq!(ran.load(Ordering::SeqCst), 0);
+
+    let warm = bridge.start_usage_warm().expect("the warm thread starts");
+    warm.join().expect("the warm thread finishes");
+    assert_eq!(ran.load(Ordering::SeqCst), 1, "the warm runs node once");
+
+    let view = bridge.usage_snapshot_at(false, gentle_runtime::clock::now_ms());
+    assert_eq!(view.status, UsageStatusView::Installed);
+    assert_eq!(
+        ran.load(Ordering::SeqCst),
+        1,
+        "the first open is answered by the warmed cache"
+    );
 }
 
 #[test]

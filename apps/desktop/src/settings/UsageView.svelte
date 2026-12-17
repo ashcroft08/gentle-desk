@@ -1,10 +1,13 @@
 <script lang="ts">
-  // The header's Usage view (header-usage S1): the usage pane moved out of
-  // Settings so the quota is one click away beside Perfil. It owns its own one
-  // read of `settings_snapshot`, started only while the view is active, so the
-  // sources run when the view opens and never while the chat is the view.
+  // The header's Usage view (header-usage S1; usage-fast T1, S1): the usage pane
+  // moved out of Settings so the quota is one click away beside Perfil. It owns
+  // its own read of the DEDICATED `usage_snapshot` command - cached in the
+  // bridge and warmed at app start - started only while the view is active, so
+  // it never waits behind the Settings panes and never runs while the chat is
+  // the view. "Check again" asks for a forced fresh read.
   import UsagePane from './UsagePane.svelte'
-  import { createSettingsRead } from './snapshot.svelte'
+  import { usageSnapshot } from '../bridge'
+  import type { UsageView_Serialize as UsageView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { chatCopy } from '../chat/copy'
 
@@ -17,12 +20,35 @@
 
   const copy = $derived(chatCopy(language.current))
 
-  /** The view's own one read, the same command Settings used. */
-  const read = createSettingsRead()
+  /** The last usage answer this view holds, kept across a failed refresh. */
+  let usage = $state<UsageView | null>(null)
+  /** Whether a read is on its way right now. */
+  let busy = $state(false)
+  /** The read generation: a canceled or superseded read's answer is ignored. */
+  let generation = 0
+
+  async function read(force: boolean): Promise<void> {
+    const mine = ++generation
+    busy = true
+    try {
+      const answered = await usageSnapshot(force)
+      if (mine === generation && answered !== null) usage = answered
+    } catch {
+      // Keep the previous reading; the pane stays usable and busy stops below.
+    } finally {
+      if (mine === generation) busy = false
+    }
+  }
 
   $effect(() => {
     if (!active) return
-    return read.start()
+    void read(false)
+    return () => {
+      // Stop listening to the read this open started: no answer lands after the
+      // view is gone, and nothing starts while it is inactive.
+      generation += 1
+      busy = false
+    }
   })
 </script>
 
@@ -30,9 +56,9 @@
   <div class="pane-body">
     <h3>{copy.usageToggle}</h3>
     <UsagePane
-      usage={read.snapshot?.usage ?? null}
-      refreshing={read.busy && read.snapshot !== null}
-      onRefresh={() => read.again()}
+      usage={usage}
+      refreshing={busy && usage !== null}
+      onRefresh={() => void read(true)}
     />
   </div>
 </div>

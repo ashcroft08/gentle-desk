@@ -13,11 +13,11 @@ use gentle_core::i18n::Language;
 use gentle_desk_lib::contract::{
     AuthStatusView, FontSizeView, FontView, GeneralView, HomeChoiceView, InstallView, LanguageView,
     NotificationsMode, PackagesView, ProviderStatusView, ShellView, ThemeView, ToolKind, ToolState,
-    UpdatesStatusView, UsageProviderStatusView, UsageStatusView,
+    UpdatesStatusView,
 };
 use gentle_desk_lib::settings::{
-    FileRead, NodeProbe, ProviderAnswer, ProviderProbe, ToolAnswer, ToolProbe, VersionProbe,
-    WebGet, SHELL_REGISTRY,
+    FileRead, ProviderAnswer, ProviderProbe, ToolAnswer, ToolProbe, VersionProbe, WebGet,
+    SHELL_REGISTRY,
 };
 use gentle_desk_lib::settings_snapshot::{gather, Reads, SettingsConfig, SettingsSnapshot};
 use gentle_runtime::chat_runtime::{PackagesItem, PackagesRead, PackagesState, PackagesStatus};
@@ -37,16 +37,6 @@ const STORE: &str = r#"{
     "anthropic": {"type": "oauth", "access": "sk-SECRET", "refresh": "rt-SECRET"},
     "commandcode": {"type": "api_key", "key": "cc-SECRET"}
 }"#;
-
-/// The shell's settings, reduced to the entry that names the sources' package.
-const SETTINGS: &str = r#"{"packages":["npm:gentle-pi","git:github.com/o/pi-usage-sources"]}"#;
-
-/// What the sources' one run prints: one provider with a plan and a window.
-const DOCUMENT: &str = concat!(
-    r#"{"schema":"pi-usage-sources/usage/v1","sources":[{"provider":"commandcode","#,
-    r#""status":"ok","plan":"individual goat","limits":[{"name":"command code","#,
-    r#""limitReached":false,"windows":[{"label":"5h","usedPercent":4.5,"resetAt":null}]}]}]}"#,
-);
 
 /// The agent folder every fake path hangs off: it is joined, never read.
 fn agent() -> PathBuf {
@@ -97,17 +87,9 @@ fn store(entries: Vec<(&'static str, Option<&'static str>)>) -> FileRead {
     })
 }
 
-/// The store a healthy machine has: the auth store, the shell's settings and the
-/// sources' script.
+/// The store a healthy machine has: the auth store.
 fn machine() -> FileRead {
-    store(vec![
-        ("auth.json", Some(STORE)),
-        ("settings.json", Some(SETTINGS)),
-        (
-            "usage-json.ts",
-            Some("// the sources' headless entry point\n"),
-        ),
-    ])
+    store(vec![("auth.json", Some(STORE))])
 }
 
 /// One `auth check` per provider, answering ready to every name it is asked
@@ -120,16 +102,6 @@ fn probe(asked: &Arc<Mutex<Vec<String>>>) -> ProviderProbe {
             exit_code: 0,
             stdout: format!(r#"{{"status":"ready","provider":"{provider}"}}"#),
         })
-    })
-}
-
-/// The one run of the sources' script, answering `DOCUMENT` and recording that
-/// it ran.
-fn node(ran: &Arc<Mutex<usize>>) -> NodeProbe {
-    let ran = Arc::clone(ran);
-    Arc::new(move |_script: &Path, _language: Language| {
-        *lock(&ran) += 1;
-        Ok(DOCUMENT.to_owned())
     })
 }
 
@@ -220,7 +192,6 @@ fn link_config() -> SettingsConfig {
 struct Seams {
     reads: Reads,
     asked: Arc<Mutex<Vec<String>>>,
-    node_runs: Arc<Mutex<usize>>,
     version_runs: Arc<Mutex<usize>>,
     web_gets: Arc<Mutex<Vec<String>>>,
     packages_asked: Arc<Mutex<usize>>,
@@ -231,7 +202,6 @@ impl Seams {
     /// The reads of a machine whose every source answers.
     fn healthy() -> Self {
         let asked = Arc::new(Mutex::new(Vec::new()));
-        let node_runs = Arc::new(Mutex::new(0));
         let version_runs = Arc::new(Mutex::new(0));
         let web_gets = Arc::new(Mutex::new(Vec::new()));
         let packages_asked = Arc::new(Mutex::new(0));
@@ -244,7 +214,6 @@ impl Seams {
                 probe: probe(&asked),
                 versions: versions(&version_runs),
                 web: web(&web_gets),
-                node: node(&node_runs),
                 tools: tools(
                     &tools_asked,
                     ToolAnswer::Installed("v24.11.1".to_owned()),
@@ -256,7 +225,6 @@ impl Seams {
                 language: Language::En,
             },
             asked,
-            node_runs,
             version_runs,
             web_gets,
             packages_asked,
@@ -280,12 +248,6 @@ impl Seams {
     /// The same reads, with the file reader replaced.
     fn with_files(mut self, files: FileRead) -> Self {
         self.reads.files = files;
-        self
-    }
-
-    /// The same reads, with the sources' run replaced.
-    fn with_node(mut self, node: NodeProbe) -> Self {
-        self.reads.node = node;
         self
     }
 
@@ -336,21 +298,6 @@ fn one_load_answers_every_section_of_the_dialog() {
             ("anthropic", ProviderStatusView::Ready),
             ("commandcode", ProviderStatusView::Ready),
         ]
-    );
-
-    // Usage: the one document the sources printed, reduced to what the pane draws.
-    assert_eq!(read.usage.status, UsageStatusView::Installed);
-    assert_eq!(read.usage.providers.len(), 1);
-    assert_eq!(read.usage.providers[0].provider, "commandcode");
-    assert_eq!(read.usage.providers[0].status, UsageProviderStatusView::Ok);
-    assert_eq!(
-        read.usage.providers[0].plan.as_deref(),
-        Some("individual goat")
-    );
-    assert_eq!(read.usage.providers[0].limits[0].windows[0].label, "5h");
-    assert_eq!(
-        read.usage.providers[0].limits[0].windows[0].used_percent,
-        4.5
     );
 
     // Updates: the rows the one version run and the two GETs answer.
@@ -419,6 +366,21 @@ fn a_load_with_no_chat_to_ask_carries_the_honest_block_and_reads_nothing() {
 }
 
 #[test]
+fn a_settings_load_carries_no_usage_and_never_runs_the_sources() {
+    let seams = Seams::healthy();
+
+    let read = snapshot(&seams);
+    let carried = serde_json::to_string(&read).expect("the snapshot is serializable");
+
+    assert!(
+        !carried.contains("\"usage\""),
+        "Settings no longer carries the Usage slice"
+    );
+    assert_eq!(read.auth.status, AuthStatusView::Ready);
+    assert_eq!(read.updates.status, UpdatesStatusView::Ready);
+}
+
+#[test]
 fn one_load_asks_every_source_once_and_no_more() {
     let seams = Seams::healthy();
 
@@ -429,7 +391,6 @@ fn one_load_asks_every_source_once_and_no_more() {
         vec!["anthropic".to_owned(), "commandcode".to_owned()],
         "one check per provider the store names, in its order"
     );
-    assert_eq!(*lock(&seams.node_runs), 1, "the sources run once");
     assert_eq!(*lock(&seams.version_runs), 1, "one version probe");
     assert_eq!(
         *lock(&seams.packages_asked),
@@ -449,12 +410,8 @@ fn one_load_asks_every_source_once_and_no_more() {
 
 #[test]
 fn a_store_that_cannot_be_read_leaves_the_other_sections_whole() {
-    // The auth store is missing from the table, so its read fails; the shell's
-    // settings and the sources are there.
-    let seams = Seams::healthy().with_files(store(vec![
-        ("settings.json", Some(SETTINGS)),
-        ("usage-json.ts", Some("// the entry point\n")),
-    ]));
+    // The auth store is missing from the table, so its read fails.
+    let seams = Seams::healthy().with_files(store(vec![]));
 
     let read = snapshot(&seams);
 
@@ -462,32 +419,11 @@ fn a_store_that_cannot_be_read_leaves_the_other_sections_whole() {
         AuthStatusView::Failed(reason) => assert!(reason.contains("auth.json"), "{reason}"),
         other => panic!("a store that could not be read must say so, got {other:?}"),
     }
-    assert_eq!(read.usage.status, UsageStatusView::Installed);
-    assert_eq!(read.usage.providers.len(), 1);
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
     assert_eq!(read.updates.pi.latest.as_deref(), Some("2.0.5"));
     // The dialog's own half is untouched by a read that failed.
     assert_eq!(read.theme, ThemeView::Gentle);
     assert_eq!(read.app_version.as_deref(), Some("0.1.9"));
-}
-
-#[test]
-fn a_usage_run_that_fails_says_why_and_leaves_the_other_sections_whole() {
-    let failing: NodeProbe = Arc::new(|_script: &Path, _language: Language| {
-        Err("could not run (node not found)".to_owned())
-    });
-    let seams = Seams::healthy().with_node(failing);
-
-    let read = snapshot(&seams);
-
-    assert_eq!(
-        read.usage.status,
-        UsageStatusView::Failed("could not run (node not found)".to_owned())
-    );
-    assert_eq!(read.auth.status, AuthStatusView::Ready);
-    assert_eq!(read.auth.providers.len(), 2);
-    assert_eq!(read.updates.status, UpdatesStatusView::Ready);
-    assert_eq!(read.updates.desk.update_available, Some(true));
 }
 
 #[test]
@@ -505,9 +441,8 @@ fn a_version_probe_that_fails_leaves_only_its_own_rows_unknown() {
     assert_eq!(read.updates.shell.current, None);
     // The desk's own row is a GET, so it is still read.
     assert_eq!(read.updates.desk.latest.as_deref(), Some("0.2.0"));
-    // And the other two sections answered in full.
+    // And the other section answered in full.
     assert_eq!(read.auth.status, AuthStatusView::Ready);
-    assert_eq!(read.usage.status, UsageStatusView::Installed);
 }
 
 #[test]
@@ -652,7 +587,6 @@ fn a_machine_without_the_launcher_is_missing_and_leaves_the_other_rows_alone() {
     // (S5): the environment check never rewrites them.
     assert_eq!(read.updates.shell.current, None);
     assert_eq!(read.auth.status, AuthStatusView::Ready);
-    assert_eq!(read.usage.status, UsageStatusView::Installed);
 }
 
 /// S5: a shell that is there and printed nothing parseable is UNREADABLE - a
@@ -691,7 +625,6 @@ fn a_git_that_is_not_there_is_only_its_own_row() {
     assert_eq!(read.general.tools[2].state, ToolState::Installed);
     // Nothing else moved: no section reads git, so nothing else can see it.
     assert_eq!(read.auth, healthy.auth);
-    assert_eq!(read.usage, healthy.usage);
     assert_eq!(read.updates.desk, healthy.updates.desk);
     assert_eq!(read.updates.pi, healthy.updates.pi);
     assert_eq!(read.updates.shell, healthy.updates.shell);

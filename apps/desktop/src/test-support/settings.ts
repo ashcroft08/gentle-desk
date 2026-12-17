@@ -35,7 +35,7 @@ export function shell(over: Partial<ShellView> = {}): ShellView {
 /**
  * The Settings dialog, opened from the footer gear, over the pushed state a test
  * gives: the shell it reports, the version this run runs as, and any other slice
- * the dialog draws (0.1.12's auth, updates and usage).
+ * the dialog draws (0.1.12's auth and updates).
  *
  * `snapshot` is what the dialog's ONE read answers (settings-snapshot): the
  * plain object gathered from the same view unless the test says otherwise, and a
@@ -73,7 +73,6 @@ export function snapshotOf(view: ViewState): SettingsSnapshot {
     config_notice: view.config_notice,
     auth: view.auth,
     updates: view.updates,
-    usage: view.usage,
     // The environment check has not run in a pushed slice (0.9.0 general T2):
     // the dialog's own load is what reads it, so a test that only wants the push
     // drawn sets this when it cares.
