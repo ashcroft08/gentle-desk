@@ -1,0 +1,7 @@
+What's new in 0.13.1
+- **Usage is fast, like the terminal.** Opening Uso now reads only the usage sources through a dedicated command backed by an in-memory cache warmed at app start, instead of waiting behind Settings' panes (packages probe, update checks, version probes, per-provider auth). "Check again" forces a fresh reading, and Settings no longer runs the usage sources.
+- **The phone stays clear of the Android navigation bar.** When a question with options appears, the question zone shrinks and scrolls inside the screen instead of sliding under the three-button bar, and the bottom safe-area floor clears a three-button navigation bar even when the installed PWA reports no inset.
+
+Novedades en 0.13.1
+- **Uso es rápido, como en la terminal.** Abrir Uso ahora lee solo las fuentes de uso con un comando dedicado y una caché en memoria calentada al arrancar la app, en vez de esperar detrás de los paneles de Ajustes (paquetes, chequeo de updates, versiones, auth por proveedor). "Check again" fuerza una lectura fresca, y Ajustes ya no ejecuta las fuentes de uso.
+- **El teléfono ya no queda bajo la barra de navegación de Android.** Cuando aparece una pregunta con opciones, la zona de pregunta se encoge y scrollea dentro de la pantalla en vez de irse debajo de la barra de tres botones, y el piso inferior de safe-area cubre una barra de tres botones aun cuando la PWA instalada no reporta inset.
