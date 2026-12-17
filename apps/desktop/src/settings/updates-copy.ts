@@ -61,8 +61,16 @@ export interface UpdatesCopy {
   rowReason: (row: ReasonRow, reason: UpdateReasonView) => string
   /** What a skip means, on the row that carries it. */
   skippedNote: (version: string) => string
-  /** What the two terminal actions do, once there is one on screen. */
+  /** What the two in-app update actions do, once there is one on screen. */
   updateInTerminal: string
+  /** The in-app run block's state words, exit code and controls (T3, S3). */
+  updateRunning: string
+  updateDone: string
+  updateFailed: string
+  exitCode: (code: number) => string
+  outputTruncated: string
+  stopUpdate: string
+  clearUpdate: string
   /** Why the extensions button has no state to wait for (D14). */
   extensionsNote: string
   /**
@@ -140,8 +148,14 @@ const ENGLISH: UpdatesCopy = {
   unknownVersion: 'unknown',
   rowReason,
   skippedNote: (version) => `You skipped ${version}: it is not offered again when the app opens.`,
-  updateInTerminal:
-    'Update and Update Gentle Shell open a terminal window; read what it says there.',
+  updateInTerminal: 'Updates run here and show what they print.',
+  updateRunning: 'Running',
+  updateDone: 'Done',
+  updateFailed: 'Failed',
+  exitCode: (code) => `exit code ${code}`,
+  outputTruncated: 'output cut at the bound',
+  stopUpdate: 'Stop',
+  clearUpdate: 'Clear',
   extensionsNote:
     'There is no way to tell which ones are behind with this Gentle Shell. Update extensions updates all of them, so this button is always offered and safe to use any time.',
   appUpdatesItself: 'This app updates itself: use the update banner at the top.',
@@ -201,8 +215,14 @@ const SPANISH: typeof ENGLISH = {
     return `No se pudo comprobar ${subject}: ${clause}.`
   },
   skippedNote: (version) => `Omitiste la ${version}: no se vuelve a ofrecer al abrir la app.`,
-  updateInTerminal:
-    'Actualizar y Actualizar Gentle Shell abren una ventana de terminal; lee lo que dice allí.',
+  updateInTerminal: 'Las actualizaciones se ejecutan aquí y muestran lo que imprimen.',
+  updateRunning: 'Ejecutando',
+  updateDone: 'Hecho',
+  updateFailed: 'Falló',
+  exitCode: (code) => `código de salida ${code}`,
+  outputTruncated: 'salida cortada en el límite',
+  stopUpdate: 'Detener',
+  clearUpdate: 'Limpiar',
   extensionsNote:
     'No se puede saber cuáles están desactualizadas con este Gentle Shell. Actualizar extensiones las actualiza todas, así que este botón se ofrece siempre y es seguro usarlo en cualquier momento.',
   appUpdatesItself: 'Esta app se actualiza sola: usa el aviso de actualización de la parte superior.',

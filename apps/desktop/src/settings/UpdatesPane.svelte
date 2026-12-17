@@ -39,10 +39,10 @@
   // publishes the version the user skipped. Both are intents the bridge answers,
   // and the pane asks for the dialog's one read again after them, so the card shows
   // the skip it just made.
-  import { checkPackages, dispatchIntent, openTerminal } from '../bridge'
+  import { checkPackages, dispatchIntent } from '../bridge'
   import type {
     PackagesView_Serialize as PackagesView,
-    TerminalActionView,
+    UpdateRunView_Serialize as UpdateRunView,
     UpdatesView_Serialize as UpdatesView,
   } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
@@ -50,12 +50,14 @@
   import ExtensionsBlock from './ExtensionsBlock.svelte'
   import ChatsGate from './ChatsGate.svelte'
   import UpdateRows from './UpdateRows.svelte'
+  import UpdateRunBlock from './UpdateRunBlock.svelte'
   import { commandAction, commandLine } from './update-commands'
   import { cardOf, type RowAction } from './updates'
   import { updatesCopy } from './updates-copy'
 
   let {
     updates,
+    updateRun = null,
     openChats = 0,
     workingChats = 0,
     refreshing = false,
@@ -63,6 +65,8 @@
   }: {
     /** The check as the dialog's one load answered, or null before any read. */
     updates: UpdatesView | null
+    /** The in-app update run slice, or null before any run (T3, S3). */
+    updateRun?: UpdateRunView | null
     /** How many chats are open: the Update gate (S4). */
     openChats?: number
     /** How many of them are mid-turn: the close button leaves those open (close-chats S3). */
@@ -76,31 +80,17 @@
   /** The pane's own words in the language the app holds (0.2.0, D4). */
   const copy = $derived(updatesCopy(language.current))
 
-  /**
-   * What the terminal answered when it could not open, and the action that asked
-   * (updates-by-home S4): ONE quiet line, drawn under the button it belongs to.
-   */
-  let terminalError = $state<{ action: TerminalActionView; line: string } | null>(null)
-
-  /**
-   * The refusal under the card's two actions, and the one under the extensions
-   * button: the same state, so the next press clears whatever was said before.
-   */
-  const rowsError = $derived(
-    terminalError !== null && terminalError.action !== 'UpdateExtensions'
-      ? terminalError.line
-      : null,
-  )
-  const extensionsError = $derived(
-    terminalError !== null && terminalError.action === 'UpdateExtensions'
-      ? terminalError.line
-      : null,
-  )
-
   const card = $derived(cardOf(updates, copy))
   /** Whether a check is on its way: the pushed one, or the one the user asked for. */
   const checking = $derived(card.checking || refreshing)
   const blocked = $derived(openChats > 0)
+  const running = $derived(updateRun?.running === true)
+  const rowsRun = $derived(
+    updateRun !== null && updateRun.action !== 'UpdateExtensions' ? updateRun : null,
+  )
+  const extensionsRun = $derived(
+    updateRun !== null && updateRun.action === 'UpdateExtensions' ? updateRun : null,
+  )
   const hint = $derived(copy.gateHint(openChats))
   const hintId = 'updates-gate'
 
@@ -173,17 +163,22 @@
   })
 
   async function open(action: RowAction): Promise<void> {
-    if (blocked) return
-    const target = commandAction(action)
-    const line = await openTerminal(target)
-    terminalError = line === null ? null : { action: target, line }
+    if (blocked || running) return
+    await dispatchIntent({ type: 'RunUpdateAction', data: { action: commandAction(action) } })
   }
 
-  /** The same terminal path, with pi's `--extensions` flag passed through. */
+  /** The same in-app run, with pi's `--extensions` flag passed through. */
   async function extensions(): Promise<void> {
-    if (blocked) return
-    const line = await openTerminal('UpdateExtensions')
-    terminalError = line === null ? null : { action: 'UpdateExtensions', line }
+    if (blocked || running) return
+    await dispatchIntent({ type: 'RunUpdateAction', data: { action: 'UpdateExtensions' } })
+  }
+
+  async function stop(): Promise<void> {
+    await dispatchIntent({ type: 'StopUpdateRun' })
+  }
+
+  async function clear(): Promise<void> {
+    await dispatchIntent({ type: 'ClearUpdateRun' })
   }
 
   /**
@@ -213,15 +208,19 @@
       rows={card.rows}
       {copy}
       {blocked}
+      {running}
       {hintId}
       onAction={(action) => void open(action)}
       onSkip={(version) => void skip(version)}
       onUnskip={() => void unskip()}
     />
-    {#if rowsError !== null}
-      <!-- The terminal's own answer when the row's button could not run (S4): ONE
-           quiet line, under the actions that run those commands. -->
-      <p class="quiet" role="status">{rowsError}</p>
+    {#if rowsRun !== null}
+      <UpdateRunBlock
+        run={rowsRun}
+        {copy}
+        onStop={() => void stop()}
+        onClear={() => void clear()}
+      />
     {/if}
     {#if blocked}
       <ChatsGate {hint} {hintId} {copy} {workingChats} />
@@ -256,9 +255,17 @@
   {packages}
   checking={checkingPackages}
   {blocked}
+  {running}
   {hintId}
   line={extensionsLine}
-  error={extensionsError}
   onExtensions={() => void extensions()}
   {copy}
 />
+{#if extensionsRun !== null}
+  <UpdateRunBlock
+    run={extensionsRun}
+    {copy}
+    onStop={() => void stop()}
+    onClear={() => void clear()}
+  />
+{/if}

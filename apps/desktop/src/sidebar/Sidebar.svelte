@@ -257,6 +257,7 @@
     version={model.view?.app_version ?? null}
     auth={model.view?.auth ?? null}
     updates={model.view?.updates ?? null}
+    updateRun={model.view?.update_run ?? null}
     openChats={model.view?.open_chats ?? 0}
     workingChats={workingChats(model.view?.activity)}
   />

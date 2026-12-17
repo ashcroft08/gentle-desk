@@ -27,8 +27,13 @@ const ENGLISH = {
   appLabel: 'This app',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'unknown',
-  updateInTerminal:
-    'Update and Update Gentle Shell open a terminal window; read what it says there.',
+  updateInTerminal: 'Updates run here and show what they print.',
+  updateRunning: 'Running',
+  updateDone: 'Done',
+  updateFailed: 'Failed',
+  outputTruncated: 'output cut at the bound',
+  stopUpdate: 'Stop',
+  clearUpdate: 'Clear',
   extensionsNote:
     'There is no way to tell which ones are behind with this Gentle Shell. Update extensions updates all of them, so this button is always offered and safe to use any time.',
   appUpdatesItself: 'This app updates itself: use the update banner at the top.',
@@ -54,8 +59,13 @@ const SPANISH = {
   appLabel: 'Esta app',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'desconocida',
-  updateInTerminal:
-    'Actualizar y Actualizar Gentle Shell abren una ventana de terminal; lee lo que dice allí.',
+  updateInTerminal: 'Las actualizaciones se ejecutan aquí y muestran lo que imprimen.',
+  updateRunning: 'Ejecutando',
+  updateDone: 'Hecho',
+  updateFailed: 'Falló',
+  outputTruncated: 'salida cortada en el límite',
+  stopUpdate: 'Detener',
+  clearUpdate: 'Limpiar',
   extensionsNote:
     'No se puede saber cuáles están desactualizadas con este Gentle Shell. Actualizar extensiones las actualiza todas, así que este botón se ofrece siempre y es seguro usarlo en cualquier momento.',
   appUpdatesItself: 'Esta app se actualiza sola: usa el aviso de actualización de la parte superior.',
@@ -149,6 +159,11 @@ describe('the updates copy', () => {
     expect(updatesCopy('es').skippedNote('4.9.2')).toBe(
       'Omitiste la 4.9.2: no se vuelve a ofrecer al abrir la app.',
     )
+  })
+
+  it('words the exit code in both languages', () => {
+    expect(updatesCopy('en').exitCode(2)).toBe('exit code 2')
+    expect(updatesCopy('es').exitCode(2)).toBe('código de salida 2')
   })
 
   it('words the last check with the house age, and the one word for something just read', () => {

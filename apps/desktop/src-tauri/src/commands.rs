@@ -676,6 +676,55 @@ impl Bridge {
             emit_view(&emit, &view)?;
             return Ok(view);
         }
+        // In-app update runs (gentle-shell-only T3, S3): the command runs on a
+        // thread of its own with captured output, so the pane shows the running
+        // block at once and every streamed line arrives as the next push.
+        if let UiIntent::RunUpdateAction { action } = &intent {
+            let action = *action;
+            let language = self.holder.language();
+            let command = crate::update_run::command_line(action);
+            let Some((view, control)) = self.holder.begin_update_run(action, command) else {
+                return Err(messages::update_run_already_running(language).to_owned());
+            };
+            emit_view(&emit, &view)?;
+            let holder = Arc::clone(&self.holder);
+            let home_args = self.settings.paths.home_args.clone();
+            let thread_emit = Arc::clone(&emit);
+            let started = std::thread::Builder::new()
+                .name("update-run".to_owned())
+                .spawn(move || {
+                    let result = crate::update_run::run_action(
+                        action,
+                        &home_args,
+                        language,
+                        Some(&control),
+                        &mut |line| {
+                            let view = holder.update_run_line(line.to_owned());
+                            push(&thread_emit, view);
+                        },
+                    );
+                    let view = holder.finish_update_run(result);
+                    push(&thread_emit, view);
+                });
+            if started.is_err() {
+                let failure = self.holder.finish_update_run(crate::update_run::RunResult {
+                    error: Some(messages::update_run_could_not_start(language).to_owned()),
+                    ..crate::update_run::RunResult::default()
+                });
+                push(&emit, failure);
+            }
+            return Ok(view);
+        }
+        if matches!(intent, UiIntent::StopUpdateRun) {
+            let view = self.holder.stop_update_run();
+            emit_view(&emit, &view)?;
+            return Ok(view);
+        }
+        if matches!(intent, UiIntent::ClearUpdateRun) {
+            let view = self.holder.clear_update_run();
+            emit_view(&emit, &view)?;
+            return Ok(view);
+        }
         // One exact string on the clipboard (phone-access T1b): the phone
         // section's Copy buttons send the line or the address the shell itself
         // derived, and the write is the SAME seam the thread's Copy uses - one

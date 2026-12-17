@@ -3983,6 +3983,19 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */
 { type: "CheckShellAgain" } | 
+/**
+ *  Run one update action in-app with captured output (gentle-shell-only
+ *  T3, S3): the resolved launcher runs the shell's own command without a
+ *  visible console, and its output streams into `ViewState.update_run`.
+ *  A start while one is already running is refused honestly.
+ */
+{ type: "RunUpdateAction"; data: {
+	action: UpdateRunActionView,
+} } | 
+/**  Ask the running update action to stop, killing its whole process tree. */
+{ type: "StopUpdateRun" } | 
+/**  Clear the finished update run's block from the pane. */
+{ type: "ClearUpdateRun" } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -4656,6 +4669,19 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */
 { type: "CheckShellAgain" } | 
+/**
+ *  Run one update action in-app with captured output (gentle-shell-only
+ *  T3, S3): the resolved launcher runs the shell's own command without a
+ *  visible console, and its output streams into `ViewState.update_run`.
+ *  A start while one is already running is refused honestly.
+ */
+{ type: "RunUpdateAction"; data: {
+	action: UpdateRunActionView,
+} } | 
+/**  Ask the running update action to stop, killing its whole process tree. */
+{ type: "StopUpdateRun" } | 
+/**  Clear the finished update run's block from the pane. */
+{ type: "ClearUpdateRun" } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -5250,6 +5276,76 @@ export type UpdateReasonView =
  *  clause.
  */
 "InstalledUnreadable";
+
+/**
+ *  One update action the Updates pane runs IN-APP with captured output
+ *  (gentle-shell-only T3, S3): the shell's own `update`, its `upgrade`, or
+ *  `update --extensions`. The three commands are the ones the pane draws under
+ *  its buttons; no terminal window is opened.
+ */
+export type UpdateRunActionView = "Update" | "UpgradeShell" | "UpdateExtensions";
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView = UpdateRunView_Serialize | UpdateRunView_Deserialize;
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView_Deserialize = {
+	action: UpdateRunActionView,
+	/**
+	 *  The human command line from the pane's table (`gentle-shell update`,
+	 *  `gentle-shell upgrade`, `gentle-shell update --extensions`).
+	 */
+	command: string,
+	/**  The merged stdout+stderr lines, kept to a bounded tail. */
+	lines: string[],
+	running: boolean,
+	/**  The command's own exit code when it ended on its own. */
+	exit_code?: number | null,
+	/**
+	 *  Why the run could not start or finish: spawn failure, missing launcher,
+	 *  timeout or stop. `None` for a command that started and exited.
+	 */
+	error?: string | null,
+	/**  Whether older lines (or an over-long line) were dropped from the tail. */
+	truncated: boolean,
+};
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView_Serialize = {
+	action: UpdateRunActionView,
+	/**
+	 *  The human command line from the pane's table (`gentle-shell update`,
+	 *  `gentle-shell upgrade`, `gentle-shell update --extensions`).
+	 */
+	command: string,
+	/**  The merged stdout+stderr lines, kept to a bounded tail. */
+	lines: string[],
+	running: boolean,
+	/**  The command's own exit code when it ended on its own. */
+	exit_code: number | null,
+	/**
+	 *  Why the run could not start or finish: spawn failure, missing launcher,
+	 *  timeout or stop. `None` for a command that started and exited.
+	 */
+	error: string | null,
+	/**  Whether older lines (or an over-long line) were dropped from the tail. */
+	truncated: boolean,
+};
 
 /**
  *  Where the update check stands. It runs once when the app opens (S3) and again
@@ -5985,6 +6081,12 @@ export type ViewState_Deserialize = {
 	 */
 	updates: UpdatesView_Deserialize,
 	/**
+	 *  The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+	 *  last finished update action with its streamed output. Absent until one
+	 *  starts and again after the pane clears it.
+	 */
+	update_run?: UpdateRunView_Deserialize | null,
+	/**
 	 *  The subscription usage the shell's own sources report, read when the
 	 *  Usage section is opened and never from a chat.
 	 */
@@ -6352,6 +6454,12 @@ export type ViewState_Serialize = {
 	 *  S2, S7). Checked once when the app opens.
 	 */
 	updates: UpdatesView_Serialize,
+	/**
+	 *  The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+	 *  last finished update action with its streamed output. Absent until one
+	 *  starts and again after the pane clears it.
+	 */
+	update_run?: UpdateRunView_Serialize,
 	/**
 	 *  The subscription usage the shell's own sources report, read when the
 	 *  Usage section is opened and never from a chat.

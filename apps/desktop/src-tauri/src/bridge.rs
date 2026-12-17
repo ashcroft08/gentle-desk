@@ -72,6 +72,7 @@ mod shell;
 mod theme;
 mod thread;
 mod transcript;
+mod update_run;
 mod welcome;
 mod whats_new;
 
@@ -256,6 +257,9 @@ pub struct AppStateHolder {
     auth: Mutex<AuthView>,
     /// The Updates pane's slice (0.1.12, S2, S7): the last check's answer.
     updates: Mutex<UpdatesView>,
+    /// The Updates pane's in-app run (gentle-shell-only T3, S3): the active or
+    /// last finished command, its output and its stop control (`bridge::update_run`).
+    update_run: Mutex<update_run::UpdateRunState>,
     /// The Extensions block the explicit check HELD (packages-status T4, S7): what
     /// `check_packages` made pi answer, kept so the pushed slice
     /// (`ViewState.updates.packages`) and the gear's dot carry it without Settings
@@ -1409,6 +1413,7 @@ impl AppStateHolder {
             folder_hint: self.folder_hint(),
             auth: self.auth(),
             updates: self.updates(),
+            update_run: self.update_run_view(),
             usage: self.usage(),
             images: &self.images,
             welcome: self.welcome_view(),

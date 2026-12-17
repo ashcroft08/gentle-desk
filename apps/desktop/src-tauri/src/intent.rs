@@ -58,8 +58,13 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // same seam the thread's Copy writes through), so the command layer
         // answers it before asking this.
         UiIntent::CopyText { .. } => return None,
-        // So are the install and the look for the launcher.
-        UiIntent::InstallShell | UiIntent::CheckShellAgain => return None,
+        // So are the install and the look for the launcher, and the in-app
+        // update runs (gentle-shell-only T3, S3): the shell owns their threads.
+        UiIntent::InstallShell
+        | UiIntent::CheckShellAgain
+        | UiIntent::RunUpdateAction { .. }
+        | UiIntent::StopUpdateRun
+        | UiIntent::ClearUpdateRun => return None,
         UiIntent::RestartChat { chat_id } => {
             gentle_app::Intent::RestartChat(chat_for(state, chat_id))
         }

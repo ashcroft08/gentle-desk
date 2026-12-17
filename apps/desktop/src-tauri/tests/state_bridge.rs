@@ -162,6 +162,8 @@ fn the_view_state_slice_has_no_invented_fields() {
             voice: None,
             auth: AuthView::default(),
             updates: UpdatesView::default(),
+            // No update action ran in-app yet (gentle-shell-only T3).
+            update_run: None,
             // Nothing asked the shell's usage sources anything yet, so the
             // Usage pane has no reading and draws its quiet line.
             usage: UsageView::default(),

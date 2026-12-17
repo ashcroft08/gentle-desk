@@ -28,7 +28,7 @@ function updates(over: Partial<UpdatesView> = {}): UpdatesView {
 }
 
 /** One draw of the rows of a check, with the clicks it can receive recorded. */
-function draw(view: UpdatesView = updates(), blocked = false) {
+function draw(view: UpdatesView = updates(), blocked = false, running = false) {
   const onAction = vi.fn<(action: RowAction) => void>()
   const onSkip = vi.fn<(version: string) => void>()
   const onUnskip = vi.fn<() => void>()
@@ -37,6 +37,7 @@ function draw(view: UpdatesView = updates(), blocked = false) {
       rows: cardOf(view, copy).rows,
       copy,
       blocked,
+      running,
       hintId: 'updates-gate',
       onAction,
       onSkip,
@@ -128,6 +129,19 @@ describe('the Updates rows', () => {
     for (const button of buttons) {
       expect(button.disabled).toBe(true)
       expect(button.getAttribute('aria-describedby')).toBe('updates-gate')
+    }
+    expect(onAction).not.toHaveBeenCalled()
+    expect(onSkip).not.toHaveBeenCalled()
+  })
+
+  it('keeps every button dead while an update run is active, without pointing at the chat gate', () => {
+    const { pane, onAction, onSkip } = draw(updates(), false, true)
+    const buttons = [...pane.querySelectorAll('button')] as HTMLButtonElement[]
+
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const button of buttons) {
+      expect(button.disabled).toBe(true)
+      expect(button.getAttribute('aria-describedby')).toBeNull()
     }
     expect(onAction).not.toHaveBeenCalled()
     expect(onSkip).not.toHaveBeenCalled()

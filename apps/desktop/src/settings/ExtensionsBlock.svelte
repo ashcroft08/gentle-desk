@@ -22,9 +22,9 @@
     packages,
     checking,
     blocked,
+    running = false,
     hintId,
     line,
-    error,
     onExtensions,
     copy,
   }: {
@@ -34,13 +34,13 @@
     checking: boolean
     /** Whether any chat is open: the Update gate (S4). */
     blocked: boolean
+    /** Whether an update run is active: the button waits for it (T3, S3). */
+    running?: boolean
     /** The gate's line, which the dead button points at. */
     hintId: string
     /** The exact command "Update extensions" runs on this home (S4). */
     line: string
-    /** What the terminal answered when it could not open, or null. */
-    error: string | null
-    /** Opens that terminal window: the block's only action. */
+    /** Starts the in-app extensions update: the block's only action. */
     onExtensions: () => void
     /** The block's own words, in the language the pane is drawn in (D4). */
     copy: UpdatesCopy
@@ -90,15 +90,11 @@
     <button
       class="btn"
       type="button"
-      disabled={blocked}
+      disabled={blocked || running}
       aria-describedby={blocked ? hintId : undefined}
       onclick={onExtensions}>{copy.updateExtensions}</button
     >
   </div>
-  <!-- The exact line that button runs, on the home the push carries (S4), and the
-       terminal's own refusal when it could not run it. -->
+  <!-- The exact line that button runs, on the home the push carries (S4). -->
   <p class="reason mono" data-command>{line}</p>
-  {#if error !== null}
-    <p class="quiet" role="status">{error}</p>
-  {/if}
 </div>

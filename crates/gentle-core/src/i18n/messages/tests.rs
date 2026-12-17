@@ -57,3 +57,42 @@ fn a_removal_that_failed_names_the_reason_the_disk_gave() {
         "the reason travels as it arrived, only the sentence around it is worded"
     );
 }
+
+#[test]
+fn an_in_app_update_run_is_worded_in_both_columns() {
+    assert_eq!(
+        update_run_shell_not_found(Language::En, "missing"),
+        "The update could not run: gentle-shell could not be found (missing)"
+    );
+    assert_eq!(
+        update_run_shell_not_found(Language::Es, "missing"),
+        "No se pudo ejecutar la actualización: no se encontró gentle-shell (missing)"
+    );
+    assert_eq!(
+        update_run_spawn_failed(Language::En, "node", "denied"),
+        "The update could not start node: denied"
+    );
+    assert_eq!(
+        update_run_spawn_failed(Language::Es, "node", "denied"),
+        "No se pudo iniciar la actualización node: denied"
+    );
+    assert_ne!(
+        update_run_could_not_start(Language::En),
+        update_run_could_not_start(Language::Es)
+    );
+    assert!(update_run_timed_out(Language::En).contains("stopped"));
+    assert_ne!(
+        update_run_timed_out(Language::En),
+        update_run_timed_out(Language::Es)
+    );
+    assert_ne!(
+        update_run_stopped(Language::En),
+        update_run_stopped(Language::Es)
+    );
+    assert_eq!(
+        update_run_wait_failed(Language::En, "denied"),
+        "could not wait for the update: denied"
+    );
+    assert!(update_run_already_running(Language::En).contains("already running"));
+    assert!(update_run_already_running(Language::Es).contains("en curso"));
+}

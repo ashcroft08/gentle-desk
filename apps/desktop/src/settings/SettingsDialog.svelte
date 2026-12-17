@@ -48,6 +48,7 @@
     AuthView_Serialize as AuthView,
     NotificationsMode,
     PhoneView_Serialize as PhoneView,
+    UpdateRunView_Serialize as UpdateRunView,
     UpdatesView_Serialize as UpdatesView,
   } from '../contract/bindings'
   import type { Appearance } from './appearance'
@@ -77,6 +78,7 @@
     phone = null,
     version = null, auth = null,
     updates = null,
+    updateRun = null,
     openChats = 0, workingChats = 0,
   }: {
     /** Whether the dialog is open. */
@@ -107,6 +109,8 @@
     auth?: AuthView | null
     /** The Updates slice, until the one read of this open answers. */
     updates?: UpdatesView | null
+    /** The live in-app update run slice (gentle-shell-only T3, S3). */
+    updateRun?: UpdateRunView | null
     /** How many chats are open (the Updates gate, S4) and how many are mid-turn (close-chats S3). */
     openChats?: number; workingChats?: number
   } = $props()
@@ -285,7 +289,7 @@
                 <ThemeCards theme={appearance.theme} />
                 <FontCards font={appearance.font} font_size={appearance.font_size} />
               {:else if selected === 'updates'}
-                <UpdatesPane updates={updatesView} {openChats} {workingChats} refreshing={rechecking} onRefresh={again} />
+                <UpdatesPane updates={updatesView} {updateRun} {openChats} {workingChats} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />

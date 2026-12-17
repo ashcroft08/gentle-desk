@@ -816,6 +816,17 @@ pub enum UiIntent {
     InstallShell,
     /// Look for the `gentle-shell` launcher once more ("Check again").
     CheckShellAgain,
+    /// Run one update action in-app with captured output (gentle-shell-only
+    /// T3, S3): the resolved launcher runs the shell's own command without a
+    /// visible console, and its output streams into `ViewState.update_run`.
+    /// A start while one is already running is refused honestly.
+    RunUpdateAction {
+        action: UpdateRunActionView,
+    },
+    /// Ask the running update action to stop, killing its whole process tree.
+    StopUpdateRun,
+    /// Clear the finished update run's block from the pane.
+    ClearUpdateRun,
     /// Start the child of a chat that died again and reopen it (S3).
     RestartChat {
         chat_id: String,
@@ -1868,6 +1879,17 @@ pub enum TerminalActionView {
     InstallUsageSources,
 }
 
+/// One update action the Updates pane runs IN-APP with captured output
+/// (gentle-shell-only T3, S3): the shell's own `update`, its `upgrade`, or
+/// `update --extensions`. The three commands are the ones the pane draws under
+/// its buttons; no terminal window is opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum UpdateRunActionView {
+    Update,
+    UpgradeShell,
+    UpdateExtensions,
+}
+
 /// How one provider's `auth check` stands: the four states the shell reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum ProviderStatusView {
@@ -2112,6 +2134,28 @@ pub struct GeneralView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub checked_ms: Option<f64>,
+}
+
+/// One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+/// draws, the lines it has printed so far (bounded tail), whether it still runs,
+/// its exit code when it ended, an honest spawn/timeout/stop error when it could
+/// not run to completion, and whether the kept tail was cut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct UpdateRunView {
+    pub action: UpdateRunActionView,
+    /// The human command line from the pane's table (`gentle-shell update`,
+    /// `gentle-shell upgrade`, `gentle-shell update --extensions`).
+    pub command: String,
+    /// The merged stdout+stderr lines, kept to a bounded tail.
+    pub lines: Vec<String>,
+    pub running: bool,
+    /// The command's own exit code when it ended on its own.
+    pub exit_code: Option<i32>,
+    /// Why the run could not start or finish: spawn failure, missing launcher,
+    /// timeout or stop. `None` for a command that started and exited.
+    pub error: Option<String>,
+    /// Whether older lines (or an over-long line) were dropped from the tail.
+    pub truncated: bool,
 }
 
 /// Where the update check stands. It runs once when the app opens (S3) and again
@@ -3566,6 +3610,12 @@ pub struct ViewState {
     /// The versions this machine runs and the newer ones published (0.1.12,
     /// S2, S7). Checked once when the app opens.
     pub updates: UpdatesView,
+    /// The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+    /// last finished update action with its streamed output. Absent until one
+    /// starts and again after the pane clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub update_run: Option<UpdateRunView>,
     /// The subscription usage the shell's own sources report, read when the
     /// Usage section is opened and never from a chat.
     pub usage: UsageView,

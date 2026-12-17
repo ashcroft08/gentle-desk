@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type {
   PackagesView_Serialize as PackagesView,
+  UpdateRunView_Serialize as UpdateRunView,
   UpdatesView_Serialize as UpdatesView,
 } from '../contract/bindings'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
@@ -69,6 +70,20 @@ function packages(over: Partial<PackagesView> = {}): PackagesView {
   return { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null, ...over }
 }
 
+/** One in-app update run, as the pushed slice carries it. */
+function run(over: Partial<UpdateRunView> = {}): UpdateRunView {
+  return {
+    action: 'UpgradeShell',
+    command: 'gentle-shell upgrade',
+    lines: [],
+    running: true,
+    exit_code: null,
+    error: null,
+    truncated: false,
+    ...over,
+  }
+}
+
 /** The Extensions block, the second group of the pane (D14). */
 function ext(pane: HTMLElement): HTMLElement {
   const found = pane.querySelector('.card.ext')
@@ -86,9 +101,10 @@ function draw(
   openChats = 0,
   refreshing = false,
   onRefresh: () => void = ask(),
+  updateRun: UpdateRunView | null = null,
 ): HTMLElement {
   const { container } = render(UpdatesPane, {
-    props: { updates: view, openChats, refreshing, onRefresh },
+    props: { updates: view, openChats, refreshing, onRefresh, updateRun },
   })
   return container as HTMLElement
 }
@@ -153,12 +169,14 @@ describe('the Updates pane', () => {
     )
   })
 
-  it('opens the shell upgrade in its own terminal window', async () => {
+  it('runs the shell upgrade in the app, never in a terminal window', async () => {
     const pane = draw()
 
     await fireEvent.click(within(pane).getByRole('button', { name: copy.updateShell }))
-    expect(handlerArgs('open_terminal')).toEqual([{ action: 'UpgradeShell' }])
-    expect(handlerArgs('dispatch_intent')).toEqual([])
+    expect(handlerArgs('dispatch_intent')).toEqual([
+      { intent: { type: 'RunUpdateAction', data: { action: 'UpgradeShell' } } },
+    ])
+    expect(handlerArgs('open_terminal')).toEqual([])
   })
 
   it('always offers Update extensions, in a block that says why it has no state', () => {
@@ -186,12 +204,14 @@ describe('the Updates pane', () => {
     expect(handlerArgs('dispatch_intent')).toEqual([])
   })
 
-  it('opens the extensions update in a terminal window with every chat closed', async () => {
+  it('runs the extensions update in the app with every chat closed', async () => {
     const pane = draw(current())
 
     await fireEvent.click(within(pane).getByRole('button', { name: copy.updateExtensions }))
-    expect(handlerArgs('open_terminal')).toEqual([{ action: 'UpdateExtensions' }])
-    expect(handlerArgs('dispatch_intent')).toEqual([])
+    expect(handlerArgs('dispatch_intent')).toEqual([
+      { intent: { type: 'RunUpdateAction', data: { action: 'UpdateExtensions' } } },
+    ])
+    expect(handlerArgs('open_terminal')).toEqual([])
   })
 
   it('keeps Update extensions dead while a chat is open, and says why', () => {
@@ -206,6 +226,7 @@ describe('the Updates pane', () => {
     expect(extensions.getAttribute('aria-describedby')).toBe(hint.id)
     // Nothing opens from a dead button.
     expect(handlerArgs('open_terminal')).toEqual([])
+    expect(handlerArgs('dispatch_intent')).toEqual([])
   })
 
   it('draws the checking line without taking the pane away, and keeps the last time', () => {
@@ -254,14 +275,17 @@ describe('the Updates pane', () => {
     expect(pane.querySelector('.note')).toBeNull()
   })
 
-  it('lets Update Gentle Shell run with every chat closed, in a terminal window', async () => {
+  it('lets Update Gentle Shell run with every chat closed, in the app', async () => {
     const pane = draw()
     const upgrade = within(pane).getByRole('button', { name: copy.updateShell }) as HTMLButtonElement
 
     expect(upgrade.disabled).toBe(false)
     expect(within(pane).queryByText(copy.gateHint(2))).toBeNull()
     await fireEvent.click(upgrade)
-    expect(handlerArgs('open_terminal')).toEqual([{ action: 'UpgradeShell' }])
+    expect(handlerArgs('dispatch_intent')).toEqual([
+      { intent: { type: 'RunUpdateAction', data: { action: 'UpgradeShell' } } },
+    ])
+    expect(handlerArgs('open_terminal')).toEqual([])
   })
 
   it('asks for a check again, and only ever a check', async () => {
@@ -527,29 +551,85 @@ describe('the Updates pane', () => {
     )
   })
 
-  it("draws the terminal's refusal as one quiet line under the action, and clears it", async () => {
-    const refusal = 'The terminal could not be opened: denied'
-    setHandler('open_terminal', () => {
-      throw refusal
-    })
-    const pane = draw()
+  it('draws a failed run as a bash block with its error line, and clears it', async () => {
+    const error = 'The update could not start node: denied'
+    const pane = draw(updates(), 0, false, ask(), run({ running: false, error }))
+    const block = pane.querySelector('.tool-card')
 
-    await fireEvent.click(within(pane).getByRole('button', { name: copy.updateShell }))
-    const line = within(pane).getByRole('status')
-    expect(line.textContent).toBe(refusal)
-    expect(line.classList.contains('quiet')).toBe(true)
-    // Under the rows whose buttons run those commands, in that card.
-    expect(pane.querySelector('.card.updates')?.contains(line)).toBe(true)
+    expect(block).toBeTruthy()
+    expect(block?.classList.contains('bad')).toBe(true)
+    expect(block?.querySelector('.tc-cmd.shell')?.textContent).toBe('gentle-shell upgrade')
+    expect(block?.querySelector('.tc-line-error')?.textContent).toBe(error)
+    expect(block?.querySelector('.tc-foot')?.textContent).toContain(copy.updateFailed)
 
-    // The next press clears it, and an extensions refusal lands under its button.
-    setHandler('open_terminal', () => {
-      throw 'the extensions window could not open'
-    })
-    await fireEvent.click(within(pane).getByRole('button', { name: copy.updateExtensions }))
-    const moved = within(pane).getByRole('status')
-    expect(moved.textContent).toBe('the extensions window could not open')
-    expect(ext(pane).contains(moved)).toBe(true)
-    expect(pane.querySelector('.card.updates')?.contains(moved)).toBe(false)
+    await fireEvent.click(within(pane).getByRole('button', { name: copy.clearUpdate }))
+    expect(handlerArgs('dispatch_intent')).toEqual([{ intent: { type: 'ClearUpdateRun' } }])
+  })
+
+  it('streams a running run in a bash block, disables the other actions, and offers Stop', async () => {
+    const pane = draw(
+      current(),
+      0,
+      false,
+      ask(),
+      run({
+        action: 'UpdateExtensions',
+        command: 'gentle-shell update --extensions',
+        lines: ['first line', 'second line'],
+      }),
+    )
+    const block = pane.querySelector('.tool-card')
+
+    expect(block?.classList.contains('run')).toBe(true)
+    expect(block?.querySelector('.tc-cmd.shell')?.textContent).toBe(
+      'gentle-shell update --extensions',
+    )
+    expect(
+      [...(block?.querySelectorAll('.tc-out .tc-line') ?? [])].map((line) => line.textContent),
+    ).toEqual(['first line', 'second line'])
+    expect(block?.querySelector('.tc-foot .tc-spin')).toBeTruthy()
+    expect(block?.querySelector('.tc-foot')?.textContent).toContain(copy.updateRunning)
+    // Running disables every update action while it is active.
+    const extensions = within(pane).getByRole('button', {
+      name: copy.updateExtensions,
+    }) as HTMLButtonElement
+    expect(extensions.disabled).toBe(true)
+
+    await fireEvent.click(within(pane).getByRole('button', { name: copy.stopUpdate }))
+    expect(handlerArgs('dispatch_intent')).toEqual([{ intent: { type: 'StopUpdateRun' } }])
+  })
+
+  it('draws a finished run with its exit code, failed lines in the error colour, and truncation', () => {
+    const done = draw(updates(), 0, false, ask(), run({ running: false, exit_code: 0, lines: ['ok'] }))
+    const doneBlock = done.querySelector('.tool-card')
+    expect(doneBlock?.classList.contains('bad')).toBe(false)
+    expect(doneBlock?.classList.contains('run')).toBe(false)
+    expect(doneBlock?.querySelector('.tc-foot')?.textContent).toContain(copy.updateDone)
+    expect(doneBlock?.querySelector('.tc-foot')?.textContent).toContain(copy.exitCode(0))
+    expect(doneBlock?.querySelector('.tc-spin')).toBeNull()
+
+    const failed = draw(
+      updates(),
+      0,
+      false,
+      ask(),
+      run({ running: false, exit_code: 2, lines: ['progress', 'boom'] }),
+    )
+    const failedBlock = failed.querySelector('.tool-card')
+    expect(failedBlock?.classList.contains('bad')).toBe(true)
+    expect(failedBlock?.querySelector('.tc-foot')?.textContent).toContain(copy.updateFailed)
+    expect(failedBlock?.querySelector('.tc-foot')?.textContent).toContain(copy.exitCode(2))
+    const errorLines = [...(failedBlock?.querySelectorAll('.tc-line-error') ?? [])]
+    expect(errorLines.map((line) => line.textContent)).toEqual(['progress', 'boom'])
+
+    const cut = draw(
+      updates(),
+      0,
+      false,
+      ask(),
+      run({ running: false, exit_code: 0, truncated: true, lines: ['tail'] }),
+    )
+    expect(cut.querySelector('.tc-cut')?.textContent).toBe(copy.outputTruncated)
   })
 })
 

@@ -26,6 +26,7 @@
     rows,
     copy,
     blocked = false,
+    running = false,
     hintId = undefined,
     onAction,
     onSkip,
@@ -35,11 +36,13 @@
     rows: UpdateRow[]
     /** The pane's own words in the language the app holds. */
     copy: UpdatesCopy
-    /** Whether a chat is open: the terminal actions and the skip wait for it. */
+    /** Whether a chat is open: the update actions and the skip wait for it. */
     blocked?: boolean
+    /** Whether an update run is active: every other update action waits for it. */
+    running?: boolean
     /** The id of the gate's line, which a dead button points at. */
     hintId?: string
-    /** Opens a row's own terminal window. */
+    /** Starts the row's own in-app update action. */
     onAction: (action: RowAction) => void
     /** Skips the version on offer. */
     onSkip: (version: string) => void
@@ -74,7 +77,7 @@
         <button
           class="btn accent"
           type="button"
-          disabled={blocked}
+          disabled={blocked || running}
           aria-describedby={blocked ? hintId : undefined}
           onclick={() => onAction(action)}>{actionLabel(action)}</button
         >
@@ -84,7 +87,7 @@
         <button
           class="btn"
           type="button"
-          disabled={blocked}
+          disabled={blocked || running}
           aria-describedby={blocked ? hintId : undefined}
           onclick={() => skipClick(row)}>{row.skip === 'skip' ? copy.skipVersion : copy.stopSkipping}</button
         >
