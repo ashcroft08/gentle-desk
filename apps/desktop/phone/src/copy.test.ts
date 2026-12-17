@@ -88,6 +88,15 @@ describe('the resume landing words (phone-loading-thumbs T4/S5)', () => {
   })
 })
 
+describe('the tasks group headings (phone-tasks-list T1/S1)', () => {
+  it('names the pending and completed groups in both languages', () => {
+    expect(phoneCopy('es').tasksPending).toBe('Pendientes')
+    expect(phoneCopy('en').tasksPending).toBe('Pending')
+    expect(phoneCopy('es').tasksCompleted).toBe('Completadas')
+    expect(phoneCopy('en').tasksCompleted).toBe('Completed')
+  })
+})
+
 describe('the agent-working refusal copy (phone-resume-dead S2/T1)', () => {
   it('says why the message cannot go right now, in both languages', () => {
     const es = composerCopy('es')

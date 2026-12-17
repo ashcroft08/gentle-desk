@@ -5,7 +5,15 @@
 import { describe, expect, it } from 'vitest'
 import type { PhoneAgentsView_Serialize as Agents } from '../../src/phone/contract'
 import { agent, agents } from '../../src/test-support/phone'
-import { taskBadge, taskCurrent, taskProgress, taskSummary } from './tasks'
+import {
+  taskBadge,
+  taskCurrent,
+  taskGroupOf,
+  taskGroups,
+  taskProgress,
+  taskStateLabel,
+  taskSummary,
+} from './tasks'
 
 /** The artboard's 2 of 7: one running, four pending and two finished. */
 function seven(): Agents {
@@ -85,5 +93,32 @@ describe('the task in progress', () => {
       finished: 0,
     })
     expect(taskCurrent(pendingOnly)).toBeNull()
+  })
+})
+
+describe('the task groups', () => {
+  it('puts each helper status in running, pending or completed', () => {
+    expect(taskGroupOf(agent('a', { status: 'Running' }))).toBe('running')
+    expect(taskGroupOf(agent('a', { status: 'Queued' }))).toBe('pending')
+    expect(taskGroupOf(agent('a', { status: 'Waiting' }))).toBe('pending')
+    expect(taskGroupOf(agent('a', { status: 'Done' }))).toBe('completed')
+    expect(taskGroupOf(agent('a', { status: 'Failed' }))).toBe('completed')
+    expect(taskGroupOf(agent('a', { status: 'Cancelled' }))).toBe('completed')
+  })
+
+  it('keeps every row in child order and omits empty groups', () => {
+    expect(taskGroups(seven().rows).map((group) => [group.key, group.tasks.map((task) => task.id)])).toEqual([
+      ['running', ['h1']],
+      ['pending', ['h2', 'h3', 'h4', 'h5']],
+      ['completed', ['h6', 'h7']],
+    ])
+    expect(taskGroups([])).toEqual([])
+    const pendingOnly = [agent('p', { status: 'Waiting' })]
+    expect(taskGroups(pendingOnly).map((group) => group.key)).toEqual(['pending'])
+  })
+
+  it('uses the session status label, falling back to the status name when blank', () => {
+    expect(taskStateLabel(agent('a', { status: 'Queued', status_label: 'en cola' }))).toBe('en cola')
+    expect(taskStateLabel(agent('a', { status: 'Done', status_label: '  ' }))).toBe('Done')
   })
 })

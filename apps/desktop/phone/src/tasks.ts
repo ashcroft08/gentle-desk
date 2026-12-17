@@ -58,6 +58,50 @@ export function taskBadge(agents: Agents): string | null {
   return total > 0 ? `${done}/${total}` : null
 }
 
+/** The three groups the screen lists a chat's tasks in. */
+export type TaskGroupKey = 'running' | 'pending' | 'completed'
+
+/** The groups in the order the Tareas tab draws them. */
+export const TASK_GROUP_ORDER: readonly TaskGroupKey[] = ['running', 'pending', 'completed']
+
+/** Which group a task row is drawn in. */
+export function taskGroupOf(task: Agent): TaskGroupKey {
+  switch (task.status) {
+    case 'Running':
+      return 'running'
+    case 'Queued':
+    case 'Waiting':
+      return 'pending'
+    case 'Done':
+    case 'Failed':
+    case 'Cancelled':
+      return 'completed'
+  }
+}
+
+/** One group as the Tareas tab draws it. */
+export type TaskGroup = { key: TaskGroupKey; tasks: Agent[] }
+
+/**
+ * Every task row in the snapshot, grouped running / pending / completed and in
+ * the child's own order. A group with no task is not returned: the screen draws
+ * no empty heading.
+ */
+export function taskGroups(rows: readonly Agent[]): TaskGroup[] {
+  const held: Record<TaskGroupKey, Agent[]> = { running: [], pending: [], completed: [] }
+  for (const row of rows) held[taskGroupOf(row)].push(row)
+  return TASK_GROUP_ORDER.filter((key) => held[key].length > 0).map((key) => ({
+    key,
+    tasks: held[key],
+  }))
+}
+
+/** The child's own state word for a task row, falling back to the status name. */
+export function taskStateLabel(task: Agent): string {
+  const label = task.status_label.trim()
+  return label === '' ? task.status : label
+}
+
 /** The first running task, which is the one the card draws under "En curso". */
 export function taskCurrent(agents: Agents): Agent | null {
   return agents.rows.find((row) => row.status === 'Running') ?? null
