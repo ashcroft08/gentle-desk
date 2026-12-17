@@ -1,7 +1,7 @@
 // The Settings dialog (settings-dialog S2-S6, L4; 0.1.12 S1-S7): a rail of
 // eight sections on the left and the selected section's content in the pane on
 // the right - the two controls that left the footer (the theme picker and the
-// home setting), the Updates and Account panes (0.1.12), Usage and About: the
+// home setting), the Updates and Account panes (0.1.12) and About: the
 // app's name and the version this run runs as. Profiles left the dialog
 // (profiles-editor T2d, L21-L22): the chat's own Profile tab holds them.
 // Its closing keys, its focus and the keyboard walk of the rail are
@@ -29,18 +29,16 @@ const APPEARANCE = 'Appearance'
 const HOME = 'Shell home'
 const UPDATES = 'Updates'
 const ACCOUNT = 'Account'
-const USAGE = 'Usage'
 const ABOUT = 'About'
 /** The rail's nine entries, in the order the dialog draws them (0.9.0 general S1
  * put General first; 0.1.12; 0.2.0; T2d dropped Profiles; notifications T4 added
- * Notifications after Language). */
+ * Notifications after Language; header-usage S1 moved Usage to the chat header). */
 const RAIL = [
   GENERAL,
   APPEARANCE,
   HOME,
   UPDATES,
   ACCOUNT,
-  USAGE,
   'Language',
   'Notifications',
   'Phone',
@@ -52,7 +50,6 @@ const APPEARANCE_HINT = 'The look of this window.'
 const HOME_HINT = 'Which pi this shell runs on.'
 const UPDATES_HINT = 'What this machine runs, and whether something newer is out.'
 const ACCOUNT_HINT = 'Which providers are signed in, and where to sign in or out.'
-const USAGE_HINT = "What each subscription has used, as the shell's own sources report it."
 const ABOUT_HINT = 'Which build this is.'
 /** The Notifications section's own line (notifications T4, the approved artboard). */
 const NOTIFICATIONS = 'Notifications'
@@ -135,7 +132,7 @@ beforeEach(() => {
 })
 
 describe('the Settings dialog', () => {
-  it('opens from the footer gear with the ten sections in its rail and General first', async () => {
+  it('opens from the footer gear with the nine sections in its rail and General first', async () => {
     const dialog = await openSettings()
 
     expect(within(dialog).getByRole('heading', { level: 2, name: TITLE })).toBeTruthy()
@@ -144,7 +141,6 @@ describe('the Settings dialog', () => {
       rail(dialog).map((entry) => entry.getAttribute('aria-selected')),
     ).toEqual([
       'true',
-      'false',
       'false',
       'false',
       'false',
@@ -171,7 +167,6 @@ describe('the Settings dialog', () => {
       [HOME, HOME_HINT],
       [UPDATES, UPDATES_HINT],
       [ACCOUNT, ACCOUNT_HINT],
-      [USAGE, USAGE_HINT],
       [NOTIFICATIONS, NOTIFICATIONS_HINT],
       [ABOUT, ABOUT_HINT],
     ]) {
@@ -188,7 +183,7 @@ describe('the Settings dialog', () => {
   it('no longer offers a Profiles section: profiles live in the chat', async () => {
     const dialog = await openSettings()
 
-    expect(rail(dialog)).toHaveLength(10)
+    expect(rail(dialog)).toHaveLength(9)
     expect(within(dialog).queryByRole('tab', { name: 'Profiles' })).toBeNull()
     expect(within(dialog).queryByText('Your agent profiles, as the terminal keeps them.')).toBeNull()
     // The pane's read is gone with it: no intent left the dialog.
@@ -363,47 +358,15 @@ describe('the Settings dialog', () => {
     ).toBeTruthy()
   })
 
-  it('draws the pushed usage, which no open chat can hold back', async () => {
-    const dialog = await openSettings({}, VERSION, {
-      // Chats open: the Updates pane's gate counts them, the Usage pane's read
-      // reads nothing from a chat and must not care.
-      open_chats: 2,
-      usage: {
-        status: { type: 'Installed' },
-        providers: [
-          { provider: 'opencode-go', status: 'NoData', plan: null, error: null, limits: [] },
-          {
-            provider: 'commandcode',
-            status: 'Ok',
-            plan: 'individual goat',
-            error: null,
-            limits: [
-              {
-                name: 'command code',
-                limit_reached: false,
-                windows: [{ label: '5h', used_percent: 4.7, resets_in: 'resets in 2h' }],
-              },
-            ],
-          },
-        ],
-      },
-    })
+  // header-usage S1: Uso left Settings for the chat header, so the dialog no
+  // longer draws its rail entry, hint, or pane branch.
+  it('no longer offers a Usage section: usage lives in the chat header', async () => {
+    const dialog = await openSettings()
 
-    await pick(dialog, USAGE)
-    const usage = pane(dialog)
-
-    // The fixture's opencode-go answered no data, so it is not listed: only a
-    // provider with a reading reaches the pane (the shell's own rule).
-    expect(usage.textContent).toContain('commandcode')
-    expect(usage.textContent).not.toContain('opencode-go')
-    expect(usage.textContent).toContain('Plan: individual goat')
-    expect(usage.textContent).toContain('5%')
-    expect(usage.textContent).toContain('resets in 2h')
-    // No gate: its one button is alive with two chats open, and no chat line is
-    // drawn here.
-    const again = within(usage).getByRole('button', { name: 'Check again' })
-    expect((again as HTMLButtonElement).disabled).toBe(false)
-    expect(usage.textContent).not.toContain('chats are open')
+    expect(within(dialog).queryByRole('tab', { name: 'Usage' })).toBeNull()
+    expect(
+      within(dialog).queryByText("What each subscription has used, as the shell's own sources report it."),
+    ).toBeNull()
   })
 
   it('draws the pushed update check, with Update dead while a chat is open', async () => {

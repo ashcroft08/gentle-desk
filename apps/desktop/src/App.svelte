@@ -28,6 +28,7 @@
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
   import ProfilePanel from './profile/ProfilePanel.svelte'
+  import UsageView from './settings/UsageView.svelte'
   import StatePanel from './panel/StatePanel.svelte'
   import Sidebar from './sidebar/Sidebar.svelte'
   import SidebarToggle from './chat/SidebarToggle.svelte'
@@ -67,10 +68,10 @@
   // because the sentence it completes is the line's (`update/copy.ts`).
   const updateWords = $derived(updateCopy(language.current))
 
-  // Which view replaces the chat (status-panel S11): the shell's own choice, never
-  // Rust's state, so it survives a push and a chat switch, and the next start
-  // begins on the chat.
-  let view = $state<'chat' | 'profile'>('chat')
+  // Which view replaces the chat (status-panel S11; header-usage S1): the
+  // shell's own choice, never Rust's state, so it survives a push and a chat
+  // switch, and the next start begins on the chat.
+  let view = $state<'chat' | 'profile' | 'usage'>('chat')
 
   /**
    * The agent thread the chat makes room for (status-panel S11): an agents card in
@@ -85,6 +86,9 @@
 
   /** Whether the profile view is the one on screen: the thread outranks it (S11). */
   const profileShown = $derived(view === 'profile' && openThread === null)
+
+  /** Whether the usage view is the one on screen: the thread outranks it (S1). */
+  const usageShown = $derived(view === 'usage' && openThread === null)
 
   /** Whether the chat itself is on screen: the thread takes its place (S11). */
   const chatShown = $derived(view === 'chat' && openThread === null)
@@ -244,8 +248,10 @@
       <ChatHeader
         title={chat.title ?? ''} running={chat.helpers?.running ?? 0}
         collapsed={sidebarCollapsed} panelOpen={panelOpen} profileOpen={profileShown}
+        usageOpen={usageShown}
         onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)} onTogglePanel={togglePanel}
         onToggleProfile={() => (view = profileShown ? 'chat' : 'profile')}
+        onToggleUsage={() => (view = usageShown ? 'chat' : 'usage')}
         onRename={renameChat} canRename={chat.chat !== null}
       />
       {#if shownNotices.length > 0}
@@ -264,6 +270,10 @@
             chatId={chat.chat} view={chat.chatProfile}
             models={chat.modelChip?.models ?? []} active={profileShown}
           />
+        </div>
+        <!-- The header's usage view (header-usage S1), read while open only. -->
+        <div class="view" hidden={!usageShown}>
+          <UsageView active={usageShown} />
         </div>
         {#if openThread !== null}
           <!-- An agent's thread, opened from its card in the panel (S2, S11). -->

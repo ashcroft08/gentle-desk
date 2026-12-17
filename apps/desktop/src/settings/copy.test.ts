@@ -61,7 +61,6 @@ const ENGLISH_TITLES: Record<Section, string> = {
   home: 'Shell home',
   updates: 'Updates',
   account: 'Account',
-  usage: 'Usage',
   language: 'Language',
   notifications: 'Notifications',
   phone: 'Phone',
@@ -74,7 +73,6 @@ const SPANISH_TITLES: Record<Section, string> = {
   home: 'Home del shell',
   updates: 'Actualizaciones',
   account: 'Cuenta',
-  usage: 'Uso',
   language: 'Idioma',
   notifications: 'Notificaciones',
   phone: 'Celular',
@@ -88,7 +86,6 @@ const ENGLISH_HINTS: Record<Section, string> = {
   home: 'Which pi this shell runs on.',
   updates: 'What this machine runs, and whether something newer is out.',
   account: 'Which providers are signed in, and where to sign in or out.',
-  usage: "What each subscription has used, as the shell's own sources report it.",
   language: 'The words this app says, in English or Spanish.',
   notifications: 'A tone and a system notification while the window is not in front.',
   phone:
@@ -102,7 +99,6 @@ const SPANISH_HINTS: Record<Section, string> = {
   home: 'En qué pi corre este shell.',
   updates: 'Lo que corre en esta máquina y si hay algo más nuevo.',
   account: 'Qué proveedores tienen sesión abierta y dónde iniciar o cerrar sesión.',
-  usage: 'Lo que consumió cada suscripción, según las propias fuentes del shell.',
   language: 'Las palabras de esta app, en inglés o en español.',
   notifications: 'Un tono y un aviso del sistema cuando la ventana no está al frente.',
   phone:

@@ -50,6 +50,24 @@ describe('a drawn header', () => {
     setLanguage('en')
   })
 
+  it('flips the Usage button and the way back it names once pressed (S1)', async () => {
+    setLanguage('en')
+    render(Header, { props: { title: 'Idle one', usageOpen: true } })
+
+    expect(screen.getByRole('button', { name: 'Usage' }).getAttribute('data-tip')).toBe(
+      'Back to chat',
+    )
+
+    setLanguage('es')
+    await tick()
+
+    const button = screen.getByRole('button', { name: 'Uso' })
+    expect(button.getAttribute('data-tip')).toBe('Volver al chat')
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+
+    setLanguage('en')
+  })
+
   it('names the panel toggle with its count in the language of the moment (S11)', async () => {
     setLanguage('en')
     render(Header, { props: { title: 'Busy one', running: 2 } })
