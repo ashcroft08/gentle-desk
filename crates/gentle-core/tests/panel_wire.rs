@@ -1,13 +1,13 @@
 //! The panel reads against the bytes the CHILD really writes (status-panel T1,
 //! S4-S8), not against this build's hopes.
 //!
-//! The distinction matters in exactly one place: a `get_snapshot` answer and a
-//! `session_snapshot` event carry the `review` member in the FEED's shape
+//! The distinction matters: a `get_snapshot` answer and a `session_snapshot`
+//! event carry the `review` member in the FEED's shape
 //! (`{state, label, scope}`, gentle-pi `lib/desktop-feed.ts:675`), while
 //! `get_review_mode` answers `{effective, source, scopes}`. The two are different
-//! values of the same word, so the Revisión tab reads the second and the panel
-//! IGNORES the first - it may never fail a snapshot, nor drop the sections a
-//! snapshot carried, because the feed's sidebar state happened to be in it.
+//! values of the same word, so the panel keeps the feed's live sidebar state in
+//! its own field (`review_status`, S1) and reads the mode from its own method -
+//! neither may fail a snapshot or drop the sections it carried.
 //!
 //! Both frames below are the child's own projection of a live session, quoted
 //! from the installed gentle-pi.
@@ -123,9 +123,15 @@ fn real_child_snapshot_with_review_state_folds_todo() {
     assert_eq!(jobs.jobs.len(), 2, "the running and the recent job");
     assert_eq!(jobs.jobs[0].status, "running");
     assert_eq!(jobs.jobs[1].exit_code, Some(0));
-    // ...and the feed's sidebar state is not the review mode (S7 reads that from
-    // `get_review_mode`), so it is deliberately ignored instead of failing the
-    // answer or being drawn as a mode.
+    // ...and the feed's sidebar state is captured exactly as its own value (S1),
+    // separate from the review mode `get_review_mode` answers.
+    let status = panel
+        .review_status
+        .as_ref()
+        .expect("the snapshot's live review state");
+    assert_eq!(status.state, "ready");
+    assert_eq!(status.label, "Not reviewed yet");
+    assert_eq!(status.scope.as_deref(), Some("Candidate scope unavailable"));
     assert!(
         panel.review.is_none(),
         "the snapshot's `review` member is the feed's `{{state, label, scope}}`, never the mode"
@@ -145,7 +151,14 @@ fn real_session_snapshot_event_with_review_folds_the_sections_it_carries() {
     assert_eq!(todo.items.len(), 1);
     assert_eq!(todo.items[0].title, "Draw the tabs");
     assert_eq!(todo.progress.total, 1);
-    // The feed's review member never becomes the mode, so the Revisión tab keeps
-    // whatever `get_review_mode` answered - here, nothing yet.
+    // The feed's review member is kept live as its own status (S1), exact to the
+    // label and scope, and still never becomes the mode.
+    let status = panel
+        .review_status
+        .as_ref()
+        .expect("the live review state the event carried");
+    assert_eq!(status.state, "in_review");
+    assert_eq!(status.label, "Review in progress");
+    assert_eq!(status.scope.as_deref(), Some("status-panel.md"));
     assert!(panel.review.is_none());
 }

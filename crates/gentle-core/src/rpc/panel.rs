@@ -3,10 +3,11 @@
 //! The panel beside the chat draws four of the child's own projections, and this
 //! module is their wire contract: Tareas (S4) from `get_snapshot`'s `todo`
 //! section, Cambios (S5) from `get_changes`, Trabajos (S6) from `list_jobs`, and
-//! Revisión (S7) from `get_review_mode`. The child also pushes the same state as
-//! events (`session_snapshot` carrying only the sections that changed,
-//! `jobs_update`, `review_mode_changed`), so a section has two sources and one
-//! shape here: [`PanelSnapshot`].
+//! Revisión (S7, S1) from `get_review_mode`'s mode beside the live sidebar state
+//! `{state, label, scope}` snapshots and `session_snapshot` events carry. The
+//! child also pushes the same state as events (`session_snapshot` carrying only
+//! the sections that changed, `jobs_update`, `review_mode_changed`), so a section
+//! has two sources and one shape here: [`PanelSnapshot`].
 //!
 //! Two identities matter and neither is the client's usual one:
 //!
@@ -494,6 +495,37 @@ pub struct ReviewPanel {
     pub source: ReviewSource,
 }
 
+/// The live review state the session's sidebar reports (S1): `{state, label,
+/// scope}`.
+///
+/// This is the review PROGRESS a session publishes in `get_snapshot` answers and
+/// `session_snapshot` events (for example "Reviewers running…", "Review in
+/// progress", "Needs your consent", "✓ Approved"), distinct from the
+/// receipt-driven-development MODE `get_review_mode` answers ([`ReviewPanel`]).
+/// Both travel under the wire's `review` member in their own shapes, so they are
+/// kept side by side instead of one overwriting the other.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewStatus {
+    /// The child's own state word, kept verbatim even when this build does not
+    /// know it.
+    pub state: String,
+    /// The label the child draws for that state, shown exactly as reported.
+    pub label: String,
+    /// The scope the review covers, when the child reported one.
+    pub scope: Option<String>,
+}
+
+impl ReviewStatus {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "review")?;
+        Ok(Self {
+            state: required_str(object, "state")?,
+            label: required_str(object, "label")?,
+            scope: optional_str(object, "scope")?,
+        })
+    }
+}
+
 impl ReviewPanel {
     fn of(value: &Value) -> Result<Self, AnswerError> {
         let object = as_object(value, "review")?;
@@ -537,6 +569,11 @@ pub struct PanelSnapshot {
     pub changes: Option<ChangesPanel>,
     pub jobs: Option<JobsPanel>,
     pub review: Option<ReviewPanel>,
+    /// The live review sidebar state from snapshots and `session_snapshot`
+    /// events (S1), kept separate from the mode in `review`. Explicit `null`
+    /// clears it, which is how a session that ended or was swapped reports no
+    /// review state.
+    pub review_status: Option<ReviewStatus>,
 }
 
 impl PanelSnapshot {
@@ -559,27 +596,30 @@ impl PanelSnapshot {
                     Some(value) if !value.is_null() => Some(JobsPanel::of_section(value)?),
                     _ => None,
                 };
-                // `changes` and `review` are deliberately NOT read from a
-                // snapshot: the child projects both in another shape there, and
-                // a panel section comes from ONE source so the tab can never
-                // draw two truths.
+                // `changes` is deliberately NOT read from a snapshot: the child
+                // projects it in another shape there, and Cambios reads
+                // `get_changes`'s opaque roots and its own caps (S5).
                 //
-                //  - `changes` is the feed's `{files:[{path,...}], summary,
-                //    worktrees}`, while Cambios reads `get_changes`'s opaque
-                //    roots and its own caps (S5);
-                //  - `review` is the feed's SIDEBAR state
-                //    `{state, label, scope}` (gentle-pi
-                //    `lib/desktop-feed.ts:675`), which is the review's progress
-                //    label, NOT `get_review_mode`'s `{effective, source,
-                //    scopes}` mode (S7). Reading it here failed the whole answer
-                //    - todo and jobs included - on a real child, and a parse that
-                //    refuses a member it merely does not want is a bug, not a
-                //    read.
+                // `review` in a snapshot is the feed's SIDEBAR state
+                // `{state, label, scope}` (gentle-pi `lib/desktop-feed.ts:675`),
+                // which is the review's live progress - NOT `get_review_mode`'s
+                // `{effective, source, scopes}` mode (S7). It is captured in
+                // `review_status` (S1), parsed before anything is replaced so a
+                // half-broken answer changes nothing; an explicit `null` clears
+                // it because a session that ended or swapped reports none.
+                let review_status = match data.get("review") {
+                    None => None,
+                    Some(Value::Null) => Some(None),
+                    Some(value) => Some(Some(ReviewStatus::of(value)?)),
+                };
                 if let Some(todo) = todo {
                     self.todo = Some(todo);
                 }
                 if let Some(jobs) = jobs {
                     self.jobs = Some(jobs);
+                }
+                if let Some(review_status) = review_status {
+                    self.review_status = review_status;
                 }
                 Ok(())
             }

@@ -160,6 +160,19 @@ fn a_snapshot_answers_the_todo_list_its_progress_and_the_running_item() {
     assert_eq!(todo.progress.total, 4);
     assert_eq!(todo.progress.open, 2);
 
+    // The snapshot's `review` member is the session's live sidebar state, kept
+    // apart from the mode `get_review_mode` answers (S1).
+    let status = snapshot
+        .review_status
+        .expect("the live review state the snapshot carried");
+    assert_eq!(status.state, "ready");
+    assert_eq!(status.label, "Not reviewed yet");
+    assert_eq!(status.scope.as_deref(), Some("Candidate scope unavailable"));
+    assert!(
+        snapshot.review.is_none(),
+        "a snapshot never sets the review mode"
+    );
+
     // The request the desk wrote is its own envelope, not a `desktop-<n>` one.
     let sent = channel.sent();
     assert_eq!(sent[0].method(), "capabilities");
@@ -210,6 +223,7 @@ fn a_snapshot_carries_only_the_sections_it_was_asked_for() {
     assert!(snapshot.changes.is_none(), "an absent section is absent");
     assert!(snapshot.jobs.is_none());
     assert!(snapshot.review.is_none());
+    assert!(snapshot.review_status.is_none());
     assert!(
         snapshot.todo.expect("the section").truncated,
         "the child's own cut flag travels"
@@ -442,8 +456,16 @@ fn a_session_snapshot_event_changes_only_the_sections_it_carries() {
     let todo = panel.todo.as_ref().expect("the todo the event carried");
     assert_eq!(todo.current.as_deref(), Some("Draw the tabs"));
     assert_eq!(todo.items.len(), 2);
-    // The review member it carried is the feed's sidebar state, not the mode, so
-    // the Revisión tab keeps what `get_review_mode` answered (nothing, here).
+    // The review member it carried is the session's live sidebar state (S1),
+    // exact to the label and scope the child reported, while the mode stays
+    // where `get_review_mode` / `review_mode_changed` put it (nothing, here).
+    let status = panel
+        .review_status
+        .as_ref()
+        .expect("the live review state the event carried");
+    assert_eq!(status.state, "in_review");
+    assert_eq!(status.label, "Review in progress");
+    assert_eq!(status.scope.as_deref(), Some("status-panel.md"));
     assert!(
         panel.review.is_none(),
         "a snapshot event never sets the review mode"
@@ -491,7 +513,14 @@ fn a_snapshot_answer_merges_the_sections_it_carries_over_the_panel() {
 
     assert!(panel.todo.is_some());
     // `review` is the feed's `{state, label, scope}` sidebar state in a snapshot,
-    // never `get_review_mode`'s mode, so the tab is left exactly as it was.
+    // captured live as its own value (S1), never `get_review_mode`'s mode.
+    let status = panel
+        .review_status
+        .as_ref()
+        .expect("the live review state the snapshot carried");
+    assert_eq!(status.state, "ready");
+    assert_eq!(status.label, "Not reviewed yet");
+    assert_eq!(status.scope.as_deref(), Some("Candidate scope unavailable"));
     assert!(panel.review.is_none());
     // The feed's own jobs section (running then recent) is the panel's rows too,
     // so the Trabajos tab is live from either source.
@@ -504,4 +533,42 @@ fn a_snapshot_answer_merges_the_sections_it_carries_over_the_panel() {
         panel.changes.is_none(),
         "a snapshot's changes section never overwrites the get_changes read"
     );
+}
+
+#[test]
+fn a_null_review_member_clears_the_sidebar_status_and_keeps_the_mode() {
+    let mut panel = PanelSnapshot::default();
+    assert!(panel.apply_event(
+        REVIEW_MODE_CHANGED_EVENT,
+        &frame("review_mode_changed_event")["data"]
+    ));
+    assert!(panel.apply_event(
+        SESSION_SNAPSHOT_EVENT,
+        &frame("session_snapshot_event")["data"]
+    ));
+    assert_eq!(
+        panel.review_status.as_ref().expect("status").label,
+        "Review in progress"
+    );
+
+    // A session that ends or swaps reports no review state: null clears the
+    // live status without touching the mode its own event set.
+    assert!(panel.apply_event(
+        SESSION_SNAPSHOT_EVENT,
+        &json!({"sections": {"review": null}})
+    ));
+    assert!(panel.review_status.is_none());
+    let mode = panel.review.expect("the review mode is kept");
+    assert_eq!(mode.effective, ReviewEffective::Enabled);
+    assert_eq!(mode.source, ReviewSource::Clone);
+
+    // The same explicit null in a snapshot answer clears it too.
+    panel
+        .answer(PanelMethod::Snapshot, &frame("get_snapshot_panel")["data"])
+        .expect("the documented snapshot");
+    assert!(panel.review_status.is_some());
+    panel
+        .answer(PanelMethod::Snapshot, &json!({"review": null}))
+        .expect("an explicit null review is a valid clear");
+    assert!(panel.review_status.is_none());
 }

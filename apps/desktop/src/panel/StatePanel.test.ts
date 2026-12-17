@@ -718,6 +718,52 @@ describe('the Revisión tab (S7)', () => {
     expect(within(body()).getByText(copy.reviewSources.global)).toBeTruthy()
   })
 
+  it('draws the live review state, label and scope alongside the mode (S1)', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({
+          review: reviewView({
+            effective: 'enabled',
+            source: 'global',
+            state: 'in_review',
+            label: 'Review in progress',
+            scope: 'status-panel.md',
+          }),
+        }),
+        helpers: null,
+      },
+    })
+
+    await open(/^Review/)
+
+    expect(within(body()).getByText('Review in progress')).toBeTruthy()
+    expect(within(body()).getByText('status-panel.md')).toBeTruthy()
+    expect(within(body()).getByText(copy.reviewModes.enabled)).toBeTruthy()
+    expect(within(body()).getByText(copy.reviewSources.global)).toBeTruthy()
+  })
+
+  it('draws a snapshot that only reported review state, never the empty dash (S1)', async () => {
+    render(StatePanel, {
+      props: {
+        panel: panelView({
+          review: reviewView({
+            effective: 'unknown',
+            source: 'unknown',
+            state: 'running',
+            label: 'Reviewers running\u2026',
+            scope: null,
+          }),
+        }),
+        helpers: null,
+      },
+    })
+
+    await open(/^Review/)
+
+    expect(within(body()).getByText('Reviewers running\u2026')).toBeTruthy()
+    expect(within(body()).queryByText(copy.dash)).toBeNull()
+  })
+
   it('draws neither a mode nor a guess while the child did not answer', async () => {
     render(StatePanel, { props: { panel: panelView(), helpers: null } })
 

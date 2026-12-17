@@ -12,6 +12,7 @@ import {
   elapsed,
   noteOf,
   pillOf,
+  reviewStatus,
   shares,
   span,
   tabCount,
@@ -57,6 +58,43 @@ describe('the tab counts', () => {
 
   it('draws a dash for the review mode, which is no count (S7)', () => {
     expect(tabCount('review', panelView({ review: reviewView() }), null)).toBe(DASH)
+  })
+})
+
+describe('the live review status (S1)', () => {
+  it('carries the exact label and scope the session reported', () => {
+    expect(
+      reviewStatus(
+        reviewView({
+          state: 'in_review',
+          label: 'Review in progress',
+          scope: 'status-panel.md',
+        }),
+      ),
+    ).toEqual({ label: 'Review in progress', scope: 'status-panel.md' })
+  })
+
+  it('keeps just the label when the session reported no scope', () => {
+    expect(
+      reviewStatus(reviewView({ state: 'draft', label: 'Reviewers running\u2026', scope: null })),
+    ).toEqual({ label: 'Reviewers running\u2026', scope: null })
+    expect(reviewStatus(reviewView({ state: 'draft', label: 'Reviewers running\u2026', scope: '' }))).toEqual(
+      { label: 'Reviewers running\u2026', scope: null },
+    )
+    // Absent optional scope (an older payload) behaves like no scope.
+    expect(reviewStatus(reviewView({ label: '\u2713 Approved' }))).toEqual({
+      label: '\u2713 Approved',
+      scope: null,
+    })
+  })
+
+  it('falls back to the state word when a label is absent, and draws nothing with neither', () => {
+    expect(reviewStatus(reviewView({ state: 'running', label: null, scope: null }))).toEqual({
+      label: 'running',
+      scope: null,
+    })
+    expect(reviewStatus(reviewView({ state: null, label: null, scope: null }))).toBeNull()
+    expect(reviewStatus(null)).toBeNull()
   })
 })
 

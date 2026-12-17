@@ -488,10 +488,7 @@ fn panel_view(state: &AppState) -> PanelView {
                 })
                 .collect(),
         }),
-        review: panel.review.as_ref().map(|review| PanelReviewView {
-            effective: view_review_effective(review.effective),
-            source: view_review_source(review.source),
-        }),
+        review: panel_review_view(panel),
         // One clock per card the Agentes tab draws, from the child's OWN frame
         // (status-panel S10): no time of this app's is ever drawn as an agent's.
         agents: Some(agent_clocks(chat)),
@@ -539,6 +536,29 @@ fn view_change_mark(mark: gentle_core::rpc::panel::ChangeMark) -> PanelChangeMar
         gentle_core::rpc::panel::ChangeMark::Untracked => PanelChangeMark::Untracked,
         gentle_core::rpc::panel::ChangeMark::Other => PanelChangeMark::Other,
     }
+}
+
+/// The Revisión tab's slice (S7, S1): the mode and its layer when the child
+/// answered `get_review_mode`, beside the live sidebar review state from
+/// snapshots and events. One side alone still reaches the tab; neither side is
+/// an absent review, which the tab draws as its dash.
+fn panel_review_view(panel: &gentle_core::rpc::panel::PanelSnapshot) -> Option<PanelReviewView> {
+    let mode = panel.review;
+    let status = panel.review_status.as_ref();
+    if mode.is_none() && status.is_none() {
+        return None;
+    }
+    Some(PanelReviewView {
+        effective: mode.map_or(PanelReviewEffective::Unknown, |review| {
+            view_review_effective(review.effective)
+        }),
+        source: mode.map_or(PanelReviewSource::Unknown, |review| {
+            view_review_source(review.source)
+        }),
+        state: status.map(|status| status.state.clone()),
+        label: status.map(|status| status.label.clone()),
+        scope: status.and_then(|status| status.scope.clone()),
+    })
 }
 
 /// The review mode as the contract names it.
@@ -1023,12 +1043,16 @@ mod tests {
             .expect("the mode the get_review_mode answer carried");
         assert_eq!(review.effective, PanelReviewEffective::Enabled);
         assert_eq!(review.source, PanelReviewSource::Clone);
+        assert_eq!(review.state.as_deref(), Some("ready"));
+        assert_eq!(review.label.as_deref(), Some("Not reviewed yet"));
+        assert_eq!(review.scope.as_deref(), Some("Candidate scope unavailable"));
     }
 
     #[test]
-    fn a_snapshot_never_sets_the_revision_tab_from_its_feed_shaped_member() {
-        // B1: a snapshot's `review` member is the feed's `{state, label, scope}`,
-        // so it neither fails the answer nor becomes a mode (status-panel S7).
+    fn a_snapshot_carries_the_live_review_state_without_setting_the_mode() {
+        // A snapshot's `review` member is the feed's `{state, label, scope}`
+        // (S1), so it reaches the tab as its own live status and never as the
+        // mode `get_review_mode` answers.
         let (holder, _) = opened(FIRST, vec![snapshot()]);
 
         let view = holder.view();
@@ -1036,10 +1060,86 @@ mod tests {
             view.panel.todo.is_some(),
             "the snapshot's todo still reaches the tab"
         );
+        let review = view
+            .panel
+            .review
+            .expect("the live review state reaches the tab");
+        assert_eq!(review.effective, PanelReviewEffective::Unknown);
+        assert_eq!(review.source, PanelReviewSource::Unknown);
+        assert_eq!(review.state.as_deref(), Some("ready"));
+        assert_eq!(review.label.as_deref(), Some("Not reviewed yet"));
+        assert_eq!(review.scope.as_deref(), Some("Candidate scope unavailable"));
+    }
+
+    /// One pushed `session_snapshot` event carrying a review section, exactly as
+    /// a real child writes it (`crates/gentle-core/tests/fixtures/desktop-rpc-panel.json`).
+    fn session_snapshot(review: Value) -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "event", "seq": 21,
+            "event": "session_snapshot", "data": {"sections": {"review": review}}
+        })
+    }
+
+    #[test]
+    fn the_review_state_updates_live_and_clears_when_the_session_reports_none() {
+        let (holder, chat) = opened(FIRST, vec![snapshot(), review_mode()]);
+
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: widget(session_snapshot(serde_json::json!({
+                "state": "in_review",
+                "label": "Review in progress",
+                "scope": "status-panel.md"
+            }))),
+        });
+        let review = holder.view().panel.review.expect("the live status");
+        assert_eq!(review.effective, PanelReviewEffective::Enabled);
+        assert_eq!(review.source, PanelReviewSource::Clone);
+        assert_eq!(review.state.as_deref(), Some("in_review"));
+        assert_eq!(review.label.as_deref(), Some("Review in progress"));
+        assert_eq!(review.scope.as_deref(), Some("status-panel.md"));
+
+        // A session that ends or swaps reports no review state: the live status
+        // clears while the mode keeps its own meaning.
+        holder.fold_input(Input::ChatEvent {
+            chat,
+            event: widget(session_snapshot(Value::Null)),
+        });
+        let review = holder.view().panel.review.expect("the mode is kept");
+        assert_eq!(review.effective, PanelReviewEffective::Enabled);
+        assert_eq!(review.source, PanelReviewSource::Clone);
+        assert_eq!(review.state, None);
+        assert_eq!(review.label, None);
+        assert_eq!(review.scope, None);
+    }
+
+    #[test]
+    fn the_review_state_is_the_foreground_chats_own_and_resets_when_reopened() {
+        let (holder, first) = opened(FIRST, vec![snapshot(), review_mode()]);
+        assert!(holder.view().panel.review.is_some());
+
+        let second = ChatId::of_session(SECOND);
+        holder.fold_input(Input::Intent(Intent::OpenChat(second.clone())));
+        holder.fold_input(Input::ChatOpened {
+            chat: second.clone(),
+        });
         assert!(
-            view.panel.review.is_none(),
-            "and its feed-shaped review member is ignored"
+            holder.view().panel.review.is_none(),
+            "a swap draws the other chat's panel, never the review state of the one left"
         );
+
+        holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+        assert!(holder.view().panel.review.is_some());
+
+        // Closing the chat ends its session; opening it again is a fresh chat
+        // whose panel carries no review state from the old one.
+        holder.fold_input(Input::Intent(Intent::CloseChat(first.clone())));
+        assert!(holder.view().panel.review.is_none());
+        holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+        holder.fold_input(Input::ChatOpened {
+            chat: first,
+        });
+        assert!(holder.view().panel.review.is_none());
     }
 
     /// The `setWidget` frame of the agents extension: the activity the helpers

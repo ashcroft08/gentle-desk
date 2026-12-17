@@ -2926,11 +2926,29 @@ pub enum PanelReviewSource {
     Unknown,
 }
 
-/// The Revisión tab (S7): the mode in effect and the layer it came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+/// The Revisión tab (S7): the mode in effect and the layer it came from, beside
+/// the live review state the session's sidebar reports (S1).
+///
+/// `state`, `label` and `scope` are the child's own sidebar review state from
+/// snapshots and `session_snapshot` events. They are additive and optional so a
+/// payload written before they existed, or a session that never reported one,
+/// still reads as a whole review mode with its existing meaning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PanelReviewView {
     pub effective: PanelReviewEffective,
     pub source: PanelReviewSource,
+    /// The child's own sidebar review state word, when it reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub state: Option<String>,
+    /// The label the session reports for its review state, verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub label: Option<String>,
+    /// The scope the review covers, when the session reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub scope: Option<String>,
 }
 
 /// The clock of ONE agent the status panel's Agentes tab draws (status-panel
