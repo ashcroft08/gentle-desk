@@ -15,7 +15,6 @@ import type { UiIntent } from './contract/bindings'
 import { serveSidebar } from './test-support/sidebar'
 import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
-import { snapshotOf } from './test-support/settings'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
 import { agentClock, changesView, panelView } from './test-support/panel'
@@ -236,12 +235,13 @@ describe('the header Usage view (header-usage S1)', () => {
         },
       }),
     })
-    setHandler('settings_snapshot', () => snapshotOf(fixture.view))
+    setHandler('usage_snapshot', () => fixture.view.usage)
     render(App)
 
     const button = await waitFor(() => usageButton())
     const box = await screen.findByRole('textbox', { name: 'Message' })
     await fireEvent.input(box, { target: { value: 'half a prompt' } })
+    expect(handlerArgs('usage_snapshot')).toHaveLength(0)
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
 
     await fireEvent.click(button)
@@ -251,7 +251,8 @@ describe('the header Usage view (header-usage S1)', () => {
     expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
     await waitFor(() => expect(screen.getByText('commandcode')).toBeTruthy())
-    expect(handlerArgs('settings_snapshot')).toHaveLength(1)
+    expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
 
     await fireEvent.click(button)
 

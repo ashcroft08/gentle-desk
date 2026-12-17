@@ -18,6 +18,7 @@
 //! resolves ([`LauncherProbe`]) and what installs it ([`Installer`]) - are seams
 //! of their own. A test therefore drives the real intent path windowless.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_app::{ChatId, Command};
@@ -34,7 +35,7 @@ use crate::coalesce::EmitGate;
 use crate::config::{ConfigSnapshot, ConfigWriter};
 use crate::contract::{
     AttachmentView, HomeChoiceView, PackagesView, SettingsFilesChanged, SettingsFilesChangedView,
-    StateChanged, TerminalActionView, UiIntent, UpdatesView, ViewState, WhatsNewRead,
+    StateChanged, TerminalActionView, UiIntent, UpdatesView, UsageView, ViewState, WhatsNewRead,
 };
 use crate::effects::{self, Ran, RuntimeExecutor};
 use crate::events::{EventPump, Push};
@@ -50,6 +51,7 @@ use crate::settings::{
 use crate::settings_snapshot::{self, Reads, SettingsConfig, SettingsSnapshot};
 use crate::shell_install::{CommandInstaller, Installer};
 use crate::theme::SystemWindowTheme;
+use crate::usage_cache::UsageCache;
 use crate::window::{self, SystemWindowRecorder};
 use crate::workspace::{self, WorkspaceAction};
 
@@ -133,6 +135,9 @@ pub struct Bridge {
     /// check, the version probe and one GET. Nothing runs until the pane asks or
     /// the update check starts.
     settings: SettingsSeams,
+    /// The Usage view's in-memory cache: the last successful reading of the
+    /// shell's sources, warmed at startup and valid for its TTL.
+    usage_cache: Arc<Mutex<UsageCache>>,
     /// Where a later "Check again" reads the desk's own manifest from: the same
     /// endpoint the updater names, named once at startup by
     /// [`Bridge::start_updates`].
@@ -213,6 +218,7 @@ impl Bridge {
             // The Settings pane's seams read the environment once, here: the
             // files it reads and the flags the shell runs with.
             settings: SettingsSeams::new(home_choice),
+            usage_cache: Arc::new(Mutex::new(UsageCache::default())),
             desk_endpoint: Mutex::new(None),
             settings_watch: Arc::new(SettingsWatch::new()),
             // Nothing to push to until the window exists: the setup step installs
@@ -993,14 +999,86 @@ impl Bridge {
         start_packages_check(&self.holder, &self.pump, &self.emitter());
     }
 
+    /// The Usage view's dedicated read: ONLY the shell's usage sources, over
+    /// the in-memory cache.
+    ///
+    /// A fresh cached reading answers without running anything (`force`
+    /// bypasses it for "Check again"); an expired or forced read runs the
+    /// sources' own script off the window's thread. A failed refresh answers the
+    /// previous good reading when one is cached, and the failure itself only
+    /// when there is none. Nothing here touches the packages, updates, general
+    /// or auth panes.
+    pub async fn usage_snapshot(&self, force: bool) -> Result<UsageView, String> {
+        self.accepting_work()?;
+        let files = Arc::clone(&self.settings.files);
+        let agent = self.settings.paths.agent.clone();
+        let node = Arc::clone(&self.settings.node);
+        let language = self.holder.language();
+        let cache = Arc::clone(&self.usage_cache);
+        tauri::async_runtime::spawn_blocking(move || {
+            read_usage(
+                &files,
+                agent.as_deref(),
+                &node,
+                &cache,
+                force,
+                gentle_runtime::clock::now_ms(),
+                language,
+            )
+        })
+        .await
+        .map_err(|error| format!("the usage snapshot could not run: {error}"))
+    }
+
+    /// The same read with the clock named by the caller: how tests drive the
+    /// TTL rules without sleeping.
+    pub fn usage_snapshot_at(&self, force: bool, now_ms: u64) -> UsageView {
+        read_usage(
+            &self.settings.files,
+            self.settings.paths.agent.as_deref(),
+            &self.settings.node,
+            &self.usage_cache,
+            force,
+            now_ms,
+            self.holder.language(),
+        )
+    }
+
+    /// Warms the Usage cache at app start on a thread of its own, the same
+    /// non-blocking pattern as [`Self::start_updates`]: the first open of Uso
+    /// shows the quota immediately, and startup, chats and Settings never wait
+    /// on the sources' `node` run.
+    pub fn start_usage_warm(&self) -> Option<std::thread::JoinHandle<()>> {
+        let files = Arc::clone(&self.settings.files);
+        let agent = self.settings.paths.agent.clone();
+        let node = Arc::clone(&self.settings.node);
+        let language = self.holder.language();
+        let cache = Arc::clone(&self.usage_cache);
+        std::thread::Builder::new()
+            .name("usage-warm".to_owned())
+            .spawn(move || {
+                let _ = read_usage(
+                    &files,
+                    agent.as_deref(),
+                    &node,
+                    &cache,
+                    false,
+                    gentle_runtime::clock::now_ms(),
+                    language,
+                );
+            })
+            .ok()
+    }
+
     /// The Settings dialog's one read (settings-snapshot): every page's data
     /// in one object, gathered once per open and never on the window's thread.
     ///
-    /// The reads are the three the panes used to run on their own - the auth
-    /// store and its per-provider check, the usage sources' one run, and the
-    /// update check - plus the half of the slice this run already holds, which
-    /// costs nothing. Every seam is cloned out BEFORE the load starts, so no
-    /// lock is held while a file, a process or a socket is read, and the reads
+    /// The reads are the two the panes used to run on their own - the auth
+    /// store and its per-provider check, and the update check - plus the half of
+    /// the slice this run already holds, which costs nothing. The Usage view
+    /// reads its own dedicated cached command, so Settings never runs the usage
+    /// sources. Every seam is cloned out BEFORE the load starts, so no lock is
+    /// held while a file, a process or a socket is read, and the reads
     /// themselves run on a blocking worker, so the window keeps drawing.
     ///
     /// A refusal is only the load's own: a read that fails says why in its own
@@ -1023,7 +1101,6 @@ impl Bridge {
             probe: Arc::clone(&self.settings.probe),
             versions: Arc::clone(&self.settings.versions),
             web: Arc::clone(&self.settings.web),
-            node: Arc::clone(&self.settings.node),
             // The environment check's two bounded probes (0.9.0 general T2, S3):
             // launcher-independent and console-free, run on the blocking worker
             // that gathers the rest.
@@ -1116,6 +1193,31 @@ impl Bridge {
                     push(&thread_emit, view);
                 }
             });
+    }
+}
+
+/// One usage read over the cache: a fresh hit answers at once, otherwise the
+/// sources' script runs (the caller is already off the window's thread). A
+/// successful reading replaces the cached one; a failed refresh answers the
+/// previous good reading when one is held, never discarding it.
+fn read_usage(
+    files: &FileRead,
+    agent: Option<&Path>,
+    node: &crate::settings::NodeProbe,
+    cache: &Mutex<UsageCache>,
+    force: bool,
+    now_ms: u64,
+    language: Language,
+) -> UsageView {
+    if let Some(hit) = lock(cache).get(force, now_ms) {
+        return hit;
+    }
+    let fresh = settings::usage_view(files, agent, node, now_ms, language);
+    let mut cache = lock(cache);
+    if cache.record(&fresh, now_ms) {
+        fresh
+    } else {
+        cache.last().unwrap_or(fresh)
     }
 }
 
@@ -1840,6 +1942,19 @@ pub async fn settings_snapshot(
     bridge.inner().settings_snapshot().await
 }
 
+/// The Usage view's dedicated read (usage-fast T1, S1): only the shell's usage
+/// sources, answered from the bridge's in-memory cache when fresh and refreshed
+/// off the window's thread when expired or forced by "Check again". It never
+/// waits behind the Settings panes and never gathers them.
+#[tauri::command]
+#[specta::specta]
+pub async fn usage_snapshot(
+    bridge: tauri::State<'_, Bridge>,
+    force: bool,
+) -> Result<UsageView, String> {
+    bridge.inner().usage_snapshot(force).await
+}
+
 /// The explicit extensions check (packages-status T4, S7): pi's own update check,
 /// run once over the chat in front's own child.
 ///
@@ -2022,9 +2137,6 @@ mod tests {
             }),
             versions: Arc::new(|_language: Language| Err("this test runs no probe".to_owned())),
             web: Arc::new(|_url: &str| Err("this test reaches no network".to_owned())),
-            node: Arc::new(|_script: &Path, _language: Language| {
-                Err("this test runs no script".to_owned())
-            }),
             tools: Arc::new(|_tool: crate::contract::ToolKind, _language: Language| {
                 crate::settings::ToolAnswer::Missing
             }),

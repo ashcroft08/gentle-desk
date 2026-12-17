@@ -165,6 +165,13 @@ export const commands = {
 	 */
 	settingsSnapshot: () => typedError<SettingsSnapshot_Serialize, string>(__TAURI_INVOKE("settings_snapshot")),
 	/**
+	 *  The Usage view's dedicated read (usage-fast T1, S1): only the shell's usage
+	 *  sources, answered from the bridge's in-memory cache when fresh and refreshed
+	 *  off the window's thread when expired or forced by "Check again". It never
+	 *  waits behind the Settings panes and never gathers them.
+	 */
+	usageSnapshot: (force: boolean) => typedError<UsageView_Serialize, string>(__TAURI_INVOKE("usage_snapshot", { force })),
+	/**
 	 *  The explicit extensions check (packages-status T4, S7): pi's own update check,
 	 *  run once over the chat in front's own child.
 	 * 
@@ -3412,11 +3419,6 @@ export type SettingsSnapshot_Deserialize = {
 	 */
 	updates: UpdatesView_Deserialize,
 	/**
-	 *  The subscription usage the shell's own sources report, or the reason they
-	 *  could not be read. Nothing here touches a chat.
-	 */
-	usage: UsageView_Deserialize,
-	/**
 	 *  The General page's environment check (0.9.0 general T2, S2-S6): one row per
 	 *  tool the app and the shell depend on, state and version only, and the
 	 *  instant this load read them.
@@ -3498,11 +3500,6 @@ export type SettingsSnapshot_Serialize = {
 	 *  none.
 	 */
 	updates: UpdatesView_Serialize,
-	/**
-	 *  The subscription usage the shell's own sources report, or the reason they
-	 *  could not be read. Nothing here touches a chat.
-	 */
-	usage: UsageView_Serialize,
 	/**
 	 *  The General page's environment check (0.9.0 general T2, S2-S6): one row per
 	 *  tool the app and the shell depend on, state and version only, and the

@@ -42,6 +42,7 @@ pub mod state_view;
 pub mod terminal;
 pub mod terminal_commands;
 pub mod theme;
+pub mod usage_cache;
 pub mod view;
 pub mod window;
 pub mod workspace;
@@ -82,6 +83,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             commands::store_last_run_version,
             commands::show_whats_new,
             commands::settings_snapshot,
+            commands::usage_snapshot,
             commands::check_packages,
             terminal_commands::open_terminal,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
@@ -275,6 +277,11 @@ pub fn run() {
             // known to it.
             app.state::<Bridge>()
                 .start_updates(release::endpoint(app.handle()).as_deref());
+            // Warm the Usage view's in-memory cache once at startup, on a
+            // thread of its own: the first open of Uso then shows the quota at
+            // once, exactly like the terminal, and startup never waits on the
+            // sources' `node` run.
+            let _ = app.state::<Bridge>().start_usage_warm();
             Ok(())
         })
         .run(tauri::generate_context!())

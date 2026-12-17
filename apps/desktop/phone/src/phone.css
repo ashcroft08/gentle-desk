@@ -45,19 +45,19 @@ body {
    can draw the page under its own gesture bar and still answer
    `env(safe-area-inset-bottom)` with 0, and a shell that trusted the inset alone
    put the composer's lower half UNDER the bar (the maintainer's phone, 0.9.4).
-   The floor is the artboard's own quiet gap under the composer, so a phone that
-   reports nothing still ends above its bar, and a phone that reports an inset
-   larger than the floor gets the larger one. A browser with no `env()` at all
-   keeps the floors and loses nothing. */
+   The floor clears a three-button navigation bar (48px) even when the installed
+   PWA reports 0, so a phone that reports nothing still ends above its buttons,
+   and a phone that reports an inset larger than the floor gets the larger one. A
+   browser with no `env()` at all keeps the floors and loses nothing. */
 :root {
   --pwa-top: 4px;
-  --pwa-bottom: 20px;
+  --pwa-bottom: 48px;
 }
 
 @supports (padding: env(safe-area-inset-bottom)) {
   :root {
     --pwa-top: max(env(safe-area-inset-top, 0px), 4px);
-    --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 20px);
+    --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 48px);
   }
 }
 
@@ -353,6 +353,9 @@ body {
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
+  /* Anything that still overflows a child (the ask zone's scroll box, a dock)
+     stays clipped here instead of sliding across the shell's bottom padding. */
+  overflow: hidden;
 }
 
 .pwa-view[hidden] {
@@ -1328,7 +1331,11 @@ body {
    G and G2: the same place as the dock, in the warning colour, one question at
    a time. The buttons are the window's own answers, at the phone's own size. */
 .pwa-ask {
-  flex: none;
+  /* A shrinkable flex item: on a short screen header + chrome + the question
+     would exceed the frame if this stayed at its content height. It gives up
+     height to the thread above it and scrolls itself. */
+  flex: 0 1 auto;
+  min-height: 0;
   padding: 12px 14px 14px;
   border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent);
   background: var(--surface);

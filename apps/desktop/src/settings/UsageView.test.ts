@@ -1,17 +1,14 @@
 // The header's Usage view (header-usage S1): the usage pane moved out of
-// Settings into the chat's main view. It owns its own one read of
-// `settings_snapshot`, starts it only while the view is active, and offers the
-// same quota rows and "Check again" the Settings section used to.
+// Settings into the chat's main view. It owns its own read of the dedicated
+// `usage_snapshot` command - never `settings_snapshot` - starts it only while
+// the view is active, and offers the same quota rows and "Check again" the
+// Settings section used to.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
-import type {
-  SettingsSnapshot_Serialize as SettingsSnapshot,
-  UsageView_Serialize as UsageView,
-} from '../contract/bindings'
+import type { UsageView_Serialize as UsageView } from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
-import { snapshotOf } from '../test-support/settings'
-import { deferred, handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
+import { deferred, handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { usageCopy } from './usage-copy'
 import UsageViewComponent from './UsageView.svelte'
 
@@ -40,11 +37,6 @@ function installed(percent = 4.677): UsageView {
   }
 }
 
-/** The one read's answer carrying `usage`. */
-function answered(usage: UsageView): SettingsSnapshot {
-  return snapshotOf(viewState({ usage }))
-}
-
 afterEach(cleanup)
 
 beforeEach(() => {
@@ -54,14 +46,15 @@ beforeEach(() => {
 
 describe('the header Usage view (S1)', () => {
   it('reads the usage sources while active and draws the heading and quota rows', async () => {
-    setHandler('settings_snapshot', () => answered(installed()))
+    setHandler('usage_snapshot', () => installed())
     const { container } = render(UsageViewComponent, { props: { active: true } })
 
     expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
     expect(container.querySelector('.settings-pane')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('commandcode')).toBeTruthy())
 
-    expect(handlerArgs('settings_snapshot')).toHaveLength(1)
+    expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
     expect(screen.getByText('Plan: individual goat')).toBeTruthy()
     expect(screen.getByText('5h')).toBeTruthy()
     expect(screen.getByText('5%')).toBeTruthy()
@@ -69,28 +62,60 @@ describe('the header Usage view (S1)', () => {
   })
 
   it('reads nothing while the view is not active', async () => {
-    setHandler('settings_snapshot', () => answered(installed()))
+    setHandler('usage_snapshot', () => installed())
     render(UsageViewComponent, { props: { active: false } })
 
     await new Promise((resolve) => setTimeout(resolve, 0))
 
+    expect(handlerArgs('usage_snapshot')).toHaveLength(0)
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
   })
 
-  it('asks for another read on Check again and draws the new reading', async () => {
-    setHandler('settings_snapshot', () => answered(installed()))
+  it('shows the reading line on the first pending read, then the answer', async () => {
+    const held = deferred<UsageView>()
+    setHandler('usage_snapshot', () => held.promise)
+    render(UsageViewComponent, { props: { active: true } })
+
+    await waitFor(() => expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }]))
+    expect(screen.getByText(usageCopy('en').reading)).toBeTruthy()
+
+    held.resolve(installed(42))
+    await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
+  })
+
+  it('asks for a forced read on Check again and draws the new reading', async () => {
+    setHandler('usage_snapshot', () => installed())
     render(UsageViewComponent, { props: { active: true } })
     const again = await waitFor(() => screen.getByRole('button', { name: 'Check again' }))
-    expect(handlerArgs('settings_snapshot')).toHaveLength(1)
+    expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
 
-    const held = deferred<SettingsSnapshot>()
-    setHandler('settings_snapshot', () => held.promise)
+    const held = deferred<UsageView>()
+    setHandler('usage_snapshot', () => held.promise)
     await fireEvent.click(again)
 
-    await waitFor(() => expect(handlerArgs('settings_snapshot')).toHaveLength(2))
+    await waitFor(() =>
+      expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }, { force: true }]),
+    )
     expect(screen.getByText(usageCopy('en').reading)).toBeTruthy()
-    held.resolve(answered(installed(42)))
+    held.resolve(installed(42))
     await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
+  })
+
+  it('keeps the previous reading when Check again is rejected and stops busy', async () => {
+    setHandler('usage_snapshot', () => installed(42))
+    render(UsageViewComponent, { props: { active: true } })
+    const again = await waitFor(() => screen.getByRole('button', { name: 'Check again' }))
+    expect(screen.getByText('42%')).toBeTruthy()
+
+    setHandler('usage_snapshot', () => Promise.reject(new Error('the read refused')))
+    await fireEvent.click(again)
+
+    await waitFor(() => expect(handlerArgs('usage_snapshot')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText(usageCopy('en').reading)).toBeNull())
+    expect(screen.getByText('42%')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
   })
 
   it('draws its heading in the language the app holds', async () => {

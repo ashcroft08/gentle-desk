@@ -107,7 +107,13 @@ describe('the composer dock spacing', () => {
     expect(rule('.pwa-dock')).toContain('padding: 8px 12px 6px')
     expect(PHONE_CSS).toMatch(/\.pwa-hint,\s*\.pwa-note\s*\{[^}]*margin:\s*4px 4px 0/)
     expect(rule('.pwa-app')).toContain('padding-bottom: var(--pwa-bottom)')
-    expect(PHONE_CSS).toMatch(/--pwa-bottom: max\(env\(safe-area-inset-bottom, 0px\), 20px\)/)
+    expect(PHONE_CSS).toMatch(/--pwa-bottom: max\(env\(safe-area-inset-bottom, 0px\), 48px\)/)
+  })
+})
+
+describe('the view clips stray overflow (S1)', () => {
+  it('keeps anything that overflows a view out of the shell bottom padding', () => {
+    expect(rule('.pwa-view')).toContain('overflow: hidden')
   })
 })
 
