@@ -26,9 +26,9 @@ use crate::contract::{
     NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
     PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
     PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
-    PhoneView, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdatesView, UsageView,
-    UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView, VoiceView,
-    WelcomeView, WhatsNewView,
+    PhoneView, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdateRunView, UpdatesView,
+    UsageView, UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView,
+    VoiceView, WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -96,6 +96,8 @@ pub struct ShellParts<'a> {
     pub auth: AuthView,
     /// The versions this machine runs (0.1.12, S2, S7).
     pub updates: UpdatesView,
+    /// The Updates pane's in-app run (gentle-shell-only T3, S3).
+    pub update_run: Option<UpdateRunView>,
     /// The subscription usage the shell's own sources report, read on the Usage
     /// pane's behalf.
     pub usage: UsageView,
@@ -174,6 +176,7 @@ pub(crate) fn view_state(
         branch,
         auth,
         updates,
+        update_run,
         usage,
         images,
         folder_hint,
@@ -307,6 +310,7 @@ pub(crate) fn view_state(
         voice: voice_view(state),
         auth,
         updates,
+        update_run,
         usage,
         config_notice,
         workspace_notice,

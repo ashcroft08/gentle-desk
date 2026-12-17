@@ -1,7 +1,7 @@
 <script lang="ts">
   // The General pane (0.9.0 general S1, S2, S5; the approved artboard
   // `design/settings-redesign/08-general.html`, sheets G1 and G2): the environment
-  // check, one row per tool the app and the shell depend on - Gentle Shell, pi,
+  // check, one row per tool the app and the shell depend on - Gentle Shell,
   // node, git - each with its state (Installed / Missing / Could not read, worded
   // apart by S5), the version it printed when it printed one, and the fix hint
   // ONLY when it is missing or unreadable, the exact command drawn in `<code>`.
@@ -20,11 +20,7 @@
   // The bottom row is the house's own: the last check worded by the Updates pane's
   // sentence and `home/ago.ts`'s age - one word, one owner, never a second
   // formatter and never a ticker - and the one button beside it.
-  import type {
-    GeneralView_Serialize as GeneralView,
-    HomeChoiceView,
-    ToolState,
-  } from '../contract/bindings'
+  import type { GeneralView_Serialize as GeneralView, ToolState } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
   import { language } from '../i18n/language.svelte'
   import { generalCopy } from './general-copy'
@@ -32,14 +28,11 @@
 
   let {
     general = null,
-    home = null,
     refreshing = false,
     onRefresh = () => {},
   }: {
     /** The environment check of the dialog's one read, or null before it lands. */
     general?: GeneralView | null
-    /** The home the update buttons run against: pi's hint follows it (pi-health S3). */
-    home?: HomeChoiceView | null
     /** Whether a load the user asked for is in flight: the button waits. */
     refreshing?: boolean
     /** Asks the dialog for one more load: the pane's only read path (S4). */
@@ -94,10 +87,10 @@
   </div>
 {:else}
   <!-- One block per row, in the order the check reported them (the contract's own
-       order: the shell, the pi it runs, then the two tools the shell's work
-       needs). The hint is drawn only where there is something to fix (S2). -->
+       order: the shell, then the two tools the shell's work needs). The hint is
+       drawn only where there is something to fix (S2). -->
   {#each rows as row (row.tool)}
-    {@const hint = copy.fix(row.tool, row.state, home)}
+    {@const hint = copy.fix(row.tool, row.state)}
     <div class="tool" data-tool={row.tool}>
       <div class="thead">
         <span class="tname">{copy.tools[row.tool]}</span>

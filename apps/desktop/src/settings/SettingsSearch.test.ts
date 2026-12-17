@@ -32,7 +32,6 @@ const NONE_ES = 'Ningún ajuste coincide.'
 const RAIL_EN = [
   'General',
   'Appearance',
-  'Shell home',
   'Updates',
   'Account',
   'Language',
@@ -43,7 +42,6 @@ const RAIL_EN = [
 const RAIL_ES = [
   'General',
   'Apariencia',
-  'Home del shell',
   'Actualizaciones',
   'Cuenta',
   'Idioma',
@@ -143,10 +141,9 @@ describe('the Settings search field', () => {
     await tick()
 
     // 'máquina', typed without its accent: the General hint names it too, and the
-    // Home hint names the machine and the Updates hint says what runs on it, so
-    // all three are answers, in rail order.
+    // Updates hint says what runs on it, so both are answers, in rail order.
     await search(dialog, 'MAQUINA')
-    expect(names(dialog)).toEqual(['General', 'Home del shell', 'Actualizaciones'])
+    expect(names(dialog)).toEqual(['General', 'Actualizaciones'])
     expect(within(dialog).getByRole('searchbox').getAttribute('aria-label')).toBe(FIND_ES)
   })
 
@@ -282,7 +279,7 @@ describe('the Settings search field', () => {
       'true',
     )
 
-    // The rail wraps inside the three it is drawing, not across the nine.
+    // The rail wraps inside the three it is drawing, not across the eight.
     await fireEvent.keyDown(within(dialog).getByRole('tab', { name: 'About' }), {
       key: 'ArrowDown',
     })

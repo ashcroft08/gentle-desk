@@ -9,9 +9,11 @@ import {
   NO_DRAFT,
   beginFallback,
   changeCount,
+  controlledFor,
   modeFor,
   rowOf,
   stepsFor,
+  withControlled,
   withMode,
   withRow,
   withSteps,
@@ -62,6 +64,15 @@ describe('the count of changed members', () => {
     expect(changeCount(sameMode, TEAM)).toBe(0)
   })
 
+  it('counts the controlled-engineering switch as its own member', () => {
+    expect(controlledFor(NO_DRAFT, TEAM)).toBe(false)
+    const on = withControlled(NO_DRAFT, true)
+    expect(controlledFor(on, TEAM)).toBe(true)
+    expect(changeCount(on, TEAM)).toBe(1)
+    const same = withControlled(NO_DRAFT, TEAM.controlled_engineering)
+    expect(changeCount(same, TEAM)).toBe(0)
+  })
+
   it('counts a first fallback being created on a profile that records none', () => {
     const creating = withSteps(beginFallback(NO_DRAFT), [{ model: 'openai/gpt-5-codex', thinking: '' }])
     expect(changeCount(creating, BARE)).toBe(1)
@@ -100,6 +111,22 @@ describe('the bundle one Save sends', () => {
         route: { model: 'anthropic/claude-haiku-4-5', thinking: 'high' },
       },
       { kind: 'mode', mode: 'full-delegation' },
+      {
+        kind: 'chain',
+        agent: 'orchestrator',
+        steps: [{ model: 'openai/gpt-5-codex', thinking: 'high' }],
+      },
+    ])
+  })
+
+  it('writes the mode and controlled engineering in the profiles document before the fallback', () => {
+    const draft = withSteps(withControlled(withMode(NO_DRAFT, 'full-delegation'), true), [
+      { model: 'openai/gpt-5-codex', thinking: 'high' },
+    ])
+
+    expect(writesOf(draft, TEAM)).toEqual([
+      { kind: 'mode', mode: 'full-delegation' },
+      { kind: 'controlled', controlled_engineering: true },
       {
         kind: 'chain',
         agent: 'orchestrator',

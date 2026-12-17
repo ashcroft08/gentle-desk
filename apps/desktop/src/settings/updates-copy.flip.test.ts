@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type {
-  HomeChoiceView,
   PackagesView_Serialize as PackagesView,
   UpdatesView_Serialize as UpdatesView,
 } from '../contract/bindings'
@@ -41,12 +40,11 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW_MS)
 })
 
-/** The check the user's machine really answers: pi and Gentle Shell both behind. */
+/** The check the user's machine really answers: Gentle Shell behind. */
 function updates(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.11', latest: '0.1.12', update_available: true },
-    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '4.9.2', update_available: true },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -55,12 +53,8 @@ function updates(over: Partial<UpdatesView> = {}): UpdatesView {
   }
 }
 
-function draw(
-  view: UpdatesView | null = updates(),
-  openChats = 0,
-  home: HomeChoiceView | null = null,
-): HTMLElement {
-  const { container } = render(UpdatesPane, { props: { updates: view, openChats, home } })
+function draw(view: UpdatesView | null = updates(), openChats = 0): HTMLElement {
+  const { container } = render(UpdatesPane, { props: { updates: view, openChats } })
   return container as HTMLElement
 }
 
@@ -85,11 +79,9 @@ describe('a drawn Updates pane', () => {
     expect(pane.textContent).toContain('This app')
     expect(pane.textContent).toContain('Gentle Shell')
     expect(pane.textContent).toContain('0.1.11 \u2192 0.1.12')
-    expect(pane.textContent).toContain('1.5.2 \u2192 2.0.5')
     expect(pane.textContent).toContain('4.8.0 \u2192 4.9.2')
     expect(pane.textContent).toContain('Last checked: 3m ago')
     expect(within(pane).getByRole('button', { name: 'Check again' })).toBeTruthy()
-    expect(within(pane).getByRole('button', { name: 'Update' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Update Gentle Shell' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Update extensions' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Skip this version' })).toBeTruthy()
@@ -103,12 +95,10 @@ describe('a drawn Updates pane', () => {
     expect(pane.textContent).toContain('Gentle Shell')
     // D7: the versions are the check's, so only the words around them change.
     expect(pane.textContent).toContain('0.1.11 \u2192 0.1.12')
-    expect(pane.textContent).toContain('1.5.2 \u2192 2.0.5')
     expect(pane.textContent).toContain('4.8.0 \u2192 4.9.2')
     // D11: the age is `ago`'s word in both, and the sentence around it flips.
     expect(pane.textContent).toContain('Última comprobación: hace 3m')
     expect(within(pane).getByRole('button', { name: 'Comprobar de nuevo' })).toBeTruthy()
-    expect(within(pane).getByRole('button', { name: 'Actualizar' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Actualizar Gentle Shell' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Actualizar extensiones' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Omitir esta versión' })).toBeTruthy()
@@ -121,7 +111,6 @@ describe('a drawn Updates pane', () => {
     const pane = draw(
       updates({
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
@@ -147,7 +136,6 @@ describe('a drawn Updates pane', () => {
     setLanguage('en')
     const pane = draw(
       updates({
-        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
@@ -166,7 +154,6 @@ describe('a drawn Updates pane', () => {
     const pane = draw(
       updates({
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: {
           current: '4.8.0',
           latest: null,
@@ -197,16 +184,19 @@ describe('a drawn Updates pane', () => {
     setLanguage('en')
     const pane = draw(updates(), 2)
     expect(pane.textContent).toContain('2 chats are open')
-    expect((within(pane).getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(
+      (within(pane).getByRole('button', { name: 'Update Gentle Shell' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
 
     setLanguage('es')
     await tick()
 
     expect(pane.textContent).toContain('2 chats están abiertos')
     expect(
-      (within(pane).getByRole('button', { name: 'Actualizar' }) as HTMLButtonElement).disabled,
+      (
+        within(pane).getByRole('button', { name: 'Actualizar Gentle Shell' }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true)
 
     setLanguage('en')
@@ -294,31 +284,6 @@ describe('a drawn Updates pane', () => {
     )
     expect(ext(unasked).textContent).toContain('No se puede saber cuáles están desactualizadas')
     expect(ext(unasked).textContent).toContain('Se puede revisar al abrir una sesión.')
-
-    setLanguage('en')
-  })
-  it('flips the line that says no stable version was measured, and never a command', async () => {
-    // updates-by-home S4: Mi pi's "Update Gentle Shell" installs the version the
-    // pane measured. With no stable one measured the pane says so in the app's own
-    // words - and the commands it does name are the same bytes in both languages.
-    setLanguage('en')
-    const pane = draw(
-      updates({
-        shell: { current: '4.8.0', latest: '4.9.0-main.abc123', update_available: true },
-      }),
-      0,
-      'link',
-    )
-    expect(pane.textContent).toContain('Without a measured stable version, nothing is installed.')
-    expect(pane.textContent).toContain('pi update')
-    expect(pane.textContent).not.toContain('pi install')
-
-    setLanguage('es')
-    await tick()
-
-    expect(pane.textContent).toContain('Sin una versión estable medida, no se instala nada.')
-    expect(pane.textContent).toContain('pi update')
-    expect(pane.textContent).not.toContain('pi install')
 
     setLanguage('en')
   })

@@ -20,7 +20,7 @@
 //! marked [`StoreRead::Skipped`] and never asked: a stalled child holds the mutex
 //! for one deadline, not three.
 //!
-//! SIX writes. They go through the same store shape, and five of them are whole
+//! SEVEN writes. They go through the same store shape, and five of them are whole
 //! documents. One saves a profile's orchestration mode
 //! (profiles-editor T3-mode, S2, S3): a `set_config` of the whole `profiles`
 //! document exactly as the chat's own `get_config` sent it, with only
@@ -51,7 +51,7 @@
 //! `writeTargets` entry, because `pins` has one file per layer and the other
 //! layer's token would conflict for ever (`desktop-rpc.md:246-273`).
 //!
-//! All six writes are followed by the same three reads, and all six write
+//! All seven writes are followed by the same three reads, and all seven write
 //! nothing when the owner refuses or the answer never comes - reported with the
 //! owner's typed reason so the page can say the change was not saved.
 
@@ -61,12 +61,12 @@ use gentle_core::rpc::config_store::{
     pin_data, read_config_verbatim, validate_agent_route, validate_chain, validate_new_chain,
     validate_new_profile, validate_pin, validate_removal, validate_rename_name,
     with_duplicated_profile, with_new_chain, with_new_profile, with_profile_agent,
-    with_profile_chain, with_profile_mode, with_removed_fallbacks, with_removed_profile,
-    with_renamed_fallbacks, with_renamed_profile, write_config, AgentRouteInvalid, ChainInvalid,
-    ConfigProjection, FallbackStep, FallbacksDocument, GetConfigOutcome, NewChainInvalid,
-    NewProfileInvalid, OrchestratorMode, PinInvalid, PinSource, PinsValue, ProfilesDocument,
-    RemoveProfileInvalid, RenameProfileInvalid, SetConfigOutcome, StoreId, WritableStore,
-    WriteTargetName,
+    with_profile_chain, with_profile_controlled_engineering, with_profile_mode,
+    with_removed_fallbacks, with_removed_profile, with_renamed_fallbacks, with_renamed_profile,
+    write_config, AgentRouteInvalid, ChainInvalid, ConfigProjection, FallbackStep,
+    FallbacksDocument, GetConfigOutcome, NewChainInvalid, NewProfileInvalid, OrchestratorMode,
+    PinInvalid, PinSource, PinsValue, ProfilesDocument, RemoveProfileInvalid, RenameProfileInvalid,
+    SetConfigOutcome, StoreId, WritableStore, WriteTargetName,
 };
 use gentle_core::rpc::profile_apply::{
     apply_profile, ApplyMode, ApplyProfileOutcome, ConfirmationToken,
@@ -374,6 +374,32 @@ impl ChatRuntime {
         // read is the SAME one a plain read makes (S6: never a broken pane).
         let read = reads.the_three();
         ChatModeWrite { result, read }
+    }
+
+    /// Saves one profile's controlled-engineering switch over `chat`'s own child
+    /// and then re-reads that chat's profile configuration, mirroring
+    /// [`Self::save_chat_profile_mode`] (profile-controlled T1, S1).
+    ///
+    /// The write preserves the sibling `orchestratorMode`, uses the read's
+    /// `writeTargets[global].writeRevision` as precondition, and reports the same
+    /// typed outcome shape as a mode save.
+    pub fn save_chat_profile_controlled_engineering(
+        &self,
+        chat: &ChatId,
+        profile: &str,
+        controlled_engineering: bool,
+    ) -> ChatControlledWrite {
+        let Some(client) = self.desktop_client(chat) else {
+            return ChatControlledWrite::unasked();
+        };
+        let mut client = super::lock(&client);
+        let mut reads = Reads {
+            client: &mut client,
+            stopped: false,
+        };
+        let result = reads.write_profile_controlled_engineering(profile, controlled_engineering);
+        let read = reads.the_three();
+        ChatControlledWrite { result, read }
     }
 
     /// Applies `profile` over `chat`'s OWN child (profiles-editor T3b, S4, S8,
@@ -799,6 +825,27 @@ impl ChatModeWrite {
     /// Nothing was asked, because the chat has no child to ask: every store is
     /// the not-connected reason, the same state [`ChatConfigRead::unasked`]
     /// describes.
+    pub fn unasked() -> Self {
+        Self {
+            result: ModeWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
+            read: ChatConfigRead::unasked(),
+        }
+    }
+}
+
+/// What saving one profile's controlled-engineering switch came to
+/// (profile-controlled T1), with the chat's profile configuration re-read after
+/// the attempt.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatControlledWrite {
+    pub result: ModeWriteResult,
+    /// The three stores read again after the attempt, exactly as a plain read
+    /// reads them.
+    pub read: ChatConfigRead,
+}
+
+impl ChatControlledWrite {
+    /// Nothing was asked, because the chat has no child to ask.
     pub fn unasked() -> Self {
         Self {
             result: ModeWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
@@ -1361,7 +1408,7 @@ impl Reads<'_> {
         let stored = document
             .workflow
             .get(profile)
-            .copied()
+            .map(|workflow| workflow.mode)
             .unwrap_or(OrchestratorMode::Organic);
         if stored == mode {
             return ModeWriteResult::Unchanged;
@@ -1379,6 +1426,64 @@ impl Reads<'_> {
         };
         // S3: the token is the write target's, re-read per store per write, and
         // a read that offers none cannot write this store.
+        let expected = match expected_revision(&projection) {
+            Ok(expected) => expected,
+            Err(failure) => return ModeWriteResult::failed(*failure),
+        };
+        match write_config(self.client, WritableStore::Profiles, data, &expected) {
+            SetConfigOutcome::Written(_) => ModeWriteResult::Saved,
+            failure => ModeWriteResult::failed(failure),
+        }
+    }
+
+    /// The attempt of one controlled-engineering save: the `profiles` read that
+    /// carries the document and its token, and the `set_config` it needs - or the
+    /// reason no write was made, mirroring [`Self::write_profile_mode`].
+    fn write_profile_controlled_engineering(
+        &mut self,
+        profile: &str,
+        controlled_engineering: bool,
+    ) -> ModeWriteResult {
+        let (projection, verbatim) = match self.ask(StoreId::Profiles) {
+            Asked::Projection {
+                projection,
+                verbatim,
+            } => (projection, verbatim),
+            Asked::Answered(outcome) => {
+                return ModeWriteResult::failed(as_set_config(outcome));
+            }
+            Asked::Skipped => {
+                return ModeWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected));
+            }
+        };
+        let Some(StoreValue::Profiles(document)) = projection.value.as_ref() else {
+            return ModeWriteResult::failed(SetConfigOutcome::UnexpectedAnswer(
+                AnswerError::WrongType { field: "value" },
+            ));
+        };
+        // A name the store does not define is not something to add.
+        if !document.profiles.contains_key(profile) {
+            return ModeWriteResult::UnknownProfile;
+        }
+        // off is absence, so an absent entry is the setting already stored.
+        let stored = document
+            .workflow
+            .get(profile)
+            .map(|workflow| workflow.controlled_engineering)
+            .unwrap_or(false);
+        if stored == controlled_engineering {
+            return ModeWriteResult::Unchanged;
+        }
+        let Some(verbatim) = verbatim.as_ref() else {
+            return ModeWriteResult::failed(SetConfigOutcome::UnexpectedAnswer(
+                AnswerError::MissingField { field: "value" },
+            ));
+        };
+        let Some(data) =
+            with_profile_controlled_engineering(verbatim, profile, controlled_engineering)
+        else {
+            return ModeWriteResult::UnknownProfile;
+        };
         let expected = match expected_revision(&projection) {
             Ok(expected) => expected,
             Err(failure) => return ModeWriteResult::failed(*failure),

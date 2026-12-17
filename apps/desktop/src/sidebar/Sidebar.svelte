@@ -2,7 +2,7 @@
   // The sidebar: New session (D2), the New workspace control (D7), the two plain
   // notice lines, the reading line of the first pass, the workspace tree, and the
   // footer with the Preview chip and the gear that opens Settings
-  // (settings-dialog S1: the theme picker and the home setting live there now).
+  // (settings-dialog S1: the settings panes live there now).
   // It owns the only view-local selection this slice needs (P5): the workspace
   // row the user clicked last, and the chat row clicked while Rust catches up.
   import { dispatchIntent, renameSession, deleteSession } from '../bridge'
@@ -252,12 +252,12 @@
   <SettingsDialog
     bind:open={settingsOpen}
     appearance={appearanceFor(model.view)}
-    shell={model.view?.shell ?? null}
     notifications={model.view?.notifications ?? 'when-unfocused'}
     phone={model.view?.phone ?? null}
     version={model.view?.app_version ?? null}
     auth={model.view?.auth ?? null}
     updates={model.view?.updates ?? null}
+    updateRun={model.view?.update_run ?? null}
     openChats={model.view?.open_chats ?? 0}
     workingChats={workingChats(model.view?.activity)}
   />

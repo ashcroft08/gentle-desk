@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte'
 import type {
   SettingsSnapshot_Serialize as SettingsSnapshot,
-  ShellView_Serialize as ShellView,
+  ShellView,
   ViewState_Serialize as ViewState,
 } from '../contract/bindings'
 import Sidebar from '../sidebar/Sidebar.svelte'
@@ -13,21 +13,14 @@ import { PANEL_ID } from '../settings/sections'
 import { serveSidebar } from './sidebar'
 import { handlerArgs, setHandler, viewState } from './tauri-mock'
 
-/** The folder the user's pi sits in, as every dialog test spells it. */
-export const PI = 'C:/Users/someone/.pi/agent'
-
 /** The gear's name and the dialog's title. */
 export const SETTINGS_LABEL = 'Settings'
 
 /** A shell view with what a dialog test needs, overridable field by field. */
 export function shell(over: Partial<ShellView> = {}): ShellView {
   return {
-    pi_path: PI,
-    choice: 'isolated',
-    ask: false,
     launcher_found: true,
     install: { type: 'Idle' },
-    restart_needed: false,
     ...over,
   }
 }

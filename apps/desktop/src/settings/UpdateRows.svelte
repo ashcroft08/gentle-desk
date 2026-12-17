@@ -16,11 +16,9 @@
   // installs nothing - is the one thing that stays alive.
   //
   // Under each button is ONE quiet mono line with the exact command it runs
-  // (updates-by-home S4): the home's table is `./update-commands`, never a second
-  // copy of it, and Mi pi's Gentle Shell row draws the pane's honest clause instead
-  // of an install when no stable version was measured.
-  import type { HomeChoiceView } from '../contract/bindings'
-  import { commandAction, commandLine, drawnLine, type UpdateCommandAction } from './update-commands'
+  // (updates-by-home S4): the table is `./update-commands`, never a second copy
+  // of it.
+  import { commandAction, commandLine, type UpdateCommandAction } from './update-commands'
   import type { RowAction, UpdateRow } from './updates'
   import type { UpdatesCopy } from './updates-copy'
 
@@ -28,26 +26,23 @@
     rows,
     copy,
     blocked = false,
+    running = false,
     hintId = undefined,
-    home = null,
-    shellLatest = null,
     onAction,
     onSkip,
     onUnskip,
   }: {
-    /** The three rows as `cardOf` worked them out. */
+    /** The two rows as `cardOf` worked them out. */
     rows: UpdateRow[]
     /** The pane's own words in the language the app holds. */
     copy: UpdatesCopy
-    /** Whether a chat is open: the terminal actions and the skip wait for it. */
+    /** Whether a chat is open: the update actions and the skip wait for it. */
     blocked?: boolean
+    /** Whether an update run is active: every other update action waits for it. */
+    running?: boolean
     /** The id of the gate's line, which a dead button points at. */
     hintId?: string
-    /** The home the push carries: which of the table's two columns this is. */
-    home?: HomeChoiceView | null
-    /** The version the Gentle Shell row measured, for Mi pi's install line. */
-    shellLatest?: string | null
-    /** Opens a row's own terminal window. */
+    /** Starts the row's own in-app update action. */
     onAction: (action: RowAction) => void
     /** Skips the version on offer. */
     onSkip: (version: string) => void
@@ -66,9 +61,9 @@
     else if (row.skip === 'unskip') onUnskip()
   }
 
-  /** The exact line this row's button runs, on the home and version it was given. */
+  /** The exact line this row's button runs. */
   function lineOf(action: UpdateCommandAction): string {
-    return drawnLine(commandLine(action, home, shellLatest), copy.noStableLatest)
+    return commandLine(action)
   }
 </script>
 
@@ -82,7 +77,7 @@
         <button
           class="btn accent"
           type="button"
-          disabled={blocked}
+          disabled={blocked || running}
           aria-describedby={blocked ? hintId : undefined}
           onclick={() => onAction(action)}>{actionLabel(action)}</button
         >
@@ -92,7 +87,7 @@
         <button
           class="btn"
           type="button"
-          disabled={blocked}
+          disabled={blocked || running}
           aria-describedby={blocked ? hintId : undefined}
           onclick={() => skipClick(row)}>{row.skip === 'skip' ? copy.skipVersion : copy.stopSkipping}</button
         >

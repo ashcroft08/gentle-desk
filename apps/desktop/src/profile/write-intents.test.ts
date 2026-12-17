@@ -45,6 +45,15 @@ describe('the writes on one profile', () => {
     })
   })
 
+  it('saves the controlled-engineering switch with its boolean and profile', () => {
+    expect(
+      profileWrite('chat-1', 'fast', { kind: 'controlled', controlled_engineering: true }),
+    ).toEqual({
+      type: 'SaveChatProfileControlledEngineering',
+      data: { chat_id: 'chat-1', profile: 'fast', controlled_engineering: true },
+    })
+  })
+
   it('carries a cleared cell as no value at all', () => {
     expect(
       profileWrite('chat-1', 'fast', {
@@ -93,9 +102,9 @@ describe('the profile a failed write belongs to', () => {
   })
 
   it('names a card whose bundle carried several kinds, so each line lands on it', () => {
-    const attempt: Attempt = { profile: 'fast', kinds: ['agent', 'mode', 'chain'] }
+    const attempt: Attempt = { profile: 'fast', kinds: ['agent', 'mode', 'controlled', 'chain'] }
 
-    for (const kind of ['agent', 'mode', 'chain'] as const) {
+    for (const kind of ['agent', 'mode', 'controlled', 'chain'] as const) {
       expect(failedProfile(attempt, kind, true, 'team')).toBe('fast')
     }
     expect(failedProfile(attempt, 'new-chain', true, 'team')).toBe('team')

@@ -72,6 +72,7 @@ mod shell;
 mod theme;
 mod thread;
 mod transcript;
+mod update_run;
 mod welcome;
 mod whats_new;
 
@@ -173,15 +174,11 @@ pub struct AppStateHolder {
     /// bar) follow the chosen theme. Before it exists the theme is still the
     /// user's, and the page is colored by it either way.
     window_theme: Mutex<Option<Arc<dyn WindowTheme>>>,
-    /// The folder of the user's pi when it was found at startup (`bridge::shell`).
-    pi_path: Mutex<Option<String>>,
     /// Set when the launcher was looked for and not found (`bridge::shell`); a
     /// run that never looked has it unset, so it never claims one is missing.
     launcher_missing: std::sync::atomic::AtomicBool,
     /// Where installing gentle-shell stands (`bridge::shell`).
     install: Mutex<crate::contract::InstallView>,
-    /// The home choice this run started with (`bridge::shell`).
-    started_with: Mutex<Option<gentle_backend::home::HomeChoice>>,
     /// The flattened tree of the last built revision, so a page of rows never
     /// regroups 50 000 sessions again (see [`TreeCache`]).
     tree: TreeCache,
@@ -260,6 +257,9 @@ pub struct AppStateHolder {
     auth: Mutex<AuthView>,
     /// The Updates pane's slice (0.1.12, S2, S7): the last check's answer.
     updates: Mutex<UpdatesView>,
+    /// The Updates pane's in-app run (gentle-shell-only T3, S3): the active or
+    /// last finished command, its output and its stop control (`bridge::update_run`).
+    update_run: Mutex<update_run::UpdateRunState>,
     /// The Extensions block the explicit check HELD (packages-status T4, S7): what
     /// `check_packages` made pi answer, kept so the pushed slice
     /// (`ViewState.updates.packages`) and the gear's dot carry it without Settings
@@ -604,6 +604,25 @@ impl AppStateHolder {
                 chat,
                 profile: profile.clone(),
                 mode: crate::intent::mode_of(*mode),
+            };
+            if !self.begin_chat_command(&command) {
+                return (self.push_view(), Vec::new());
+            }
+            return (self.push_view(), vec![command]);
+        }
+        // Saving one profile's controlled-engineering switch is the same kind of
+        // per-chat command and takes the same one-save slot.
+        if let UiIntent::SaveChatProfileControlledEngineering {
+            chat_id,
+            profile,
+            controlled_engineering,
+        } = &intent
+        {
+            let chat = crate::intent::chat_for(&state, chat_id);
+            let command = gentle_app::ChatCommand::SetChatProfileControlledEngineering {
+                chat,
+                profile: profile.clone(),
+                controlled_engineering: *controlled_engineering,
             };
             if !self.begin_chat_command(&command) {
                 return (self.push_view(), Vec::new());
@@ -1413,6 +1432,7 @@ impl AppStateHolder {
             folder_hint: self.folder_hint(),
             auth: self.auth(),
             updates: self.updates(),
+            update_run: self.update_run_view(),
             usage: self.usage(),
             images: &self.images,
             welcome: self.welcome_view(),
@@ -1469,7 +1489,6 @@ impl AppStateHolder {
             UiIntent::SetFont { font, font_size } => Some(self.set_font(*font, *font_size)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
-            UiIntent::SetShellHome { choice } => Some(self.set_shell_home(*choice)),
             UiIntent::SkipUpdate { version } => Some(self.skip_update(version)),
             UiIntent::UnskipUpdate => Some(self.unskip_update()),
             // The phone section (phone-access T1b): the switch is a config field

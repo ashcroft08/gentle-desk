@@ -1,25 +1,28 @@
-//! Installing gentle-shell when the machine has none (shell-choice S4).
+//! Installing gentle-shell when the machine has none (shell-choice S4,
+//! gentle-shell-only T2).
 //!
-//! The app never installs anything on its own: this runs only after the user
-//! pressed "Install gentle-shell" on the permission screen. The install is one
+//! The missing-shell screen starts this silently once on mount, without a
+//! question; a failure shows honest output and a retry. The install is one
 //! command behind a small seam, so the tests run `node` instead of `npm` and the
-//! real window can be checked with a stand-in (`GENTLE_DESK_NPM`).
+//! real window can be checked with a stand-in (`GENTLE_DESK_NPM`). The bundled
+//! Node/npm under `runtime/shell` is preferred when present.
 //!
 //! The command's output is read to the end by two threads (a full pipe would
 //! stall it) but only its tail is kept, and a failure is reported as the exit
 //! code plus the last lines, bounded, because that is the part that says why.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::{messages, Language};
 
-/// What runs the install. `Err` is the sentence the permission screen shows,
-/// worded in the language it is asked in (0.2.0, S3): the install starts on the
-/// user's click, so the run's choice is read then and a switch applies to the
-/// next attempt.
+/// What runs the install. `Err` is the sentence the repair screen shows,
+/// worded in the language it is asked in (0.2.0, S3): the install starts
+/// silently on mount, so the run's choice is read then and a switch applies to
+/// the next attempt.
 pub trait Installer: Send + Sync {
     fn install(&self, language: Language) -> Result<(), String>;
 }
@@ -35,6 +38,7 @@ const TIMEOUT: Duration = Duration::from_secs(20 * 60);
 pub struct CommandInstaller {
     program: OsString,
     args: Vec<OsString>,
+    env: Vec<(OsString, OsString)>,
     /// [`TIMEOUT`] for the app; a test makes it shorter so it reaches the stop
     /// without waiting twenty minutes for it.
     timeout: Duration,
@@ -48,6 +52,7 @@ impl CommandInstaller {
         Self {
             program: program.into(),
             args: args.into_iter().map(Into::into).collect(),
+            env: Vec::new(),
             timeout: TIMEOUT,
         }
     }
@@ -59,25 +64,59 @@ impl CommandInstaller {
         self
     }
 
-    /// `npm install -g gentle-pi`, or the stand-in `GENTLE_DESK_NPM` names (a
-    /// `.mjs`/`.js` file is run with `node`).
+    /// Environment additions for the child (the bundled node/npm PATH and
+    /// `npm_config_prefix`).
+    pub fn with_env(mut self, env: Vec<(OsString, OsString)>) -> Self {
+        self.env = env;
+        self
+    }
+
+    /// The program this installer runs, for tests that pin the bundled choice.
+    pub fn program(&self) -> &OsStr {
+        &self.program
+    }
+
+    /// The arguments before any script-specific ones (the bundled npm entry
+    /// leads the list when the bundled runtime is used).
+    pub fn args(&self) -> &[OsString] {
+        &self.args
+    }
+
+    /// The bundled npm command (node.exe + npm-cli.js + `install -g gentle-pi`
+    /// into the bundled app prefix) when `env` names a bundled runtime, else
+    /// the host npm command with no env additions. The `GENTLE_DESK_NPM` seam is
+    /// checked by [`CommandInstaller::npm`] before this.
+    pub fn npm_with(env: &LauncherEnv) -> Self {
+        let args = ["install", "-g", "gentle-pi"];
+        if let Some(runtime) = launcher::bundled_runtime(env) {
+            if let Some((program, mut bundled_args)) = runtime.npm_command() {
+                bundled_args.extend(args.iter().map(OsString::from));
+                bundled_args.push(OsString::from("--prefix"));
+                bundled_args.push(runtime.app.clone().into_os_string());
+                let additions = runtime.env_additions(env.path.as_deref());
+                return Self::new(program, bundled_args).with_env(additions);
+            }
+        }
+        Self::new(if cfg!(windows) { "npm.cmd" } else { "npm" }, args)
+    }
+
+    /// `npm install -g gentle-pi`, using `GENTLE_DESK_NPM` when set (a
+    /// `.mjs`/`.js` file is run with `node`), else the bundled node/npm when
+    /// present, else the host npm.
     pub fn npm() -> Self {
         let args = ["install", "-g", "gentle-pi"];
-        match std::env::var_os("GENTLE_DESK_NPM").filter(|value| !value.is_empty()) {
-            Some(path) => {
-                let is_script = std::path::Path::new(&path)
-                    .extension()
-                    .is_some_and(|ext| ext == "mjs" || ext == "js");
-                if is_script {
-                    let mut all = vec![path];
-                    all.extend(args.iter().map(OsString::from));
-                    Self::new("node", all)
-                } else {
-                    Self::new(path, args)
-                }
+        if let Some(path) = std::env::var_os("GENTLE_DESK_NPM").filter(|value| !value.is_empty()) {
+            let is_script = std::path::Path::new(&path)
+                .extension()
+                .is_some_and(|ext| ext == "mjs" || ext == "js");
+            if is_script {
+                let mut all = vec![path];
+                all.extend(args.iter().map(OsString::from));
+                return Self::new("node", all);
             }
-            None => Self::new(if cfg!(windows) { "npm.cmd" } else { "npm" }, args),
+            return Self::new(path, args);
         }
+        Self::npm_with(&LauncherEnv::from_process())
     }
 }
 
@@ -86,6 +125,7 @@ impl Installer for CommandInstaller {
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
+            .envs(self.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

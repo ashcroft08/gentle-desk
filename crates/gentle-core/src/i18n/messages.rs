@@ -413,32 +413,6 @@ pub fn terminal_open_failed(language: Language, error: &str) -> String {
     }
 }
 
-/// "No stable version of gentle-pi was measured, so nothing was installed.":
-/// the answer of "Update Gentle Shell" on the user's own pi when the pane's
-/// shell row holds no stable `x.y.z` to install (updates-by-home S2). It says
-/// what did NOT happen and why, and never names a command that was not run.
-pub const fn terminal_no_stable_latest(language: Language) -> &'static str {
-    match language {
-        Language::En => "No stable version of gentle-pi was measured, so nothing was installed.",
-        Language::Es => "No se midió una versión estable de gentle-pi, así que no se instaló nada.",
-    }
-}
-
-/// "pi could not be run on this computer, so the terminal was not opened. ...":
-/// the answer of an update action on the user's own pi when the app's own
-/// `pi --version` probe did not find a working `pi` (pi-health S2). It names the
-/// cause and points to General, and opens nothing.
-pub const fn terminal_pi_unusable(language: Language) -> &'static str {
-    match language {
-        Language::En => {
-            "pi could not be run on this computer, so the terminal was not opened. See General for how to repair it."
-        }
-        Language::Es => {
-            "No se pudo ejecutar pi en esta computadora, así que no se abrió la terminal. Mira General para ver cómo repararlo."
-        }
-    }
-}
-
 /// "Profiles"
 pub const fn terminal_action_profiles(language: Language) -> &'static str {
     match language {
@@ -727,6 +701,72 @@ pub fn install_ended(language: Language, code: &str, tail: &str) -> String {
     match language {
         Language::En => format!("the install ended with {code}\n{tail}"),
         Language::Es => format!("la instalación terminó con {code}\n{tail}"),
+    }
+}
+
+// --- In-app update runs (tauri: update_run) --------------------------------
+
+/// "The update could not run: gentle-shell could not be found (...)"
+pub fn update_run_shell_not_found(language: Language, error: &str) -> String {
+    match language {
+        Language::En => {
+            format!("The update could not run: gentle-shell could not be found ({error})")
+        }
+        Language::Es => {
+            format!("No se pudo ejecutar la actualización: no se encontró gentle-shell ({error})")
+        }
+    }
+}
+
+/// "The update could not start node: Access is denied. (os error 5)"
+pub fn update_run_spawn_failed(language: Language, program: &str, error: &str) -> String {
+    match language {
+        Language::En => format!("The update could not start {program}: {error}"),
+        Language::Es => format!("No se pudo iniciar la actualización {program}: {error}"),
+    }
+}
+
+/// "could not start the update": no thread could be started for it.
+pub const fn update_run_could_not_start(language: Language) -> &'static str {
+    match language {
+        Language::En => "could not start the update",
+        Language::Es => "no se pudo iniciar la actualización",
+    }
+}
+
+/// "The update timed out and was stopped."
+pub const fn update_run_timed_out(language: Language) -> &'static str {
+    match language {
+        Language::En => "The update timed out and was stopped.",
+        Language::Es => "La actualización agotó el tiempo de espera y se detuvo.",
+    }
+}
+
+/// "The update was stopped."
+pub const fn update_run_stopped(language: Language) -> &'static str {
+    match language {
+        Language::En => "The update was stopped.",
+        Language::Es => "La actualización se detuvo.",
+    }
+}
+
+/// "could not wait for the update: Access is denied. (os error 5)"
+pub fn update_run_wait_failed(language: Language, error: &str) -> String {
+    match language {
+        Language::En => format!("could not wait for the update: {error}"),
+        Language::Es => format!("no se pudo esperar a la actualización: {error}"),
+    }
+}
+
+/// "An update is already running. Wait for it to finish before starting another."
+pub const fn update_run_already_running(language: Language) -> &'static str {
+    match language {
+        Language::En => {
+            "An update is already running. Wait for it to finish before starting another."
+        }
+        Language::Es => {
+            "Ya hay una actualización en curso. Espera a que termine antes de iniciar otra."
+        }
     }
 }
 

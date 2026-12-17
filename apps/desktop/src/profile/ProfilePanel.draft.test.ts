@@ -253,11 +253,12 @@ describe('saving the card in use', () => {
   })
 
   it('draws each failure of the bundle as its own honest line', () => {
-    draw({ agents_failed: true, chain_failed: true })
+    draw({ agents_failed: true, chain_failed: true, controlled_failed: true })
 
     const team = body(/^team/)
     expect(within(team).getByText(copy.agentNotSaved)).toBeTruthy()
     expect(within(team).getByText(copy.chainNotSaved)).toBeTruthy()
+    expect(within(team).getByText(copy.controlledNotSaved)).toBeTruthy()
   })
 })
 

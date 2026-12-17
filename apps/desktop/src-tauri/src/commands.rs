@@ -34,8 +34,8 @@ use crate::close::{self, BridgeSteps, CloseFlow};
 use crate::coalesce::EmitGate;
 use crate::config::{ConfigSnapshot, ConfigWriter};
 use crate::contract::{
-    AttachmentView, HomeChoiceView, PackagesView, SettingsFilesChanged, SettingsFilesChangedView,
-    StateChanged, TerminalActionView, UiIntent, UpdatesView, UsageView, ViewState, WhatsNewRead,
+    AttachmentView, PackagesView, SettingsFilesChanged, SettingsFilesChangedView, StateChanged,
+    TerminalActionView, UiIntent, UpdatesView, UsageView, ViewState, WhatsNewRead,
 };
 use crate::effects::{self, Ran, RuntimeExecutor};
 use crate::events::{EventPump, Push};
@@ -110,9 +110,6 @@ pub struct Bridge {
     /// The close of this run, armed once at startup because only the setup step
     /// has the handle that ends the process (`arm_close`).
     close: Mutex<Option<Arc<CloseFlow>>>,
-    /// Set by [`UiIntent::RestartApp`]: the close that follows ends by starting
-    /// the app again instead of leaving.
-    relaunch: Arc<std::sync::atomic::AtomicBool>,
     /// What installs gentle-shell, once the user asked for it (shell-choice S4).
     installer: Arc<dyn Installer>,
     /// The one push of the bridge, as the running app installed it (`arm_emit`)
@@ -168,21 +165,9 @@ impl Bridge {
         let opener: Arc<dyn LinkOpener> = Arc::new(SystemLinkOpener::new());
         let path = ConfigSnapshot::path_from_env();
         let snapshot = ConfigSnapshot::at(path.as_deref());
-        // Read once: the home the user chose applies from this start on, and a
-        // change made while the app runs waits for the next one.
-        let home_choice = snapshot.config.shell_home;
         let holder = Arc::new(AppStateHolder::with_config(snapshot));
-        holder.set_started_with(home_choice);
-        // Only the existence of pi's folder is asked, once, outside every lock.
-        holder.set_pi_path(
-            gentle_backend::home::detect_pi(
-                &gentle_backend::home::HomeEnv::from_process(),
-                |dir| dir.is_dir(),
-            )
-            .map(|dir| dir.to_string_lossy().into_owned()),
-        );
         let pump = Arc::new(EventPump::new(Arc::clone(&holder)));
-        let sessions = Arc::new(startup::service(Arc::clone(&holder), home_choice));
+        let sessions = Arc::new(startup::service(Arc::clone(&holder)));
         let writer = ConfigWriter::spawn(path);
         holder.arm_config_saves(writer.clone());
         let folders = Arc::new(PendingFolders::default());
@@ -196,10 +181,11 @@ impl Bridge {
         let file_picker = Arc::new(NativeFilePicker::with_parent(picker.parent()));
         let bridge = Self {
             holder: Arc::clone(&holder),
-            executor: Arc::new(
-                RuntimeExecutor::new(Arc::clone(&pump), Arc::clone(&folders), Arc::clone(&holder))
-                    .with_home_choice(home_choice),
-            ),
+            executor: Arc::new(RuntimeExecutor::new(
+                Arc::clone(&pump),
+                Arc::clone(&folders),
+                Arc::clone(&holder),
+            )),
             pump,
             sessions,
             folders,
@@ -209,7 +195,6 @@ impl Bridge {
             file_picker,
             writer,
             close: Mutex::new(None),
-            relaunch: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             installer: Arc::new(CommandInstaller::npm()),
             // Nothing to push to until the window exists: the setup step
             // installs the real emit, exactly as it arms the pump.
@@ -217,7 +202,7 @@ impl Bridge {
             launcher: Arc::new(launcher_resolves),
             // The Settings pane's seams read the environment once, here: the
             // files it reads and the flags the shell runs with.
-            settings: SettingsSeams::new(home_choice),
+            settings: SettingsSeams::new(),
             usage_cache: Arc::new(Mutex::new(UsageCache::default())),
             desk_endpoint: Mutex::new(None),
             settings_watch: Arc::new(SettingsWatch::new()),
@@ -347,12 +332,6 @@ impl Bridge {
     pub fn with_node_probe(mut self, node: crate::settings::NodeProbe) -> Self {
         self.settings.node = node;
         self
-    }
-
-    /// Whether [`UiIntent::RestartApp`] asked for a relaunch: the flag the close
-    /// flow's last step reads (`close::exit_step`).
-    pub fn relaunch_requested(&self) -> bool {
-        self.relaunch.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The emit seam as it stands, cloned out so no lock is held while a push
@@ -621,17 +600,10 @@ impl Bridge {
             Arc::clone(&self.pump),
             self.sessions.shared(),
             self.writer.clone(),
-            close::exit_step(
-                Arc::clone(&self.relaunch),
-                {
-                    let app = app.clone();
-                    move || app.restart()
-                },
-                {
-                    let app = app.clone();
-                    move || app.exit(0)
-                },
-            ),
+            Box::new({
+                let app = app.clone();
+                move || app.exit(0)
+            }),
         )
         // The watcher and the safety net stop before the cache write: a batch
         // must not ask for a pass after the last state was written. The Settings
@@ -666,9 +638,10 @@ impl Bridge {
         self.accepting_work()?;
         // The one push of this call, cloned out before any thread is given it.
         let emit = self.emitter();
-        // Installing gentle-shell: only the permission screen's button sends
-        // this, and the install runs on a thread of its own, so the window keeps
-        // answering and shows its progress through the next push.
+        // Installing gentle-shell: the repair screen sends this once on mount
+        // (or a retry after a failure), and the install runs on a thread of its
+        // own, so the window keeps answering and shows its progress through the
+        // next push.
         if matches!(intent, UiIntent::InstallShell) {
             if self.holder.begin_install() {
                 let holder = Arc::clone(&self.holder);
@@ -703,6 +676,55 @@ impl Bridge {
             emit_view(&emit, &view)?;
             return Ok(view);
         }
+        // In-app update runs (gentle-shell-only T3, S3): the command runs on a
+        // thread of its own with captured output, so the pane shows the running
+        // block at once and every streamed line arrives as the next push.
+        if let UiIntent::RunUpdateAction { action } = &intent {
+            let action = *action;
+            let language = self.holder.language();
+            let command = crate::update_run::command_line(action);
+            let Some((view, control)) = self.holder.begin_update_run(action, command) else {
+                return Err(messages::update_run_already_running(language).to_owned());
+            };
+            emit_view(&emit, &view)?;
+            let holder = Arc::clone(&self.holder);
+            let home_args = self.settings.paths.home_args.clone();
+            let thread_emit = Arc::clone(&emit);
+            let started = std::thread::Builder::new()
+                .name("update-run".to_owned())
+                .spawn(move || {
+                    let result = crate::update_run::run_action(
+                        action,
+                        &home_args,
+                        language,
+                        Some(&control),
+                        &mut |line| {
+                            let view = holder.update_run_line(line.to_owned());
+                            push(&thread_emit, view);
+                        },
+                    );
+                    let view = holder.finish_update_run(result);
+                    push(&thread_emit, view);
+                });
+            if started.is_err() {
+                let failure = self.holder.finish_update_run(crate::update_run::RunResult {
+                    error: Some(messages::update_run_could_not_start(language).to_owned()),
+                    ..crate::update_run::RunResult::default()
+                });
+                push(&emit, failure);
+            }
+            return Ok(view);
+        }
+        if matches!(intent, UiIntent::StopUpdateRun) {
+            let view = self.holder.stop_update_run();
+            emit_view(&emit, &view)?;
+            return Ok(view);
+        }
+        if matches!(intent, UiIntent::ClearUpdateRun) {
+            let view = self.holder.clear_update_run();
+            emit_view(&emit, &view)?;
+            return Ok(view);
+        }
         // One exact string on the clipboard (phone-access T1b): the phone
         // section's Copy buttons send the line or the address the shell itself
         // derived, and the write is the SAME seam the thread's Copy uses - one
@@ -714,16 +736,6 @@ impl Bridge {
             let view = self.holder.push_view();
             emit_view(&emit, &view)?;
             return Ok(view);
-        }
-        // A relaunch is the close flow with a different last step: the config
-        // writer and the session cache are flushed first, as for any close.
-        if matches!(intent, UiIntent::RestartApp) {
-            self.relaunch
-                .store(true, std::sync::atomic::Ordering::SeqCst);
-            if let Some(close) = self.close_flow() {
-                close.request();
-            }
-            return Ok(self.holder.view());
         }
         // The folder of a chat that starts in a workspace travels BESIDE the
         // state: the reducer names the chat and `crates/app` carries no folder
@@ -939,39 +951,13 @@ impl Bridge {
     /// or its own update. It is a COMMAND, like `open_link`: no intent folds and
     /// nothing of the slice changes, so no push follows it.
     ///
-    /// Which command it runs is the HOME's choice (updates-by-home S1): the
-    /// "Mi pi" home runs the user's own `pi`, and the Separado home runs
-    /// `gentle-shell` through the launcher with the home flags this run's
-    /// children get. "Update Gentle Shell" on "Mi pi" installs the stable
-    /// version the pane's own shell row measured against npm (S2), read from
-    /// this run's view and never from anything the page sends; a row with no
-    /// stable version refuses with one line and opens no window. The refusal
-    /// (and the missing launcher) reaches the button that asked.
-    ///
-    /// Under "Mi pi" the app first asks the user's own `pi` for its version
-    /// (pi-health S2) on a blocking worker, because that run may take its whole
-    /// budget and must never hold the window's thread; a `pi` that does not
-    /// answer opens nothing and says so in one line.
+    /// Every action runs `gentle-shell` through the resolved launcher with the
+    /// home flags this run's children get. The refusal (and the missing launcher)
+    /// reaches the button that asked.
     pub async fn open_terminal(&self, action: TerminalActionView) -> Result<(), String> {
         self.accepting_work()?;
-        let view = self.holder.view();
         let language = self.holder.language();
-        // No choice is the separate home, the rule the shell view and the config
-        // apply.
-        let home = view.shell.choice.unwrap_or(HomeChoiceView::Isolated);
-        let tools = Arc::clone(&self.settings.tools);
-        tauri::async_runtime::spawn_blocking(move || {
-            crate::terminal::preflight(language, home, &tools)
-        })
-        .await
-        .map_err(|error| error.to_string())??;
-        crate::terminal::open(
-            language,
-            action,
-            home,
-            view.updates.shell.latest.as_deref(),
-            &self.settings.paths.home_args,
-        )
+        crate::terminal::open(language, action, &self.settings.paths.home_args)
     }
 
     /// The automatic check of this run (S3): once, when the app opens, and never
@@ -1097,7 +1083,6 @@ impl Bridge {
         let reads = Reads {
             files: Arc::clone(&self.settings.files),
             auth: self.settings.paths.auth.clone(),
-            agent: self.settings.paths.agent.clone(),
             probe: Arc::clone(&self.settings.probe),
             versions: Arc::clone(&self.settings.versions),
             web: Arc::clone(&self.settings.web),
@@ -1138,9 +1123,9 @@ impl Bridge {
             .map_err(|error| format!("the settings snapshot could not run: {error}"))
     }
 
-    /// The check itself, on a thread of its own: the two versions the shell
-    /// prints, the desk's own manifest and pi's registry entry, gathered outside
-    /// every lock and pushed when they are all in.
+    /// The check itself, on a thread of its own: the shell's version, the desk's
+    /// own manifest and the shell's registry entry, gathered outside every lock
+    /// and pushed when they are all in.
     ///
     /// It is the STARTUP pass only (0.8.0 settings-polish S2, S3): the Settings
     /// dialog's own load is the check the user asks for. See [`update_answer`].
@@ -1152,26 +1137,12 @@ impl Bridge {
         let skipped = self.holder.skipped_update();
         let holder = Arc::clone(&self.holder);
         let thread_emit = Arc::clone(&emit);
-        // pi-health S5: the SAME home rule the dialog's load applies, so the
-        // startup check and the dialog never disagree about the shell row.
-        let link = self.holder.view().shell.choice == Some(HomeChoiceView::Link);
-        let files = Arc::clone(&self.settings.files);
-        let agent = self.settings.paths.agent.clone();
         // No thread to check on: the version probe and the two GETs are not moved
         // onto the thread that draws, and a pass that cannot start says nothing at
         // all, exactly like one that learned nothing (S3).
         let _ = std::thread::Builder::new()
             .name("update-check".to_owned())
             .spawn(move || {
-                let package = link
-                    .then(|| {
-                        settings::updates_package_version(
-                            &files,
-                            agent.as_deref(),
-                            holder.language(),
-                        )
-                    })
-                    .flatten();
                 let checked = settings::updates_view(
                     desk.as_deref(),
                     manifest.as_deref(),
@@ -1187,7 +1158,6 @@ impl Bridge {
                     // asks a chat, so this slice carries no packages at all and the
                     // dialog's own load is what fills them.
                     &PackagesRead::Unasked,
-                    package.as_deref(),
                 );
                 if let Some(view) = update_answer(&holder, checked) {
                     push(&thread_emit, view);
@@ -1578,6 +1548,9 @@ pub fn fold_spawn_failure(
         gentle_app::ChatCommand::SetChatProfileMode { chat, .. } => {
             holder.note_chat_mode_unstarted(chat)
         }
+        gentle_app::ChatCommand::SetChatProfileControlledEngineering { chat, .. } => {
+            holder.note_chat_controlled_unstarted(chat)
+        }
         // An apply that never started applied nothing: both buttons come back
         // and one short line says why (profiles-editor T3b, L17(a)).
         gentle_app::ChatCommand::ApplyChatProfile { chat, .. } => {
@@ -1663,6 +1636,13 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     // and installs the configuration the attempt re-read.
     for (chat, result, read) in ran.chat_mode {
         if let Some(view) = holder.note_chat_mode(&chat, &result, &read) {
+            push(emit, view);
+        }
+    }
+    // One profile's controlled-engineering switch was saved, or it was not: the
+    // same answer as a mode save's, in its own notice.
+    for (chat, result, read) in ran.chat_controlled {
+        if let Some(view) = holder.note_chat_controlled(&chat, &result, &read) {
             push(emit, view);
         }
     }
@@ -2131,7 +2111,6 @@ mod tests {
         let reads = Reads {
             files: Arc::new(|_path: &Path, _language: Language| Ok(None)),
             auth: None,
-            agent: None,
             probe: Arc::new(|_provider: &str, _language: Language| {
                 Err("this test asks no provider".to_owned())
             }),
@@ -2153,12 +2132,8 @@ mod tests {
             notifications: crate::contract::NotificationsMode::WhenUnfocused,
             skipped_update: None,
             shell: crate::contract::ShellView {
-                pi_path: None,
-                choice: None,
-                ask: false,
                 launcher_found: false,
                 install: crate::contract::InstallView::Idle,
-                restart_needed: false,
             },
             app_version: None,
             open_chats: 0,

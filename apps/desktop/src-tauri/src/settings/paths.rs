@@ -18,7 +18,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use gentle_backend::home::{self, HomeChoice, HomeEnv};
+use gentle_backend::home::{self, HomeEnv};
 use gentle_runtime::profiles::{config_home, ConfigHomeEnv, FALLBACKS_FILE, PROFILES_FILE};
 
 /// The files the Settings pane reads, and the flags to reach the shell that
@@ -46,13 +46,10 @@ pub struct SettingsPaths {
     pub home_args: Vec<OsString>,
 }
 
-/// Resolves the two files from the process environment and this run's home
-/// choice, exactly as the children are started.
-pub fn resolve(choice: Option<HomeChoice>) -> SettingsPaths {
-    let env = HomeEnv {
-        choice,
-        ..HomeEnv::from_process()
-    };
+/// Resolves the two files from the process environment, exactly as the children
+/// are started on the isolated home.
+pub fn resolve() -> SettingsPaths {
+    let env = HomeEnv::from_process();
     let home_args = home::with_home_flag(std::env::args_os().skip(1).collect(), &env);
     let agent = home::agent_dir(&home_args, &env);
     // The pi home is the folder of the agent directory (`~/.pi`, `~/.gentle-shell`,
@@ -108,23 +105,23 @@ mod tests {
     }
 
     #[test]
-    fn both_files_hang_off_the_home_the_children_use() {
-        // No environment needed: with a linked home the agent directory is pi's
-        // own, and both files sit where the shell writes them.
+    fn both_files_hang_off_the_isolated_home_the_children_use() {
         let env = HomeEnv {
             user_home: Some(PathBuf::from("C:/Users/u")),
-            choice: Some(HomeChoice::Link),
             ..HomeEnv::default()
         };
         let args = home::with_home_flag(Vec::new(), &env);
-        let agent = home::agent_dir(&args, &env).expect("a linked home resolves");
-        assert_eq!(agent, PathBuf::from("C:/Users/u/.pi").join("agent"));
+        let agent = home::agent_dir(&args, &env).expect("an isolated home resolves");
+        assert_eq!(
+            agent,
+            PathBuf::from("C:/Users/u/.gentle-shell").join("agent")
+        );
         assert_eq!(
             agent
                 .parent()
-                .map(|pi| pi.join("gentle-ai").join("profiles.json")),
+                .map(|home| home.join("gentle-ai").join("profiles.json")),
             Some(
-                PathBuf::from("C:/Users/u/.pi")
+                PathBuf::from("C:/Users/u/.gentle-shell")
                     .join("gentle-ai")
                     .join("profiles.json")
             )

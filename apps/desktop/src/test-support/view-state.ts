@@ -24,14 +24,10 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     // Nothing was turned off: a chat that needs the user says so while the
     // window is not in front (notifications S4).
     notifications: 'when-unfocused',
-    // No pi found, nothing chosen, nothing asked.
+    // Before the first look: the launcher is assumed there and no install ran.
     shell: {
-      pi_path: null,
-      choice: null,
-      ask: false,
       launcher_found: true,
       install: { type: 'Idle' },
-      restart_needed: false,
     },
     foreground_chat: null,
     // The foreground chat is not a freshly allocated chat: a stored chat never
@@ -93,7 +89,6 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
       // own, read by the pane and the gear's dot (0.8.0 settings-polish S1), and
       // the push leaves it out until the user skips a version.
       desk: { current: null, latest: null, update_available: null },
-      pi: { current: null, latest: null, update_available: null },
       shell: { current: null, latest: null, update_available: null },
 
       packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },

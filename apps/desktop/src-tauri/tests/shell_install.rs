@@ -76,17 +76,11 @@ fn checking_again_reads_the_launcher_and_keeps_the_install_outcome() {
 
 /// A successful install leaves the user on a screen that says it worked: the
 /// launcher is there now, so the run looks for it once more instead of asking
-/// for another "Check again", and the home question follows (S2, S4).
+/// for another "Check again".
 #[test]
-fn a_successful_install_re_probes_the_launcher_and_unlocks_the_home_question() {
-    const PI: &str = "C:/Users/someone/.pi/agent";
+fn a_successful_install_re_probes_the_launcher() {
     let holder = AppStateHolder::default();
     holder.set_launcher_found(false);
-    holder.set_pi_path(Some(PI.to_owned()));
-    assert!(
-        !holder.view().shell.ask,
-        "the install screen asks nothing of someone who cannot run yet"
-    );
     assert!(holder.begin_install());
 
     let view = after_install(&holder, Ok(()), &|| true);
@@ -96,20 +90,14 @@ fn a_successful_install_re_probes_the_launcher_and_unlocks_the_home_question() {
         "the install put the launcher there"
     );
     assert_eq!(view.shell.install, InstallView::Done);
-    assert!(
-        view.shell.ask,
-        "pi is there, nothing is chosen and gentle-shell can run"
-    );
 }
 
 /// The other half of the same rule: a failed install says nothing about the
 /// machine, so it never probes and never claims the launcher is there.
 #[test]
 fn a_failed_install_never_claims_the_launcher_is_there() {
-    const PI: &str = "C:/Users/someone/.pi/agent";
     let holder = AppStateHolder::default();
     holder.set_launcher_found(false);
-    holder.set_pi_path(Some(PI.to_owned()));
     assert!(holder.begin_install());
 
     let view = after_install(&holder, Err("npm is not installed".to_owned()), &|| {
@@ -123,7 +111,6 @@ fn a_failed_install_never_claims_the_launcher_is_there() {
             message: "npm is not installed".to_owned()
         }
     );
-    assert!(!view.shell.ask);
 }
 
 #[test]
@@ -147,6 +134,20 @@ fn the_installer_reports_the_last_lines_of_a_failed_command() {
 
     assert!(error.contains("npm ERR! code E404"), "{error}");
     assert!(error.contains('3'), "the exit code is named: {error}");
+}
+
+#[test]
+fn the_installer_applies_the_launchers_env_additions() {
+    let installer = CommandInstaller::new(
+        "node",
+        [
+            "-e",
+            "process.exit(process.env.npm_config_prefix === 'C:/bundled/app' ? 0 : 7)",
+        ],
+    )
+    .with_env(vec![("npm_config_prefix".into(), "C:/bundled/app".into())]);
+
+    assert_eq!(installer.install(Language::En), Ok(()));
 }
 
 #[test]

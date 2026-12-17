@@ -37,6 +37,7 @@
     newChainFailed = false,
     agentsFailed = false,
     modeFailed = false,
+    controlledFailed = false,
     pinFailed = false,
     applyFailedIn = null,
     onSave,
@@ -57,6 +58,8 @@
     agentsFailed?: boolean
     /** The last mode save did not happen (profiles-editor T3-mode). */
     modeFailed?: boolean
+    /** The last controlled-engineering save did not happen (profile-controlled T1). */
+    controlledFailed?: boolean
     pinFailed?: boolean
     /** The profile whose save landed but whose apply to this chat did not (L24). */
     applyFailedIn?: string | null
@@ -74,6 +77,9 @@
   const chainFailedIn = $derived(failedProfile(attempted, 'chain', chainFailed, used))
   const newChainFailedIn = $derived(failedProfile(attempted, 'new-chain', newChainFailed, used))
   const modeFailedIn = $derived(failedProfile(attempted, 'mode', modeFailed, used))
+  const controlledFailedIn = $derived(
+    failedProfile(attempted, 'controlled', controlledFailed, used),
+  )
 
   const profilesRead = $derived(storeRead(view, 'profiles'))
   const fallbacksRead = $derived(storeRead(view, 'fallbacks'))
@@ -161,6 +167,7 @@
         chainFailed={chainFailedIn === profile.name}
         newChainFailed={newChainFailedIn === profile.name}
         modeFailed={modeFailedIn === profile.name}
+        controlledFailed={controlledFailedIn === profile.name}
         applyFailed={applyFailedIn === profile.name}
         onToggle={() => toggle(id)}
         {onSave}

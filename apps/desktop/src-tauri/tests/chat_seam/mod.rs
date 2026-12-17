@@ -42,6 +42,9 @@ pub enum Answer {
     /// One profile's orchestration mode was saved (or not) and this is the
     /// configuration the attempt re-read (profiles-editor T3-mode).
     ChatMode(Box<ModeWriteResult>, Box<ChatConfigRead>),
+    /// One profile's controlled-engineering switch was saved (or not) and this
+    /// is the configuration the attempt re-read (profile-controlled T1).
+    ChatControlled(Box<ModeWriteResult>, Box<ChatConfigRead>),
     /// One saved profile was applied over that chat's own child, or the answer is
     /// the screen's dialog / a typed refusal (profiles-editor T3b).
     ChatApply(Box<ChatProfileApply>),
@@ -126,6 +129,14 @@ impl Answer {
                     read: read.clone(),
                 }
             }
+            (
+                Self::ChatControlled(result, read),
+                ChatCommand::SetChatProfileControlledEngineering { .. },
+            ) => Outcome::ChatControlled {
+                chat,
+                result: (**result).clone(),
+                read: read.clone(),
+            },
             (Self::ChatApply(attempt), ChatCommand::ApplyChatProfile { .. }) => {
                 Outcome::ChatApply {
                     chat,

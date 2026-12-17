@@ -72,6 +72,14 @@ pub enum Outcome {
         /// Boxed for the same reason as [`Outcome::ChatProfile`]'s read.
         read: Box<ChatConfigRead>,
     },
+    /// One profile's controlled-engineering switch was saved over that chat's own
+    /// child, or it was not and this is why (profile-controlled T1). The write is
+    /// followed by the same three reads a plain read makes.
+    ChatControlled {
+        chat: ChatId,
+        result: ModeWriteResult,
+        read: Box<ChatConfigRead>,
+    },
     /// One saved profile was APPLIED over that chat's own child, or it was not
     /// and the typed answer says why (profiles-editor T3b, S4, S8, S9): the
     /// channel's own dialog for `default` (its text carried verbatim, L30 ruling
@@ -271,6 +279,22 @@ impl ChatRuntime {
             } => {
                 let write = self.save_chat_profile_mode(&chat, &profile, mode);
                 Outcome::ChatMode {
+                    chat,
+                    result: write.result,
+                    read: Box::new(write.read),
+                }
+            }
+            ChatCommand::SetChatProfileControlledEngineering {
+                chat,
+                profile,
+                controlled_engineering,
+            } => {
+                let write = self.save_chat_profile_controlled_engineering(
+                    &chat,
+                    &profile,
+                    controlled_engineering,
+                );
+                Outcome::ChatControlled {
                     chat,
                     result: write.result,
                     read: Box::new(write.read),

@@ -31,14 +31,12 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use gentle_backend::home::HomeChoice;
 use gentle_core::i18n::Language;
 
 use super::font::{self, Font, FontSize};
 use super::last_run;
 use super::notifications::{self, Notifications};
 use super::phone;
-use super::shell_home;
 use super::theme::{self, Theme};
 use super::window::{self, WindowState};
 
@@ -113,11 +111,6 @@ pub struct AppConfig {
     /// ON, so this field carries no `skip_serializing_if` of its own.
     #[serde(default, deserialize_with = "phone::or_default")]
     pub phone_push: bool,
-    /// Which home the user chose on the welcome screen, `None` until they do.
-    /// An ADDITIVE field like the theme, read leniently: a value this version
-    /// does not know is `None`, never a damaged file.
-    #[serde(default, deserialize_with = "shell_home::or_none")]
-    pub shell_home: Option<HomeChoice>,
     /// How the window was closed, `None` until it is known: where and how big it
     /// was, and whether it was maximized, fullscreen or minimized. An ADDITIVE
     /// field like the theme, read leniently: an absent, unknown-shaped or
@@ -163,7 +156,6 @@ impl Default for AppConfig {
             notifications: Notifications::default(),
             phone_access: false,
             phone_push: false,
-            shell_home: None,
             window: None,
             last_run_version: None,
             skipped_update: None,
@@ -301,16 +293,6 @@ impl AppConfig {
             return false;
         }
         self.phone_push = on;
-        true
-    }
-
-    /// Sets the chosen home. Answers whether it changed: the same choice again
-    /// changes nothing, so nothing is saved and no revision moves.
-    pub fn set_shell_home(&mut self, choice: HomeChoice) -> bool {
-        if self.shell_home == Some(choice) {
-            return false;
-        }
-        self.shell_home = Some(choice);
         true
     }
 

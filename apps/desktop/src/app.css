@@ -2208,56 +2208,6 @@ p {
   right: 5px;
 }
 
-/* The home setting (shell-choice S5), drawn in the Settings dialog's Shell home
-   section: two small answers side by side with the current one filled, and,
-   while a change waits for a restart, one line that says so with its button. */
-.home-setting {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.home-choices {
-  display: inline-flex;
-  align-self: flex-start;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.home-choice {
-  background: transparent;
-  color: var(--muted);
-  border: 0;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.home-choice[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--text);
-}
-
-.home-restart {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.home-restart-go {
-  margin-left: 6px;
-  background: transparent;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  border-radius: 6px;
-  padding: 1px 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
 /* The New workspace menu: the artboard's rules for it (01a, `.menu`), except
    for the placement, which bits-ui's floating layer owns; the trigger and the
    items keep the artboard's hover look, and `data-highlighted` is the keyboard
@@ -4495,9 +4445,7 @@ p {
   background: transparent;
 }
 
-/* The first-start question: one centred card over the whole window, drawn after
-   the gentle-shell welcome screen. Two answers side by side, the recommended one
-   edged and filled in the accent colour; they stack on a narrow window. */
+/* The missing-shell screen: one centred card over the whole window. */
 .welcome {
   flex: 1;
   min-height: 0;
@@ -4541,53 +4489,12 @@ p {
   margin-bottom: 20px;
 }
 
-.welcome-path,
-.welcome-where {
+.welcome-path {
   margin: 0;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-size: 12.5px;
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-
-.welcome-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-@media (max-width: 720px) {
-  .welcome-choices {
-    grid-template-columns: 1fr;
-  }
-}
-
-.welcome-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 18px 20px;
-}
-
-.welcome-pick {
-  border-color: var(--accent);
-}
-
-.welcome-choice ul {
-  margin: 0;
-  padding-left: 18px;
-  flex: 1;
-}
-
-.welcome-badge {
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--bg);
 }
 
 .welcome-go {

@@ -14,6 +14,7 @@ mod agent;
 mod apply;
 mod calls;
 mod chain;
+mod controlled;
 mod fake;
 mod folder;
 mod manage;

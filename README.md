@@ -49,12 +49,12 @@ It does not reimplement the agent: it starts `gentle-shell --mode rpc` for each 
 
 > **Your computer may warn you the first time.** The installer is not code-signed yet, so Windows can show *Windows protected your PC*. Click **More info**, then **Run anyway**.
 
-The app needs `gentle-shell` on the machine. If it is missing, the app says so and offers to install it, [only when you press the button](#first-start-which-home).
+The installer ships a self-contained Windows shell runtime (portable Node LTS + `gentle-shell` from npm) beside the app executable. No Node or npm has to be installed on the machine, and a missing runtime is repaired silently on first start ([First start](#first-start)).
 
 ### Requirements
 
 - **Windows 10 or 11, x64.**
-- **Node and npm**: the app installs `gentle-shell` with `npm install -g gentle-pi`, and only when you press the button.
+- **No Node/npm prerequisite**: the installer bundles the shell runtime.
 - **Windows Terminal**, for the buttons that open a shell. Without it those buttons still work: they open a plain console window instead.
 
 ## What you get
@@ -76,7 +76,7 @@ Drag saved image files (png, jpg, jpeg, webp, gif; up to 8 and 64 MB per message
 
 ### Settings, in ten sections
 
-The gear at the bottom of the sidebar opens Settings: **General** (what this app needs on the machine), **Appearance** (the theme), **Shell home** (which pi this window runs on), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), **Notifications** (a tone and a system notification while the window is not in front), **Phone** (your chats and agents live from the phone, over Tailscale) and **About** (the name and the version this run runs as). The arrow keys walk the rail.
+The gear at the bottom of the sidebar opens Settings: **General** (what this app needs on the machine), **Appearance** (the theme), **Updates**, **Account**, **Usage** (the subscription numbers), **Language** (the app's own words), **Notifications** (a tone and a system notification while the window is not in front), **Phone** (your chats and agents live from the phone, over Tailscale) and **About** (the name and the version this run runs as). The arrow keys walk the rail.
 
 **Profiles are not a section.** They live in each chat's own Profile tab: a settings section made them look global, and a profile is what that chat runs. The tab names the profile the chat uses, and edits the used profile's orchestration mode, its fallback chains and the pin of the chat's worktree; it also applies the profile, here or as the default for new chats. Creating a profile and adding agents are still the shell's (`/gentle:profiles`), and the tab's one button opens it there.
 
@@ -106,22 +106,19 @@ The composer shows how much of the model's window the chat is using, as a percen
 
 **Your phone, too.** Settings > Phone, switched on, publishes this app to your own Tailscale network while it is open: the install, the one `tailscale serve` line and the limits are in [`docs/phone-access.md`](docs/phone-access.md).
 
-## First start: which home
+## First start
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/welcome.png" alt="Welcome screen: we found pi on this machine, with two choices, Use my pi setup (recommended) and Keep it separate"></td>
     <td width="50%"><img src="docs/assets/screenshots/missing-shell.png" alt="Screen shown when gentle-shell is not installed: it names the command npm install -g gentle-pi and offers Install gentle-shell and Check again"></td>
   </tr>
 </table>
 
-At the first start the app looks, for existence only and never at the contents, for the folder of your pi (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`) and for the `gentle-shell` launcher. The launcher is looked for in this order: `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows, where `npm install -g` puts `gentle-shell.cmd`).
+At the first start the app looks for the `gentle-shell` launcher in this order: the bundled runtime next to the app executable (`runtime/shell`, populated at build/release time; `GENTLE_DESK_BUNDLED_RUNTIME` overrides it for development), then `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows).
 
-- **No `gentle-shell` found:** a screen says it is required, says where it looked (the folders of `PATH` and the npm global folder, `%APPDATA%\npm`), shows the command it would run (`npm install -g gentle-pi`) and installs it **only when you press "Install gentle-shell"**. It needs Node and npm. If you close the app while it installs, the install keeps running to the end on its own.
-- **pi found, nothing chosen yet and `gentle-shell` resolved:** a welcome screen asks whether to use your pi ("Use my pi setup", `--link`) or keep gentle shell separate (`--isolated`, `~/.gentle-shell/agent`). While the launcher is missing the install screen is what you see, and the question comes once it resolves. The app saves the answer and starts again so it applies at once. The app never touches your pi files, with two exceptions, both from a chat row's own menu: the name you give a chat on rename, appended to that chat's own session file as one `session_info` line, which is where pi reads a chat's title; and a chat you delete, whose session file is removed after a dialog that names the file.
-- **No pi:** the question is skipped and gentle shell runs in its own space.
-
-You can change the choice later in **Settings → Shell home**; it applies after **Restart now**.
+- **Bundled runtime present:** the app opens directly and no repair screen appears. Child commands and `gentle-shell upgrade`/`update` run through the bundled Node with `npm_config_prefix` set to the bundled app prefix, so updates move the bundled copy.
+- **No `gentle-shell` found:** the repair screen appears and starts the install **by itself, without asking** (using the bundled node/npm when present, or the host npm fallback). It shows honest progress, the failure output and a retry button, plus Check again. No screen asks about pi or a separate home.
+- **`gentle-shell` resolved:** the app opens directly. gentle-shell always runs on its own isolated home at `~/.gentle-shell/agent` (or `GENTLE_SHELL_HOME` when set); any `~/.pi/agent` folder on the machine is left untouched.
 
 <p align="right"><a href="#top">Back to top</a></p>
 
@@ -133,7 +130,7 @@ Progress and decisions live in [`odd/tasks/`](odd/tasks/).
 
 ```
 crates/gentle-core   UI-free core: RPC protocol, codec, chat state (pure, testable)
-crates/backend       Launcher resolution (npm .cmd shims) and the rpc child process (no orphans)
+crates/backend       Launcher resolution (bundled runtime + npm .cmd shims) and the rpc child process (no orphans)
 crates/app           Application state, reducers and commands (no window framework)
 crates/runtime       UI-agnostic runtime: chat children, session refresh, startup,
                      app config, workspaces
@@ -166,12 +163,15 @@ npm run lint && npm run check && npm run test
 npm run build   # the Rust app embeds the built dist/
 ```
 
-To build the Windows installer (NSIS, per-user, no admin rights needed):
+To build the Windows installer (NSIS, per-user, no admin rights needed), prepare the bundled shell runtime first (it downloads the pinned Node LTS win-x64 archive, checks its sha256 and installs `gentle-pi` into the local npm prefix under `apps/desktop/src-tauri/runtime/shell/`):
 
 ```sh
+node tools/runtime/prepare.mjs   # --dry-run prints the pinned plan and writes nothing
 cd apps/desktop
 npx tauri build   # writes target/release/bundle/nsis/Gentle Shell Desktop_<version>_x64-setup.exe
 ```
+
+`tauri.conf.json` ships `runtime/shell/` through `bundle.resources`, so NSIS installs it beside the executable (see `apps/desktop/src-tauri/runtime/README.md`). CI builds with `tauri build --no-bundle` use the committed `runtime/shell/.keep` placeholder and fall back to `GENTLE_SHELL_BIN`/`PATH` for development.
 
 The installer shows the rose on its welcome and header pages: `tools/installer/make-images.ps1` draws
 `apps/desktop/src-tauri/installer/sidebar.bmp` and `header.bmp` from the app icon (run it again after changing the icon).
@@ -179,8 +179,9 @@ The icon set under `apps/desktop/src-tauri/icons/` is generated from `apps/deskt
 with `npx tauri icon app-icon.png -o src-tauri/icons`.
 
 To run the app against the stand-in shell instead of a real gentle-shell, set
-`GENTLE_SHELL_BIN` to `tools/fake-gentle-shell/fake.mjs`. It wins over both the
-`PATH` folders and the npm global folder.
+`GENTLE_SHELL_BIN` to `tools/fake-gentle-shell/fake.mjs`. It is used whenever no
+bundled runtime is present (a dev build without `prepare.mjs`), and wins over both
+the `PATH` folders and the npm global folder.
 
 The fixtures under `crates/gentle-core/tests/fixtures/` are recorded RPC streams copied from the reference TypeScript app (`gentle-shell-desktop`).
 

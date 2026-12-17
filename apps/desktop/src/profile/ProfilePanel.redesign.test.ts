@@ -124,7 +124,7 @@ describe('the "Este chat" band', () => {
 })
 
 describe('the card of a profile', () => {
-  it('opens with its head, then Orquestador, Fallback, Subagentes and the mode, in that order', () => {
+  it('opens with its head, then the option rows, before the pickers, Fallback and Subagents', () => {
     draw()
 
     const team = body(/^team/)
@@ -132,14 +132,26 @@ describe('the card of a profile', () => {
     expect(within(head(/^team/)).getByText('3 agents \u00b7 with fallback')).toBeTruthy()
     expect(within(head(/^fast/)).getByText('1 agent \u00b7 no fallback')).toBeTruthy()
 
-    const sections = ['Orchestrator', 'Fallback', 'Subagents', copy.modeLabel]
-    const headings = sections.map((name) => within(team).getByRole('heading', { level: 4, name }))
-    for (let index = 1; index < headings.length; index += 1) {
+    const ordered = [
+      within(team).getByRole('radiogroup', { name: copy.modeLabel }),
+      within(team).getByRole('radiogroup', { name: copy.controlledLabel }),
+      within(team).getByRole('region', { name: copy.orchestratorLabel }),
+      within(team).getByRole('region', { name: copy.fallbackLabel }),
+      within(team).getByRole('heading', { level: 4, name: copy.subagentsLabel }),
+    ]
+    for (let index = 1; index < ordered.length; index += 1) {
       expect(
-        headings[index - 1].compareDocumentPosition(headings[index]) &
+        ordered[index - 1].compareDocumentPosition(ordered[index]) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     }
+    // The two option rows sit at the top, BEFORE the model/thinking pickers.
+    expect(
+      ordered[0].compareDocumentPosition(ordered[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      ordered[1].compareDocumentPosition(ordered[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('draws the orchestrator as the pair of pickers and keeps the orchestrator out of the table', () => {
@@ -319,7 +331,11 @@ describe('every explanation is a tooltip, and the removed blocks are gone', () =
     const save = within(team).getByRole('button', { name: copy.card.save })
     expect(tipOf(save).textContent).toBe(copy.card.tipSaveUsed)
     // The mode's explanation belongs to its title, not to a line under it.
-    const modeTitle = within(team).getByRole('heading', { level: 4, name: copy.modeLabel })
+    const modeGroup = within(team).getByRole('radiogroup', { name: copy.modeLabel })
+    const modeTitle = within(modeGroup.parentElement as HTMLElement).getByRole('heading', {
+      level: 4,
+      name: copy.modeLabel,
+    })
     expect(tipOf(modeTitle).textContent).toBe(copy.modeNote('team'))
   })
 

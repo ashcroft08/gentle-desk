@@ -7,10 +7,10 @@
 //! tests read are the exact payloads the web side would have received, pushed
 //! through the same path, and no Tauri app is ever built.
 //!
-//! Every test sets its own `APPDATA`, `LOCALAPPDATA`, `PI_CODING_AGENT_DIR` and
-//! `GENTLE_SHELL_HOME` to a temp directory, so the real config, the real session
-//! cache and the user's own pi are never read or written. The environment is
-//! process-global, so only one test of this file runs at a time.
+//! Every test sets its own `APPDATA`, `LOCALAPPDATA` and `GENTLE_SHELL_HOME` to a
+//! temp directory, so the real config and the real session cache are never read
+//! or written. The environment is process-global, so only one test of this file
+//! runs at a time.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,38 +32,31 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\none";
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
-/// One test's isolated world: its own app config, local app data, pi folder and
+/// One test's isolated world: its own app config, local app data and
 /// gentle-shell home, all under a temp directory outside the worktree. Dropping
 /// it removes every variable and the whole directory.
 struct Harness {
     _serial: MutexGuard<'static, ()>,
     root: PathBuf,
-    /// The pi folder `detect_pi` finds, so the app asks the home question for a
-    /// reason of its own and not because this machine happens to have pi.
-    pi: PathBuf,
 }
 
 impl Harness {
     fn new() -> Self {
         let serial = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
         let root = scratch_root();
-        let pi = root.join("pi");
         for dir in [
             root.join("appdata"),
             root.join("localappdata"),
             root.join("home"),
-            pi.clone(),
         ] {
             std::fs::create_dir_all(&dir).expect("the scratch directory is creatable");
         }
         std::env::set_var("APPDATA", root.join("appdata"));
         std::env::set_var("LOCALAPPDATA", root.join("localappdata"));
         std::env::set_var("GENTLE_SHELL_HOME", root.join("home"));
-        std::env::set_var("PI_CODING_AGENT_DIR", &pi);
         Self {
             _serial: serial,
             root,
-            pi,
         }
     }
 
@@ -77,21 +70,11 @@ impl Harness {
         std::env::remove_var("APPDATA");
         self
     }
-
-    /// The path of the pi folder as the view carries it, compared by its text.
-    fn pi_text(&self) -> String {
-        self.pi.to_string_lossy().into_owned()
-    }
 }
 
 impl Drop for Harness {
     fn drop(&mut self) {
-        for name in [
-            "APPDATA",
-            "LOCALAPPDATA",
-            "GENTLE_SHELL_HOME",
-            "PI_CODING_AGENT_DIR",
-        ] {
+        for name in ["APPDATA", "LOCALAPPDATA", "GENTLE_SHELL_HOME"] {
             std::env::remove_var(name);
         }
         let _ = std::fs::remove_dir_all(&self.root);
@@ -197,8 +180,8 @@ impl Installer for FakeInstall {
 }
 
 #[test]
-fn the_home_question_reaches_the_web_only_when_the_launcher_resolves() {
-    let harness = Harness::new();
+fn the_launcher_state_reaches_the_web_and_checking_again_updates_it() {
+    let _harness = Harness::new();
     let (emit, views) = recorder();
     // The launcher probe is the bridge's seam, exactly as the startup probe is:
     // this one answers what the test says, and it is asked once when it is
@@ -209,20 +192,12 @@ fn the_home_question_reaches_the_web_only_when_the_launcher_resolves() {
         .with_emit(emit)
         .with_launcher(Arc::new(move || probe.load(Ordering::SeqCst)));
 
-    // The run found pi and nobody chose yet, so the question is due as soon as
-    // the launcher is there.
-    assert_eq!(
-        bridge.holder.view().shell.pi_path.as_deref(),
-        Some(harness.pi_text().as_str()),
-        "the run found the pi folder at startup"
-    );
     assert!(
         !bridge.holder.view().shell.launcher_found,
         "the run starts with the answer of the installed probe, never the machine's"
     );
 
-    // No launcher: the install screen is what the user sees, and the question is
-    // not asked (shell-choice S2, the field report of L6).
+    // No launcher: the install screen is what the user sees.
     bridge
         .dispatch(UiIntent::CheckShellAgain)
         .expect("a launcher check answers");
@@ -231,24 +206,14 @@ fn the_home_question_reaches_the_web_only_when_the_launcher_resolves() {
         !missing.shell.launcher_found,
         "the probe said there is none"
     );
-    assert!(
-        !missing.shell.ask,
-        "nothing runs before gentle-shell is there, so nothing is asked"
-    );
 
-    // The launcher is there now: the same push says the question is due, so the
-    // welcome screen reaches the web from the real intent path.
+    // The launcher is there now: the same push tells the web the app can run.
     found.store(true, Ordering::SeqCst);
     bridge
         .dispatch(UiIntent::CheckShellAgain)
         .expect("a launcher check answers");
     let there = last(&views);
     assert!(there.shell.launcher_found);
-    assert_eq!(there.shell.choice, None, "nothing is chosen yet");
-    assert!(
-        there.shell.ask,
-        "pi found, no choice and the launcher there: the three conditions of S2"
-    );
 }
 
 #[test]
@@ -299,10 +264,6 @@ fn an_install_reaches_the_web_as_running_then_done_and_the_completion_probe_runs
         done.shell.launcher_found,
         "the completion probe ran and found the launcher it just installed"
     );
-    assert!(
-        done.shell.ask,
-        "pi found, no choice and now the launcher: the question is due without a second click"
-    );
     assert_eq!(runs.load(Ordering::SeqCst), 1, "one click, one install");
 }
 
@@ -350,24 +311,6 @@ fn a_failed_install_reaches_the_web_and_probes_nothing() {
     );
     assert!(!failed.shell.launcher_found);
     assert_eq!(runs.load(Ordering::SeqCst), 1, "one click, one install");
-}
-
-#[test]
-fn restarting_the_app_raises_the_relaunch_flag_the_close_reads() {
-    let _harness = Harness::new();
-    let (emit, _views) = recorder();
-    let bridge = Bridge::new().with_emit(emit);
-
-    assert!(!bridge.relaunch_requested(), "the run starts by leaving");
-
-    bridge
-        .dispatch(UiIntent::RestartApp)
-        .expect("a restart is accepted");
-
-    assert!(
-        bridge.relaunch_requested(),
-        "the close flow's last step restarts the app because of this flag"
-    );
 }
 
 #[test]

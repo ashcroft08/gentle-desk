@@ -185,6 +185,42 @@ fn a_mode_save_that_could_not_start_reenables_the_switch_and_says_so() {
 }
 
 #[test]
+fn a_controlled_save_that_could_not_start_reenables_the_switch_and_says_so() {
+    let (holder, chat) = drawn();
+    let (_, commands) = holder.dispatch_commands(UiIntent::SaveChatProfileControlledEngineering {
+        chat_id: chat.as_str().to_owned(),
+        profile: "team".to_owned(),
+        controlled_engineering: true,
+    });
+    assert!(
+        holder.view().chat_profile.expect("the view").saving,
+        "the intent disabled the switch before the write was started"
+    );
+    let (emit, pushed) = recorder();
+
+    fold_spawn_failure(&holder, &emit, &commands[0]);
+
+    let view = pushed_profile(&pushed);
+    assert!(
+        !view.saving,
+        "the click is answered: the switch may be used again"
+    );
+    assert!(
+        view.controlled_failed,
+        "and the controlled setting could not be saved, in one short line"
+    );
+    assert!(!view.save_failed, "not the mode switch's own notice");
+    assert_eq!(
+        view.profiles
+            .iter()
+            .map(|profile| profile.name.as_str())
+            .collect::<Vec<_>>(),
+        ["team"],
+        "a write that never ran re-read nothing, so what the tab drew stays"
+    );
+}
+
+#[test]
 fn an_apply_that_could_not_start_reenables_the_buttons_and_says_so() {
     let (holder, chat) = drawn();
     let (_, commands) = holder.dispatch_commands(UiIntent::ApplyChatProfile {

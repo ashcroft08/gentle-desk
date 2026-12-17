@@ -25,7 +25,7 @@
   // drawn, so nothing off-screen can take a key, and a pane that reads the
   // machine (Account) only starts reading when it is the one on screen.
   //
-  // The field above the rail searches the ten entries (the reference's "Find a
+  // The field above the rail searches the nine entries (the reference's "Find a
   // setting…", settings/navigation.rs): it filters on each entry's title, hint
   // and keywords, in both languages, and it never moves the section the pane
   // draws - a query that hides the open entry leaves the pane exactly as the
@@ -48,13 +48,12 @@
     AuthView_Serialize as AuthView,
     NotificationsMode,
     PhoneView_Serialize as PhoneView,
-    ShellView_Serialize as ShellView,
+    UpdateRunView_Serialize as UpdateRunView,
     UpdatesView_Serialize as UpdatesView,
   } from '../contract/bindings'
   import type { Appearance } from './appearance'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
-  import HomeSetting from '../sidebar/HomeSetting.svelte'
   import AccountPane from './AccountPane.svelte'
   import AboutPane from './AboutPane.svelte'
   import FontCards from './FontCards.svelte'
@@ -75,11 +74,11 @@
   let {
     open = $bindable(false),
     appearance,
-    shell,
     notifications,
     phone = null,
     version = null, auth = null,
     updates = null,
+    updateRun = null,
     openChats = 0, workingChats = 0,
   }: {
     /** Whether the dialog is open. */
@@ -91,8 +90,6 @@
      * the dialog's one load.
      */
     appearance: Appearance
-    /** The shell's home, or null while the first view is still on its way. */
-    shell: ShellView | null
     /**
      * When the app notifies, as the live push carries it (notifications T4): the
      * user changes it from inside this card, so it follows the push like the
@@ -112,6 +109,8 @@
     auth?: AuthView | null
     /** The Updates slice, until the one read of this open answers. */
     updates?: UpdatesView | null
+    /** The live in-app update run slice (gentle-shell-only T3, S3). */
+    updateRun?: UpdateRunView | null
     /** How many chats are open (the Updates gate, S4) and how many are mid-turn (close-chats S3). */
     openChats?: number; workingChats?: number
   } = $props()
@@ -146,7 +145,7 @@
 
   /**
    * The pane data: the one read when it has answered, and the push the dialog
-   * already received before that. The theme, the home and the language are NOT
+   * already received before that. The theme and the language are NOT
    * taken from here: the user changes all three from inside this card, so they
    * keep following the live slice (the snapshot carries them for the record).
    */
@@ -289,15 +288,9 @@
               {#if selected === 'appearance'}
                 <ThemeCards theme={appearance.theme} />
                 <FontCards font={appearance.font} font_size={appearance.font_size} />
-              {:else if selected === 'home'}
-                <p class="why">{copy.homeExplain}</p>
-                {#if shell !== null}
-                  <HomeSetting {shell} />
-                {/if}
               {:else if selected === 'updates'}
-                <!-- The live push's home decides which command each action runs (updates-by-home S4). -->
-                <UpdatesPane updates={updatesView} {openChats} {workingChats} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
-              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} home={shell?.choice ?? null} refreshing={rechecking} onRefresh={again} />
+                <UpdatesPane updates={updatesView} {updateRun} {openChats} {workingChats} refreshing={rechecking} onRefresh={again} />
+              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />
               {:else if selected === 'language'}

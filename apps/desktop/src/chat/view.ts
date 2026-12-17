@@ -53,7 +53,7 @@ import type {
   NoticeView,
   PanelView_Serialize as PanelView,
   SessionModeView_Serialize as SessionModeView,
-  ShellView_Serialize as ShellView,
+  ShellView,
   ViewState_Serialize as ViewState,
   VoiceView_Serialize as VoiceView,
   WelcomeView_Serialize as WelcomeView,

@@ -72,7 +72,7 @@ describe('chatOf', () => {
       voice: null,
       fatal: null,
       whatsNew: null,
-      shell: { pi_path: null, choice: null, ask: false, launcher_found: true, install: { type: 'Idle' }, restart_needed: false },
+      shell: { launcher_found: true, install: { type: 'Idle' } },
       // View A's data is drawn only while no chat is open: with one, none.
       welcome: null,
     })
@@ -193,7 +193,7 @@ describe('chatOf', () => {
       voice: null,
       fatal: null,
       whatsNew: null,
-      shell: { pi_path: null, choice: null, ask: false, launcher_found: true, install: { type: 'Idle' }, restart_needed: false },
+      shell: { launcher_found: true, install: { type: 'Idle' } },
       // The state's own view A: null until a push carries the slice.
       welcome: null,
     })
@@ -230,15 +230,9 @@ describe('createChatView', () => {
   })
 
   it('follows a push whose only change is how the install is going', async () => {
-    const shell = {
-      pi_path: null,
-      choice: null,
-      ask: false,
-      launcher_found: false,
-      restart_needed: false,
-    }
+    const shell = { launcher_found: false }
     setHandler('get_view_state', () =>
-      viewState({ sessions_revision: 1, shell: { ...shell, install: { type: 'Idle' }, restart_needed: false } }),
+      viewState({ sessions_revision: 1, shell: { ...shell, install: { type: 'Idle' } } }),
     )
     const view = createChatView()
     await view.ready
@@ -251,7 +245,10 @@ describe('createChatView', () => {
 
     pushEvent(
       'state-changed',
-      viewState({ sessions_revision: 3, shell: { ...shell, launcher_found: true, install: { type: 'Done' } } }),
+      viewState({
+        sessions_revision: 3,
+        shell: { launcher_found: true, install: { type: 'Done' } },
+      }),
     )
     await vi.waitFor(() => expect(view.get().shell.launcher_found).toBe(true))
     expect(view.get().shell.install).toEqual({ type: 'Done' })
@@ -279,23 +276,27 @@ describe('createChatView', () => {
     view.dispose()
   })
 
-  it('follows a push whose only change is the answer to the welcome question', async () => {
-    const pi = 'C:/Users/someone/.pi/agent'
+  it('follows a push whose only change is the launcher state', async () => {
     setHandler('get_view_state', () =>
-      viewState({ sessions_revision: 1, shell: { pi_path: pi, choice: null, ask: true, launcher_found: true, install: { type: 'Idle' }, restart_needed: false } }),
+      viewState({
+        sessions_revision: 1,
+        shell: { launcher_found: true, install: { type: 'Idle' } },
+      }),
     )
     const view = createChatView()
     await view.ready
-    expect(view.get().shell.ask).toBe(true)
+    expect(view.get().shell.launcher_found).toBe(true)
 
-    // Nothing else moved: no chat, no notice, no helper. Only the choice.
+    // Nothing else moved: no chat, no notice, no helper. Only the launcher.
     pushEvent(
       'state-changed',
-      viewState({ sessions_revision: 2, shell: { pi_path: pi, choice: 'link', ask: false, launcher_found: true, install: { type: 'Idle' }, restart_needed: false } }),
+      viewState({
+        sessions_revision: 2,
+        shell: { launcher_found: false, install: { type: 'Idle' } },
+      }),
     )
 
-    await vi.waitFor(() => expect(view.get().shell.ask).toBe(false))
-    expect(view.get().shell.choice).toBe('link')
+    await vi.waitFor(() => expect(view.get().shell.launcher_found).toBe(false))
     view.dispose()
   })
 })

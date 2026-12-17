@@ -40,16 +40,16 @@ beforeEach(() => {
 /** The block, over one slice, with everything a test does not name at its usual value. */
 function draw(
   packagesView: PackagesView | null = packages(),
-  over: { checking?: boolean; blocked?: boolean; error?: string | null } = {},
+  over: { checking?: boolean; blocked?: boolean; running?: boolean } = {},
 ): HTMLElement {
   const { container } = render(ExtensionsBlock, {
     props: {
       packages: packagesView,
       checking: over.checking ?? false,
       blocked: over.blocked ?? false,
+      running: over.running ?? false,
       hintId: 'updates-gate',
       line: 'pi update --extensions',
-      error: over.error ?? null,
       onExtensions: () => {},
       copy,
     },
@@ -149,16 +149,16 @@ describe('the Extensions block', () => {
     expect(within(block).getByRole('button', { name: copy.updateExtensions })).toBeTruthy()
   })
 
-  it('keeps Update extensions as it was: the one action, its command and its refusal', async () => {
+  it('keeps Update extensions as it was: the one action and its command', async () => {
     const pressed: string[] = []
     const { container } = render(ExtensionsBlock, {
       props: {
         packages: packages({ available: true, unchecked: true }),
         checking: false,
         blocked: false,
+        running: false,
         hintId: 'updates-gate',
         line: 'pi update --extensions',
-        error: 'the extensions window could not open',
         onExtensions: () => pressed.push('extensions'),
         copy,
       },
@@ -169,11 +169,18 @@ describe('the Extensions block', () => {
     expect((button as HTMLButtonElement).disabled).toBe(false)
     await fireEvent.click(button)
     expect(pressed).toEqual(['extensions'])
-    // The exact line the button runs, and the terminal's own refusal under it.
+    // The exact line the button runs.
     expect(block.querySelector('[data-command]')?.textContent).toBe('pi update --extensions')
-    expect(within(block).getByRole('status').textContent).toBe(
-      'the extensions window could not open',
-    )
+  })
+
+  it('disables the button while an update run is active', () => {
+    const block = draw(packages({ available: true, unchecked: true }), { running: true })
+    const button = within(block).getByRole('button', {
+      name: copy.updateExtensions,
+    }) as HTMLButtonElement
+
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('keeps the chats-closed gate on that one button, with the reason it points at', () => {

@@ -92,15 +92,10 @@ fn the_view_state_slice_has_no_invented_fields() {
             // the state of a run that never turned the switch on (phone-access
             // S2, T1b).
             phone: PhoneView::default(),
-            // No pi found, nothing chosen, so nothing is asked.
+            // Nothing looked for the launcher, so none is claimed missing.
             shell: ShellView {
-                pi_path: None,
-                choice: None,
-                ask: false,
-                // Nothing looked for the launcher, so none is claimed missing.
                 launcher_found: true,
                 install: InstallView::Idle,
-                restart_needed: false,
             },
             foreground_chat: None,
             // No chat is open, so no chat is still fresh either.
@@ -167,6 +162,8 @@ fn the_view_state_slice_has_no_invented_fields() {
             voice: None,
             auth: AuthView::default(),
             updates: UpdatesView::default(),
+            // No update action ran in-app yet (gentle-shell-only T3).
+            update_run: None,
             // Nothing asked the shell's usage sources anything yet, so the
             // Usage pane has no reading and draws its quiet line.
             usage: UsageView::default(),

@@ -1,6 +1,6 @@
 // The General pane's own words (0.9.0 general S2, S5; the approved artboard
 // `design/settings-redesign/08-general.html`, sheets G1, G2 and the G4 table):
-// the four tool names, the three states plus the one the pane says while it
+// the three tool names, the three states plus the one the pane says while it
 // reads, and the fix hint each tool carries when it is missing or unreadable -
 // with the command the app names drawn in `<code>` inside the sentence.
 //
@@ -10,14 +10,14 @@
 // word the component glues back together.
 //
 // The English column is quoted literally, so a change of copy is a change here.
-// What never moves: the four tool names (the terminal's own words), the versions
+// What never moves: the three tool names (the terminal's own words), the versions
 // the check reported and the `—` the pane draws while it reads (G2).
 import { describe, expect, it } from 'vitest'
 import type { ToolKind, ToolState } from '../contract/bindings'
 import { generalCopy, type Piece } from './general-copy'
 
-/** The four tools, in the order the contract lists them (and the pane draws). */
-const TOOLS: ToolKind[] = ['GentleShell', 'Pi', 'Node', 'Git']
+/** The three tools, in the order the contract lists them (and the pane draws). */
+const TOOLS: ToolKind[] = ['GentleShell', 'Node', 'Git']
 
 /** The two states that carry a fix hint. Installed carries none (S2). */
 const FIXED: ToolState[] = ['Missing', 'Unreadable']
@@ -26,7 +26,7 @@ const FIXED: ToolState[] = ['Missing', 'Unreadable']
 const ENGLISH = {
   checking: 'Checking...',
   noVersion: '—',
-  tools: { GentleShell: 'Gentle Shell', Pi: 'pi', Node: 'node', Git: 'git' },
+  tools: { GentleShell: 'Gentle Shell', Node: 'node', Git: 'git' },
   state: { Installed: 'Installed', Missing: 'Missing', Unreadable: 'Could not read' },
 }
 
@@ -34,7 +34,7 @@ const ENGLISH = {
 const SPANISH = {
   checking: 'Comprobando...',
   noVersion: '—',
-  tools: { GentleShell: 'Gentle Shell', Pi: 'pi', Node: 'node', Git: 'git' },
+  tools: { GentleShell: 'Gentle Shell', Node: 'node', Git: 'git' },
   state: { Installed: 'Instalado', Missing: 'Falta', Unreadable: 'No se pudo leer' },
 }
 
@@ -51,10 +51,6 @@ const ENGLISH_FIX: Record<string, string> = {
   'GentleShell/Missing': 'Install it with [npm install -g gentle-pi] and check again.',
   'GentleShell/Unreadable':
     'The version of [Gentle Shell] could not be read. Install it with [npm install -g gentle-pi].',
-  'Pi/Missing':
-    'Install it with [npm install -g gentle-pi] and check again. pi comes with Gentle Shell; if you use your own pi, install it with [npm install -g @earendil-works/pi-coding-agent].',
-  'Pi/Unreadable':
-    'The version of [pi] could not be read. Install it with [npm install -g gentle-pi]. pi comes with Gentle Shell; if you use your own pi, install it with [npm install -g @earendil-works/pi-coding-agent].',
   'Node/Missing':
     'Install it with [winget install OpenJS.NodeJS.LTS] and check again. The app uses it for the usage script.',
   'Node/Unreadable':
@@ -69,10 +65,6 @@ const SPANISH_FIX: Record<string, string> = {
   'GentleShell/Missing': 'Instálalo con [npm install -g gentle-pi] y vuelve a comprobar.',
   'GentleShell/Unreadable':
     'No se pudo leer la versión de [Gentle Shell]. Instálalo con [npm install -g gentle-pi].',
-  'Pi/Missing':
-    'Instálalo con [npm install -g gentle-pi] y vuelve a comprobar. pi viene con Gentle Shell; si usas tu propio pi, instálalo con [npm install -g @earendil-works/pi-coding-agent].',
-  'Pi/Unreadable':
-    'No se pudo leer la versión de [pi]. Instálalo con [npm install -g gentle-pi]. pi viene con Gentle Shell; si usas tu propio pi, instálalo con [npm install -g @earendil-works/pi-coding-agent].',
   'Node/Missing':
     'Instálalo con [winget install OpenJS.NodeJS.LTS] y vuelve a comprobar. La app lo usa para el script de uso.',
   'Node/Unreadable':
@@ -160,27 +152,4 @@ describe('the General copy', () => {
     }
   })
 
-  // pi-health S3: under "Mi pi" the app cannot know which manager installed pi, so
-  // the hint names both; every other tool and the separate home keep their words.
-  it('names npm and pnpm for the user\'s own pi, and only there', () => {
-    const NPM = 'npm install -g @earendil-works/pi-coding-agent'
-    const PNPM = 'pnpm add -g @earendil-works/pi-coding-agent'
-    for (const state of FIXED) {
-      expect(drawn(generalCopy('en').fix('Pi', state, 'link')!), `en/${state}`).toBe(
-        `Reinstall pi with [${NPM}], or with [${PNPM}] if you installed it with pnpm.`,
-      )
-      expect(drawn(generalCopy('es').fix('Pi', state, 'link')!), `es/${state}`).toBe(
-        `Reinstala pi con [${NPM}], o con [${PNPM}] si lo instalaste con pnpm.`,
-      )
-      for (const language of ['en', 'es'] as const) {
-        const copy = generalCopy(language)
-        expect(copy.fix('Pi', state, 'isolated')).toEqual(copy.fix('Pi', state))
-        expect(copy.fix('Pi', state, null)).toEqual(copy.fix('Pi', state))
-        for (const tool of ['GentleShell', 'Node', 'Git'] as const) {
-          expect(copy.fix(tool, state, 'link')).toEqual(copy.fix(tool, state))
-        }
-      }
-    }
-    expect(generalCopy('en').fix('Pi', 'Installed', 'link')).toBeNull()
-  })
 })

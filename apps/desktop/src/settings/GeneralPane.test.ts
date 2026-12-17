@@ -26,7 +26,6 @@ function installed(over: Partial<GeneralView> = {}): GeneralView {
   return {
     tools: [
       { tool: 'GentleShell', state: 'Installed', version: '4.9.0' },
-      { tool: 'Pi', state: 'Installed', version: '1.6.0' },
       { tool: 'Node', state: 'Installed', version: 'v24.11.1' },
       { tool: 'Git', state: 'Installed', version: '2.51.0' },
     ],
@@ -88,16 +87,15 @@ describe('a drawn General pane', () => {
   it('draws one named row per tool, in the order the check reported', () => {
     const pane = draw(installed())
 
-    expect(rows(pane).map(name)).toEqual(['Gentle Shell', 'pi', 'node', 'git'])
+    expect(rows(pane).map(name)).toEqual(['Gentle Shell', 'node', 'git'])
     expect(rows(pane).map(tag)).toEqual([
-      { text: 'Installed', tone: 'ok' },
       { text: 'Installed', tone: 'ok' },
       { text: 'Installed', tone: 'ok' },
       { text: 'Installed', tone: 'ok' },
     ])
     // The version only when the check read one, and never a hint on a good row.
-    expect(rows(pane).map(version)).toEqual(['4.9.0', '1.6.0', 'v24.11.1', '2.51.0'])
-    expect(rows(pane).map(why)).toEqual([null, null, null, null])
+    expect(rows(pane).map(version)).toEqual(['4.9.0', 'v24.11.1', '2.51.0'])
+    expect(rows(pane).map(why)).toEqual([null, null, null])
   })
 
   // S5: the two facts are drawn with two different words AND two different

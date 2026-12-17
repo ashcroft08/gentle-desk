@@ -13,11 +13,11 @@
 //! more (the chat's Profile tab reads through that chat's own child,
 //! `tests/chat_profile_view.rs`) and the switch is gone with the pane.
 //!
-//! Every test sets its own `APPDATA`, `LOCALAPPDATA`, `PI_CODING_AGENT_DIR`,
-//! `GENTLE_SHELL_HOME`, `GENTLE_PI_CONFIG_HOME` and `GENTLE_SHELL_CONFIG_HOME`,
-//! so the user's own pi, config and auth store are never read or written and no
-//! test starts a shell or reaches the network. The environment is
-//! process-global, so only one test of this file runs at a time.
+//! Every test sets its own `APPDATA`, `LOCALAPPDATA`, `GENTLE_SHELL_HOME`,
+//! `GENTLE_PI_CONFIG_HOME` and `GENTLE_SHELL_CONFIG_HOME`, so the user's own pi,
+//! config and auth store are never read or written and no test starts a shell or
+//! reaches the network. The environment is process-global, so only one test of
+//! this file runs at a time.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -39,9 +39,6 @@ const WAIT: Duration = Duration::from_secs(10);
 /// read that waits longer is one taken from inside itself.
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 
-/// The npm entry pi's published version lives in.
-const REGISTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
-
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 /// One test's isolated world: its own app data, pi folder, gentle-shell home and
@@ -56,13 +53,11 @@ impl Harness {
     fn new() -> Self {
         let serial = ENV_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
         let root = scratch_root();
-        let pi = root.join("pi");
         let config = root.join("config");
         for dir in [
             root.join("appdata"),
             root.join("localappdata"),
             root.join("home"),
-            pi.clone(),
             config.clone(),
         ] {
             std::fs::create_dir_all(&dir).expect("the scratch directory is creatable");
@@ -70,7 +65,6 @@ impl Harness {
         std::env::set_var("APPDATA", root.join("appdata"));
         std::env::set_var("LOCALAPPDATA", root.join("localappdata"));
         std::env::set_var("GENTLE_SHELL_HOME", root.join("home"));
-        std::env::set_var("PI_CODING_AGENT_DIR", &pi);
         std::env::set_var("GENTLE_PI_CONFIG_HOME", &config);
         std::env::remove_var("GENTLE_SHELL_CONFIG_HOME");
         Self {
@@ -99,7 +93,6 @@ impl Drop for Harness {
             "APPDATA",
             "LOCALAPPDATA",
             "GENTLE_SHELL_HOME",
-            "PI_CODING_AGENT_DIR",
             "GENTLE_PI_CONFIG_HOME",
             "GENTLE_SHELL_CONFIG_HOME",
         ] {
@@ -215,29 +208,27 @@ fn probe(
     })
 }
 
-/// The real `gentle-shell --version` output of the user's linked machine.
-fn versions(pi: &'static str) -> VersionProbe {
+/// A real `gentle-shell --version` output of the isolated home.
+fn versions() -> VersionProbe {
     Arc::new(move |_language: Language| {
-        Ok(format!(
-            "gentle-shell 4.7.0\npi {pi}\nhome linked C:\\Users\\u\\.pi\\agent\n"
-        ))
+        Ok(
+            "gentle-shell 4.7.0\npi 1.5.2\nhome isolated C:\\Users\\u\\.gentle-shell\\agent\n"
+                .to_owned(),
+        )
     })
 }
 
-/// One GET that answers the test's three bodies and records every URL it was
-/// asked: the desk's manifest, pi's npm entry and the shell's (S6).
+/// One GET that answers the test's two bodies and records every URL it was
+/// asked: the desk's manifest and the shell's npm entry (S6).
 fn web(
     manifest: Option<&'static str>,
-    registry: Option<&'static str>,
     shell: Option<&'static str>,
     asked: &Arc<Mutex<Vec<String>>>,
 ) -> WebGet {
     let asked = Arc::clone(asked);
     Arc::new(move |url: &str| {
         lock(&asked).push(url.to_owned());
-        let body = if url == REGISTRY {
-            registry
-        } else if url == SHELL_REGISTRY {
+        let body = if url == SHELL_REGISTRY {
             shell
         } else {
             manifest
@@ -301,16 +292,15 @@ fn the_auth_store_is_read_for_its_names_and_never_its_values() {
 }
 
 #[test]
-fn the_update_check_covers_the_desk_pi_and_the_shell() {
+fn the_update_check_covers_the_desk_and_the_shell() {
     let _harness = Harness::new();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let (emit, views) = recorder();
     let bridge = Bridge::new()
         .with_emit(emit)
-        .with_version_probe(versions("1.5.2"))
+        .with_version_probe(versions())
         .with_web_get(web(
             Some(r#"{"version":"0.1.12","notes":"..."}"#),
-            Some(r#"{"name":"@earendil-works/pi-coding-agent","version":"2.0.5"}"#),
             Some(r#"{"name":"gentle-pi","version":"4.8.0"}"#),
             &asked,
         ));
@@ -330,10 +320,6 @@ fn the_update_check_covers_the_desk_pi_and_the_shell() {
     assert_eq!(ready.updates.desk.current.as_deref(), Some("0.1.12"));
     assert_eq!(ready.updates.desk.latest, None);
     assert_eq!(ready.updates.desk.update_available, None);
-    // The user's verified pending update: pi 1.5.2 against 2.0.5.
-    assert_eq!(ready.updates.pi.current.as_deref(), Some("1.5.2"));
-    assert_eq!(ready.updates.pi.latest.as_deref(), Some("2.0.5"));
-    assert_eq!(ready.updates.pi.update_available, Some(true));
     // gentle-shell, measured against npm's stable entry (S6): 4.7.0 behind 4.8.0.
     assert_eq!(ready.updates.shell.current.as_deref(), Some("4.7.0"));
     assert_eq!(ready.updates.shell.latest.as_deref(), Some("4.8.0"));
@@ -342,8 +328,8 @@ fn the_update_check_covers_the_desk_pi_and_the_shell() {
     assert!(ready.updates.checked_ms.is_some_and(|ms| ms > 0.0));
     assert_eq!(
         *lock(&asked),
-        vec![REGISTRY.to_owned(), SHELL_REGISTRY.to_owned()],
-        "one GET each: pi's registry and the shell's, since no manifest was named"
+        vec![SHELL_REGISTRY.to_owned()],
+        "one GET: the shell's registry, since no manifest was named"
     );
 }
 
@@ -354,10 +340,9 @@ fn the_check_runs_once_when_the_app_opens() {
     let (emit, views) = recorder();
     let bridge = Bridge::new()
         .with_emit(emit)
-        .with_version_probe(versions("1.5.2"))
+        .with_version_probe(versions())
         .with_web_get(web(
             Some(r#"{"version":"0.1.13"}"#),
-            Some(r#"{"version":"2.0.5"}"#),
             Some(r#"{"version":"4.8.0"}"#),
             &asked,
         ));
@@ -380,12 +365,11 @@ fn the_check_runs_once_when_the_app_opens() {
         Some(true),
         "the manifest announces 0.1.13 and the run is 0.1.12"
     );
-    assert_eq!(ready.updates.pi.update_available, Some(true));
+    assert_eq!(ready.updates.shell.update_available, Some(true));
     assert_eq!(
         *lock(&asked),
         vec![
             "https://releases.test/latest.json".to_owned(),
-            REGISTRY.to_owned(),
             SHELL_REGISTRY.to_owned()
         ]
     );
@@ -445,10 +429,10 @@ fn the_check_that_runs_at_open_does_not_offer_the_version_the_user_skipped() {
     let (emit, views) = recorder();
     let bridge = Bridge::new()
         .with_emit(emit)
-        .with_version_probe(versions("1.5.2"))
-        .with_web_get(web(None, Some(r#"{"version":"2.0.5"}"#), None, &asked));
+        .with_version_probe(versions())
+        .with_web_get(web(None, Some(r#"{"version":"4.8.0"}"#), &asked));
     bridge.holder.set_app_version("0.1.12");
-    bridge.holder.replace_config(skipping("2.0.5"));
+    bridge.holder.replace_config(skipping("4.8.0"));
 
     bridge.start_updates(None);
 
@@ -456,16 +440,16 @@ fn the_check_that_runs_at_open_does_not_offer_the_version_the_user_skipped() {
         last_answer(&views)
     });
     assert_eq!(
-        ready.updates.pi.latest.as_deref(),
-        Some("2.0.5"),
+        ready.updates.shell.latest.as_deref(),
+        Some("4.8.0"),
         "the published version is still carried"
     );
     assert_eq!(
-        ready.updates.pi.update_available,
+        ready.updates.shell.update_available,
         Some(false),
         "the check that runs at open does not offer the skipped version again"
     );
-    assert_eq!(ready.updates.skipped.as_deref(), Some("2.0.5"));
+    assert_eq!(ready.updates.skipped.as_deref(), Some("4.8.0"));
 }
 
 #[test]
@@ -475,10 +459,10 @@ fn a_version_newer_than_the_skipped_one_is_offered_as_usual() {
     let (emit, views) = recorder();
     let bridge = Bridge::new()
         .with_emit(emit)
-        .with_version_probe(versions("1.5.2"))
-        .with_web_get(web(None, Some(r#"{"version":"2.0.5"}"#), None, &asked));
+        .with_version_probe(versions())
+        .with_web_get(web(None, Some(r#"{"version":"4.8.0"}"#), &asked));
     bridge.holder.set_app_version("0.1.12");
-    bridge.holder.replace_config(skipping("2.0.4"));
+    bridge.holder.replace_config(skipping("4.7.9"));
 
     bridge.start_updates(None);
 
@@ -486,7 +470,7 @@ fn a_version_newer_than_the_skipped_one_is_offered_as_usual() {
         last_answer(&views)
     });
     assert_eq!(
-        ready.updates.pi.update_available,
+        ready.updates.shell.update_available,
         Some(true),
         "a newer version than the skipped one is offered as usual"
     );
@@ -501,7 +485,7 @@ fn a_check_that_learned_nothing_when_the_app_opened_says_nothing() {
     let bridge = Bridge::new()
         .with_emit(emit)
         .with_version_probe(failing)
-        .with_web_get(web(None, None, None, &asked));
+        .with_web_get(web(None, None, &asked));
     bridge.holder.set_app_version("0.1.12");
 
     bridge.start_updates(None);

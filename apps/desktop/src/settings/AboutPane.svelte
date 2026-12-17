@@ -58,9 +58,8 @@
   /** The Updates pane's words: the row names and the "unknown" word are its own. */
   const words = $derived(updatesCopy(language.current))
 
-  /** The installed versions the Updates read already reported, or null. */
+  /** The installed shell version the Updates read already reported, or null. */
   const shellVersion = $derived(updates?.shell?.current ?? null)
-  const piVersion = $derived(updates?.pi?.current ?? null)
 
   /** The one quiet line a read that had nothing to show answered, or none. */
   let unavailable = $state<string | null>(null)
@@ -114,10 +113,6 @@
     <div class="afact">
       <dt>{words.shellLabel}</dt>
       <dd class:aunknown={shellVersion === null}>{shellVersion ?? words.unknownVersion}</dd>
-    </div>
-    <div class="afact">
-      <dt>{words.piLabel}</dt>
-      <dd class:aunknown={piVersion === null}>{piVersion ?? words.unknownVersion}</dd>
     </div>
     <div class="afact">
       <dt>{copy.repository}</dt>

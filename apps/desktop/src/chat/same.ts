@@ -7,33 +7,25 @@ import type {
   ImageView,
   NoticeView,
   PanelView_Serialize as PanelView,
-  ShellView_Serialize as ShellView,
+  ShellView,
   VoiceView_Serialize as VoiceView,
   WelcomeView_Serialize as WelcomeView,
 } from '../contract/bindings'
 
-/** Before the first push: no pi found, nothing chosen, nothing asked. */
+/** Before the first push: the launcher is assumed there and no install ran. */
 export const NO_SHELL: ShellView = {
-  pi_path: null,
-  choice: null,
-  ask: false,
   launcher_found: true,
   install: { type: 'Idle' },
-  restart_needed: false,
 }
 
 /**
  * Whether two pushes say the same about the shell. By value, because every push
  * brings a new object: comparing identity would redraw the app on every text
- * delta, and ignoring it would never draw the answer to the welcome question.
+ * delta, and ignoring it would never draw a launcher or install change.
  */
 export function sameShell(a: ShellView, b: ShellView): boolean {
   return (
-    a.pi_path === b.pi_path &&
-    a.choice === b.choice &&
-    a.ask === b.ask &&
     a.launcher_found === b.launcher_found &&
-    a.restart_needed === b.restart_needed &&
     JSON.stringify(a.install) === JSON.stringify(b.install)
   )
 }

@@ -42,6 +42,7 @@ pub mod state_view;
 pub mod terminal;
 pub mod terminal_commands;
 pub mod theme;
+pub mod update_run;
 pub mod usage_cache;
 pub mod view;
 pub mod window;

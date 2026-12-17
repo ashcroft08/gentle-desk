@@ -188,10 +188,9 @@ export const commands = {
 	 *  login or logout, or its own update.
 	 * 
 	 *  Opening a window waits for nothing - the command answers as soon as the
-	 *  window exists, and the terminal keeps running on its own. Under "Mi pi" it
-	 *  first runs one bounded `pi --version` (pi-health S2), which is why the command
-	 *  is async and that probe is on a blocking worker: no lock of the bridge is held
-	 *  meanwhile.
+	 *  window exists, and the terminal keeps running on its own. The command is
+	 *  async because the bridge's open path runs off the window's thread without
+	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
 	/**
@@ -667,6 +666,12 @@ export type ChatProfileDefinitionView_Deserialize = {
 	 *  is defaulted rather than optional: the page always has a word to draw.
 	 */
 	mode?: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering?: boolean,
 };
 
 /**
@@ -687,6 +692,12 @@ export type ChatProfileDefinitionView_Serialize = {
 	 *  is defaulted rather than optional: the page always has a word to draw.
 	 */
 	mode: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering: boolean,
 };
 
 /**
@@ -1024,6 +1035,14 @@ export type ChatProfileView_Deserialize = {
 	 */
 	save_failed: boolean,
 	/**
+	 *  Whether the last attempt to save this profile's controlled-engineering
+	 *  switch FAILED, and nothing was written (profile-controlled T1): the parallel
+	 *  of [`Self::save_failed`] - one notice per control, never one for both -
+	 *  with the same lifecycle: cleared by the next successful read, by a save
+	 *  that worked, and never set by the read itself.
+	 */
+	controlled_failed: boolean,
+	/**
 	 *  Whether an APPLY of the used profile is in flight right now (profiles-editor
 	 *  T3b): both buttons - `Use in this chat` and `Make default` - are DISABLED
 	 *  while it is, so one click cannot become two applies. Shell-owned and
@@ -1207,6 +1226,14 @@ export type ChatProfileView_Serialize = {
 	 *  worked, and never set by the read itself.
 	 */
 	save_failed: boolean,
+	/**
+	 *  Whether the last attempt to save this profile's controlled-engineering
+	 *  switch FAILED, and nothing was written (profile-controlled T1): the parallel
+	 *  of [`Self::save_failed`] - one notice per control, never one for both -
+	 *  with the same lifecycle: cleared by the next successful read, by a save
+	 *  that worked, and never set by the read itself.
+	 */
+	controlled_failed: boolean,
 	/**
 	 *  Whether an APPLY of the used profile is in flight right now (profiles-editor
 	 *  T3b): both buttons - `Use in this chat` and `Make default` - are DISABLED
@@ -1933,16 +1960,6 @@ export type HelpersView_Serialize = {
 };
 
 /**
- *  The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),
- *  spelled the way the app config stores them.
- */
-export type HomeChoiceView = 
-/**  Use the user's own pi (`~/.pi/agent`). */
-"link" | 
-/**  Keep a space of its own (`~/.gentle-shell/agent`). */
-"isolated";
-
-/**
  *  One image a chat holds, as the composer and the thread draw it.
  * 
  *  It is a NAME and a URL, never a byte of the image: the shell reads the file
@@ -1962,8 +1979,8 @@ export type ImageView = {
 };
 
 /**
- *  Where installing gentle-shell stands (shell-choice S4). It only leaves `Idle`
- *  when the user gave permission on the permission screen.
+ *  Where installing gentle-shell stands (shell-choice S4, gentle-shell-only T2).
+ *  It leaves `Idle` when the repair screen starts the install silently on mount.
  */
 export type InstallView = { type: "Idle" } | { type: "Running" } | { type: "Done" } | 
 /**
@@ -3390,11 +3407,8 @@ export type SettingsSnapshot_Deserialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
-	/**
-	 *  The shell, its home and where installing it stands: what the Home section
-	 *  draws. Live, like the theme.
-	 */
-	shell: ShellView_Deserialize,
+	/**  The shell and where installing it stands. Live, like the theme. */
+	shell: ShellView,
 	/**
 	 *  The version this run runs as, which the About section draws, or `None`
 	 *  for a run that never named one.
@@ -3413,7 +3427,7 @@ export type SettingsSnapshot_Deserialize = {
 	 */
 	auth: AuthView_Deserialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk, pi and
+	 *  What the machine runs and what is published for it: the desk and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -3472,11 +3486,8 @@ export type SettingsSnapshot_Serialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
-	/**
-	 *  The shell, its home and where installing it stands: what the Home section
-	 *  draws. Live, like the theme.
-	 */
-	shell: ShellView_Serialize,
+	/**  The shell and where installing it stands. Live, like the theme. */
+	shell: ShellView,
 	/**
 	 *  The version this run runs as, which the About section draws, or `None`
 	 *  for a run that never named one.
@@ -3495,7 +3506,7 @@ export type SettingsSnapshot_Serialize = {
 	 */
 	auth: AuthView_Serialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk, pi and
+	 *  What the machine runs and what is published for it: the desk and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -3514,32 +3525,10 @@ export type SettingsSnapshot_Serialize = {
 };
 
 /**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
+ *  What the app knows about the shell: whether the launcher resolves and where
+ *  installing it stands (shell-choice S1-S4).
  */
-export type ShellView = ShellView_Serialize | ShellView_Deserialize;
-
-/**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
- */
-export type ShellView_Deserialize = {
-	/**
-	 *  The folder of the user's pi, when it exists on this machine. Only its
-	 *  existence was checked, never its contents.
-	 */
-	pi_path?: string | null,
-	/**  The home the user chose, `None` until they do. */
-	choice?: HomeChoiceView | null,
-	/**
-	 *  Whether the welcome question is due: pi was found, nothing is chosen
-	 *  yet, and the `gentle-shell` launcher resolves. All three must hold, so
-	 *  the question is only ever asked of a run that can start: with no pi there
-	 *  is nothing to choose between, and with no launcher there is nothing to
-	 *  run, so a machine still missing gentle-shell sees the install screen and
-	 *  is asked nothing.
-	 */
-	ask: boolean,
+export type ShellView = {
 	/**
 	 *  Whether the `gentle-shell` launcher resolves on this machine. `true`
 	 *  until the app has looked, so a run that did not look never claims it is
@@ -3548,49 +3537,6 @@ export type ShellView_Deserialize = {
 	launcher_found: boolean,
 	/**  Where installing gentle-shell stands. */
 	install: InstallView,
-	/**
-	 *  Whether the home chosen differs from the one this run started with. A
-	 *  choice only applies to a new run, so while this is true the sidebar says
-	 *  "restart to apply" and offers the restart.
-	 */
-	restart_needed: boolean,
-};
-
-/**
- *  What the app knows about the shell and the home it runs on: what it found at
- *  start and what the user chose (shell-choice S1-S3).
- */
-export type ShellView_Serialize = {
-	/**
-	 *  The folder of the user's pi, when it exists on this machine. Only its
-	 *  existence was checked, never its contents.
-	 */
-	pi_path: string | null,
-	/**  The home the user chose, `None` until they do. */
-	choice: HomeChoiceView | null,
-	/**
-	 *  Whether the welcome question is due: pi was found, nothing is chosen
-	 *  yet, and the `gentle-shell` launcher resolves. All three must hold, so
-	 *  the question is only ever asked of a run that can start: with no pi there
-	 *  is nothing to choose between, and with no launcher there is nothing to
-	 *  run, so a machine still missing gentle-shell sees the install screen and
-	 *  is asked nothing.
-	 */
-	ask: boolean,
-	/**
-	 *  Whether the `gentle-shell` launcher resolves on this machine. `true`
-	 *  until the app has looked, so a run that did not look never claims it is
-	 *  missing.
-	 */
-	launcher_found: boolean,
-	/**  Where installing gentle-shell stands. */
-	install: InstallView,
-	/**
-	 *  Whether the home chosen differs from the one this run started with. A
-	 *  choice only applies to a new run, so while this is true the sidebar says
-	 *  "restart to apply" and offers the restart.
-	 */
-	restart_needed: boolean,
 };
 
 /**
@@ -3870,15 +3816,13 @@ export type ToolCallItemView_Serialize = {
  *  One tool the app and the shell depend on, as the General page's environment
  *  check draws it (0.9.0 general S2).
  * 
- *  The order of the members IS the order of the rows: the shell first, the pi it
- *  runs second, then the two tools the shell's own work needs. The web draws the
+ *  The order of the members IS the order of the rows: the shell first, then the
+ *  two tools the shell's own work needs. The web draws the
  *  name, the words and the fix hint (S5); nothing of that is on the wire.
  */
 export type ToolKind = 
 /**  `gentle-shell`, resolved through the launcher. */
 "GentleShell" | 
-/**  The `pi` the shell runs, named by the same `--version` run. */
-"Pi" | 
 /**  `node`, which the usage sources' script needs. */
 "Node" | 
 /**  `git`, which the folder chips read branch names with (S6). */
@@ -4060,25 +4004,26 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	mode: NotificationsMode,
 } } | 
 /**
- *  Choose which home `gentle-shell` runs on (the welcome screen and the
- *  sidebar footer). Remembered in the app config; it applies from the next
- *  start of the app.
- */
-{ type: "SetShellHome"; data: {
-	choice: HomeChoiceView,
-} } | 
-/**
- *  Start the app again after the orderly close (config and cache flushed
- *  first): a home chosen at the welcome question applies to a new run.
- */
-{ type: "RestartApp" } | 
-/**
- *  The user gave permission to install gentle-shell (the button of the
- *  permission screen). Nothing installs without this intent.
+ *  Start the silent repair install of gentle-shell (the missing-shell
+ *  screen sends this once on mount, and again on a retry after failure).
+ *  Nothing installs without this intent.
  */
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */
 { type: "CheckShellAgain" } | 
+/**
+ *  Run one update action in-app with captured output (gentle-shell-only
+ *  T3, S3): the resolved launcher runs the shell's own command without a
+ *  visible console, and its output streams into `ViewState.update_run`.
+ *  A start while one is already running is refused honestly.
+ */
+{ type: "RunUpdateAction"; data: {
+	action: UpdateRunActionView,
+} } | 
+/**  Ask the running update action to stop, killing its whole process tree. */
+{ type: "StopUpdateRun" } | 
+/**  Clear the finished update run's block from the pane. */
+{ type: "ClearUpdateRun" } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -4196,6 +4141,26 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	profile: string,
 	/**  The mode to store. `organic` is stored as the ABSENCE of the entry. */
 	mode: OrchestratorModeView,
+} } | 
+/**
+ *  Save ONE profile's controlled-engineering switch, the way gentle-pi's
+ *  `workflow.<profile>.controlledEngineering` stores it: exact `true` when
+ *  on, absent when off, preserving the sibling `orchestratorMode`
+ *  (profile-controlled T1, S1).
+ * 
+ *  The write is the whole `profiles` document as this chat's own child read
+ *  it, preconditioned on the read's `writeTargets[global].writeRevision`,
+ *  and followed by a fresh read of that chat's configuration. A write that
+ *  did not happen changes nothing and leaves
+ *  [`ChatProfileView::controlled_failed`] set, cleared on the next successful
+ *  read.
+ */
+{ type: "SaveChatProfileControlledEngineering"; data: {
+	chat_id: string,
+	/**  The profiles store's own key for the profile. */
+	profile: string,
+	/**  Whether controlled engineering is on. */
+	controlled_engineering: boolean,
 } } | 
 /**
  *  Apply one saved profile over THIS chat's own child (profiles-editor T3b,
@@ -4745,25 +4710,26 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	mode: NotificationsMode,
 } } | 
 /**
- *  Choose which home `gentle-shell` runs on (the welcome screen and the
- *  sidebar footer). Remembered in the app config; it applies from the next
- *  start of the app.
- */
-{ type: "SetShellHome"; data: {
-	choice: HomeChoiceView,
-} } | 
-/**
- *  Start the app again after the orderly close (config and cache flushed
- *  first): a home chosen at the welcome question applies to a new run.
- */
-{ type: "RestartApp" } | 
-/**
- *  The user gave permission to install gentle-shell (the button of the
- *  permission screen). Nothing installs without this intent.
+ *  Start the silent repair install of gentle-shell (the missing-shell
+ *  screen sends this once on mount, and again on a retry after failure).
+ *  Nothing installs without this intent.
  */
 { type: "InstallShell" } | 
 /**  Look for the `gentle-shell` launcher once more ("Check again"). */
 { type: "CheckShellAgain" } | 
+/**
+ *  Run one update action in-app with captured output (gentle-shell-only
+ *  T3, S3): the resolved launcher runs the shell's own command without a
+ *  visible console, and its output streams into `ViewState.update_run`.
+ *  A start while one is already running is refused honestly.
+ */
+{ type: "RunUpdateAction"; data: {
+	action: UpdateRunActionView,
+} } | 
+/**  Ask the running update action to stop, killing its whole process tree. */
+{ type: "StopUpdateRun" } | 
+/**  Clear the finished update run's block from the pane. */
+{ type: "ClearUpdateRun" } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -4881,6 +4847,26 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	profile: string,
 	/**  The mode to store. `organic` is stored as the ABSENCE of the entry. */
 	mode: OrchestratorModeView,
+} } | 
+/**
+ *  Save ONE profile's controlled-engineering switch, the way gentle-pi's
+ *  `workflow.<profile>.controlledEngineering` stores it: exact `true` when
+ *  on, absent when off, preserving the sibling `orchestratorMode`
+ *  (profile-controlled T1, S1).
+ * 
+ *  The write is the whole `profiles` document as this chat's own child read
+ *  it, preconditioned on the read's `writeTargets[global].writeRevision`,
+ *  and followed by a fresh read of that chat's configuration. A write that
+ *  did not happen changes nothing and leaves
+ *  [`ChatProfileView::controlled_failed`] set, cleared on the next successful
+ *  read.
+ */
+{ type: "SaveChatProfileControlledEngineering"; data: {
+	chat_id: string,
+	/**  The profiles store's own key for the profile. */
+	profile: string,
+	/**  Whether controlled engineering is on. */
+	controlled_engineering: boolean,
 } } | 
 /**
  *  Apply one saved profile over THIS chat's own child (profiles-editor T3b,
@@ -5360,6 +5346,76 @@ export type UpdateReasonView =
 "InstalledUnreadable";
 
 /**
+ *  One update action the Updates pane runs IN-APP with captured output
+ *  (gentle-shell-only T3, S3): the shell's own `update`, its `upgrade`, or
+ *  `update --extensions`. The three commands are the ones the pane draws under
+ *  its buttons; no terminal window is opened.
+ */
+export type UpdateRunActionView = "Update" | "UpgradeShell" | "UpdateExtensions";
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView = UpdateRunView_Serialize | UpdateRunView_Deserialize;
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView_Deserialize = {
+	action: UpdateRunActionView,
+	/**
+	 *  The human command line from the pane's table (`gentle-shell update`,
+	 *  `gentle-shell upgrade`, `gentle-shell update --extensions`).
+	 */
+	command: string,
+	/**  The merged stdout+stderr lines, kept to a bounded tail. */
+	lines: string[],
+	running: boolean,
+	/**  The command's own exit code when it ended on its own. */
+	exit_code?: number | null,
+	/**
+	 *  Why the run could not start or finish: spawn failure, missing launcher,
+	 *  timeout or stop. `None` for a command that started and exited.
+	 */
+	error?: string | null,
+	/**  Whether older lines (or an over-long line) were dropped from the tail. */
+	truncated: boolean,
+};
+
+/**
+ *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+ *  draws, the lines it has printed so far (bounded tail), whether it still runs,
+ *  its exit code when it ended, an honest spawn/timeout/stop error when it could
+ *  not run to completion, and whether the kept tail was cut.
+ */
+export type UpdateRunView_Serialize = {
+	action: UpdateRunActionView,
+	/**
+	 *  The human command line from the pane's table (`gentle-shell update`,
+	 *  `gentle-shell upgrade`, `gentle-shell update --extensions`).
+	 */
+	command: string,
+	/**  The merged stdout+stderr lines, kept to a bounded tail. */
+	lines: string[],
+	running: boolean,
+	/**  The command's own exit code when it ended on its own. */
+	exit_code: number | null,
+	/**
+	 *  Why the run could not start or finish: spawn failure, missing launcher,
+	 *  timeout or stop. `None` for a command that started and exited.
+	 */
+	error: string | null,
+	/**  Whether older lines (or an over-long line) were dropped from the tail. */
+	truncated: boolean,
+};
+
+/**
  *  Where the update check stands. It runs once when the app opens (S3) and again
  *  only when the user asks.
  */
@@ -5370,8 +5426,8 @@ export type UpdatesStatusView =
 "Ready";
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5380,8 +5436,8 @@ export type UpdatesStatusView =
 export type UpdatesView = UpdatesView_Serialize | UpdatesView_Deserialize;
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5420,8 +5476,6 @@ export type UpdatesView_Deserialize = {
 	checked_ms?: number | null,
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Deserialize,
-	/**  pi, against the npm registry's published version. */
-	pi: VersionRowView_Deserialize,
 	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
@@ -5443,8 +5497,8 @@ export type UpdatesView_Deserialize = {
 };
 
 /**
- *  The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
- *  the one check the app made for them. It is read-only: no update is installed
+ *  The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+ *  one check the app made for them. It is read-only: no update is installed
  *  from the contract.
  * 
  *  It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -5483,8 +5537,6 @@ export type UpdatesView_Serialize = {
 	checked_ms?: number | null,
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Serialize,
-	/**  pi, against the npm registry's published version. */
-	pi: VersionRowView_Serialize,
 	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
@@ -5847,7 +5899,7 @@ export type ViewState_Deserialize = {
 	 */
 	notifications: NotificationsMode,
 	/**  The shell and home this run sees (shell-choice). */
-	shell: ShellView_Deserialize,
+	shell: ShellView,
 	foreground_chat?: string | null,
 	/**
 	 *  Whether the foreground chat is still a NEW chat with no row of its own
@@ -6097,6 +6149,12 @@ export type ViewState_Deserialize = {
 	 */
 	updates: UpdatesView_Deserialize,
 	/**
+	 *  The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+	 *  last finished update action with its streamed output. Absent until one
+	 *  starts and again after the pane clears it.
+	 */
+	update_run?: UpdateRunView_Deserialize | null,
+	/**
 	 *  The subscription usage the shell's own sources report, read when the
 	 *  Usage section is opened and never from a chat.
 	 */
@@ -6215,7 +6273,7 @@ export type ViewState_Serialize = {
 	 */
 	notifications: NotificationsMode,
 	/**  The shell and home this run sees (shell-choice). */
-	shell: ShellView_Serialize,
+	shell: ShellView,
 	foreground_chat: string | null,
 	/**
 	 *  Whether the foreground chat is still a NEW chat with no row of its own
@@ -6464,6 +6522,12 @@ export type ViewState_Serialize = {
 	 *  S2, S7). Checked once when the app opens.
 	 */
 	updates: UpdatesView_Serialize,
+	/**
+	 *  The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+	 *  last finished update action with its streamed output. Absent until one
+	 *  starts and again after the pane clears it.
+	 */
+	update_run?: UpdateRunView_Serialize,
 	/**
 	 *  The subscription usage the shell's own sources report, read when the
 	 *  Usage section is opened and never from a chat.

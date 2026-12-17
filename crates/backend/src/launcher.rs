@@ -12,11 +12,23 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// A program plus the leading arguments needed to run `gentle-shell` with it.
+/// A program plus the leading arguments needed to run `gentle-shell` with it,
+/// and the environment additions that child needs (the bundled runtime's PATH
+/// and `npm_config_prefix`; empty for a global/PATH launcher).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launcher {
     pub program: PathBuf,
     pub args: Vec<OsString>,
+    pub env: Vec<(OsString, OsString)>,
+}
+
+impl Launcher {
+    /// Applies the launcher's environment additions to a child command. Every
+    /// spawn path calls this so a bundled node/npm and the local npm prefix
+    /// reach the child, including `gentle-shell upgrade` and its nested npm.
+    pub fn apply_env(&self, command: &mut std::process::Command) {
+        command.envs(self.env.iter().map(|(name, value)| (name, value)));
+    }
 }
 
 /// The environment inputs resolution depends on.
@@ -30,16 +42,186 @@ pub struct LauncherEnv {
     /// folder, which is where `npm install -g` puts the shim and which is not
     /// usually on `PATH`.
     pub extra_dirs: Vec<PathBuf>,
+    /// Where the bundled shell runtime sits (`runtime/shell` next to the app
+    /// exe in an installed build, or `GENTLE_DESK_BUNDLED_RUNTIME` for tests).
+    pub bundled_runtime: Option<PathBuf>,
 }
 
 impl LauncherEnv {
     pub fn from_process() -> Self {
+        let exe = std::env::current_exe().ok();
         Self {
             gentle_shell_bin: std::env::var_os("GENTLE_SHELL_BIN").filter(|v| !v.is_empty()),
             path: std::env::var_os("PATH"),
             extra_dirs: extra_dirs_from(std::env::var_os("APPDATA").as_deref(), cfg!(windows)),
+            bundled_runtime: bundled_runtime_root(
+                std::env::var_os("GENTLE_DESK_BUNDLED_RUNTIME").filter(|v| !v.is_empty()),
+                exe.as_deref(),
+            ),
         }
     }
+}
+
+/// The bundled runtime root: the test/dev seam variable when set, otherwise
+/// `runtime/shell` beside the running executable (where NSIS places the Tauri
+/// `bundle.resources` directory).
+fn bundled_runtime_root(override_value: Option<OsString>, exe: Option<&Path>) -> Option<PathBuf> {
+    if let Some(value) = override_value.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(value));
+    }
+    exe.and_then(Path::parent)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join("runtime").join("shell"))
+}
+
+/// A bundled Windows runtime next to the executable (or pointed at by
+/// `GENTLE_DESK_BUNDLED_RUNTIME`): portable Node plus the local npm prefix
+/// where `gentle-pi` is installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BundledRuntime {
+    pub root: PathBuf,
+    pub node_dir: PathBuf,
+    pub node: PathBuf,
+    pub app: PathBuf,
+    pub npm_cli: PathBuf,
+}
+
+impl BundledRuntime {
+    pub fn detect(env: &LauncherEnv, windows: bool) -> Option<Self> {
+        let root = env.bundled_runtime.as_ref()?;
+        let node_dir = root.join("node");
+        let node = node_dir.join(if windows { "node.exe" } else { "node" });
+        if !node.is_file() {
+            return None;
+        }
+        let app = root.join("app");
+        let npm_cli = node_dir
+            .join("node_modules")
+            .join("npm")
+            .join("bin")
+            .join("npm-cli.js");
+        Some(Self {
+            root: root.clone(),
+            node_dir,
+            node,
+            app,
+            npm_cli,
+        })
+    }
+
+    /// The `gentle-pi` JS entry, read from the package's own `package.json`
+    /// `bin` (or `main`) entry, with the app-prefix npm shim as a fallback.
+    pub fn entry(&self) -> Option<PathBuf> {
+        let package_dir = self.app.join("node_modules").join("gentle-pi");
+        let package_json = package_dir.join("package.json");
+        if let Ok(text) = std::fs::read_to_string(&package_json) {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                if let Some(relative) = package_entry(&value) {
+                    let entry = join_relative(&package_dir, &relative);
+                    if entry.is_file() {
+                        return Some(entry);
+                    }
+                }
+            }
+        }
+        for shim in [
+            self.app.join("gentle-shell.cmd"),
+            self.app.join("bin").join("gentle-shell"),
+        ] {
+            if !shim.is_file() {
+                continue;
+            }
+            let dir = shim.parent().unwrap_or(&self.app);
+            if let Some(entry) = std::fs::read_to_string(&shim)
+                .ok()
+                .and_then(|text| shim_js_entry(&text))
+                .map(|relative| join_relative(dir, &relative))
+                .filter(|entry| entry.is_file())
+            {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The environment additions for every child of this runtime: PATH prefixed
+    /// with the bundled node and npm-prefix directories, and
+    /// `npm_config_prefix` pointing at the bundled app prefix so `gentle-shell
+    /// upgrade`/`update` update the bundled copy from npm.
+    pub fn env_additions(&self, current_path: Option<&OsStr>) -> Vec<(OsString, OsString)> {
+        let mut dirs = vec![self.node_dir.clone(), self.app.clone()];
+        if let Some(path) = current_path {
+            dirs.extend(std::env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()));
+        }
+        let path = std::env::join_paths(&dirs).unwrap_or_else(|_| {
+            let mut joined = OsString::new();
+            for (index, dir) in dirs.iter().enumerate() {
+                if index > 0 {
+                    joined.push(if cfg!(windows) { ";" } else { ":" });
+                }
+                joined.push(dir);
+            }
+            joined
+        });
+        vec![
+            (OsString::from("PATH"), path),
+            (
+                OsString::from("npm_config_prefix"),
+                self.app.as_os_str().to_os_string(),
+            ),
+        ]
+    }
+
+    /// The bundled npm command when the Node archive carries npm: the bundled
+    /// node running npm's `npm-cli.js`, so no host npm/cmd.exe is needed.
+    pub fn npm_command(&self) -> Option<(PathBuf, Vec<OsString>)> {
+        self.npm_cli.is_file().then(|| {
+            (
+                self.node.clone(),
+                vec![self.npm_cli.clone().into_os_string()],
+            )
+        })
+    }
+}
+
+/// `base` with a package-relative path (written with `/` in package.json)
+/// appended component by component, so the result carries the platform's own
+/// separators.
+fn join_relative(base: &Path, relative: &str) -> PathBuf {
+    let mut joined = base.to_path_buf();
+    for part in relative.split(['/', '\\']).filter(|part| !part.is_empty()) {
+        joined.push(part);
+    }
+    joined
+}
+
+/// The `bin` (or `main`) entry of a package.json value as a relative path.
+fn package_entry(value: &serde_json::Value) -> Option<String> {
+    if let Some(bin) = value.get("bin") {
+        match bin {
+            serde_json::Value::String(entry) if !entry.is_empty() => return Some(entry.clone()),
+            serde_json::Value::Object(map) => {
+                if let Some(entry) = map.get("gentle-shell").and_then(serde_json::Value::as_str) {
+                    return Some(entry.to_owned());
+                }
+                if let Some(entry) = map.values().filter_map(serde_json::Value::as_str).next() {
+                    return Some(entry.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    value
+        .get("main")
+        .and_then(serde_json::Value::as_str)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+}
+
+/// The bundled runtime of this environment, when `env` names one with a Node
+/// executable. Used by the launcher and by the bundled installer/usage probes.
+pub fn bundled_runtime(env: &LauncherEnv) -> Option<BundledRuntime> {
+    BundledRuntime::detect(env, cfg!(windows))
 }
 
 /// The folders searched after `PATH`. On Windows that is the npm global folder
@@ -91,6 +273,15 @@ pub fn resolve(env: &LauncherEnv) -> Result<Launcher, LauncherError> {
 
 /// Same as [`resolve`] with the platform explicit, so both branches are testable anywhere.
 pub fn resolve_for(env: &LauncherEnv, windows: bool) -> Result<Launcher, LauncherError> {
+    if let Some(runtime) = BundledRuntime::detect(env, windows) {
+        if let Some(entry) = runtime.entry() {
+            return Ok(Launcher {
+                program: runtime.node.clone(),
+                args: vec![entry.into()],
+                env: runtime.env_additions(env.path.as_deref()),
+            });
+        }
+    }
     if let Some(bin) = &env.gentle_shell_bin {
         let bin = PathBuf::from(bin);
         if !bin.is_file() {
@@ -138,6 +329,7 @@ fn launcher_for_file(file: &Path, env: &LauncherEnv, windows: bool) -> Launcher 
         _ => Launcher {
             program: file.to_path_buf(),
             args: Vec::new(),
+            env: Vec::new(),
         },
     }
 }
@@ -164,6 +356,7 @@ fn node_launcher(
     Launcher {
         program,
         args: vec![entry.into()],
+        env: Vec::new(),
     }
 }
 
@@ -180,6 +373,7 @@ fn resolve_shim(shim: &Path, env: &LauncherEnv) -> Launcher {
     Launcher {
         program: PathBuf::from("cmd.exe"),
         args: vec!["/c".into(), shim.into()],
+        env: Vec::new(),
     }
 }
 

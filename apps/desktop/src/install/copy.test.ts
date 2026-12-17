@@ -19,7 +19,6 @@ const ENGLISH = {
     'It looked for gentle-shell in the folders of PATH and in the npm global folder (%APPDATA%\\npm). GENTLE_SHELL_BIN can point at it where it lives.',
   installs:
     'This installs the gentle-shell program only, about 250 MB, in the npm global folder. It makes no place for chats or sign-ins.',
-  home: 'Where your chats and sign-ins live is a separate choice, made next: your own pi, or a space of its own.',
   warning: 'The install changes this computer: it needs Node and npm, and it can take a few minutes.',
   install: 'Install gentle-shell',
   checkAgain: 'Check again',
@@ -39,7 +38,6 @@ const SPANISH = {
     'Buscó gentle-shell en las carpetas de PATH y en la carpeta global de npm (%APPDATA%\\npm). GENTLE_SHELL_BIN puede apuntar a donde esté.',
   installs:
     'Esto instala solo el programa gentle-shell, unos 250 MB, en la carpeta global de npm. No crea un lugar para chats ni para inicios de sesión.',
-  home: 'Dónde viven tus chats e inicios de sesión es una elección aparte, que viene después: tu propio pi, o un espacio propio.',
   warning: 'La instalación cambia este equipo: necesita Node y npm, y puede tardar unos minutos.',
   install: 'Instalar gentle-shell',
   checkAgain: 'Comprobar de nuevo',

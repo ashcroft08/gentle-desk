@@ -30,7 +30,7 @@
 import type { LanguageView, UpdateReasonView } from '../contract/bindings'
 
 /** Which piece a row is, for the one sentence that names it. */
-export type ReasonRow = 'app' | 'pi' | 'shell'
+export type ReasonRow = 'app' | 'shell'
 
 /** The Updates pane's own words for one language. */
 export interface UpdatesCopy {
@@ -50,7 +50,6 @@ export interface UpdatesCopy {
   notCheckedTag: string
   /** How each piece of this machine is named: no file, no product's file name. */
   appLabel: string
-  piLabel: string
   shellLabel: string
   /** What a version the check could not read is drawn as, never a guess. */
   unknownVersion: string
@@ -62,8 +61,16 @@ export interface UpdatesCopy {
   rowReason: (row: ReasonRow, reason: UpdateReasonView) => string
   /** What a skip means, on the row that carries it. */
   skippedNote: (version: string) => string
-  /** What the two terminal actions do, once there is one on screen. */
+  /** What the two in-app update actions do, once there is one on screen. */
   updateInTerminal: string
+  /** The in-app run block's state words, exit code and controls (T3, S3). */
+  updateRunning: string
+  updateDone: string
+  updateFailed: string
+  exitCode: (code: number) => string
+  outputTruncated: string
+  stopUpdate: string
+  clearUpdate: string
   /** Why the extensions button has no state to wait for (D14). */
   extensionsNote: string
   /**
@@ -88,12 +95,6 @@ export interface UpdatesCopy {
   packagesNeedsSession: string
   /** The app's own release is not a terminal's job: the banner installs it. */
   appUpdatesItself: string
-  /**
-   * What the line under "Update Gentle Shell" says when Mi pi has no measured
-   * stable version to install (updates-by-home S4): the honest clause, never a
-   * guessed `@latest` and never the other home's upgrade.
-   */
-  noStableLatest: string
   /**
    * When the rows were last read (S8, D11): the house's own age (`hace 3m`) or the
    * one word it answers for something just read, and `never` before any check.
@@ -126,9 +127,7 @@ function rowReason(row: ReasonRow, reason: UpdateReasonView): string {
   const subject =
     row === 'app'
       ? 'the latest version of this app'
-      : row === 'pi'
-        ? 'the latest pi version on npm'
-        : 'the latest gentle-shell version on npm'
+      : 'the latest gentle-shell version on npm'
   return `Could not check ${subject}: ${clause}.`
 }
 
@@ -145,17 +144,21 @@ const ENGLISH: UpdatesCopy = {
   upToDate: 'Everything is up to date',
   notCheckedTag: 'Not checked',
   appLabel: 'This app',
-  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'unknown',
   rowReason,
   skippedNote: (version) => `You skipped ${version}: it is not offered again when the app opens.`,
-  updateInTerminal:
-    'Update and Update Gentle Shell open a terminal window; read what it says there.',
+  updateInTerminal: 'Updates run here and show what they print.',
+  updateRunning: 'Running',
+  updateDone: 'Done',
+  updateFailed: 'Failed',
+  exitCode: (code) => `exit code ${code}`,
+  outputTruncated: 'output cut at the bound',
+  stopUpdate: 'Stop',
+  clearUpdate: 'Clear',
   extensionsNote:
     'There is no way to tell which ones are behind with this Gentle Shell. Update extensions updates all of them, so this button is always offered and safe to use any time.',
   appUpdatesItself: 'This app updates itself: use the update banner at the top.',
-  noStableLatest: 'Without a measured stable version, nothing is installed.',
   packagesBehind: (count) =>
     count === 1
       ? '1 extension has an update available'
@@ -195,7 +198,6 @@ const SPANISH: typeof ENGLISH = {
   appLabel: 'Esta app',
   // `pi` is the name the terminal gives that piece; `Gentle Shell` is the
   // product's, and a product's name is not translated (D10).
-  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'desconocida',
   rowReason: (row, reason) => {
@@ -209,18 +211,21 @@ const SPANISH: typeof ENGLISH = {
     const subject =
       row === 'app'
         ? 'la última versión de esta app'
-        : row === 'pi'
-          ? 'la última versión de pi en npm'
-          : 'la última versión de gentle-shell en npm'
+        : 'la última versión de gentle-shell en npm'
     return `No se pudo comprobar ${subject}: ${clause}.`
   },
   skippedNote: (version) => `Omitiste la ${version}: no se vuelve a ofrecer al abrir la app.`,
-  updateInTerminal:
-    'Actualizar y Actualizar Gentle Shell abren una ventana de terminal; lee lo que dice allí.',
+  updateInTerminal: 'Las actualizaciones se ejecutan aquí y muestran lo que imprimen.',
+  updateRunning: 'Ejecutando',
+  updateDone: 'Hecho',
+  updateFailed: 'Falló',
+  exitCode: (code) => `código de salida ${code}`,
+  outputTruncated: 'salida cortada en el límite',
+  stopUpdate: 'Detener',
+  clearUpdate: 'Limpiar',
   extensionsNote:
     'No se puede saber cuáles están desactualizadas con este Gentle Shell. Actualizar extensiones las actualiza todas, así que este botón se ofrece siempre y es seguro usarlo en cualquier momento.',
   appUpdatesItself: 'Esta app se actualiza sola: usa el aviso de actualización de la parte superior.',
-  noStableLatest: 'Sin una versión estable medida, no se instala nada.',
   packagesBehind: (count) =>
     count === 1
       ? '1 extensión con actualización disponible'

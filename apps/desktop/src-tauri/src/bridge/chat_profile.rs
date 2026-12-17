@@ -34,8 +34,8 @@ use std::path::{Component, Path, PathBuf};
 use gentle_app::{ChatCommand, ChatId};
 use gentle_core::i18n::Language;
 use gentle_core::rpc::config_store::{
-    FallbacksDocument, OrchestratorMode, PinLayer, PinSource, PinsValue, ProfilesDocument,
-    SetConfigOutcome,
+    FallbacksDocument, OrchestratorMode, PinLayer, PinSource, PinsValue, ProfileWorkflow,
+    ProfilesDocument, SetConfigOutcome,
 };
 use gentle_core::rpc::profile_apply::ApplyProfileOutcome;
 use gentle_core::rpc::NoAnswer;
@@ -88,6 +88,7 @@ pub fn compose(chat: &ChatId, read: &ChatConfigRead, session: Option<&str>) -> C
         // is built (T3-mode, T3b, T5).
         saving: false,
         save_failed: false,
+        controlled_failed: false,
         applying: false,
         apply_notice: None,
         apply_answer: None,
@@ -119,6 +120,9 @@ pub(super) struct ProfileWork {
     pub(super) reading: bool,
     pub(super) saving: bool,
     pub(super) failed: bool,
+    /// The controlled-engineering switch's own failed notice: parallel to
+    /// `failed` so one control's failure never lights the other's line.
+    pub(super) controlled_failed: bool,
     /// An APPLY of one of this chat's profiles is in flight (profiles-editor
     /// T3b): both buttons are drawn disabled while it is, and a second ask is
     /// dropped rather than queued - the same rule the read and the save keep.
@@ -188,6 +192,7 @@ impl ChatWork {
         match command {
             ChatCommand::ReadChatProfile { .. } => Some(Self::Read),
             ChatCommand::SetChatProfileMode { .. }
+            | ChatCommand::SetChatProfileControlledEngineering { .. }
             | ChatCommand::SetChatProfileChain { .. }
             | ChatCommand::SetChatProfileAgent { .. }
             | ChatCommand::SetChatProfileNew { .. }
@@ -335,6 +340,10 @@ fn definitions(
                 .collect(),
             chains: chains(fallbacks, name),
             mode: mode(profiles.workflow.get(name)),
+            controlled_engineering: profiles
+                .workflow
+                .get(name)
+                .is_some_and(|workflow| workflow.controlled_engineering),
         })
         .collect()
 }
@@ -345,8 +354,8 @@ fn definitions(
 /// The entry is stored PER PROFILE, which is why a change in the terminal reaches
 /// every chat that uses the profile (L20): the mode is the profile's, never one
 /// chat's.
-fn mode(recorded: Option<&OrchestratorMode>) -> OrchestratorModeView {
-    match recorded {
+fn mode(recorded: Option<&ProfileWorkflow>) -> OrchestratorModeView {
+    match recorded.map(|workflow| workflow.mode) {
         Some(OrchestratorMode::FullDelegation) => OrchestratorModeView::FullDelegation,
         Some(OrchestratorMode::Organic) | None => OrchestratorModeView::Organic,
     }
@@ -577,6 +586,7 @@ impl AppStateHolder {
                 // by a human.
                 if reached {
                     state.failed = false;
+                    state.controlled_failed = false;
                     state.chain_failed = false;
                     state.agents_failed = false;
                     state.new_profile_failed = false;
@@ -635,6 +645,17 @@ impl AppStateHolder {
     /// saved, and a chat that closed meanwhile is dropped with its state.
     pub fn note_chat_mode_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
         self.note_chat_mode(
+            chat,
+            &ModeWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
+            &ChatConfigRead::unasked(),
+        )
+    }
+
+    /// Records that an attempt to save `chat`'s controlled-engineering switch
+    /// could not even START: the worker thread its command runs on could not be
+    /// created, so nothing was written and one short line says so.
+    pub fn note_chat_controlled_unstarted(&self, chat: &ChatId) -> Option<ViewState> {
+        self.note_chat_controlled(
             chat,
             &ModeWriteResult::failed(SetConfigOutcome::NoAnswer(NoAnswer::NotConnected)),
             &ChatConfigRead::unasked(),
@@ -1031,6 +1052,33 @@ impl AppStateHolder {
         Some(self.push_view())
     }
 
+    /// Records what one attempt to save a profile's controlled-engineering switch
+    /// came to, with the configuration the attempt re-read, and answers the slice
+    /// to push (profile-controlled T1). The parallel of [`Self::note_chat_mode`],
+    /// in the controlled switch's own notice (`controlled_failed`).
+    pub fn note_chat_controlled(
+        &self,
+        chat: &ChatId,
+        result: &ModeWriteResult,
+        read: &ChatConfigRead,
+    ) -> Option<ViewState> {
+        if !self.is_open(chat) {
+            lock(&self.profile_work).remove(chat.as_str());
+            return None;
+        }
+        {
+            let mut held = lock(&self.profile_work);
+            let state = held.entry(chat.as_str().to_owned()).or_default();
+            state.saving = false;
+            state.controlled_failed = !result.saved();
+        }
+        if reached_a_store(read) {
+            let view = self.compose_view(chat, read);
+            self.install_chat_profile(view);
+        }
+        Some(self.push_view())
+    }
+
     /// Records that an attempt to APPLY one of `chat`'s profiles could not even
     /// START: the worker thread its command runs on could not be created, so the
     /// request never left and will never answer (profiles-editor T3b, L17(a)).
@@ -1195,6 +1243,7 @@ impl AppStateHolder {
         let state = work.get(&view.chat_id).cloned().unwrap_or_default();
         view.saving = state.saving;
         view.save_failed = state.failed;
+        view.controlled_failed = state.controlled_failed;
         view.applying = state.applying;
         view.apply_notice = state.notice;
         view.apply_answer = state.answer;
@@ -1515,6 +1564,56 @@ mod tests {
             "the mode is stored PER PROFILE: another name's entry says nothing about this one"
         );
         assert_eq!(mode_of(&read, "busy"), OrchestratorModeView::Organic);
+    }
+
+    /// The controlled-engineering flag the view carries for one profile of `read`.
+    fn controlled_of(read: &ChatConfigRead, name: &str) -> bool {
+        view_of(read, None)
+            .profiles
+            .iter()
+            .find(|profile| profile.name == name)
+            .expect("the store defines the profile")
+            .controlled_engineering
+    }
+
+    #[test]
+    fn a_profile_whose_workflow_enables_controlled_engineering_carries_it() {
+        let read = with_workflow(serde_json::json!({
+            "busy": {"orchestratorMode": "full-delegation", "controlledEngineering": true}
+        }));
+
+        assert!(controlled_of(&read, "busy"));
+        assert_eq!(mode_of(&read, "busy"), OrchestratorModeView::FullDelegation);
+        assert!(
+            !controlled_of(&read, "quiet"),
+            "an absent entry reads controlled engineering off"
+        );
+    }
+
+    #[test]
+    fn controlled_engineering_that_is_not_exact_true_reads_off() {
+        for value in [
+            serde_json::json!(false),
+            serde_json::json!("true"),
+            serde_json::json!(1),
+            serde_json::json!(null),
+        ] {
+            let read = with_workflow(serde_json::json!({
+                "quiet": {"orchestratorMode": "organic", "controlledEngineering": value}
+            }));
+            assert!(
+                !controlled_of(&read, "quiet"),
+                "only exact true is on: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_entry_with_only_controlled_engineering_reads_organic_and_on() {
+        let read = with_workflow(serde_json::json!({"quiet": {"controlledEngineering": true}}));
+
+        assert_eq!(mode_of(&read, "quiet"), OrchestratorModeView::Organic);
+        assert!(controlled_of(&read, "quiet"));
     }
 
     #[test]

@@ -20,7 +20,7 @@ Feature branch: `feat/review-queue-drafts`. Scope: desktop + phone UI and the Ru
 - T1 — S1 — Revisión tab renders live review state/label/scope from the session snapshots and events — route: worker — commit: a303492
 - T2 — S2 — Desktop review dialog wider + scrollable; phone ask zone scrollable with all options reachable — route: parent inline — commit: d8b48ee
 - T3 — S3, S4 — Send while busy queues per chat (desktop + phone), queued send carries pending images and clears composer/images only on dispatch — route: worker — commit: c398852
-- T4 — S5 — New-chat draft text + images survive model loading/rekey on desktop and phone — route: worker (same surfaces as T3) — commit: this commit
+- T4 — S5 — New-chat draft text + images survive model loading/rekey on desktop and phone — route: worker (same surfaces as T3) — commit: c398852
 
 ## Log
 

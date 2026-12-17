@@ -41,9 +41,5 @@ function packagesWaiting(packages: PackagesView): boolean {
 export function updateWaiting(updates: UpdatesView | null): boolean {
   if (updates === null) return false
   const skipped = updates.skipped ?? null
-  return (
-    waiting(updates.pi, skipped) ||
-    waiting(updates.shell, skipped) ||
-    packagesWaiting(updates.packages)
-  )
+  return waiting(updates.shell, skipped) || packagesWaiting(updates.packages)
 }

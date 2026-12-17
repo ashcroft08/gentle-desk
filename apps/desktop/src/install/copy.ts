@@ -1,9 +1,8 @@
-// The words of the missing gentle-shell screen (shell-choice S4). It says what
-// will run and what it changes before it asks, because the permission only
-// means something if the user knows what they are allowing. It also says what
-// the command installs - the program, not a home - and that where chats and
-// sign-ins live is the question after it, so the install is not read as "all of
-// gentle-shell".
+// The words of the missing gentle-shell repair screen (shell-choice S4,
+// gentle-shell-only T2). The install starts silently on mount; these words say
+// what it runs, what it changes, and how to retry if it did not finish. The
+// desk always runs gentle-shell on its own isolated home, so no home question
+// or pi/separate choice exists here.
 //
 // 0.2.0 (S3, D4): those words are written in BOTH languages here - one dictionary
 // per language and a builder that answers the whole object, so the parametrized
@@ -24,7 +23,6 @@ export interface InstallCopy {
   lookedIn: string
   commandIntro: string
   installs: string
-  home: string
   warning: string
   /** The two answers the screen offers. */
   install: string
@@ -54,7 +52,6 @@ const ENGLISH: InstallCopy = {
   commandIntro: 'Installing it runs this command:',
   installs:
     'This installs the gentle-shell program only, about 250 MB, in the npm global folder. It makes no place for chats or sign-ins.',
-  home: 'Where your chats and sign-ins live is a separate choice, made next: your own pi, or a space of its own.',
   warning: 'The install changes this computer: it needs Node and npm, and it can take a few minutes.',
   install: 'Install gentle-shell',
   checkAgain: 'Check again',
@@ -81,7 +78,6 @@ const SPANISH: typeof ENGLISH = {
   commandIntro: 'Instalarlo ejecuta este comando:',
   installs:
     'Esto instala solo el programa gentle-shell, unos 250 MB, en la carpeta global de npm. No crea un lugar para chats ni para inicios de sesión.',
-  home: 'Dónde viven tus chats e inicios de sesión es una elección aparte, que viene después: tu propio pi, o un espacio propio.',
   warning: 'La instalación cambia este equipo: necesita Node y npm, y puede tardar unos minutos.',
   install: 'Instalar gentle-shell',
   checkAgain: 'Comprobar de nuevo',

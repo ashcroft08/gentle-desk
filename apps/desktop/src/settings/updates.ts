@@ -81,7 +81,7 @@ export type UpdatesCard = {
   partial: boolean
   /** A row a terminal window updates is behind, which is what the note says. */
   terminal: boolean
-  /** The three rows, in the order the pane names them. */
+  /** The two rows, in the order the pane names them. */
   rows: UpdateRow[]
   /** When the last finished check read the machine, or `null` before any. */
   checkedMs: number | null
@@ -109,20 +109,18 @@ export type PackagesCard =
   | { state: 'unreadable' }
   | { state: 'unasked' }
 
-/** The three rows of the check, with the action each one offers. */
+/** The two rows of the check, with the action each one offers. */
 function rowsOf(updates: UpdatesView): { key: ReasonRow; row: VersionRow; action: RowAction | null }[] {
   return [
     // The app's own release is the banner's job, so its row has no button.
     { key: 'app', row: updates.desk, action: null },
-    { key: 'pi', row: updates.pi, action: 'update' },
     { key: 'shell', row: updates.shell, action: 'upgrade' },
   ]
 }
 
-/** Which of the three the row is, in the dictionary's own words. */
+/** Which of the two the row is, in the dictionary's own words. */
 function labelOf(key: ReasonRow, copy: UpdatesCopy): string {
-  if (key === 'app') return copy.appLabel
-  return key === 'pi' ? copy.piLabel : copy.shellLabel
+  return key === 'app' ? copy.appLabel : copy.shellLabel
 }
 
 /** Three versions compared as numbers, never as text. */

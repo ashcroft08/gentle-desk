@@ -4,9 +4,9 @@
   // (settings-snapshot). Nothing here checks on its own, so a pane that is visited
   // while the load is still on its way says so quietly and never blocks.
   //
-  // The first card is the three rows - this app, pi and Gentle Shell - each with
-  // what it runs, what is published and its own action, the tag that summarises
-  // them, the sentence of a read that failed, and when it all was last read (S8).
+  // The first card is the two rows - this app and Gentle Shell - each with what
+  // it runs, what is published and its own action, the tag that summarises them,
+  // the sentence of a read that failed, and when it all was last read (S8).
   // The rules that pick a shape live in `./updates`; the rows are drawn by
   // `UpdateRows.svelte`.
   //
@@ -29,23 +29,20 @@
   // dialog's one coalesced load, and pi's own explicit check, whose answer arrives
   // as a pushed packages slice.
   //
-  // WHICH command an action runs is the home's (updates-by-home S4): under each
-  // button is one quiet mono line with the exact line Rust will start -
-  // `gentle-shell ...` on Separado, `pi ...` on Mi pi - read from the one table in
-  // `./update-commands`, and never a guess when Mi pi has no measured stable
-  // version to install. A terminal that refuses answers with its own line, drawn
-  // here as it always was, under the button that asked and cleared by the next one.
+  // Under each button is one quiet mono line with the exact line Rust will start -
+  // `gentle-shell ...` - read from the one table in `./update-commands`. A
+  // terminal that refuses answers with its own line, drawn here as it always was,
+  // under the button that asked and cleared by the next one.
   //
   // "Skip this version" (S1, S2, D9) is the quiet one: a plain secondary `.btn` on
   // the row whose version is the newest on offer, and "Stop skipping" once that row
   // publishes the version the user skipped. Both are intents the bridge answers,
   // and the pane asks for the dialog's one read again after them, so the card shows
   // the skip it just made.
-  import { checkPackages, dispatchIntent, openTerminal } from '../bridge'
+  import { checkPackages, dispatchIntent } from '../bridge'
   import type {
-    HomeChoiceView,
     PackagesView_Serialize as PackagesView,
-    TerminalActionView,
+    UpdateRunView_Serialize as UpdateRunView,
     UpdatesView_Serialize as UpdatesView,
   } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
@@ -53,32 +50,29 @@
   import ExtensionsBlock from './ExtensionsBlock.svelte'
   import ChatsGate from './ChatsGate.svelte'
   import UpdateRows from './UpdateRows.svelte'
-  import { commandAction, commandLine, drawnLine } from './update-commands'
+  import UpdateRunBlock from './UpdateRunBlock.svelte'
+  import { commandAction, commandLine } from './update-commands'
   import { cardOf, type RowAction } from './updates'
   import { updatesCopy } from './updates-copy'
 
   let {
     updates,
+    updateRun = null,
     openChats = 0,
     workingChats = 0,
     refreshing = false,
-    home = null,
     onRefresh = () => {},
   }: {
     /** The check as the dialog's one load answered, or null before any read. */
     updates: UpdatesView | null
+    /** The in-app update run slice, or null before any run (T3, S3). */
+    updateRun?: UpdateRunView | null
     /** How many chats are open: the Update gate (S4). */
     openChats?: number
     /** How many of them are mid-turn: the close button leaves those open (close-chats S3). */
     workingChats?: number
     /** Whether a load the user asked for is in flight: the checking line. */
     refreshing?: boolean
-    /**
-     * The home the live push carries (`shell.choice`), which decides WHICH command
-     * every terminal action runs (updates-by-home S4): it is drawn under each
-     * button, so the choice is never a surprise.
-     */
-    home?: HomeChoiceView | null
     /** Asks the dialog for one more load: the pane's only read path. */
     onRefresh?: () => void
   } = $props()
@@ -86,43 +80,23 @@
   /** The pane's own words in the language the app holds (0.2.0, D4). */
   const copy = $derived(updatesCopy(language.current))
 
-  /**
-   * What the terminal answered when it could not open, and the action that asked
-   * (updates-by-home S4): ONE quiet line, drawn under the button it belongs to.
-   */
-  let terminalError = $state<{ action: TerminalActionView; line: string } | null>(null)
-
-  /**
-   * The refusal under the card's two actions, and the one under the extensions
-   * button: the same state, so the next press clears whatever was said before.
-   */
-  const rowsError = $derived(
-    terminalError !== null && terminalError.action !== 'UpdateExtensions'
-      ? terminalError.line
-      : null,
-  )
-  const extensionsError = $derived(
-    terminalError !== null && terminalError.action === 'UpdateExtensions'
-      ? terminalError.line
-      : null,
-  )
-
   const card = $derived(cardOf(updates, copy))
   /** Whether a check is on its way: the pushed one, or the one the user asked for. */
   const checking = $derived(card.checking || refreshing)
   const blocked = $derived(openChats > 0)
+  const running = $derived(updateRun?.running === true)
+  const rowsRun = $derived(
+    updateRun !== null && updateRun.action !== 'UpdateExtensions' ? updateRun : null,
+  )
+  const extensionsRun = $derived(
+    updateRun !== null && updateRun.action === 'UpdateExtensions' ? updateRun : null,
+  )
   const hint = $derived(copy.gateHint(openChats))
   const hintId = 'updates-gate'
 
-  /**
-   * The measured Gentle Shell version the Mi pi install names (the same
-   * `updates.shell.latest` the row is drawn from), and the extensions line - which
-   * needs no version, so a dialog that has not checked yet still says it.
-   */
-  const shellLatest = $derived(updates?.shell.latest ?? null)
-  const extensionsLine = $derived(
-    drawnLine(commandLine('UpdateExtensions', home, shellLatest), copy.noStableLatest),
-  )
+  /** The extensions line, which needs no version, so a dialog that has not
+   * checked yet still says it. */
+  const extensionsLine = commandLine('UpdateExtensions')
 
   /** The packages slice the dialog's one read answered, or null when it read none. */
   const packages = $derived(updates?.packages ?? null)
@@ -189,17 +163,22 @@
   })
 
   async function open(action: RowAction): Promise<void> {
-    if (blocked) return
-    const target = commandAction(action)
-    const line = await openTerminal(target)
-    terminalError = line === null ? null : { action: target, line }
+    if (blocked || running) return
+    await dispatchIntent({ type: 'RunUpdateAction', data: { action: commandAction(action) } })
   }
 
-  /** The same terminal path, with pi's `--extensions` flag passed through. */
+  /** The same in-app run, with pi's `--extensions` flag passed through. */
   async function extensions(): Promise<void> {
-    if (blocked) return
-    const line = await openTerminal('UpdateExtensions')
-    terminalError = line === null ? null : { action: 'UpdateExtensions', line }
+    if (blocked || running) return
+    await dispatchIntent({ type: 'RunUpdateAction', data: { action: 'UpdateExtensions' } })
+  }
+
+  async function stop(): Promise<void> {
+    await dispatchIntent({ type: 'StopUpdateRun' })
+  }
+
+  async function clear(): Promise<void> {
+    await dispatchIntent({ type: 'ClearUpdateRun' })
   }
 
   /**
@@ -229,17 +208,19 @@
       rows={card.rows}
       {copy}
       {blocked}
+      {running}
       {hintId}
-      {home}
-      {shellLatest}
       onAction={(action) => void open(action)}
       onSkip={(version) => void skip(version)}
       onUnskip={() => void unskip()}
     />
-    {#if rowsError !== null}
-      <!-- The terminal's own answer when the row's button could not run (S4): ONE
-           quiet line, under the actions that run those commands. -->
-      <p class="quiet" role="status">{rowsError}</p>
+    {#if rowsRun !== null}
+      <UpdateRunBlock
+        run={rowsRun}
+        {copy}
+        onStop={() => void stop()}
+        onClear={() => void clear()}
+      />
     {/if}
     {#if blocked}
       <ChatsGate {hint} {hintId} {copy} {workingChats} />
@@ -274,9 +255,17 @@
   {packages}
   checking={checkingPackages}
   {blocked}
+  {running}
   {hintId}
   line={extensionsLine}
-  error={extensionsError}
   onExtensions={() => void extensions()}
   {copy}
 />
+{#if extensionsRun !== null}
+  <UpdateRunBlock
+    run={extensionsRun}
+    {copy}
+    onStop={() => void stop()}
+    onClear={() => void clear()}
+  />
+{/if}

@@ -370,7 +370,10 @@ mod tests {
                 "other": {"worker": {"model": "openai/gpt-5-mini", "futureRow": {"weight": 2}}}
             },
             "workflow": {
-                "team": {"orchestratorMode": "full-delegation"},
+                "team": {
+                    "orchestratorMode": "full-delegation",
+                    "controlledEngineering": true
+                },
                 "other": {"orchestratorMode": "organic"}
             }
         })
@@ -401,6 +404,22 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect()
+    }
+
+    #[test]
+    fn a_duplicate_keeps_the_workflow_entry_with_controlled_engineering_untouched() {
+        let original = document();
+        let built = with_duplicated_profile(&original, "team", "copy").expect("a name to write");
+
+        assert_eq!(built["workflow"], original["workflow"]);
+        assert_eq!(
+            built["workflow"]["team"],
+            json!({
+                "orchestratorMode": "full-delegation",
+                "controlledEngineering": true
+            }),
+            "duplicating copies the routing only: the source's whole workflow entry is untouched"
+        );
     }
 
     #[test]
@@ -534,8 +553,11 @@ mod tests {
 
         assert_eq!(
             built["workflow"]["renamed"],
-            json!({"orchestratorMode": "full-delegation"}),
-            "the profile's orchestration mode is its own, and travels with it"
+            json!({
+                "orchestratorMode": "full-delegation",
+                "controlledEngineering": true
+            }),
+            "the profile's whole workflow entry, controlledEngineering included, travels with it"
         );
         assert!(
             built["workflow"].get("team").is_none(),
@@ -746,6 +768,20 @@ mod tests {
     }
 
     #[test]
+    fn a_delete_removes_a_controlled_engineering_entry_and_drops_an_emptied_workflow() {
+        let only_entry = json!({
+            "active": "team",
+            "profiles": {"team": {}, "other": {}},
+            "workflow": {"team": {"controlledEngineering": true}}
+        });
+        let built = with_removed_profile(&only_entry, "team", Some("other")).expect("a removal");
+        assert!(
+            built.get("workflow").is_none(),
+            "removing the profile removes its whole workflow entry: {built}"
+        );
+    }
+
+    #[test]
     fn a_delete_of_a_profile_that_is_not_the_default_keeps_the_default() {
         let built = with_removed_profile(&document(), "other", None).expect("a removal to write");
         assert_eq!(
@@ -755,8 +791,11 @@ mod tests {
         );
         assert_eq!(
             built["workflow"]["team"],
-            json!({"orchestratorMode": "full-delegation"}),
-            "and the other profile's mode stays"
+            json!({
+                "orchestratorMode": "full-delegation",
+                "controlledEngineering": true
+            }),
+            "and the other profile's whole workflow entry stays"
         );
     }
 

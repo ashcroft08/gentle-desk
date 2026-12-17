@@ -64,6 +64,7 @@ export function definition(name: string, over: Partial<Definition> = {}): Defini
     chains: [chain('*', [{ model: 'anthropic/claude-haiku-4-5', thinking: 'low' }])],
     // The store's absent `workflow` entry reads as gentle-pi's own default.
     mode: 'organic',
+    controlled_engineering: false,
     ...over,
   }
 }
@@ -106,6 +107,7 @@ export function chatProfile(over: Partial<ChatProfile> = {}): ChatProfile {
     // are drawn enabled and the tab says nothing about a save (T3-mode, T5).
     saving: false,
     save_failed: false,
+    controlled_failed: false,
     chain_failed: false,
     agents_failed: false,
     new_profile_failed: false,

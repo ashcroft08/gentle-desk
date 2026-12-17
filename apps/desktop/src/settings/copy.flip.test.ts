@@ -24,7 +24,6 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 const RAIL_EN = [
   'General',
   'Appearance',
-  'Shell home',
   'Updates',
   'Account',
   'Language',
@@ -35,7 +34,6 @@ const RAIL_EN = [
 const RAIL_ES = [
   'General',
   'Apariencia',
-  'Home del shell',
   'Actualizaciones',
   'Cuenta',
   'Idioma',
@@ -48,11 +46,6 @@ const RAIL_ES = [
 const GENERAL_HINT_EN = 'What this app needs on the machine, and how to fix what is missing.'
 const GENERAL_HINT_ES = 'Lo que esta app necesita en la máquina, y cómo se arregla lo que falta.'
 
-/** The two-home line, drawn by the section that holds the choice. */
-const EXPLAIN_EN =
-  'My pi uses the pi installation already on the machine: sign-ins, local models and chats appear in the terminal. Separate creates a clean space at ~/.gentle-shell/agent and touches nothing else.'
-const EXPLAIN_ES =
-  'Mi pi usa la instalación de pi que ya está en la máquina: los inicios de sesión, los modelos locales y los chats aparecen en la terminal. Separado crea un espacio limpio en ~/.gentle-shell/agent y no toca nada más.'
 
 /**
  * The rail's update dot, in words (packages-status S8): the "Actualizaciones"
@@ -70,7 +63,6 @@ function shellBehind(): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-    pi: { current: '1.5.2', latest: '1.5.2', update_available: false },
     shell: { current: '4.8.0', latest: '5.0.0', update_available: true },
     packages: { available: true, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
   }
@@ -117,23 +109,6 @@ describe('a drawn Settings dialog', () => {
     expect(within(pane(dialog)).getByRole('heading', { level: 3 }).textContent).toBe('General')
     expect(within(pane(dialog)).getByText(GENERAL_HINT_ES)).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Cerrar' })).toBeTruthy()
-
-    setLanguage('en')
-  })
-
-  it('flips the two-home explanation while the home names it draws stay the shell own', async () => {
-    setLanguage('en')
-    const dialog = await openSettings({ choice: 'link' })
-    await pick(dialog, 'Shell home')
-    expect(within(pane(dialog)).getByText(EXPLAIN_EN)).toBeTruthy()
-
-    setLanguage('es')
-    await tick()
-
-    expect(within(pane(dialog)).getByText(EXPLAIN_ES)).toBeTruthy()
-    // The control under it is the home setting's own (sidebar/home-copy.ts), which
-    // flips with the same language: one word, one owner.
-    expect(within(pane(dialog)).getByRole('button', { name: 'Mi pi' })).toBeTruthy()
 
     setLanguage('en')
   })

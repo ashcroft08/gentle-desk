@@ -1,14 +1,14 @@
 // The Settings dialog (settings-dialog S2-S6, L4; 0.1.12 S1-S7): a rail of
 // eight sections on the left and the selected section's content in the pane on
-// the right - the two controls that left the footer (the theme picker and the
-// home setting), the Updates and Account panes (0.1.12) and About: the
+// the right - the theme picker, the Updates and Account panes (0.1.12) and
+// About: the
 // app's name and the version this run runs as. Profiles left the dialog
 // (profiles-editor T2d, L21-L22): the chat's own Profile tab holds them.
 // Its closing keys, its focus and the keyboard walk of the rail are
 // SettingsDialog.keys.test.ts's; this file is about what the pane draws.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, within } from '@testing-library/svelte'
+import { cleanup, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type {
   PackagesView_Serialize as PackagesView,
@@ -26,17 +26,16 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 const TITLE = 'Settings'
 const GENERAL = 'General'
 const APPEARANCE = 'Appearance'
-const HOME = 'Shell home'
 const UPDATES = 'Updates'
 const ACCOUNT = 'Account'
 const ABOUT = 'About'
-/** The rail's nine entries, in the order the dialog draws them (0.9.0 general S1
+/** The rail's eight entries, in the order the dialog draws them (0.9.0 general S1
  * put General first; 0.1.12; 0.2.0; T2d dropped Profiles; notifications T4 added
- * Notifications after Language; header-usage S1 moved Usage to the chat header). */
+ * Notifications after Language; header-usage S1 moved Usage to the chat header;
+ * gentle-shell-only T1 removed Shell home). */
 const RAIL = [
   GENERAL,
   APPEARANCE,
-  HOME,
   UPDATES,
   ACCOUNT,
   'Language',
@@ -47,7 +46,6 @@ const RAIL = [
 /** The General pane's own hint, verbatim from the approved artboard's G4 table. */
 const GENERAL_HINT = 'What this app needs on the machine, and how to fix what is missing.'
 const APPEARANCE_HINT = 'The look of this window.'
-const HOME_HINT = 'Which pi this shell runs on.'
 const UPDATES_HINT = 'What this machine runs, and whether something newer is out.'
 const ACCOUNT_HINT = 'Which providers are signed in, and where to sign in or out.'
 const ABOUT_HINT = 'Which build this is.'
@@ -56,10 +54,6 @@ const NOTIFICATIONS = 'Notifications'
 /** The phone's section (phone-access T1b): its word in the rail. */
 const PHONE = 'Phone'
 const NOTIFICATIONS_HINT = 'A tone and a system notification while the window is not in front.'
-/** The generic line the stacked dialog drew under its title: it is gone now. */
-const OLD_HINT = 'The look of this window, and the home gentle shell runs on.'
-const EXPLAIN =
-  'My pi uses the pi installation already on the machine: sign-ins, local models and chats appear in the terminal. Separate creates a clean space at ~/.gentle-shell/agent and touches nothing else.'
 /** About (S5): the name, and the version this run runs as. */
 const APP_NAME = 'Gentle Shell Desktop'
 const VERSION = '0.1.9'
@@ -100,7 +94,6 @@ function level(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-    pi: { current: '1.5.2', latest: '1.5.2', update_available: false },
     shell: { current: '4.8.0', latest: '4.8.0', update_available: false },
     packages: packages({ available: true }),
     ...over,
@@ -118,7 +111,6 @@ function updateCheck(): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '5.0.0', update_available: true },
     packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
   }
@@ -132,7 +124,7 @@ beforeEach(() => {
 })
 
 describe('the Settings dialog', () => {
-  it('opens from the footer gear with the nine sections in its rail and General first', async () => {
+  it('opens from the footer gear with the eight sections in its rail and General first', async () => {
     const dialog = await openSettings()
 
     expect(within(dialog).getByRole('heading', { level: 2, name: TITLE })).toBeTruthy()
@@ -141,7 +133,6 @@ describe('the Settings dialog', () => {
       rail(dialog).map((entry) => entry.getAttribute('aria-selected')),
     ).toEqual([
       'true',
-      'false',
       'false',
       'false',
       'false',
@@ -160,11 +151,9 @@ describe('the Settings dialog', () => {
 
     // The dialog opens on General (S1), whose hint is the line it draws there.
     expect(within(pane(dialog)).getByText(GENERAL_HINT)).toBeTruthy()
-    expect(within(dialog).queryByText(OLD_HINT)).toBeNull()
 
     for (const [name, hint] of [
       [APPEARANCE, APPEARANCE_HINT],
-      [HOME, HOME_HINT],
       [UPDATES, UPDATES_HINT],
       [ACCOUNT, ACCOUNT_HINT],
       [NOTIFICATIONS, NOTIFICATIONS_HINT],
@@ -183,7 +172,7 @@ describe('the Settings dialog', () => {
   it('no longer offers a Profiles section: profiles live in the chat', async () => {
     const dialog = await openSettings()
 
-    expect(rail(dialog)).toHaveLength(9)
+    expect(rail(dialog)).toHaveLength(8)
     expect(within(dialog).queryByRole('tab', { name: 'Profiles' })).toBeNull()
     expect(within(dialog).queryByText('Your agent profiles, as the terminal keeps them.')).toBeNull()
     // The pane's read is gone with it: no intent left the dialog.
@@ -216,49 +205,6 @@ describe('the Settings dialog', () => {
     expect(within(grid).getAllByRole('button')).toHaveLength(6)
   })
 
-  it('switches the pane to Shell home when its rail entry is picked', async () => {
-    const dialog = await openSettings({ choice: 'link' })
-
-    await pick(dialog, HOME)
-    const home = pane(dialog)
-
-    expect(within(home).getByText(EXPLAIN)).toBeTruthy()
-    expect(within(home).getByRole('button', { name: 'My pi' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    )
-    expect(
-      within(home).getByRole('button', { name: 'Separate' }).getAttribute('aria-pressed'),
-    ).toBe('false')
-    // The section the card opened on left the pane, and the rail says which one
-    // is drawn.
-    expect(within(dialog).queryByText(GENERAL_HINT)).toBeNull()
-    expect(within(dialog).getByRole('tab', { name: HOME }).getAttribute('aria-selected')).toBe(
-      'true',
-    )
-    expect(
-      within(dialog).getByRole('tab', { name: APPEARANCE }).getAttribute('aria-selected'),
-    ).toBe('false')
-  })
-
-  it('keeps the restart line while a home change waits for a restart', async () => {
-    const dialog = await openSettings({ choice: 'link', restart_needed: true })
-
-    await pick(dialog, HOME)
-
-    expect(pane(dialog).querySelector('[role="status"]')?.textContent).toContain(
-      'Restart to use this home.',
-    )
-  })
-
-  it('sends the home the user picks in the dialog, once', async () => {
-    const dialog = await openSettings({ choice: 'isolated' })
-
-    await pick(dialog, HOME)
-    await fireEvent.click(within(pane(dialog)).getByRole('button', { name: 'My pi' }))
-
-    expect(intents()).toEqual([{ type: 'SetShellHome', data: { choice: 'link' } }])
-  })
-
   it('switches to About: the name and the version this run runs as', async () => {
     const dialog = await openSettings()
 
@@ -270,7 +216,6 @@ describe('the Settings dialog', () => {
     // The check lives in the Updates section now, not here.
     expect(within(about).queryByRole('button', { name: 'Check now' })).toBeNull()
     // One section at a time: the other two are not drawn.
-    expect(within(dialog).queryByText(EXPLAIN)).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'System' })).toBeNull()
   })
 
@@ -375,17 +320,15 @@ describe('the Settings dialog', () => {
       updates: {
         status: 'Ready',
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
-        pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
-        shell: { current: '4.7.0', latest: null, update_available: null },
-
+        shell: { current: '4.7.0', latest: '4.8.0', update_available: true },
         packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
       },
     })
 
     await pick(dialog, UPDATES)
-    const update = within(pane(dialog)).getByRole('button', { name: 'Update' })
+    const update = within(pane(dialog)).getByRole('button', { name: 'Update Gentle Shell' })
 
-    expect(update.textContent?.trim()).toBe('Update')
+    expect(update.textContent?.trim()).toBe('Update Gentle Shell')
     expect((update as HTMLButtonElement).disabled).toBe(true)
     expect(pane(dialog).textContent).toContain('1 chat is open')
   })
@@ -393,28 +336,15 @@ describe('the Settings dialog', () => {
   // updates-by-home S4 (T2): the two hidden facts the pane cannot read for itself
   // arrive from the push - the home (the dialog's own live `shell` slice) and the
   // measured version (the same `updates.shell.latest` the check carries).
-  it('hands the Updates pane the Mi pi commands the push chose', async () => {
-    const dialog = await openSettings({ choice: 'link' }, VERSION, { updates: updateCheck() })
+  it('hands the Updates pane the gentle-shell commands the check describes', async () => {
+    const dialog = await openSettings({}, VERSION, { updates: updateCheck() })
 
     await pick(dialog, UPDATES)
     const lines = [...pane(dialog).querySelectorAll('[data-command]')].map(
       (line) => line.textContent?.trim(),
     )
 
-    expect(lines).toEqual([
-      'pi update',
-      'pi install npm:gentle-pi@5.0.0',
-      'pi update --extensions',
-    ])
-  })
-
-  it('keeps the Separado commands in a dialog left on Separado', async () => {
-    const dialog = await openSettings({ choice: 'isolated' }, VERSION, { updates: updateCheck() })
-
-    await pick(dialog, UPDATES)
-
-    expect(pane(dialog).textContent).toContain('gentle-shell upgrade')
-    expect(pane(dialog).textContent).toContain('gentle-shell update --extensions')
+    expect(lines).toEqual(['gentle-shell upgrade', 'gentle-shell update --extensions'])
     expect(pane(dialog).textContent).not.toContain('pi install')
   })
 })
@@ -533,14 +463,6 @@ describe('the rail that points at Updates (packages-status S8)', () => {
     }
   })
 
-  it('lights it for a behind pi row too, the same rule the gear reads', async () => {
-    const dialog = await openSettings({}, VERSION, {
-      updates: level({ pi: { current: '1.5.2', latest: '2.0.5', update_available: true } }),
-    })
-
-    expect(dotOf(within(dialog).getByRole('tab', { name: UPDATES }))).not.toBeNull()
-  })
-
   it('lights it for a package pi reports behind', async () => {
     const dialog = await openSettings({}, VERSION, {
       updates: level({
@@ -563,7 +485,7 @@ describe('the rail that points at Updates (packages-status S8)', () => {
     // Rows no read answered for, and a packages read that could not run: nothing
     // is behind, so there is nothing to point at.
     const dialog = await openSettings({}, VERSION, {
-      updates: level({ pi: UNKNOWN_ROW, shell: UNKNOWN_ROW, packages: packages({ unknown: true }) }),
+      updates: level({ shell: UNKNOWN_ROW, packages: packages({ unknown: true }) }),
     })
 
     expect(dotOf(within(dialog).getByRole('tab', { name: UPDATES }))).toBeNull()
@@ -585,8 +507,7 @@ describe('the rail that points at Updates (packages-status S8)', () => {
     const dialog = await openSettings({}, VERSION, {
       updates: level({
         skipped: '2.0.5',
-        pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
-      }),
+          }),
     })
 
     expect(dotOf(within(dialog).getByRole('tab', { name: UPDATES }))).toBeNull()

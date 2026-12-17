@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_core::i18n::Language;
 use gentle_desk_lib::contract::{
-    AuthStatusView, FontSizeView, FontView, GeneralView, HomeChoiceView, InstallView, LanguageView,
+    AuthStatusView, FontSizeView, FontView, GeneralView, InstallView, LanguageView,
     NotificationsMode, PackagesView, ProviderStatusView, ShellView, ThemeView, ToolKind, ToolState,
     UpdatesStatusView,
 };
@@ -21,9 +21,6 @@ use gentle_desk_lib::settings::{
 };
 use gentle_desk_lib::settings_snapshot::{gather, Reads, SettingsConfig, SettingsSnapshot};
 use gentle_runtime::chat_runtime::{PackagesItem, PackagesRead, PackagesState, PackagesStatus};
-
-/// The npm entry pi's published version lives in, as the Updates read names it.
-const REGISTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
 
 /// The release manifest the desk's own row is compared against.
 const MANIFEST: &str = "https://example.invalid/latest.json";
@@ -58,12 +55,8 @@ fn config() -> SettingsConfig {
         notifications: NotificationsMode::Off,
         skipped_update: None,
         shell: ShellView {
-            pi_path: Some("C:/pi/agent".to_owned()),
-            choice: Some(HomeChoiceView::Isolated),
-            ask: false,
             launcher_found: true,
             install: InstallView::Idle,
-            restart_needed: false,
         },
         app_version: Some("0.1.9".to_owned()),
         open_chats: 2,
@@ -124,8 +117,8 @@ fn tools(asked: &Arc<Mutex<Vec<ToolKind>>>, node: ToolAnswer, git: ToolAnswer) -
         match tool {
             ToolKind::Node => node.clone(),
             ToolKind::Git => git.clone(),
-            // S3: the shell's and pi's versions are the Updates rows' own, so a
-            // load that spawns them again is the bug this fake refuses.
+            // S3: the shell's version is the Updates row's own, so a load that
+            // spawns it again is the bug this fake refuses.
             other => panic!("the environment check must not spawn {other:?} again"),
         }
     })
@@ -138,7 +131,6 @@ fn web(asked: &Arc<Mutex<Vec<String>>>) -> WebGet {
     Arc::new(move |url: &str| {
         lock(&asked).push(url.to_owned());
         match url {
-            REGISTRY => Ok(r#"{"version":"2.0.5"}"#.to_owned()),
             SHELL_ENTRY => Ok(r#"{"version":"4.8.0"}"#.to_owned()),
             MANIFEST => Ok(r#"{"version":"0.2.0"}"#.to_owned()),
             other => Err(format!("{other} did not answer")),
@@ -180,14 +172,6 @@ fn behind() -> PackagesRead {
     })
 }
 
-/// The reads of a machine on the "Mi pi" home (pi-health): its own `pi` answers 1.6.0,
-/// and its agent home holds the gentle-pi package the update button changes.
-fn link_config() -> SettingsConfig {
-    let mut config = config();
-    config.shell.choice = Some(HomeChoiceView::Link);
-    config
-}
-
 /// One load's reads, every seam recording what it was asked.
 struct Seams {
     reads: Reads,
@@ -210,7 +194,6 @@ impl Seams {
             reads: Reads {
                 files: machine(),
                 auth: Some(auth_store()),
-                agent: Some(agent()),
                 probe: probe(&asked),
                 versions: versions(&version_runs),
                 web: web(&web_gets),
@@ -277,8 +260,7 @@ fn one_load_answers_every_section_of_the_dialog() {
     assert_eq!(read.theme, ThemeView::Gentle);
     assert_eq!(read.language, Some(LanguageView::Es));
     assert_eq!(read.notifications, NotificationsMode::Off);
-    assert_eq!(read.shell.pi_path.as_deref(), Some("C:/pi/agent"));
-    assert_eq!(read.shell.choice, Some(HomeChoiceView::Isolated));
+    assert!(read.shell.launcher_found);
     assert_eq!(read.app_version.as_deref(), Some("0.1.9"));
     assert_eq!(read.open_chats, 2);
     assert_eq!(
@@ -304,9 +286,6 @@ fn one_load_answers_every_section_of_the_dialog() {
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
     assert_eq!(read.updates.desk.latest.as_deref(), Some("0.2.0"));
     assert_eq!(read.updates.desk.update_available, Some(true));
-    assert_eq!(read.updates.pi.current.as_deref(), Some("1.5.2"));
-    assert_eq!(read.updates.pi.latest.as_deref(), Some("2.0.5"));
-    assert_eq!(read.updates.pi.update_available, Some(true));
     // The shell's row, measured against npm's stable entry (0.8.1 S6): 4.7.0
     // against 4.8.0, so the stable upgrade is offered.
     assert_eq!(read.updates.shell.current.as_deref(), Some("4.7.0"));
@@ -399,12 +378,8 @@ fn one_load_asks_every_source_once_and_no_more() {
     );
     assert_eq!(
         *lock(&seams.web_gets),
-        vec![
-            MANIFEST.to_owned(),
-            REGISTRY.to_owned(),
-            SHELL_ENTRY.to_owned()
-        ],
-        "the desk's manifest, pi's registry and the shell's, one GET each"
+        vec![MANIFEST.to_owned(), SHELL_ENTRY.to_owned()],
+        "the desk's manifest and the shell's registry, one GET each"
     );
 }
 
@@ -420,7 +395,7 @@ fn a_store_that_cannot_be_read_leaves_the_other_sections_whole() {
         other => panic!("a store that could not be read must say so, got {other:?}"),
     }
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
-    assert_eq!(read.updates.pi.latest.as_deref(), Some("2.0.5"));
+    assert_eq!(read.updates.shell.latest.as_deref(), Some("4.8.0"));
     // The dialog's own half is untouched by a read that failed.
     assert_eq!(read.theme, ThemeView::Gentle);
     assert_eq!(read.app_version.as_deref(), Some("0.1.9"));
@@ -434,11 +409,10 @@ fn a_version_probe_that_fails_leaves_only_its_own_rows_unknown() {
 
     let read = snapshot(&seams);
 
-    // Both rows the one probe fills are unknown, and neither claims an update.
+    // The row the one probe fills is unknown, and it claims no update.
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
-    assert_eq!(read.updates.pi.current, None);
-    assert_eq!(read.updates.pi.update_available, None);
     assert_eq!(read.updates.shell.current, None);
+    assert_eq!(read.updates.shell.update_available, None);
     // The desk's own row is a GET, so it is still read.
     assert_eq!(read.updates.desk.latest.as_deref(), Some("0.2.0"));
     // And the other section answered in full.
@@ -470,12 +444,12 @@ fn skipping(version: &str) -> SettingsConfig {
 fn one_load_carries_the_skipped_version_and_still_reports_it_as_published() {
     let seams = Seams::healthy();
 
-    let read = gather(skipping("2.0.5"), &seams.reads);
+    let read = gather(skipping("4.8.0"), &seams.reads);
 
-    assert_eq!(read.updates.skipped.as_deref(), Some("2.0.5"));
-    assert_eq!(read.updates.pi.latest.as_deref(), Some("2.0.5"));
+    assert_eq!(read.updates.skipped.as_deref(), Some("4.8.0"));
+    assert_eq!(read.updates.shell.latest.as_deref(), Some("4.8.0"));
     assert_eq!(
-        read.updates.pi.update_available,
+        read.updates.shell.update_available,
         Some(true),
         "the dialog's own load is an explicit read: it never hides the skipped version"
     );
@@ -507,11 +481,11 @@ fn without_launcher() -> SettingsConfig {
     }
 }
 
-/// general T2, S2, S3: the environment check rides the snapshot, and its four
-/// rows come from the versions read the Updates rows already made plus the two
+/// general T2, S2, S3: the environment check rides the snapshot, and its three
+/// rows come from the version read the Updates row already made plus the two
 /// bounded probes.
 #[test]
-fn the_environment_check_carries_its_four_rows_in_the_tools_order() {
+fn the_environment_check_carries_its_three_rows_in_the_tools_order() {
     let seams = Seams::healthy();
 
     let read = snapshot(&seams);
@@ -524,7 +498,6 @@ fn the_environment_check_carries_its_four_rows_in_the_tools_order() {
                 ToolState::Installed,
                 Some("4.7.0".to_owned())
             ),
-            (ToolKind::Pi, ToolState::Installed, Some("1.5.2".to_owned())),
             (
                 ToolKind::Node,
                 ToolState::Installed,
@@ -544,8 +517,8 @@ fn the_environment_check_carries_its_four_rows_in_the_tools_order() {
     assert!(read.general.checked_ms.is_some_and(|ms| ms > 0.0));
 }
 
-/// general T2, S3: the shell's and pi's rows are the Updates read's own versions,
-/// so a load asks `node` and `git` once each and never the shell again.
+/// general T2, S3: the shell's row is the Updates read's own version, so a load
+/// asks `node` and `git` once each and never the shell again.
 #[test]
 fn the_environment_check_asks_node_and_git_once_and_never_the_shell_again() {
     let seams = Seams::healthy();
@@ -563,12 +536,12 @@ fn the_environment_check_asks_node_and_git_once_and_never_the_shell_again() {
         "THE one `gentle-shell --version` run answers both pages"
     );
     assert_eq!(read.general.tools[0].version.as_deref(), Some("4.7.0"));
-    assert_eq!(read.general.tools[1].version.as_deref(), Some("1.5.2"));
+    assert_eq!(read.general.tools[1].version.as_deref(), Some("v24.11.1"));
 }
 
-/// general T2, S2: with no launcher the shell and pi are MISSING - the one fact
-/// that says this machine does not have them - while node's own probe still
-/// answers for itself.
+/// general T2, S2: with no launcher the shell is MISSING - the one fact that
+/// says this machine does not have it - while node's own probe still answers for
+/// itself.
 #[test]
 fn a_machine_without_the_launcher_is_missing_and_leaves_the_other_rows_alone() {
     let seams = Seams::healthy();
@@ -580,9 +553,8 @@ fn a_machine_without_the_launcher_is_missing_and_leaves_the_other_rows_alone() {
 
     assert_eq!(read.general.tools[0].state, ToolState::Missing);
     assert_eq!(read.general.tools[0].version, None);
-    assert_eq!(read.general.tools[1].state, ToolState::Missing);
+    assert_eq!(read.general.tools[1].state, ToolState::Installed);
     assert_eq!(read.general.tools[2].state, ToolState::Installed);
-    assert_eq!(read.general.tools[3].state, ToolState::Installed);
     // The Updates rows still say what they could not read, in their own words
     // (S5): the environment check never rewrites them.
     assert_eq!(read.updates.shell.current, None);
@@ -590,20 +562,21 @@ fn a_machine_without_the_launcher_is_missing_and_leaves_the_other_rows_alone() {
 }
 
 /// S5: a shell that is there and printed nothing parseable is UNREADABLE - a
-/// different fact from a missing shell - and pi keeps whatever the run said about
-/// it.
+/// different fact from a missing shell - and node keeps whatever its own probe
+/// answered.
 #[test]
 fn a_shell_that_printed_nothing_readable_is_unreadable_and_not_missing() {
     let seams = Seams::healthy();
-    let nothing: VersionProbe =
-        Arc::new(|_language: Language| Ok("home linked C:\\Users\\u\\.pi\\agent\n".to_owned()));
+    let nothing: VersionProbe = Arc::new(|_language: Language| {
+        Ok("home isolated C:\\Users\\u\\.gentle-shell\\agent\n".to_owned())
+    });
     let seams = seams.with_versions(nothing);
 
     let read = snapshot(&seams);
 
     assert_eq!(read.general.tools[0].state, ToolState::Unreadable);
     assert_eq!(read.general.tools[0].version, None);
-    assert_eq!(read.general.tools[1].state, ToolState::Unreadable);
+    assert_eq!(read.general.tools[1].state, ToolState::Installed);
 }
 
 /// S6: git's row exists whatever its probe answers, and a missing git is that
@@ -618,15 +591,14 @@ fn a_git_that_is_not_there_is_only_its_own_row() {
 
     let read = snapshot(&seams);
 
-    assert_eq!(read.general.tools.len(), 4, "the row exists anyway");
-    assert_eq!(read.general.tools[3].tool, ToolKind::Git);
-    assert_eq!(read.general.tools[3].state, ToolState::Missing);
-    assert_eq!(read.general.tools[3].version, None);
-    assert_eq!(read.general.tools[2].state, ToolState::Installed);
+    assert_eq!(read.general.tools.len(), 3, "the row exists anyway");
+    assert_eq!(read.general.tools[2].tool, ToolKind::Git);
+    assert_eq!(read.general.tools[2].state, ToolState::Missing);
+    assert_eq!(read.general.tools[2].version, None);
+    assert_eq!(read.general.tools[1].state, ToolState::Installed);
     // Nothing else moved: no section reads git, so nothing else can see it.
     assert_eq!(read.auth, healthy.auth);
     assert_eq!(read.updates.desk, healthy.updates.desk);
-    assert_eq!(read.updates.pi, healthy.updates.pi);
     assert_eq!(read.updates.shell, healthy.updates.shell);
     assert_eq!(read.updates.packages, healthy.updates.packages);
     assert_eq!(read.theme, healthy.theme);
@@ -641,7 +613,7 @@ fn no_path_and_no_raw_tool_output_reaches_the_snapshot() {
         Ok(concat!(
             "gentle-shell 4.7.0\n",
             "pi 1.5.2\n",
-            "home linked C:\\Users\\someone\\.pi\\agent\n",
+            "home isolated C:\\Users\\someone\\.gentle-shell\\agent\n",
             "warning: stderr said C:\\Program Files\\node\\node.exe\n",
         )
         .to_owned())
@@ -664,7 +636,7 @@ fn no_path_and_no_raw_tool_output_reaches_the_snapshot() {
     }
     // And the rows are still drawn from the same answer.
     assert_eq!(read.general.tools[0].version.as_deref(), Some("4.7.0"));
-    assert_eq!(read.general.tools[1].version.as_deref(), Some("1.5.2"));
+    assert_eq!(read.general.tools[1].version.as_deref(), Some("v24.11.1"));
 }
 
 /// Additive on the wire, like the Extensions block: a payload written before
@@ -688,78 +660,6 @@ fn a_payload_without_the_environment_check_reads_as_nothing_read_yet() {
     // The rest of the object is what it always was.
     assert!(parsed.updates.packages.available);
     assert_eq!(parsed.theme, ThemeView::Gentle);
-}
-
-/// pi-health S1: under "Mi pi" the pi row is the user's OWN pi, asked once, and the
-/// shell's row is still the launcher's when no package is installed.
-#[test]
-fn under_mi_pi_the_pi_row_is_the_users_own_pi() {
-    let mut seams = Seams::healthy();
-    let asked = Arc::clone(&seams.tools_asked);
-    seams.reads.tools = Arc::new(move |tool: ToolKind, _language: Language| {
-        lock(&asked).push(tool);
-        match tool {
-            ToolKind::Pi => ToolAnswer::Installed("1.6.0".to_owned()),
-            ToolKind::Node => ToolAnswer::Installed("v24.11.1".to_owned()),
-            ToolKind::Git => ToolAnswer::Installed("2.51.0".to_owned()),
-            other => panic!("the environment check must not spawn {other:?}"),
-        }
-    });
-
-    let read = gather(link_config(), &seams.reads);
-
-    assert_eq!(read.general.tools[1].tool, ToolKind::Pi);
-    assert_eq!(read.general.tools[1].version.as_deref(), Some("1.6.0"));
-    assert_eq!(
-        read.updates.pi.current.as_deref(),
-        Some("1.5.2"),
-        "the Updates pane keeps the shell's own pi"
-    );
-    assert_eq!(
-        lock(&seams.tools_asked)
-            .iter()
-            .filter(|tool| **tool == ToolKind::Pi)
-            .count(),
-        1
-    );
-    assert_eq!(read.general.tools[0].version.as_deref(), Some("4.7.0"));
-}
-
-/// pi-health S5: under "Mi pi" the Gentle Shell row (and the Updates row it
-/// shares) is the installed gentle-pi PACKAGE, not the launcher.
-#[test]
-fn under_mi_pi_the_shell_row_is_the_installed_package() {
-    let mut seams = Seams::healthy();
-    seams.reads.tools = tools(
-        &seams.tools_asked,
-        ToolAnswer::Installed("v24.11.1".to_owned()),
-        ToolAnswer::Installed("2.51.0".to_owned()),
-    );
-    seams.reads.tools = {
-        let inner = Arc::clone(&seams.reads.tools);
-        Arc::new(move |tool: ToolKind, language: Language| match tool {
-            ToolKind::Pi => ToolAnswer::Installed("1.6.0".to_owned()),
-            other => inner(other, language),
-        })
-    };
-    seams.reads.files = {
-        let inner = Arc::clone(&seams.reads.files);
-        Arc::new(move |path: &Path, language: Language| {
-            if path.ends_with("npm/node_modules/gentle-pi/package.json") {
-                Ok(Some(r#"{"name":"gentle-pi","version":"5.0.0"}"#.to_owned()))
-            } else {
-                inner(path, language)
-            }
-        })
-    };
-
-    let read = gather(link_config(), &seams.reads);
-    assert_eq!(read.general.tools[0].version.as_deref(), Some("5.0.0"));
-    assert_eq!(read.updates.shell.current.as_deref(), Some("5.0.0"));
-
-    // And the separate home keeps the launcher's, whatever the package says.
-    let separate = gather(config(), &seams.reads);
-    assert_eq!(separate.general.tools[0].version.as_deref(), Some("4.7.0"));
 }
 
 /// The same Settings, drawn in a chosen family and size (typography S4).

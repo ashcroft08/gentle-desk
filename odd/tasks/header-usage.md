@@ -9,7 +9,7 @@ Branch: `feat/header-usage` (from `main`). Desktop app only (`apps/desktop`).
 
 ## Tasks
 
-- T1 — S1 — Header Usage button + UsageView wired in App; Uso removed from Settings (sections, copy, pane, Sidebar prop) with EN/ES copy and tests — route: worker — commit: this commit
+- T1 — S1 — Header Usage button + UsageView wired in App; Uso removed from Settings (sections, copy, pane, Sidebar prop) with EN/ES copy and tests — route: worker — commit: 63fdf2e
 
 ## Log
 

@@ -696,20 +696,8 @@ pub struct PhoneSavedThreadView {
     pub chrome: PhoneChromeView,
 }
 
-/// The two homes the welcome screen offers for `gentle-shell` (shell-choice S2),
-/// spelled the way the app config stores them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub enum HomeChoiceView {
-    /// Use the user's own pi (`~/.pi/agent`).
-    #[serde(rename = "link")]
-    Link,
-    /// Keep a space of its own (`~/.gentle-shell/agent`).
-    #[serde(rename = "isolated")]
-    Isolated,
-}
-
-/// Where installing gentle-shell stands (shell-choice S4). It only leaves `Idle`
-/// when the user gave permission on the permission screen.
+/// Where installing gentle-shell stands (shell-choice S4, gentle-shell-only T2).
+/// It leaves `Idle` when the repair screen starts the install silently on mount.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "type", content = "data")]
 pub enum InstallView {
@@ -724,32 +712,16 @@ pub enum InstallView {
     },
 }
 
-/// What the app knows about the shell and the home it runs on: what it found at
-/// start and what the user chose (shell-choice S1-S3).
+/// What the app knows about the shell: whether the launcher resolves and where
+/// installing it stands (shell-choice S1-S4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ShellView {
-    /// The folder of the user's pi, when it exists on this machine. Only its
-    /// existence was checked, never its contents.
-    pub pi_path: Option<String>,
-    /// The home the user chose, `None` until they do.
-    pub choice: Option<HomeChoiceView>,
-    /// Whether the welcome question is due: pi was found, nothing is chosen
-    /// yet, and the `gentle-shell` launcher resolves. All three must hold, so
-    /// the question is only ever asked of a run that can start: with no pi there
-    /// is nothing to choose between, and with no launcher there is nothing to
-    /// run, so a machine still missing gentle-shell sees the install screen and
-    /// is asked nothing.
-    pub ask: bool,
     /// Whether the `gentle-shell` launcher resolves on this machine. `true`
     /// until the app has looked, so a run that did not look never claims it is
     /// missing.
     pub launcher_found: bool,
     /// Where installing gentle-shell stands.
     pub install: InstallView,
-    /// Whether the home chosen differs from the one this run started with. A
-    /// choice only applies to a new run, so while this is true the sidebar says
-    /// "restart to apply" and offers the restart.
-    pub restart_needed: bool,
 }
 
 /// What the user asked for, as the web side sends it. Only the intents the
@@ -838,20 +810,23 @@ pub enum UiIntent {
     SetNotifications {
         mode: NotificationsMode,
     },
-    /// Choose which home `gentle-shell` runs on (the welcome screen and the
-    /// sidebar footer). Remembered in the app config; it applies from the next
-    /// start of the app.
-    SetShellHome {
-        choice: HomeChoiceView,
-    },
-    /// Start the app again after the orderly close (config and cache flushed
-    /// first): a home chosen at the welcome question applies to a new run.
-    RestartApp,
-    /// The user gave permission to install gentle-shell (the button of the
-    /// permission screen). Nothing installs without this intent.
+    /// Start the silent repair install of gentle-shell (the missing-shell
+    /// screen sends this once on mount, and again on a retry after failure).
+    /// Nothing installs without this intent.
     InstallShell,
     /// Look for the `gentle-shell` launcher once more ("Check again").
     CheckShellAgain,
+    /// Run one update action in-app with captured output (gentle-shell-only
+    /// T3, S3): the resolved launcher runs the shell's own command without a
+    /// visible console, and its output streams into `ViewState.update_run`.
+    /// A start while one is already running is refused honestly.
+    RunUpdateAction {
+        action: UpdateRunActionView,
+    },
+    /// Ask the running update action to stop, killing its whole process tree.
+    StopUpdateRun,
+    /// Clear the finished update run's block from the pane.
+    ClearUpdateRun,
     /// Start the child of a chat that died again and reopen it (S3).
     RestartChat {
         chat_id: String,
@@ -948,6 +923,24 @@ pub enum UiIntent {
         profile: String,
         /// The mode to store. `organic` is stored as the ABSENCE of the entry.
         mode: OrchestratorModeView,
+    },
+    /// Save ONE profile's controlled-engineering switch, the way gentle-pi's
+    /// `workflow.<profile>.controlledEngineering` stores it: exact `true` when
+    /// on, absent when off, preserving the sibling `orchestratorMode`
+    /// (profile-controlled T1, S1).
+    ///
+    /// The write is the whole `profiles` document as this chat's own child read
+    /// it, preconditioned on the read's `writeTargets[global].writeRevision`,
+    /// and followed by a fresh read of that chat's configuration. A write that
+    /// did not happen changes nothing and leaves
+    /// [`ChatProfileView::controlled_failed`] set, cleared on the next successful
+    /// read.
+    SaveChatProfileControlledEngineering {
+        chat_id: String,
+        /// The profiles store's own key for the profile.
+        profile: String,
+        /// Whether controlled engineering is on.
+        controlled_engineering: bool,
     },
     /// Apply one saved profile over THIS chat's own child (profiles-editor T3b,
     /// S4, S8, S9): the terminal's other two outcomes, which a save never
@@ -1574,6 +1567,11 @@ pub struct ChatProfileDefinitionView {
     /// is defaulted rather than optional: the page always has a word to draw.
     #[serde(default)]
     pub mode: OrchestratorModeView,
+    /// The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+    /// persists beside the mode: only exact `true` is on, and an absent or
+    /// non-true value reads off.
+    #[serde(default)]
+    pub controlled_engineering: bool,
 }
 
 /// Where one pin layer stands, in the three states the `pins` value itself
@@ -1737,6 +1735,12 @@ pub struct ChatProfileView {
     /// the re-read truth. Cleared by the next successful read, by a save that
     /// worked, and never set by the read itself.
     pub save_failed: bool,
+    /// Whether the last attempt to save this profile's controlled-engineering
+    /// switch FAILED, and nothing was written (profile-controlled T1): the parallel
+    /// of [`Self::save_failed`] - one notice per control, never one for both -
+    /// with the same lifecycle: cleared by the next successful read, by a save
+    /// that worked, and never set by the read itself.
+    pub controlled_failed: bool,
     /// Whether an APPLY of the used profile is in flight right now (profiles-editor
     /// T3b): both buttons - `Use in this chat` and `Make default` - are DISABLED
     /// while it is, so one click cannot become two applies. Shell-owned and
@@ -1904,6 +1908,17 @@ pub enum TerminalActionView {
     InstallUsageSources,
 }
 
+/// One update action the Updates pane runs IN-APP with captured output
+/// (gentle-shell-only T3, S3): the shell's own `update`, its `upgrade`, or
+/// `update --extensions`. The three commands are the ones the pane draws under
+/// its buttons; no terminal window is opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum UpdateRunActionView {
+    Update,
+    UpgradeShell,
+    UpdateExtensions,
+}
+
 /// How one provider's `auth check` stands: the four states the shell reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum ProviderStatusView {
@@ -2069,15 +2084,13 @@ impl PackagesView {
 /// One tool the app and the shell depend on, as the General page's environment
 /// check draws it (0.9.0 general S2).
 ///
-/// The order of the members IS the order of the rows: the shell first, the pi it
-/// runs second, then the two tools the shell's own work needs. The web draws the
+/// The order of the members IS the order of the rows: the shell first, then the
+/// two tools the shell's own work needs. The web draws the
 /// name, the words and the fix hint (S5); nothing of that is on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum ToolKind {
     /// `gentle-shell`, resolved through the launcher.
     GentleShell,
-    /// The `pi` the shell runs, named by the same `--version` run.
-    Pi,
     /// `node`, which the usage sources' script needs.
     Node,
     /// `git`, which the folder chips read branch names with (S6).
@@ -2152,6 +2165,28 @@ pub struct GeneralView {
     pub checked_ms: Option<f64>,
 }
 
+/// One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
+/// draws, the lines it has printed so far (bounded tail), whether it still runs,
+/// its exit code when it ended, an honest spawn/timeout/stop error when it could
+/// not run to completion, and whether the kept tail was cut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct UpdateRunView {
+    pub action: UpdateRunActionView,
+    /// The human command line from the pane's table (`gentle-shell update`,
+    /// `gentle-shell upgrade`, `gentle-shell update --extensions`).
+    pub command: String,
+    /// The merged stdout+stderr lines, kept to a bounded tail.
+    pub lines: Vec<String>,
+    pub running: bool,
+    /// The command's own exit code when it ended on its own.
+    pub exit_code: Option<i32>,
+    /// Why the run could not start or finish: spawn failure, missing launcher,
+    /// timeout or stop. `None` for a command that started and exited.
+    pub error: Option<String>,
+    /// Whether older lines (or an over-long line) were dropped from the tail.
+    pub truncated: bool,
+}
+
 /// Where the update check stands. It runs once when the app opens (S3) and again
 /// only when the user asks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -2164,8 +2199,8 @@ pub enum UpdatesStatusView {
     Ready,
 }
 
-/// The Updates pane (0.1.12, S2, S7): the three pieces this machine runs, and
-/// the one check the app made for them. It is read-only: no update is installed
+/// The Updates pane (0.1.12, S2, S7): the two pieces this machine runs, and the
+/// one check the app made for them. It is read-only: no update is installed
 /// from the contract.
 ///
 /// It carries `f64` milliseconds, so it is `PartialEq` and not `Eq`, like
@@ -2204,8 +2239,6 @@ pub struct UpdatesView {
     pub checked_ms: Option<f64>,
     /// The desk itself, against the release manifest the updater reads.
     pub desk: VersionRowView,
-    /// pi, against the npm registry's published version.
-    pub pi: VersionRowView,
     /// gentle-shell, against the npm registry's STABLE published version
     /// (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
     /// version at all when the installed shell is not a stable `x.y.z`: a
@@ -3606,6 +3639,12 @@ pub struct ViewState {
     /// The versions this machine runs and the newer ones published (0.1.12,
     /// S2, S7). Checked once when the app opens.
     pub updates: UpdatesView,
+    /// The Updates pane's in-app run (gentle-shell-only T3, S3): the running or
+    /// last finished update action with its streamed output. Absent until one
+    /// starts and again after the pane clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub update_run: Option<UpdateRunView>,
     /// The subscription usage the shell's own sources report, read when the
     /// Usage section is opened and never from a chat.
     pub usage: UsageView,

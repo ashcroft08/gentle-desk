@@ -1,9 +1,7 @@
-// The screen for a machine with no gentle-shell (shell-choice S4). It explains
-// that the app cannot work without it, says what the command installs and that
-// where chats and sign-ins live is the choice after it, and asks for
-// permission: nothing is installed until the user presses the install button,
-// and the screen follows the install it started (running, done, failed) and
-// offers to look again.
+// The screen for a machine with no gentle-shell (shell-choice S4, gentle-shell-
+// only T2). It explains that the app cannot work without it, starts the repair
+// install by itself once on mount (never a question), follows the install
+// (running, done, failed), and offers an honest retry and Check again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
@@ -47,16 +45,6 @@ describe('the missing gentle-shell screen', () => {
     ).toBeTruthy()
   })
 
-  it('says where chats and sign-ins live is a separate choice, made next', () => {
-    draw()
-
-    expect(
-      screen.getByText(
-        'Where your chats and sign-ins live is a separate choice, made next: your own pi, or a space of its own.',
-      ),
-    ).toBeTruthy()
-  })
-
   it('says it needs Node and npm, changes this computer and can take a few minutes', () => {
     draw()
 
@@ -77,13 +65,24 @@ describe('the missing gentle-shell screen', () => {
     ).toBeTruthy()
   })
 
-  it('installs nothing until the user presses the button', () => {
+  it('starts the install automatically once on mount, without asking', async () => {
     draw()
 
+    await vi.waitFor(() => expect(intents()).toEqual([{ type: 'InstallShell' }]))
+  })
+
+  it('does not start another install when the screen mounts already running or done', async () => {
+    const running = draw({ type: 'Running' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(intents()).toEqual([])
+    running.unmount()
+
+    draw({ type: 'Done' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(intents()).toEqual([])
   })
 
-  it('asks for the install once, however many times the button is pressed', async () => {
+  it('tries the install once, however many times the button is pressed', async () => {
     draw()
     const button = screen.getByRole('button', { name: 'Install gentle-shell' })
 
@@ -102,13 +101,15 @@ describe('the missing gentle-shell screen', () => {
     }
   })
 
-  it('says what went wrong and lets the user try again', () => {
+  it('says what went wrong and lets the user try again', async () => {
     draw({ type: 'Failed', data: { message: 'the install ended with exit code 1\nnpm ERR! 404' } })
 
     expect(screen.getByRole('alert').textContent).toContain('npm ERR! 404')
-    expect((screen.getByRole('button', { name: 'Install gentle-shell' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    )
+    const retry = screen.getByRole('button', { name: 'Install gentle-shell' }) as HTMLButtonElement
+    expect(retry.disabled).toBe(false)
+
+    await fireEvent.click(retry)
+    await vi.waitFor(() => expect(intents()).toEqual([{ type: 'InstallShell' }]))
   })
 
   it('tells the user what to do when npm itself could not run', () => {
@@ -126,11 +127,11 @@ describe('the missing gentle-shell screen', () => {
   })
 
   it('looks for gentle-shell again when asked', async () => {
-    draw()
+    draw({ type: 'Done' })
 
     await fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
 
-    await vi.waitFor(() => expect(intents()).toEqual([{ type: 'CheckShellAgain' }]))
+    await vi.waitFor(() => expect(intents()).toContainEqual({ type: 'CheckShellAgain' }))
   })
 })
 

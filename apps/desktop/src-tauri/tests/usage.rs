@@ -423,7 +423,7 @@ fn the_sources_script_runs_with_the_agent_home_the_pane_reads() {
     harness.write_env_script();
     // The real node run, over the seams this run resolves: the child gets the
     // same agent home the pane read its settings from.
-    let seams = SettingsSeams::new(None);
+    let seams = SettingsSeams::new();
 
     let view = read(&harness, &seams.node);
 
