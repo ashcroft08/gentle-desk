@@ -1389,7 +1389,7 @@ mod profile_mode {
     }
 
     #[test]
-    fn organic_keeps_controlled_engineering_and_removes_only_the_mode() {
+    fn organic_keeps_controlled_engineering_with_the_explicit_organic_mode() {
         let mut original = document();
         original["workflow"]["team"] = json!({
             "orchestratorMode": "full-delegation",
@@ -1401,8 +1401,8 @@ mod profile_mode {
 
         assert_eq!(
             edited["workflow"]["team"],
-            json!({"controlledEngineering": true}),
-            "organic omits orchestratorMode but keeps controlledEngineering"
+            json!({"orchestratorMode": "organic", "controlledEngineering": true}),
+            "gentle-pi persists orchestratorMode on every meaningful entry, organic included"
         );
 
         original["workflow"]["team"] = json!({"orchestratorMode": "full-delegation"});
@@ -1481,7 +1481,7 @@ mod profile_mode {
     }
 
     #[test]
-    fn controlled_engineering_write_on_organic_stores_only_the_flag() {
+    fn controlled_engineering_write_on_organic_preserves_the_explicit_mode() {
         let mut original = document();
         original["workflow"]["team"] = json!({"orchestratorMode": "organic"});
 
@@ -1490,9 +1490,42 @@ mod profile_mode {
 
         assert_eq!(
             edited["workflow"]["team"],
-            json!({"controlledEngineering": true}),
-            "organic is omitted, as gentle-pi's persisted workflow omits the default mode"
+            json!({"orchestratorMode": "organic", "controlledEngineering": true}),
+            "gentle-pi's persistedWorkflow always writes orchestratorMode, organic included"
         );
+    }
+
+    /// The reporter's real `profiles.json` shape: a single active profile with
+    /// routing rows and a `workflow` entry naming `orchestratorMode` explicitly.
+    /// gentle-pi's normalizer drops any workflow entry without that mode and
+    /// answers `invalid_data`, so enabling the switch must keep it.
+    #[test]
+    fn enabling_controlled_engineering_in_the_real_file_shape_keeps_orchestrator_mode() {
+        let original = json!({
+            "kind": "gentle-pi.agent_model_profiles",
+            "version": 1,
+            "active": "Claude-CommandCode",
+            "profiles": {
+                "Claude-CommandCode": {
+                    "orchestrator": {"model": "p/orchestrator", "thinking": "medium"},
+                    "gentle-ai-worker": {"model": "p/worker", "thinking": "high"}
+                }
+            },
+            "workflow": {
+                "Claude-CommandCode": {"orchestratorMode": "organic"}
+            }
+        });
+
+        let edited = with_profile_controlled_engineering(&original, "Claude-CommandCode", true)
+            .expect("the document defines the profile");
+
+        assert_eq!(
+            edited["workflow"]["Claude-CommandCode"],
+            json!({"orchestratorMode": "organic", "controlledEngineering": true}),
+            "gentle-pi requires orchestratorMode in every persisted workflow entry"
+        );
+        assert_eq!(edited["profiles"], original["profiles"]);
+        assert_eq!(edited["active"], original["active"]);
     }
 
     #[test]
