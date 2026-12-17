@@ -248,7 +248,7 @@ fn a_prompt_goes_to_the_foreground_chat_only() {
 }
 
 #[test]
-fn a_prompt_is_refused_while_that_chat_is_working() {
+fn a_prompt_is_queued_while_that_chat_is_working() {
     let (state, _) = open(AppState::default(), &chat("a"));
     let (state, _) = step(
         state,
@@ -260,9 +260,15 @@ fn a_prompt_is_refused_while_that_chat_is_working() {
 
     let (state, effects) = step(state, Input::Intent(Intent::SendPrompt("otra".into())));
 
-    assert_eq!(effects.chat_commands, Vec::new());
+    assert_eq!(
+        effects.chat_commands,
+        Vec::new(),
+        "the running turn keeps the child: the prompt waits in the queue"
+    );
     let messages = &state.chats.state(&chat("a")).expect("chat a").messages();
-    assert!(messages.is_empty());
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].text, "otra");
+    assert!(state.chats.is_queued(&chat("a")));
 }
 
 #[test]

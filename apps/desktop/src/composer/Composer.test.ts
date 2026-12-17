@@ -139,18 +139,18 @@ describe('Composer', () => {
     expect(intents()).toEqual([])
   })
 
-  it('shows Stop and sends Abort while the chat is working', async () => {
+  it('shows Stop and Send while the chat is working, and Stop sends Abort', async () => {
     draw({ chat: 'chat-1', mark: 'Working' })
 
-    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(intents()).toEqual([{ type: 'Abort' }])
   })
 
-  // One turn at a time: while the chat works, Enter has nothing to send, so it
-  // must not take the draft away either (the reducer would drop the prompt).
-  it('sends nothing on Enter while the chat works, and keeps the draft', async () => {
+  // Send while busy (S3): Enter queues the message for this chat and clears the
+  // composer as accepted, mirroring the terminal.
+  it('queues on Enter while the chat works, sends the prompt and clears the box', async () => {
     const { box } = draw({ chat: 'chat-1', mark: 'Working' })
     await type(box, 'a draft')
 
@@ -158,12 +158,12 @@ describe('Composer', () => {
     box.dispatchEvent(event)
     await tick()
 
-    expect(event.defaultPrevented).toBe(false)
-    expect(intents()).toEqual([])
-    expect(box.value).toBe('a draft')
+    expect(event.defaultPrevented).toBe(true)
+    expect(intents()).toEqual([{ type: 'SendPrompt', data: { text: 'a draft' } }])
+    expect(box.value).toBe('')
   })
 
-  it('sends nothing on Enter while the chat waits for a slot, and keeps the draft', async () => {
+  it('does not queue another prompt while one already waits for the turn to end', async () => {
     const { box } = draw({ chat: 'chat-1', mark: 'Queued' })
     await type(box, 'a draft')
 
@@ -176,15 +176,15 @@ describe('Composer', () => {
     expect(box.value).toBe('a draft')
   })
 
-  it('sends nothing on a submit while the chat works, and keeps the draft', async () => {
+  it('submits a queued prompt while the chat works, and clears the box', async () => {
     const { box } = draw({ chat: 'chat-1', mark: 'Working' })
     await type(box, 'a draft')
 
     const form = box.closest('form') as HTMLFormElement
     await fireEvent.submit(form)
 
-    expect(intents()).toEqual([])
-    expect(box.value).toBe('a draft')
+    expect(intents()).toEqual([{ type: 'SendPrompt', data: { text: 'a draft' } }])
+    expect(box.value).toBe('')
   })
 
   it('shows Send and never Stop on an idle chat', () => {
@@ -212,11 +212,13 @@ describe('Composer', () => {
     expect(box.value).toBe('a draft')
   })
 
-  it('shows Stop for a chat that waits for a slot, and Stop cancels the queued prompt', async () => {
+  it('shows Stop and a disabled Send for a chat that waits for a slot, and Stop cancels the queued prompt', async () => {
     const { box } = draw({ chat: 'chat-1', mark: 'Queued' })
     await type(box, 'a draft')
 
-    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+    const send = screen.getByRole('button', { name: 'Send' })
+    expect(send.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText(composerCopy('en').queuedHint)).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(intents()).toEqual([{ type: 'Abort' }])

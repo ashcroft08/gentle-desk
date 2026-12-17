@@ -459,23 +459,25 @@ impl AppStateHolder {
             Action::Send { chat, text } => {
                 let chat = self.phone_chat(&chat)?;
                 // The composer's own rule, read before the fold so a refused prompt
-                // leaves the state exactly as it was, with the phone's two honest
-                // exceptions (phone-resume-dead S1, S2; T1):
+                // leaves the state exactly as it was, with the phone's honest
+                // exceptions (phone-resume-dead S1, S2; T1; send-while-busy S3):
                 // - an ENDED chat's child is gone: restart it exactly as the
                 //   desktop's RestartChat does, after the same spawn and live-cap
                 //   checks every open takes, and queue the prompt until the fresh
                 //   child is up;
                 // - an OPENING chat is already coming up: queue the prompt like a
                 //   new chat's first message instead of refusing the resume send;
-                // - a WORKING or QUEUED chat is mid-turn: refuse with its own
-                //   complaint so the screen says the agent is working and when to
-                //   try again, never the generic busy line.
-                let (ended, opening, mid_turn, room) = {
+                // - a WORKING chat runs one turn: the prompt is QUEUED for that
+                //   chat and dispatched when the turn ends, exactly as the desktop
+                //   composer does (S3);
+                // - a chat that already holds a queued prompt refuses a second one
+                //   with the working answer (one turn at a time).
+                let (ended, opening, queued, room) = {
                     let app = lock(&self.app);
                     (
                         app.chats.is_ended(&chat),
                         app.chats.is_opening(&chat),
-                        app.chats.is_working(&chat) || app.chats.is_queued(&chat),
+                        app.chats.is_queued(&chat),
                         !self.live_cap_refuses(&app),
                     )
                 };
@@ -501,7 +503,7 @@ impl AppStateHolder {
                         restart: ended,
                     });
                 }
-                if mid_turn {
+                if queued {
                     return Err(Complaint::Working);
                 }
                 Ok(Plan::Act {

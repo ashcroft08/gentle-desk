@@ -280,4 +280,23 @@ describe('a send with chips', () => {
     expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     expect(intents()).toEqual([])
   })
+
+  it('sends the chips with a queued message while the chat works, and clears them on acceptance', async () => {
+    render(Composer, { props: { chat: 'chat-1', mark: 'Working' } })
+    const box = screen.getByRole('textbox', { name: copy.messageLabel }) as HTMLTextAreaElement
+    await choose([FILE.path], [FILE])
+    await fireEvent.input(box, { target: { value: 'mientras respondés' } })
+
+    enter(box)
+    await flush()
+
+    expect(intents()).toEqual([
+      {
+        type: 'SendPrompt',
+        data: { text: `mientras respondés\n${FILE.path}` },
+      },
+    ])
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+    expect(box.value).toBe('')
+  })
 })

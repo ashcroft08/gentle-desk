@@ -15,11 +15,21 @@ const { endedReason: ENDED_REASON, openingReason: OPENING_REASON } = EN
 
 describe('composerStateOf', () => {
   it('offers Send on an idle chat', () => {
-    expect(composerStateOf(null, EN)).toEqual({ mode: 'send', disabled: false, reason: null })
+    expect(composerStateOf(null, EN)).toEqual({
+      mode: 'send',
+      disabled: false,
+      reason: null,
+      queued: false,
+    })
   })
 
-  it('turns Send into Stop while the chat is working', () => {
-    expect(composerStateOf('Working', EN)).toEqual({ mode: 'stop', disabled: false, reason: null })
+  it('keeps Stop and allows a queued Send while the chat is working', () => {
+    expect(composerStateOf('Working', EN)).toEqual({
+      mode: 'stop',
+      disabled: false,
+      reason: null,
+      queued: false,
+    })
   })
 
   it('disables Send while the chat is opening, and says so', () => {
@@ -27,11 +37,17 @@ describe('composerStateOf', () => {
       mode: 'send',
       disabled: true,
       reason: OPENING_REASON,
+      queued: false,
     })
   })
 
-  it('shows the same Stop while the chat waits for a working slot', () => {
-    expect(composerStateOf('Queued', EN)).toEqual({ mode: 'stop', disabled: false, reason: null })
+  it('shows Stop and reports the queued state while a prompt waits', () => {
+    expect(composerStateOf('Queued', EN)).toEqual({
+      mode: 'stop',
+      disabled: false,
+      reason: null,
+      queued: true,
+    })
   })
 
   it('disables Send once the chat process is gone, and points at the restart', () => {
@@ -39,15 +55,22 @@ describe('composerStateOf', () => {
       mode: 'send',
       disabled: true,
       reason: ENDED_REASON,
+      queued: false,
     })
   })
 
   it('leaves the composer ready after a reply nobody has read yet', () => {
-    expect(composerStateOf('NewReply', EN)).toEqual({ mode: 'send', disabled: false, reason: null })
+    expect(composerStateOf('NewReply', EN)).toEqual({
+      mode: 'send',
+      disabled: false,
+      reason: null,
+      queued: false,
+    })
     expect(composerStateOf('NeedsAttention', EN)).toEqual({
       mode: 'send',
       disabled: false,
       reason: null,
+      queued: false,
     })
   })
 })

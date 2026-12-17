@@ -51,20 +51,25 @@
 
   /** The drafts, one per chat id, kept for as long as the box is on screen. */
   let drafts = $state<Record<string, string>>({})
+  /** The attachment draft, one per chat id (S5: chips survive a rekey and a
+   * switch, and clear only when that chat's message is sent). */
+  let chipDrafts = $state<Record<string, AttachmentDraft>>({})
   /** The textarea itself, for the focus and the height measurement. */
   let box = $state<HTMLTextAreaElement | null>(null)
   /** The chat whose draft the box holds, so a switch loads the new one once. */
   let shown: string | null = null
+  /** The chat the rekey/dictation effect last saw. */
+  let lastChat: string | null = null
   /** Whether files are being dragged over the window: the composer says so. */
   let dropping = $state(false)
-  /** The chips of the message being written, and why the last attach refused
-   * anything, as one draft (`./attachment-draft`). */
-  let draft = $state<AttachmentDraft>(emptyDraft())
-  /** The chat the chips belong to, so a switch clears them once. */
-  let attachedFor: string | null = null
 
   const rule = $derived(composerStateOf(mark, copy))
   const text = $derived(chat === null ? '' : (drafts[chat] ?? ''))
+  /** The chips of the message being written in THIS chat, and why the last
+   * attach refused anything, as one draft (`./attachment-draft`). */
+  const draft = $derived(
+    chat === null ? emptyDraft() : (chipDrafts[chat] ?? emptyDraft()),
+  )
 
   /**
    * This chat's dictation (voice-dictation T2): the states, the clock of a
@@ -86,27 +91,56 @@
   const busy = $derived(dictation.mode === 'recording' || dictation.mode === 'transcribing')
 
   /**
-   * Whether a send would do anything: a chat, a box that is actually Send (not
-   * Stop), an unlocked composer, real text. A working or queued chat shows Stop
-   * because it takes one turn at a time, so an Enter there sends nothing and the
-   * draft stays where it is for the turn after (the reducer would drop it).
+   * Whether a send would do anything: a chat, an unlocked composer that takes a
+   * prompt now, and real text or chips. A working chat takes a queued prompt
+   * (S3); a chat that already holds one queued prompt waits for it to dispatch,
+   * so Send stays disabled and the draft stays where it is.
    */
   const sendable = $derived(
     chat !== null &&
-      rule.mode === 'send' &&
       !rule.disabled &&
+      !rule.queued &&
       !busy &&
       (text.trim() !== '' || draft.attached.length > 0),
   )
 
-  // A chat change drops the chips: they belong to the message being written in
-  // THIS chat, exactly as the images Rust holds do. It runs only on the change,
-  // never on an attach, so a chip is never lost by anything but its own chat.
-  $effect(() => {
+  /** A fresh chat's `new-N` becoming the stored chat it opened: the same chat. */
+  function isRekey(from: string, to: string): boolean {
+    return /^new-\d+$/.test(from) && to.startsWith('session:')
+  }
+
+  /** Writes one chat's chip draft, forgetting an empty one so no chat leaks a row. */
+  function setChips(chatId: string, next: AttachmentDraft): void {
+    const all = { ...chipDrafts }
+    if (next.attached.length === 0 && next.attachNotice === null) delete all[chatId]
+    else all[chatId] = next
+    chipDrafts = all
+  }
+
+  // A new chat's rekey from `new-N` to its stored session id moves its text and
+  // chips instead of orphaning them under the old id (S5). Another chat starts
+  // on its own draft; the message of the one left behind is kept for its return.
+  $effect.pre(() => {
     const open = chat
-    if (open === attachedFor) return
-    attachedFor = open
-    draft = emptyDraft()
+    if (open === lastChat) return
+    const previous = lastChat
+    lastChat = open
+    if (previous !== null && open !== null && isRekey(previous, open)) {
+      if (drafts[previous] !== undefined) {
+        const moved = { ...drafts }
+        const value = moved[previous]
+        delete moved[previous]
+        if (moved[open] === undefined) moved[open] = value
+        drafts = moved
+      }
+      if (chipDrafts[previous] !== undefined) {
+        const moved = { ...chipDrafts }
+        const value = moved[previous]
+        delete moved[previous]
+        if (moved[open] === undefined) moved[open] = value
+        chipDrafts = moved
+      }
+    }
     // The dictation's own one-shots belong to a chat too: the card, the note and
     // the sequence already inserted are forgotten with it.
     dictation.reset()
@@ -190,7 +224,7 @@
     const chosenFor = chat
     const next = await attachPaths(draft, chat, paths, folder?.path ?? null, copy.attachFailed)
     if (chat !== chosenFor || next === null) return
-    draft = next
+    setChips(chosenFor, next)
   }
 
   /**
@@ -210,7 +244,8 @@
   /** Takes one chip away before the send. Nothing is sent and nothing is read;
    * a file outside the chat's folder is attached like any other (R5). */
   function remove(path: string): void {
-    draft = withoutPath(draft, path)
+    if (chat === null) return
+    setChips(chat, withoutPath(draft, path))
   }
 
   /**
@@ -227,7 +262,7 @@
     )
     if (value === '') return
     drafts = { ...drafts, [chat]: '' }
-    draft = emptyDraft()
+    setChips(chat, emptyDraft())
     void dispatchIntent({ type: 'SendPrompt', data: { text: value } })
     box?.focus()
   }
@@ -279,16 +314,27 @@
       />
       {#if rule.mode === 'stop'}
         <StopButton onStop={() => dispatchIntent({ type: 'Abort' })} />
-      {:else}
-        <SendButton disabled={rule.disabled || busy} describedBy={SEND_WHY_ID} />
       {/if}
+      <SendButton
+        disabled={rule.disabled || rule.queued || busy}
+        describedBy={rule.reason !== null ? SEND_WHY_ID : null}
+      />
     </div>
   </form>
+  {#if rule.queued}
+    <p class="why" role="status">{copy.queuedHint}</p>
+  {/if}
   {#if rule.reason !== null}
     <p class="why" id={SEND_WHY_ID}>{rule.reason}</p>
   {/if}
   {#if imagesNotice !== null}
     <p class="refused" role="status">{imagesNotice}</p>
   {/if}
-  <p class="keys">{rule.mode === 'stop' ? copy.keysHintWorking : copy.keysHint}</p>
+  <p class="keys">
+    {rule.queued
+      ? copy.keysHintQueued
+      : rule.mode === 'stop'
+        ? copy.keysHintWorking
+        : copy.keysHint}
+  </p>
 </div>

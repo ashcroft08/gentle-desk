@@ -98,9 +98,10 @@ pub enum Intent {
     /// so a prompt from the phone is a prompt from the desktop, spoken about
     /// another chat.
     ///
-    /// A chat the app does not hold, whose child is gone, or that is already
-    /// working or waiting takes nothing: the reducer answers no command and
-    /// changes nothing, which is exactly what the composer's own rule does.
+    /// A chat the app does not hold, whose child is gone, or that already holds
+    /// a queued prompt takes nothing: the reducer answers no command and
+    /// changes nothing. A chat that is running a turn queues the prompt for its
+    /// own turn end (S3), exactly as the desktop composer does.
     SendPromptTo {
         chat: ChatId,
         text: String,
@@ -108,11 +109,11 @@ pub enum Intent {
     /// Stop the turn of the chat the caller NAMES (phone-access T4, S6 P2): the
     /// phone's Stop, and the reason it is not [`Intent::Abort`].
     ///
-    /// What it does is the desktop's Stop, for that chat: a chat that only waits
-    /// for a slot drops its queued prompt and sends nothing (the composer's own
-    /// rule, `S7`), a chat that is running a turn is sent the `Abort`, and a chat
-    /// that is doing neither answers no command at all - a stop with nothing to
-    /// stop is a no-op and never an error.
+    /// What it does is the desktop's Stop, for that chat: a queued prompt is
+    /// cancelled (and a chat that only waited for a slot sends nothing), a chat
+    /// that is running a turn is sent the `Abort` (S3: cancelling any queued
+    /// follow-up too), and a chat that is doing neither answers no command at
+    /// all - a stop with nothing to stop is a no-op and never an error.
     AbortChat(ChatId),
     /// Answer the pending dialog of the chat the caller NAMES (phone-access T4,
     /// S6 P2), by the id the app gave that dialog.

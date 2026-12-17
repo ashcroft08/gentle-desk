@@ -56,9 +56,9 @@ async function type(text: string): Promise<HTMLElement> {
   return box
 }
 
-/** Renders the dock on an idle chat of `working`. */
-function dock(working: boolean, act: Act) {
-  return render(Dock, { chat: 'chat-one', working, language: 'es' as const, act })
+/** Renders the dock on a chat `working` or waiting (`queued`). */
+function dock(working: boolean, act: Act, queued = false) {
+  return render(Dock, { chat: 'chat-one', working, queued, language: 'es' as const, act })
 }
 
 describe('the dock while the agent is free (E)', () => {
@@ -124,22 +124,33 @@ describe('the dock while the agent is free (E)', () => {
   })
 })
 
-describe('the dock while the agent works (F, L13)', () => {
-  it('draws Stop in Send place, keeps the box editable, and says when Send comes back', async () => {
-    dock(true, recorder().act)
+describe('the dock while the agent works (F, L13, S3)', () => {
+  it('keeps Stop, offers Send once there is text, and queues a prompt typed while the turn runs', async () => {
+    const { act, seen } = recorder({ ok: true, queued: true, stopped: false })
+    dock(true, act)
 
-    expect(screen.queryByRole('button', { name: ES.send })).toBeNull()
     expect(screen.getByRole('button', { name: ES.stop })).toBeTruthy()
     expect(screen.getByText(ES.workingHint)).toBeTruthy()
 
     const box = await type('esto espera al turno siguiente')
     expect((box as HTMLTextAreaElement).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: ES.send })).toBeTruthy()
     await fireEvent.keyDown(box, { key: 'Enter' })
     await settle()
-    // No queue of the phone's own (L13): the draft waits in the box, nothing else.
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(
-      'esto espera al turno siguiente',
-    )
+
+    expect(seen).toEqual([
+      { kind: 'send', chat: 'chat-one', text: 'esto espera al turno siguiente' },
+    ])
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('shows the queued state honestly and disables a second send until it dispatches', async () => {
+    dock(true, recorder().act, true)
+
+    expect(screen.getByText(ES.queuedHint)).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.stop })).toBeTruthy()
+    const send = screen.getByRole('button', { name: ES.send }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
   })
 
   it('stops only after the second tap, and never before the sheet is confirmed', async () => {

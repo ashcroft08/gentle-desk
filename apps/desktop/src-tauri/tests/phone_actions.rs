@@ -427,7 +427,7 @@ fn a_send_that_waits_for_a_working_slot_says_so() {
 }
 
 #[test]
-fn a_send_to_a_chat_that_is_working_is_refused_honestly_and_changes_nothing() {
+fn a_send_to_a_chat_that_is_working_is_queued_and_dispatched_when_the_turn_ends() {
     let phone = Phone::start();
     phone.working(B);
 
@@ -436,16 +436,32 @@ fn a_send_to_a_chat_that_is_working_is_refused_honestly_and_changes_nothing() {
         &format!(r#"{{"chat":"{}","text":"otra cosa"}}"#, Phone::id(B)),
     );
 
-    assert_eq!(status_of(&answer), 423, "`{answer}`");
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"queued":true}"#);
     assert_eq!(
-        body_of(&answer),
-        "the agent is working; try again when the turn ends"
+        phone.taken(),
+        Vec::new(),
+        "the turn is still running, so nothing goes to the child yet"
     );
-    assert_eq!(phone.taken(), Vec::new());
     assert_eq!(
         phone.said(B),
-        Vec::<String>::new(),
-        "nothing was written into a chat that took nothing"
+        vec!["otra cosa".to_owned()],
+        "the message is accepted into that chat's thread as waiting"
+    );
+
+    let (_, released) = phone.holder.fold_event(Input::ChatEvent {
+        chat: ChatId::of_session(B),
+        event: RpcEvent::AgentEnd { will_retry: None },
+    });
+
+    assert!(
+        released.contains(&ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::Prompt {
+                message: "otra cosa".to_owned()
+            },
+        }),
+        "the queued message goes out when the turn ends: {released:?}"
     );
 }
 

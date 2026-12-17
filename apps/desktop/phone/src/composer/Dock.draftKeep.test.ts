@@ -327,6 +327,59 @@ describe('the held chat draft survives Dock remounts (S1, S2)', () => {
     expect(revoke).not.toHaveBeenCalled()
   })
 
+  it('keeps the draft and its images through a clean/new chat loading flip and rekey (S5)', async () => {
+    const { revoke } = stubPreviews('blob:nueva')
+    const COPY = phoneCopy('es')
+    const NEW = chat('new-9', { title: 'Chat nuevo', mark: 'Opening' })
+    const STORED = chat('session:/sessions/clean.jsonl', { title: 'Chat nuevo', mark: 'Working' })
+    const view = render(ChatBody, {
+      view: 'chat' as const,
+      chat: detail(NEW, { items: [], rows_loaded: true }),
+      now: 0,
+      language: 'es' as const,
+      copy: COPY,
+      onReload: () => {},
+      onOpenAgent: vi.fn(),
+    })
+    await type('texto limpio')
+    await openSheet()
+    await pick(PHOTOS, [file('foto.png', 'image/png', 1000)])
+    await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    await settle()
+
+    // The child/model loading screen swaps the Dock out for ChatLoading.
+    await view.rerender({
+      view: 'chat' as const,
+      chat: detail(NEW, { items: [], rows_loaded: false }),
+      now: 0,
+      language: 'es' as const,
+      copy: COPY,
+      onReload: () => {},
+      onOpenAgent: vi.fn(),
+    })
+    await settle()
+    expect(screen.getByText('Cargando conversación...')).toBeTruthy()
+
+    // Loading finishes as the new id rekeys to its stored session id.
+    await view.rerender({
+      view: 'chat' as const,
+      chat: detail(STORED, {
+        items: [message('m1', 'User', 'texto limpio')],
+        rows_loaded: true,
+      }),
+      now: 0,
+      language: 'es' as const,
+      copy: COPY,
+      onReload: () => {},
+      onOpenAgent: vi.fn(),
+    })
+    await settle()
+
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('texto limpio')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(revoke).not.toHaveBeenCalled()
+  })
+
   it('keeps the draft and its images across an ordinary streaming delta of the same chat', async () => {
     const { revoke } = stubPreviews('blob:uno', 'blob:dos')
     const COPY = phoneCopy('es')

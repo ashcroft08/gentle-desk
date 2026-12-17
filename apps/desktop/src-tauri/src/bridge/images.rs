@@ -73,25 +73,6 @@ impl AppStateHolder {
         self.images.take(chat.as_str())
     }
 
-    /// Remembers that these images went out with `chat`'s last message, so the
-    /// thread draws the thumbnails the composer showed.
-    ///
-    /// The reducer appends the user message BEFORE it answers the send, and a
-    /// chat runs one turn at a time, so the last message of the chat at the
-    /// moment its send runs is the one these images belong to.
-    pub fn note_images_sent(&self, chat: &ChatId, attachments: &[Attachment]) {
-        let message = {
-            let app = lock(&self.app);
-            app.chats
-                .state(chat)
-                .and_then(|thread| thread.text_items().next_back())
-                .map(|message| message.id.clone())
-        };
-        if let Some(message) = message {
-            self.images.bind(chat.as_str(), &message, attachments);
-        }
-    }
-
     /// The chat the composer belongs to, taken off the lock before any image is
     /// read.
     fn foreground(&self) -> Option<ChatId> {

@@ -23,6 +23,8 @@ export interface ComposerCopy {
   placeholder: string
   hint: string
   workingHint: string
+  /** The line while this chat already holds a queued prompt (S3). */
+  queuedHint: string
 
   // ------------------------------------------------- the dormant composer (S4)
   //
@@ -70,7 +72,8 @@ const ENGLISH: ComposerCopy = {
   answering: 'Answering…',
   placeholder: 'Write a message…',
   hint: 'It goes to this chat, as if you typed it on the computer.',
-  workingHint: 'The agent is working. Send comes back when the turn ends.',
+  workingHint: 'The agent is working. Messages you send wait for the turn to end.',
+  queuedHint: 'Message queued. It will be sent when the current turn ends.',
   resumePlaceholder: 'Write a message…',
   resumeHint: 'Write a message to resume it.',
   resumeSend: 'Send and open',
@@ -113,7 +116,8 @@ const SPANISH: typeof ENGLISH = {
   answering: 'Respondiendo…',
   placeholder: 'Escribe un mensaje…',
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
-  workingHint: 'El agente trabaja. Enviar vuelve cuando termine el turno.',
+  workingHint: 'El agente trabaja. Lo que envíes queda en cola hasta que termine el turno.',
+  queuedHint: 'Mensaje en cola. Se enviará cuando termine el turno actual.',
   resumePlaceholder: 'Escribe un mensaje…',
   resumeHint: 'Escribí un mensaje para retomarlo.',
   resumeSend: 'Enviar y abrir',

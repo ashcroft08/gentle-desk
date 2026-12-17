@@ -40,16 +40,26 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         }
         Intent::SendPrompt(text) => send_prompt(state, text).map(for_chat),
         Intent::Abort => {
-            // The Abort of a chat that only waits for a slot cancels its own
-            // queued prompt and sends nothing (S7): no turn was started.
-            let waiting = state
-                .chats
-                .foreground()
-                .filter(|chat| state.chats.is_queued(chat))
-                .cloned();
-            if let Some(chat) = waiting {
-                queue::cancel(&mut state.chats, &chat);
-                return Some(for_chat(Vec::new()));
+            // The Abort drops the foreground chat's waiting prompt: on a chat
+            // that only waits for a slot it cancels the prompt and sends
+            // nothing (S7); on a chat whose turn is still running it cancels
+            // the queued follow-up AND stops the turn, so nothing leaks into
+            // the turn end that the abort is about to cause (S3).
+            if let Some(chat) = state.chats.foreground().cloned() {
+                let queued = state.chats.is_queued(&chat);
+                let working = state.chats.is_working(&chat);
+                if queued {
+                    queue::cancel(&mut state.chats, &chat);
+                }
+                if working {
+                    return Some(for_chat(vec![ChatCommand::Send {
+                        chat,
+                        rpc: RpcCommand::Abort,
+                    }]));
+                }
+                if queued {
+                    return Some(for_chat(Vec::new()));
+                }
             }
             send_to_foreground(state, RpcCommand::Abort).map(for_chat)
         }
@@ -371,11 +381,12 @@ fn send_prompt_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCo
 /// One prompt into ONE chat, with the rules every composer follows: nothing for
 /// an empty text, nothing for a chat whose child died (the death notice says so
 /// instead), nothing while its child is coming up, and one turn at a time - a
-/// working chat and a chat that already waits for a slot both refuse a prompt.
+/// chat that already holds a queued prompt refuses a second one.
 ///
-/// At the working cap (S7) the prompt is queued, never lost and never refused:
-/// the user message is appended, the chat is marked Queued, and the send goes out
-/// the moment a slot frees.
+/// A chat whose turn is running accepts the prompt into the queue (S3): its user
+/// message is appended, the chat is marked Queued, and the send goes out the
+/// moment that turn ends. At the working cap (S7) a prompt is queued the same
+/// way, never lost and never refused: the send goes out the moment a slot frees.
 fn send_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> {
     if text.trim().is_empty() {
         return Vec::new();
@@ -385,25 +396,25 @@ fn send_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> 
         return Vec::new();
     }
     // A chat whose child is coming up takes no prompt (composer disabled, prompt
-    // kept): there is nothing to write to yet, exactly like working or queued.
+    // kept): there is nothing to write to yet.
     if state.chats.is_opening(chat) {
         return Vec::new();
     }
-    if state.chats.is_working(chat) || state.chats.is_queued(chat) {
+    if state.chats.is_queued(chat) {
         return Vec::new();
     }
     push_user_message(state.chats.chat_mut(chat), text);
     state.chats.clear_fresh_if_rows(chat);
-    if queue::has_room(&state.chats) {
-        return vec![ChatCommand::Send {
-            chat: chat.clone(),
-            rpc: RpcCommand::Prompt {
-                message: text.to_owned(),
-            },
-        }];
+    if state.chats.is_working(chat) || !queue::has_room(&state.chats) {
+        queue::enqueue(&mut state.chats, chat.clone(), text.to_owned());
+        return Vec::new();
     }
-    queue::enqueue(&mut state.chats, chat.clone(), text.to_owned());
-    Vec::new()
+    vec![ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: RpcCommand::Prompt {
+            message: text.to_owned(),
+        },
+    }]
 }
 
 /// The Stop of one NAMED chat (phone-access T4, S6 P2): the desktop's own rules,
@@ -420,7 +431,6 @@ fn stop_chat(state: &mut AppState, chat: &ChatId) -> Vec<ChatCommand> {
     }
     if state.chats.is_queued(chat) {
         queue::cancel(&mut state.chats, chat);
-        return Vec::new();
     }
     if !state.chats.is_working(chat) {
         return Vec::new();

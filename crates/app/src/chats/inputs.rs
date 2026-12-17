@@ -83,13 +83,13 @@ pub(crate) fn closed(mut state: AppState, chat: &ChatId, expected: bool) -> (App
     let freed = state.chats.stop_working(chat);
     // The opening phase was for a child that is now gone, whatever stopped it.
     state.chats.clear_opening(chat);
+    // A queued prompt can never be sent to a child that is gone: an expected
+    // stop drops it silently, an unexpected death leaves its notice.
+    queue::drop_of(&mut state.chats, chat);
     if expected {
         state.chats.clear_ended(chat);
     } else {
         state.chats.ended_now(chat);
-        // Its queued prompt can never be sent: the death notice already
-        // told the user.
-        queue::drop_of(&mut state.chats, chat);
         push_death_notice(&mut state, chat);
     }
     let chat_commands = if freed {
