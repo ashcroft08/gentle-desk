@@ -161,16 +161,21 @@ function escapePowerShell(value) {
 function extractZip(zip, dest) {
   fs.mkdirSync(dest, { recursive: true })
   if (process.platform === 'win32') {
+    // Call the .NET extractor directly: Expand-Archive -Force asks for a
+    // three-argument ExtractToDirectory overload that the runner's PowerShell
+    // (.NET Framework/Windows PowerShell archive module) does not have, and the
+    // destination is always a fresh scratch directory that needs no overwrite.
     const script =
-      `Expand-Archive -LiteralPath '${escapePowerShell(zip)}' ` +
-      `-DestinationPath '${escapePowerShell(dest)}' -Force`
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; ` +
+      `[System.IO.Compression.ZipFile]::ExtractToDirectory(` +
+      `'${escapePowerShell(zip)}', '${escapePowerShell(dest)}')`
     const result = spawnSync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
       { stdio: 'inherit' },
     )
     if (result.status !== 0) {
-      throw new Error(`Expand-Archive failed with status ${result.status}`)
+      throw new Error(`zip extraction failed with status ${result.status}`)
     }
     return
   }
