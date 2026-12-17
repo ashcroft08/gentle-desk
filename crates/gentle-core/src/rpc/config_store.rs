@@ -345,9 +345,10 @@ impl OrchestratorMode {
 /// One profile's sibling `workflow` entry: the orchestration mode and the
 /// controlled-engineering switch, as gentle-pi persists them (`ProfileWorkflow`).
 ///
-/// Only non-default values are written: `organic` omits `orchestratorMode`, and
-/// controlled engineering off omits `controlledEngineering` (only exact `true`
-/// reads on). An entry with neither meaningful member is removed entirely.
+/// gentle-pi's `persistedWorkflow` always writes `orchestratorMode` on every
+/// meaningful entry, `organic` included, and writes `controlledEngineering`
+/// only while exact `true` (off omits it). An entry that is `organic` with
+/// controlled engineering off carries no information and is removed entirely.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProfileWorkflow {
     pub mode: OrchestratorMode,
@@ -736,7 +737,9 @@ pub fn parse_config_verbatim(data: &Value) -> Result<VerbatimAnswer, AnswerError
 ///
 /// - `full-delegation` SETS the entry; the `workflow` map is created when the
 ///   document has none;
-/// - `organic` REMOVES it, because absence is the default, and a `workflow` the
+/// - `organic` keeps the entry when controlled engineering is on (its
+///   `orchestratorMode` is persisted as `organic`), and otherwise REMOVES it,
+///   because organic with the switch off is the default; a `workflow` the
 ///   removal empties is removed entirely.
 ///
 /// `None` - nothing is written - for a name the document's `profiles` does not
@@ -768,8 +771,9 @@ pub fn with_profile_mode(verbatim: &Value, profile: &str, mode: OrchestratorMode
 ///
 /// The mode and the flag travel in ONE entry, and gentle-pi's own
 /// `persistedWorkflow` / `isMeaningfulWorkflow` rules decide its shape:
-/// `organic` omits `orchestratorMode`, controlled engineering off omits
-/// `controlledEngineering`, and an entry with neither is removed - as is a
+/// `orchestratorMode` is always persisted on a meaningful entry (`organic`
+/// included), controlled engineering off omits `controlledEngineering`, and an
+/// `organic` entry with controlled engineering off is removed - as is a
 /// `workflow` map the removal empties. Every other member of the document is
 /// kept verbatim, because `set_config` writes the COMPLETE store.
 pub fn with_profile_controlled_engineering(
@@ -808,24 +812,16 @@ fn entry_controlled_engineering(entry: &serde_json::Map<String, Value>) -> bool 
 }
 
 /// Writes one profile's workflow entry in gentle-pi's persisted shape and removes
-/// it (and a `workflow` map it empties) when neither member is meaningful.
+/// it (and a `workflow` map it empties) when it is organic with controlled
+/// engineering off.
 fn set_profile_workflow(
     document: &mut serde_json::Map<String, Value>,
     profile: &str,
     mode: OrchestratorMode,
     controlled_engineering: bool,
 ) -> Option<()> {
-    let mut entry = serde_json::Map::new();
-    if mode != OrchestratorMode::Organic {
-        entry.insert(
-            "orchestratorMode".to_owned(),
-            Value::String(mode.as_str().to_owned()),
-        );
-    }
-    if controlled_engineering {
-        entry.insert("controlledEngineering".to_owned(), Value::Bool(true));
-    }
-    if entry.is_empty() {
+    let meaningful = mode != OrchestratorMode::Organic || controlled_engineering;
+    if !meaningful {
         let emptied = match document.get_mut("workflow") {
             Some(Value::Object(workflow)) => {
                 workflow.remove(profile);
@@ -840,6 +836,14 @@ fn set_profile_workflow(
             document.remove("workflow");
         }
     } else {
+        let mut entry = serde_json::Map::new();
+        entry.insert(
+            "orchestratorMode".to_owned(),
+            Value::String(mode.as_str().to_owned()),
+        );
+        if controlled_engineering {
+            entry.insert("controlledEngineering".to_owned(), Value::Bool(true));
+        }
         let workflow = document
             .entry("workflow")
             .or_insert_with(|| Value::Object(serde_json::Map::new()))

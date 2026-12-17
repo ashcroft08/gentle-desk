@@ -195,7 +195,7 @@ fn enabling_sends_only_that_flag_preserving_the_sibling_mode_and_write_revision(
 }
 
 #[test]
-fn enabling_on_organic_stores_only_controlled_engineering_true() {
+fn enabling_on_organic_persists_orchestrator_mode_and_controlled_engineering() {
     let (script, _stored, writes) = scripted(document(), None);
     let (runtime, _spawner, chat, _events) = opened(script);
 
@@ -208,8 +208,44 @@ fn enabling_on_organic_stores_only_controlled_engineering_true() {
     assert_eq!(result(&outcome), &ModeWriteResult::Saved, "{outcome:?}");
     assert_eq!(
         writes.lock().unwrap()[0]["data"]["workflow"]["team"],
-        json!({"controlledEngineering": true}),
-        "organic is omitted from the persisted entry"
+        json!({"orchestratorMode": "organic", "controlledEngineering": true}),
+        "gentle-pi's persistedWorkflow always includes orchestratorMode"
+    );
+}
+
+#[test]
+fn enabling_on_the_real_file_shape_keeps_the_existing_organic_mode() {
+    let stored = json!({
+        "kind": "gentle-pi.agent_model_profiles",
+        "version": 1,
+        "active": "Claude-CommandCode",
+        "profiles": {
+            "Claude-CommandCode": {
+                "orchestrator": {"model": "p/orchestrator", "thinking": "medium"},
+                "gentle-ai-worker": {"model": "p/worker", "thinking": "high"}
+            }
+        },
+        "workflow": {
+            "Claude-CommandCode": {"orchestratorMode": "organic"}
+        }
+    });
+    let (script, _stored, writes) = scripted(stored.clone(), None);
+    let (runtime, _spawner, chat, _events) = opened(script);
+
+    let outcome = runtime.execute(ChatCommand::SetChatProfileControlledEngineering {
+        chat: chat.clone(),
+        profile: "Claude-CommandCode".to_owned(),
+        controlled_engineering: true,
+    });
+
+    assert_eq!(result(&outcome), &ModeWriteResult::Saved, "{outcome:?}");
+    let sent = writes.lock().unwrap().clone();
+    let mut expected = stored;
+    expected["workflow"]["Claude-CommandCode"] =
+        json!({"orchestratorMode": "organic", "controlledEngineering": true});
+    assert_eq!(
+        sent[0]["data"], expected,
+        "the whole document stays gentle-pi's own shape"
     );
 }
 
