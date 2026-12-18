@@ -58,6 +58,7 @@
   }
 </script>
 
+<div class="ncard">
 <div class="seg" role="radiogroup" aria-label={copy.group}>
   {#each MODES as mode (mode)}
     <button
@@ -94,3 +95,4 @@
   </p>
   <p class="note">{copy.deniedNote}</p>
 {/if}
+</div>

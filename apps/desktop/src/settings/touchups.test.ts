@@ -75,9 +75,9 @@ describe('the Settings dialog’s touch-ups', () => {
   it('sizes the card after the window, up to 860px and never past it', () => {
     const card = declarations('.dlg.settings')
 
-    expect(card).toMatch(/width:\s*min\(860px,\s*calc\(100vw\s*-\s*48px\)\)\s*;/)
-    expect(cardWidth(1280)).toBe(860)
-    expect(cardWidth(1920)).toBe(860)
+    expect(card).toMatch(/width:\s*min\(880px,\s*calc\(100vw\s*-\s*48px\)\)\s*;/)
+    expect(cardWidth(1280)).toBe(880)
+    expect(cardWidth(1920)).toBe(880)
     expect(cardWidth(MIN_WINDOW.width)).toBe(MIN_WINDOW.width - MIN_MARGIN)
   })
 
@@ -117,43 +117,41 @@ describe('the Settings dialog’s touch-ups', () => {
   it('adds air in one rhythm the sheet already uses', () => {
     const card = declarations('.dlg.settings')
 
-    expect(card).toMatch(/padding:\s*20px 24px\s*;/)
-    expect(card).toMatch(/gap:\s*16px\s*;/)
-    expect(declarations('.settings-body')).toMatch(/gap:\s*20px\s*;/)
-    expect(declarations('.settings-side')).toMatch(/gap:\s*14px\s*;/)
+    expect(card).toMatch(/padding:\s*0\s*;/)
+    expect(card).toMatch(/gap:\s*0\s*;/)
+    expect(declarations('.settings-body')).toMatch(/gap:\s*0\s*;/)
+    expect(declarations('.settings-side')).toMatch(/gap:\s*12px\s*;/)
     // The rail's rows are a touch taller than the 32 they were.
-    expect(declarations(".settings-rail [role='tab']")).toMatch(/height:\s*36px\s*;/)
+    expect(declarations(".settings-rail [role='tab']")).toMatch(/height:\s*38px\s*;/)
     // heading -> hint -> content, one step apart.
-    expect(declarations('.settings-pane h3')).toMatch(/margin:\s*0 0 6px\s*;/)
+    expect(declarations('.settings-pane h3')).toMatch(/margin:\s*0 0 4px\s*;/)
     expect(declarations('.settings-pane .hint')).toMatch(/margin:\s*0 0 18px\s*;/)
   })
 
-  // S7 · "mucho uso de cards": the box goes wherever the box was not a unit. The
-  // Updates groups and the Account providers become runs of the pane; the hairline
-  // and the air say where one thing ends and the next begins.
-  it('draws the Updates groups and the Account providers with no box at all', () => {
+  // Redesign (mockup: desktop_modal_de_settings.html): the environment rows, the
+  // update rows, the extensions block and the provider list are raised cards on
+  // the pane's surface instead of hairline-separated runs.
+  it('draws the environment, update, extension and account blocks as raised cards', () => {
     for (const selector of [
-      '.settings-pane .card.updates',
+      '.settings-pane .tool',
+      '.settings-pane .urow',
       '.settings-pane .card.ext',
       '.settings-pane .providers',
     ]) {
       const rule = declarations(selector)
-      // `box-sizing: border-box` is not a border: only a real border declaration is.
-      expect(rule, selector).not.toMatch(/(^|[\s;])border(-[a-z]+)?\s*:/)
-      expect(rule, selector).not.toMatch(/(^|[\s;])background(-[a-z]+)?\s*:/)
+      expect(rule, selector).toMatch(/background:\s*var\(--surface2\)\s*;/)
+      expect(rule, selector).toMatch(/border-radius:\s*\d+px\s*;/)
     }
   })
 
-  it('separates those rows with one hairline instead of a box each', () => {
-    for (const selector of [
-      '.settings-pane .urow + .urow',
-      '.settings-pane .provider + .provider',
-      '.settings-pane .card.updates + .card.ext',
-    ]) {
-      expect(declarations(selector), selector).toMatch(
-        /border-top:\s*1px solid var\(--border\)\s*;/,
-      )
-    }
+  it('separates provider rows with one hairline inside their card', () => {
+    expect(declarations('.settings-pane .provider + .provider')).toMatch(
+      /border-top:\s*1px solid var\(--border\)\s*;/,
+    )
+    expect(declarations('.settings-pane .urow + .urow')).toMatch(/border-top:\s*0\s*;/)
+    expect(declarations('.settings-pane .card.updates + .card.ext')).toMatch(
+      /border-top:\s*0\s*;/,
+    )
   })
 
   // PRESERVE: the theme previews are the card S2 keeps - six of them, still three
@@ -170,10 +168,20 @@ describe('the Settings dialog’s touch-ups', () => {
 
   // S7 · the tiles take the card's new width: the miniature is a step bigger, so a
   // preview reads as a picture of a window and not as a thumbnail.
+  // The in-app update run's bash block fills the pane's column: `.settings-pane`
+  // is `align-items: flex-start`, so without the stretch the block shrank to its
+  // content and sat narrow in the pane.
+  it('stretches the update-run bash block across the pane', () => {
+    const run = declarations('.settings-pane .tool-card.update-run')
+    expect(run).toMatch(/width:\s*100%\s*;/)
+    expect(run).toMatch(/align-self:\s*stretch\s*;/)
+    expect(run).toMatch(/max-width:\s*none\s*;/)
+  })
+
   it('grows the theme miniature with the wider card', () => {
     const shot = declarations('.tc-shot')
 
-    expect(shot).toMatch(/padding:\s*8px\s*;/)
+    expect(shot).toMatch(/padding:\s*10px\s*;/)
     expect(shot).toMatch(/font-size:\s*10px\s*;/)
     // PRESERVE: the miniature is still painted on the theme's own background.
     expect(shot).toMatch(/background:\s*var\(--bg\)\s*;/)

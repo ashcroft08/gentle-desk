@@ -57,14 +57,14 @@ describe('the Settings frame the maintainer approved', () => {
   it('sets the search field on the rail glyph column and repads its input', () => {
     const find = declarations('.settings-find')
     expect(find).toMatch(/gap:\s*8px\s*;/)
-    expect(find).toMatch(/padding:\s*0\s+9px\s*;/)
+    expect(find).toMatch(/padding:\s*0\s+10px\s*;/)
 
     expect(declarations('.settings-find input')).toMatch(/padding:\s*0\s*;/)
   })
 
   // P4 · one rail entry: the house's default 8 between a glyph and its word.
   it('puts the rail glyph and word 8px apart', () => {
-    expect(declarations(".settings-rail [role='tab']")).toMatch(/gap:\s*8px\s*;/)
+    expect(declarations(".settings-rail [role='tab']")).toMatch(/gap:\s*10px\s*;/)
   })
 
   // D4/P5 · the rail column's gap, and the pane's symmetric padding plus the
@@ -75,10 +75,10 @@ describe('the Settings frame the maintainer approved', () => {
   // no pane ends flush against the Close row, with a 24px veil over the cut
   // (pinned in `scrollend.test.ts`). Top, right and left are unchanged.
   it('separates the field from the rail and keeps the pane symmetric and gutter-stable', () => {
-    expect(declarations('.settings-side')).toMatch(/gap:\s*14px\s*;/)
+    expect(declarations('.settings-side')).toMatch(/gap:\s*12px\s*;/)
 
     const pane = declarations('.settings-pane')
-    expect(pane).toMatch(/padding:\s*4px\s+12px\s+24px\s+4px\s*;/)
+    expect(pane).toMatch(/padding:\s*20px\s+24px\s+24px\s+24px\s*;/)
     expect(pane).toMatch(/scrollbar-gutter:\s*stable\s*;/)
   })
 

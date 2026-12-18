@@ -47,16 +47,18 @@ describe('the General pane rows', () => {
     }
   })
 
-  // G1: one block per tool, set off by a hairline, and the first one carries no
-  // rule above it - the pane's hint already separates it from the heading.
-  it('separates the tool rows with one hairline and spares the first', () => {
-    expect(declarations('.settings-pane .tool')).toMatch(/width:\s*100%\s*;/)
-    expect(declarations('.settings-pane .tool + .tool')).toMatch(
-      /border-top:\s*1px\s+solid\s+var\(--border\)\s*;/,
-    )
+  // Redesign: one raised card per tool, separated by gap, never a hairline.
+  it('draws the tool rows as raised cards separated by air', () => {
+    const tool = declarations('.settings-pane .tool')
+    expect(tool).toMatch(/width:\s*100%\s*;/)
+    expect(tool).toMatch(/background:\s*var\(--surface2\)\s*;/)
+    expect(tool).toMatch(/border-radius:\s*12px\s*;/)
+    const gap = declarations('.settings-pane .tool + .tool')
+    expect(gap).toMatch(/border-top:\s*0\s*;/)
+    expect(gap).toMatch(/margin-top:\s*8px\s*;/)
     const first = declarations('.settings-pane .tool:first-of-type')
     expect(first).toMatch(/border-top:\s*0\s*;/)
-    expect(first).toMatch(/padding-top:\s*2px\s*;/)
+    expect(first).toMatch(/padding-top:\s*12px\s*;/)
   })
 
   // G1: the name and the state on one line, the name on the left and the tag on
@@ -65,17 +67,16 @@ describe('the General pane rows', () => {
     expect(declarations('.settings-pane .thead')).toMatch(
       /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s*;/,
     )
-    expect(declarations('.settings-pane .thead')).toMatch(/align-items:\s*baseline\s*;/)
+    expect(declarations('.settings-pane .thead')).toMatch(/align-items:\s*center\s*;/)
   })
 
-  it('draws the name and the version mono, and the version in the faint ink', () => {
-    for (const selector of ['.settings-pane .tname', '.settings-pane .tver']) {
-      expect(declarations(selector), selector).toMatch(
-        /font-family:\s*ui-monospace,\s*'Cascadia Code',\s*Consolas,\s*monospace\s*;/,
-      )
-    }
+  it('draws the name as a bold title and the version mono in the muted ink', () => {
     expect(declarations('.settings-pane .tname')).toMatch(/font-weight:\s*600\s*;/)
-    expect(declarations('.settings-pane .tver')).toMatch(/color:\s*var\(--faint\)\s*;/)
+    expect(declarations('.settings-pane .tname')).toMatch(/font-size:\s*14\.5px\s*;/)
+    expect(declarations('.settings-pane .tver')).toMatch(
+      /font-family:\s*ui-monospace,\s*'Cascadia Code',\s*Consolas,\s*monospace\s*;/,
+    )
+    expect(declarations('.settings-pane .tver')).toMatch(/color:\s*var\(--muted\)\s*;/)
   })
 
   // G2: the fix hint is a sentence of the muted ink, and the command inside it is
@@ -84,14 +85,14 @@ describe('the General pane rows', () => {
     expect(declarations('.settings-pane .twhy')).toMatch(/color:\s*var\(--muted\)\s*;/)
     expect(declarations('.settings-pane .twhy')).toMatch(/line-height:\s*1\.55\s*;/)
     const code = declarations('.settings-pane .twhy code')
-    expect(code).toMatch(/background:\s*var\(--surface2\)\s*;/)
+    expect(code).toMatch(/background:\s*var\(--surface\)\s*;/)
     expect(code).toMatch(/border-radius:\s*4px\s*;/)
   })
 
-  // G1: the last check and its button close the pane, the button pushed right.
-  it('sets the last check off with a hairline and pushes the button right', () => {
+  // G1: the last check sits on a plain row and pushes the button right.
+  it('sets the last check on a plain row and pushes the button right', () => {
     const check = declarations('.settings-pane .tcheck')
-    expect(check).toMatch(/border-top:\s*1px\s+solid\s+var\(--border\)\s*;/)
+    expect(check).toMatch(/border-top:\s*0\s*;/)
     expect(check).toMatch(/color:\s*var\(--muted\)\s*;/)
     expect(declarations('.settings-pane .tcheck .btn')).toMatch(/margin-left:\s*auto\s*;/)
   })

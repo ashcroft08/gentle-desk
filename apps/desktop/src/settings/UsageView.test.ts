@@ -12,6 +12,7 @@ import { deferred, handlerArgs, resetTauriMock, setHandler } from '../test-suppo
 import ViewSurfaces from '../dialogs/ViewSurfaces.svelte'
 import { usageCopy } from './usage-copy'
 import UsageViewComponent from './UsageView.svelte'
+import USAGE_VIEW_RAW from './UsageView.svelte?raw'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -199,5 +200,11 @@ describe('the Usage modal header (Límites de uso)', () => {
     expect(dialog.classList.contains('fit')).toBe(false)
     expect(dialog.querySelector('.vm-head.title-large')).toBeNull()
     expect(dialog.querySelector('.vm-sub')).toBeNull()
+  })
+
+  // The Usage modal shares the Settings pane's class, so its own scoped padding
+  // must keep winning over the global `.settings-pane` padding.
+  it('keeps its own scoped pane padding over the shared settings-pane rule', () => {
+    expect(USAGE_VIEW_RAW).toMatch(/\.usage-view\s*\{[^}]*padding:\s*16px 24px 24px\s*;/)
   })
 })
