@@ -61,8 +61,12 @@ export interface PanelCopy {
   agentCancelled: string
   /** "N of M", the Tareas line (S4). */
   taskCount: (done: number, total: number) => string
-  /** The word before the title of the task in progress (S4). */
-  currentLabel: string
+  /** The headings the Tareas tab groups its cards under, in the PWA's sections. */
+  taskGroups: Record<'in-progress' | 'pending' | 'done' | 'dropped', string>
+  /** The muted counts line under the progress bar. */
+  tasksSummary: (inProgress: number, pending: number, done: number) => string
+  /** The two headings the Agentes tab groups its cards under. */
+  agentGroups: Record<'running' | 'finished', string>
   /** The word each task mark carries, so the glyph is never the only signal. */
   todoMarks: Record<PanelTodoMark, string>
   /** The line that says the child cut its list or is still counting it. */
@@ -128,7 +132,10 @@ const ENGLISH: PanelCopy = {
   agentStopped: 'Stopped from the app',
   agentCancelled: 'Cancelled',
   taskCount: (done, total) => `${done} of ${total}`,
-  currentLabel: 'Now',
+  taskGroups: { 'in-progress': 'In progress', pending: 'Pending', done: 'Completed', dropped: 'Dropped' },
+  tasksSummary: (inProgress, pending, done) =>
+    `${inProgress} in progress ${DOT} ${pending} pending ${DOT} ${done} completed`,
+  agentGroups: { running: 'Running', finished: 'Finished' },
   todoMarks: {
     pending: 'Pending',
     'in-progress': 'In progress',
@@ -185,7 +192,10 @@ const SPANISH: typeof ENGLISH = {
   agentStopped: 'Detenido desde la app',
   agentCancelled: 'Cancelado',
   taskCount: (done, total) => `${done} de ${total}`,
-  currentLabel: 'Ahora',
+  taskGroups: { 'in-progress': 'En curso', pending: 'Pendientes', done: 'Completadas', dropped: 'Descartadas' },
+  tasksSummary: (inProgress, pending, done) =>
+    `${inProgress} en curso ${DOT} ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} ${DOT} ${done} ${done === 1 ? 'completada' : 'completadas'}`,
+  agentGroups: { running: 'En marcha', finished: 'Terminados' },
   todoMarks: {
     pending: 'Pendiente',
     'in-progress': 'En curso',

@@ -213,6 +213,7 @@
   .sp-tabs button[aria-selected='true'] {
     color: var(--accent);
     border-bottom-color: var(--accent);
+    background: color-mix(in srgb, var(--tint) 70%, transparent);
   }
 
   /* Focus lands INSIDE the cell: the app's ring is 2px at +2, which in a 52px row

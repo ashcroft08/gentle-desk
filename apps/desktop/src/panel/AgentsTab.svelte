@@ -23,7 +23,7 @@
   import type { IconName } from '../icons/shapes'
   import { language } from '../i18n/language.svelte'
   import { DOT, panelCopy } from './copy'
-  import { elapsed, noteOf, span } from './format'
+  import { agentGroups, elapsed, noteOf, span } from './format'
 
   let {
     helpers = null,
@@ -46,6 +46,7 @@
 
   const copy = $derived(panelCopy(language.current))
   const cards = $derived(helpers?.tasks ?? [])
+  const groups = $derived(agentGroups(cards))
 
   /** The glyph a finished agent wears; the running one draws the ring instead. */
   function glyph(status: HelperStatusView): IconName {
@@ -112,102 +113,48 @@
 {#if cards.length === 0}
   <p class="sp-empty">{copy.empty.agents}</p>
 {:else}
-  <p class="sp-sum">{copy.agentsSummary(cards.length, helpers?.running ?? 0)}</p>
-  {#each cards as row (row.id)}
-    {@const note = noteOfRow(row)}
-    <button
-      type="button"
-      class="sp-agent"
-      data-agent-id={row.id}
-      aria-pressed={row.id === selected}
-      onclick={() => toggle(row)}
+  <p class="sp-summary">{copy.agentsSummary(cards.length, helpers?.running ?? 0)}</p>
+  {#each groups as group (group.key)}
+    <section
+      class="sp-group"
+      data-group={group.key}
+      aria-labelledby={`sp-agent-group-${group.key}`}
     >
-      <span class="sp-agent-top">
-        <!-- The state is the mark's own accessible name: with the word gone from
-             the meta line (S12) it is still text, never only a shape. -->
-        {#if row.status === 'Running'}
-          <span class="sp-ring" role="img" aria-label={row.status_label}></span>
-        {:else}
-          <span class="sp-mark" role="img" aria-label={row.status_label}>
-            <Icon name={glyph(row.status)} size={14} />
+      <h4 class="sp-group-title" id={`sp-agent-group-${group.key}`}>
+        {copy.agentGroups[group.key]}
+      </h4>
+      {#each group.rows as row (row.id)}
+        {@const note = noteOfRow(row)}
+        <button
+          type="button"
+          class="sp-agent"
+          data-agent-id={row.id}
+          aria-pressed={row.id === selected}
+          onclick={() => toggle(row)}
+        >
+          <span class="sp-agent-top">
+            <!-- The state is the mark's own accessible name: with the word gone from
+                 the meta line (S12) it is still text, never only a shape. -->
+            {#if row.status === 'Running'}
+              <span class="sp-ring" role="img" aria-label={row.status_label}></span>
+            {:else}
+              <span class="sp-mark" role="img" aria-label={row.status_label}>
+                <Icon name={glyph(row.status)} size={14} />
+              </span>
+            {/if}
+            <span class="sp-agent-name">{row.agent}</span>
           </span>
-        {/if}
-        <span class="sp-agent-name">{row.agent}</span>
-      </span>
-      <span class="sp-agent-meta">{metaOf(row)}</span>
-      {#if note !== null}
-        <span class="sp-agent-snip">{note}</span>
-      {/if}
-    </button>
+          <span class="sp-agent-meta">{metaOf(row)}</span>
+          {#if note !== null}
+            <span class="sp-agent-snip">{note}</span>
+          {/if}
+        </button>
+      {/each}
+    </section>
   {/each}
 {/if}
 
 <style>
-  /* 01-panel.html's `.sum` and `.agent`: the line above the cards and one card per
-     agent, the whole card a button that lights its border on hover. */
-  .sp-sum,
-  .sp-empty {
-    margin: 2px 4px 10px;
-    color: var(--faint);
-    font-size: 12px;
-  }
-
-  .sp-empty {
-    padding: 10px 4px;
-  }
-
-  .sp-agent {
-    display: block;
-    width: 100%;
-    margin-bottom: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface2);
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  .sp-agent:hover {
-    border-color: var(--accent);
-  }
-
-  /* 03-agent-thread.html's pressed card (S12): the accent border, the tinted
-     surface and the 3px stripe down its left edge mark the agent whose thread is
-     the view - the card IS the switch, so it shows where the reader is. */
-  .sp-agent[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: var(--tint);
-    box-shadow: inset 3px 0 0 var(--accent);
-  }
-
-  .sp-agent-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  /* The mark's own box, so the name starts at the same place whether the mark is
-     the running ring or a glyph. */
-  .sp-mark {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-  }
-
-  .sp-agent-name {
-    flex: 1;
-    min-width: 0;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   /* A running agent's ring: the accent circle with one gap, turning in place. */
   .sp-ring {
     flex: none;
@@ -230,26 +177,5 @@
     .sp-ring {
       animation: none;
     }
-  }
-
-  .sp-agent-meta,
-  .sp-agent-snip {
-    display: block;
-    color: var(--faint);
-    font-size: 11.5px;
-    margin-top: 4px;
-  }
-
-  /* The card's one note (S12): the step it is on, or why it stopped, cut by CSS
-     after two lines. A card with neither draws NO line at all. */
-  .sp-agent-snip {
-    display: -webkit-box;
-    margin-top: 6px;
-    color: var(--muted);
-    font-size: 12px;
-    overflow: hidden;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
   }
 </style>
