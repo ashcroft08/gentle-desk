@@ -159,11 +159,13 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     })
     fixture.push()
 
-    const heading = await waitFor(() => within(dialog).getByRole('heading', { level: 2, name: /team/ }))
-    // L25: the approximation is the name's TOOLTIP, not a printed line - the name
-    // carries it as its accessible description, and no paragraph repeats it.
-    const control = heading.querySelector('[aria-describedby]')
-    if (control === null) throw new Error('the profile name carries no description')
+    await waitFor(() => within(dialog).getByRole('heading', { level: 2, name: /team/ }))
+    // L25: the approximation is the In this chat pill's TOOLTIP, not a printed
+    // line - the pill carries it as its accessible description.
+    const team = within(dialog).getByRole('region', { name: 'team' })
+    const pill = within(team).getByText(profileCopy('en').tagHere)
+    const control = pill.closest('[aria-describedby]')
+    if (control === null) throw new Error('the profile pill carries no description')
     expect(
       document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent,
     ).toBe(profileCopy('en').approximation)
@@ -323,7 +325,7 @@ describe('the header Usage modal (header-usage S1)', () => {
     expect(within(dialog).getByRole('button', { name: headerWords.close })).toBeTruthy()
     // The chat stays mounted and its draft is untouched behind the modal.
     expect((composer() as HTMLTextAreaElement).value).toBe('half a prompt')
-    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
+    await waitFor(() => expect(within(dialog).getByText('Command Code')).toBeTruthy())
     expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
 

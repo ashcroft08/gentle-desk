@@ -1,20 +1,19 @@
 // The Usage pane's own words (0.2.0, S3 and D4; Límites de uso): the pane's
-// states, its actions, the modal header (title, Now, refresh), the provider
+// states, its actions, the modal header (title and refresh), the provider
 // card's plan and badge, the window labels and the countdown wording live in ONE
 // language-keyed dictionary. This file pins the two columns and the pure
 // mapping helpers; the words a DRAWN pane shows are pinned in
 // `usage-copy.flip.test.ts`.
 //
-// The English column is quoted literally. Provider names, plan names, shares
-// and the wait itself are the shell's own readings and travel through these
-// words unchanged (D7).
+// The English column is quoted literally. Plan names, shares and the wait itself
+// are the shell's own readings and travel through these words unchanged (D7);
+// provider ids are mapped to brand names for presentation only by `providerName`.
 import { describe, expect, it } from 'vitest'
-import { countdownText, usageCopy, windowLabel } from './usage-copy'
+import { countdownText, providerName, usageCopy, windowLabel } from './usage-copy'
 
 /** The English words, exactly as the pane draws them. */
 const ENGLISH = {
   title: 'Usage limits',
-  now: 'Now',
   refresh: 'Refresh',
   reading: 'Reading the usage...',
   notRead: 'The usage has not been read yet.',
@@ -36,13 +35,11 @@ const ENGLISH = {
   providerFailed: 'Could not read this provider',
   noProviders: 'The usage sources are not reporting any provider right now.',
   noWindows: 'No windows',
-  note: "These numbers come from the shell's own sources, the same ones its subscription panel reads: one row per window, with the share used and when it resets.",
 }
 
 /** The Spanish words: neutral Spanish, accents allowed. */
 const SPANISH = {
   title: 'Límites de uso',
-  now: 'Ahora',
   refresh: 'Actualizar',
   reading: 'Leyendo el uso...',
   notRead: 'Todavía no se ha leído el uso.',
@@ -64,7 +61,6 @@ const SPANISH = {
   providerFailed: 'No se pudo leer este proveedor',
   noProviders: 'Las fuentes de uso no informan de ningún proveedor ahora mismo.',
   noWindows: 'Sin ventanas',
-  note: 'Estos números vienen de las propias fuentes de la shell, las mismas que lee su panel de suscripción: una fila por ventana, con la parte usada y cuándo se reinicia.',
 }
 
 /** The plain words of one language: the functions below carry a name or value. */
@@ -86,6 +82,14 @@ describe('the usage copy', () => {
 
   it('draws Spanish for the same shape', () => {
     expect(words('es')).toEqual(SPANISH)
+  })
+
+  it('no longer carries the removed subtitle word or the data-state note', () => {
+    for (const language of ['en', 'es'] as const) {
+      const copy = usageCopy(language) as unknown as Record<string, unknown>
+      expect(copy, language).not.toHaveProperty('now')
+      expect(copy, language).not.toHaveProperty('note')
+    }
   })
 
   it('translates every word: nothing is left in English', () => {
@@ -124,6 +128,19 @@ describe('the usage copy', () => {
     expect(usageCopy('es').resetsIn('4h')).toBe('reinicia en 4h')
     expect(usageCopy('en').resetsNow).toBe('resets now')
     expect(usageCopy('es').resetsNow).toBe('reinicia ahora')
+  })
+
+  it('maps known provider ids to their brand names and leaves every other id untouched', () => {
+    expect(providerName('antigravity')).toBe('Gemini')
+    expect(providerName('commandcode')).toBe('Command Code')
+    expect(providerName('claude-bridge')).toBe('Claude')
+    // Unknown, empty, padded and prototype-looking ids travel exactly as sent.
+    expect(providerName('opencode-go')).toBe('opencode-go')
+    expect(providerName('gemini')).toBe('gemini')
+    expect(providerName('')).toBe('')
+    expect(providerName(' antigravity ')).toBe(' antigravity ')
+    expect(providerName('__proto__')).toBe('__proto__')
+    expect(providerName('toString')).toBe('toString')
   })
 
   it('maps the shell window labels to the pane language and leaves unknown ones whole', () => {

@@ -45,7 +45,7 @@ export interface CreateCopy {
 
 /** English: the artboard's voice, short enough that the Spanish column fits. */
 export const CREATE_ENGLISH: CreateCopy = {
-  newProfile: 'New profile',
+  newProfile: 'New',
   title: 'New profile',
   sub: (name) =>
     name === null
@@ -81,7 +81,7 @@ export const CREATE_ENGLISH: CreateCopy = {
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 export const CREATE_SPANISH: CreateCopy = {
-  newProfile: 'Nuevo perfil',
+  newProfile: 'Nuevo',
   title: 'Nuevo perfil',
   sub: (name) =>
     name === null

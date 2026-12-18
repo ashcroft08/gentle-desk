@@ -2,12 +2,13 @@
   // The Usage pane (Límites de uso): the subscription usage the shell's own
   // sources report. It draws the slice the read answered, and reads nothing when
   // it appears: the run of the sources happens on the view's open, off the
-  // window's thread, once. "Check again" asks for another load, and `refreshing`
-  // is what makes that ask visible while it is on its way: the same quiet reading
-  // line the first read draws, never a frozen block.
+  // window's thread, once. The states that need a retry offer "Check again",
+  // while the modal header's refresh asks for a fresh load of the data state;
+  // `refreshing` is what makes that ask visible while it is on its way: the same
+  // quiet reading line the first read draws, never a frozen block.
   //
   // One rounded card per provider on a slightly lighter dark surface, separated
-  // by a gap. Card header: provider name bold left; right is a red pill badge
+  // by a gap. Card header: provider brand name bold left; right is a red pill badge
   // when a limit is reached, otherwise the muted plan/account name. Under it one
   // row per window: label left, rounded gauge (accent normally, danger when the
   // limit is reached/100%), and the right-aligned "X% · countdown" line whose
@@ -25,7 +26,7 @@
   import type { UsageView_Serialize as UsageView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { paneOf, windowCount } from './usage'
-  import { countdownText, usageCopy, windowLabel } from './usage-copy'
+  import { countdownText, providerName, usageCopy, windowLabel } from './usage-copy'
 
   let {
     usage,
@@ -84,7 +85,7 @@
         {@const head = `usage-provider-${index}`}
         <section class="ucard" aria-labelledby={head}>
           <div class="ucard-head">
-            <h4 class="uname" id={head}>{provider.provider}</h4>
+            <h4 class="uname" id={head}>{providerName(provider.provider)}</h4>
             {#if provider.reached}
               <span class="ubadge">{copy.limitReached}</span>
             {:else if provider.plan !== null}
@@ -124,11 +125,6 @@
       {/each}
     </div>
   {/if}
-
-  <div class="acts">
-    <button class="btn" type="button" onclick={onRefresh}>{copy.checkAgain}</button>
-  </div>
-  <p class="note">{copy.note}</p>
 {/if}
 
 {#if terminalError !== null}

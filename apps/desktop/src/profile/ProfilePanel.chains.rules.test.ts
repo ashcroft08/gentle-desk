@@ -61,10 +61,9 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
-/** The used profile's whole card, which is where the fallback is saved (T6b). */
+/** The selected profile's editor, whose footer saves the fallback. */
 function card(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^team/ })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  return screen.getByRole('region', { name: 'team' })
 }
 
 /** The Fallback section of the used profile's card. */
@@ -180,8 +179,7 @@ describe('the fallback editor in Spanish', () => {
     setLanguage('es')
     await tick()
 
-    const card = screen.getByRole('button', { name: /^team/ })
-    const body = document.getElementById(card.getAttribute('aria-controls') ?? '') as HTMLElement
+    const body = screen.getByRole('region', { name: 'team' })
     expect(within(body).getByRole('region', { name: spanish.fallbackLabel })).toBeTruthy()
     expect(within(section()).getByRole('button', { name: spanish.fallbackAdd })).toBeTruthy()
     expect(within(body).getByRole('button', { name: spanish.card.save })).toBeTruthy()

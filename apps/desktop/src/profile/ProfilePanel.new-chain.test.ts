@@ -56,17 +56,14 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
-/** The Fallback section of the used profile's card. */
+/** The Fallback section of the selected profile's editor. */
 function section(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^bare/ })
-  const card = document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
-  return within(card).getByRole('region', { name: copy.fallbackLabel })
+  return within(card()).getByRole('region', { name: copy.fallbackLabel })
 }
 
-/** The used profile's whole card, whose foot is what saves (T6b). */
+/** The selected profile's editor, whose footer saves. */
 function card(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^bare/ })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  return screen.getByRole('region', { name: 'bare' })
 }
 
 /** Every new chain the page asked the shell for, in order. */

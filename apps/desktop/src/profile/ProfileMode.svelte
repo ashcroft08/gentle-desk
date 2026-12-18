@@ -67,7 +67,7 @@
 <style>
   /* The artboard's `.sec`: one section of the card, separated by a small gap. */
   .pvmodesec {
-    margin-top: 14px;
+    margin-top: 0;
   }
 
   /* The title explains itself, so it takes the focus (ProfileTip gives it). */

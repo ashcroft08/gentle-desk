@@ -12,7 +12,9 @@
     open = $bindable(false),
     title,
     titleName,
-    subtitle,
+    titleLarge = false,
+    fit = false,
+    bare = false,
     headerAction,
     closeLabel,
     onClose = () => {},
@@ -24,8 +26,12 @@
     title: string
     /** The title's accessible name when it differs from the visible words. */
     titleName?: string
-    /** A small muted word right beside the title (Límites de uso's "Now"). */
-    subtitle?: string
+    /** Whether the title takes the emphasized 20px/700 treatment (Límites de uso). */
+    titleLarge?: boolean
+    /** Whether the card sizes to its content instead of the fixed 680px height (Límites de uso). */
+    fit?: boolean
+    /** Whether the content draws its own header instead of the shared title row (Perfil). */
+    bare?: boolean
     /** An optional control before the close button in the header. */
     headerAction?: Snippet
     /** The close control's accessible word and tooltip. */
@@ -72,19 +78,22 @@
   <Dialog.Portal>
     <Dialog.Overlay class="ovl" />
     <Dialog.Content
-      class="dlg wide view-modal"
+      class={`dlg wide view-modal${fit ? ' fit' : ''}`}
       interactOutsideBehavior="ignore"
       onEscapeKeydown={escape}
       onCloseAutoFocus={(event) => event.preventDefault()}
     >
-      <div class="vm-head" class:with-sub={subtitle !== undefined}>
-        <Dialog.Title class="dt" aria-label={titleName}>{title}</Dialog.Title>
-        {#if subtitle !== undefined}<span class="vm-sub">{subtitle}</span>{/if}
-        {#if headerAction}{@render headerAction()}{/if}
-        <Dialog.Close class="ic vm-close" aria-label={closeLabel} title={closeLabel}>
-          <Icon name="x" size={16} />
-        </Dialog.Close>
-      </div>
+      {#if bare}
+        <Dialog.Title class="vm-sr" aria-label={titleName}>{title}</Dialog.Title>
+      {:else}
+        <div class={`vm-head${titleLarge ? ' title-large' : ''}`}>
+          <Dialog.Title class="dt" aria-label={titleName}>{title}</Dialog.Title>
+          {#if headerAction}{@render headerAction()}{/if}
+          <Dialog.Close class="ic vm-close" aria-label={closeLabel} title={closeLabel}>
+            <Icon name="x" size={16} />
+          </Dialog.Close>
+        </div>
+      {/if}
       <div class="vm-body">
         {@render children()}
       </div>

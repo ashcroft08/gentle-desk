@@ -40,7 +40,7 @@ function words(language: 'en' | 'es') {
 describe('the create dialog copy', () => {
   it('draws the English words the dialog draws', () => {
     expect(words('en')).toEqual({
-      newProfile: 'New profile',
+      newProfile: 'New',
       title: 'New profile',
       sub: 'It is born with the same agents as team, each one without a model. The definition is stored and NOT applied: this chat keeps using team.',
       subNone:

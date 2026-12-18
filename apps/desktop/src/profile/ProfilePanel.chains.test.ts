@@ -71,10 +71,13 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
-/** The card body whose head starts with `name`. */
+/** The selected profile editor whose accessible label matches `name`. */
 function body(name: RegExp): HTMLElement {
-  const head = screen.getByRole('button', { name })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  const found = screen
+    .getAllByRole('region')
+    .find((node) => name.test(node.getAttribute('aria-label') ?? ''))
+  if (found === undefined) throw new Error('no matching profile editor')
+  return found
 }
 
 /** The Fallback section of one card. */

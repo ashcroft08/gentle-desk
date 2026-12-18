@@ -1,17 +1,19 @@
-// The Profile tab as the resdesign orders it (profile-management T6a, L17, L19,
-// L21, L25, L26, L27): the "Este chat" band, the profile cards in the artboard's
-// order, the menu filtered by card kind, apply actions that name THAT card's
-// profile, and every explanation as an accessible tooltip. One test per rule.
+// The Perfil modal's master-detail redesign (profile-master-detail, S1-S3):
+// the left column lists the profiles with their tags and selection and opens the
+// pin view; the right column edits the selected profile (header, switches,
+// orchestrator, FALLBACK panel, SUBAGENTS panel, footer), owns one sparse draft
+// per profile, saves the selected profile and applies it to this chat, and keeps
+// the management menu with its dialogs. One test per rule, EN and ES.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type {
   ChatProfileView_Serialize as ChatProfile,
   ModelChoiceView as Model,
 } from '../contract/bindings'
-import { setLanguage } from '../i18n/language.svelte'
-import { chatProfile, definition } from '../test-support/chat-profile'
+import { language, setLanguage } from '../i18n/language.svelte'
+import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
 import { profileCopy } from './copy'
@@ -36,341 +38,504 @@ beforeEach(() => {
 })
 
 /** Draws the tab as the shell draws it: the open tab of one chat. */
-function draw(over: Partial<ChatProfile> = {}) {
+function draw(over: Partial<ChatProfile> = {}, extra: Record<string, unknown> = {}) {
   return render(ProfilePanel, {
-    props: { chatId: 'foreground_chat', view: chatProfile(over), models: MODELS, active: true },
+    props: {
+      chatId: 'foreground_chat',
+      view: chatProfile(over),
+      models: MODELS,
+      active: true,
+      ...extra,
+    },
   })
 }
 
-/** One card's head button, by the name it opens with. */
-function head(name: RegExp): HTMLElement {
-  return screen.getByRole('button', { name })
+/** The left column: its own complementary landmark. */
+function left(): HTMLElement {
+  return screen.getByRole('complementary', { name: profileCopy(language.current).profilesLabel })
 }
 
-/** The body a card head controls. */
-function body(name: RegExp): HTMLElement {
-  const id = head(name).getAttribute('aria-controls') ?? ''
-  const node = document.getElementById(id)
-  if (node === null) throw new Error('the head controls no body')
-  return node
+/** One profile's row in the left list, by its leading name. */
+function row(name: string): HTMLElement {
+  return within(left()).getByRole('button', { name: new RegExp(`^${name}(\\s|$)`) })
 }
 
-/** The description a control points at with `aria-describedby`. */
-function tipOf(control: HTMLElement): HTMLElement {
-  const id = control.getAttribute('aria-describedby')
-  if (id === null) throw new Error('the control carries no description')
-  const node = document.getElementById(id)
-  if (node === null) throw new Error('the described node is not drawn')
-  return node
+/** The row's secondary line. */
+function sublineOf(name: string): string {
+  return row(name).querySelector('.pvprosub')?.textContent?.trim() ?? ''
 }
 
-/** Every intent the page asked the shell for, in order. */
-function intents(type: string): Record<string, unknown>[] {
+/** The right column editor of one profile. */
+function editor(name = 'team'): HTMLElement {
+  return screen.getByRole('region', { name })
+}
+
+/** Every intent the page asked the shell for, in order, the read and language aside. */
+function sent(): { type: string; data: Record<string, unknown> }[] {
+  const quiet = new Set(['RefreshChatProfile', 'SetLanguage'])
   return handlerArgs('dispatch_intent')
     .map((args) => args.intent as { type: string; data?: Record<string, unknown> })
-    .filter((intent) => intent.type === type)
-    .map((intent) => intent.data as never)
+    .filter((intent) => !quiet.has(intent.type))
+    .map((intent) => ({ type: intent.type, data: (intent.data ?? {}) as Record<string, unknown> }))
 }
 
-/** Picks one model in the picker `label` opens, as a person would. */
-async function pick(label: string, choice: string | RegExp): Promise<void> {
-  const field = screen.getByRole('button', { name: label })
-  await fireEvent.click(field)
+/** Picks one value in the picker `label` opens, as a person would. */
+async function pick(scope: HTMLElement, label: string, choice: string | RegExp): Promise<void> {
+  await fireEvent.click(within(scope).getByRole('button', { name: label }))
   const list = screen.getByRole('listbox', { name: label })
   await fireEvent.click(within(list).getByRole('option', { name: choice }))
 }
 
-describe('the "Este chat" band', () => {
-  it('names the profile this chat uses, with the default tag only when unbound', () => {
+/** The menu of the selected profile, opened from its header kebab. */
+async function menu(name = 'team'): Promise<HTMLElement> {
+  await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor(name) }))
+  return await screen.findByRole('menu', { name: copy.actionsFor(name) })
+}
+
+describe('the left column: profiles, tags, selection and pin', () => {
+  it('lists the profiles in store order with the header count, the New action and the used/default tags', () => {
     draw()
 
-    const band = screen.getByRole('region', { name: copy.kicker })
-    expect(within(band).getByText(copy.kicker)).toBeTruthy()
-    expect(within(band).getByRole('heading', { level: 2, name: /team/ })).toBeTruthy()
-    expect(within(band).getByText(copy.tagDefault)).toBeTruthy()
-    // No action lives in the band: the unbind left the tab (L21), and choosing a
-    // profile happens on that profile's card.
-    expect(within(band).queryAllByRole('button')).toHaveLength(0)
+    expect(within(left()).getByText(copy.profilesLabel)).toBeTruthy()
+    expect(within(left()).getByText('2')).toBeTruthy()
+    expect(within(left()).getByRole('button', { name: copy.create.newProfile })).toBeTruthy()
+
+    const rows = within(left())
+      .getAllByRole('button')
+      .filter((button) => button.classList.contains('pvpro'))
+    expect(rows.map((button) => button.querySelector('.pvproname')?.textContent?.trim())).toEqual([
+      'team',
+      'fast',
+    ])
   })
 
-  it('drops the tag for a chat that bound its own profile', () => {
-    draw({ bound: 'fast', bound_from_session_file: true })
-
-    const band = screen.getByRole('region', { name: copy.kicker })
-    expect(within(band).getByRole('heading', { level: 2, name: /fast/ })).toBeTruthy()
-    expect(within(band).queryByText(copy.tagDefault)).toBeNull()
-    expect(within(band).queryByRole('button')).toBeNull()
-  })
-
-  it('carries the approximation as the name`s accessible description, on hover and on focus', async () => {
+  it('marks the selected used/default row with the accent tint, the dot and the secondary line', () => {
     draw()
 
-    const heading = screen.getByRole('heading', { level: 2, name: /team/ })
-    const control = heading.querySelector('[aria-describedby]') as HTMLElement
-    expect(control).toBeTruthy()
-    // Keyboard-reachable: the name is a tab stop of its own (L25).
-    expect(control.getAttribute('tabindex')).toBe('0')
-    const tip = tipOf(control)
-    expect(tip.getAttribute('role')).toBe('tooltip')
-    expect(tip.textContent).toBe(copy.approximation)
+    expect(row('team').getAttribute('aria-pressed')).toBe('true')
+    expect(row('team').classList.contains('sel')).toBe(true)
+    expect(row('team').querySelector('.pvdot')).not.toBeNull()
+    expect(sublineOf('team')).toBe('In this chat \u00b7 Default \u00b7 3 agents')
 
-    await fireEvent.focus(control)
-    expect(tip.classList.contains('on')).toBe(true)
-    await fireEvent.blur(control)
-    expect(tip.classList.contains('on')).toBe(false)
-    await fireEvent.mouseEnter(control)
-    expect(tip.classList.contains('on')).toBe(true)
+    expect(row('fast').getAttribute('aria-pressed')).toBe('false')
+    expect(row('fast').classList.contains('sel')).toBe(false)
+    expect(row('fast').querySelector('.pvdot')).toBeNull()
+    expect(sublineOf('fast')).toBe('1 agent \u00b7 no fallback')
+  })
+
+  it('keeps the neutral Default tag in the left list when another profile is selected', async () => {
+    draw()
+
+    await fireEvent.click(row('fast'))
+
+    expect(row('fast').getAttribute('aria-pressed')).toBe('true')
+    expect(sublineOf('team')).toContain(copy.tagDefault)
+    expect(within(editor('fast')).queryByText(copy.tagDefault)).toBeNull()
+    expect(within(editor('fast')).queryByText(copy.tagHere)).toBeNull()
+  })
+
+  it('opens the existing pin editor in the right column and comes back to the profile editor', async () => {
+    draw()
+
+    const pinButton = within(left()).getByRole('button', {
+      name: new RegExp(`^${copy.pinTitle}`),
+    })
+    await fireEvent.click(pinButton)
+
+    const pins = screen.getByRole('region', { name: copy.pinTitle })
+    expect(
+      (within(pins).getByRole('combobox', { name: copy.pinPick(copy.pinRepo) }) as HTMLSelectElement)
+        .value,
+    ).toBe('fast')
+    expect(screen.queryByRole('region', { name: 'team' })).toBeNull()
+
+    await fireEvent.click(within(pins).getByRole('button', { name: copy.backToProfile }))
+
+    expect(editor('team')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: copy.pinTitle })).toBeNull()
   })
 })
 
-describe('the card of a profile', () => {
-  it('opens with its head, then the option rows, before the pickers, Fallback and Subagents', () => {
+describe('the right column: the selected profile editor', () => {
+  it('draws the selected profile header, sub-line and badges', () => {
     draw()
 
-    const team = body(/^team/)
-    // The summary says its agents and whether it names a fallback (L19).
-    expect(within(head(/^team/)).getByText('3 agents \u00b7 with fallback')).toBeTruthy()
-    expect(within(head(/^fast/)).getByText('1 agent \u00b7 no fallback')).toBeTruthy()
+    const team = editor('team')
+    expect(within(team).getByRole('heading', { level: 2, name: 'team' })).toBeTruthy()
+    expect(within(team).getByText(copy.tagHere)).toBeTruthy()
+    expect(within(team).getByText(copy.tagDefault)).toBeTruthy()
+    expect(within(team).getByText('3 agents \u00b7 2 fallbacks configured')).toBeTruthy()
+    expect(within(team).getByRole('button', { name: copy.actionsFor('team') })).toBeTruthy()
+  })
 
-    const ordered = [
-      within(team).getByRole('radiogroup', { name: copy.modeLabel }),
-      within(team).getByRole('radiogroup', { name: copy.controlledLabel }),
-      within(team).getByRole('region', { name: copy.orchestratorLabel }),
-      within(team).getByRole('region', { name: copy.fallbackLabel }),
-      within(team).getByRole('heading', { level: 4, name: copy.subagentsLabel }),
-    ]
+  it('switches the right editor to the clicked profile, with its own counts and no used badge', async () => {
+    draw()
+
+    await fireEvent.click(row('fast'))
+
+    const fast = editor('fast')
+    expect(within(fast).getByRole('heading', { level: 2, name: 'fast' })).toBeTruthy()
+    expect(within(fast).queryByText(copy.tagHere)).toBeNull()
+    expect(within(fast).queryByText(copy.tagDefault)).toBeNull()
+    expect(within(fast).getByText('1 agent \u00b7 no fallbacks')).toBeTruthy()
+  })
+
+  it('draws the switches on one row, then orchestrator, FALLBACK, SUBAGENTS and the footer in order', () => {
+    draw()
+
+    const team = editor('team')
+    const mode = within(team).getByRole('radiogroup', { name: copy.modeLabel })
+    const controlled = within(team).getByRole('radiogroup', { name: copy.controlledLabel })
+    const orchestrator = within(team).getByRole('region', { name: copy.orchestratorLabel })
+    const fallback = within(team).getByRole('region', { name: copy.fallbackLabel })
+    const subagents = within(team).getByRole('heading', {
+      level: 4,
+      name: new RegExp(`^${copy.subagentsLabel} \\u00b7 2$`),
+    })
+    const save = within(team).getByRole('button', { name: copy.card.save })
+
+    expect(mode.closest('.pvswitchrow')).toBe(controlled.closest('.pvswitchrow'))
+    const ordered = [mode, controlled, orchestrator, fallback, subagents, save]
     for (let index = 1; index < ordered.length; index += 1) {
       expect(
         ordered[index - 1].compareDocumentPosition(ordered[index]) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     }
-    // The two option rows sit at the top, BEFORE the model/thinking pickers.
-    expect(
-      ordered[0].compareDocumentPosition(ordered[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      ordered[1].compareDocumentPosition(ordered[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
   })
 
-  it('draws the orchestrator as the pair of pickers and keeps the orchestrator out of the table', () => {
+  it('draws the FALLBACK panel add action and the SUBAGENTS panel model & thinking notice', () => {
     draw()
 
-    const team = body(/^team/)
-    expect(
-      within(team).getByRole('button', { name: copy.agentModelCell('orchestrator') }),
-    ).toBeTruthy()
-    expect(
-      within(team).getByRole('button', { name: copy.agentThinkingCell('orchestrator') }),
-    ).toBeTruthy()
-    // The subagents table holds the other rows and no orchestrator row.
-    expect(within(team).getByRole('row', { name: /^explore/ })).toBeTruthy()
+    const team = editor('team')
+    const fallback = within(team).getByRole('region', { name: copy.fallbackLabel })
+    expect(within(fallback).getByRole('button', { name: copy.addFallback })).toBeTruthy()
+    expect(within(fallback).getByRole('button', { name: copy.fallbackModel(1) })).toBeTruthy()
+    expect(within(fallback).getByRole('button', { name: copy.fallbackThinking(1) })).toBeTruthy()
+    expect(within(team).getByText(copy.modelThinkingLabel)).toBeTruthy()
     expect(within(team).getByRole('row', { name: /^worker/ })).toBeTruthy()
+    expect(within(team).getByRole('row', { name: /^explore/ })).toBeTruthy()
     expect(within(team).queryByRole('row', { name: /^orchestrator/ })).toBeNull()
   })
 
-  it('saves an orchestrator route under THAT profile`s name', async () => {
+  it('draws the footer note, Cancel and the primary Save changes, disabled while clean', () => {
     draw()
 
-    const team = body(/^team/)
-    await pick(copy.agentModelCell('orchestrator'), /Haiku/)
-    // One Save for the whole card since T6b (L20); this card is the one in use, so
-    // its own profile is applied here right after the write.
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
-
-    expect(intents('SaveChatProfileAgent')).toEqual([
-      {
-        chat_id: 'foreground_chat',
-        profile: 'team',
-        agent: 'orchestrator',
-        model: 'openrouter/anthropic/claude-haiku',
-        thinking: 'high',
-      },
-    ])
+    const team = editor('team')
+    expect(within(team).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    expect(within(team).getByRole('button', { name: copy.card.cancel })).toBeTruthy()
+    const save = within(team).getByRole('button', { name: copy.card.save }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    expect(save.classList.contains('primary')).toBe(true)
   })
 
-  it('edits the chain it drew, under the key the file holds', async () => {
-    draw()
+  it('draws the close control in the header when the modal owns one', async () => {
+    const onClose = vi.fn()
+    draw({}, { closeLabel: 'Close', onClose })
 
-    const team = body(/^team/)
-    await pick(copy.fallbackModel(1), /Sonnet 4/)
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    const close = screen.getByRole('button', { name: 'Close' })
+    await fireEvent.click(close)
 
-    expect(intents('SaveChatProfileChain')).toEqual([
-      {
-        chat_id: 'foreground_chat',
-        profile: 'team',
-        agent: '*',
-        steps: [
-          { model: 'anthropic/claude-sonnet-4', thinking: 'low' },
-          { model: 'openai/gpt-5-codex', thinking: 'medium' },
-        ],
-      },
-    ])
-  })
-
-  it('gives a profile with no fallback its orchestrator chain, with no key picker', async () => {
-    const bare = definition('bare', {
-      agents: [{ agent: 'orchestrator', model: null, thinking: null, tier: null }],
-      chains: [],
-    })
-    draw({ profiles: [bare], default_profile: 'bare' })
-
-    const card = body(/^bare/)
-    expect(within(card).getByText(copy.withoutFallback)).toBeTruthy()
-    await fireEvent.click(within(card).getByRole('button', { name: copy.addFallback }))
-    await pick(copy.fallbackModel(1), /Haiku/)
-    await fireEvent.click(within(card).getByRole('button', { name: copy.card.save }))
-
-    expect(intents('SaveChatProfileNewChain')).toEqual([
-      {
-        chat_id: 'foreground_chat',
-        profile: 'bare',
-        key: 'orchestrator',
-        steps: [{ model: 'openrouter/anthropic/claude-haiku', thinking: null }],
-      },
-    ])
-  })
-
-  it('saves the mode of the card it was switched in', async () => {
-    draw()
-    await fireEvent.click(head(/^fast/))
-
-    const fast = body(/^fast/)
-    await fireEvent.click(
-      within(fast).getByRole('radio', { name: copy.modeFullDelegation }),
-    )
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.save }))
-
-    expect(intents('SaveChatProfileMode')).toEqual([
-      { chat_id: 'foreground_chat', profile: 'fast', mode: 'full-delegation' },
-    ])
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('the card`s actions', () => {
-  it('applies the profile of the card the action was clicked from', async () => {
+describe('the selected profile draft and its Save changes sequence', () => {
+  it('writes the selected profile and then applies it to this chat, even when it is not the used one', async () => {
     draw()
-    await fireEvent.click(head(/^fast/))
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
 
-    const fast = body(/^fast/)
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.use }))
+    await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
+    const save = within(fast).getByRole('button', { name: copy.card.save }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    await fireEvent.click(save)
 
-    expect(intents('ApplyChatProfile')).toEqual([
-      { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(sent().map((intent) => intent.type)).toEqual([
+      'SaveChatProfileAgent',
+      'ApplyChatProfile',
+    ])
+    expect(sent()[0].data).toMatchObject({
+      profile: 'fast',
+      agent: 'worker',
+      model: 'anthropic/claude-sonnet-4',
+    })
+    expect(sent()[1].data).toEqual({
+      chat_id: 'foreground_chat',
+      profile: 'fast',
+      mode: 'session',
+      confirmation: null,
+    })
+  })
+
+  it('writes the profiles document before the fallback chain and then applies', async () => {
+    draw()
+    const team = editor('team')
+
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    await pick(team, copy.fallbackModel(1), /Sonnet 4/)
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+
+    await waitFor(() => expect(sent()).toHaveLength(3))
+    expect(sent().map((intent) => intent.type)).toEqual([
+      'SaveChatProfileAgent',
+      'SaveChatProfileChain',
+      'ApplyChatProfile',
     ])
   })
 
-  it('offers no "use in this chat" on the card this chat already runs', () => {
-    draw()
+  it('shows the apply-failure notice after a successful write and never doubles the generic notice', async () => {
+    const drawn = draw()
+    const team = editor('team')
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await waitFor(() => expect(sent().some((intent) => intent.type === 'ApplyChatProfile')).toBe(true))
 
-    const team = body(/^team/)
-    expect(within(team).queryByRole('button', { name: copy.card.use })).toBeNull()
-    // Its save is the action that also applies it here (L24).
-    expect(within(team).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    await drawn.rerender({
+      chatId: 'foreground_chat',
+      view: chatProfile({ apply_notice: 'no_answer' }),
+      models: MODELS,
+      active: true,
+    })
+
+    expect(within(editor('team')).getByText(copy.card.savedNotApplied)).toBeTruthy()
+    expect(screen.queryByText(copy.apply.notices.no_answer)).toBeNull()
   })
 
-  it('filters the default card`s menu down to the three plain actions', async () => {
-    draw()
+  it('discards the selected profile draft and its pending apply notice on Cancel', async () => {
+    const drawn = draw()
+    const team = editor('team')
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await waitFor(() => expect(sent().some((intent) => intent.type === 'ApplyChatProfile')).toBe(true))
+    await drawn.rerender({
+      chatId: 'foreground_chat',
+      view: chatProfile({ apply_notice: 'no_answer' }),
+      models: MODELS,
+      active: true,
+    })
+    expect(within(editor('team')).getByText(copy.card.savedNotApplied)).toBeTruthy()
 
-    // The default card that this chat also uses draws neither apply item (L27).
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('team') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('team') })
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
-      copy.rename,
-      copy.duplicateAs('team-copy'),
-      copy.delete,
-    ])
+    await fireEvent.click(within(editor('team')).getByRole('button', { name: copy.card.cancel }))
+
+    expect(
+      within(editor('team'))
+        .getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('Sonnet 4')
+    expect(within(editor('team')).queryByText(copy.card.savedNotApplied)).toBeNull()
   })
 
-  it('offers the five actions on another profile, each with its own tooltip, and applies THAT one', async () => {
+  it('keeps each profile`s unsaved draft while switching profiles', async () => {
     draw()
 
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
-    const items = within(menu).getAllByRole('menuitem')
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
+    await pick(editor('team'), copy.agentModelCell('orchestrator'), /Haiku/)
+    expect(
+      (within(editor('team')).getByRole('button', { name: copy.card.save }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+
+    await fireEvent.click(row('fast'))
+    expect(
+      (within(editor('fast')).getByRole('button', { name: copy.card.save }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+
+    await fireEvent.click(row('team'))
+    expect(
+      within(editor('team'))
+        .getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('Haiku')
+    expect(
+      (within(editor('team')).getByRole('button', { name: copy.card.save }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+  })
+
+  it('disables every control and both footer actions while a save slot is busy', () => {
+    draw({ saving: true })
+    const team = editor('team')
+
+    expect(
+      (within(team).getByRole('button', { name: copy.card.save }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (within(team).getByRole('button', { name: copy.card.cancel }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (
+        within(team).getByRole('radio', {
+          name: copy.modeFullDelegation,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
+  })
+
+  it('cancels the selected profile draft on Escape while focus is inside the editor', async () => {
+    draw()
+    const team = editor('team')
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    expect(
+      (within(team).getByRole('button', { name: copy.card.save }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+
+    within(team).getByRole('radio', { name: copy.modeOrganic }).focus()
+    await fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(
+      within(editor('team'))
+        .getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('Sonnet 4')
+    expect(sent()).toEqual([])
+  })
+
+  it('leaves a draft alone when Escape belongs to an open picker', async () => {
+    draw()
+    const team = editor('team')
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    await fireEvent.click(
+      within(editor('team')).getByRole('radio', { name: copy.modeFullDelegation }),
+    )
+
+    await fireEvent.click(
+      within(editor('team')).getByRole('button', { name: copy.agentModelCell('orchestrator') }),
+    )
+    expect(screen.getByRole('listbox', { name: copy.agentModelCell('orchestrator') })).toBeTruthy()
+    await fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(
+      within(editor('team'))
+        .getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('Haiku')
+  })
+})
+
+describe('the header kebab and its management dialogs', () => {
+  it('keeps the selected profile menu actions and sends its rename, duplicate and delete', async () => {
+    draw()
+    await fireEvent.click(row('fast'))
+
+    let opened = await menu('fast')
+    expect(within(opened).getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
       copy.apply.useInChat,
       copy.useAsDefault,
       copy.rename,
       copy.duplicateAs('fast-copy'),
       copy.delete,
     ])
-    // Every item explains itself through its own description (L26).
-    for (const item of items) {
-      expect(tipOf(item).getAttribute('role')).toBe('tooltip')
-      expect((tipOf(item).textContent ?? '').length).toBeGreaterThan(0)
-    }
 
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.apply.useInChat }))
-    expect(intents('ApplyChatProfile')).toEqual([
-      { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
+    await fireEvent.click(within(opened).getByRole('menuitem', { name: copy.rename }))
+    const renameDialog = screen.getByRole('dialog')
+    expect(within(renameDialog).getByText(copy.renameTitle('fast'))).toBeTruthy()
+    await fireEvent.input(within(renameDialog).getByRole('textbox'), {
+      target: { value: 'faster' },
+    })
+    await fireEvent.click(within(renameDialog).getByRole('button', { name: copy.renameSave }))
+    expect(sent().filter((intent) => intent.type === 'RenameChatProfile')).toEqual([
+      {
+        type: 'RenameChatProfile',
+        data: { chat_id: 'foreground_chat', profile: 'fast', name: 'faster' },
+      },
+    ])
+
+    opened = await menu('fast')
+    await fireEvent.click(within(opened).getByRole('menuitem', { name: copy.duplicateAs('fast-copy') }))
+    const duplicateDialog = screen.getByRole('dialog')
+    expect(within(duplicateDialog).getByText(copy.duplicateTitle('fast'))).toBeTruthy()
+    await fireEvent.click(within(duplicateDialog).getByRole('button', { name: copy.duplicateSave }))
+    expect(sent().filter((intent) => intent.type === 'DuplicateChatProfile')).toEqual([
+      {
+        type: 'DuplicateChatProfile',
+        data: { chat_id: 'foreground_chat', profile: 'fast', name: 'fast-copy' },
+      },
+    ])
+
+    opened = await menu('fast')
+    await fireEvent.click(within(opened).getByRole('menuitem', { name: copy.delete }))
+    const deleteDialog = screen.getByRole('dialog')
+    expect(within(deleteDialog).getByText(copy.deleteTitle('fast'))).toBeTruthy()
+    await fireEvent.click(within(deleteDialog).getByRole('button', { name: copy.deleteConfirm('fast') }))
+    expect(sent().filter((intent) => intent.type === 'DeleteChatProfile')).toEqual([
+      {
+        type: 'DeleteChatProfile',
+        data: { chat_id: 'foreground_chat', profile: 'fast', default: null },
+      },
     ])
   })
 
-  it('asks the owner`s confirmation for the full default apply of THAT profile', async () => {
+  it('still creates a profile from the left header dialog', async () => {
     draw()
 
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.useAsDefault }))
+    await fireEvent.click(within(left()).getByRole('button', { name: copy.create.newProfile }))
+    await fireEvent.input(screen.getByRole('textbox', { name: copy.create.nameLabel }), {
+      target: { value: 'fresh' },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: copy.create.save }))
 
-    expect(intents('ApplyChatProfile')).toEqual([
-      { chat_id: 'foreground_chat', profile: 'fast', mode: 'default', confirmation: null },
+    expect(sent().filter((intent) => intent.type === 'SaveChatProfileNew')).toEqual([
+      {
+        type: 'SaveChatProfileNew',
+        data: { chat_id: 'foreground_chat', name: 'fresh', source: 'team' },
+      },
     ])
   })
 })
 
-describe('every explanation is a tooltip, and the removed blocks are gone', () => {
-  it('keeps the scope notes as descriptions instead of printed lines', () => {
+describe('the approximation notice and both languages', () => {
+  it('keeps the approximation on the In this chat pill as an accessible tooltip', async () => {
     draw()
 
-    const team = body(/^team/)
-    // The card's Save explains what it writes and what it applies (L24, L26).
-    const save = within(team).getByRole('button', { name: copy.card.save })
-    expect(tipOf(save).textContent).toBe(copy.card.tipSaveUsed)
-    // The mode's explanation belongs to its title, not to a line under it.
-    const modeGroup = within(team).getByRole('radiogroup', { name: copy.modeLabel })
-    const modeTitle = within(modeGroup.parentElement as HTMLElement).getByRole('heading', {
-      level: 4,
-      name: copy.modeLabel,
-    })
-    expect(tipOf(modeTitle).textContent).toBe(copy.modeNote('team'))
+    const pill = within(editor('team')).getByText(copy.tagHere)
+    const control = pill.closest('[aria-describedby]') as HTMLElement
+    expect(control).toBeTruthy()
+    const id = control.getAttribute('aria-describedby') ?? ''
+    const tip = document.getElementById(id)
+    expect(tip?.getAttribute('role')).toBe('tooltip')
+    expect(tip?.textContent).toBe(copy.approximation)
+    await fireEvent.focus(control)
+    expect(tip?.classList.contains('on')).toBe(true)
+    await fireEvent.blur(control)
+    expect(tip?.classList.contains('on')).toBe(false)
   })
 
-  it('no longer draws the terminal footer, the top routes block or any of the old actions', () => {
-    draw()
+  it('keeps the approximation for a bound profile and its origin', () => {
+    draw({ bound: 'fast', bound_from_session_file: true, bound_origin: 'user' })
 
-    expect(screen.queryByText(copy.footer)).toBeNull()
-    expect(screen.queryByRole('button', { name: copy.editInTerminal })).toBeNull()
-    expect(screen.queryByText(copy.editNote)).toBeNull()
-    // The read-only ORQUESTADOR/FALLBACK summary and its apply buttons are gone.
-    expect(screen.queryByRole('region', { name: copy.routesLabel })).toBeNull()
-    expect(screen.queryByRole('button', { name: copy.apply.makeDefault })).toBeNull()
-    // The unbind and the key-picking new-chain action left the tab too.
-    expect(screen.queryByRole('button', { name: /unbind|Quitar de este chat/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: copy.newChain.newChain })).toBeNull()
+    expect(within(editor('fast')).getByText(copy.tagHere)).toBeTruthy()
+    expect(screen.getByText(copy.approximation)).toBeTruthy()
   })
 
-  it('keeps the pin group last, after every profile card', () => {
-    draw()
-
-    const pin = head(/^Pin/)
-    const lastCard = head(/^fast/)
-    expect(lastCard.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('speaks Spanish in the same tick, tooltips included', async () => {
+  it('flips the whole modal to neutral Spanish in the same tick', async () => {
     const spanish = profileCopy('es')
     draw()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByRole('region', { name: spanish.kicker })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 4, name: spanish.subagentsLabel })).toBeTruthy()
-    expect(within(body(/^team/)).getByText(spanish.tipFallback)).toBeTruthy()
-    expect(screen.queryByText(copy.tipFallback)).toBeNull()
+    expect(within(left()).getByText(spanish.profilesLabel)).toBeTruthy()
+    expect(sublineOf('team')).toBe('En este chat \u00b7 Predeterminado \u00b7 3 agentes')
+    const team = editor('team')
+    expect(within(team).getByText('3 agentes \u00b7 2 fallbacks configurados')).toBeTruthy()
+    expect(within(team).getByText(spanish.modelThinkingLabel)).toBeTruthy()
+    expect(
+      within(team).getByRole('heading', {
+        level: 4,
+        name: new RegExp(`^${spanish.subagentsLabel} \\u00b7 2$`),
+      }),
+    ).toBeTruthy()
+    expect(within(team).getByText(spanish.card.appliesOnSave)).toBeTruthy()
+    expect(within(team).getByRole('button', { name: spanish.card.cancel })).toBeTruthy()
+    expect(within(team).getByRole('button', { name: spanish.card.save })).toBeTruthy()
+    expect(
+      within(team).getByRole('button', { name: spanish.addFallback }),
+    ).toBeTruthy()
+    expect(
+      within(left()).getByRole('button', { name: new RegExp(`^${spanish.pinTitle}`) }),
+    ).toBeTruthy()
+    expect(screen.queryByText(copy.card.appliesOnSave)).toBeNull()
   })
 })

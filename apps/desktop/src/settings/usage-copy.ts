@@ -11,16 +11,16 @@
 // The rule the pane repeats wherever it can: a provider without credentials is
 // drawn as "no data", never as a used-up plan.
 //
-// What does NOT move: the provider names, the plan names, the shares and the
-// wait itself, which are the shell's own readings (D7). The pane owns the
-// wording around them (window labels and countdown wording).
+// What does NOT move: the plan names, the shares and the wait itself, which are
+// the shell's own readings (D7). Provider ids are mapped to brand names for
+// presentation only by `providerName`; the raw id stays the row identity. The
+// pane owns the wording around them (window labels and countdown wording).
 import type { LanguageView } from '../contract/bindings'
 
 /** The Usage pane's own words for one language. */
 export interface UsageCopy {
-  /** The modal header: its title, the quiet "Now" beside it and the refresh action. */
+  /** The modal header: its title and the refresh action. */
   title: string
-  now: string
   refresh: string
   /** Before the first answer, and while the read runs (the shell's own sources). */
   reading: string
@@ -38,7 +38,7 @@ export interface UsageCopy {
   missingWhy: string
   install: string
   installNote: string
-  /** The two actions every state offers, when they apply. */
+  /** The retry action the states that need it offer. */
   checkAgain: string
   retrySafe: string
   /** The window labels the pane owns; unknown shell labels travel untouched. */
@@ -61,14 +61,11 @@ export interface UsageCopy {
    * sentence, never the line above, which is about the whole read.
    */
   noWindows: string
-  /** The quiet line under the cards: what the numbers are and are not. */
-  note: string
 }
 
 /** English: the words the pane draws. */
 const ENGLISH: UsageCopy = {
   title: 'Usage limits',
-  now: 'Now',
   refresh: 'Refresh',
   reading: 'Reading the usage...',
   cannotRead: (reason) => `Could not read the usage: ${reason}`,
@@ -93,13 +90,11 @@ const ENGLISH: UsageCopy = {
   providerFailed: 'Could not read this provider',
   noProviders: 'The usage sources are not reporting any provider right now.',
   noWindows: 'No windows',
-  note: "These numbers come from the shell's own sources, the same ones its subscription panel reads: one row per window, with the share used and when it resets.",
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 const SPANISH: typeof ENGLISH = {
   title: 'Límites de uso',
-  now: 'Ahora',
   refresh: 'Actualizar',
   reading: 'Leyendo el uso...',
   cannotRead: (reason) => `No se pudo leer el uso: ${reason}`,
@@ -125,7 +120,22 @@ const SPANISH: typeof ENGLISH = {
   providerFailed: 'No se pudo leer este proveedor',
   noProviders: 'Las fuentes de uso no informan de ningún proveedor ahora mismo.',
   noWindows: 'Sin ventanas',
-  note: 'Estos números vienen de las propias fuentes de la shell, las mismas que lee su panel de suscripción: una fila por ventana, con la parte usada y cuándo se reinicia.',
+}
+
+/**
+ * The approved brand name for a usage-source id, for the card heading only.
+ * Presentation-only: the raw id stays the row identity, key and sort key. Any
+ * other id travels exactly as the source sent it, in both languages.
+ */
+const PROVIDER_NAMES: Map<string, string> = new Map([
+  ['antigravity', 'Gemini'],
+  ['commandcode', 'Command Code'],
+  ['claude-bridge', 'Claude'],
+])
+
+/** The card heading for a provider id: its brand name when known, else the id. */
+export function providerName(id: string): string {
+  return PROVIDER_NAMES.get(id) ?? id
 }
 
 /** The pane's own words in `language`, the whole dictionary at once (D4). */

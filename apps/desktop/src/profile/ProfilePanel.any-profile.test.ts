@@ -67,13 +67,16 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
-/** A card's body, by the name its head opens with. */
+/** The selected profile editor whose accessible label matches `name`. */
 function body(name: RegExp): HTMLElement {
-  const head = screen.getByRole('button', { name })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  const found = screen
+    .getAllByRole('region')
+    .find((node) => name.test(node.getAttribute('aria-label') ?? ''))
+  if (found === undefined) throw new Error('no matching profile editor')
+  return found
 }
 
-/** Opens one card and answers its body. */
+/** Selects one profile row and answers its editor. */
 async function open(name: RegExp): Promise<HTMLElement> {
   await fireEvent.click(screen.getByRole('button', { name }))
   return body(name)
@@ -170,11 +173,13 @@ describe('a profile this chat does not use, edited from its card', () => {
     ])
   })
 
-  it('applies the profile of the card it was asked from', async () => {
+  it('applies the selected profile from its kebab action', async () => {
     draw()
-    const fast = await open(/^fast/)
+    await open(/^fast/)
 
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.apply.useInChat }))
+    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
+    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.apply.useInChat }))
 
     expect(writes('ApplyChatProfile')).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
@@ -199,7 +204,7 @@ describe('a profile this chat does not use, edited from its card', () => {
     const lines = screen.getAllByText(copy.agentNotSaved)
     expect(lines).toHaveLength(1)
     expect(body(/^fast/).contains(lines[0])).toBe(true)
-    expect(body(/^team/).contains(lines[0])).toBe(false)
+    expect(screen.queryByRole('region', { name: 'team' })).toBeNull()
   })
 
   it('never carries one chat`s failure into another chat`s card', async () => {
@@ -221,6 +226,6 @@ describe('a profile this chat does not use, edited from its card', () => {
     const lines = screen.getAllByText(copy.agentNotSaved)
     expect(lines).toHaveLength(1)
     expect(body(/^team/).contains(lines[0])).toBe(true)
-    expect(body(/^fast/).contains(lines[0])).toBe(false)
+    expect(screen.queryByRole('region', { name: 'fast' })).toBeNull()
   })
 })

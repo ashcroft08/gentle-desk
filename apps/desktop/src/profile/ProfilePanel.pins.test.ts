@@ -32,12 +32,9 @@ function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?
   })
 }
 
-/** The body a group head controls. */
-function bodyOf(head: HTMLElement): HTMLElement {
-  const id = head.getAttribute('aria-controls') ?? ''
-  const body = document.getElementById(id)
-  if (body === null) throw new Error('the group head controls no body')
-  return body
+/** The right column's pin editor view. */
+function pinBody(): HTMLElement {
+  return screen.getByRole('region', { name: copy.pinTitle })
 }
 
 /** The pin group's head. */
@@ -51,7 +48,7 @@ describe('the pins of this chat', () => {
 
     await fireEvent.click(group(/^Pin/))
 
-    const pin = bodyOf(group(/^Pin/))
+    const pin = pinBody()
     expect(within(pin).getByText(copy.pinRepo)).toBeTruthy()
     expect(within(pin).getByText(copy.pinWinner)).toBeTruthy()
     // The layer a write may replace is an EDITOR (T6): its picker holds the pin
@@ -81,7 +78,7 @@ describe('the pins of this chat', () => {
 
     await fireEvent.click(group(/^Pin/))
 
-    const pin = bodyOf(group(/^Pin/))
+    const pin = pinBody()
     expect(within(pin).getByText(copy.pinStale)).toBeTruthy()
     expect(within(pin).getByText(copy.pinInvalid)).toBeTruthy()
     // The local layer is not a pin at all, so its picker holds no pin - the
@@ -105,7 +102,7 @@ describe('the pins of this chat', () => {
 
     await fireEvent.click(group(/^Pin/))
 
-    const pin = bodyOf(group(/^Pin/))
+    const pin = pinBody()
     expect(within(pin).getByText('fast')).toBeTruthy()
     expect(within(pin).queryAllByRole('combobox')).toHaveLength(0)
     expect(within(pin).queryByRole('button', { name: /^Save/ })).toBeNull()
@@ -126,7 +123,7 @@ describe('the pins of this chat', () => {
 
     await fireEvent.click(group(/^Pin/))
 
-    const pin = bodyOf(group(/^Pin/))
+    const pin = pinBody()
     expect(within(pin).getByText(copy.noWorktree)).toBeTruthy()
     expect(within(pin).getByText(copy.noWorktreeWhy)).toBeTruthy()
     // No pin is drawn and nothing is an error.
@@ -149,6 +146,6 @@ describe('the pins of this chat', () => {
 
     await fireEvent.click(group(/^Pin/))
 
-    expect(within(bodyOf(group(/^Pin/))).getByText(copy.pinsNone)).toBeTruthy()
+    expect(within(pinBody()).getByText(copy.pinsNone)).toBeTruthy()
   })
 })

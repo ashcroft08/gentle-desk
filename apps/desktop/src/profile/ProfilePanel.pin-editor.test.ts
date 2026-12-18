@@ -44,17 +44,16 @@ function saves(): { chat_id: string; source: string; profile: string | null }[] 
     .map((intent) => intent.data as never)
 }
 
-/** The pin group's own head, in whichever language is drawn. */
+/** The left column's Pin row, in whichever language is drawn. */
 function head(): HTMLElement {
   const copy = profileCopy(language.current)
   return screen.getByRole('button', { name: new RegExp(`^${copy.pinTitle}`) })
 }
 
-/** The body the pin group head controls, where the editor is drawn. */
+/** The right column's pin editor view. */
 function pinBody(): HTMLElement {
-  const body = document.getElementById(head().getAttribute('aria-controls') ?? '')
-  if (body === null) throw new Error('the pin group head controls no body')
-  return body
+  const copy = profileCopy(language.current)
+  return screen.getByRole('region', { name: copy.pinTitle })
 }
 
 /** One layer's picker, by the label the tab gives it. */
@@ -196,7 +195,6 @@ describe('the pins of this chat, as an editor', () => {
 
     // A push that carries the failure: one line for the whole group, not one per
     // layer.
-    await fireEvent.click(head())
     cleanup()
     draw({ view: chatProfile({ pin_failed: true }) })
     await openPins()

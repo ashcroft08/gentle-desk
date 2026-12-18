@@ -27,6 +27,15 @@ export interface TabCopy {
   /** One profile's summary: its agents, and whether it names a fallback. */
   withFallback: string
   withoutFallback: string
+  /** The right header sub-line: how many fallback steps the profile configures. */
+  fallbacksConfigured: (count: number) => string
+  noFallbacks: string
+  /** The subagents panel's quiet column note. */
+  modelThinkingLabel: string
+  /** The pin view's control that returns to the selected profile editor. */
+  backToProfile: string
+  /** A bound profile the store no longer defines. */
+  missingProfile: string
   /** A state hint: the orchestrator row holds no model yet. */
   noModelYet: string
   /** A profile that records no orchestrator row at all. */
@@ -65,17 +74,23 @@ export interface TabCopy {
 /** English: short enough that the Spanish column fits the same bubbles. */
 export const TAB_ENGLISH: TabCopy = {
   kicker: 'This chat',
-  tagDefault: 'default',
+  tagDefault: 'Default',
   approximation: "Approximate: this chat's session file says which profile it uses.",
   profilesLabel: 'Profiles',
   subagentsLabel: 'Subagents',
-  tagHere: 'in this chat',
+  tagHere: 'In this chat',
   withFallback: 'with fallback',
   withoutFallback: 'no fallback',
+  fallbacksConfigured: (count) =>
+    count === 1 ? '1 fallback configured' : `${count} fallbacks configured`,
+  noFallbacks: 'no fallbacks',
+  modelThinkingLabel: 'Model & thinking',
+  backToProfile: 'Back to profile',
+  missingProfile: 'This profile is not defined in the store.',
   noModelYet: 'No model yet',
   noOrchestrator: 'This profile has no orchestrator row.',
-  addFallback: 'Add fallback',
-  fallbackAdd: 'Add another fallback',
+  addFallback: '+ Add fallback',
+  fallbackAdd: '+ Add fallback',
   fallbackStep: (index) => (index === 1 ? 'Fallback' : `Fallback ${index}`),
   fallbackModel: (index) => `Model of the ${index === 1 ? 'Fallback' : `Fallback ${index}`}`,
   fallbackThinking: (index) =>
@@ -106,17 +121,23 @@ export const TAB_ENGLISH: TabCopy = {
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 export const TAB_SPANISH: TabCopy = {
   kicker: 'Este chat',
-  tagDefault: 'predeterminado',
+  tagDefault: 'Predeterminado',
   approximation: 'Aproximado: el archivo de sesión de este chat dice qué perfil usa.',
   profilesLabel: 'Perfiles',
   subagentsLabel: 'Subagentes',
-  tagHere: 'en este chat',
+  tagHere: 'En este chat',
   withFallback: 'con fallback',
   withoutFallback: 'sin fallback',
+  fallbacksConfigured: (count) =>
+    count === 1 ? '1 fallback configurado' : `${count} fallbacks configurados`,
+  noFallbacks: 'sin fallbacks',
+  modelThinkingLabel: 'Modelo y razonamiento',
+  backToProfile: 'Volver al perfil',
+  missingProfile: 'Este perfil no está definido en el almacén.',
   noModelYet: 'Todavía sin modelo',
   noOrchestrator: 'Este perfil no tiene una fila de orquestador.',
-  addFallback: 'Añadir fallback',
-  fallbackAdd: 'Añadir otro fallback',
+  addFallback: '+ Añadir fallback',
+  fallbackAdd: '+ Añadir fallback',
   fallbackStep: (index) => (index === 1 ? 'Fallback' : `Fallback ${index}`),
   fallbackModel: (index) => `Modelo del ${index === 1 ? 'Fallback' : `Fallback ${index}`}`,
   fallbackThinking: (index) =>

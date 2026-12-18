@@ -59,7 +59,7 @@
 
 <style>
   .pvcontrolledsec {
-    margin-top: 14px;
+    margin-top: 0;
   }
 
   :global(.pvcontrolledsec h4) {
