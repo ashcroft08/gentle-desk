@@ -124,6 +124,28 @@ describe('the clip', () => {
     expect(intents()).toEqual([])
   })
 
+  it('appends the image marker once a picked image is accepted', async () => {
+    const drawn = draw({ chat: 'chat-1' })
+    const box = screen.getByRole('textbox', { name: copy.messageLabel }) as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'ver' } })
+
+    await choose([IMAGE.path], [IMAGE])
+    await drawn.rerender({
+      chat: 'chat-1',
+      images: [
+        {
+          id: 'img-1',
+          name: 'a.png',
+          preview_url: 'http://gentle-image.localhost/img-1',
+        },
+      ],
+    })
+    await flush()
+    await tick()
+
+    expect(box.value).toBe('ver[img#1]')
+  })
+
   it('says why a folder was not attached, and draws no chip for it', async () => {
     draw({ chat: 'chat-1' })
 

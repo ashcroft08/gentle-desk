@@ -102,4 +102,38 @@ describe('a new chat rekey (S5)', () => {
     expect(screen.queryByTitle(FILE.path)).toBeNull()
     expect((screen.getByRole('textbox', { name: copy.messageLabel }) as HTMLTextAreaElement).value).toBe('')
   })
+
+  it('keeps the image marker across the rekey without inserting it twice', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = render(Composer, { props: { chat: 'new-7' } })
+    await tick()
+    const box = screen.getByRole('textbox', { name: copy.messageLabel }) as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'mirá esto ' } })
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'new-7', images: [IMAGE] })
+    await flush()
+    await tick()
+    expect(box.value).toBe('mirá esto [img#1]')
+
+    await drawn.rerender({ chat: 'session:/sessions/fresh.jsonl', images: [IMAGE] })
+    await flush()
+    await tick()
+
+    expect(box.value).toBe('mirá esto [img#1]')
+    expect(screen.getByRole('img', { name: IMAGE.name })).toBeTruthy()
+    expect(handlerArgs('remove_image')).toEqual([])
+    expect(intents()).toEqual([])
+
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    box.dispatchEvent(event)
+    await flush()
+    await tick()
+
+    expect(intents()).toEqual([
+      { type: 'SendPrompt', data: { text: 'mirá esto [img#1]' } },
+    ])
+  })
 })

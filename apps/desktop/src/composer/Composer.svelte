@@ -25,6 +25,7 @@
   import { promptWithPaths } from './attach'
   import { emptyDraft, attachPaths, withoutPath } from './attachment-draft'
   import { createDraftState, isRekey } from './draft-state.svelte'
+  import { createImageMarkers } from './image-markers'
   import type { ComposerProps } from './props'
   import AttachButton from './AttachButton.svelte'
   import ImageShots from './ImageShots.svelte'
@@ -60,6 +61,8 @@
   let lastChat: string | null = null
   /** Whether files are being dragged over the window: the composer says so. */
   let dropping = $state(false)
+  /** The `[img#N]` marker sync: accepted image ids, captured caret, draft edits (S1). */
+  const markers = createImageMarkers(draftStore, () => box)
 
   const rule = $derived(composerStateOf(mark, copy))
   const text = $derived(draftStore.text(chat))
@@ -133,6 +136,12 @@
     }
   })
 
+  // Each image Rust actually accepted gets its `[img#N]` marker in the draft,
+  // in attach order and at the caret captured when the attach started (S1).
+  $effect(() => {
+    markers.sync(chat, images)
+  })
+
   // The box grows with what is typed, up to the artboard's maximum.
   $effect(() => {
     // Reading the draft is what makes this follow a push and the typing alike.
@@ -169,10 +178,7 @@
     send()
   }
 
-  function submitted(event: SubmitEvent): void {
-    event.preventDefault()
-    send()
-  }
+  function submitted(event: SubmitEvent): void { event.preventDefault(); send() }
   /** The clip and the drop both land here (T4, S3, R6): Rust says what each
    * path is, an image keeps the road it already had, every other file becomes a
    * chip, and a refused path draws ONE line instead. A picker or drop that
@@ -181,6 +187,7 @@
   async function attach(paths: string[]): Promise<void> {
     if (chat === null || paths.length === 0) return
     const chosenFor = chat
+    markers.capture()
     const next = await attachPaths(draft, chat, paths, folder?.path ?? null, copy.attachFailed)
     if (chat !== chosenFor || next === null) return
     draftStore.setChips(chosenFor, next)
@@ -196,16 +203,14 @@
    */
   function pasted(event: ClipboardEvent): void {
     if (chat === null) return
+    markers.capture()
     if (clipboardHasImage(event.clipboardData)) event.preventDefault()
     void pasteImage()
   }
 
   /** Takes one chip away before the send. Nothing is sent and nothing is read;
    * a file outside the chat's folder is attached like any other (R5). */
-  function remove(path: string): void {
-    if (chat === null) return
-    draftStore.setChips(chat, withoutPath(draft, path))
-  }
+  function remove(path: string): void { if (chat !== null) draftStore.setChips(chat, withoutPath(draft, path)) }
 
   /**
    * Sends the trimmed draft with the chips' whole paths below it, one per line
@@ -226,8 +231,10 @@
     box?.focus()
   }
 
-  /** Takes one attached image away. Nothing is sent; Rust answers the slice. */
+  /** Takes one attached image away. Nothing is sent; Rust answers the slice.
+   * Its `[img#N]` marker leaves the draft and the later markers renumber (S1). */
   function take(id: string): void {
+    markers.take(chat, images, id)
     void removeImage(id)
   }
 </script>

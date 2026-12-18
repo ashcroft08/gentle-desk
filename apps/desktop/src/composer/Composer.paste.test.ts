@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
+import type { ImageView } from '../contract/bindings'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Composer from './Composer.svelte'
 
@@ -115,5 +116,109 @@ describe('Composer paste', () => {
     await fireEvent.paste(screen.getByRole('textbox'))
 
     expect(handlerArgs('paste_image')).toEqual([])
+  })
+})
+
+/** One image the chat holds, as Rust pushes it after accepting the paste. */
+function image(id: string): ImageView {
+  return { id, name: `${id}.png`, preview_url: `http://gentle-image.localhost/${id}` }
+}
+
+/** Lets the accepted image push, the marker insert and the DOM settle. */
+async function settle(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  await tick()
+  await tick()
+}
+
+describe('Composer image markers on paste', () => {
+  it('inserts [img#1] at the caret once the pasted image is accepted', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola mundo' } })
+    box.focus()
+    box.setSelectionRange(5, 5)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1')] })
+    await settle()
+
+    expect(box.value).toBe('hola [img#1]mundo')
+  })
+
+  it('replaces the selected text with the marker', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'borrar esto' } })
+    box.focus()
+    box.setSelectionRange(0, 6)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1')] })
+    await settle()
+
+    expect(box.value).toBe('[img#1] esto')
+  })
+
+  it('appends the marker when the box is unfocused at paste time', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola' } })
+    box.blur()
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1')] })
+    await settle()
+
+    expect(box.value).toBe('hola[img#1]')
+  })
+
+  it('inserts a second paste as [img#2] after the first marker', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola mundo' } })
+    box.focus()
+    box.setSelectionRange(4, 4)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1')] })
+    await settle()
+    expect(box.value).toBe('hola[img#1] mundo')
+    expect(box.selectionStart).toBe(11)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({
+      chat: 'chat-1',
+      images: [image('img-1'), image('img-2')],
+    })
+    await settle()
+
+    expect(box.value).toBe('hola[img#1][img#2] mundo')
+  })
+
+  it('adds no marker when the paste was refused or over cap', async () => {
+    setHandler('paste_image', () => null)
+    const drawn = draw('chat-1')
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola' } })
+    box.focus()
+    box.setSelectionRange(4, 4)
+
+    await fireEvent.paste(box)
+    await drawn.rerender({ chat: 'chat-1', images: [], imagesNotice: 'too many images' })
+    await settle()
+
+    expect(box.value).toBe('hola')
   })
 })
