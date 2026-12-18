@@ -13,13 +13,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use gentle_app::{ChatCommand, ChatId};
+use gentle_app::{ChatCommand, ChatId, Input};
 use gentle_core::i18n::Language;
-use gentle_core::rpc::{encode_command, ImageContent, RpcCommand};
+use gentle_core::rpc::{encode_command, ImageContent, RpcCommand, RpcEvent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::commands::{Bridge as AppBridge, Emit};
 use gentle_desk_lib::contract::{ChatActivityMark, MessageRole, UiIntent, ViewState};
+use gentle_desk_lib::effects::ChatExecutor;
 use gentle_desk_lib::images::{self, Images};
+use gentle_runtime::chat_runtime::Outcome;
 
 /// A chat id the store is asked about: the bridge keys attachments by the text
 /// `ViewState::foreground_chat` carries.
@@ -674,4 +676,135 @@ fn the_sent_message_carries_the_thumbnails_of_its_images() {
         "the same image, so the same preview URL"
     );
     assert_eq!(sent.images[0].name, "shot.png");
+}
+
+#[test]
+fn a_settled_turn_control_prompt_never_steals_the_released_queued_sends_images() {
+    let Some(harness) = Harness::new() else {
+        return;
+    };
+    let scratch = Scratch::new();
+    let path = scratch.file("shot.png", PNG);
+    let bridge = Bridge::new();
+    started_new_chat(&bridge);
+    let chat = wait_for("the chat to be ready", || {
+        let view = bridge.holder.view();
+        let chat = view.foreground_chat?;
+        let opening = view
+            .activity
+            .iter()
+            .any(|entry| entry.chat_id == chat && entry.activity == ChatActivityMark::Opening);
+        (!opening).then_some(chat)
+    });
+    let chat = ChatId::of_text(&chat).expect("the foreground chat id parses");
+
+    bridge.attach_images(std::slice::from_ref(&path));
+    assert_eq!(
+        bridge.holder.view().images.len(),
+        1,
+        "the chat holds the dropped image"
+    );
+    bridge.holder.fold_input(Input::ChatEvent {
+        chat: chat.clone(),
+        event: RpcEvent::AgentStart,
+    });
+    bridge.dispatch(UiIntent::SendPrompt {
+        text: "mirá esto".to_owned(),
+    });
+    assert_eq!(
+        bridge.holder.images().pending(chat.as_str()).len(),
+        1,
+        "the prompt queued while working keeps its image pending"
+    );
+
+    let (_, settled) = bridge.holder.fold_event(Input::ChatEvent {
+        chat: chat.clone(),
+        event: RpcEvent::AgentSettled,
+    });
+    let send = settled
+        .iter()
+        .find(|command| {
+            matches!(
+                command,
+                ChatCommand::Send { rpc, .. } if rpc.prompt_text() == Some("mirá esto")
+            )
+        })
+        .cloned()
+        .expect("the queued prompt is released when the turn settles");
+    let control = settled
+        .iter()
+        .find(|command| {
+            matches!(
+                command,
+                ChatCommand::Send { rpc, .. }
+                    if rpc
+                        .prompt_text()
+                        .is_some_and(|text| text.starts_with("/gentle:desktop "))
+            )
+        })
+        .cloned()
+        .expect("the settled foreground turn asks its panel over the desktop command");
+    let ChatCommand::Send {
+        rpc: control_rpc, ..
+    } = &control
+    else {
+        panic!("a control send stays a send");
+    };
+    let control_plain = control_rpc
+        .prompt_text()
+        .expect("the control prompt has text")
+        .to_owned();
+
+    // The turn-end race: the panel refresh reaches the executor FIRST.
+    assert_eq!(
+        bridge.app.executor.execute(control),
+        Outcome::Sent,
+        "the control prompt reaches the live child"
+    );
+    assert_eq!(
+        bridge.holder.images().pending(chat.as_str()).len(),
+        1,
+        "a control prompt leaves the chat's pending images for the user send"
+    );
+
+    assert_eq!(
+        bridge.app.executor.execute(send),
+        Outcome::Sent,
+        "the released user prompt reaches the live child"
+    );
+
+    let prompts = wait_for("both prompts to reach the child", || {
+        let prompts: Vec<String> = harness
+            .commands()
+            .into_iter()
+            .filter(|entry| entry["type"] == "prompt")
+            .map(|entry| entry["message"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        (prompts.len() >= 2).then_some(prompts)
+    });
+    let control_sent = prompts
+        .iter()
+        .find(|message| message.starts_with("/gentle:desktop "))
+        .expect("the control prompt was sent");
+    assert_eq!(
+        control_sent, &control_plain,
+        "the control prompt is sent plain, with no attached-image text"
+    );
+    let user_sent = prompts
+        .iter()
+        .find(|message| message.starts_with("mirá esto"))
+        .expect("the released user prompt was sent");
+    assert_eq!(
+        user_sent,
+        &format!("mirá esto\n\nAttached image: {path}"),
+        "the released user prompt carries the image path and images"
+    );
+    assert!(
+        bridge.holder.images().pending(chat.as_str()).is_empty(),
+        "the release leaves no pending images behind"
+    );
+    assert!(
+        bridge.holder.view().images.is_empty(),
+        "the composer no longer holds the sent image"
+    );
 }
