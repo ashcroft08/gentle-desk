@@ -566,6 +566,176 @@ p {
   color: var(--accent);
 }
 
+/* --- D2 diagrams in the thread (odd/tasks/diagram-tool.md) ---------------- */
+
+/* One diagram card in a reply: the tag and actions on top, the rendered SVG
+   below, clicking it opens the large viewer. */
+.dg {
+  margin: 10px 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.dg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.dg-tag {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.dg-grow {
+  flex: 1;
+}
+
+.dg-btn,
+.dg-tool {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dg-btn:hover,
+.dg-tool:hover {
+  background: var(--border);
+}
+
+.dg-btn:focus-visible,
+.dg-tool:focus-visible,
+.dg-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dg-open {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: var(--bg);
+  cursor: zoom-in;
+  text-align: center;
+}
+
+.dg-open svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.dg-quiet {
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.dg-error {
+  padding: 10px 12px;
+}
+
+.dg-msg {
+  margin: 0 0 6px;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.dg-detail {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dg .dg-src {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  font-size: 12px;
+  overflow: auto;
+}
+
+/* The large viewer: the card grows to the window and the diagram pans/zooms
+   inside its own viewport. */
+.dlg.view-modal.diagram-wide {
+  width: min(1200px, calc(100vw - 48px));
+  height: min(820px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px);
+}
+
+.dg-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.dg-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dg-tool {
+  background: var(--surface2);
+  padding: 4px 9px;
+}
+
+.dg-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dg-viewport.dragging {
+  cursor: grabbing;
+}
+
+.dg-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.dg-stage > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* A file path a reply names, drawn as a link around its inline code: it keeps
    the code chip and gains an underline on hover and focus, so it reads as
    something to open. */

@@ -16,6 +16,7 @@
     fit = false,
     bare = false,
     profileWide = false,
+    diagramWide = false,
     headerAction,
     closeLabel,
     onClose = () => {},
@@ -35,6 +36,8 @@
     bare?: boolean
     /** Whether the card takes the wider Perfil width instead of the shared 760px. */
     profileWide?: boolean
+    /** Whether the card takes the diagram viewer's large width and height. */
+    diagramWide?: boolean
     /** An optional control before the close button in the header. */
     headerAction?: Snippet
     /** The close control's accessible word and tooltip. */
@@ -81,7 +84,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class="ovl" />
     <Dialog.Content
-      class={`dlg wide view-modal${fit ? ' fit' : ''}${profileWide ? ' profile-wide' : ''}`}
+      class={`dlg wide view-modal${fit ? ' fit' : ''}${profileWide ? ' profile-wide' : ''}${diagramWide ? ' diagram-wide' : ''}`}
       interactOutsideBehavior="ignore"
       onEscapeKeydown={escape}
       onCloseAutoFocus={(event) => event.preventDefault()}

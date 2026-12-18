@@ -38,6 +38,7 @@ pub mod reaper;
 pub mod release;
 pub mod sessions;
 pub mod settings;
+pub mod skills;
 pub mod settings_snapshot;
 pub mod shell_install;
 pub mod state_view;
