@@ -27,7 +27,7 @@ function row(update_available: boolean | null): VersionRow {
 
 /** The pushed check with the three rows a test names, and the skip beside them. */
 function updates(
-  rows: { desk?: VersionRow; shell?: VersionRow },
+  rows: { desk?: VersionRow; pi?: VersionRow; shell?: VersionRow },
   status: UpdatesView['status'] = 'Ready',
   skipped: string | undefined = undefined,
   packagesView: PackagesView = packages(),
@@ -36,12 +36,17 @@ function updates(
     status,
     skipped,
     desk: rows.desk ?? row(false),
+    pi: rows.pi ?? row(false),
     shell: rows.shell ?? row(false),
     packages: packagesView,
   }
 }
 
 describe('The gear dot', () => {
+  it('lights up when pi is behind', () => {
+    expect(updateWaiting(updates({ pi: row(true) }))).toBe(true)
+  })
+
   it('lights up when the shell is behind', () => {
     expect(updateWaiting(updates({ shell: row(true) }))).toBe(true)
   })
@@ -58,34 +63,36 @@ describe('The gear dot', () => {
 
   it('stays dark for a row the check could not read', () => {
     // `null` is unknown, never "up to date": it is not a promise either.
-    expect(updateWaiting(updates({ shell: row(null) }))).toBe(false)
+    expect(updateWaiting(updates({ pi: row(null), shell: row(null) }))).toBe(false)
   })
 
   it('stays dark before the first answer, and keeps the promise while a check runs again', () => {
     // A check on its way keeps the rows it already read, so the dot does not
     // blink off while "Check again" runs.
     expect(updateWaiting(null)).toBe(false)
+    expect(updateWaiting(updates({ pi: row(true) }, 'Checking'))).toBe(true)
     expect(updateWaiting(updates({ shell: row(true) }, 'Checking'))).toBe(true)
   })
 
   it('stays dark for the version the user skipped', () => {
     // S2: a skipped version is not offered again by the check the app runs when
     // it opens, and the gear must not promise it either.
-    expect(updateWaiting(updates({ shell: row(true) }, 'Ready', '2.0.5'))).toBe(false)
+    expect(updateWaiting(updates({ pi: row(true) }, 'Ready', '2.0.5'))).toBe(false)
     expect(updateWaiting(updates({ shell: row(true) }, 'Ready', '2.0.5'))).toBe(false)
   })
 
   it('lights up again for a version newer than the skipped one', () => {
+    expect(updateWaiting(updates({ pi: row(true) }, 'Ready', '2.0.4'))).toBe(true)
     expect(updateWaiting(updates({ shell: row(true) }, 'Ready', '2.0.4'))).toBe(true)
   })
 
   it('reads the skip as a version, and a skip it cannot read hides nothing', () => {
     // The same version spelled with a leading zero is still the skipped one.
-    expect(updateWaiting(updates({ shell: row(true) }, 'Ready', '02.0.5'))).toBe(false)
+    expect(updateWaiting(updates({ pi: row(true) }, 'Ready', '02.0.5'))).toBe(false)
     // A stored value that is not a version is no skip at all.
-    expect(updateWaiting(updates({ shell: row(true) }, 'Ready', 'latest'))).toBe(true)
+    expect(updateWaiting(updates({ pi: row(true) }, 'Ready', 'latest'))).toBe(true)
     // Nothing skipped at all: the field is absent from the push.
-    expect(updateWaiting(updates({ shell: row(true) }))).toBe(true)
+    expect(updateWaiting(updates({ pi: row(true) }))).toBe(true)
   })
 
   it('lights up when pi reports an extension as behind (packages-status T3)', () => {

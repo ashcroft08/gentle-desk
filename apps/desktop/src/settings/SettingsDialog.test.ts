@@ -94,6 +94,7 @@ function level(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+    pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
     shell: { current: '4.8.0', latest: '4.8.0', update_available: false },
     packages: packages({ available: true }),
     ...over,
@@ -111,6 +112,7 @@ function updateCheck(): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '5.0.0', update_available: true },
     packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
   }
@@ -320,6 +322,7 @@ describe('the Settings dialog', () => {
       updates: {
         status: 'Ready',
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.7.0', latest: '4.8.0', update_available: true },
         packages: { available: false, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
       },
@@ -344,7 +347,11 @@ describe('the Settings dialog', () => {
       (line) => line.textContent?.trim(),
     )
 
-    expect(lines).toEqual(['gentle-shell upgrade', 'gentle-shell update --extensions'])
+    expect(lines).toEqual([
+      'gentle-shell update',
+      'gentle-shell upgrade',
+      'gentle-shell update --extensions',
+    ])
     expect(pane(dialog).textContent).not.toContain('pi install')
   })
 })
@@ -506,8 +513,9 @@ describe('the rail that points at Updates (packages-status S8)', () => {
     // already said no to 2.0.5, so the entry promises nothing either.
     const dialog = await openSettings({}, VERSION, {
       updates: level({
+        pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
         skipped: '2.0.5',
-          }),
+      }),
     })
 
     expect(dotOf(within(dialog).getByRole('tab', { name: UPDATES }))).toBeNull()

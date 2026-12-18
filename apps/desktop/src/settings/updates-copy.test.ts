@@ -25,6 +25,7 @@ const ENGLISH = {
   upToDate: 'Everything is up to date',
   notCheckedTag: 'Not checked',
   appLabel: 'This app',
+  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'unknown',
   updateInTerminal: 'Updates run here and show what they print.',
@@ -57,6 +58,7 @@ const SPANISH = {
   upToDate: 'Todo está al día',
   notCheckedTag: 'Sin comprobar',
   appLabel: 'Esta app',
+  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'desconocida',
   updateInTerminal: 'Las actualizaciones se ejecutan aquí y muestran lo que imprimen.',
@@ -79,9 +81,10 @@ const SPANISH = {
 const WORDS = Object.keys(ENGLISH) as (keyof typeof ENGLISH)[]
 
 /**
- * `Gentle Shell` is the product's name (D10), so it is not translated.
+ * `pi` is the name the terminal gives that piece (D10), `Gentle Shell` is the
+ * product's name, so neither is translated.
  */
-const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['shellLabel'])
+const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['piLabel', 'shellLabel'])
 
 /** The words of one language, as a template reads them. */
 function words(language: 'en' | 'es'): Record<string, string> {
@@ -120,22 +123,31 @@ describe('the updates copy', () => {
     expect(english.rowReason('shell', 'Offline')).toBe(
       'Could not check the latest gentle-shell version on npm: offline.',
     )
+    expect(english.rowReason('pi', 'Offline')).toBe(
+      'Could not check the latest pi version on npm: offline.',
+    )
     expect(english.rowReason('app', 'NoAnswer')).toBe(
       'Could not check the latest version of this app: the release manifest did not answer.',
     )
     expect(spanish.rowReason('shell', 'Offline')).toBe(
       'No se pudo comprobar la última versión de gentle-shell en npm: sin conexión.',
     )
+    expect(spanish.rowReason('pi', 'Offline')).toBe(
+      'No se pudo comprobar la última versión de pi en npm: sin conexión.',
+    )
     expect(spanish.rowReason('app', 'NoAnswer')).toBe(
       'No se pudo comprobar la última versión de esta app: el manifiesto de versiones no respondió.',
     )
     // D12: the second clause, the one a read that answered nothing gets.
+    expect(english.rowReason('pi', 'NoAnswer')).toBe(
+      'Could not check the latest pi version on npm: the registry did not answer.',
+    )
     // The installed-version probe is a sentence of its own, with no clause: the row
     // draws the unknown word beside it.
     expect(english.rowReason('shell', 'InstalledUnreadable')).toBe(
       'Could not read the installed version.',
     )
-    expect(spanish.rowReason('shell', 'InstalledUnreadable')).toBe(
+    expect(spanish.rowReason('pi', 'InstalledUnreadable')).toBe(
       'No se pudo leer la versión instalada.',
     )
   })
@@ -144,7 +156,7 @@ describe('the updates copy', () => {
     // Nothing of an address, a status code or an English client error can appear:
     // the builder only ever sees the enum.
     for (const reason of ['Offline', 'NoAnswer', 'InstalledUnreadable'] as const) {
-      for (const row of ['app', 'shell'] as const) {
+      for (const row of ['app', 'pi', 'shell'] as const) {
         const sentence = updatesCopy('es').rowReason(row, reason)
         expect(sentence).not.toMatch(/https?:|answered \d|error|npmjs/)
         expect(sentence.endsWith('.')).toBe(true)

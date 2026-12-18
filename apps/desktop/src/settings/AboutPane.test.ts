@@ -41,6 +41,7 @@ function read(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.8.1', latest: '0.8.1', update_available: false },
+    pi: { current: '1.5.2', latest: '1.5.2', update_available: false },
     shell: { current: '4.8.0', latest: '4.8.0', update_available: false },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },

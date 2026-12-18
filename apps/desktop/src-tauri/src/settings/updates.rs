@@ -6,14 +6,17 @@
 //! through the seams and lays them out as rows:
 //!
 //! - the desk, from the release manifest the updater already reads;
-//! - gentle-shell, from `gentle-shell --version`'s `gentle-shell` line against
-//!   npm's STABLE `gentle-pi` entry (S6). The channel rule the row used to keep
-//!   is still a rule, worn as a safety valve: only an installed version that is
+//! - pi, from `gentle-shell --version`'s `pi` line against the npm pi package's
+//!   published version (`@earendil-works/pi-coding-agent`);
+//! - gentle-shell, from the same probe's `gentle-shell` line against npm's
+//!   STABLE `gentle-pi` entry (S6). The channel rule the row used to keep is
+//!   still a rule, worn as a safety valve: only an installed version that is
 //!   itself a stable `x.y.z` is measured, because a main-channel shell compares
 //!   GitHub commit SHAs and no npm version is its newer one.
 //!
-//! `--version` is the ONE probe: gentle-shell prints its own version, so the pane
-//! needs no second process and no `pi` on `PATH`.
+//! `--version` is the ONE probe: gentle-shell prints its own version and the
+//! version of the pi it runs, so the pane needs no second process and no `pi` on
+//! `PATH`.
 //!
 //! The Extensions block is the fourth piece and it is NOT a probe of this module
 //! (packages-status T1): it is one open chat's own child answering pi's own
@@ -42,6 +45,10 @@ use crate::contract::{
     VersionRowView,
 };
 
+/// Where pi's published version lives: the npm package gentle-shell updates
+/// with `gentle-shell update`.
+pub const PI_REGISTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
+
 /// Where gentle-shell's published version lives (0.8.1 settings-polish S6): the
 /// npm package that installs the shell, whose `latest` dist-tag is the stable
 /// channel's version. One GET through the same seam as the manifest, with the
@@ -61,7 +68,7 @@ pub const SHELL_REGISTRY: &str = "https://registry.npmjs.org/gentle-pi/latest";
 ///
 /// `packages` is the one open chat's extensions read (packages-status T1, S1-S7),
 /// carried beside the rows as [`PackagesView`] and never instead of them: a chat
-/// that could not answer leaves the two version rows exactly as they are.
+/// that could not answer leaves the three version rows exactly as they are.
 ///
 /// Eight arguments, one per seam of ONE check, and no grouping type: the callers
 /// are the bridge's two check paths, and a struct for the sake of one call would
@@ -79,10 +86,12 @@ pub fn view(
 ) -> UpdatesView {
     let ShellVersions {
         shell: shell_installed,
+        pi: pi_installed,
     } = versions.as_ref()(language)
         .map(|text| rule::parse_version_output(&text))
         .unwrap_or_default();
     let desk = Published::of(web, manifest, manifest_version);
+    let pi = Published::of(web, Some(PI_REGISTRY), registry_version);
     let shell = Published::of(web, Some(SHELL_REGISTRY), registry_version);
     UpdatesView {
         status: UpdatesStatusView::Ready,
@@ -94,7 +103,11 @@ pub fn view(
             rule::row(desk_version, desk.version.as_deref()),
             desk.reason,
         ),
-        // The shell's row is the one that consults the channel: an installed
+        pi: row_view(
+            rule::row(pi_installed.as_deref(), pi.version.as_deref()),
+            pi.reason,
+        ),
+        // The shell's row is the ONE that consults the channel: an installed
         // version that is not a stable `x.y.z` is never measured against npm.
         shell: row_view(
             rule::stable_row(shell_installed.as_deref(), shell.version.as_deref()),
@@ -192,17 +205,18 @@ pub fn without_skipped(view: UpdatesView) -> UpdatesView {
     let skipped = view.skipped.clone();
     UpdatesView {
         desk: row_without_skip(view.desk, skipped.as_deref()),
+        pi: row_without_skip(view.pi, skipped.as_deref()),
         shell: row_without_skip(view.shell, skipped.as_deref()),
         ..view
     }
 }
 
 /// Whether the check learned nothing at all: no row carries a published
-/// version, so there is nothing to offer and nothing to say (S3). The shell's own
-/// row is measured against npm, so a check that learned only the shell's version
-/// has something to say.
+/// version, so there is nothing to offer and nothing to say (S3). The pi and
+/// shell rows are measured against npm, so a check that learned only either
+/// version has something to say.
 pub fn learned_nothing(view: &UpdatesView) -> bool {
-    view.desk.latest.is_none() && view.shell.latest.is_none()
+    view.desk.latest.is_none() && view.pi.latest.is_none() && view.shell.latest.is_none()
 }
 
 /// One row as the startup pass carries it: the version the user skipped is not
@@ -561,7 +575,7 @@ mod tests {
         let checked = view(
             Some("0.1.12"),
             None,
-            &web(None, None),
+            &web(None, None, None),
             &versions(shell_output("1.5.2")),
             Language::En,
             None,
@@ -582,20 +596,24 @@ mod tests {
 
     const MANIFEST: &str = "https://releases.test/latest.json";
 
-    /// The registry answers this test's two addresses, each with the body it was
+    /// The registry answers this test's three addresses, each with the body it was
     /// given, and a machine with no network fails with the client's own words.
-    fn web(manifest: Option<&'static str>, shell: Option<&'static str>) -> WebGet {
+    fn web(
+        manifest: Option<&'static str>,
+        pi: Option<&'static str>,
+        shell: Option<&'static str>,
+    ) -> WebGet {
         Arc::new(move |url: &str| {
             if url == MANIFEST {
                 return manifest
                     .map(str::to_owned)
                     .ok_or_else(|| "the manifest did not answer".to_owned());
             }
-            if url != SHELL_REGISTRY {
+            let body = if url == PI_REGISTRY { pi } else { shell };
+            if url != PI_REGISTRY && url != SHELL_REGISTRY {
                 return Err(format!("no answer for {url}"));
             }
-            shell
-                .map(str::to_owned)
+            body.map(str::to_owned)
                 .ok_or_else(|| format!("{url} did not answer"))
         })
     }
@@ -643,10 +661,11 @@ mod tests {
     }
 
     #[test]
-    fn the_two_rows_carry_the_versions_the_seams_answered() {
+    fn the_three_rows_carry_the_versions_the_seams_answered() {
         let view = check(
             &web(
                 Some(r#"{"version":"0.1.12","notes":"..."}"#),
+                Some(r#"{"name":"@earendil-works/pi-coding-agent","version":"2.0.5"}"#),
                 Some(r#"{"name":"gentle-pi","version":"4.7.0"}"#),
             ),
             &versions(shell_output("1.5.2")),
@@ -660,6 +679,12 @@ mod tests {
         assert_eq!(view.desk.update_available, Some(false));
         assert_eq!(view.desk.reason, None, "an answered row says nothing");
 
+        // pi, from `gentle-shell --version` against npm's published version.
+        assert_eq!(view.pi.current.as_deref(), Some("1.5.2"));
+        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5"));
+        assert_eq!(view.pi.update_available, Some(true));
+        assert_eq!(view.pi.reason, None);
+
         // gentle-shell, measured against npm's stable entry (S6).
         assert_eq!(view.shell.current.as_deref(), Some("4.7.0"));
         assert_eq!(view.shell.latest.as_deref(), Some("4.7.0"));
@@ -667,11 +692,27 @@ mod tests {
         assert_eq!(view.shell.reason, None);
     }
 
+    /// The pi row is measured against the npm pi package's published latest.
+    #[test]
+    fn a_newer_pi_on_npm_makes_the_pi_row_behind() {
+        let view = check(
+            &web(None, Some(r#"{"version":"2.0.5"}"#), None),
+            &versions(shell_output("1.5.2")),
+            None,
+            None,
+        );
+
+        assert_eq!(view.pi.current.as_deref(), Some("1.5.2"));
+        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5"));
+        assert_eq!(view.pi.update_available, Some(true));
+        assert_eq!(view.pi.reason, None);
+    }
+
     /// S6: a newer `gentle-pi` on npm is the shell's own update.
     #[test]
     fn a_newer_shell_on_npm_makes_the_shell_row_behind() {
         let view = check(
-            &web(None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.8.0", "1.5.2")),
             None,
             None,
@@ -689,7 +730,7 @@ mod tests {
     #[test]
     fn a_main_channel_shell_is_never_measured_against_npm() {
         let view = check(
-            &web(None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.9.0-main.abc123", "1.5.2")),
             None,
             None,
@@ -717,7 +758,7 @@ mod tests {
     fn an_installed_version_that_is_not_a_version_is_never_measured() {
         for shell in ["dev", "4.9", "v4.9.2", "4.9.2-beta.1", ""] {
             let view = check(
-                &web(None, Some(r#"{"version":"4.9.2"}"#)),
+                &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
                 &versions(installed(shell, "1.5.2")),
                 None,
                 None,
@@ -736,6 +777,14 @@ mod tests {
             None,
         );
 
+        assert_eq!(view.pi.current.as_deref(), Some("1.5.2"));
+        assert_eq!(view.pi.latest, None);
+        assert_eq!(view.pi.update_available, None, "unknown is not an update");
+        assert_eq!(
+            view.pi.reason,
+            Some(UpdateReasonView::Offline),
+            "the pi row says its own lookup never reached the network"
+        );
         assert_eq!(view.shell.current.as_deref(), Some("4.7.0"));
         assert_eq!(view.shell.latest, None);
         assert_eq!(
@@ -760,6 +809,7 @@ mod tests {
         let view = check(
             &web(
                 None,
+                Some("https://registry.npmjs.org/pi answered 503"),
                 Some("https://registry.npmjs.org/gentle-pi answered 503"),
             ),
             &versions(shell_output("1.5.2")),
@@ -767,6 +817,7 @@ mod tests {
             Some(MANIFEST),
         );
 
+        assert_eq!(view.pi.reason, Some(UpdateReasonView::NoAnswer));
         assert_eq!(view.shell.reason, Some(UpdateReasonView::NoAnswer));
         assert_eq!(
             view.desk.reason,
@@ -775,26 +826,37 @@ mod tests {
         );
 
         let unreadable = check(
-            &web(Some("not json at all"), Some(r#"{"name":"gentle-pi"}"#)),
+            &web(Some("not json at all"), Some(r#"{"name":"pi"}"#), None),
             &versions(shell_output("1.5.2")),
             None,
             Some(MANIFEST),
         );
         assert_eq!(
-            unreadable.shell.reason,
+            unreadable.pi.reason,
             Some(UpdateReasonView::NoAnswer),
             "a body with no version is not an answer either"
         );
     }
 
     #[test]
-    fn a_version_probe_that_failed_leaves_the_shell_row_unknown() {
+    fn a_version_probe_that_failed_leaves_both_its_versions_unknown() {
         let view = check(
-            &web(None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(
+                None,
+                Some(r#"{"version":"2.0.5"}"#),
+                Some(r#"{"version":"4.9.2"}"#),
+            ),
             &versions(Err("gentle-shell is not installed".to_owned())),
             Some("0.1.12"),
             None,
         );
+        assert_eq!(view.pi.current, None);
+        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5"));
+        assert_eq!(
+            view.pi.update_available, None,
+            "a published version without an installed one is no update"
+        );
+        assert_eq!(view.pi.reason, Some(UpdateReasonView::InstalledUnreadable));
         assert_eq!(view.shell.current, None);
         assert_eq!(
             view.shell.latest, None,
@@ -816,7 +878,7 @@ mod tests {
     #[test]
     fn a_check_carries_the_instant_it_finished() {
         let view = check(
-            &web(None, None),
+            &web(None, None, None),
             &versions(shell_output("1.5.2")),
             None,
             None,
@@ -827,19 +889,28 @@ mod tests {
     #[test]
     fn a_prerelease_published_version_is_no_update() {
         let view = check(
-            &web(None, Some(r#"{"version":"4.10.0-beta.1"}"#)),
+            &web(None, Some(r#"{"version":"2.0.5-beta.1"}"#), None),
             &versions(installed("4.9.2", "1.5.2")),
             None,
             None,
         );
-        assert_eq!(view.shell.latest.as_deref(), Some("4.10.0-beta.1"));
-        assert_eq!(view.shell.update_available, Some(false));
+        assert_eq!(view.pi.latest.as_deref(), Some("2.0.5-beta.1"));
+        assert_eq!(view.pi.update_available, Some(false));
+
+        let shell = check(
+            &web(None, None, Some(r#"{"version":"4.10.0-beta.1"}"#)),
+            &versions(installed("4.9.2", "1.5.2")),
+            None,
+            None,
+        );
+        assert_eq!(shell.shell.latest.as_deref(), Some("4.10.0-beta.1"));
+        assert_eq!(shell.shell.update_available, Some(false));
     }
 
     #[test]
     fn a_manifest_of_another_version_is_the_desks_own_update() {
         let view = check(
-            &web(Some(r#"{"version":"0.1.12"}"#), None),
+            &web(Some(r#"{"version":"0.1.12"}"#), None, None),
             &versions(shell_output("1.5.2")),
             Some("0.1.11"),
             Some(MANIFEST),
@@ -850,7 +921,7 @@ mod tests {
     #[test]
     fn a_manifest_with_no_version_announces_nothing() {
         let view = check(
-            &web(Some(r#"{"notes":"..."}"#), None),
+            &web(Some(r#"{"notes":"..."}"#), None, None),
             &versions(shell_output("1.5.2")),
             Some("0.1.11"),
             Some(MANIFEST),
@@ -867,7 +938,7 @@ mod tests {
         view(
             Some("0.1.12"),
             None,
-            &web(None, Some(REGISTRY_4_9_2)),
+            &web(None, None, Some(REGISTRY_4_9_2)),
             &versions(installed("4.8.0", "1.5.2")),
             Language::En,
             skipped,
@@ -920,6 +991,46 @@ mod tests {
         assert_eq!(offered.skipped.as_deref(), Some("4.9.1"));
     }
 
+    /// The registry answer for a machine whose pi is behind at 2.0.5.
+    const REGISTRY_2_0_5: &str = r#"{"version":"2.0.5"}"#;
+
+    /// The check's answer for that pi machine, with `skipped` beside the rows.
+    fn pi_skipped_check(skipped: Option<&str>) -> UpdatesView {
+        view(
+            Some("0.1.12"),
+            None,
+            &web(None, Some(REGISTRY_2_0_5), None),
+            &versions(shell_output("1.5.2")),
+            Language::En,
+            skipped,
+            1,
+            &nothing_asked(),
+        )
+    }
+
+    #[test]
+    fn the_check_that_runs_at_open_does_not_offer_the_skipped_pi_version() {
+        let offered = without_skipped(pi_skipped_check(Some("2.0.5")));
+
+        assert_eq!(offered.pi.latest.as_deref(), Some("2.0.5"));
+        assert_eq!(offered.pi.current.as_deref(), Some("1.5.2"));
+        assert_eq!(
+            offered.pi.update_available,
+            Some(false),
+            "the pi row does not offer the skipped version again"
+        );
+        assert_eq!(offered.desk, pi_skipped_check(None).desk);
+        assert_eq!(offered.shell, pi_skipped_check(None).shell);
+    }
+
+    #[test]
+    fn a_pi_version_newer_than_the_skipped_one_is_offered_as_usual() {
+        let offered = without_skipped(pi_skipped_check(Some("2.0.4")));
+
+        assert_eq!(offered.pi.update_available, Some(true));
+        assert_eq!(offered.skipped.as_deref(), Some("2.0.4"));
+    }
+
     #[test]
     fn a_skip_is_compared_as_a_version_and_never_as_text() {
         // Two spellings of one version are the version the user skipped, while a
@@ -953,7 +1064,7 @@ mod tests {
             "the shell is published, so there is something to say"
         );
         let desk_only = check(
-            &web(Some(r#"{"version":"0.1.12"}"#), None),
+            &web(Some(r#"{"version":"0.1.12"}"#), None, None),
             &versions(shell_output("1.5.2")),
             Some("0.1.12"),
             Some(MANIFEST),
@@ -961,11 +1072,20 @@ mod tests {
         assert!(!learned_nothing(&desk_only));
         // S6: the shell's row is an answer of its own now, so it alone is enough.
         let shell_only = check(
-            &web(None, Some(r#"{"version":"4.9.2"}"#)),
+            &web(None, None, Some(r#"{"version":"4.9.2"}"#)),
             &versions(installed("4.8.0", "1.5.2")),
             None,
             None,
         );
+        assert!(shell_only.pi.latest.is_none());
         assert!(!learned_nothing(&shell_only));
+        let pi_only = check(
+            &web(None, Some(r#"{"version":"2.0.5"}"#), None),
+            &versions(shell_output("1.5.2")),
+            None,
+            None,
+        );
+        assert!(pi_only.shell.latest.is_none());
+        assert!(!learned_nothing(&pi_only));
     }
 }

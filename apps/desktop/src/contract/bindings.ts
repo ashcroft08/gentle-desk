@@ -3427,7 +3427,7 @@ export type SettingsSnapshot_Deserialize = {
 	 */
 	auth: AuthView_Deserialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk and
+	 *  What the machine runs and what is published for it: the desk, pi and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -3506,7 +3506,7 @@ export type SettingsSnapshot_Serialize = {
 	 */
 	auth: AuthView_Serialize,
 	/**
-	 *  What the machine runs and what is published for it: the desk and
+	 *  What the machine runs and what is published for it: the desk, pi and
 	 *  gentle-shell, each row with its own answer and its own reason for having
 	 *  none.
 	 */
@@ -5477,6 +5477,13 @@ export type UpdatesView_Deserialize = {
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Deserialize,
 	/**
+	 *  pi, against the npm registry's published version
+	 *  (`@earendil-works/pi-coding-agent`), measured from the `pi` line of
+	 *  `gentle-shell --version`. Additive on the wire, like the fields above: a
+	 *  payload from before the row existed reads it as unknown.
+	 */
+	pi?: VersionRowView_Deserialize,
+	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
 	 *  version at all when the installed shell is not a stable `x.y.z`: a
@@ -5537,6 +5544,13 @@ export type UpdatesView_Serialize = {
 	checked_ms?: number | null,
 	/**  The desk itself, against the release manifest the updater reads. */
 	desk: VersionRowView_Serialize,
+	/**
+	 *  pi, against the npm registry's published version
+	 *  (`@earendil-works/pi-coding-agent`), measured from the `pi` line of
+	 *  `gentle-shell --version`. Additive on the wire, like the fields above: a
+	 *  payload from before the row existed reads it as unknown.
+	 */
+	pi: VersionRowView_Serialize,
 	/**
 	 *  gentle-shell, against the npm registry's STABLE published version
 	 *  (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published

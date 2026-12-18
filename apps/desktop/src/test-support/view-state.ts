@@ -89,6 +89,7 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
       // own, read by the pane and the gear's dot (0.8.0 settings-polish S1), and
       // the push leaves it out until the user skips a version.
       desk: { current: null, latest: null, update_available: null },
+      pi: { current: null, latest: null, update_available: null },
       shell: { current: null, latest: null, update_available: null },
 
       packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },

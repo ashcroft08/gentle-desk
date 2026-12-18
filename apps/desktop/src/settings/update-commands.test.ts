@@ -26,5 +26,7 @@ describe('the update commands', () => {
   it("maps a row's own action onto the table", () => {
     expect(commandAction('update')).toBe('Update')
     expect(commandAction('upgrade')).toBe('UpgradeShell')
+    // The pi row's own action runs `gentle-shell update`.
+    expect(commandLine(commandAction('update'))).toBe('gentle-shell update')
   })
 })

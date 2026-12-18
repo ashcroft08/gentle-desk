@@ -2239,6 +2239,12 @@ pub struct UpdatesView {
     pub checked_ms: Option<f64>,
     /// The desk itself, against the release manifest the updater reads.
     pub desk: VersionRowView,
+    /// pi, against the npm registry's published version
+    /// (`@earendil-works/pi-coding-agent`), measured from the `pi` line of
+    /// `gentle-shell --version`. Additive on the wire, like the fields above: a
+    /// payload from before the row existed reads it as unknown.
+    #[serde(default)]
+    pub pi: VersionRowView,
     /// gentle-shell, against the npm registry's STABLE published version
     /// (`gentle-pi`, 0.8.1 settings-polish S6). The row carries no published
     /// version at all when the installed shell is not a stable `x.y.z`: a
