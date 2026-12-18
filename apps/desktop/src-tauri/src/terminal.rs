@@ -256,19 +256,6 @@ fn windows_terminal_args_for(label: &str, wrapper: &Path) -> Vec<OsString> {
     argv
 }
 
-/// Opens any program in a visible terminal window with the same wrapper, tab
-/// title and fallback as the shell actions: the optional D2 CLI installer uses
-/// this, so the command stays readable and the window waits on `pause`.
-pub fn open_program(
-    language: Language,
-    slug: &str,
-    label: &str,
-    program: &Path,
-    args: &[OsString],
-) -> Result<(), String> {
-    launch(language, slug, label, program, args, &[])
-}
-
 /// `wt.exe` on this machine: the Windows Terminal this user has, when it is
 /// installed. `LOCALAPPDATA`'s alias is the documented place; `PATH` is looked
 /// at too, because a machine may have it either way.

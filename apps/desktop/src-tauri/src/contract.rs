@@ -1922,6 +1922,10 @@ pub enum UpdateRunActionView {
     Update,
     UpgradeShell,
     UpdateExtensions,
+    /// The optional D2 CLI install (odd/tasks/diagram-tool.md, T4): runs winget
+    /// in-app with captured output into the same `update_run` slice, so Settings
+    /// draws it as a bash block instead of opening a terminal window.
+    InstallD2,
 }
 
 /// How one provider's `auth check` stands: the four states the shell reports.

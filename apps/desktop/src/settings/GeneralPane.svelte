@@ -20,7 +20,11 @@
   // The bottom row is the house's own: the last check worded by the Updates pane's
   // sentence and `home/ago.ts`'s age - one word, one owner, never a second
   // formatter and never a ticker - and the one button beside it.
-  import type { GeneralView_Serialize as GeneralView, ToolState } from '../contract/bindings'
+  import type {
+    GeneralView_Serialize as GeneralView,
+    ToolState,
+    UpdateRunView_Serialize as UpdateRunView,
+  } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
   import { language } from '../i18n/language.svelte'
   import D2CliBlock from './D2CliBlock.svelte'
@@ -31,6 +35,7 @@
     general = null,
     refreshing = false,
     onRefresh = () => {},
+    updateRun = null,
   }: {
     /** The environment check of the dialog's one read, or null before it lands. */
     general?: GeneralView | null
@@ -38,6 +43,8 @@
     refreshing?: boolean
     /** Asks the dialog for one more load: the pane's only read path (S4). */
     onRefresh?: () => void
+    /** The in-app update run slice: the D2 CLI card draws its InstallD2 run. */
+    updateRun?: UpdateRunView | null
   } = $props()
 
   /** The pane's own words in the language the app holds (0.2.0, D4). */
@@ -122,4 +129,4 @@
 
 <!-- The optional D2 CLI card: the app draws diagrams without it (D2.js WASM);
    this is only for PDF/ASCII export and is installed just by an explicit click. -->
-<D2CliBlock />
+<D2CliBlock {updateRun} />

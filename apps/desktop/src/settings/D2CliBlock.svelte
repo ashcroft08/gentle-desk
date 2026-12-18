@@ -1,20 +1,33 @@
 <script lang="ts">
   // The optional D2 CLI card of the General pane (odd/tasks/diagram-tool.md, T4):
   // the probe's state and version, the exact winget command, and the two
-  // actions. Reading is a bounded `d2 version`; installing only opens a visible
-  // terminal when the user presses Install - never on mount, never silently.
-  import { onMount } from 'svelte'
-  import { d2CliStatus, openD2Install } from '../bridge'
-  import type { D2CliView_Serialize as D2CliView, ToolState } from '../contract/bindings'
+  // actions. Reading is a bounded `d2 version`; installing runs winget IN-APP
+  // with captured output into the shared update_run slice, drawn as the same
+  // bash block Updates uses - never a terminal window, never automatic.
+  import { onMount, untrack } from 'svelte'
+  import { d2CliStatus, dispatchIntent } from '../bridge'
+  import type {
+    D2CliView_Serialize as D2CliView,
+    ToolState,
+    UpdateRunView_Serialize as UpdateRunView,
+  } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { d2CliCopy } from './d2-cli-copy'
+  import UpdateRunBlock from './UpdateRunBlock.svelte'
+  import { updatesCopy } from './updates-copy'
+
+  let { updateRun = null }: { updateRun?: UpdateRunView | null } = $props()
 
   const copy = $derived(d2CliCopy(language.current))
+  const runCopy = $derived(updatesCopy(language.current))
+  const installRun = $derived(
+    updateRun !== null && updateRun.action === 'InstallD2' ? updateRun : null,
+  )
   let view = $state<D2CliView | null>(null)
   let checking = $state(false)
-  let installing = $state(false)
-  let asked = $state(false)
-  let installError = $state<string | null>(null)
+  let queued = false
+  /** Whether this card saw the install run while it was in flight. */
+  let seenRunning = false
 
   const TONE: Record<ToolState, string> = {
     Installed: 'ok',
@@ -23,31 +36,60 @@
   }
 
   async function refresh(): Promise<void> {
-    if (checking) return
+    if (checking) {
+      queued = true
+      return
+    }
     checking = true
     try {
       const answer = await d2CliStatus()
       view = answer ?? { state: 'Unreadable', version: null }
     } finally {
       checking = false
+      if (queued) {
+        queued = false
+        void refresh()
+      }
     }
   }
 
-  async function install(): Promise<void> {
-    if (installing) return
-    installing = true
-    installError = null
-    try {
-      const error = await openD2Install()
-      if (error !== null) installError = error
-      else asked = true
-    } finally {
-      installing = false
-    }
+  /** Starts the in-app winget run; the bash block below streams its output. */
+  function install(): void {
+    if (installRun?.running === true) return
+    void dispatchIntent({ type: 'RunUpdateAction', data: { action: 'InstallD2' } })
+  }
+
+  function stop(): void {
+    void dispatchIntent({ type: 'StopUpdateRun' })
+  }
+
+  function clear(): void {
+    void dispatchIntent({ type: 'ClearUpdateRun' })
   }
 
   onMount(() => {
     void refresh()
+  })
+
+  // When a run this card watched ends successfully, probe again so the card
+  // flips to Installed without the user pressing Recheck D2.
+  $effect(() => {
+    const run = installRun
+    if (run === null) {
+      seenRunning = false
+      return
+    }
+    if (run.running) {
+      seenRunning = true
+      return
+    }
+    if (!seenRunning) return
+    seenRunning = false
+    if (run.error === null && (run.exit_code === null || run.exit_code === 0)) {
+      untrack(() => {
+        void refresh()
+      })
+    }
   })
 </script>
 
@@ -70,8 +112,8 @@
       <button
         class="btn accent"
         type="button"
-        disabled={installing || checking}
-        onclick={() => void install()}>{copy.install}</button
+        disabled={checking || installRun?.running === true}
+        onclick={install}>{copy.install}</button
       >
     {/if}
     <button class="btn" type="button" disabled={checking} onclick={() => void refresh()}
@@ -81,10 +123,7 @@
   {#if view !== null && view.state !== 'Installed'}
     <p class="d2cl-note">{copy.consent}</p>
   {/if}
-  {#if asked}
-    <p class="d2cl-note" role="status">{copy.afterInstall}</p>
-  {/if}
-  {#if installError !== null}
-    <p class="d2cl-err" role="status">{installError}</p>
+  {#if installRun !== null}
+    <UpdateRunBlock run={installRun} copy={runCopy} onStop={stop} onClear={clear} />
   {/if}
 </section>

@@ -290,7 +290,7 @@
                 <FontCards font={appearance.font} font_size={appearance.font_size} />
               {:else if selected === 'updates'}
                 <UpdatesPane updates={updatesView} {updateRun} {openChats} {workingChats} refreshing={rechecking} onRefresh={again} />
-              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} />
+              {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} {updateRun} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />
               {:else if selected === 'language'}

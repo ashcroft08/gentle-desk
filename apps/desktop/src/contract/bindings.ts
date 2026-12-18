@@ -49,11 +49,6 @@ export const commands = {
 	 */
 	d2CliStatus: () => __TAURI_INVOKE<D2CliView_Serialize>("d2_cli_status"),
 	/**
-	 *  Opens the visible terminal that installs the optional D2 CLI, only when the
-	 *  user pressed the Install button.
-	 */
-	openD2Install: () => typedError<null, string>(__TAURI_INVOKE("open_d2_install")),
-	/**
 	 *  "Choose an existing folder": the picker, then the folder becomes a workspace
 	 *  and a new chat opens there (S7).
 	 * 
@@ -5407,7 +5402,13 @@ export type UpdateReasonView =
  *  `update --extensions`. The three commands are the ones the pane draws under
  *  its buttons; no terminal window is opened.
  */
-export type UpdateRunActionView = "Update" | "UpgradeShell" | "UpdateExtensions";
+export type UpdateRunActionView = "Update" | "UpgradeShell" | "UpdateExtensions" | 
+/**
+ *  The optional D2 CLI install (odd/tasks/diagram-tool.md, T4): runs winget
+ *  in-app with captured output into the same `update_run` slice, so Settings
+ *  draws it as a bash block instead of opening a terminal window.
+ */
+"InstallD2";
 
 /**
  *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
