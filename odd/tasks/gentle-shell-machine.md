@@ -16,8 +16,8 @@ Branch: `feat/gentle-shell-machine` (from `origin/main` 0.14.2). Replaces the 0.
 
 ## Tasks
 
-- T1 — S1-S5 — Global install and resolution: prepare only Node (no private gentle-pi), bundle Node only, launcher resolves global first with bundled Node/npm env for updates, shell installer installs into the global npm prefix, puts `node.exe` beside the shims and adds the prefix to the user PATH, update tests/docs/release — route: inline + gentle-ai-worker (tracked: `120e170` code+tests; bundle/docs slice recorded below) — commit: 120e170
-- T2 — S1-S5 — Independent verify (Risk: item 5 installer/environment) — route: gentle-ai-verify (mxsc7a6z-5-0k65 + mxsch02p-6-okm3) — PASSED: S1-S5 met, 0 blockers; first pass found B1 (clean-checkout Tauri resource) and B2 (WM_SETTINGCHANGE after PATH write), both fixed and re-verified; unverified: real clean-machine npm install + terminal check, `npx tauri build --no-bundle` on clean checkout — commit:
+- T1 — S1-S5 — Global install and resolution: prepare only Node (no private gentle-pi), bundle Node only, launcher resolves global first with bundled Node/npm env for updates, shell installer installs into the global npm prefix, puts `node.exe` beside the shims and adds the prefix to the user PATH, update tests/docs/release — route: inline + gentle-ai-worker — commit: 120e170 (runtime code+tests), eba0bdc (bundle/tools/tauri/docs)
+- T2 — S1-S5 — Independent verify (Risk: item 5 installer/environment) — route: gentle-ai-verify (mxsc7a6z-5-0k65 + mxsch02p-6-okm3) — PASSED: S1-S5 met, 0 blockers; first pass found B1 (clean-checkout Tauri resource) and B2 (WM_SETTINGCHANGE after PATH write), both fixed and re-verified; unverified: real clean-machine npm install + terminal check, `npx tauri build --no-bundle` on clean checkout — commit: none (verification only)
 
 ## Log
 
