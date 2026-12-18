@@ -18,6 +18,18 @@ export default defineConfig({
   root,
   base: './',
   plugins: [svelte()],
+  resolve: {
+    // A reply's d2 blocks arrive as source on the phone: the desktop's diagram
+    // renderer loads the D2 WASM worker, which the phone's CSP forbids and the
+    // phone never draws (it only reads). Swap it for the source-code block so
+    // the D2 runtime never enters the phone bundle.
+    alias: [
+      {
+        find: /^\.\.\/diagrams\/DiagramBlock\.svelte$/,
+        replacement: fileURLToPath(new URL('./src/diagrams/DiagramBlock.svelte', import.meta.url)),
+      },
+    ],
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -21,6 +21,7 @@
 // reply actually contains - are unaffected.
 
 import { Marked } from 'marked'
+import { d2FenceSource, diagramMarker } from '../diagrams/marker'
 import { filePathOf } from './links'
 import { sanitizeHtml } from './sanitize'
 
@@ -79,8 +80,10 @@ const parser = new Marked({
   },
 })
 
-/** The default renderer: one block of markdown, sanitized. */
+/** The default renderer: one block of markdown, sanitized (a d2 fence becomes a marker). */
 function renderBlock(raw: string): string {
+  const d2 = d2FenceSource(raw)
+  if (d2 !== null) return diagramMarker(d2)
   return sanitizeHtml(parser.parse(raw, { async: false }))
 }
 

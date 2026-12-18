@@ -1,7 +1,11 @@
 <script lang="ts">
   // The drawn markdown of one reply: html already rendered by `markdown.ts` and
   // already sanitized by `sanitize.ts` (DOMPurify with the thread's allowlist),
-  // so this component only places it and routes a click on a link to the shell.
+  // so this component places it and routes a click on a link to the shell. A
+  // d2 fence arrives as a marker between the html blocks; it is split out and
+  // drawn by DiagramBlock (odd/tasks/diagram-tool.md, T2).
+  import DiagramBlock from '../diagrams/DiagramBlock.svelte'
+  import { splitMarkdown } from '../diagrams/marker'
   import { linkClickHandler } from './links'
 
   let {
@@ -12,6 +16,8 @@
     /** The foreground chat's folder, against which relative paths resolve. */
     folder?: string | null
   } = $props()
+
+  const parts = $derived(splitMarkdown(html))
 </script>
 
 <!-- A click or a middle click on a link is cancelled here and forwarded to
@@ -23,9 +29,14 @@
   onauxclick={(event) => linkClickHandler(event, folder)}
   role="presentation"
 >
-  <!-- Every block of this html is DOMPurify output from sanitize.ts, which
-       drops script, style, iframe, form, img and every attribute but a link's
-       href, so the warning below is answered here. -->
-  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-  {@html html}
+  {#each parts as part (part.key)}
+    {#if part.kind === 'html'}
+      <!-- Every html part is DOMPurify output from sanitize.ts, which drops
+           script, style, iframe, form, img and every attribute but a link's href. -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html part.html}
+    {:else}
+      <DiagramBlock source={part.source} />
+    {/if}
+  {/each}
 </div>

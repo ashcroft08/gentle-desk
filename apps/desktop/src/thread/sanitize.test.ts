@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
 import { createMarkdownCache } from './markdown'
 import Markdown from './Markdown.svelte'
+import { sanitizeHtml } from './sanitize'
 
 afterEach(cleanup)
 
@@ -66,6 +67,11 @@ describe('sanitized markdown', () => {
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toContain('a picture of a cat')
     expect(container.innerHTML).not.toContain('tracker.example')
+  })
+
+  it('drops the HTML comment a model could forge as a d2 marker', () => {
+    expect(sanitizeHtml('<!--gentle-d2:' + btoa('<img src=x onerror=alert(1)>') + '-->')).toBe('')
+    expect(sanitizeHtml('<!--gentle-d2:***-->')).toBe('')
   })
 
   it('keeps the formatting the thread draws', () => {

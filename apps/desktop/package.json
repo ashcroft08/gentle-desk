@@ -30,6 +30,7 @@
     "vitest": "^3.0.0"
   },
   "dependencies": {
+    "@d2lang/d2": "^0.4.0",
     "@internationalized/date": "^3.12.4",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-notification": "^2.8.1",
