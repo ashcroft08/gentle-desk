@@ -139,7 +139,7 @@
 <style>
   /* The notification card (web-push T5, artboards A/B/C). */
   .ph-push { margin-top: 18px; }
-  .ph-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); padding: 12px 14px; }
+  .ph-card { border-radius: 12px; background: var(--surface2); padding: 14px 16px; }
   .ph-row { display: flex; align-items: center; gap: 12px; }
   .ph-grow { flex: 1; }
   .ph-sub { margin-top: 2px; color: var(--faint); font-size: 12px; }

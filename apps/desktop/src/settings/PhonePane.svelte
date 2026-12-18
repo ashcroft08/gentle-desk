@@ -186,7 +186,7 @@
 <style>
   /* The card is the unchecked-artboard's shape in the house's own tokens
      (`design/system.md`): one surface, one border, the settings' radius. */
-  .ph-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); padding: 12px 14px; }
+  .ph-card { border-radius: 12px; background: var(--surface2); padding: 14px 16px; }
   .ph-row { display: flex; align-items: center; gap: 12px; }
   .ph-grow { flex: 1; }
   .ph-sub { margin-top: 2px; color: var(--faint); font-size: 12px; }
@@ -210,7 +210,7 @@
   .ph-step p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
   .ph-step p b { color: var(--text); }
   /* One copyable line: the code, and the button that hands it to the clipboard. */
-  .ph-cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .ph-cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
   .ph-cmd code { flex: 1; min-width: 0; overflow: hidden; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .ph-url { color: var(--accent); }
   .ph-acts { display: flex; gap: 8px; margin-top: 12px; }

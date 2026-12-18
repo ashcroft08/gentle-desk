@@ -37,14 +37,16 @@
   }
 </script>
 
-<div class="fnt-field">
-  <p class="pane-label">{copy.familyGroup}</p>
-  <FontPicker {font} onpick={(next) => set({ font: next })} />
-</div>
+<div class="fnt-row">
+  <div class="fnt-field">
+    <p class="pane-label">{copy.familyGroup}</p>
+    <FontPicker {font} onpick={(next) => set({ font: next })} />
+  </div>
 
-<div class="fnt-field">
-  <p class="pane-label">{copy.sizeGroup}</p>
-  <FontSizeSeg {size} onpick={(next) => set({ font_size: next })} />
+  <div class="fnt-field">
+    <p class="pane-label">{copy.sizeGroup}</p>
+    <FontSizeSeg {size} onpick={(next) => set({ font_size: next })} />
+  </div>
 </div>
 
 <div class="fnt-field">

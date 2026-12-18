@@ -59,10 +59,10 @@ describe('the end of a scrolling Settings pane', () => {
     expect(bottomPadding()).toBe(24)
     // PRESERVE: the two edges the rail does not already give are unchanged.
     const shorthand = /padding:\s*([^;]+);/.exec(declarations('.settings-pane'))!
-    expect(shorthand[1].trim()).toBe('4px 12px 24px 4px')
+    expect(shorthand[1].trim()).toBe('20px 24px 24px 24px')
     // The right edge is a px length the test can read, not a gutter it cannot:
     // an overlay scrollbar makes `scrollbar-gutter` reserve nothing.
-    expect(/^12px$/.test(shorthand[1].trim().split(/\s+/)[1] ?? ''), 'the right edge is real air').toBe(true)
+    expect(/^24px$/.test(shorthand[1].trim().split(/\s+/)[1] ?? ''), 'the right edge is real air').toBe(true)
   })
 
   it('fades the last 24px, with the prefixed property WebView2 older than 120 needs', () => {

@@ -92,6 +92,7 @@
   }
 </script>
 
+<div class="acard">
 {#if failed !== null}
   <!-- The store is there and could not be read: say why, and that a check is safe. -->
   <p class="quiet" role="status">{copy.failed(failed)}</p>
@@ -119,6 +120,8 @@
   <button class="btn" type="button" onclick={onRefresh}>{copy.checkAgain}</button>
 </div>
 <p class="note">{copy.note}</p>
+</div>
+
 {#if terminalError !== null}
   <p class="quiet" role="status">{terminalError}</p>
 {/if}

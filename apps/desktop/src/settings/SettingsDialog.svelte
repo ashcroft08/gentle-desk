@@ -225,12 +225,11 @@
     <!-- A press on the backdrop does NOT close the dialog: closing is the Close button's job (and Escape's,
      which the primitive keeps for the keyboard). A mis-click outside must not throw away what the user was reading. -->
     <Dialog.Content class="dlg settings" interactOutsideBehavior="ignore" onOpenAutoFocus={opened}>
-      <Dialog.Title class="dt">{copy.settings}</Dialog.Title>
-
       <div class="settings-body">
         <!-- The rail (L4) and the field above it: the field NARROWS the rail to the entries a query reaches
              and changes nothing else, so the pane below keeps the section the user opened. -->
         <div class="settings-side">
+          <Dialog.Title class="dt">{copy.settings}</Dialog.Title>
           <div class="settings-find">
             <Icon name="search" size={14} />
             <input
@@ -276,6 +275,7 @@
           {/if}
         </div>
 
+        <div class="settings-main">
         <!-- The pane: the selected section only. Its hint is also the dialog's description. -->
         <div class="settings-pane" role="tabpanel" id={PANEL_ID} aria-labelledby={TAB_IDS[selected]}>
           <!-- Keyed on the section, so the body fades in on each switch: the swap is a calm step, never a
@@ -315,10 +315,11 @@
             </div>
           {/key}
         </div>
-      </div>
 
-      <div class="acts">
-        <Dialog.Close class="btn" type="button">{copy.close}</Dialog.Close>
+        <div class="acts">
+          <Dialog.Close class="btn" type="button">{copy.close}</Dialog.Close>
+        </div>
+        </div>
       </div>
     </Dialog.Content>
   </Dialog.Portal>
