@@ -103,6 +103,7 @@ describe('d2 blocks in a reply', () => {
     expect(screen.getByRole('button', { name: 'Fit' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '100%' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Download SVG' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Download PNG' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Copy source' })).toBeTruthy()
     expect(dialog.querySelector('.dg-viewport svg')).not.toBeNull()
 
