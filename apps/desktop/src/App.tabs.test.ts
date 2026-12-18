@@ -123,8 +123,11 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     render(App)
 
     await waitFor(() => expect(profileButton()).toBeTruthy())
-    expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.queryByRole('tab')).toBeNull()
+    const header = profileButton().closest('header')
+    if (header === null) throw new Error('the view buttons are not in the chat header')
+    // The header keeps icon buttons: the panel draws its own tabs.
+    expect(within(header).queryByRole('tablist')).toBeNull()
+    expect(within(header).queryByRole('tab')).toBeNull()
     // The chat is the view: its thread and its composer.
     expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
     expect(composer()).toBeTruthy()
@@ -379,7 +382,7 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     await waitFor(() => profileButton())
     await fireEvent.click(profileButton())
     expect(profileDialog()).toBeTruthy()
-    await fireEvent.click(panelToggle())
+    expect(panelAside()).toBeTruthy()
 
     await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
 
@@ -398,40 +401,46 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     expect(composer()).toBeTruthy()
   })
 
-  it('stays folded until the header icon asks for it, and folds again (S3)', async () => {
+  it('starts open on the Agents tab while a chat is in the foreground, and folds and reopens (S3)', async () => {
     serveSidebar({ view: withPanel() })
     render(App)
     const toggle = await waitFor(() => panelToggle())
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
-
-    await fireEvent.click(toggle)
-
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
     const aside = panelAside()
     expect(aside.getAttribute('aria-label')).toBe(panelWords.label)
     const list = within(aside).getByRole('tablist', { name: panelWords.tabsLabel })
     expect(within(list).getAllByRole('tab')).toHaveLength(5)
     expect(within(list).getByRole('tab', { name: /^Changes 2/ })).toBeTruthy()
+    expect(
+      within(list).getByRole('tab', { name: new RegExp(`^${panelWords.tabs.agents}`) }).getAttribute('aria-selected'),
+    ).toBe('true')
 
     await fireEvent.click(toggle)
 
     expect(toggle.getAttribute('aria-pressed')).toBe('false')
     expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
+
+    await fireEvent.click(toggle)
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(within(panelAside()).getByRole('tablist', { name: panelWords.tabsLabel })).toBeTruthy()
   })
 
-  it('moves the running agents count onto the panel icon, drawn with the panel closed (S11)', async () => {
+  it('moves the running agents count onto the panel icon, drawn open or closed (S11)', async () => {
     const fixture = serveSidebar({ view: open() })
     render(App)
 
     const toggle = await waitFor(() =>
       screen.getByRole('button', { name: headerWords.panelToggle + ', 1 agent working' }),
     )
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(panelAside()).toBeTruthy()
     expect(toggle.querySelector('.sp-count')?.textContent).toBe('1')
-    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
 
     // Open or folded, the badge is there: it reports the chat, not the aside.
     await fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
     expect(toggle.querySelector('.sp-count')?.textContent).toBe('1')
 
     // Nothing runs any more: the badge goes and the name loses the count.
@@ -447,7 +456,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
 
     await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
 
@@ -489,7 +497,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
     const drawer = await waitFor(() => threadDrawer())
 
     await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
@@ -501,14 +508,20 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
   })
 
   it('returns focus to the header panel toggle when the drawer closes with its panel folded (S2)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
+    const helpers = helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 })
+    const fixture = serveSidebar({ view: withPanel({ helpers }) })
     render(App)
+    await waitFor(() => profileButton())
+    // Fold the panel first; a drawer opened afterwards has no card to land on.
+    await fireEvent.click(panelToggle())
+    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
+
+    fixture.view = withPanel({
+      helpers,
+      selected_helper: 'h1',
+      helper_thread: helperThread({ id: 'h1' }),
+    })
+    fixture.push()
     const drawer = await waitFor(() => threadDrawer())
 
     await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
@@ -527,7 +540,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
     await fireEvent.click(usageButton())
     expect(usageDialog()).toBeTruthy()
@@ -548,7 +560,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     const fixture = serveSidebar({ view: withPanel({ helpers }) })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
 
     const card = within(panelAside()).getByRole('button', { name: /explore/ })
     expect(card.getAttribute('aria-pressed')).toBe('false')
@@ -604,7 +615,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
 
     await fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -624,7 +634,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
 
     // A dialog owns Escape: the thread stays where it is (the header's guard).
@@ -663,7 +672,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
       })
       render(App)
       await waitFor(() => profileButton())
-      await fireEvent.click(panelToggle())
       const region = await waitFor(() =>
         screen.getByRole('region', { name: threadWords.threadLabel }),
       )
@@ -688,7 +696,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
     await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
 
     // The panel's own icon: hiding the aside takes its open thread with it.
@@ -727,7 +734,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     const fixture = serveSidebar({ view: withPanel() })
     render(App)
     await waitFor(() => profileButton())
-    await fireEvent.click(panelToggle())
 
     fixture.view = withPanel()
     fixture.push()
