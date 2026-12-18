@@ -629,6 +629,13 @@ fn the_install_says_why_it_did_not_install() {
         ),
         "la instalación terminó con código de salida 2\nnpm said no",
     );
+    pair(
+        "install_launcher_setup_failed",
+        &messages::install_launcher_setup_failed(Language::En, "denied"),
+        "gentle-shell was installed, but the terminal launcher could not be prepared: denied",
+        &messages::install_launcher_setup_failed(Language::Es, "denied"),
+        "se instaló gentle-shell, pero no se pudo preparar el lanzador de la terminal: denied",
+    );
 }
 
 /// The Settings dialog's reads: a file, the launcher, and the two folders a

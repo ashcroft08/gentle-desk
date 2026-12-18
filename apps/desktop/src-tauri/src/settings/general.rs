@@ -63,7 +63,7 @@ pub fn probe() -> ToolProbe {
         let runtime = launcher::bundled_runtime(&env);
         let additions = runtime
             .as_ref()
-            .map(|runtime| runtime.env_additions(env.path.as_deref()))
+            .map(|runtime| runtime.env_additions(env.path.as_deref(), None))
             .unwrap_or_default();
         match tool {
             ToolKind::Node => {
@@ -192,8 +192,7 @@ fn read(
 }
 
 /// The same bounded run with the launcher's environment additions (bundled Node
-/// on PATH and the bundled npm prefix), so the environment check reads the
-/// runtime this app actually ships and uses.
+/// on PATH), so the environment check reads the Node the app actually ships.
 fn read_env(
     program: &OsStr,
     env: &[(OsString, OsString)],
