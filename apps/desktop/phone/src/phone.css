@@ -2571,9 +2571,10 @@ body {
 }
 
 /* ------------------------------------------- the conversation's Tareas tab (T3)
-   S3 + phone-todo T1/S1: the chat's own panel.todo, drawn like the desktop
-   TasksTab - "N de M", the progress bar, the current item and every task row
-   with its mark and note. The mockup's accents map to the theme's tokens. */
+   S3 + phone-todo T1/S1: the chat's own panel.todo, drawn in the maintainer's
+   sections - "N de M" with the progress bar, one muted counts line, then a card
+   stack per state (EN CURSO / PENDIENTES / COMPLETADAS, and DESCARTADAS only
+   when something was dropped). Everything maps to the theme's tokens. */
 .pwa-tasks {
   padding: 4px 16px 24px;
 }
@@ -2592,8 +2593,8 @@ body {
 
 .pwa-task-n {
   flex: none;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2612,41 +2613,46 @@ body {
   background: var(--accent);
 }
 
-.pwa-task-current {
-  display: flex;
-  gap: 6px;
+.pwa-task-counts {
   margin: 0;
+  color: var(--muted);
   font-size: 12px;
   line-height: 16px;
 }
 
-.pwa-task-current-w {
-  color: var(--faint);
+.pwa-todo-section {
+  margin-top: 18px;
 }
 
-.pwa-task-current-t {
+.pwa-todo-group {
+  margin: 0 0 8px;
   color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .pwa-todo-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 16px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .pwa-todo-item {
-  padding: 10px 2px;
-  border-bottom: 1px solid var(--border);
-}
-
-.pwa-todo-item:last-child {
-  border-bottom: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
 }
 
 .pwa-todo-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 0;
   color: var(--text);
   font-size: 15px;
@@ -2656,9 +2662,13 @@ body {
 }
 
 .pwa-todo-mark {
+  flex: none;
   display: inline-block;
-  width: 14px;
+  width: 16px;
+  text-align: center;
   color: var(--faint);
+  font-size: 15px;
+  line-height: 20px;
 }
 
 .pwa-todo-item[data-mark='done'] .pwa-todo-mark {
@@ -2673,13 +2683,20 @@ body {
   color: var(--warning);
 }
 
+.pwa-todo-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .pwa-todo-note {
-  margin: 2px 0 0 14px;
+  margin: 4px 0 0 24px;
   color: var(--faint);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 12.5px;
+  line-height: 17px;
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 /* A line only a screen reader reads: the mark's own word, so the glyph beside
