@@ -1,37 +1,34 @@
 # gentle-desk design system
 
-Synced 2026-12-15 from `apps/desktop/src/theme.css` (every color, shadow and row
+Synced 2026-12-17 from `apps/desktop/src/theme.css` (every color, shadow and row
 token, all six theme blocks), `apps/desktop/src/app.css` (layout tokens,
-typography, geometry, motion, component rules) and
+typography, geometry, motion, component rules; it imports `./theme.css`) and
 `apps/desktop/phone/src/phone.css` (the phone PWA's own tokens, geometry,
 component rules). Values are recorded exactly as the sources declare them; nothing
 invented.
 
 Sources read, and never edited: `apps/desktop/src/theme.css`,
-`apps/desktop/src/app.css`, `apps/desktop/phone/src/phone.css`. Three component
-rules are cited to the file that owns them (`apps/desktop/src/helpers/HelperThread.svelte`
-for the helper stop square, `apps/desktop/src/settings/ThemeCards.svelte` for
-`--dot`, `apps/desktop/src/brand/WordMark.svelte` for `--d`).
+`apps/desktop/src/app.css`, `apps/desktop/phone/src/phone.css`.
 
-Changes in this sync (2026-12-15, Web Push, after commit c0ce903): in
-`apps/desktop/phone/src/phone.css`, `.pwa-seg` now takes `margin: 10px 16px`
-(was `10px 16px 0`) so the view switch keeps the same 10px gap above and below,
-and the notification offer card is new: `.pwa-offer` with its `.on`/`.warn`
-borders, `.pwa-offer-h`/`-t`/`-p`/`-err`, the numbered `.pwa-steps` list and
-`.pwa-tiny`. No new custom properties or theme tokens: `phone.css` still
-declares only `--pwa-top` and `--pwa-bottom`. Everything below from the
-previous sync still holds.
-
-Changes in the previous sync (2026-12-15, c0ce903): `--settings-chrome` is now `180px`
-(was `200px`); the Settings dialog is `min(860px, calc(100vw - 48px))` with
-`padding: 20px 24px` and `gap: 16px` (was 680px / 18px / 14px); the settings rail
-entries are 36px with `0 12px` padding; theme cards use 12px gaps, 8px padding and
-a 10px miniature; provider and update rows are plain hairline-separated runs, not
-cards; `.usage-provider` and the old `.tpl` / `--swatch` theme-picker tokens are
-gone. New in `app.css`: `--chrome-row-h`, `--ucols`, the status-panel column and
-tab counts, the Appearance typography controls, the About and General panes, and
-voice dictation. New in the system: `apps/desktop/phone/src/phone.css` — the phone
-PWA tokens, geometry and component rules, grouped under "Phone PWA" below.
+Changes in this sync (2026-12-17): `theme.css` adds `--rose: #ff76c4` in all six
+theme blocks (the brand rose's own pink, same value in every theme).
+`app.css` adds the lateral agent thread drawer (`.thread-drawer`, `.td-head`,
+`.td-title`, `.td-body`), the view modals (`.dlg.view-modal`, `.vm-head`,
+`.vm-close`, `.vm-body`), the wider dialog (`.dlg.wide`, `min(760px, calc(100vw -
+48px))`) and the dialog height/scroll bound (`max-height: calc(100vh - 32px)`,
+`overflow-y: auto`, `overscroll-behavior: contain`); it removes the old Shell home
+choices (`.home-setting`, `.home-choices`, `.home-choice`, `.home-restart`,
+`.home-restart-go`) and the welcome choices (`.welcome-choices`,
+`.welcome-choice`, `.welcome-pick`, `.welcome-badge`, `.welcome-where`);
+the view modal gains optional header pieces (`.vm-sub`, `.vm-action`,
+`.vm-head.with-sub .dt` at 20px/700), and the Usage pane becomes a stack of
+`.ucards` cards (removing `--ucols`, `.usecs`, `.uprov` and `.ulimit`).
+`phone.css` is resynced end to end for the redesigned PWA: the `--pwa-bottom`
+floor is now `48px` (was `20px`), the header loses its bottom border and pads
+`16px 16px 10px`, and the inbox, history/search, read-only preview, limit card,
+loading skeleton, splash, notification sheet, tasks tab and new-chat sheet are
+recorded. Gone are the old `.pwa-offer` card base, `.pwa-idle`, `.pwa-solo`,
+`.pwa-warn` offer variants and the old inbox-card model.
 
 Theme selection is one `data-theme` value on `<html>`; `system` is only the
 default of a run that has not chosen one (`apps/desktop/src/theme.css`).
@@ -50,6 +47,7 @@ Source: `apps/desktop/src/theme.css`.
 | `--muted` | `#9aa4b2` | secondary labels, hints, quiet status lines, icons at rest | `apps/desktop/src/theme.css` |
 | `--faint` | `#7d8593` | tertiary text: placeholder, key hints, uppercase section labels, metadata lines, disabled tint | `apps/desktop/src/theme.css` |
 | `--accent` | `#7aa2f7` | focus ring, selected text, links, filled primary action, focus borders, spinner top, context fill, model glyph, selected phone chip/tab | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `rgba(122, 162, 247, 0.14)` | selected row/tab/menu-item band, user bubble, gate card background, phone selected tab/chip and `.pwa-said` line | `apps/desktop/src/theme.css` |
 | `--success` | `#7edc9a` | ok tag, success tag text, a tool card's done mark, live dot | `apps/desktop/src/theme.css` |
 | `--warning` | `#e7b455` | warning notice edge, warning tag, reached limit, ≥75 % gauge tone, `tc-cut` border, question-zone and warning-band tone | `apps/desktop/src/theme.css` |
@@ -71,6 +69,7 @@ Source: `apps/desktop/src/theme.css`. Same roles as the dark block.
 | `--muted` | `#576272` | secondary text | `apps/desktop/src/theme.css` |
 | `--faint` | `#6b7686` | tertiary text | `apps/desktop/src/theme.css` |
 | `--accent` | `#2e5bd7` | focus, selection, primary action | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `rgba(46, 91, 215, 0.1)` | selected band, user bubble, gate card | `apps/desktop/src/theme.css` |
 | `--success` | `#166e38` | ok tag | `apps/desktop/src/theme.css` |
 | `--warning` | `#8a5800` | warning edge and tag | `apps/desktop/src/theme.css` |
@@ -92,6 +91,7 @@ Source: `apps/desktop/src/theme.css`.
 | `--muted` | `#8394a3` | secondary text | `apps/desktop/src/theme.css` |
 | `--faint` | `#96a2b0` | tertiary text | `apps/desktop/src/theme.css` |
 | `--accent` | `#7fb4ca` | focus, selection, primary action | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `#161d2e` | selected band, user bubble, gate card | `apps/desktop/src/theme.css` |
 | `--success` | `#b7cc85` | ok tag | `apps/desktop/src/theme.css` |
 | `--warning` | `#deba87` | warning edge and tag | `apps/desktop/src/theme.css` |
@@ -113,6 +113,7 @@ Source: `apps/desktop/src/theme.css`.
 | `--muted` | `#a78e9b` | secondary text | `apps/desktop/src/theme.css` |
 | `--faint` | `#d7a0b8` | tertiary text | `apps/desktop/src/theme.css` |
 | `--accent` | `#f095c8` | focus, selection, primary action | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `#2a1523` | selected band, user bubble, gate card | `apps/desktop/src/theme.css` |
 | `--success` | `#b4e7c7` | ok tag | `apps/desktop/src/theme.css` |
 | `--warning` | `#f2b86d` | warning edge and tag | `apps/desktop/src/theme.css` |
@@ -135,6 +136,7 @@ except `--accent`, `--tint` and `--success`; `--shadow` is identical.
 | `--muted` | `#a78e9b` | secondary text | `apps/desktop/src/theme.css` |
 | `--faint` | `#d7a0b8` | tertiary text | `apps/desktop/src/theme.css` |
 | `--accent` | `#f43888` | focus, selection, primary action | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `#2e0f1f` | selected band, user bubble, gate card | `apps/desktop/src/theme.css` |
 | `--success` | `#d2cbd0` | ok tag (a neutral, not a green) | `apps/desktop/src/theme.css` |
 | `--warning` | `#f2b86d` | warning edge and tag | `apps/desktop/src/theme.css` |
@@ -157,6 +159,7 @@ Source: `apps/desktop/src/theme.css`. Dark values above; under
 | `--muted` | `#576272` | secondary text | `apps/desktop/src/theme.css` |
 | `--faint` | `#6b7686` | tertiary text | `apps/desktop/src/theme.css` |
 | `--accent` | `#2e5bd7` | focus, selection, primary action | `apps/desktop/src/theme.css` |
+| `--rose` | `#ff76c4` | brand rose's own pink (`hsl(326, 100%, 73.1%)`) for the rose mark; phone splash wordmark cells and shadow | `apps/desktop/src/theme.css` |
 | `--tint` | `rgba(46, 91, 215, 0.1)` | selected band, user bubble, gate card | `apps/desktop/src/theme.css` |
 | `--success` | `#166e38` | ok tag | `apps/desktop/src/theme.css` |
 | `--warning` | `#8a5800` | warning edge and tag | `apps/desktop/src/theme.css` |
@@ -174,7 +177,7 @@ Source: `apps/desktop/src/theme.css`. Dark values above; under
 | --- | --- | --- | --- |
 | `--fresh-max` | `720px` | max width of the new-session view's column (the hero and its box), between the old 560 and the thread's 880 | `apps/desktop/src/app.css` (`:root`) |
 | `--chat-max` | `880px` | max width of `.thread-in` and `.composer-dock`, so the box lines up with the thread; ~75 characters at the base font | `apps/desktop/src/app.css` (`:root`) |
-| `--chrome-row-h` | `52px` (`48px` under `@media (max-width: 900px)`) | the ONE height of the chat header and the status panel's tablist, so their bottom borders share a line | `apps/desktop/src/app.css` (`:root`, `@media (max-width: 900px)`) |
+| `--chrome-row-h` | `52px` (`48px` under `@media (max-width: 900px)`) | the ONE height of the chat header, the status panel's tablist and the thread drawer header, so their bottom borders share a line | `apps/desktop/src/app.css` (`:root`, `@media (max-width: 900px)`) |
 | `--settings-chrome` | `180px` | what the Settings card's own title and Close row take out of the window, so `.settings-body` can be bounded at `calc(100vh - var(--settings-chrome))` | `apps/desktop/src/app.css` (`.dlg.settings`) |
 | `--row-h` | `34px` | one sidebar tree row | `apps/desktop/src/theme.css` |
 
@@ -185,26 +188,26 @@ CSS.
 
 | Token | Value | Usage | Source |
 | --- | --- | --- | --- |
-| `--dot` | set per dot (`var(--dot)`) | one 6px palette dot of a theme card, `.tc-dot` | `apps/desktop/src/app.css`, set by `apps/desktop/src/settings/ThemeCards.svelte` |
-| `--d` | set per cell, a delay in ms | stagger of the wordmark's typing animation, `.wm-cell`/`.wm-shadow` | `apps/desktop/src/app.css`, set by `apps/desktop/src/brand/WordMark.svelte` |
-| `--mono` | read with a fallback, never declared (`var(--mono, ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace)`) | the monospace stack of `.mode-fail code` | `apps/desktop/src/app.css` |
-| `--ucols` | `96px minmax(0, 1fr) 46px 112px` | the four columns of every Usage window row (label, bar, share, reset), written once on `.settings-pane .usecs` | `apps/desktop/src/app.css` (`.settings-pane .usecs`) |
+| `--dot` | `var(--dot)` | one 6px palette dot of a theme card, `.tc-dot`; not declared in CSS | `apps/desktop/src/app.css` (`.tc-dot`) |
+| `--d` | `var(--d)` / `calc(var(--d) * 0.55)` | stagger of the wordmark typing animation (`.wm-cell`/`.wm-shadow`) and phone splash wordmark; not declared in CSS | `apps/desktop/src/app.css` (`:root` consumers), `apps/desktop/phone/src/phone.css` (splash) |
+| `--mono` | `var(--mono, ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace)` | the monospace stack of `.mode-fail code`; never declared | `apps/desktop/src/app.css` (`.mode-fail code`) |
 
 ## Phone PWA tokens (`apps/desktop/phone/src/phone.css`)
 
 The phone PWA draws with the desktop's own tokens: `phone.css` is loaded after
 `theme.css`'s tokens are active, and the six `data-theme` blocks above colour the
-phone exactly as they colour the window (all 14 theme tokens apply unchanged).
+phone exactly as they colour the window (all 15 theme tokens apply unchanged).
 `phone.css` declares only two custom properties of its own — the safe-area floors:
 
 | Token | Value | Usage | Source |
 | --- | --- | --- | --- |
 | `--pwa-top` | `4px`; `max(env(safe-area-inset-top, 0px), 4px)` under `@supports (padding: env(safe-area-inset-bottom))` | top padding of `.pwa-app`; also added to `.pwa-full`'s top padding | `apps/desktop/phone/src/phone.css` |
-| `--pwa-bottom` | `20px`; `max(env(safe-area-inset-bottom, 0px), 20px)` under `@supports (padding: env(safe-area-inset-bottom))` | bottom padding of `.pwa-app`; also added to `.pwa-sheet`, `.pwa-full` and `.pwa-toast` offsets | `apps/desktop/phone/src/phone.css` |
+| `--pwa-bottom` | `48px`; `max(env(safe-area-inset-bottom, 0px), 48px)` under `@supports (padding: env(safe-area-inset-bottom))` | bottom padding of `.pwa-app`; also added to `.pwa-sheet` and `.pwa-full` padding and `.pwa-toast` offset | `apps/desktop/phone/src/phone.css` |
 
 The floors are deliberate: an installed Android PWA can report
-`env(safe-area-inset-bottom)` as `0` while drawing under its gesture bar, so the
-floor keeps the composer above the bar; a larger reported inset wins.
+`env(safe-area-inset-bottom)` as `0` while drawing under a three-button navigation
+bar (48px), so the floor keeps the composer above the bar; a larger reported inset
+wins.
 
 ## Typography
 
@@ -220,47 +223,58 @@ floor keeps the composer above the bar; a larger reported inset wins.
   Mono', Consolas, monospace)`). Used at 10px (theme miniature), 10.5–13px
   elsewhere: code, paths, model names, versions, tool-card command and output
   (12.5 / 12.2), the context rail's percentage (10.5), the About/General facts
-  (12.5 / 12 / 13), usage provider names (13), the settings rail note comes from
-  the same house mono on `.tver`/`.tname`; the phone's `.pwa-step` uses the same
-  stack at 12.5px.
+  (12.5 / 12 / 13), the settings rail note comes from the same house mono on
+  `.tver`/`.tname`; the phone's `.pwa-step` uses the same stack at 12.5px.
 - Desktop scale in use (`apps/desktop/src/app.css`): 10px (theme miniature,
   status-panel tab count), 10.5px (context rail label, mode-pop caption,
   mode-fail code), 11px (tags, table headers, uppercase labels, attachment chips,
-  session-mode button, `.ulimit-head`), 11.5px (mode note, usage window label and
-  reset line, tool-card footer and "+N more", home chat age, `.copy-word`),
-  12px (hints, secondary lines, footers, pills, key hints, theme-card name — the
-  most used size), 12.2px (tool-card output), 12.5px (quiet pane lines, subtabs,
-  provider names, dialog path and consequence lines, tool-card command, thinking
-  row, About/General facts and fix hints), 13px (base UI text, menus, rows,
-  notices, buttons, activity line, reasoning text, `.tool-card` body), 13.5px
-  (`.voice-card h4`), 14px (body, header title under 900px, helper thread name),
-  15px (dialog titles, pane headings, profile name), 16px (markdown h2, welcome
-  h2, whats-new title),
+  session-mode button, `.ubadge`), 11.5px (mode note, tool-card footer and "+N
+  more", home chat age, `.copy-word`), 12px (hints, secondary lines, footers,
+  pills, key hints, theme-card name, usage share and reset line — the most used
+  size), 12.2px (tool-card output), 12.5px (quiet pane lines, subtabs, provider
+  names, usage window label and row, dialog path and consequence lines, tool-card
+  command, thinking row, About/General facts and fix hints), 13px (base UI text,
+  menus, rows, notices, buttons, activity line, reasoning text, `.tool-card`
+  body, thread drawer title), 13.5px (`.voice-card h4`), 14px (body, header title
+  under 900px, helper thread name, usage provider name), 15px (dialog titles,
+  pane headings, profile name), 16px (markdown h2, welcome h2, whats-new title),
   18px (markdown h1), `clamp(18px, 2.2vh + 10px, 24px)` (the home title), 20px
-  (new-session title), 26px (welcome card h1).
-- Phone scale in use (`apps/desktop/phone/src/phone.css`): 11px (badges,
-  `.pwa-asked-title`), 11.5px (`.pwa-ask-k`, read-only badge), 12px (header
-  context, card headers, time/meta, hints), 12.5px (band text, agent meta,
-  `.pwa-said`), 13px (inbox subtitle, empty state, options, asked text), 13.5px
-  (question message, workspace chips, floating pill), 14px (view switch, sheet
-  paragraph, fullscreen editor body), 14.5px (refusal paragraph), 15px (phone
-  base and ghost action), 16px (question, primary action), 17px (sheet and
-  fullscreen titles), 18px (header title); 700 and 800 are used for emphasis
-  (header title, card headers, badges, send/stop/primary actions).
+  (new-session title, view-modal title with sub), 26px (welcome card h1).
+- Phone scale in use (`apps/desktop/phone/src/phone.css`): 10px
+  (`.pwa-thumb-lbl`), 11px (`.pwa-n`, `.pwa-steps` counters,
+  `.pwa-asked-title`), 11.5px (`.pwa-ask-k`, `.pwa-doc-sz`, `.pwa-todo-group`),
+  12px (header context, online chip, card headers/counts, folders, ages, hints,
+  labels, menu subtitle, task meta/counts, quick label, foot, tiny notes),
+  12.5px (band, drop/sub lines, agent meta and `.pwa-step`, `.pwa-offer-err`,
+  `.pwa-said`, `.pwa-todo-note`), 13px (bubble, empty state, `.pwa-note-warn`,
+  tiles, workspace chips, history count, refusal icon, toast, asked text),
+  13.5px (`.pwa-ask-m`, floating pill, `.pwa-offer-p`, `.pwa-steps` items,
+  `.pwa-plain p`), 14px (view switch, inbox subtitle `.pwa-s`, search fields,
+  workspace rows, sheet paragraph, limit body/action), 14.5px (refusal
+  paragraph), 15px (phone base, inbox title, workspace button, doc name,
+  `.pwa-offer-t`, `.pwa-plain h2`, todo title, ghost action), 16px (small header
+  title, question, primary action, task number), 17px (menu, sheet, fullscreen
+  and limit titles), 18px (header title); 500/600/700/800 are used for emphasis
+  (500 metadata/counts, 600 labels/actions, 700 header/primary/priority/task
+  number, 800 badges and the refusal mark).
 - Weights: 600 for titles, section labels, filled actions and selected tabs;
-  desktop uses 700 only on the selected status-panel count; phone adds 500/700/
-  800 as listed; nothing else is heavier than body.
+  desktop uses 700 on the selected status-panel count, `.settings-pane .uname`
+  and `.vm-head.with-sub .dt`; phone adds 500/700/800 as listed; nothing else is
+  heavier than body.
 - Section labels are 11–12px uppercase with `letter-spacing: 0.05em`–`0.08em` in
   `--faint`, or 12px/600 in `--muted` with `letter-spacing: 0.02em` for sidebar
-  group headers, pane headings and the tool card's tool name; `.ulimit-head`
-  and `.agents th` use 11px/600 uppercase `0.05em` in `--faint`.
-- Line heights outside the base: 1.2 (row sub-line), 1.3 (markdown headings),
-  1.35–1.4 (menu items, mode-opt description, fullscreen title, usage window,
-  tool-card miniature), 1.4 (hints, `.pwa-hint`, `.pwa-toast`-style lines, menu
+  group headers, pane headings and the tool card's tool name; `.agents th` uses
+  11px/600 uppercase `0.05em` in `--faint`.
+- Line heights outside the base: 1.2 (row sub-line, phone bubble), 1.3
+  (markdown headings), 1.35–1.4 (menu items, mode-opt description, phone inbox
+  titles/subtitles/folders, fullscreen title, usage window, tool-card
+  miniature), 1.4 (hints, `.pwa-hint`, `.pwa-ta`, `.pwa-toast`-style lines, menu
   items), 1.45–1.5 (dialog consequence lines, About/General fix hints, phone
-  threads and sheets), 1.55 (a dialog's consequence line, `.twhy`), 1.1
-  (`.fnt-step-aa`), 1 (preview chip, context chip, whats-new version pill,
-  tool-card kind chip, status count).
+  threads and sheets), 1.55 (a dialog's consequence line, `.twhy`, phone
+  assistant and sheet paragraphs), 1.1 (`.fnt-step-aa`), 1 (preview chip,
+  context chip, whats-new version pill, tool-card kind chip, status count);
+  phone also declares 16px/20px/22px line boxes for its meta, empty, limit and
+  task rows.
 - Phone base copy uses the same system stack; monospace appears only in
   `.pwa-step` (12.5px). Touch-target text sits inside 44px-minimum controls.
 
@@ -274,9 +288,10 @@ floor keeps the composer above the bar; a larger reported inset wins.
   10px for notice/fatal rows and the header title line; 4px 10px for wrapping
   metadata rows; 18px between thread messages and between the settings rail and
   pane; 14px between settings rail columns/cards.
-- Card padding: dialogs 18px (settings card 20px 24px), settings profile card
-  12px 14px, tool card 8–10px, whats-new header 20px 24px 14px and notes 16px
-  24px, welcome card 32px 36px, welcome choice 18px 20px, voice card 12px 14px.
+- Card padding: dialogs 18px (settings card 20px 24px, view-modal head
+  `10px 14px 10px 18px`), settings profile card 12px 14px, tool card 8–10px,
+  whats-new header 20px 24px 14px and notes 16px 24px, welcome card 32px 36px,
+  voice card 12px 14px.
 - Inset text offsets: dock lines (`.why`, `.keys`, `.drop`, `.refused`) take
   `padding-left: 16px` so they align with the composer's text; notices pad
   `8px 8px 8px 12px`; the thinking row's text pads `0 20px 0 20px`; the
@@ -290,53 +305,63 @@ floor keeps the composer above the bar; a larger reported inset wins.
   `padding: 4px 12px 24px 4px`, `scrollbar-gutter: stable` with a 24px bottom
   fade mask.
 - Status panel column (`.app.panelopen`): third grid column `320px`; with the
-  sidebar collapsed/floating the grid is `minmax(0, 1fr) 320px`. The app window's
-  minimum is 800×560 (`apps/desktop/src-tauri/tauri.conf.json`).
+  sidebar collapsed/floating the grid is `minmax(0, 1fr) 320px`.
 - Phone geometry (`apps/desktop/phone/src/phone.css`): every touch target is at
-  least 44px tall (back button 44×44, view-switch options min-height 44px, send/
-  stop 44×44, options/chips/field min-height 44px, history row 48px, primary
-  action 48px); chat rows min-height 60px; header `padding: 8px 16px 12px`;
-  card margins `12px 14px 0`; thread gap 14px and padding 16px; dock padding
-  `10px 12px`; sheet padding `18px 18px calc(18px + var(--pwa-bottom))`.
+  least 44px tall (back/bell/new/more/clip 44×44, view-switch options 44px, send/
+  stop 44×44, chips/search/workspace rows 44px, question options 48px, primary
+  action 48px, field 44px, history row 56px); chat rows `.pwa-open` min-height
+  64px; `.pwa-inbox` padding `0 16px 24px`, `.pwa-box` margin `0 0 24px`,
+  `.pwa-chat` margin-top 8px; header `padding: 16px 16px 10px` with no bottom
+  border; thread gap 14px and padding 16px; dock padding `8px 12px 6px`, entry
+  padding 6px and radius 16px; sheet padding `12px 16px calc(24px +
+  var(--pwa-bottom))`, top radius 20px; fullscreen padding `calc(12px +
+  var(--pwa-top)) 14px calc(14px + var(--pwa-bottom))`; splash gap
+  `clamp(18px, 4vh, 34px)`.
 
 ## Radius
 
-`apps/desktop/src/app.css`: 4px (inline code, user-bubble corner, tool-card
-chevron, mode-fail code, `.twhy code`), 5px (a message's copy button, the tool
-card's kind chip and duration chip), 6px (small chips, menu items in a popover,
-tooltips, inline rename fields, skip link, attachment chips, `.home-quiet`,
-`.home-restart-go`), 7px (a theme miniature, session-mode options and buttons),
-8px (buttons, rows, inputs, icon buttons, rail tabs, subtabs, segmented controls,
-font picker rows/lists, filter/options, voice-card buttons), 10px (cards,
-notices, menus, popovers, tool card, `.new`, thumbnails, welcome found, welcome
-choice, gate, session-mode popover, markdown `pre`, font preview, focused
-outline targets), 12px (settings profile card, popover list, welcome choice,
-font list, voice card, settings-pane subtabs rack), 14px (dialog cards, user
-bubble), 16px (welcome card), 18px (composer), 22px (phone bottom sheet top),
-999px (pills, tags, dots, thumbs, bars, send button, install bar, mic button,
-context chips, status count, phone badges/chips/pill), 1–3px (context rails,
-gauges, bars, phone stop square), 50% (activity dots, spinners, theme card dots,
-theme swatches, phone send/stop/mic), `8px 8px 0 0` (folder tabs),
-`14px 14px 4px 14px` (desktop user message).
-`apps/desktop/phone/src/phone.css`: 3px (stop square, progress bars), 6px
-(skeleton bars), 9px (view-switch option), 10px (back button, `.pwa-solo`),
-12px (view switch, question options, field, asked prompt), 14px (fullscreen
-editor, agent cards, history row, read-only block, primary action), 16px (inbox
-card, notification offer), 18px (composer entry), 22px (stop sheet top), 999px
-(pills, chips, badges, toast, grip), 50% (send/stop, live dot, idle ring, icon
-circle, steps counter),
-`16px 16px 4px 16px` (phone user bubble).
+`apps/desktop/src/app.css`: 1px (context-rail track and fill), 2px (recording
+wave bars), 4px (inline code, user-bubble corner, tool-card chevron, mode-fail
+code, `.twhy code`, chip `.x`), 5px (a message's copy button, the tool card's
+kind chip and duration chip), 6px (skip link, `.tc-cut`, `.mh .rn`, attachment
+chips, `.composer .chips .more`, `.home-quiet`, `.ic` tooltip, `.row .rn`), 7px
+(a theme miniature, session-mode options and buttons), 8px (buttons, rows,
+inputs, icon buttons, rail tabs, subtabs, segmented controls, font picker
+rows/lists, filter/options, voice-card buttons, `.update-go`/`.update-quiet`,
+`.home-chat`, dialog fields), 10px (notices, menus, tool card, `.md pre`, `.new`,
+`.pill`, `.thumb`, welcome found, `.welcome-go`, `.install-failed`, gate,
+session-mode popover, font preview, theme cards, `.home-go`), 12px (popovers,
+settings profile card, font list, voice card), 14px (dialog cards, user bubble,
+`.ucard`), 16px (welcome card), 18px (composer), 999px (composer `.ic`, thumb
+`.take`, tags, scrollbar thumb, whats-new version pill, voice progress, composer
+spinner, status count, install bar, usage `.ubar` and `.ubadge`), 50% (activity
+dots, spinners, theme card dots, mic, recording dot, whats-new note dots),
+`8px 8px 0 0` (folder tabs), `14px 14px 4px 14px` (desktop user message).
+`apps/desktop/phone/src/phone.css`: 3px (stop square), 6px (skeleton bars, thumb
+label), 9px (view-switch option), 10px (back, bell, new and more buttons), 12px
+(view switch, question options, field, asked prompt, search, doc/thumb cards,
+quick strip, workspace rows, todo items), 14px (fullscreen editor, agent cards,
+read-only block, primary action, saved block), 16px (inbox chat card, entry box,
+tiles, new-chat workspace button, history row, picker, saved rows), 20px (limit
+card, stop sheet top corners `20px 20px 0 0`), 999px (pills, chips, badges, toast,
+grip, search, limit action, task bar), 50% (send/stop, live dot, rings, dots,
+icon circles, steps counter, toggle thumb), `16px 16px 4px 16px` (phone user
+bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
 
 ## Shadows and elevation
 
-- `--shadow` (`0 8px 24px …` per theme) on `.dlg` (including the settings and
-  whats-new cards), `.menu`, and the status-panel `.sp-tab-tip`.
+- `--shadow` (`0 8px 24px …` per theme) on `.dlg` (including the settings,
+  whats-new, wide and view-modal cards), `.menu`, and the status-panel
+  `.sp-tab-tip`.
 - Fixed shadows, not the token: `.popover` `0 8px 24px rgba(0, 0, 0, 0.4)`,
   `.fnt-list` `0 8px 24px rgba(0, 0, 0, 0.4)`, `.mode-pop` `0 8px 24px rgba(0, 0,
   0, 0.35)`, the floating sidebar `8px 0 24px rgba(0, 0, 0, 0.45)`.
-- Phone fixed shadows: `.pwa-pill` `0 6px 18px rgba(0, 0, 0, 0.45)`,
-  `.pwa-ask` `0 -10px 24px rgba(0, 0, 0, 0.35)`, `.pwa-toast` `0 6px 18px rgba(0,
-  0, 0, 0.5)`.
+- Phone fixed shadows: `.pwa-pill` `0 6px 18px rgba(0, 0, 0, 0.45)`, `.pwa-ask`
+  `0 -10px 24px rgba(0, 0, 0, 0.35)`, `.pwa-toast` and `.pwa-bubble`
+  `0 6px 18px rgba(0, 0, 0, 0.5)`; `.pwa-splash-rose` carries
+  `filter: drop-shadow(0 10px 28px color-mix(in srgb, var(--accent) 28%,
+  transparent))`; `.pwa-hsearch:focus-within` and `.pwa-search:focus-visible`
+  draw `box-shadow: 0 0 0 1px var(--accent)`.
 - Scrims: `.ovl` `rgba(0, 0, 0, 0.5)` at z-40 with the dialog card at z-41; the
   narrow-window sidebar's `.scrim` `rgba(0, 0, 0, 0.45)` at z-30 with the sidebar
   at z-40; phone `.pwa-scrim` `rgba(0, 0, 0, 0.5)`.
@@ -344,13 +369,10 @@ circle, steps counter),
   rail tabs, menu items and icon buttons; the danger/warning/info notice edge is
   `inset 3px 0 0` in its tone, the model error box is a 1px danger border plus a
   3px inset danger edge, the voice warning card is a 1px
-  `rgba(231, 180, 85, 0.55)` border plus a 3px inset `--warning` edge, and the
-  phone "needs you" card is a 1px `color-mix(in srgb, var(--warning) 55%,
-  transparent)` border plus a 3px inset `--warning` edge.
-- Z order: status-panel tooltip 5, menus 15, icon tooltips 20, popovers /
-  session-mode popover / font list / skip link / sidebar scrim 30, dialog scrim
-  and floating sidebar 40, dialog card 41.
-
+  `rgba(231, 180, 85, 0.55)` border plus a 3px inset `--warning` edge.
+- Z order: phone bubble 4, status-panel tooltip 5, menus 15, icon tooltips 20,
+  popovers / session-mode popover / font list / skip link / sidebar scrim 30,
+  dialog scrim and floating sidebar 40, dialog card 41, phone splash 1000.
 ## Motion
 
 - Transitions: 120ms ease on hover/selection for the settings rail entries,
@@ -358,7 +380,9 @@ circle, steps counter),
   background/color, theme cards, settings buttons, font-segment radios, the
   composer's session-mode chevron, `.think .chev` transform, `.settings-pane
   .alink` border-color, `.sp-tab-count` color/background, `.copy.copy-said`
-  color, and `.row .ago` opacity; `.copy` opacity is 100ms ease.
+  color, and `.row .ago` opacity; `.copy` opacity is 100ms ease. Phone adds
+  `.pwa-wschev` transform 120ms ease-out, `.pwa-toggle-thumb` transform and
+  background 120ms ease-out, and `.pwa-splash` opacity 250ms ease-out.
 - Keyframes: `wm-type` / `wm-shadow` 460ms ease-out backwards (wordmark typing,
   delayed by `var(--d)`), `pane-in` 120ms ease both (settings pane swap), `pulse`
   1.2s ease-in-out infinite (the Working mark, 50% opacity 0.35), `tc-spin`
@@ -370,13 +394,19 @@ circle, steps counter),
   travelling its 4px track), `breathe` 1.4s ease-in-out infinite (50% opacity
   0.45 on a recording mic/rec dot), `spin` 900ms linear infinite (composer
   dictation spinner), `pwa-pulse` 1400ms ease-in-out infinite (50% opacity 0.5
-  on phone skeleton bars, only under `prefers-reduced-motion: no-preference`).
+  on phone skeleton bars, only under `prefers-reduced-motion: no-preference`),
+  `pwa-splash-bloom` 760ms `cubic-bezier(0.22, 1, 0.36, 1)` backwards (rose
+  splash: opacity 0 + scale .78 rotate -8deg to 55% opacity 1 scale 1.04 rotate
+  1.5deg to 100% scale 1 rotate 0), and `pwa-splash-type` / `pwa-splash-shadow`
+  270ms ease-out `calc(var(--d) * 0.55)` backwards (phone wordmark cells: opacity
+  0 → 1, fill `#fff` → rose 35% white → `--rose`; shadow opacity 0 → 1).
 - `@media (prefers-reduced-motion: reduce)` kills every transition and animation
-  globally; the Working mark keeps its still glyph and its arc stops turning;
-  the install bar becomes a still full-width bar at opacity 0.6; phone
-  `.pwa-spin` stops; the phone skeleton never pulses because its animation is
-  gated behind `no-preference`.
-
+  globally on desktop; the Working mark keeps its still glyph and its arc stops
+  turning; the install bar becomes a still full-width bar at opacity 0.6;
+  `.composer .mic.mic-on svg` and `.composer .rec .dot` stop breathing; the
+  composer `.spin` stops; phone `.pwa-spin` stops; the phone skeleton never
+  pulses because its animation is gated behind `no-preference`; and the phone
+  splash, rose and wordmark cells lose animation and transition.
 ## Component rules
 
 - **Shell** — `.app` is a grid of `280px minmax(0, 1fr)`; `.app.scollapsed` and
@@ -591,11 +621,7 @@ circle, steps counter),
   round caps, `currentColor`); `.mark.m-working` adds
   `animation: pulse 1.2s ease-in-out infinite` and its `path` turns with
   `tc-spin 0.9s linear infinite` around the viewBox centre, one state class
-  only, so the five still marks never move. Reduced motion stops both. A helper
-  thread's stop square (`.stop`, `apps/desktop/src/helpers/HelperThread.svelte`)
-  is a 32px radius-8px button that sits in `--danger` and whose hover *is* the
-  fill (`background: --danger`, glyph `--bg`, no ring); while its helper is not
-  running it goes `--faint` and keeps its place, with no hover fill.
+  only, so the five still marks never move. Reduced motion stops both.
 - **Menus** (`.menu`): `--surface`, 1px `--border`, radius 10px, `--shadow`,
   `padding: 6px 0`, `min-width: 210px`, `overflow: hidden`, `z-index: 15`
   (`.chat-menu` 190px; chat and workspace menus capped at
@@ -603,10 +629,12 @@ circle, steps counter),
   `padding: 7px 12px`, 13px, line-height 1.4, nowrap; hover and
   `[data-highlighted]` fill `--tint`; a danger item (`.d`) takes `--danger` text
   only.
-- **Dialogs** (`.dlg`): fixed centre, `width: min(440px, calc(100vw - 32px))`
-  (settings `min(860px, calc(100vw - 48px))`, whats-new `min(560px,
-  calc(100vw - 32px))`), `--surface`, 1px `--border`, radius 14px, `padding:
-  18px`, `--shadow`, over the `.ovl` scrim (`rgba(0,0,0,0.5)`, z-40 / z-41).
+- **Dialogs** (`.dlg`): fixed centre, `width: min(440px, calc(100vw - 32px))`,
+  `max-height: calc(100vh - 32px)`, `overflow-y: auto`, `overscroll-behavior:
+  contain` (settings `min(860px, calc(100vw - 48px))`, whats-new `min(560px,
+  calc(100vw - 32px))`, wide `min(760px, calc(100vw - 48px))`), `--surface`,
+  1px `--border`, radius 14px, `padding: 18px`, `--shadow`, over the `.ovl`
+  scrim (`rgba(0,0,0,0.5)`, z-40 / z-41).
   Title `.dt` 15px/600 `margin: 0 0 6px`; labels 12px/600 `--muted`
   `margin: 14px 0 6px`; fields (`.dlg input`, `.dlg .field`) are full width with
   a 1px `--accent` border, radius 8px, `padding: 7px 10px`, `--bg` fill, 13px;
@@ -619,6 +647,15 @@ circle, steps counter),
   monospace 12.5px `--muted`; a `details` disclosure is a plain list of 12.5px
   `--muted` rows (`padding: 5px 2px 5px 14px`) with 1px dashed separators and an
   accent 12.5px summary line that underlines on hover with 2px accent focus ring.
+- **View modals** (`.dlg.view-modal`): `top: 24px`, `left: 0; right: 0; margin: 0
+  auto; transform: none`, `height: min(680px, calc(100vh - 48px))`,
+  `max-height: calc(100vh - 48px)`, `overflow: hidden`, `padding: 0`, a
+  flex-column card. `.vm-head` is the fixed title row (`padding: 10px 14px 10px
+  18px`, 8px gap, bottom border) with `.dt` taking the remaining width and
+  `.vm-action`/`.vm-close` fixed; `.vm-head.with-sub .dt` is 20px/700 at
+  line-height 1.2, with `.vm-sub` a 12px `--muted` baseline-aligned line taking
+  the remaining width; `.vm-body` is `flex: 1 1 0; min-height: 0`, a flex column
+  with `overflow: hidden`.
 - **Whats-new modal** (`.dlg.whatsnew`): `padding: 0`, `max-height: min(560px,
   calc(100vh - 48px))`, header `20px 24px 14px` over a bottom border, title 16px,
   a version pill (999px, `--tint`, accent, monospace 600 12px, `padding: 4px 8px`)
@@ -707,11 +744,7 @@ circle, steps counter),
 - **Settings — segmented controls** (`.settings-pane .seg`): one 1px `--border`
   shared by its options at radius 8px; options are `padding: 5px 12px` at 12.5px
   `--muted`, hover `--surface2`, checked fills `--accent` with `--bg` text and
-  600, keyboard focus a 1px `--text` inset outline. (Language and Notifications
-  use `.seg`; Shell home still uses the older `.home-choice`, `padding: 4px 10px`
-  at 12px with a `--tint` pressed state inside a bordered 8px-radius
-  `.home-choices` rack, plus `.home-restart`/`.home-restart-go` (12px accent
-  outline button, radius 6px, `padding: 1px 8px`); not a `.seg`.)
+  600, keyboard focus a 1px `--text` inset outline.
 - **Agent table** (`.settings-pane .agents`): width 100%, border-collapse
   collapse, 13px; headers 11px/600 uppercase `--faint` (`letter-spacing: 0.05em`,
   `padding: 4px 8px 8px`, bottom border), cells `padding: 5px 8px`; `.agent`
@@ -732,19 +765,20 @@ circle, steps counter),
   `--tint` band at `margin: 10px 0 0`, `padding: 8px 12px`, 12px `--muted`,
   `line-height: 1.5`; the `.card.ext` block after `.card.updates` is separated by
   `margin-top: 18px`, `padding-top: 16px`, a 1px top border.
-- **Usage pane** (`.settings-pane .usecs`, `--ucols`): four equal-grid columns
-  `96px minmax(0, 1fr) 46px 112px` at `gap: 0 12px`; each `.uprov` is a run
-  (`padding: 18px 0`, 1px top border between providers, first padding-top 2px),
-  `.uprov-head` a `minmax(0, 1fr) auto` baseline grid at `gap: 0 12px`,
-  `.uname` 13px/600 monospace `--text` ellipsized, `.uplan` 12px `--faint`
-  right-aligned; `.ulimit` margin-top 14px (10px when directly after a head),
-  `.ulimit-head` 11px/600 uppercase `--faint` at 0.05em (turns `--warning` when
-  `.reached`); `.uwindow` is that 4-column grid at `padding: 4px 0`, 12.5px
-  `--text` at `line-height: 1.4`; `.ulabel` 11.5px monospace `--muted`
-  ellipsized; `.ubar` is a 5px height, radius-3px `--border` track with a
-  `min-width: 4px` fill in `--accent`, `--warning` or `--danger` by share;
-  `.upercent` is 12px/600 monospace, right-aligned, tabular; `.ureset` is 11.5px
-  `--faint` nowrap.
+- **Usage pane** (`.settings-pane .ucards` / `.ucard`): one rounded card per
+  provider in a 12px-gap column; each `.ucard` is `width: 100%`, `--surface2`,
+  1px `--border`, radius 14px, `padding: 14px 16px`. `.ucard-head` is a
+  space-between 12px-gap flex (`margin-bottom: 10px`) with `.uname` 14px/700
+  `--text` ellipsized and `.uplan` 12px `--muted` right-aligned nowrap; an
+  optional `.ubadge` is an 11px/600 pill (`padding: 3px 9px`, radius 999,
+  `color-mix(in srgb, var(--danger) 18%, transparent)` fill, `--danger` text).
+  `.uwindows` stacks rows with 8px gaps; `.uwindow` is a `96px minmax(0, 1fr)
+  auto` grid at `gap: 0 12px`, 12.5px `--text` at `line-height: 1.4`; `.ulabel`
+  is 12.5px `--muted` ellipsized; `.ubar` is a 6px radius-999 `--border` track
+  with a `min-width: 4px`, radius-999 `--accent` fill (`.ubar.danger i`
+  `--danger`); `.ushare` is an inline-flex baseline right-aligned tabular group
+  with `.upercent` 12px/600 `--text` (`.reached` `--danger`) and `.ureset` 12px
+  `--muted`.
 - **Theme cards** (`.tc-grid` / `.tc`): three equal columns at 12px gaps, always.
   Each `.tc` is a button with `padding: 8px`, 1px `--border`, radius 10px,
   transparent fill, `--muted` text, 8px gaps; hover `--surface2`,
@@ -774,19 +808,22 @@ circle, steps counter),
   `.sp-tabs.sp-folded button[role='tab']` switches to a row layout with 6px gap
   and clips `.sp-tab-label` to a 1px visually hidden word (kept in the accessible
   name).
-- **Welcome / first run**: `.welcome-card` is `min(820px, 100%)` on `--surface`
-  with a 1px `--border`, radius 16px, `padding: 32px 36px`; h1 26px, h2 16px with
-  a 10px glyph gap; `.welcome-found` is a radius-10px bordered strip
-  (`padding: 12px 16px`); `.welcome-path`/`.welcome-where` are 12.5px monospace
-  `--muted`; the two choices are a 2-column grid at 16px gaps (one column at
-  ≤720px) of radius-12px cards (`padding: 18px 20px`, internal 10px gap) with
-  the recommended one edged in `--accent`; `.welcome-badge` is an 11px accent
-  pill in `--bg` text; `.welcome-go` is the accent-filled 10px-radius action
-  (`padding: 10px 14px`, 600, hover `brightness(1.08)`) with a quiet transparent
-  variant, 0.6 opacity when disabled. The install wait draws a 4px radius-999
-  track that `--border` fills, with a 32 % accent bar travelling it for 1.6s,
-  and its `.install-failed` box is a 1px `--danger` radius-10px card
-  (`padding: 12px 16px`).
+- **Welcome / first run**: the missing-shell screen — `.welcome` is a centred,
+  scrollable full-window flex (`padding: 24px`); `.welcome-card` is
+  `min(820px, 100%)` on `--surface` with a 1px `--border`, radius 16px,
+  `padding: 32px 36px`; h1 26px (`margin: 0 0 12px`), h2 16px with a 10px glyph
+  gap; `.welcome-intro` `margin: 0 0 20px` `--muted`; `.welcome-found` is a
+  radius-10px bordered strip (`padding: 12px 16px`, `margin-bottom: 20px`);
+  `.welcome-path` is 12.5px monospace `--muted`; `.welcome-go` is the
+  accent-filled 10px-radius action (`padding: 10px 14px`, 600, hover
+  `brightness(1.08)`) with a quiet transparent `.welcome-quiet` variant, 0.6
+  opacity when disabled; `.welcome-skip`/`.welcome-applying` are 13px
+  `--faint`/`--muted` lines at `margin: 18px 0 0`. The install wait draws a 4px
+  radius-999 `--border` track with a 32 % accent `.install-progress-bar`
+  travelling it for 1.6s, `.welcome-elapsed` 13px `--muted`,
+  `.install-actions` at 12px gaps, `.install-hint` 13px `--muted`, and
+  `.install-failed` is a 1px `--danger` radius-10px card (`padding: 12px 16px`)
+  with 12px `--muted` pre text.
 - **Focus**: `:focus-visible { outline: 2px solid var(--accent); outline-offset:
   2px }` globally; inside rails, subtabs, folder tabs, theme cards and the font
   picker a 1px accent outline at offset −1/−2px; segmented radios and `.fnt-seg`
@@ -796,12 +833,13 @@ circle, steps counter),
 - **Scrollbars**: 10px, transparent track, thumb in `--border` at radius 999 with
   a 2px transparent border, hover `--faint`; arrow buttons removed; webkit-only
   rules, so `scrollbar-width`/`scrollbar-color` are never set on desktop. Phone
-  `.pwa-chips` hides its horizontal scrollbar (`scrollbar-width: none` plus
-  `::-webkit-scrollbar { display: none }`) and uses touch scrolling; the phone
-  thread and list never scroll sideways (`overflow-x: hidden`).
+  `.pwa-chips` and `.pwa-wslist` hide their scrollbars (`scrollbar-width: none`;
+  chips also `::-webkit-scrollbar { display: none }`) and use touch scrolling;
+  the phone thread and list never scroll sideways (`overflow-x: hidden`).
 - **Accessibility**: color never carries meaning alone (numbers, words or icons
   repeat it); `[hidden]` is `display: none !important`; `.vh` and phone
-  `.pwa-vh` are the screen-reader-only classes (`clip-path: inset(50%)`);
+  `.pwa-vh`/`.pwa-sr` are the screen-reader-only classes (`clip-path:
+  inset(50%)`);
   `.settings-rail-note` and folded `.sp-tab-label` are clipped to a pixel
   instead of hidden; the skip link sits off-screen at `--accent`/`--bg` (radius
   6px, `padding: 6px 10px`) and lands at `left: 8px` on focus; `aria-disabled`
@@ -811,22 +849,27 @@ circle, steps counter),
 ## Phone PWA geometry and component rules
 
 Source: `apps/desktop/phone/src/phone.css` (read-only). All colours come from
-`theme.css`'s `data-theme` blocks above; phone-only surfaces use
-`color-mix()` of those tokens and fixed shadows.
+`theme.css`'s `data-theme` blocks above; phone-only surfaces use `color-mix()` of
+those tokens and fixed shadows.
 
 - **Frame** — `html, body { height: 100%; margin: 0 }`, `body` at 15px/1.5
   `--bg`/`--text` with `overscroll-behavior: none`; `#app` is `100dvh`.
   `.pwa-app` is a flex column at `100dvh` with `padding-top: var(--pwa-top)`,
   `padding-bottom: var(--pwa-bottom)` and
-  `padding-left/right: env(safe-area-inset-left/right, 0px)`. `.pwa-vh` is the
-  clipped screen-reader class.
-- **Header** (`.pwa-top`): flex, 10px gap, `padding: 8px 16px 12px`, 1px bottom
-  border. `.pwa-back` is the 44×44 target (`margin-left: -10px`, radius 10px,
-  transparent, `--accent`, hover `--surface2`, 22px stroke-2.2 glyph);
-  `.pwa-hd` takes the rest; `.pwa-title` is 18px/700 ellipsized (`.small` 16px/
-  600); `.pwa-ctx` is 12px `--faint` ellipsized at `margin: 1px 0 0`; `.pwa-live i`
-  is a 7px `--success` dot.
-- **Warning band** (`.pwa-band`): flex, 8px gap, `padding: 6px 16px`,
+  `padding-left/right: env(safe-area-inset-left/right, 0px)`. `.pwa-vh` and
+  `.pwa-sr` are the clipped screen-reader classes (`clip-path: inset(50%)`).
+- **Header** (`.pwa-top`): flex, 10px gap, `padding: 16px 16px 10px`, no bottom
+  border. `.pwa-back` is a 44×44 target (`margin-left: -10px`, radius 10px,
+  transparent, `--accent`, hover `--surface2`, 22px stroke-2.2 glyph); `.pwa-bell`
+  is a 44×44 quiet `--muted` target (radius 10px, 21px stroke-2 glyph) with a 7px
+  `--success` `.pwa-bell-dot` at `top/right: 11px`, 2px `--bg` border; `.pwa-new`
+  is the same 44×44 target in `--accent` (22px stroke-2.2 plus glyph); `.pwa-hd`
+  takes the rest; `.pwa-title` is 18px/700 ellipsized (`.small` 16px/600);
+  `.pwa-ctx` is 12px `--faint` ellipsized at `margin: 1px 0 0`; `.pwa-live i` is
+  a 7px `--success` dot; `.pwa-online` is a `gap: 4px`, `padding: 4px 8px`,
+  12px/500 `--muted` chip with an 8px `--success` `.pwa-online-dot` (turns
+  `--warning` while `.reconnecting`).
+- **Warning band and spinner** (`.pwa-band`): flex, 8px gap, `padding: 6px 16px`,
   `background: color-mix(in srgb, var(--warning) 12%, transparent)`, 1px bottom
   border `color-mix(in srgb, var(--warning) 35%, transparent)`, `--warning`
   12.5px; `.pwa-band-note` `--muted`; its `.pwa-spin` is 11px with a 1.5px
@@ -838,136 +881,217 @@ Source: `apps/desktop/phone/src/phone.css` (read-only). All colours come from
   44px`, centered, 6px gap, radius 9px, transparent, 14px/600 `--muted`; selected
   `--tint` + `--accent`. `.pwa-n` is an accent count badge (`min-width: 18px`,
   `height: 18px`, `padding: 0 5px`, radius 999, `--accent` fill, `--bg` text,
-  11px/800).
-- **Inbox** (`.pwa-list` / `.pwa-box`): `.pwa-list` is the screen's only vertical
-  scroll box (`flex: 1`, `min-height/width: 0`, `overflow-y: auto`,
-  `overflow-x: hidden`, touch scrolling). `.pwa-box` is `display: block` (never a
-  row), `margin: 12px 14px 0`, `--surface`, 1px `--border`, radius 16px,
-  `overflow: hidden`; `.need` adds a warning-mix border and `inset 3px 0 0
-  var(--warning)` shadow. `.pwa-bh` is the 12px/700 uppercase `--faint` header
-  (`letter-spacing: 0.06em`, `padding: 11px 14px 7px`, 8px gap; warning when
-  `.need`); `.pwa-c` is its count badge (`min-width: 18px`, `height: 18px`,
-  `padding: 0 5px`, radius 999, `--surface2`/`--muted`; `.need` turns it
-  `--warning`/`--bg`). `.pwa-chat` rows are full-width buttons (`min-height:
-  60px`, `padding: 12px 16px`, 12px gap, 1px bottom border
-  `color-mix(in srgb, var(--border) 60%, transparent)`, last child none, active
-  `--surface2`); `.pwa-mk` is 22×22; `.pwa-idle` is a 9px `--border` ring
-  (1.5px); `.pwa-t` is 600 ellipsized; `.pwa-s` is 13px `--faint` ellipsized at
-  `margin-top: 2px`; `.pwa-ago` is 12px `--faint`.
+  11px/800). `.pwa-view` is the `flex: 1 1 0; min-height: 0; overflow: hidden`
+  stack of Chat, Tareas and Agentes; `.pwa-view[hidden]` is `display: none`.
+- **Inbox** (`.pwa-list` / `.pwa-inbox` / `.pwa-box`): `.pwa-list` is the
+  screen's only vertical scroll box (`flex: 1`, `min-height/width: 0`,
+  `overflow-y: auto`, `overflow-x: hidden`, touch scrolling). `.pwa-inbox` pads
+  `0 16px 24px`. `.pwa-box` is a block column, `margin: 0 0 24px`, transparent fill,
+  no border, radius 16px, `overflow: hidden` (`.need` adds no border or shadow);
+  `.pwa-bh` is a space-between 12px/600 uppercase heading (`letter-spacing:
+  0.06em`, `padding: 0 4px`, `--muted`; warning when `.need`, accent when
+  `.pwa-group-working`, text when `.pwa-group-new`); `.pwa-c` is a 12px/500
+  tabular count. `.pwa-chat` is a flex stretch `--surface` card, `margin-top:
+  8px`, radius 16px (`.held` `--surface2`); `.pwa-open` is the button face
+  (`min-height: 64px`, `padding: 12px 0 12px 12px`, 12px gap, active `--surface2`
+  with `16px 0 0 16px` radius). `.pwa-mk` is 22×22; markers are 8px `.pwa-dot`
+  (`.pwa-dot-need` warning, `.pwa-dot-new` accent, `.pwa-dot-open` 1.5px
+  `--muted` ring) and 16px `--accent` stroke `.pwa-work`; `.pwa-t` is 15px/600
+  ellipsized at line-height 1.35; `.pwa-s` is 14px/1.35 `--muted` (text when
+  `.pwa-group-new`); `.pwa-folder` is 12px/1.35 `--muted` at `margin-top: 6px`;
+  `.pwa-ago` is 12px tabular `--muted` at `margin-top: 2px` (warning/accent on
+  need/working groups). `.pwa-more` is the always-visible 44×44 options target
+  (radius 10px, `--faint`, hover `--surface2` + `--text`); `.pwa-anchor` wraps
+  it and `.pwa-bubble` is the absolute label pill above
+  (`bottom: calc(100% + 4px)`, z 4, `padding: 6px 12px`, radius 999,
+  `--surface2`, 13px/600/1.2, `0 6px 18px rgba(0, 0, 0, 0.5)`), right-aligned on
+  the last anchor.
 - **Thread** (`.pwa-thread-wrap` / `.pwa-scroll` / `.pwa-thread`): the wrapper is
   relative, flex, `min-width/height: 0`, `overflow: hidden`; `.pwa-scroll` is the
   thread's one scroll box (`overflow-y: auto`, `overflow-x: hidden`, relative,
-  touch scrolling, `min-width: 0`); `.pwa-thread` is a 14px-gap column with
-  16px padding. `.pwa-u` is a right-aligned user bubble (`max-width: 85%`,
-  `padding: 9px 14px`, `--tint`, radius `16px 16px 4px 16px`, `line-height:
-  1.45`); `.pwa-a` is plain text at `line-height: 1.55`. Reused `.tool-card`,
-  `.think-row` and `.md` stay `min-width: 0; max-width: 100%`; on the phone the
-  thread `.md` wraps `anywhere`, `.md pre` caps at 100%, and `.md table` is a
-  block scroll box inside its own frame (cells keep `overflow-wrap: normal`).
-  `.pwa-drop`/`.pwa-sub` are 12.5px `--faint` (`.pwa-sub` pads `12px 16px 0`);
-  `.pwa-empty` is centered 13px `--muted` at `margin: 16px`, `padding: 28px 8px`.
-  `.pwa-pill` is the floating 44px-high jump pill: absolute, centered 12px from
-  the bottom, `padding: 0 18px`, radius 999, `--accent`/`--bg`, 13.5px/700,
-  `box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45)`.
+  touch scrolling, `min-width: 0`); `.pwa-thread` is a 14px-gap column with 16px
+  padding. `.pwa-u` is a right-aligned user bubble (`max-width: 85%`, `padding:
+  9px 14px`, `--tint`, radius `16px 16px 4px 16px`, `line-height: 1.45`) with
+  `.ut` pre-wrapped anywhere; `.pwa-a` is plain text at `line-height: 1.55`.
+  Reused `.tool-card` and `.think-row` stay `min-width: 0; max-width: 100%`; on
+  the phone the thread `.md` wraps `anywhere`, `.md pre` caps at 100%, and
+  `.md table` is a block scroll box inside its own frame (cells keep
+  `overflow-wrap: normal`). `.pwa-drop`/`.pwa-sub` are 12.5px `--faint`
+  (`.pwa-sub` pads `12px 16px 0`); `.pwa-empty` is centered 13px `--muted` at
+  `margin: 16px`, `padding: 28px 8px`, and in the inbox it takes `margin: 0 0
+  24px`, `padding: 24px 0`, 14px/20px `text-wrap: pretty`. `.pwa-pill` is the
+  floating 44px-high jump pill: absolute, centered 12px from the bottom,
+  `padding: 0 18px`, radius 999, `--accent`/`--bg`, 13.5px/700, `box-shadow: 0 6px
+  18px rgba(0, 0, 0, 0.45)`.
 - **Composer dock** (`.pwa-dock` / `.pwa-entry`): `.pwa-dock` is `flex: none`,
-  `padding: 10px 12px 10px`, 1px top border, `--surface`. `.pwa-entry` is a flex
-  row of draft and one action (`align-items: flex-end`, 8px gap, `min-width: 0`,
-  `padding: 6px 6px 6px 14px`, 1px `--border`, radius 18px, `--bg`); focus-within
-  turns the border `--accent`. `.pwa-ta` is `flex: 1; min-width: 0`, 32px
-  min-height to 132px max-height, `padding: 6px 0`, transparent, 15px inherited,
-  `line-height: 1.4`, `resize: none`, `overflow-y: hidden` (shown only when
-  `.pwa-ta-full` overflows), faint placeholder, focus-visible outline none.
-  `.pwa-sendb`/`.pwa-stopb` are 44×44 round targets (radius 50%):
-  `.pwa-sendb` `--accent`/`--bg` (disabled opacity 0.4, 20px stroke-2.4 glyph);
-  `.pwa-stopb` `color-mix(in srgb, var(--danger) 16%, transparent)` with a 12px
-  radius-3px `--danger` square (disabled opacity 0.4). `.pwa-hint`/`.pwa-note`
-  are 12px/1.4 `--faint` at `margin: 6px 4px 0`; `.pwa-note` is `--warning`.
-- **Question zone** (`.pwa-ask`): `flex: none`, `padding: 12px 14px 14px`, 1px
-  top border `color-mix(in srgb, var(--warning) 55%, transparent)`, `--surface`,
-  `box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35)`. `.pwa-ask-k` is 11.5px/700
-  uppercase `--warning` at 0.06em; `.pwa-ask-n` is its 6px-indented
-  `--muted`/500 count; `.pwa-ask-q` is 16px/600 at `line-height: 1.4`;
-  `.pwa-ask-m` is 13.5px/1.5 `--muted`. `.pwa-opts` stacks 8px gaps at
+  `padding: 8px 12px 6px`, 1px top border, `--surface`; inside `.pwa-sheet` it
+  drops the padding, top border and background. `.pwa-entry` is a flex row of the
+  draft and one action (`align-items: flex-end`, 6px gap, `min-width: 0`,
+  `padding: 6px`, transparent 1px border, radius 16px, `--surface2`); focus-within
+  turns the border `--accent`. `.pwa-clip` is the 44×44 round quiet clip target
+  (`--muted`, hover `--surface2` + `--text`, 21px stroke-2 glyph). `.pwa-strip`
+  holds attachments (`gap: 8px`, `padding: 2px 2px 10px`, `overflow: hidden`):
+  `.pwa-thumb` is 64×64 radius 12 with the `linear-gradient(135deg, #2a3446,
+  #1c222b)` fallback and a 10px label over `color-mix(in srgb, var(--bg) 72%,
+  transparent)`; `.pwa-doc` is a 64px-high, 150–170px card (`padding: 8px 30px 8px
+  10px`, radius 12, `--surface2`, border, 15px/600 name and 11.5px `--faint`
+  size); `.pwa-x` is a 24×24 round remove at `top/right: 4px`
+  (`rgba(14, 17, 22, 0.85)`), `.pwa-prog` a 3px `--border` track with `--accent`
+  fill, `.pwa-bad` turns the border `color-mix(in srgb, var(--danger) 55%,
+  transparent)`, and `.pwa-tiles` is a 3-column, 8px-gap grid of radius-16px
+  `--surface2` `.pwa-tile` buttons (12px padding, 13px/600, 24px accent stroke
+  icon, hover `color-mix(in srgb, var(--surface2) 70%, var(--border))`). `.pwa-ta`
+  is `flex: 1; min-width: 0`, 32px min-height to 132px max-height, `padding: 6px
+  0`, transparent, inherited 15px, `line-height: 1.4`, `resize: none`,
+  `overflow-y: hidden` (shown only when `.pwa-ta-full` overflows), faint
+  placeholder, focus-visible outline none. `.pwa-sendb`/`.pwa-stopb` are 44×44
+  round targets (radius 50%): `.pwa-sendb` `--accent`/`--bg` (disabled
+  `--surface2`/`--muted` opacity 0.5, 20px stroke-2.4 glyph; its `.pwa-spin`
+  border `--bg`), `.pwa-stopb` `color-mix(in srgb, var(--danger) 16%,
+  transparent)` with a 12px radius-3px `--danger` square (disabled opacity 0.4).
+  `.pwa-hint`/`.pwa-note` are 12px/1.4 `--faint` at `margin: 4px 4px 0`;
+  `.pwa-note` is `--warning`; `.pwa-note-warn` is a 13px/1.45 `--warning` flex
+  line at 8px gaps.
+- **New-chat sheet** (`.pwa-lbl`, `.pwa-wsbtn`, `.pwa-picker`, `.pwa-search`,
+  `.pwa-wslist`, `.pwa-menu`): `.pwa-lbl` is 12px/600 `--muted` uppercase at
+  `0.06em`, `margin-top: 4px`; `.pwa-wsbtn` is a full-width 48px-min
+  `--surface2` radius-16 button (`padding: 12px`, 8px gap, 15px/600 label,
+  accent icon, muted `.pwa-wschev` rotating 180deg over 120ms ease-out);
+  `.pwa-picker` is a 4px-gap `--surface2` radius-16 column (`padding: 8px`);
+  `.pwa-search` is 36px-min, `padding: 6px 8px 6px 32px`, radius 12, `--bg`,
+  14px, muted placeholder, accent `0 0 0 1px` ring on focus-visible;
+  `.pwa-wslist` is a 2px-gap, 160px-max scroll list (`scrollbar-width: none`);
+  `.pwa-ws-row` is 44px-min, `padding: 0 10px`, radius 12, 14px, hover/checked
+  `--surface`, accent `.pwa-check` at the right; `.pwa-menu` is an 8px-gap
+  column with 17px/600 title, 12px `--muted` subtitle and 18px stroke-2 option
+  icons.
+- **Question zone** (`.pwa-ask`): `flex: 0 1 auto`, `min-height: 0`, `padding:
+  12px 14px 14px`, 1px top border `color-mix(in srgb, var(--warning) 55%,
+  transparent)`, `--surface`, `box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35)`,
+  `max-height: 60dvh`, `overflow-y: auto`, `overscroll-behavior: contain`.
+  `.pwa-ask-k` is 11.5px/700 uppercase `--warning` at 0.06em; `.pwa-ask-n` is its
+  6px-indented `--muted`/500 count; `.pwa-ask-q` is 16px/600 at `line-height:
+  1.4`; `.pwa-ask-m` is 13.5px/1.5 `--muted`. `.pwa-opts` stacks 8px gaps at
   `margin-top: 12px` (`.pwa-row` lays them in a row with equal `.pwa-opt`
-  children); `.pwa-opt` is a 44px-min target (`padding: 0 14px`, 1px `--border`,
-  radius 12px, `--surface2`, disabled opacity 0.6); `.pwa-pri` fills `--accent`
-  with `--bg` text 700; `.pwa-dan` uses `color-mix` danger border 55% / fill 14%
-  and `--danger` text 700; `.pwa-field` is full width, 44px min, `margin-top:
-  12px`, `padding: 11px 14px`, 1px `--accent` border, radius 12px, `--bg`,
-  `--text`.
-- **Stop sheet** (`.pwa-scrim` / `.pwa-sheet`): a full-screen
-  `rgba(0, 0, 0, 0.5)` scrim; the sheet is fixed to the bottom edge, a 10px-gap
-  column, `padding: 18px 18px calc(18px + var(--pwa-bottom))`, 1px top border,
-  radius `22px 22px 0 0`, `--surface`. `.pwa-grip` is 40×4 `--border` at radius
-  999 (`margin: -6px auto 4px`); `.pwa-sheet-t` 17px, `.pwa-sheet-p` 14px/1.5
-  `--muted`; `.pwa-sheet .pwa-opt` is full-width centered.
-- **Fullscreen editor** (`.pwa-full`): fixed inset 0, 10px-gap column,
-  `padding: calc(12px + var(--pwa-top)) 14px calc(14px + var(--pwa-bottom))`,
-  `--bg`. `.pwa-full-t` is 17px/600 at `line-height: 1.35`; `.pwa-full-a` takes
-  the rest (`padding: 12px 14px`, 1px `--border`, radius 14px, `--surface`,
-  `--text`, `line-height: 1.5`, `resize: none`, focus border `--accent`).
+  children); `.pwa-opt` is a 48px-min target (`padding: 0 16px`, radius 16px,
+  `--surface2`, weight 600, disabled opacity 0.6); `.pwa-pri` fills `--accent`
+  with `--bg` text 700; `.pwa-dan` uses `color-mix(in srgb, var(--danger) 18%,
+  transparent)` fill and `--danger` text 700; `.pwa-field` is full width, 44px
+  min, `margin-top: 12px`, `padding: 11px 14px`, 1px `--accent` border, radius
+  12px, `--bg`, `--text`.
+- **Stop sheet and editor** (`.pwa-scrim` / `.pwa-sheet` / `.pwa-full`): a
+  full-screen `rgba(0, 0, 0, 0.5)` scrim; `.pwa-sheet` is fixed to the bottom
+  edge, a 16px-gap column, `max-height: 88%`, `overflow-y: auto`, `padding:
+  12px 16px calc(24px + var(--pwa-bottom))`, no top border, radius `20px 20px 0
+  0`, `--surface`. `.pwa-grip` is 40×4 `--border` radius 999 (`margin: 0 auto
+  4px`); `.pwa-sheet-t` 17px/600, `.pwa-sheet-p` 14px/1.55 `--muted`;
+  `.pwa-sheet .pwa-opt` is full-width centered. `.pwa-full` is fixed inset 0, a
+  10px-gap column, `padding: calc(12px + var(--pwa-top)) 14px calc(14px +
+  var(--pwa-bottom))`, `--bg`; `.pwa-full-t` is 17px/600 at `line-height: 1.35`;
+  `.pwa-full-a` takes the rest (`padding: 12px 14px`, 1px `--border`, radius
+  14px, `--surface`, `--text`, `line-height: 1.5`, `resize: none`, focus border
+  `--accent`).
 - **Agents** (`.pwa-group` / `.pwa-card` / `.pwa-asked`): group labels are 12px/
   600 uppercase `--faint` at 0.05em (`margin: 14px 16px 4px`); `.pwa-card` is a
   full-width-minus-32px button at `margin: 10px 16px 0`, `padding: 12px 14px`,
   1px `--border`, radius 14px, `--surface2`, active border `--accent`;
   `.pwa-card-top` is an 8px-gap flex with `.pwa-mark`, a 600 ellipsized
   `.pwa-nm`, `.pwa-meta` (12.5px `--faint`, `margin-top: 4px`) and `.pwa-step`
-  (monospace 12.5px `--muted`, `margin-top: 6px`). `.pwa-asked` is the prompt
-  card (`padding: 10px 12px`, 1px border, radius 12px, `--surface`) with an
-  11px/600 uppercase `--faint` title at 0.05em and 13px/1.45 `--muted` pre-wrap
-  body.
+  (monospace 12.5px `--muted`, `margin-top: 6px`, ellipsized). `.pwa-asked` is
+  the prompt card (`padding: 10px 12px`, 1px border, radius 12px, `--surface`)
+  with an 11px/600 uppercase `--faint` title at 0.05em and 13px/1.45 `--muted`
+  pre-wrap anywhere body.
 - **Workspace chips** (`.pwa-chipwrap` / `.pwa-chips` / `.pwa-chip`): a
-  header-bottom strip (`border-bottom: 1px --border`) with an 8px-gap, 16px
-  horizontal-padding, horizontal-only scroller (`scrollbar-width: none`, webkit
-  scrollbar hidden); chips are 44px-min pill buttons (`padding: 0 14px`, 1px
-  `--border`, radius 999, `--surface`, 13.5px/600 `--muted`), pressed `--tint` +
-  accent border/text. `.pwa-cl` ellipsizes at `max-width: 12em`; `.pwa-cd` is a
-  7px `--warning` dot; `.pwa-fade` is a 22px right-edge gradient from transparent
-  to `--bg`; `.pwa-ws` text is `--muted`.
-- **History** (`.pwa-histrow` / `.pwa-hist` / `.pwa-foot`): the inbox's closing
-  row is a 48px-min button (`width: calc(100% - 28px)`, `margin: 12px 14px 16px`,
-  `padding: 0 14px`, 1px `--border`, radius 14px, `--surface`, `--text`, 10px
-  gap, hover border `--accent`); `.pwa-hist` is a 1.8-stroke glyph; `.pwa-hn` is
+  header-bottom strip (`border-bottom: 0`) with an 8px-gap, `padding: 0 16px
+  12px` horizontal-only scroller (`scrollbar-width: none`, webkit scrollbar
+  hidden); chips are 44px-min pill buttons (`padding: 0 16px`, border 0, radius
+  999, `--surface`, 13px/600 `--muted`), pressed `--tint` + `--accent` with no
+  border. `.pwa-cl` ellipsizes at `max-width: 12em`; `.pwa-cd` is a 7px
+  `--warning` dot; `.pwa-fade` is a 22px right-edge gradient from transparent to
+  `--bg`; `.pwa-ws` text is `--muted`.
+- **History** (`.pwa-histrow`, `.pwa-hscreen`, `.pwa-hsearch`, `.pwa-saved`,
+  `.pwa-foot`): the inbox's closing row is a 56px-min `--surface` radius-16
+  button (`width: 100%`, `margin: 0`, `padding: 12px 16px`, 12px gap, hover
+  `--surface2`); `.pwa-hist` is a 1.8-stroke glyph; `.pwa-ht` 600; `.pwa-hn` is
   13px/600 `--faint` pushed right; `.pwa-chev` is an 18px `--faint` stroke-2
-  chevron; `.pwa-foot` is 12px `--faint` on `padding: 10px 16px 12px` with a top
-  border.
-- **Read-only transcript** (`.pwa-badge` / `.pwa-plain`): the badge is an
-  inline-flex 999px pill (`min-height: 26px`, `padding: 4px 10px`, 1px border,
-  11.5px/600 `--faint`, 6px gap, `margin: 10px 16px 0`) with a 1.7-stroke eye
-  glyph; `.pwa-plain` is a dashed 1px `--border` radius-14px `--surface` block
-  at `margin: 16px`, `padding: 16px` (h2 15px/1.4, p 13.5px/1.5 `--muted`).
-- **Loading skeleton** (`.pwa-skrow` / `.pwa-sk`): rows are 60px-min flex at
-  `padding: 14px 16px`, 12px gap; bars are `--surface2` (11px high, radius 6px;
-  `.pwa-g` 22×22 circle, `.pwa-t` 58% wide, `.pwa-m` 9px high at `margin-top:
-  9px`, `.pwa-a` 26×9 pushed right). Bars pulse (`pwa-pulse 1400ms ease-in-out
-  infinite`, 50% opacity 0.5) only under `prefers-reduced-motion: no-preference`.
-- **Dormant composer / refusal** (`.pwa-dock.pwa-warn` / `.pwa-refuse` /
-  `.pwa-act`): a warning dock's top border is `color-mix(in srgb, var(--warning)
-  55%, transparent)`; `.pwa-dockrow` is an 8px-gap flex at `margin: 6px 2px 0`;
-  `.pwa-solo` is a 44px-min quiet accent button (transparent, radius 10px,
-  `padding: 0 8px`, 13px/600, disabled `--faint`); `.pwa-refuse` is a 10px-gap
-  flex at `margin: 2px 2px 12px` with a 14.5px/1.45 sentence and a 20px
-  `--warning`/`--bg` "!" circle (`.pwa-ic`, 13px/800). `.pwa-act` is the 48px-min
-  full-width primary action (`padding: 0 14px`, 1px `--accent`, radius 14px,
-  `--accent`/`--bg`, 16px/700, 9px gap); `.pwa-ghost` turns it into the quiet
-  `--surface2`/`--text` 15px/600 variant; an entry box adjacent to an action
-  takes `margin-top: 12px`. `.pwa-said` is the one-line live region (`padding:
-  7px 16px`, 1px bottom border, `--tint`, 12.5px/1.4 `--text`); `.pwa-toast` is
-  the floating 40px-min pill above the dock (`bottom: calc(104px +
-  var(--pwa-bottom))`, centered, `padding: 10px 16px`, 1px `--border`, radius
-  999, `--surface2`, 13px/600, `box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5)`).
-- **Notification offer** (`.pwa-offer` / `.pwa-steps` / `.pwa-tiny`): the push
-  offer card has `margin: 12px 14px 0`, `padding: 14px`,
-  `--surface`, 1px `--border`, radius 16px; `.on` changes the border to
-  `color-mix(in srgb, var(--success) 40%, var(--border))`, `.warn` to
-  `color-mix(in srgb, var(--warning) 45%, var(--border))`. `.pwa-offer-h` is a
-  10px-gap flex with `align-items: flex-start` and its svg `flex: none;
-  margin-top: 2px`; `.pwa-offer-t` is 15px/600; `.pwa-offer-p` is 13.5px/1.5
-  `--muted` at `margin: 4px 0 0`; the card's `.pwa-act` takes `margin-top: 12px`;
-  `.pwa-offer-err` is 12.5px/1.45 `--danger` at `margin: 8px 0 0`. `.pwa-steps`
-  is a 6px-gap grid (`margin: 10px 0 0`, `padding: 0`, `list-style: none`,
-  `counter-reset: pwa-step`); each `li` is a `22px 1fr` grid with 6px gap,
+  chevron. The history screen has `.pwa-hscreen` flex column, `.pwa-hhead`
+  `--bg`; `.pwa-hsearch` is a 44px-min radius-999 `--surface` search pill
+  (`margin: 0 16px 12px`, `padding: 0 14px`, 8px gap, muted icon, 14px input,
+  accent `0 0 0 1px` ring on focus-within); `.pwa-hists` pads `8px 16px 24px`
+  (boxes flush, empty rows 24px); `.pwa-saved` is a `--surface` radius-16 row
+  (`padding: 16px`, 12px gap, hover `--surface2`, 8px between rows) with a
+  12px/500/16px tabular `--muted` count; `.pwa-foot` is 12px `--faint` on
+  `padding: 10px 16px 12px` with a top border.
+- **Read-only transcript, limit card and loading** (`.pwa-quick`, `.pwa-plain`,
+  `.pwa-limit`, `.pwa-skrow`, `.pwa-load`): `.pwa-quick` is a radius-12
+  `--surface` strip (`margin: 4px 16px 0`, `padding: 0 12px`, 8px gap) with a
+  12px/500/16px `--muted` label and a 44px-min accent 12px/600
+  `.pwa-quick-load` (disabled opacity 0.55); `.pwa-plain` is a dashed 1px
+  `--border` radius-14px `--surface` block at `margin: 16px`, `padding: 16px`
+  (h2 15px/1.4, p 13.5px/1.5 `--muted`); `.pwa-limit` centres a `padding: 24px
+  16px` column, `.pwa-limit-card` is a `--surface` radius-20px `padding: 24px`
+  column at 12px gaps, `.pwa-limit-ic` a 44×44 `--surface2` accent circle,
+  heading 17px/600/22px at −0.1px, body 14px/20px `--muted` at `max-width: 32ch`,
+  and `.pwa-limit-act` a 44px-min radius-999 accent pill (14px/600, disabled
+  opacity 0.55). `.pwa-skrow` is a 60px-min flex (`padding: 14px 16px`, 12px
+  gap); `.pwa-sk` bars are `--surface2` 11px high radius 6px (`.pwa-g` 22×22
+  circle, `.pwa-t` 58% wide, `.pwa-m` 9px high at `margin-top: 9px`, `.pwa-a`
+  26×9 pushed right). Bars pulse (`pwa-pulse 1400ms ease-in-out infinite`, 50%
+  opacity 0.5) only under `prefers-reduced-motion: no-preference`. `.pwa-load` is
+  a 24px-gap scroll column (`padding: 16px 16px 24px`) with a centered 12px/500
+  status line, `.pwa-spin` at 16px, 44px-high user-bubble skeleton blocks
+  (`.pwa-skb`, `max-width: 75%`, radius `16px 16px 4px 16px`) and 16px
+  `--surface` line bars; `.pwa-dock.pwa-off .pwa-entry` is opacity 0.75 and its
+  disabled controls use `--muted`.
+- **Dormant composer, refusal and splash** (`.pwa-dock.pwa-warn`, `.pwa-refuse`,
+  `.pwa-act`, `.pwa-said`, `.pwa-toast`, `.pwa-splash`): a warning dock's top
+  border is `color-mix(in srgb, var(--warning) 55%, transparent)`; `.pwa-refuse`
+  is a 10px-gap flex at `margin: 2px 2px 12px` with a 14.5px/1.45 sentence and a
+  20px `--warning`/`--bg` "!" circle (`.pwa-ic`, 13px/800); `.pwa-act` is the
+  48px-min full-width primary action (`padding: 0 14px`, 1px `--accent`, radius
+  14px, `--accent`/`--bg`, 16px/700, 9px gap; disabled opacity 0.55);
+  `.pwa-ghost` turns it into the quiet `--surface2`/`--text` 15px/600 variant;
+  an entry box adjacent to an action takes `margin-top: 12px`. `.pwa-said` is
+  the one-line live region (`padding: 7px 16px`, 1px bottom border, `--tint`,
+  12.5px/1.4 `--text`); `.pwa-toast` is the floating 40px-min pill above the dock
+  (`bottom: calc(104px + var(--pwa-bottom))`, centered, `padding: 10px 16px`, 1px
+  `--border`, radius 999, `--surface2`, 13px/600, `box-shadow: 0 6px 18px rgba(0,
+  0, 0, 0.5)`). The splash (`.pwa-splash`) is a fixed inset-0 z-1000 flex column
+  (`gap: clamp(18px, 4vh, 34px)`, `padding: max(24px, env(safe-area-inset-top,
+  0px)) 24px max(24px, env(safe-area-inset-bottom, 0px))`, `--bg`, `--text`,
+  `opacity: 1`, `transition: opacity 250ms ease-out`, pointer-events none), with
+  `.pwa-splash-rose` at `clamp(120px, 34vw, 168px)` (drop-shadow accent 28%,
+  `pwa-splash-bloom` 760ms cubic-bezier(0.22, 1, 0.36, 1) backwards),
+  `.pwa-splash-word` `min(300px, 78vw)`, and `.wm-cell`/`.wm-shadow` recoloured
+  `--rose` / rose 24% with `pwa-splash-type` / `pwa-splash-shadow` 270ms ease-out
+  `calc(var(--d) * 0.55)` backwards; `.pwa-splash-out` is opacity 0.
+- **Notification sheet** (`.pwa-notif-*`, `.pwa-toggle`, `.pwa-offer-*`,
+  `.pwa-steps`, `.pwa-tiny`): `.pwa-notif-head` is a space-between 12px-gap flex;
+  `.pwa-notif-title` is an 8px-gap flex with a 10px `.pwa-notif-dot` (`--muted`,
+  `--success` when `data-on='true'`); `.pwa-toggle` is a 48×28 radius-999
+  `--surface2` switch (`padding: 4px`, `--accent` when pressed, disabled opacity
+  0.6) whose 20px `--muted` `.pwa-toggle-thumb` turns `--bg` and translates 20px
+  over 120ms ease-out. `.pwa-offer-h` is a 10px-gap flex with a top-2px icon;
+  `.pwa-offer-t` is 15px/600; `.pwa-offer-p` is 13.5px/1.5 `--muted` at `margin:
+  4px 0 0`; `.pwa-offer-err` is 12.5px/1.45 `--danger` at `margin: 8px 0 0`.
+  `.pwa-steps` is a 6px-gap grid (`margin: 10px 0 0`, `padding: 0`, `list-style:
+  none`, `counter-reset: pwa-step`); each `li` is a `22px 1fr` grid with 6px gap,
   13.5px/1.45 `--muted`, and its `li::before` is a 20×20 round counter
   (`counter-increment: pwa-step`, `content: counter(pwa-step)`, radius 50%,
   `--tint` fill, `--accent` text, 11px/700). `.pwa-tiny` is 12px/1.45 `--faint`
   at `margin: 10px 0 0`.
+- **Tasks tab** (`.pwa-tasks` / `.pwa-task-*` / `.pwa-todo-*`): `.pwa-tasks`
+  pads `4px 16px 24px`; `.pwa-task-sum` is an 8px-gap column; `.pwa-task-head`
+  is a 12px-gap flex with a 16px/700 tabular `.pwa-task-n` and a 6px radius-999
+  `--surface2` `.pwa-task-bar` whose `--accent` fill is radius 999;
+  `.pwa-task-counts` is a 12px/16px `--muted` line. `.pwa-todo-section` blocks
+  sit at `margin-top: 18px`; `.pwa-todo-group` is 11.5px/700 uppercase `--muted`
+  at 0.06em (`margin: 0 0 8px`); `.pwa-todo-list` is an 8px-gap column
+  (`margin: 0`); each `.pwa-todo-item` is a `--surface` card (`padding: 12px
+  14px`, 1px `--border`, radius 12px); `.pwa-todo-title` is a flex-start 8px-gap
+  15px/20px 600 `text-wrap: pretty` line with a 16px-wide `.pwa-todo-mark`
+  (15px/20px; `--faint` at rest, `--success` done, `--accent` in-progress,
+  `--warning` blocked) and `.pwa-todo-text` wrapping anywhere; `.pwa-todo-note`
+  is 12.5px/17px tabular `--faint` at `margin: 4px 0 0 24px`; `.pwa-sr` is the
+  screen-reader-only class and `.pwa-task-truncated` is 12px/16px `--faint` at
+  `margin: 12px 0 0`.

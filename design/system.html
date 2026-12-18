@@ -6,13 +6,13 @@
 <title>gentle-desk design system</title>
 <style>
   /* Tokens copied verbatim from apps/desktop/src/theme.css (all six blocks). */
-  :root, [data-theme='dark'] { --bg:#0e1116; --surface:#151a21; --surface2:#1c222b; --border:#2b333d; --text:#e4e8ee; --muted:#9aa4b2; --faint:#7d8593; --accent:#7aa2f7; --tint:rgba(122, 162, 247, 0.14); --success:#7edc9a; --warning:#e7b455; --danger:#ff8585; --shadow:0 8px 24px rgba(0, 0, 0, 0.45); --row-h:34px; }
-  [data-theme='light'] { --bg:#f2f4f7; --surface:#ffffff; --surface2:#e9edf2; --border:#cfd5dd; --text:#17202a; --muted:#576272; --faint:#6b7686; --accent:#2e5bd7; --tint:rgba(46, 91, 215, 0.1); --success:#166e38; --warning:#8a5800; --danger:#c22f37; --shadow:0 8px 24px rgba(23, 32, 42, 0.18); --row-h:34px; }
-  [data-theme='Gentle'] { --bg:#06080f; --surface:#06080f; --surface2:#0d0f14; --border:#313342; --text:#f3f6f9; --muted:#8394a3; --faint:#96a2b0; --accent:#7fb4ca; --tint:#161d2e; --success:#b7cc85; --warning:#deba87; --danger:#cb7c94; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
-  [data-theme='Gentleman-Cute'] { --bg:#060407; --surface:#100a0f; --surface2:#100a0f; --border:#563040; --text:#f6eff3; --muted:#a78e9b; --faint:#d7a0b8; --accent:#f095c8; --tint:#2a1523; --success:#b4e7c7; --warning:#f2b86d; --danger:#ff718f; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
-  [data-theme='Gentleman-Sexy'] { --bg:#060407; --surface:#100a0f; --surface2:#100a0f; --border:#563040; --text:#f6eff3; --muted:#a78e9b; --faint:#d7a0b8; --accent:#f43888; --tint:#2e0f1f; --success:#d2cbd0; --warning:#f2b86d; --danger:#ff718f; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
+  :root, [data-theme='dark'] { --bg:#0e1116; --surface:#151a21; --surface2:#1c222b; --border:#2b333d; --text:#e4e8ee; --muted:#9aa4b2; --faint:#7d8593; --accent:#7aa2f7; --rose:#ff76c4; --tint:rgba(122, 162, 247, 0.14); --success:#7edc9a; --warning:#e7b455; --danger:#ff8585; --shadow:0 8px 24px rgba(0, 0, 0, 0.45); --row-h:34px; }
+  [data-theme='light'] { --bg:#f2f4f7; --surface:#ffffff; --surface2:#e9edf2; --border:#cfd5dd; --text:#17202a; --muted:#576272; --faint:#6b7686; --accent:#2e5bd7; --rose:#ff76c4; --tint:rgba(46, 91, 215, 0.1); --success:#166e38; --warning:#8a5800; --danger:#c22f37; --shadow:0 8px 24px rgba(23, 32, 42, 0.18); --row-h:34px; }
+  [data-theme='Gentle'] { --bg:#06080f; --surface:#06080f; --surface2:#0d0f14; --border:#313342; --text:#f3f6f9; --muted:#8394a3; --faint:#96a2b0; --accent:#7fb4ca; --rose:#ff76c4; --tint:#161d2e; --success:#b7cc85; --warning:#deba87; --danger:#cb7c94; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
+  [data-theme='Gentleman-Cute'] { --bg:#060407; --surface:#100a0f; --surface2:#100a0f; --border:#563040; --text:#f6eff3; --muted:#a78e9b; --faint:#d7a0b8; --accent:#f095c8; --rose:#ff76c4; --tint:#2a1523; --success:#b4e7c7; --warning:#f2b86d; --danger:#ff718f; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
+  [data-theme='Gentleman-Sexy'] { --bg:#060407; --surface:#100a0f; --surface2:#100a0f; --border:#563040; --text:#f6eff3; --muted:#a78e9b; --faint:#d7a0b8; --accent:#f43888; --rose:#ff76c4; --tint:#2e0f1f; --success:#d2cbd0; --warning:#f2b86d; --danger:#ff718f; --shadow:0 8px 24px rgba(0, 0, 0, 0.6); --row-h:34px; }
   @media (prefers-color-scheme: light) {
-    [data-theme='system'] { --bg:#f2f4f7; --surface:#ffffff; --surface2:#e9edf2; --border:#cfd5dd; --text:#17202a; --muted:#576272; --faint:#6b7686; --accent:#2e5bd7; --tint:rgba(46, 91, 215, 0.1); --success:#166e38; --warning:#8a5800; --danger:#c22f37; --shadow:0 8px 24px rgba(23, 32, 42, 0.18); --row-h:34px; }
+    [data-theme='system'] { --bg:#f2f4f7; --surface:#ffffff; --surface2:#e9edf2; --border:#cfd5dd; --text:#17202a; --muted:#576272; --faint:#6b7686; --accent:#2e5bd7; --rose:#ff76c4; --tint:rgba(46, 91, 215, 0.1); --success:#166e38; --warning:#8a5800; --danger:#c22f37; --shadow:0 8px 24px rgba(23, 32, 42, 0.18); --row-h:34px; }
   }
   [data-theme='dark'], [data-theme='Gentle'], [data-theme='Gentleman-Cute'], [data-theme='Gentleman-Sexy'] { color-scheme: dark; }
   [data-theme='light'] { color-scheme: light; }
@@ -26,17 +26,16 @@
     --settings-chrome: 180px;
   }
   @media (max-width: 900px) { :root { --chrome-row-h: 48px; } }
-  .usecs { --ucols: 96px minmax(0, 1fr) 46px 112px; }
 
   /* apps/desktop/phone/src/phone.css : the phone's two safe-area tokens */
   :root {
     --pwa-top: 4px;
-    --pwa-bottom: 20px;
+    --pwa-bottom: 48px;
   }
   @supports (padding: env(safe-area-inset-bottom)) {
     :root {
       --pwa-top: max(env(safe-area-inset-top, 0px), 4px);
-      --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 20px);
+      --pwa-bottom: max(env(safe-area-inset-bottom, 0px), 48px);
     }
   }
 
@@ -113,9 +112,9 @@
   .radii { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
   .radii code { display: block; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 10.5px; color: var(--faint); margin-top: 4px; text-align: center; }
   .radii i { display: block; width: 52px; height: 36px; background: var(--surface2); border: 1px solid var(--border); }
-  .r3 { border-radius: 3px; } .r4 { border-radius: 4px; } .r6 { border-radius: 6px; } .r8 { border-radius: 8px; }
-  .r10 { border-radius: 10px; } .r12 { border-radius: 12px; } .r14 { border-radius: 14px; }
-  .r16 { border-radius: 16px; } .r18 { border-radius: 18px; } .r22 { border-radius: 22px 22px 0 0; } .r999 { border-radius: 999px; }
+  .r2 { border-radius: 2px; } .r3 { border-radius: 3px; } .r4 { border-radius: 4px; } .r5 { border-radius: 5px; } .r6 { border-radius: 6px; }
+  .r7 { border-radius: 7px; } .r8 { border-radius: 8px; } .r9 { border-radius: 9px; } .r10 { border-radius: 10px; } .r12 { border-radius: 12px; }
+  .r14 { border-radius: 14px; } .r16 { border-radius: 16px; } .r18 { border-radius: 18px; } .r20 { border-radius: 20px; } .r999 { border-radius: 999px; }
   .elev { height: 44px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); box-shadow: var(--shadow); }
   .rowh { height: var(--row-h); display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; color: var(--muted); }
   .tokenrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -143,9 +142,6 @@
   .ic.fill { width: 36px; height: 36px; border-radius: 999px; background: var(--accent); color: var(--bg); }
   .ic.fill:hover { background: var(--accent); color: var(--bg); box-shadow: none; filter: brightness(1.1); }
   .ic.danger { color: var(--danger); }
-  .ic.stop { width: 32px; height: 32px; }
-  .ic.stop:hover:not([aria-disabled='true']) { background: var(--danger); color: var(--bg); box-shadow: none; }
-  .ic.stop[aria-disabled='true'] { color: var(--faint); opacity: 1; }
 
   /* dialog */
   .demo-dlg { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: var(--shadow); }
@@ -156,6 +152,22 @@
   .demo-dlg .why { font-size: 13px; line-height: 1.55; margin: 10px 0 0; }
   .demo-dlg .why b { color: var(--text); font-weight: 600; }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  /* thread drawer + view modal (apps/desktop/src/app.css) */
+  .drawer-demo { display: flex; height: 220px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+  .drawer-chat { flex: 1; min-width: 0; padding: 12px 14px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .thread-drawer { flex: 0 0 clamp(260px, 36vw, 420px); max-width: 55%; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--border); }
+  .td-head { flex: none; display: flex; align-items: center; gap: 8px; height: var(--chrome-row-h); padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); }
+  .td-title { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .td-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .td-body > .ht { flex: 1 1 0; min-height: 0; height: auto; padding: 12px 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .vm-demo { display: flex; flex-direction: column; height: 220px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  .vm-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--border); }
+  .vm-head .dt { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; }
+  .vm-sub { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; align-self: baseline; white-space: nowrap; }
+  .vm-head.with-sub .dt { flex: none; font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .vm-action, .vm-close { flex: none; }
+  .vm-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
 
   /* menu */
   .menu { min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px 0; overflow: hidden; z-index: 15; }
@@ -306,19 +318,23 @@
   .pill:hover { background: var(--surface2); }
   .pill b { color: var(--text); font-weight: 600; }
 
-  /* status panel usage row */
-  .uprov-demo { width: 100%; }
-  .uprov-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; }
-  .uname { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; font-weight: 600; color: var(--text); }
-  .uplan { color: var(--faint); font-size: 12px; text-align: right; }
-  .ulimit-head { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
-  .uwindow { display: grid; grid-template-columns: var(--ucols); align-items: center; gap: 0 12px; padding: 4px 0; color: var(--text); font-size: 12.5px; line-height: 1.4; }
-  .ulabel { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ubar { display: block; width: 100%; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
-  .ubar i { display: block; height: 100%; min-width: 4px; border-radius: 3px; background: var(--accent); }
-  .ubar.warning i { background: var(--warning); } .ubar.danger i { background: var(--danger); }
-  .upercent { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-  .ureset { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+  /* usage pane cards (apps/desktop/src/app.css .ucards / .ucard / .uwindow) */
+  .ucards { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .ucard { width: 100%; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface2); }
+  .ucard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .uname { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .uplan { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+  .ubadge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .uwindows { display: flex; flex-direction: column; gap: 8px; }
+  .uwindow { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; color: var(--text); font-size: 12.5px; line-height: 1.4; }
+  .ulabel { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ubar { display: block; width: 100%; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .ubar i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: var(--accent); }
+  .ubar.danger i { background: var(--danger); }
+  .ushare { display: inline-flex; align-items: baseline; justify-content: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .upercent { color: var(--text); font-size: 12px; font-weight: 600; }
+  .upercent.reached { color: var(--danger); }
+  .ureset { color: var(--muted); font-size: 12px; }
 
   /* activity + marks + motion */
   .activity { display: flex; align-items: center; color: var(--muted); font-size: 13px; }
@@ -343,19 +359,26 @@
   .phone-token { display: inline-flex; gap: 8px; align-items: baseline; border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--surface2); font-size: 12px; color: var(--muted); }
   .phone-token code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: var(--text); }
   .phone-row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-  .phone { width: 360px; height: 620px; flex: none; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; position: relative; }
+  .phone { width: 360px; height: 680px; flex: none; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; position: relative; }
   .phone > .pwa-app { position: relative; display: flex; flex-direction: column; height: 100%; padding-top: var(--pwa-top); padding-bottom: var(--pwa-bottom); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
-  .pwa-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  .pwa-top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--border); }
-  .pwa-back { width: 44px; height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent); cursor: pointer; }
-  .pwa-back:hover { background: var(--surface2); }
-  .pwa-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .pwa-vh, .pwa-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .pwa-top { display: flex; align-items: center; gap: 10px; padding: 16px 16px 10px; border-bottom: 0; }
+  .pwa-back { width: 44px; height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--accent); cursor: pointer; flex: none; }
+  .pwa-back:hover, .pwa-bell:hover, .pwa-new:hover, .pwa-more:hover { background: var(--surface2); }
+  .pwa-back svg, .pwa-new svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .pwa-bell { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+  .pwa-bell svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pwa-bell-dot { position: absolute; top: 11px; right: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--success); border: 2px solid var(--bg); }
+  .pwa-new { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--accent); cursor: pointer; }
   .pwa-hd { flex: 1; min-width: 0; }
   .pwa-title { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pwa-title.small { font-size: 16px; font-weight: 600; }
   .pwa-ctx { margin: 1px 0 0; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pwa-live { display: flex; align-items: center; flex: none; }
   .pwa-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .pwa-online { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .pwa-online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+  .pwa-online.reconnecting .pwa-online-dot { background: var(--warning); }
   .pwa-band { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: color-mix(in srgb, var(--warning) 12%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); color: var(--warning); font-size: 12.5px; }
   .pwa-band-note { color: var(--muted); }
   .pwa-spin { flex: none; width: 13px; height: 13px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: tc-spin 900ms linear infinite; }
@@ -364,32 +387,49 @@
   .pwa-sg { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   .pwa-sg[aria-selected='true'] { background: var(--tint); color: var(--accent); }
   .pwa-n { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 800; }
+  .pwa-view { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .pwa-view[hidden] { display: none; }
   .pwa-list { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
-  .pwa-box { display: block; margin: 12px 14px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-  .pwa-box.need { border-color: color-mix(in srgb, var(--warning) 55%, transparent); box-shadow: inset 3px 0 0 var(--warning); }
-  .pwa-bh { display: flex; align-items: center; gap: 8px; padding: 11px 14px 7px; color: var(--faint); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .pwa-inbox { padding: 0 16px 24px; }
+  .pwa-box { display: block; margin: 0 0 24px; background: transparent; border: 0; border-radius: 16px; overflow: hidden; }
+  .pwa-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
   .pwa-box.need .pwa-bh { color: var(--warning); }
-  .pwa-c { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 11px; letter-spacing: 0; }
-  .pwa-box.need .pwa-c { background: var(--warning); color: var(--bg); }
-  .pwa-chat { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .pwa-chat:last-child { border-bottom: 0; }
-  .pwa-chat:active { background: var(--surface2); }
+  .pwa-box.pwa-group-working .pwa-bh { color: var(--accent); }
+  .pwa-box.pwa-group-new .pwa-bh { color: var(--text); }
+  .pwa-c { display: inline-block; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .pwa-chat { display: flex; align-items: stretch; width: 100%; margin-top: 8px; border: 0; border-radius: 16px; background: var(--surface); color: inherit; }
+  .pwa-chat.held { background: var(--surface2); }
+  .pwa-open { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; min-height: 64px; padding: 12px 0 12px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pwa-open:active { background: var(--surface2); border-radius: 16px 0 0 16px; }
+  .pwa-anchor { position: relative; display: flex; flex: none; min-width: 0; }
+  .pwa-bubble { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); z-index: 4; margin: 0; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); pointer-events: none; }
+  .pwa-more { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--faint); cursor: pointer; }
+  .pwa-more svg { width: 18px; height: 18px; fill: currentColor; }
   .pwa-mk { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
-  .pwa-idle { width: 9px; height: 9px; border: 1.5px solid var(--border); border-radius: 50%; }
+  .pwa-dot { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
+  .pwa-dot-need { background: var(--warning); }
+  .pwa-dot-new { background: var(--accent); }
+  .pwa-dot-open { border: 1.5px solid var(--muted); }
+  .pwa-work { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
   .pwa-body { flex: 1; min-width: 0; }
-  .pwa-t { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pwa-s { display: block; margin-top: 2px; color: var(--faint); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pwa-ago { flex: none; color: var(--faint); font-size: 12px; }
-  .pwa-chipwrap { position: relative; flex: none; border-bottom: 1px solid var(--border); }
-  .pwa-chips { display: flex; align-items: center; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
+  .pwa-t { display: block; font-size: 15px; line-height: 1.35; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-s { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-box.pwa-group-new .pwa-s { color: var(--text); }
+  .pwa-folder { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .pwa-folder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-ago { flex: none; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pwa-box.need .pwa-ago { color: var(--warning); }
+  .pwa-box.pwa-group-working .pwa-ago { color: var(--accent); }
+  .pwa-chipwrap { position: relative; flex: none; border-bottom: 0; }
+  .pwa-chips { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; overflow-x: auto; scrollbar-width: none; }
   .pwa-chips::-webkit-scrollbar { display: none; }
-  .pwa-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-  .pwa-chip[aria-pressed='true'] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+  .pwa-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pwa-chip[aria-pressed='true'] { background: var(--tint); border-color: transparent; color: var(--accent); }
   .pwa-cl { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pwa-cd { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
   .pwa-fade { position: absolute; top: 0; right: 0; bottom: 0; width: 22px; pointer-events: none; background: linear-gradient(to right, transparent, var(--bg)); }
-  .pwa-histrow { display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); min-height: 48px; margin: 12px 14px 16px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  .pwa-histrow:hover { border-color: var(--accent); }
+  .pwa-histrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 0; padding: 12px 16px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .pwa-histrow:hover { background: var(--surface2); }
   .pwa-histrow .pwa-mk { color: var(--faint); }
   .pwa-hist { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .pwa-ht { font-weight: 600; }
@@ -399,19 +439,36 @@
   .pwa-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
   .pwa-thread { display: flex; flex-direction: column; gap: 14px; padding: 16px; min-width: 0; }
   .pwa-u { align-self: flex-end; max-width: 85%; padding: 9px 14px; background: var(--tint); border-radius: 16px 16px 4px 16px; line-height: 1.45; }
+  .pwa-u .ut { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .pwa-a { line-height: 1.55; min-width: 0; }
+  .pwa-drop, .pwa-sub { margin: 0; color: var(--faint); font-size: 12.5px; }
+  .pwa-sub { padding: 12px 16px 0; }
+  .pwa-empty { margin: 16px; padding: 28px 8px; color: var(--muted); font-size: 13px; text-align: center; }
+  .pwa-inbox .pwa-empty { margin: 0 0 24px; padding: 24px 0; font-size: 14px; line-height: 20px; text-wrap: pretty; }
   .pwa-pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--bg); font: inherit; font-size: 13.5px; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); cursor: pointer; }
-  .pwa-dock { flex: none; padding: 10px 12px 10px; border-top: 1px solid var(--border); background: var(--surface); }
-  .pwa-entry { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding: 6px 6px 6px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+  .pwa-dock { flex: none; padding: 8px 12px 6px; border-top: 1px solid var(--border); background: var(--surface); }
+  .pwa-entry { display: flex; align-items: flex-end; gap: 6px; min-width: 0; padding: 6px; border: 1px solid transparent; border-radius: 16px; background: var(--surface2); }
   .pwa-entry:focus-within { border-color: var(--accent); }
-  .pwa-ta { flex: 1; min-width: 0; min-height: 32px; max-height: 132px; padding: 6px 0; color: var(--faint); line-height: 1.4; }
+  .pwa-clip { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+  .pwa-clip:hover { background: var(--surface2); color: var(--text); }
+  .pwa-clip svg, .pwa-sendb svg, .pwa-offer-h svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .pwa-clip svg { width: 21px; height: 21px; stroke-width: 2; }
+  .pwa-strip { display: flex; gap: 8px; padding: 2px 2px 10px; overflow: hidden; }
+  .pwa-doc { position: relative; flex: none; height: 64px; min-width: 150px; max-width: 170px; padding: 8px 30px 8px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); display: flex; flex-direction: column; justify-content: center; }
+  .pwa-doc-nm { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pwa-doc-sz { color: var(--faint); font-size: 11.5px; }
+  .pwa-ta { flex: 1; min-width: 0; min-height: 32px; max-height: 132px; padding: 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; line-height: 1.4; resize: none; overflow-y: hidden; }
+  .pwa-ta::placeholder { color: var(--faint); }
   .pwa-sendb, .pwa-stopb { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
   .pwa-sendb { background: var(--accent); color: var(--bg); }
+  .pwa-sendb:disabled { background: var(--surface2); color: var(--muted); opacity: 0.5; cursor: default; }
+  .pwa-sendb svg { width: 20px; height: 20px; stroke-width: 2.4; }
   .pwa-stopb { background: color-mix(in srgb, var(--danger) 16%, transparent); }
   .pwa-stopb i { width: 12px; height: 12px; border-radius: 3px; background: var(--danger); }
-  .pwa-hint, .pwa-note { margin: 6px 4px 0; color: var(--faint); font-size: 12px; line-height: 1.4; }
+  .pwa-hint, .pwa-note { margin: 4px 4px 0; color: var(--faint); font-size: 12px; line-height: 1.4; }
   .pwa-note { color: var(--warning); }
-  .pwa-ask { flex: none; padding: 12px 14px 14px; border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); background: var(--surface); box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35); }
+  .pwa-note-warn { display: flex; gap: 8px; margin: 0; color: var(--warning); font-size: 13px; line-height: 1.45; }
+  .pwa-ask { flex: 0 1 auto; min-height: 0; padding: 12px 14px 14px; border-top: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); background: var(--surface); box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35); max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
   .pwa-ask-k { margin: 0; color: var(--warning); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
   .pwa-ask-n { margin-left: 6px; color: var(--muted); font-weight: 500; }
   .pwa-ask-q { display: block; margin: 6px 0 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
@@ -419,26 +476,57 @@
   .pwa-opts, .pwa-row { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
   .pwa-row { flex-direction: row; }
   .pwa-row .pwa-opt { flex: 1; text-align: center; }
-  .pwa-opt { min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .pwa-opt.pwa-pri { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; }
-  .pwa-opt.pwa-dan { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 700; }
+  .pwa-opt { min-height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--surface2); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .pwa-opt:disabled { opacity: 0.6; cursor: default; }
+  .pwa-opt.pwa-pri { border-color: transparent; background: var(--accent); color: var(--bg); font-weight: 700; }
+  .pwa-opt.pwa-dan { border-color: transparent; background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); font-weight: 700; }
+  .pwa-field { width: 100%; min-height: 44px; margin-top: 12px; padding: 11px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; }
   .pwa-said { flex: none; padding: 7px 16px; border-bottom: 1px solid var(--border); background: var(--tint); color: var(--text); font-size: 12.5px; line-height: 1.4; }
   .pwa-toast { position: absolute; left: 50%; bottom: calc(104px + var(--pwa-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
-  .pwa-act { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent); color: var(--bg); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-  .pwa-act.pwa-ghost { border-color: var(--border); background: var(--surface2); color: var(--text); font-size: 15px; font-weight: 600; }
-  .pwa-offer { margin: 12px 14px 0; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
-  .pwa-offer.on { border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
-  .pwa-offer.warn { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); }
+  .pwa-scrim { position: fixed; inset: 0; padding: 0; border: 0; background: rgba(0, 0, 0, 0.5); cursor: pointer; }
+  .pwa-sheet { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 16px; max-height: 88%; overflow-y: auto; padding: 12px 16px calc(24px + var(--pwa-bottom)); border-top: 0; border-radius: 20px 20px 0 0; background: var(--surface); }
+  /* Artboard preview: the real sheet/scrim are fixed to the viewport; inside the phone frame they fill the frame. */
+  .phone .pwa-scrim, .phone .pwa-sheet { position: absolute; }
+  .pwa-grip { width: 40px; height: 4px; margin: 0 auto 4px; border-radius: 999px; background: var(--border); flex: none; }
+  .pwa-sheet-t { margin: 0; font-size: 17px; font-weight: 600; }
+  .pwa-sheet-p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .pwa-sheet .pwa-opt { width: 100%; text-align: center; }
+  .pwa-notif-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .pwa-notif-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .pwa-notif-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .pwa-notif-dot[data-on='true'] { background: var(--success); }
+  .pwa-toggle { position: relative; flex: none; width: 48px; height: 28px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface2); cursor: pointer; }
+  .pwa-toggle[aria-pressed='true'] { background: var(--accent); }
+  .pwa-toggle-thumb { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform 120ms ease-out, background 120ms ease-out; }
+  .pwa-toggle[aria-pressed='true'] .pwa-toggle-thumb { background: var(--bg); transform: translateX(20px); }
   .pwa-offer-h { display: flex; gap: 10px; align-items: flex-start; }
   .pwa-offer-h svg { flex: none; margin-top: 2px; }
-  .pwa-offer-t { font-weight: 600; font-size: 15px; }
+  .pwa-offer-t { margin: 0; font-weight: 600; font-size: 15px; }
   .pwa-offer-p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
-  .pwa-offer .pwa-act { margin-top: 12px; }
   .pwa-offer-err { margin: 8px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.45; }
   .pwa-steps { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: pwa-step; }
   .pwa-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
   .pwa-steps li::before { counter-increment: pwa-step; content: counter(pwa-step); width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 700; }
   .pwa-tiny { margin: 10px 0 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
+  .pwa-tasks { padding: 4px 16px 24px; }
+  .pwa-task-sum { display: flex; flex-direction: column; gap: 8px; }
+  .pwa-task-head { display: flex; align-items: center; gap: 12px; }
+  .pwa-task-n { flex: none; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pwa-task-bar { flex: 1; height: 6px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .pwa-task-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .pwa-task-counts { margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; }
+  .pwa-todo-section { margin-top: 18px; }
+  .pwa-todo-group { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .pwa-todo-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .pwa-todo-item { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .pwa-todo-title { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--text); font-size: 15px; line-height: 20px; font-weight: 600; text-wrap: pretty; }
+  .pwa-todo-mark { flex: none; display: inline-block; width: 16px; text-align: center; color: var(--faint); font-size: 15px; line-height: 20px; }
+  .pwa-todo-item[data-mark='done'] .pwa-todo-mark { color: var(--success); }
+  .pwa-todo-item[data-mark='in-progress'] .pwa-todo-mark { color: var(--accent); }
+  .pwa-todo-item[data-mark='blocked'] .pwa-todo-mark { color: var(--warning); }
+  .pwa-todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pwa-todo-note { margin: 4px 0 0 24px; color: var(--faint); font-size: 12.5px; line-height: 17px; font-variant-numeric: tabular-nums; text-wrap: pretty; overflow-wrap: anywhere; }
+  .pwa-task-truncated { margin: 12px 0 0; color: var(--faint); font-size: 12px; line-height: 16px; }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
@@ -456,7 +544,7 @@
     <button type="button" aria-pressed="false" onclick="setTheme('Gentleman-Cute', this)">Gentleman-Cute</button>
     <button type="button" aria-pressed="false" onclick="setTheme('Gentleman-Sexy', this)">Gentleman-Sexy</button>
     <button type="button" aria-pressed="false" onclick="setTheme('system', this)">system</button>
-    <p class="live" id="live">synced 2026-12-15 · theme.css · app.css · phone.css</p>
+    <p class="live" id="live">synced 2026-12-17 · theme.css · app.css · phone.css</p>
   </header>
 
   <main>
@@ -473,7 +561,7 @@
       <p class="label">--chat-max · 880px · --fresh-max · 720px</p>
       <div class="rowh" style="justify-content:space-between"><span>thread + composer line up here</span><span class="mono" style="font-size:11.5px">880px</span></div>
       <p class="label">--chrome-row-h · 52px (48px ≤ 900px) · --settings-chrome · 180px</p>
-      <div class="rowh" style="justify-content:space-between"><span>chat header / status tablist</span><span class="mono" style="font-size:11.5px">52px</span></div>
+      <div class="rowh" style="justify-content:space-between"><span>chat header / status tablist / drawer header</span><span class="mono" style="font-size:11.5px">52px</span></div>
       <p class="label">--shadow</p>
       <div class="elev"></div>
     </section>
@@ -483,11 +571,11 @@
       <p class="src">Source: apps/desktop/src/app.css; phone base in apps/desktop/phone/src/phone.css</p>
       <div class="type">
         <p class="t26">26px / 600 — welcome h1</p>
-        <p class="t20">20px / 600 — new-session title</p>
+        <p class="t20">20px / 600–700 — new-session title, view-modal title</p>
         <p class="t18">18px / 600 — markdown h1, phone title</p>
         <p class="t16">16px / 600 — modal title, h2, phone question</p>
         <p class="t15">15px / 600 — dialog title, pane heading, phone body</p>
-        <p class="t14">14px — the body voice of the app</p>
+        <p class="t14">14px — the body voice, usage provider name</p>
         <p class="t13">13px — base UI text, menus, rows, notices</p>
         <p class="t125">12.5px — quiet pane lines, subtabs, consequence lines</p>
         <p class="t12">12px — hints, secondary lines, key hints</p>
@@ -521,23 +609,27 @@
       <h2 id="c-radius">Radius</h2>
       <p class="src">Source: apps/desktop/src/app.css, apps/desktop/phone/src/phone.css</p>
       <div class="radii">
+        <div><i class="r2"></i><code>2</code></div>
         <div><i class="r3"></i><code>3</code></div>
         <div><i class="r4"></i><code>4</code></div>
+        <div><i class="r5"></i><code>5</code></div>
         <div><i class="r6"></i><code>6</code></div>
+        <div><i class="r7"></i><code>7</code></div>
         <div><i class="r8"></i><code>8</code></div>
+        <div><i class="r9"></i><code>9</code></div>
         <div><i class="r10"></i><code>10</code></div>
         <div><i class="r12"></i><code>12</code></div>
         <div><i class="r14"></i><code>14</code></div>
         <div><i class="r16"></i><code>16</code></div>
         <div><i class="r18"></i><code>18</code></div>
-        <div><i class="r22"></i><code>22</code></div>
+        <div><i class="r20"></i><code>20</code></div>
         <div><i class="r999"></i><code>999</code></div>
       </div>
     </section>
 
     <section class="wide" aria-labelledby="c-buttons">
       <h2 id="c-buttons">Buttons · icon buttons · marks · motion</h2>
-      <p class="src">Source: apps/desktop/src/app.css, apps/desktop/src/helpers/HelperThread.svelte</p>
+      <p class="src">Source: apps/desktop/src/app.css</p>
       <div class="rowbtns">
         <button class="btn" type="button">Default</button>
         <button class="btn primary" type="button">Primary</button>
@@ -548,8 +640,7 @@
         <button class="ic" type="button" aria-label="More" data-tip="Chat actions">⋯</button>
         <button class="ic" type="button" aria-disabled="true" aria-label="More (unavailable)">⋯</button>
         <button class="ic fill" type="button" aria-label="Send">↑</button>
-        <button class="ic danger stop" type="button" aria-label="Stop helper">■</button>
-        <button class="ic stop" type="button" aria-disabled="true" aria-label="Stop helper (not running)">■</button>
+        <button class="ic danger" type="button" aria-label="Danger action">■</button>
       </div>
       <p class="label">Working mark · pulse 1.2s + arc turn 0.9s; still under reduced motion</p>
       <div class="marks">
@@ -562,7 +653,8 @@
         <li><code>120ms ease</code> hover/selection transitions; <code>100ms ease</code> copy opacity; <code>wm-type / wm-shadow 460ms ease-out var(--d) backwards</code> wordmark.</li>
         <li><code>pane-in 120ms ease both</code> settings pane; <code>pulse 1.2s ease-in-out infinite</code> Working mark; <code>tc-spin 0.9s linear infinite</code> spinners and mark arc; <code>activity-pulse 1.2s</code> stagger 0.2/0.4s.</li>
         <li><code>install-progress-travel 1.6s ease-in-out infinite</code>; <code>breathe 1.4s ease-in-out infinite</code> recording mark; <code>spin 900ms linear infinite</code> dictation spinner; <code>pwa-pulse 1400ms ease-in-out infinite</code> phone skeleton (no-preference only).</li>
-        <li>Reduced motion kills every transition and animation; Working mark and its arc stay still; phone <code>.pwa-spin</code> stops.</li>
+        <li><code>pwa-splash-bloom 760ms cubic-bezier(0.22, 1, 0.36, 1) backwards</code>; <code>pwa-splash-type / pwa-splash-shadow 270ms ease-out calc(var(--d) * 0.55) backwards</code>; phone <code>.pwa-wschev</code> / <code>.pwa-toggle-thumb</code> <code>120ms ease-out</code>; <code>.pwa-splash</code> opacity <code>250ms ease-out</code>.</li>
+        <li>Reduced motion kills every transition and animation; Working mark and its arc stay still; install bar stays full width at opacity 0.6; phone <code>.pwa-spin</code> stops; phone skeleton never pulses; splash loses animation and transition.</li>
       </ul>
     </section>
 
@@ -578,6 +670,38 @@
         <div class="acts">
           <button class="btn" type="button">Cancel</button>
           <button class="btn d" type="button">Remove</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="wide" aria-labelledby="c-views">
+      <h2 id="c-views">Thread drawer · view modal</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.thread-drawer, .td-*, .dlg.view-modal, .vm-*)</p>
+      <div class="split">
+        <div style="flex:1;min-width:0">
+          <p class="label" style="margin-top:0">Lateral agent drawer</p>
+          <div class="drawer-demo">
+            <div class="drawer-chat">Chat stays mounted and usable beside the agent thread; the composer keeps its draft.</div>
+            <aside class="thread-drawer" aria-label="Agent thread">
+              <div class="td-head">
+                <h3 class="td-title">Release notes agent</h3>
+                <button class="ic" type="button" aria-label="Close agent thread">×</button>
+              </div>
+              <div class="td-body"><p class="ht">Checking the changelog and the provider version row. The drawer takes at most 55% of the view.</p></div>
+            </aside>
+          </div>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="label" style="margin-top:0">View modal (Uso / Perfil)</p>
+          <div class="vm-demo" role="group" aria-label="View modal">
+            <div class="vm-head with-sub">
+              <p class="dt">Uso</p>
+              <p class="vm-sub">Límites de uso</p>
+              <button class="ic vm-action" type="button" aria-label="More">⋯</button>
+              <button class="ic vm-close" type="button" aria-label="Close">×</button>
+            </div>
+            <div class="vm-body">Fixed title row, optional sub line and action before close, and a scrolling internal body; top 24px, height min(680px, calc(100vh - 48px)); wide dialogs use min(760px, calc(100vw - 48px)).</div>
+          </div>
         </div>
       </div>
     </section>
@@ -673,7 +797,7 @@
           <button class="fnt-pill" type="button"><span class="fnt-val">System UI</span> ▾</button>
           <div class="fnt-list" role="listbox" aria-label="Font family">
             <button class="fnt-opt active" role="option" aria-selected="true" type="button"><span class="fnt-opt-aa">Aa</span><span class="fnt-opt-name">System UI</span><svg class="fnt-tick" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></button>
-            <button class="fnt-opt" role="option" aria-selected="false" type="button"><span class="fnt-opt-aa" style="font-family:Georgia,serif">Aa</span><span class="fnt-opt-name">Serif</span><svg class="fnt-tick" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></button>
+            <button class="fnt-opt" role="option" aria-selected="false" type="button"><span class="fnt-opt-aa">Aa</span><span class="fnt-opt-name">Serif</span><svg class="fnt-tick" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7 3 3 7-7"></path></svg></button>
           </div>
         </div>
       </div>
@@ -721,7 +845,7 @@
 
     <section aria-labelledby="c-settings-rows">
       <h2 id="c-settings-rows">Settings rows · providers · gate</h2>
-      <p class="src">Source: apps/desktop/src/app.css (.urows, .providers, .usecs)</p>
+      <p class="src">Source: apps/desktop/src/app.css (.urows, .providers)</p>
       <div class="providers">
         <div class="provider"><span class="provider-name">anthropic</span><span class="tag ok">verified</span><p class="reason">Credentials are present and the registry knows this provider.</p></div>
         <div class="provider"><span class="provider-name">openrouter</span><span class="tag quiet">unverified</span><p class="reason">The store lists it, but pi's registry does not know the name.</p></div>
@@ -736,22 +860,33 @@
     </section>
 
     <section aria-labelledby="c-usage">
-      <h2 id="c-usage">Usage pane · provider run</h2>
-      <p class="src">Source: apps/desktop/src/app.css (.usecs / .uprov / --ucols)</p>
-      <div class="usecs uprov-demo">
-        <div class="uprov-head"><span class="uname">anthropic</span><span class="uplan">Pro</span></div>
-        <p class="ulimit-head">Messages</p>
-        <div class="uwindow">
-          <span class="ulabel">5h</span>
-          <span class="ubar" aria-hidden="true"><i style="width:62%"></i></span>
-          <span class="upercent">62%</span>
-          <span class="ureset">resets in 2h</span>
+      <h2 id="c-usage">Usage pane · provider cards</h2>
+      <p class="src">Source: apps/desktop/src/app.css (.ucards / .ucard / .uwindow)</p>
+      <div class="ucards">
+        <div class="ucard">
+          <div class="ucard-head"><span class="uname">anthropic</span><span class="uplan">Pro</span></div>
+          <div class="uwindows">
+            <div class="uwindow">
+              <span class="ulabel">5h</span>
+              <span class="ubar" aria-hidden="true"><i style="width:62%"></i></span>
+              <span class="ushare"><span class="upercent">62%</span> <span class="ureset">· resets in 2h</span></span>
+            </div>
+            <div class="uwindow">
+              <span class="ulabel">Weekly</span>
+              <span class="ubar danger" aria-hidden="true"><i style="width:96%"></i></span>
+              <span class="ushare"><span class="upercent reached">96%</span> <span class="ureset">· resets in 24d</span></span>
+            </div>
+          </div>
         </div>
-        <div class="uwindow" style="margin-top:6px">
-          <span class="ulabel">Weekly</span>
-          <span class="ubar danger" aria-hidden="true"><i style="width:96%"></i></span>
-          <span class="upercent">96%</span>
-          <span class="ureset">resets in 24d</span>
+        <div class="ucard">
+          <div class="ucard-head"><span class="uname">openai</span><span class="ubadge">Límite alcanzado</span></div>
+          <div class="uwindows">
+            <div class="uwindow">
+              <span class="ulabel">Monthly</span>
+              <span class="ubar danger" aria-hidden="true"><i style="width:100%"></i></span>
+              <span class="ushare"><span class="upercent reached">100%</span> <span class="ureset">· resets in 12d</span></span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -801,8 +936,8 @@
       <p class="src">Source: apps/desktop/phone/src/phone.css (loaded after theme.css; all six themes apply)</p>
       <div class="phone-tokenline">
         <span class="phone-token"><code>--pwa-top</code> <span>4px · max(env(safe-area-inset-top, 0px), 4px)</span></span>
-        <span class="phone-token"><code>--pwa-bottom</code> <span>20px · max(env(safe-area-inset-bottom, 0px), 20px)</span></span>
-        <span class="hint">Phone base: 15px/1.5, same system stack; touch targets ≥ 44px; inherits all 14 theme tokens via <code>data-theme</code>.</span>
+        <span class="phone-token"><code>--pwa-bottom</code> <span>48px · max(env(safe-area-inset-bottom, 0px), 48px)</span></span>
+        <span class="hint">Phone base: 15px/1.5, same system stack; touch targets ≥ 44px; inherits all 15 theme tokens via <code>data-theme</code>.</span>
       </div>
       <div class="phone-row">
         <div class="phone" aria-label="Phone inbox screen">
@@ -810,15 +945,13 @@
             <header class="pwa-top">
               <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
               <div class="pwa-hd">
-                <h3 class="pwa-title">gentle-desk</h3>
+                <h3 class="pwa-title">Chats</h3>
                 <p class="pwa-ctx">C:\dev\gentle-desk</p>
               </div>
-              <span class="pwa-live" title="Live"><i aria-hidden="true"></i><span class="pwa-vh">Live stream connected</span></span>
+              <span class="pwa-online"><span class="pwa-online-dot" aria-hidden="true"></span>Live</span>
+              <button class="pwa-bell" type="button" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span class="pwa-bell-dot" aria-hidden="true"></span></button>
+              <button class="pwa-new" type="button" aria-label="New chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
             </header>
-            <div class="pwa-band">
-              <span class="pwa-spin" aria-hidden="true"></span>
-              <span>Reconnecting</span><span class="pwa-band-note">— showing the last update</span>
-            </div>
             <div class="pwa-chipwrap">
               <div class="pwa-chips">
                 <button class="pwa-chip" type="button" aria-pressed="true"><span class="pwa-cl">All workspaces</span></button>
@@ -831,32 +964,54 @@
               <button class="pwa-sg" role="tab" type="button" aria-selected="false">History</button>
             </div>
             <div class="pwa-list">
-              <div class="pwa-box need">
-                <div class="pwa-bh">Needs you <span class="pwa-c">2</span></div>
-                <button class="pwa-chat" type="button">
-                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
-                  <span class="pwa-body"><span class="pwa-t">Fix the release notes</span><span class="pwa-s">Question pending · 2m ago</span></span>
-                  <span class="pwa-ago">2m</span>
-                </button>
-                <button class="pwa-chat" type="button">
-                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
-                  <span class="pwa-body"><span class="pwa-t">Security review</span><span class="pwa-s">Agent needs you · 5m ago</span></span>
-                  <span class="pwa-ago">5m</span>
+              <div class="pwa-inbox">
+                <div class="pwa-box need">
+                  <div class="pwa-bh">Needs you <span class="pwa-c">2</span></div>
+                  <div class="pwa-chat">
+                    <button class="pwa-open" type="button">
+                      <span class="pwa-mk"><span class="pwa-dot pwa-dot-need" aria-hidden="true"></span></span>
+                      <span class="pwa-body"><span class="pwa-t">Fix the release notes</span><span class="pwa-s">Question pending</span><span class="pwa-folder"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>gentle-desk</span></span></span>
+                      <span class="pwa-ago">2m</span>
+                    </button>
+                    <span class="pwa-anchor"><button class="pwa-more" type="button" aria-label="Chat options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></span>
+                  </div>
+                  <div class="pwa-chat">
+                    <button class="pwa-open" type="button">
+                      <span class="pwa-mk"><span class="pwa-dot pwa-dot-need" aria-hidden="true"></span></span>
+                      <span class="pwa-body"><span class="pwa-t">Security review</span><span class="pwa-s">Agent needs you</span><span class="pwa-folder"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>gentle-desk</span></span></span>
+                      <span class="pwa-ago">5m</span>
+                    </button>
+                    <span class="pwa-anchor"><button class="pwa-more" type="button" aria-label="Chat options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></span>
+                  </div>
+                </div>
+                <div class="pwa-box pwa-group-working">
+                  <div class="pwa-bh">Working <span class="pwa-c">1</span></div>
+                  <div class="pwa-chat">
+                    <button class="pwa-open" type="button">
+                      <span class="pwa-mk"><svg class="pwa-work" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6"></path></svg></span>
+                      <span class="pwa-body"><span class="pwa-t">Profiles editor brief</span><span class="pwa-s">Running a tool</span><span class="pwa-folder"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>gentle-desk</span></span></span>
+                      <span class="pwa-ago">1h</span>
+                    </button>
+                    <span class="pwa-anchor"><button class="pwa-more" type="button" aria-label="Chat options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></span>
+                  </div>
+                </div>
+                <div class="pwa-box pwa-group-new">
+                  <div class="pwa-bh">New</div>
+                  <div class="pwa-chat">
+                    <button class="pwa-open" type="button">
+                      <span class="pwa-mk"><span class="pwa-dot pwa-dot-new" aria-hidden="true"></span></span>
+                      <span class="pwa-body"><span class="pwa-t">Release notes review</span><span class="pwa-s">New reply</span><span class="pwa-folder"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>gentle-desk</span></span></span>
+                      <span class="pwa-ago">3m</span>
+                    </button>
+                    <span class="pwa-anchor"><button class="pwa-more" type="button" aria-label="Chat options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></span>
+                  </div>
+                </div>
+                <button class="pwa-histrow" type="button">
+                  <span class="pwa-mk"><svg class="pwa-hist" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg></span>
+                  <span class="pwa-ht">History</span><span class="pwa-hn">18 chats</span>
+                  <svg class="pwa-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
                 </button>
               </div>
-              <div class="pwa-box">
-                <div class="pwa-bh">Other chats</div>
-                <button class="pwa-chat" type="button">
-                  <span class="pwa-mk"><span class="pwa-idle" aria-hidden="true"></span></span>
-                  <span class="pwa-body"><span class="pwa-t">Profiles editor brief</span><span class="pwa-s">Finished a reply · 1h ago</span></span>
-                  <span class="pwa-ago">1h</span>
-                </button>
-              </div>
-              <button class="pwa-histrow" type="button">
-                <span class="pwa-mk"><svg class="pwa-hist" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg></span>
-                <span class="pwa-ht">History</span><span class="pwa-hn">18 chats</span>
-                <svg class="pwa-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
-              </button>
             </div>
           </div>
         </div>
@@ -871,20 +1026,25 @@
               </div>
               <span class="pwa-live" title="Live"><i aria-hidden="true"></i><span class="pwa-vh">Live</span></span>
             </header>
+            <div class="pwa-said" role="status">Resumed the session on your phone.</div>
             <div class="pwa-thread-wrap">
               <div class="pwa-scroll">
                 <div class="pwa-thread">
-                  <div class="pwa-u"><p style="margin:0;white-space:pre-wrap">Check the release notes for 0.9.6 and list anything missing.</p></div>
+                  <div class="pwa-u"><p class="ut">Check the release notes for 0.9.6 and list anything missing.</p></div>
                   <div class="pwa-a"><p style="margin:0">The notes cover the installer, signature and bilingual changelog. One provider row still says 0.9.5.</p></div>
-                  <div class="pwa-u"><p style="margin:0;white-space:pre-wrap">Fix that row and show me the diff.</p></div>
+                  <div class="pwa-u"><p class="ut">Fix that row and show me the diff.</p></div>
                   <div class="pwa-a"><p style="margin:0">Updated <span class="mono">apps/desktop/src/app.css</span> and the release notes. Ready for review.</p></div>
                 </div>
               </div>
               <button class="pwa-pill" type="button">Back to latest</button>
             </div>
             <div class="pwa-dock">
+              <div class="pwa-strip">
+                <div class="pwa-doc"><span class="pwa-doc-nm">release-notes.md</span><span class="pwa-doc-sz">18 KB</span></div>
+              </div>
               <div class="pwa-entry">
-                <div class="pwa-ta" role="textbox" aria-label="Message">Ask anything…</div>
+                <button class="pwa-clip" type="button" aria-label="Attach file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10 18.5"></path></svg></button>
+                <textarea class="pwa-ta" aria-label="Message" placeholder="Ask anything…"></textarea>
                 <button class="pwa-sendb" type="button" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
               </div>
               <p class="pwa-hint">Enter to send · Shift+Enter for a new line</p>
@@ -901,7 +1061,6 @@
                 <p class="pwa-ctx">Waiting for your answer</p>
               </div>
             </header>
-            <div class="pwa-said" role="status">Resumed the session on your phone.</div>
             <div class="pwa-thread-wrap">
               <div class="pwa-scroll">
                 <div class="pwa-thread">
@@ -925,7 +1084,7 @@
           </div>
         </div>
 
-        <div class="phone" aria-label="Phone notification offer screen">
+        <div class="phone" aria-label="Phone notification sheet screen">
           <div class="pwa-app">
             <header class="pwa-top">
               <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
@@ -934,31 +1093,77 @@
                 <p class="pwa-ctx">gentle-desk</p>
               </div>
             </header>
-            <div class="pwa-list">
-              <div class="pwa-offer">
-                <div class="pwa-offer-h">
-                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
-                  <div>
-                    <div class="pwa-offer-t">Notifications</div>
-                    <p class="pwa-offer-p">Get a push when a chat needs you, even with the phone locked.</p>
-                  </div>
-                </div>
-                <ol class="pwa-steps">
-                  <li>Tap Enable notifications.</li>
-                  <li>Allow them in the browser prompt.</li>
-                  <li>Open this screen once from the home screen icon.</li>
-                </ol>
-                <p class="pwa-offer-err">The subscription could not be saved on the desktop.</p>
-                <button class="pwa-act" type="button">Enable notifications</button>
-                <p class="pwa-tiny">The desktop app must stay open with internet access for pushes to leave.</p>
+            <div class="pwa-list"><div class="pwa-inbox"><div class="pwa-empty">Push settings open over this screen.</div></div></div>
+            <button class="pwa-scrim" type="button" aria-label="Close notifications"></button>
+            <div class="pwa-sheet" role="dialog" aria-label="Notifications">
+              <span class="pwa-grip" aria-hidden="true"></span>
+              <div class="pwa-notif-head">
+                <div class="pwa-notif-title"><span class="pwa-notif-dot" data-on="true" aria-hidden="true"></span><strong>Notifications</strong></div>
+                <button class="pwa-toggle" type="button" aria-pressed="true" aria-label="Notifications"><span class="pwa-toggle-thumb"></span></button>
               </div>
-              <div class="pwa-offer on">
-                <div class="pwa-offer-h">
-                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5 11-11"></path></svg>
-                  <div>
-                    <div class="pwa-offer-t">Notifications are on</div>
-                    <p class="pwa-offer-p">This phone will receive a push when a chat needs you.</p>
+              <p class="pwa-sheet-p">Get a push when a chat needs you, even with the phone locked.</p>
+              <div class="pwa-offer-h">
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
+                <div>
+                  <div class="pwa-offer-t">Push from your desktop</div>
+                  <p class="pwa-offer-p">This phone will receive a push when a chat needs you.</p>
+                </div>
+              </div>
+              <ol class="pwa-steps">
+                <li>Tap Enable notifications.</li>
+                <li>Allow them in the browser prompt.</li>
+                <li>Open this screen once from the home screen icon.</li>
+              </ol>
+              <p class="pwa-offer-err">The subscription could not be saved on the desktop.</p>
+              <p class="pwa-tiny">The desktop app must stay open with internet access for pushes to leave.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="phone" aria-label="Phone tasks screen">
+          <div class="pwa-app">
+            <header class="pwa-top">
+              <button class="pwa-back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="pwa-hd">
+                <h3 class="pwa-title small">Fix the release notes</h3>
+                <p class="pwa-ctx">Tasks</p>
+              </div>
+            </header>
+            <div class="pwa-seg" role="tablist" aria-label="Chat views">
+              <button class="pwa-sg" role="tab" type="button" aria-selected="false">Chat</button>
+              <button class="pwa-sg" role="tab" type="button" aria-selected="true">Tasks</button>
+              <button class="pwa-sg" role="tab" type="button" aria-selected="false">Agents</button>
+            </div>
+            <div class="pwa-view">
+              <div class="pwa-list">
+                <div class="pwa-tasks">
+                  <div class="pwa-task-sum">
+                    <div class="pwa-task-head"><span class="pwa-task-n">2 de 5</span><span class="pwa-task-bar" aria-hidden="true"><i style="width:40%"></i></span></div>
+                    <p class="pwa-task-counts">2 completadas · 1 en curso · 2 pendientes</p>
                   </div>
+                  <div class="pwa-todo-section">
+                    <p class="pwa-todo-group">En curso</p>
+                    <ul class="pwa-todo-list">
+                      <li class="pwa-todo-item" data-mark="in-progress">
+                        <p class="pwa-todo-title"><span class="pwa-todo-mark" aria-hidden="true">●</span><span class="pwa-todo-text">Update the provider version row</span></p>
+                        <p class="pwa-todo-note">apps/desktop/src/app.css · tool running</p>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="pwa-todo-section">
+                    <p class="pwa-todo-group">Completadas</p>
+                    <ul class="pwa-todo-list">
+                      <li class="pwa-todo-item" data-mark="done">
+                        <p class="pwa-todo-title"><span class="pwa-todo-mark" aria-hidden="true">✓</span><span class="pwa-todo-text">Check the release notes</span></p>
+                        <p class="pwa-todo-note">Done · 2m ago</p>
+                      </li>
+                      <li class="pwa-todo-item" data-mark="blocked">
+                        <p class="pwa-todo-title"><span class="pwa-todo-mark" aria-hidden="true">!</span><span class="pwa-todo-text">Confirm the installer signature</span></p>
+                        <p class="pwa-todo-note">Waiting on the signing key</p>
+                      </li>
+                    </ul>
+                  </div>
+                  <p class="pwa-task-truncated">Showing the first 5 of 7 tasks.</p>
                 </div>
               </div>
             </div>
@@ -969,7 +1174,7 @@
   </main>
 </div>
 <script>
-  const COLORS = ['--bg', '--surface', '--surface2', '--border', '--text', '--muted', '--faint', '--accent', '--tint', '--success', '--warning', '--danger'];
+  const COLORS = ['--bg', '--surface', '--surface2', '--border', '--text', '--muted', '--faint', '--accent', '--rose', '--tint', '--success', '--warning', '--danger'];
   function paint() {
     const cs = getComputedStyle(document.documentElement);
     const host = document.getElementById('swatches');
@@ -989,7 +1194,7 @@
       host.append(row);
     }
     document.getElementById('live').textContent =
-      'synced 2026-12-15 · ' +
+      'synced 2026-12-17 · ' +
       document.documentElement.getAttribute('data-theme') +
       ' · --shadow ' + cs.getPropertyValue('--shadow').trim();
   }
