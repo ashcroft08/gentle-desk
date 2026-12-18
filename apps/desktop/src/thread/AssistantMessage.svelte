@@ -11,10 +11,11 @@
     text,
     html = '',
     copyable = false,
-  }: { text: string; html?: string; copyable?: boolean } = $props()
+    folder = null,
+  }: { text: string; html?: string; copyable?: boolean; folder?: string | null } = $props()
 </script>
 
-<Markdown {html} />
+<Markdown {html} {folder} />
 {#if copyable}
   <CopyButton {text} />
 {/if}

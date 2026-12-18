@@ -170,6 +170,7 @@
       userIndex={thread.index}
       threadWindow={thread.window}
       {visible}
+      folder={chat.folder?.path ?? null}
       bind:scrollTop
     />
   </div>

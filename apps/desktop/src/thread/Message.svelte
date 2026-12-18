@@ -19,11 +19,14 @@
     message,
     html = '',
     provisional = false,
+    folder = null,
   }: {
     message: MessageView
     html?: string
     /** The row came from the session file, not from the child (T1). */
     provisional?: boolean
+    /** The foreground chat's folder, for opening local paths a reply names. */
+    folder?: string | null
   } = $props()
 
   /** The author line in the language the app holds (0.2.0, S3/D4). */
@@ -44,6 +47,6 @@
   {:else if message.error != null}
     <ModelError error={message.error} />
   {:else}
-    <AssistantMessage text={message.text} {html} copyable={!message.streaming && !provisional} />
+    <AssistantMessage text={message.text} {html} copyable={!message.streaming && !provisional} {folder} />
   {/if}
 </article>

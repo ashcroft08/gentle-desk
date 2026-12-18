@@ -1177,6 +1177,18 @@ impl AppStateHolder {
         self.tree().knows(&folder_key(path))
     }
 
+    /// Every workspace path the tree lists right now: the folders the config
+    /// holds plus the ones the session history derives, in the tree's own order.
+    /// The collapse-all control folds all of them in one config edit.
+    pub(crate) fn workspace_paths(&self) -> Vec<String> {
+        self.tree()
+            .workspaces()
+            .workspaces
+            .iter()
+            .map(|workspace| workspace.path.clone())
+            .collect()
+    }
+
     /// The revision of the session list this holder has reached.
     pub fn sessions_revision(&self) -> u32 {
         self.sessions_revision.load(Ordering::Relaxed)
@@ -1485,6 +1497,7 @@ impl AppStateHolder {
             UiIntent::SetWorkspaceCollapsed { path, collapsed } => {
                 Some(workspace::collapse(self, path, *collapsed))
             }
+            UiIntent::CollapseAllWorkspaces => Some(workspace::collapse_all(self)),
             UiIntent::SetTheme { theme } => Some(self.set_theme(*theme)),
             UiIntent::SetFont { font, font_size } => Some(self.set_font(*font, *font_size)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),

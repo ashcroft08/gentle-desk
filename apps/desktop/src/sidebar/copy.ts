@@ -40,6 +40,8 @@ export interface SidebarCopy {
   newSession: string
   /** The New workspace control's own name: the icon, its menu and its dialog. */
   newWorkspace: string
+  /** The sidebar header's collapse-all control: tooltip and accessible name. */
+  collapseAll: string
   /** The two items the New workspace menu draws (01a, the board's menu card). */
   menuChoose: string
   menuCreate: string
@@ -119,6 +121,7 @@ const ENGLISH: SidebarCopy = {
   workspaceTitle: 'Workspace',
   newSession: 'New session',
   newWorkspace: 'New workspace',
+  collapseAll: 'Collapse all folders',
   menuChoose: 'Choose an existing folder',
   menuCreate: 'Create a new folder',
   newFolderTitle: 'Create a new folder',
@@ -188,6 +191,7 @@ const SPANISH: typeof ENGLISH = {
   workspaceTitle: 'Espacio de trabajo',
   newSession: 'Nueva sesión',
   newWorkspace: 'Nuevo espacio de trabajo',
+  collapseAll: 'Contraer todas las carpetas',
   menuChoose: 'Elegir una carpeta existente',
   menuCreate: 'Crear una carpeta nueva',
   newFolderTitle: 'Crear una carpeta nueva',

@@ -3,7 +3,8 @@
   // control (D7). The control is the folder-plus icon with its two-item menu,
   // and the create-folder dialog the second item opens; both commands go through
   // the bridge, never through `invoke` here.
-  import { addWorkspace, createWorkspace } from '../bridge'
+  import { addWorkspace, createWorkspace, dispatchIntent } from '../bridge'
+  import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { sidebarCopy } from './copy'
   import NewWorkspaceDialog from './NewWorkspaceDialog.svelte'
@@ -22,10 +23,24 @@
   /** The icon, so a closed menu or dialog gives the focus back to it. */
   let trigger = $state<HTMLElement | null>(null)
   let createOpen = $state(false)
+
+  /** Folds every workspace group in one intent (the header's collapse-all control). */
+  function collapseAll(): void {
+    void dispatchIntent({ type: 'CollapseAllWorkspaces' })
+  }
 </script>
 
 <div class="wh">
   <h2>{copy.workspaceTitle}</h2>
+  <button
+    class="ic tip-r"
+    type="button"
+    aria-label={copy.collapseAll}
+    data-tip={copy.collapseAll}
+    onclick={collapseAll}
+  >
+    <Icon name="collapse-all" />
+  </button>
   <NewWorkspaceMenu
     bind:open={menuOpen}
     bind:trigger

@@ -21,6 +21,7 @@
 // reply actually contains - are unaffected.
 
 import { Marked } from 'marked'
+import { filePathOf } from './links'
 import { sanitizeHtml } from './sanitize'
 
 /** Turns one top-level block's raw markdown into html. Injected by the tests. */
@@ -52,12 +53,30 @@ type Entry = {
   html: string
 }
 
+/** HTML-escapes one text run, the way the markdown renderer escapes its own. */
+function escaped(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
 /** The lexer and parser of this cache: one instance, never the global singleton. */
 const parser = new Marked({
   gfm: true,
-  // Privacy: an image never reaches the document. Its alt text is drawn as
-  // plain text instead, so a remote url is not even requested.
-  renderer: { image: ({ text }) => text ?? '' },
+  renderer: {
+    // Privacy: an image never reaches the document. Its alt text is drawn as
+    // plain text instead, so a remote url is not even requested.
+    image: ({ text }) => text ?? '',
+    // A path a reply names in inline code becomes a link around its code span,
+    // so the document it created opens on click; any other code stays plain.
+    codespan({ text }) {
+      const path = filePathOf(text)
+      if (path === null) return `<code>${escaped(text)}</code>`
+      return `<a href="${escaped(path)}"><code>${escaped(text)}</code></a>`
+    },
+  },
 })
 
 /** The default renderer: one block of markdown, sanitized. */

@@ -30,7 +30,7 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // folder at all (S2), so it travels beside the command in the bridge's
         // pending-folder table (`pending`), keyed by the chat allocated here.
         UiIntent::NewChatInWorkspace { .. } => gentle_app::Intent::OpenNewChat,
-        UiIntent::SetWorkspaceCollapsed { .. } => return None,
+        UiIntent::SetWorkspaceCollapsed { .. } | UiIntent::CollapseAllWorkspaces => return None,
         // The chosen theme is the app config's too (the v1 Appearance setting),
         // so the holder answers it before asking this. So is the chosen typography
         // (S4): two more fields of the config, answered by `bridge::font`.

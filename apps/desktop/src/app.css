@@ -566,6 +566,23 @@ p {
   color: var(--accent);
 }
 
+/* A file path a reply names, drawn as a link around its inline code: it keeps
+   the code chip and gains an underline on hover and focus, so it reads as
+   something to open. */
+.md a > code {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 120ms ease;
+}
+
+.md a:hover > code,
+.md a:focus-visible > code {
+  text-decoration-color: var(--accent);
+}
+
 /* The net under the wrap: a table that STILL cannot fit - a colspan of
    unbreakable cells - scrolls horizontally inside its own frame instead of
    widening the thread. `display: block` is what gives the table an element to
@@ -2047,6 +2064,7 @@ p {
 .wh {
   display: flex;
   align-items: center;
+  gap: 2px;
   margin: 14px 0 6px;
   padding-left: 10px;
 }

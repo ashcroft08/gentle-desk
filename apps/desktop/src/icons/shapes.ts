@@ -46,6 +46,9 @@ export type IconName =
   | 'folder'
   | 'folder-open'
   | 'folder-plus'
+  // The sidebar header's collapse-all control: the stacked squares with a minus
+  // the maintainer's mockup draws, for folding every workspace group at once.
+  | 'collapse-all'
   | 'circle-plus'
   // The chat row's actions menu (T2), 01a's `i-more` symbol.
   | 'more'
@@ -127,6 +130,11 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // The header row's two states: closed and open folder, no chevron (D6).
   'folder-open': [path(FOLDER_OPEN)],
   'folder-plus': [path('M12 10v6'), path('M9 13h6'), path(FOLDER)],
+  'collapse-all': [
+    path('M8 4h11a2 2 0 0 1 2 2v9'),
+    path('M6 8h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z'),
+    path('M9 14.5h6'),
+  ],
   'circle-plus': [circle(12, 12, 10), path('M8 12h8'), path('M12 8v8')],
   // The row's "..." menu (T2): the artboard's `i-more` symbol, three dots.
   more: [circle(12, 12, 1), circle(19, 12, 1), circle(5, 12, 1)],
