@@ -30,6 +30,11 @@
   /** The read generation: a canceled or superseded read's answer is ignored. */
   let generation = 0
 
+  /** The header's refresh action: ask for a fresh read (read(true)). */
+  export function refresh(): void {
+    void read(true)
+  }
+
   async function read(force: boolean): Promise<void> {
     const mine = ++generation
     busy = true

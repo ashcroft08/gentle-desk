@@ -125,3 +125,36 @@ describe('the chat loading skeleton (phone-chat-states T3/S6)', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-load-status .pwa-spin')).toContain('width: 16px')
   })
 })
+
+describe('the Tareas sections and cards', () => {
+  it('draws small uppercase letter-spaced section eyebrows in the muted tone', () => {
+    const eyebrow = ruleIn(PHONE_CSS, '.pwa-todo-group')
+    expect(eyebrow).toContain('text-transform: uppercase')
+    expect(eyebrow).toMatch(/letter-spacing:\s*0\.0\d+em/)
+    expect(eyebrow).toContain('var(--muted)')
+  })
+
+  it('draws the task cards on a lighter surface with a rounded corner', () => {
+    const card = ruleIn(PHONE_CSS, '.pwa-todo-item')
+    expect(card).toContain('var(--surface')
+    expect(card).toMatch(/border-radius:\s*12px/)
+    expect(card).toMatch(/padding:/)
+  })
+
+  it('colors done marks with the success token and in-progress marks with the accent', () => {
+    expect(ruleIn(PHONE_CSS, ".pwa-todo-item[data-mark='done'] .pwa-todo-mark")).toContain(
+      'var(--success)',
+    )
+    expect(ruleIn(PHONE_CSS, ".pwa-todo-item[data-mark='in-progress'] .pwa-todo-mark")).toContain(
+      'var(--accent)',
+    )
+  })
+
+  it('keeps the summary counts line muted under the light-on-dark bar', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-task-counts')).toContain('var(--muted)')
+    const bar = ruleIn(PHONE_CSS, '.pwa-task-bar')
+    expect(bar).toContain('var(--surface2)')
+    expect(bar).toMatch(/border-radius:\s*999px/)
+    expect(ruleIn(PHONE_CSS, '.pwa-task-bar i')).toContain('var(--accent)')
+  })
+})

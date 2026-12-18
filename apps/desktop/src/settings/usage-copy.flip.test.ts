@@ -1,11 +1,11 @@
-// A Usage pane DRAWN from its dictionary (0.2.0, S3): choosing Español redraws
-// every word the pane owns in the same tick the language changes - no push, no
-// restart (S2) - while the provider names, the plan names, the window labels, the
-// shares and the countdowns the shell reported keep arriving exactly as they were
-// written (D7).
+// A Usage pane DRAWN from its dictionary (0.2.0, S3; Límites de uso): choosing
+// Español redraws every word the pane owns in the same tick the language changes
+// - no push, no restart (S2) - while the provider names, the plan names, the
+// shares and the wait itself the shell reported keep arriving exactly as they
+// were written (D7). The window labels and countdown wording the pane owns flip
+// with the dictionary.
 //
-// The English words are asserted literally: they are what the pane has drawn since
-// 0.1.12, so a change of copy is a change here. The two columns themselves are
+// The English words are asserted literally. The two columns themselves are
 // pinned in `usage-copy.test.ts`.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,11 +19,11 @@ import UsagePane from './UsagePane.svelte'
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
-/** The shell's own readings: a provider name, a window, a share, a countdown (D7). */
+/** The shell's own readings: a provider name, a plan, a share, a wait (D7). */
 const PROVIDER = 'commandcode'
-const WINDOW = '5h'
+const PLAN = 'Individual'
 const SHARE = '5%'
-const RESET = 'resets in 2h'
+const WAIT = '4h'
 
 // The testing library only cleans up on its own with vitest globals on.
 afterEach(cleanup)
@@ -34,7 +34,7 @@ beforeEach(() => {
   setHandler('open_terminal', () => null)
 })
 
-/** The real document this machine's sources printed, trimmed to one provider. */
+/** A not-reached commandcode card next to a reached gemini card. */
 function installed(): UsageView {
   return {
     status: { type: 'Installed' },
@@ -42,18 +42,31 @@ function installed(): UsageView {
       {
         provider: PROVIDER,
         status: 'Ok',
-        plan: 'individual goat',
+        plan: PLAN,
         error: null,
         limits: [
           {
             name: 'command code',
             limit_reached: false,
-            windows: [{ label: WINDOW, used_percent: 4.6771898400000005, resets_in: RESET }],
+            windows: [{ label: '5h', used_percent: 4.6771898400000005, resets_in: `resets in ${WAIT}` }],
           },
           {
             name: 'credits',
+            limit_reached: false,
+            windows: [{ label: 'billing', used_percent: 58, resets_in: 'resets in 22d' }],
+          },
+        ],
+      },
+      {
+        provider: 'gemini',
+        status: 'Ok',
+        plan: null,
+        error: null,
+        limits: [
+          {
+            name: 'Gemini Models',
             limit_reached: true,
-            windows: [{ label: 'billing', used_percent: 44.13765581735515, resets_in: 'resets in 30d' }],
+            windows: [{ label: 'week', used_percent: 100, resets_in: 'resets in 7d' }],
           },
         ],
       },
@@ -67,27 +80,33 @@ function draw(view: UsageView | null = installed()): HTMLElement {
 }
 
 describe('a drawn Usage pane', () => {
-  it('flips its tag, its button and its note, and never a reading', async () => {
+  it('flips its badge, labels, countdown wording, button and note, and never a reading', async () => {
     setLanguage('en')
     const pane = draw()
 
-    expect(pane.querySelector('.tag')?.textContent?.trim()).toBe('Limit reached')
+    const rows = [...pane.querySelectorAll('.uwindow')]
+    expect(pane.querySelector('.ubadge')?.textContent?.trim()).toBe('Limit reached')
     expect(within(pane).getByRole('button', { name: 'Check again' })).toBeTruthy()
+    expect(rows[1].querySelector('.ulabel')?.textContent).toBe('5 h')
+    expect(rows[1].querySelector('.ushare')?.textContent).toBe('5% · resets in 4h')
+    expect(rows[2].querySelector('.ulabel')?.textContent).toBe('Credits')
     expect(pane.textContent).toContain("These numbers come from the shell's own sources")
 
     setLanguage('es')
     await tick()
 
-    expect(pane.querySelector('.tag')?.textContent?.trim()).toBe('Límite alcanzado')
+    const flipped = [...pane.querySelectorAll('.uwindow')]
+    expect(pane.querySelector('.ubadge')?.textContent?.trim()).toBe('Límite alcanzado')
     expect(within(pane).getByRole('button', { name: 'Comprobar de nuevo' })).toBeTruthy()
     expect(pane.textContent).toContain('Estos números vienen de las propias fuentes de la shell')
+    expect(flipped[1].querySelector('.ulabel')?.textContent).toBe('5 h')
+    expect(flipped[1].querySelector('.ushare')?.textContent).toBe('5% · reinicia en 4h')
+    expect(flipped[2].querySelector('.ulabel')?.textContent).toBe('Créditos')
     // D7: every reading the shell sent keeps its own words and numbers.
     expect(pane.textContent).toContain(PROVIDER)
-    expect(pane.textContent).toContain(WINDOW)
+    expect(pane.textContent).toContain(PLAN)
     expect(pane.textContent).toContain(SHARE)
-    expect(pane.textContent).toContain(RESET)
-    // `Plan` is the same word in Spanish: the plan name is the shell's either way.
-    expect(pane.textContent).toContain('Plan: individual goat')
+    expect(pane.textContent).toContain(WAIT)
 
     setLanguage('en')
   })

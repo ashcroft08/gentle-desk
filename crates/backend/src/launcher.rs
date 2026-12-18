@@ -13,8 +13,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// A program plus the leading arguments needed to run `gentle-shell` with it,
-/// and the environment additions that child needs (the bundled runtime's PATH
-/// and `npm_config_prefix`; empty for a global/PATH launcher).
+/// and the environment additions that child needs (the bundled Node/npm PATH
+/// and `npm_config_prefix` pointing at the global npm folder; empty when no
+/// bundled Node is present).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launcher {
     pub program: PathBuf,
@@ -24,7 +25,7 @@ pub struct Launcher {
 
 impl Launcher {
     /// Applies the launcher's environment additions to a child command. Every
-    /// spawn path calls this so a bundled node/npm and the local npm prefix
+    /// spawn path calls this so the bundled node/npm and the global npm prefix
     /// reach the child, including `gentle-shell upgrade` and its nested npm.
     pub fn apply_env(&self, command: &mut std::process::Command) {
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
@@ -74,15 +75,14 @@ fn bundled_runtime_root(override_value: Option<OsString>, exe: Option<&Path>) ->
         .map(|dir| dir.join("runtime").join("shell"))
 }
 
-/// A bundled Windows runtime next to the executable (or pointed at by
-/// `GENTLE_DESK_BUNDLED_RUNTIME`): portable Node plus the local npm prefix
-/// where `gentle-pi` is installed.
+/// A bundled portable Node next to the executable (or pointed at by
+/// `GENTLE_DESK_BUNDLED_RUNTIME`): the tool that installs and updates the
+/// machine's global `gentle-shell`; the app itself runs the global one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BundledRuntime {
     pub root: PathBuf,
     pub node_dir: PathBuf,
     pub node: PathBuf,
-    pub app: PathBuf,
     pub npm_cli: PathBuf,
 }
 
@@ -94,7 +94,6 @@ impl BundledRuntime {
         if !node.is_file() {
             return None;
         }
-        let app = root.join("app");
         let npm_cli = node_dir
             .join("node_modules")
             .join("npm")
@@ -104,54 +103,26 @@ impl BundledRuntime {
             root: root.clone(),
             node_dir,
             node,
-            app,
             npm_cli,
         })
     }
 
-    /// The `gentle-pi` JS entry, read from the package's own `package.json`
-    /// `bin` (or `main`) entry, with the app-prefix npm shim as a fallback.
-    pub fn entry(&self) -> Option<PathBuf> {
-        let package_dir = self.app.join("node_modules").join("gentle-pi");
-        let package_json = package_dir.join("package.json");
-        if let Ok(text) = std::fs::read_to_string(&package_json) {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
-                if let Some(relative) = package_entry(&value) {
-                    let entry = join_relative(&package_dir, &relative);
-                    if entry.is_file() {
-                        return Some(entry);
-                    }
-                }
-            }
-        }
-        for shim in [
-            self.app.join("gentle-shell.cmd"),
-            self.app.join("bin").join("gentle-shell"),
-        ] {
-            if !shim.is_file() {
-                continue;
-            }
-            let dir = shim.parent().unwrap_or(&self.app);
-            if let Some(entry) = std::fs::read_to_string(&shim)
-                .ok()
-                .and_then(|text| shim_js_entry(&text))
-                .map(|relative| join_relative(dir, &relative))
-                .filter(|entry| entry.is_file())
-            {
-                return Some(entry);
-            }
-        }
-        None
-    }
-
     /// The environment additions for every child of this runtime: PATH prefixed
-    /// with the bundled node and npm-prefix directories, and
-    /// `npm_config_prefix` pointing at the bundled app prefix so `gentle-shell
-    /// upgrade`/`update` update the bundled copy from npm.
-    pub fn env_additions(&self, current_path: Option<&OsStr>) -> Vec<(OsString, OsString)> {
-        let mut dirs = vec![self.node_dir.clone(), self.app.clone()];
+    /// with the bundled node directory, and `npm_config_prefix` pointing at the
+    /// global npm folder so `gentle-shell upgrade`/`update` (and the first
+    /// install) reach the machine's global copy even without a system Node.
+    pub fn env_additions(
+        &self,
+        current_path: Option<&OsStr>,
+        npm_prefix: Option<&Path>,
+    ) -> Vec<(OsString, OsString)> {
+        let mut dirs = vec![self.node_dir.clone()];
+        let node_key = path_entry_key(&self.node_dir);
         if let Some(path) = current_path {
-            dirs.extend(std::env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()));
+            dirs.extend(
+                std::env::split_paths(path)
+                    .filter(|dir| !dir.as_os_str().is_empty() && path_entry_key(dir) != node_key),
+            );
         }
         let path = std::env::join_paths(&dirs).unwrap_or_else(|_| {
             let mut joined = OsString::new();
@@ -163,13 +134,14 @@ impl BundledRuntime {
             }
             joined
         });
-        vec![
-            (OsString::from("PATH"), path),
-            (
+        let mut env = vec![(OsString::from("PATH"), path)];
+        if let Some(prefix) = npm_prefix {
+            env.push((
                 OsString::from("npm_config_prefix"),
-                self.app.as_os_str().to_os_string(),
-            ),
-        ]
+                prefix.as_os_str().to_os_string(),
+            ));
+        }
+        env
     }
 
     /// The bundled npm command when the Node archive carries npm: the bundled
@@ -184,38 +156,17 @@ impl BundledRuntime {
     }
 }
 
-/// `base` with a package-relative path (written with `/` in package.json)
-/// appended component by component, so the result carries the platform's own
-/// separators.
-fn join_relative(base: &Path, relative: &str) -> PathBuf {
-    let mut joined = base.to_path_buf();
-    for part in relative.split(['/', '\\']).filter(|part| !part.is_empty()) {
-        joined.push(part);
+/// Comparison key for a `PATH` entry: trailing separators are ignored and on
+/// Windows separators are normalized and case is folded, so the same folder is
+/// not added twice.
+fn path_entry_key(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let trimmed = text.trim().trim_end_matches(['\\', '/']);
+    if cfg!(windows) {
+        trimmed.replace('\\', "/").to_ascii_lowercase()
+    } else {
+        trimmed.to_owned()
     }
-    joined
-}
-
-/// The `bin` (or `main`) entry of a package.json value as a relative path.
-fn package_entry(value: &serde_json::Value) -> Option<String> {
-    if let Some(bin) = value.get("bin") {
-        match bin {
-            serde_json::Value::String(entry) if !entry.is_empty() => return Some(entry.clone()),
-            serde_json::Value::Object(map) => {
-                if let Some(entry) = map.get("gentle-shell").and_then(serde_json::Value::as_str) {
-                    return Some(entry.to_owned());
-                }
-                if let Some(entry) = map.values().filter_map(serde_json::Value::as_str).next() {
-                    return Some(entry.to_owned());
-                }
-            }
-            _ => {}
-        }
-    }
-    value
-        .get("main")
-        .and_then(serde_json::Value::as_str)
-        .filter(|entry| !entry.is_empty())
-        .map(str::to_owned)
 }
 
 /// The bundled runtime of this environment, when `env` names one with a Node
@@ -236,6 +187,13 @@ fn extra_dirs_from(appdata: Option<&OsStr>, windows: bool) -> Vec<PathBuf> {
         .filter(|dir| !dir.as_os_str().is_empty())
         .map(|dir| vec![dir.join("npm")])
         .unwrap_or_default()
+}
+
+/// The npm global folder where the machine's `gentle-shell` is installed: the
+/// first folder searched after PATH (`%APPDATA%\npm` on Windows). `None` when
+/// the platform has no such folder, in which case npm's own default applies.
+pub fn global_npm_prefix(env: &LauncherEnv) -> Option<PathBuf> {
+    env.extra_dirs.first().cloned()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,23 +231,25 @@ pub fn resolve(env: &LauncherEnv) -> Result<Launcher, LauncherError> {
 
 /// Same as [`resolve`] with the platform explicit, so both branches are testable anywhere.
 pub fn resolve_for(env: &LauncherEnv, windows: bool) -> Result<Launcher, LauncherError> {
-    if let Some(runtime) = BundledRuntime::detect(env, windows) {
-        if let Some(entry) = runtime.entry() {
-            return Ok(Launcher {
-                program: runtime.node.clone(),
-                args: vec![entry.into()],
-                env: runtime.env_additions(env.path.as_deref()),
-            });
-        }
-    }
-    if let Some(bin) = &env.gentle_shell_bin {
+    let mut launcher = if let Some(bin) = &env.gentle_shell_bin {
         let bin = PathBuf::from(bin);
         if !bin.is_file() {
             return Err(LauncherError::BinMissing(bin));
         }
-        return Ok(launcher_for_file(&bin, env, windows));
+        launcher_for_file(&bin, env, windows)
+    } else {
+        find_launcher(env, windows).ok_or(LauncherError::NotFound)?
+    };
+    // The bundled Node is only the tool: when present it supplies `node`/`npm`
+    // to the global gentle-shell's children, and the npm prefix is the
+    // machine's global one, so its `upgrade`/`update` move the global copy.
+    if launcher.env.is_empty() {
+        if let Some(runtime) = BundledRuntime::detect(env, windows) {
+            let prefix = global_npm_prefix(env);
+            launcher.env = runtime.env_additions(env.path.as_deref(), prefix.as_deref());
+        }
     }
-    find_launcher(env, windows).ok_or(LauncherError::NotFound)
+    Ok(launcher)
 }
 
 /// `PATH` first, then the extra folders, each looked in for the platform's
@@ -352,6 +312,7 @@ fn node_launcher(
                 .map(|dir| dir.join(node_name))
                 .find(|p| p.is_file())
         })
+        .or_else(|| BundledRuntime::detect(env, windows).map(|runtime| runtime.node))
         .unwrap_or_else(|| PathBuf::from("node"));
     Launcher {
         program,

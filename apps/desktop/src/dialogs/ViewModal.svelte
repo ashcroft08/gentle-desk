@@ -11,14 +11,23 @@
   let {
     open = $bindable(false),
     title,
+    titleName,
+    subtitle,
+    headerAction,
     closeLabel,
     onClose = () => {},
     children,
   }: {
     /** Whether this modal is open; the shell owns the state. */
     open?: boolean
-    /** The dialog's own title, also its accessible name. */
+    /** The dialog's own title. */
     title: string
+    /** The title's accessible name when it differs from the visible words. */
+    titleName?: string
+    /** A small muted word right beside the title (Límites de uso's "Now"). */
+    subtitle?: string
+    /** An optional control before the close button in the header. */
+    headerAction?: Snippet
     /** The close control's accessible word and tooltip. */
     closeLabel: string
     /** The shell's callback once the dialog has asked to close. */
@@ -68,8 +77,10 @@
       onEscapeKeydown={escape}
       onCloseAutoFocus={(event) => event.preventDefault()}
     >
-      <div class="vm-head">
-        <Dialog.Title class="dt">{title}</Dialog.Title>
+      <div class="vm-head" class:with-sub={subtitle !== undefined}>
+        <Dialog.Title class="dt" aria-label={titleName}>{title}</Dialog.Title>
+        {#if subtitle !== undefined}<span class="vm-sub">{subtitle}</span>{/if}
+        {#if headerAction}{@render headerAction()}{/if}
         <Dialog.Close class="ic vm-close" aria-label={closeLabel} title={closeLabel}>
           <Icon name="x" size={16} />
         </Dialog.Close>

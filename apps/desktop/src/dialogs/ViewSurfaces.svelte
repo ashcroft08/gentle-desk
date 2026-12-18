@@ -8,6 +8,8 @@
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { chatCopy } from '../chat/copy'
+  import { usageCopy } from '../settings/usage-copy'
+  import Icon from '../icons/Icon.svelte'
   import ProfilePanel from '../profile/ProfilePanel.svelte'
   import UsageView from '../settings/UsageView.svelte'
   import ViewModal from './ViewModal.svelte'
@@ -38,13 +40,27 @@
   } = $props()
 
   const copy = $derived(chatCopy(language.current))
+  const usageWords = $derived(usageCopy(language.current))
+  let usageView = $state<{ refresh: () => void } | null>(null)
 </script>
 
 <ViewModal
-  bind:open={usageOpen} title={copy.usageToggle} closeLabel={copy.close}
+  bind:open={usageOpen} title={usageWords.title} titleName={copy.usageToggle}
+  subtitle={usageWords.now} closeLabel={copy.close}
   onClose={onCloseUsage}
 >
-  <UsageView active={usageOpen} heading={false} />
+  {#snippet headerAction()}
+    <button
+      type="button"
+      class="ic vm-action"
+      aria-label={usageWords.refresh}
+      title={usageWords.refresh}
+      onclick={() => usageView?.refresh()}
+    >
+      <Icon name="restart" size={16} />
+    </button>
+  {/snippet}
+  <UsageView bind:this={usageView} active={usageOpen} heading={false} />
 </ViewModal>
 <ViewModal
   bind:open={profileOpen} title={copy.profileToggle} closeLabel={copy.close}

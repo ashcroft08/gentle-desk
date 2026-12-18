@@ -28,8 +28,11 @@ export interface PhoneCopy extends PushCopy {
   chat: string
   tasks: string
   agents: string
-  /** The Tareas tab's current-task word and empty line. */
-  tasksCurrent: string
+  /** The Tareas tab's four section labels, keyed by their group. */
+  tasksSections: Record<'in-progress' | 'pending' | 'done' | 'dropped', string>
+  /** The muted counts line under the fraction: in progress, pending, completed. */
+  tasksSummary: (inProgress: number, pending: number, done: number) => string
+  /** The Tareas tab's empty line. */
   emptyTasks: string
   /** The line the panel writes when the child cut its own todo list. */
   tasksTruncated: string
@@ -144,7 +147,8 @@ const ENGLISH: BaseCopy = {
   idle: 'Quiet',
   views: 'Chat view',
   chat: 'Chat', tasks: 'Tasks', agents: 'Agents',
-  tasksCurrent: 'In progress',
+  tasksSections: { 'in-progress': 'In progress', pending: 'Pending', done: 'Completed', dropped: 'Dropped' },
+  tasksSummary: (inProgress, pending, done) => `${inProgress} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
   emptyTasks: 'No tasks in this chat',
   tasksTruncated: panelCopy('en').listNote(true, false),
   todoMarks: panelCopy('en').todoMarks,
@@ -210,7 +214,8 @@ const SPANISH: typeof ENGLISH = {
   idle: 'Sin actividad',
   views: 'Vista del chat',
   chat: 'Chat', tasks: 'Tareas', agents: 'Agentes',
-  tasksCurrent: 'En curso',
+  tasksSections: { 'in-progress': 'En curso', pending: 'Pendientes', done: 'Completadas', dropped: 'Descartadas' },
+  tasksSummary: (inProgress, pending, done) => `${inProgress} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
   emptyTasks: 'Sin tareas en este chat',
   tasksTruncated: panelCopy('es').listNote(true, false),
   todoMarks: panelCopy('es').todoMarks,

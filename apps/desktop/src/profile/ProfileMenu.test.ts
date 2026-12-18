@@ -12,6 +12,7 @@ import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-m
 import { profileCopy } from './copy'
 import ProfileMenu from './ProfileMenu.svelte'
 import RAW from './ProfileMenu.svelte?raw'
+import APP_CSS from '../app.css?raw'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -238,5 +239,34 @@ describe('the items are a vertical list', () => {
 
     expect(menu.querySelectorAll('.pvmitem')).toHaveLength(entries.length)
     for (const item of entries) expect(item.closest('.pvmitem')).not.toBeNull()
+  })
+})
+
+// Perfil opens inside the shared view modal (app.css `.ovl`/`.dlg` at z-index
+// 40/41). The menu is portaled to <body>, so a lower z-index left it painted
+// behind the overlay: the `...` appeared to open nothing (maintainer's report:
+// "los tres puntos ya no salen las opciones ... ni eliminar").
+// jsdom lays nothing out, so the stacking order is read from the sheets.
+describe('the menu draws above the Perfil modal it opens over', () => {
+  function zIndexOf(ruleBody: string): number {
+    const found = /z-index:\s*(\d+)/.exec(ruleBody)
+    return Number(found?.[1] ?? NaN)
+  }
+
+  function firstRule(sheet: string, selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+    return match?.[1] ?? ''
+  }
+
+  it('uses a z-index above the dialog overlay and card', () => {
+    const menu = Math.max(...bodies(':global(.pvmenu)').map(zIndexOf))
+    const modal = Math.max(
+      zIndexOf(firstRule(APP_CSS, '.ovl')),
+      zIndexOf(firstRule(APP_CSS, '.dlg')),
+    )
+
+    expect(Number.isFinite(modal)).toBe(true)
+    expect(menu).toBeGreaterThan(modal)
   })
 })

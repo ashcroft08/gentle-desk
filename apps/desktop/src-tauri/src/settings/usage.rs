@@ -160,12 +160,12 @@ fn child_env(home: Option<&Path>) -> Vec<(&'static str, OsString)> {
 }
 
 /// The node program and environment additions for the sources' script: the
-/// bundled runtime's node.exe with its PATH/npm prefix when present, otherwise
-/// bare `node` with the process environment unchanged.
+/// bundled runtime's node.exe with its PATH when present, otherwise bare `node`
+/// with the process environment unchanged.
 fn node_invocation(env: &LauncherEnv) -> (OsString, Vec<(OsString, OsString)>) {
     match launcher::bundled_runtime(env) {
         Some(runtime) => {
-            let additions = runtime.env_additions(env.path.as_deref());
+            let additions = runtime.env_additions(env.path.as_deref(), None);
             (runtime.node.into_os_string(), additions)
         }
         None => (OsString::from("node"), Vec::new()),
@@ -575,11 +575,10 @@ mod tests {
     fn node_invocation_prefers_the_bundled_runtime_and_its_env() {
         let dir = tempfile::tempdir().unwrap();
         let runtime_root = dir.path().join("runtime/shell");
-        std::fs::create_dir_all(runtime_root.join("node")).unwrap();
+        let node_dir = runtime_root.join("node");
+        std::fs::create_dir_all(&node_dir).unwrap();
         std::fs::write(
-            runtime_root
-                .join("node")
-                .join(if cfg!(windows) { "node.exe" } else { "node" }),
+            node_dir.join(if cfg!(windows) { "node.exe" } else { "node" }),
             "",
         )
         .unwrap();
@@ -593,14 +592,21 @@ mod tests {
 
         assert_eq!(
             PathBuf::from(&program),
-            runtime_root
-                .join("node")
-                .join(if cfg!(windows) { "node.exe" } else { "node" })
+            node_dir.join(if cfg!(windows) { "node.exe" } else { "node" })
         );
         let map: std::collections::BTreeMap<_, _> = additions.into_iter().collect();
+        let path = map
+            .get(&OsString::from("PATH"))
+            .expect("the bundled node directory is on PATH");
+        let parts: Vec<PathBuf> = std::env::split_paths(path).collect();
         assert_eq!(
-            map.get(&OsString::from("npm_config_prefix")),
-            Some(&runtime_root.join("app").into_os_string())
+            parts,
+            vec![node_dir, PathBuf::from("C:/Windows")],
+            "the bundled node directory comes first"
+        );
+        assert!(
+            !map.contains_key(&OsString::from("npm_config_prefix")),
+            "the usage script gets no local npm prefix"
         );
 
         let (fallback_program, fallback_additions) = node_invocation(&LauncherEnv::default());

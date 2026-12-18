@@ -53,7 +53,7 @@ const TODO = todoView({
     todoItem(1, { title: 'Leer el contrato', mark: 'done' }),
     todoItem(2, { title: 'Dibujar el tablist', mark: 'in-progress', note: 'el tablist' }),
     todoItem(3, { title: 'Escribir las pruebas', mark: 'pending' }),
-    todoItem(4, { title: 'Esperar revisi�n', mark: 'blocked', note: 'falta el visto bueno' }),
+    todoItem(4, { title: 'Esperar revisi�n', mark: 'blocked', note: 'falta el visto bueno' }),
     todoItem(5, { title: 'Publicar', mark: 'dropped' }),
   ],
   current: 'Dibujar el tablist',
@@ -132,12 +132,18 @@ describe('the conversation screen (T3)', () => {
     expect(window.location.hash).toBe('#/chat/chat-one/tasks')
     expect(screen.getByText('2 de 5')).toBeTruthy()
     expect(screen.getByRole('progressbar', { name: '2 de 5' })).toBeTruthy()
-    expect(document.querySelector('.pwa-task-current')?.textContent).toContain(
+    expect(document.querySelector('.pwa-task-counts')?.textContent?.trim()).toBe(
+      '1 en curso · 2 pendientes · 1 completada',
+    )
+    expect(screen.getByRole('heading', { name: 'En curso' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Pendientes' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Completadas' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Descartadas' })).toBeTruthy()
+    expect(document.querySelector('[data-group="in-progress"]')?.textContent).toContain(
       'Dibujar el tablist',
     )
     expect(screen.getByText('Leer el contrato')).toBeTruthy()
     expect(screen.getByText('el tablist')).toBeTruthy()
-    expect(screen.queryByText('1 en curso \u00b7 4 pendientes \u00b7 2 completadas')).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
 
     await switchTab('Chat')

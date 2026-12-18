@@ -5,10 +5,11 @@
 // Settings section used to.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import type { UsageView_Serialize as UsageView } from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
 import { deferred, handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
+import ViewSurfaces from '../dialogs/ViewSurfaces.svelte'
 import { usageCopy } from './usage-copy'
 import UsageViewComponent from './UsageView.svelte'
 
@@ -55,10 +56,10 @@ describe('the header Usage view (S1)', () => {
 
     expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
-    expect(screen.getByText('Plan: individual goat')).toBeTruthy()
-    expect(screen.getByText('5h')).toBeTruthy()
+    expect(screen.getByText('individual goat')).toBeTruthy()
+    expect(screen.getByText('5 h')).toBeTruthy()
     expect(screen.getByText('5%')).toBeTruthy()
-    expect(screen.getByText('resets in 2h')).toBeTruthy()
+    expect(screen.getByText(/resets in 2h/)).toBeTruthy()
   })
 
   it('reads nothing while the view is not active', async () => {
@@ -129,6 +130,54 @@ describe('the header Usage view (S1)', () => {
     render(UsageViewComponent, { props: { active: false } })
 
     expect(screen.getByRole('heading', { name: 'Uso' })).toBeTruthy()
+    setLanguage('en')
+  })
+})
+
+describe('the Usage modal header (Límites de uso)', () => {
+  it('shows the title, the muted Now beside it, the refresh action and the modal close', async () => {
+    setLanguage('en')
+    setHandler('usage_snapshot', () => installed())
+    render(ViewSurfaces, { props: { usageOpen: true } })
+
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Usage' }))
+    expect(within(dialog).getByText('Usage limits')).toBeTruthy()
+    expect(within(dialog).getByText('Now')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy()
+    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
+  })
+
+  it('asks for a fresh read when the header refresh button is pressed', async () => {
+    setLanguage('en')
+    setHandler('usage_snapshot', () => installed())
+    render(ViewSurfaces, { props: { usageOpen: true } })
+    const refresh = await waitFor(() => screen.getByRole('button', { name: 'Refresh' }))
+    expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
+
+    const held = deferred<UsageView>()
+    setHandler('usage_snapshot', () => held.promise)
+    await fireEvent.click(refresh)
+
+    await waitFor(() =>
+      expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }, { force: true }]),
+    )
+    expect(screen.getByText(usageCopy('en').reading)).toBeTruthy()
+    held.resolve(installed(42))
+    await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
+  })
+
+  it('draws the header in Spanish, keeping the gauge button tooltip as Uso', async () => {
+    setLanguage('es')
+    setHandler('usage_snapshot', () => installed())
+    render(ViewSurfaces, { props: { usageOpen: true } })
+
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Uso' }))
+    expect(within(dialog).getByText('Límites de uso')).toBeTruthy()
+    expect(within(dialog).getByText('Ahora')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Actualizar' })).toBeTruthy()
+    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
+    expect(within(dialog).getByText(/reinicia en 2h/)).toBeTruthy()
     setLanguage('en')
   })
 })

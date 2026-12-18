@@ -25,6 +25,8 @@ export interface UsageWindowRow {
   tone: ContextTone
   /** The countdown the shell computed ("resets in 4h"), or null when none. */
   resets: string | null
+  /** Whether THIS window is at its limit: provider mark or 100% reached. */
+  reached: boolean
 }
 
 /** One limit: its name, whether the provider marked it reached, and its windows. */
@@ -41,6 +43,8 @@ export interface UsageProviderRow {
   plan: string | null
   error: string | null
   limits: UsageLimitRow[]
+  /** Whether any of this provider's limits/windows is at its limit. */
+  reached: boolean
 }
 
 /** Which of the pane's five drawn states it is in. */
@@ -114,31 +118,37 @@ export function worthDrawing(providers: UsageProviderRow[]): UsageProviderRow[] 
 
 /** One provider and its limits. */
 function providerRow(provider: UsageView['providers'][number]): UsageProviderRow {
+  const limits = provider.limits.map((limit): UsageLimitRow => {
+    const windows = limit.windows.flatMap((window) => {
+      // The generated type marks every float nullable (JSON cannot carry each
+      // one), and the shell's parser already refuses a window without a
+      // percentage: a null here is no reading at all, so the window is left
+      // out of the card rather than drawn as 0%.
+      if (window.used_percent === null) return []
+      const percent = Math.round(window.used_percent)
+      return [
+        {
+          label: window.label,
+          percent,
+          width: barWidth(percent),
+          tone: toneOf(percent),
+          resets: window.resets_in,
+          reached: limit.limit_reached || percent >= 100,
+        },
+      ]
+    })
+    return {
+      name: limit.name,
+      reached: limit.limit_reached || windows.some((window) => window.reached),
+      windows,
+    }
+  })
   return {
     provider: provider.provider,
     status: provider.status,
     plan: provider.plan,
     error: provider.error,
-    limits: provider.limits.map((limit) => ({
-      name: limit.name,
-      reached: limit.limit_reached,
-      windows: limit.windows.flatMap((window) => {
-        // The generated type marks every float nullable (JSON cannot carry each
-        // one), and the shell's parser already refuses a window without a
-        // percentage: a null here is no reading at all, so the window is left
-        // out of the card rather than drawn as 0%.
-        if (window.used_percent === null) return []
-        const percent = Math.round(window.used_percent)
-        return [
-          {
-            label: window.label,
-            percent,
-            width: barWidth(percent),
-            tone: toneOf(percent),
-            resets: window.resets_in,
-          },
-        ]
-      }),
-    })),
+    limits,
+    reached: limits.some((limit) => limit.reached),
   }
 }

@@ -704,6 +704,19 @@ pub fn install_ended(language: Language, code: &str, tail: &str) -> String {
     }
 }
 
+/// "gentle-shell was installed, but the terminal launcher could not be
+/// prepared: could not write the user PATH"
+pub fn install_launcher_setup_failed(language: Language, error: &str) -> String {
+    match language {
+        Language::En => {
+            format!("gentle-shell was installed, but the terminal launcher could not be prepared: {error}")
+        }
+        Language::Es => {
+            format!("se instaló gentle-shell, pero no se pudo preparar el lanzador de la terminal: {error}")
+        }
+    }
+}
+
 // --- In-app update runs (tauri: update_run) --------------------------------
 
 /// "The update could not run: gentle-shell could not be found (...)"

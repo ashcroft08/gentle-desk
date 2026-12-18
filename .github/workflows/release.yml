@@ -55,9 +55,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      # The installer ships a self-contained shell runtime (portable Node LTS +
-      # gentle-pi in a local npm prefix). Cache the pinned Node archive by the
-      # prepare script's hash, then run the prepare step before tauri build.
+      # The installer ships portable Node LTS only (the tool that installs and
+      # updates the machine's global gentle-shell, never a private gentle-pi
+      # copy). Cache the pinned Node archive by the prepare script's hash, then
+      # run the prepare step before tauri build.
       - name: Prepare the runtime cache directory
         shell: pwsh
         run: New-Item -ItemType Directory -Force -Path tools/runtime/.cache | Out-Null

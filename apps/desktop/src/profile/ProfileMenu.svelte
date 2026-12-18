@@ -228,7 +228,10 @@
 
   /* The menu card: app.css's `.menu` geometry under this component's own name, so
      no global rule reaches it. No `overflow: hidden`: an item's tooltip opens
-     below it and must stay visible. */
+     below it and must stay visible. The card is portaled to <body>, while Perfil
+     opens inside the view modal (`.ovl`/`.dlg` at z-index 40/41): the menu must
+     stack above that modal or it is painted behind the overlay and looks like
+     the `...` opened nothing. */
   :global(.pvmenu) {
     min-width: 286px;
     padding: 6px 0;
@@ -236,7 +239,7 @@
     border-radius: 10px;
     background: var(--surface);
     box-shadow: var(--shadow);
-    z-index: 15;
+    z-index: 50;
   }
 
   /* Every item is wrapped by the tab's tooltip, whose wrapper is an `inline-flex`

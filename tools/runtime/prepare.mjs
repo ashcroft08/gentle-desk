@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Build/release-time preparation of the bundled Windows shell runtime (gentle-
-// shell-only T2, S2). It downloads a pinned Node LTS win-x64 archive, verifies
-// its sha256 against the constant below, extracts it to
-// `apps/desktop/src-tauri/runtime/shell/node/`, and installs the `gentle-pi`
-// package into the local npm prefix `apps/desktop/src-tauri/runtime/shell/app/`
-// with the bundled npm (the npm version pinned inside that Node archive; print
-// it with `--dry-run`).
+// Build/release-time preparation of the bundled Windows Node runtime (gentle-
+// shell-only T2, S2; gentle-shell-machine). It downloads a pinned Node LTS
+// win-x64 archive, verifies its sha256 against the constant below, and extracts
+// it to `apps/desktop/src-tauri/runtime/shell/node/` (the npm version pinned
+// inside that Node archive; print it with `--dry-run`).
+//
+// The bundle ships portable Node only, never a private gentle-pi copy: this
+// Node/npm is the tool that installs and updates the machine's global
+// `gentle-shell` (`npm install -g gentle-pi --prefix <global npm prefix>`).
 //
 // Installed layout (shipped by `bundle.resources` in tauri.conf.json and placed
 // beside the app executable by NSIS):
@@ -14,11 +16,10 @@
 //     node/node.exe
 //     node/npm.cmd
 //     node/node_modules/npm/...
-//     app/node_modules/gentle-pi/...
-//     app/gentle-shell.cmd (+ other npm bin shims)
 //
-// `crates/backend/src/launcher.rs` resolves `<exe dir>/runtime/shell` first and
-// falls back to PATH / GENTLE_SHELL_BIN for development builds without it.
+// `crates/backend/src/launcher.rs` resolves the machine's global `gentle-shell`
+// (`GENTLE_SHELL_BIN`, then `PATH`, then `%APPDATA%\npm`) and only uses this
+// runtime for the Node/npm environment of its children.
 //
 // The download is cached under `tools/runtime/.cache/` so CI can cache the zip;
 // the script is idempotent and re-runnable. `--dry-run` prints the pinned plan
@@ -40,7 +41,6 @@ export const NODE_ZIP_URL = `${NODE_DIST_BASE}/${NODE_ZIP_NAME}`
 // npm ships inside the pinned Node distribution; this is its version there
 // (measured with `node --version` / `npm --version` from the same release).
 export const BUNDLED_NPM_VERSION = '11.6.2'
-export const GENTLE_PI_PACKAGE = 'gentle-pi'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -59,15 +59,11 @@ const NODE_MARKER = '.gentle-node-version'
 export function runtimeLayout(runtimeRoot = DEFAULT_RUNTIME_ROOT) {
   const root = path.resolve(runtimeRoot)
   const node = path.join(root, 'node')
-  const app = path.join(root, 'app')
   return {
     root,
     node,
-    app,
     nodeExe: path.join(node, 'node.exe'),
     npmCli: path.join(node, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    gentlePackage: path.join(app, 'node_modules', GENTLE_PI_PACKAGE),
-    packageJson: path.join(app, 'node_modules', GENTLE_PI_PACKAGE, 'package.json'),
     nodeUrl: NODE_ZIP_URL,
     zipName: NODE_ZIP_NAME,
   }
@@ -102,6 +98,10 @@ export function promoteNodeExtraction(extractDir, nodeDir) {
     throw new Error(`the extracted Node archive at ${extractDir} has no node.exe`)
   }
   fs.mkdirSync(path.dirname(nodeDir), { recursive: true })
+  // The tracked `node/.keep` placeholder keeps the directory present on a
+  // clean checkout; replacing the tree must not turn it into a deletion.
+  const keep = path.join(nodeDir, '.keep')
+  const placeholder = fs.existsSync(keep) ? fs.readFileSync(keep) : null
   fs.rmSync(nodeDir, { recursive: true, force: true })
   try {
     fs.renameSync(source, nodeDir)
@@ -110,6 +110,7 @@ export function promoteNodeExtraction(extractDir, nodeDir) {
     fs.rmSync(source, { recursive: true, force: true })
   }
   fs.writeFileSync(path.join(nodeDir, NODE_MARKER), `${NODE_VERSION}\n`)
+  if (placeholder !== null) fs.writeFileSync(keep, placeholder)
   return nodeDir
 }
 
@@ -194,53 +195,14 @@ async function downloadFile(url, dest) {
   fs.writeFileSync(dest, bytes)
 }
 
-function npmEnv(layout) {
-  const sep = path.delimiter
-  const pathParts = [layout.node, layout.app]
-  if (process.env.PATH) pathParts.push(process.env.PATH)
-  return {
-    ...process.env,
-    PATH: pathParts.join(sep),
-    npm_config_prefix: layout.app,
-  }
-}
-
-function readJsonVersion(file) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')).version ?? null
-  } catch {
-    return null
-  }
-}
-
-function installGentlePi(layout, packageSpec, log, run = spawnSync) {
-  const result = run(
-    layout.nodeExe,
-    [layout.npmCli, 'install', '-g', packageSpec, '--prefix', layout.app],
-    { env: npmEnv(layout), stdio: 'inherit' },
-  )
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`npm install -g ${packageSpec} failed with status ${result.status}`)
-  }
-  if (!fs.existsSync(layout.packageJson)) {
-    throw new Error(`npm finished but ${layout.packageJson} is missing`)
-  }
-  return readJsonVersion(layout.packageJson)
-}
-
 export async function prepare(options = {}, deps = {}) {
   const opts = { ...parseArgs([]), ...options }
   const layout = runtimeLayout(opts.runtimeRoot ?? DEFAULT_RUNTIME_ROOT)
   const cacheDir = path.resolve(opts.cacheDir ?? DEFAULT_CACHE_DIR)
   const cacheZip = path.join(cacheDir, NODE_ZIP_NAME)
-  const packageVersion = process.env.GENTLE_PI_VERSION?.trim()
-  const packageSpec = opts.packageSpec ?? (packageVersion ? `${GENTLE_PI_PACKAGE}@${packageVersion}` : GENTLE_PI_PACKAGE)
   const log = deps.log ?? ((line) => console.log(line))
   const download = deps.download ?? downloadFile
   const extract = deps.extract ?? extractZip
-  const runNpm =
-    deps.runNpm ?? ((target, spec, say) => installGentlePi(target, spec, say))
 
   log(`prepare: shell runtime layout runtime/shell (${layout.root})`)
   log(
@@ -248,17 +210,14 @@ export async function prepare(options = {}, deps = {}) {
       `npm ${BUNDLED_NPM_VERSION} bundled`,
   )
   log(`prepare: node -> ${layout.nodeExe}`)
-  log(`prepare: npm prefix -> ${layout.app}`)
-  log(`prepare: package -> ${packageSpec}`)
 
   if (opts.dryRun) {
-    log('prepare: dry-run: no download, no extraction, no install was performed')
+    log('prepare: dry-run: no download, no extraction was performed')
     return {
       dryRun: true,
       layout,
       nodeVersion: NODE_VERSION,
       sha256: NODE_ZIP_SHA256,
-      packageSpec,
       npmVersion: BUNDLED_NPM_VERSION,
     }
   }
@@ -294,26 +253,21 @@ export async function prepare(options = {}, deps = {}) {
     }
   }
 
-  fs.mkdirSync(layout.app, { recursive: true })
-  log(`prepare: installing ${packageSpec} into ${layout.app}`)
-  const gentleVersion = runNpm(layout, packageSpec, log)
   const npmVersion = BUNDLED_NPM_VERSION
   log(
-    `prepare: prepared gentle-pi ${gentleVersion ?? '(version unknown)'} ` +
-      `(npm ${npmVersion}) at runtime/shell`,
+    `prepare: prepared Node ${NODE_VERSION} ` +
+      `(npm ${npmVersion}) at runtime/shell/node`,
   )
   return {
     dryRun: false,
     layout,
     nodeVersion: NODE_VERSION,
     sha256: NODE_ZIP_SHA256,
-    packageSpec,
     npmVersion,
-    gentleVersion,
   }
 }
 
-const HELP = `Prepare the bundled Windows shell runtime (gentle-shell-only T2).
+const HELP = `Prepare the bundled Windows Node runtime (gentle-shell-machine).
 
 Usage: node tools/runtime/prepare.mjs [options]
 

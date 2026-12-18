@@ -118,12 +118,32 @@ describe('the todo tab copy (phone-todo T1/S1)', () => {
     const en = phoneCopy('en')
     expect(es.emptyTasks).toBe('Sin tareas en este chat')
     expect(en.emptyTasks).toBe('No tasks in this chat')
-    expect(es.tasksCurrent).toBe('En curso')
-    expect(en.tasksCurrent).toBe('In progress')
     expect(es.tasksTruncated).toBe(panelCopy('es').listNote(true, false))
     expect(en.tasksTruncated).toBe(panelCopy('en').listNote(true, false))
     expect(es.tasksTruncated).toBe('El hijo cortó la lista')
     expect(en.tasksTruncated).toBe('The child cut the list')
+  })
+
+  it('names the section eyebrows and the counts line in both languages', () => {
+    const es = phoneCopy('es')
+    const en = phoneCopy('en')
+    expect(es.tasksSections).toEqual({
+      'in-progress': 'En curso',
+      pending: 'Pendientes',
+      done: 'Completadas',
+      dropped: 'Descartadas',
+    })
+    expect(en.tasksSections).toEqual({
+      'in-progress': 'In progress',
+      pending: 'Pending',
+      done: 'Completed',
+      dropped: 'Dropped',
+    })
+    expect(es.tasksSummary(1, 4, 2)).toBe('1 en curso · 4 pendientes · 2 completadas')
+    expect(es.tasksSummary(1, 1, 1)).toBe('1 en curso · 1 pendiente · 1 completada')
+    expect(en.tasksSummary(1, 4, 2)).toBe('1 in progress · 4 pending · 2 completed')
+    expect('tasksCurrent' in es).toBe(false)
+    expect('tasksCurrent' in en).toBe(false)
   })
 })
 

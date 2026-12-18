@@ -1,16 +1,16 @@
 <script lang="ts">
-  // The Tareas tab (phone-todo T1/S1): the chat's own `panel.todo`, drawn like
-  // desktop `panel/TasksTab.svelte` - "N de M", the progress bar, the current
-  // item above the list, and one row per task with the mark the child sent and
-  // the note it carries. Every number is the chat's own; nothing here reads the
-  // helper-task list.
+  // The Tareas tab (phone-todo T1/S1): the chat's own `panel.todo`, drawn as the
+  // maintainer's sections - "N de M" with the progress bar, one muted counts
+  // line, and a card stack per state (EN CURSO / PENDIENTES / COMPLETADAS, plus
+  // DESCARTADAS only when something was dropped). Every number is the chat's
+  // own; the section grouping only reads the mark the child sent.
   import type {
     LanguageView,
     PanelTodoView_Serialize as Todo,
   } from '../../../src/phone/contract'
   import { TODO_GLYPHS } from '../../../src/panel/format'
   import type { PhoneCopy } from '../copy'
-  import { taskSummary } from '../tasks'
+  import { taskSections, taskSummary } from '../tasks'
 
   let {
     todo,
@@ -23,6 +23,7 @@
   } = $props()
 
   const summary = $derived(taskSummary(todo, language))
+  const sections = $derived(taskSections(todo))
 </script>
 
 <div class="pwa-list pwa-tasks">
@@ -43,32 +44,39 @@
           <i style={`width: ${summary.percent}%`}></i>
         </span>
       </div>
-      {#if summary.current !== null}
-        <p class="pwa-task-current">
-          <span class="pwa-task-current-w">{copy.tasksCurrent}</span>
-          <span class="pwa-task-current-t">{summary.current}</span>
-        </p>
-      {/if}
+      <p class="pwa-task-counts">{summary.countsLine}</p>
     </section>
 
-    <ul class="pwa-todo-list">
-      {#each todo.items as item (item.id ?? item.title)}
-        <li
-          class="pwa-todo-item"
-          data-mark={item.mark}
-          data-task-id={item.id ?? undefined}
-        >
-          <p class="pwa-todo-title">
-            <span class="pwa-todo-mark" aria-hidden="true">{TODO_GLYPHS[item.mark]}</span>
-            <span class="pwa-sr">{copy.todoMarks[item.mark]}</span>
-            {item.title}
-          </p>
-          {#if item.note !== null}
-            <p class="pwa-todo-note">{item.note}</p>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+    {#each sections as section (section.key)}
+      <section
+        class="pwa-todo-section"
+        class:pwa-task-current={section.key === 'in-progress'}
+        data-group={section.key}
+        aria-labelledby={`pwa-todo-group-${section.key}`}
+      >
+        <h2 class="pwa-todo-group" id={`pwa-todo-group-${section.key}`}>
+          {copy.tasksSections[section.key]}
+        </h2>
+        <ul class="pwa-todo-list">
+          {#each section.items as item (item.id ?? item.title)}
+            <li
+              class="pwa-todo-item"
+              data-mark={item.mark}
+              data-task-id={item.id ?? undefined}
+            >
+              <p class="pwa-todo-title">
+                <span class="pwa-todo-mark" aria-hidden="true">{TODO_GLYPHS[item.mark]}</span>
+                <span class="pwa-sr">{copy.todoMarks[item.mark]}</span>
+                <span class="pwa-todo-text">{item.title}</span>
+              </p>
+              {#if item.note !== null}
+                <p class="pwa-todo-note">{item.note}</p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/each}
 
     {#if todo.truncated}
       <p class="pwa-task-truncated">{copy.tasksTruncated}</p>
