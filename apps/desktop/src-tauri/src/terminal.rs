@@ -145,7 +145,14 @@ pub fn open(
     let launcher = launcher::resolve(&LauncherEnv::from_process())
         .map_err(|error| messages::terminal_shell_not_found(language, &error.to_string()))?;
     let (program, args) = command_for(action, &launcher, home_args);
-    launch(language, action, &program, &args, &launcher.env)
+    launch(
+        language,
+        action_slug(action),
+        action_label(language, action),
+        &program,
+        &args,
+        &launcher.env,
+    )
 }
 
 /// The plain label one action's window and tab wear, in the pane's own words and
@@ -187,7 +194,13 @@ fn action_slug(action: TerminalActionView) -> &'static str {
 /// beside the app or the user's files. Its content is [`wrapper_script`], and
 /// the file is rewritten on every run.
 pub fn wrapper_path(action: TerminalActionView) -> PathBuf {
-    std::env::temp_dir().join(format!("gentle-desk-{}.cmd", action_slug(action)))
+    wrapper_path_for(action_slug(action))
+}
+
+/// The wrapper path of one slug: the shell actions and any other program a
+/// terminal opens (the optional D2 CLI installer) never share a file.
+fn wrapper_path_for(slug: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("gentle-desk-{slug}.cmd"))
 }
 
 /// The wrapper cmd's content: honest quoting (every part in double quotes,
@@ -230,19 +243,30 @@ pub fn windows_terminal_args(
     action: TerminalActionView,
     wrapper: &Path,
 ) -> Vec<OsString> {
-    let mut argv: Vec<OsString> = [
-        "-w",
-        "-1",
-        "new-tab",
-        "--title",
-        action_label(language, action),
-        "--",
-    ]
-    .iter()
-    .map(OsString::from)
-    .collect();
+    windows_terminal_args_for(action_label(language, action), wrapper)
+}
+
+/// The same argv for any labelled program a terminal opens.
+fn windows_terminal_args_for(label: &str, wrapper: &Path) -> Vec<OsString> {
+    let mut argv: Vec<OsString> = ["-w", "-1", "new-tab", "--title", label, "--"]
+        .iter()
+        .map(OsString::from)
+        .collect();
     argv.push(wrapper.as_os_str().to_owned());
     argv
+}
+
+/// Opens any program in a visible terminal window with the same wrapper, tab
+/// title and fallback as the shell actions: the optional D2 CLI installer uses
+/// this, so the command stays readable and the window waits on `pause`.
+pub fn open_program(
+    language: Language,
+    slug: &str,
+    label: &str,
+    program: &Path,
+    args: &[OsString],
+) -> Result<(), String> {
+    launch(language, slug, label, program, args, &[])
 }
 
 /// `wt.exe` on this machine: the Windows Terminal this user has, when it is
@@ -279,7 +303,8 @@ fn windows_terminal() -> Option<PathBuf> {
 #[cfg(windows)]
 fn launch(
     language: Language,
-    action: TerminalActionView,
+    slug: &str,
+    label: &str,
     program: &Path,
     args: &[OsString],
     env: &[(OsString, OsString)],
@@ -294,7 +319,7 @@ fn launch(
 
     if let Some(wt) = windows_terminal() {
         let script = wrapper_script(language, program, args)?;
-        let wrapper = wrapper_path(action);
+        let wrapper = wrapper_path_for(slug);
         std::fs::write(&wrapper, script).map_err(|error| {
             messages::terminal_wrapper_unwritable(
                 language,
@@ -303,7 +328,7 @@ fn launch(
             )
         })?;
         let started = std::process::Command::new(wt)
-            .args(windows_terminal_args(language, action, &wrapper))
+            .args(windows_terminal_args_for(label, &wrapper))
             .envs(env.iter().map(|(name, value)| (name, value)))
             .creation_flags(DETACHED_PROCESS)
             .spawn();
@@ -328,7 +353,8 @@ fn launch(
 #[cfg(not(windows))]
 fn launch(
     language: Language,
-    _action: TerminalActionView,
+    _slug: &str,
+    _label: &str,
     program: &Path,
     args: &[OsString],
     env: &[(OsString, OsString)],
@@ -711,4 +737,21 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn the_optional_d2_install_wrapper_never_shares_a_file_with_a_shell_action() {
+        let d2 = wrapper_path_for("install-d2");
+        for action in [
+            TerminalActionView::Profiles,
+            TerminalActionView::Login,
+            TerminalActionView::Logout,
+            TerminalActionView::Update,
+            TerminalActionView::UpgradeShell,
+            TerminalActionView::UpdateExtensions,
+            TerminalActionView::InstallUsageSources,
+        ] {
+            assert_ne!(d2, wrapper_path(action), "{action:?}");
+        }
+    }
+
 }

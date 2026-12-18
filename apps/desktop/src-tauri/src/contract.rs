@@ -2119,6 +2119,15 @@ pub enum ToolState {
     Unreadable,
 }
 
+/// What the optional D2 CLI check found (odd/tasks/diagram-tool.md, T4): the
+/// command that exports PDF/ASCII, never needed to draw diagrams in the app.
+/// Same three states as the environment rows, so the pane words them apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct D2CliView {
+    pub state: ToolState,
+    pub version: Option<String>,
+}
+
 /// One row of the environment check (0.9.0 general S2): the tool, how it
 /// stands, and the version it printed when it printed one.
 ///

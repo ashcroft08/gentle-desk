@@ -23,6 +23,7 @@
   import type { GeneralView_Serialize as GeneralView, ToolState } from '../contract/bindings'
   import { ago, isJustNow } from '../home/ago'
   import { language } from '../i18n/language.svelte'
+  import D2CliBlock from './D2CliBlock.svelte'
   import { generalCopy } from './general-copy'
   import { updatesCopy } from './updates-copy'
 
@@ -118,3 +119,7 @@
     {check.checkAgain}
   </button>
 </div>
+
+<!-- The optional D2 CLI card: the app draws diagrams without it (D2.js WASM);
+   this is only for PDF/ASCII export and is installed just by an explicit click. -->
+<D2CliBlock />

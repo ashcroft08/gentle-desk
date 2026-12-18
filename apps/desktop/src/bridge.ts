@@ -6,7 +6,7 @@
 // that is gone, a name Windows would not take) or `ViewState.config_notice`
 // (what became of the config file) in the next push, which the sidebar draws.
 
-import { commands, type AttachmentView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type UiIntent, type UsageView_Serialize as UsageView, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
+import { commands, type AttachmentView, type D2CliView_Serialize as D2CliView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type UiIntent, type UsageView_Serialize as UsageView, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
 
 /** Sends one user intent; the answer is drawn through the next pushed state. */
 export async function dispatchIntent(intent: UiIntent): Promise<void> {
@@ -26,6 +26,33 @@ export async function addWorkspace(): Promise<void> {
     await commands.addWorkspace()
   } catch {
     // Same as above: `workspace_notice` says why nothing was added.
+  }
+}
+
+/**
+ * The optional D2 CLI's state in Settings (odd/tasks/diagram-tool.md, T4): the
+ * bounded `d2 version` probe. `null` when the command could not run at all, so
+ * the pane says it could not read it instead of inventing a state.
+ */
+export async function d2CliStatus(): Promise<D2CliView | null> {
+  try {
+    return await commands.d2CliStatus()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Opens the visible terminal on the official winget install of the optional D2
+ * CLI. Only the Install button calls this: nothing is installed on its own. A
+ * refusal comes back as the one line the pane draws.
+ */
+export async function openD2Install(): Promise<string | null> {
+  try {
+    const answer = await commands.openD2Install()
+    return answer.status === 'ok' ? null : answer.error
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
   }
 }
 
