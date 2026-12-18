@@ -25,7 +25,6 @@ const ENGLISH = {
     review: '\u2014',
   },
   dash: '\u2014',
-  currentLabel: 'Now',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, accents kept. */
@@ -47,7 +46,6 @@ const SPANISH = {
     review: '\u2014',
   },
   dash: '\u2014',
-  currentLabel: 'Ahora',
 }
 
 /** The plain words of one language: the parameterized lines are functions. */
@@ -59,7 +57,6 @@ function words(language: 'en' | 'es'): unknown {
     tabs: copy.tabs,
     empty: copy.empty,
     dash: copy.dash,
-    currentLabel: copy.currentLabel,
   }
 }
 
@@ -78,7 +75,6 @@ describe('the status panel copy', () => {
 
     expect(spanish.label).not.toBe(english.label)
     expect(spanish.tabsLabel).not.toBe(english.tabsLabel)
-    expect(spanish.currentLabel).not.toBe(english.currentLabel)
     expect(Object.keys(spanish.tabs).sort()).toEqual(Object.keys(english.tabs).sort())
     for (const tab of Object.keys(english.tabs) as (keyof typeof english.tabs)[]) {
       expect(spanish.tabs[tab], tab).not.toBe(english.tabs[tab])
@@ -141,6 +137,22 @@ describe('the status panel copy', () => {
 
     expect(panelCopy('en').taskCount(3, 6)).toBe('3 of 6')
     expect(panelCopy('es').taskCount(3, 6)).toBe('3 de 6')
+
+    expect(panelCopy('en').tasksSummary(1, 1, 1)).toBe(
+      `1 in progress ${DOT} 1 pending ${DOT} 1 completed`,
+    )
+    expect(panelCopy('es').tasksSummary(1, 2, 1)).toBe(
+      `1 en curso ${DOT} 2 pendientes ${DOT} 1 completada`,
+    )
+    expect(panelCopy('en').taskGroups).toEqual({
+      'in-progress': 'In progress',
+      pending: 'Pending',
+      done: 'Completed',
+      dropped: 'Dropped',
+    })
+    expect(panelCopy('es').taskGroups.done).toBe('Completadas')
+    expect(panelCopy('en').agentGroups).toEqual({ running: 'Running', finished: 'Finished' })
+    expect(panelCopy('es').agentGroups).toEqual({ running: 'En marcha', finished: 'Terminados' })
 
     expect(panelCopy('en').fileCount(1)).toBe('1 file')
     expect(panelCopy('en').fileCount(2)).toBe('2 files')

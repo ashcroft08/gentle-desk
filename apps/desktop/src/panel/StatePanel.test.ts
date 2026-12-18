@@ -464,6 +464,13 @@ describe('the Agentes tab (S2)', () => {
     expect(within(body()).getByText(copy.agentsSummary(3, 1))).toBeTruthy()
   })
 
+  it('groups the cards under the PWA sections: running first, then finished', () => {
+    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+
+    const headings = within(body()).getAllByRole('heading').map((h) => h.textContent?.trim())
+    expect(headings).toEqual([copy.agentGroups.running, copy.agentGroups.finished])
+  })
+
   it('opens that agent thread where the chat is when a card is clicked', async () => {
     const onShowChat = vi.fn()
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents(), onShowChat } })
@@ -485,7 +492,7 @@ describe('the Agentes tab (S2)', () => {
 })
 
 describe('the Tareas tab (S4)', () => {
-  it('draws "N of M", the bar, the task in progress and one row per task', async () => {
+  it('draws "N of M", the bar, the counts line and the tasks in their sections', async () => {
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
 
     await open(/^Tasks/)
@@ -494,17 +501,25 @@ describe('the Tareas tab (S4)', () => {
     const bar = within(body()).getByRole('progressbar', { name: copy.taskCount(3, 6) })
     expect(bar.getAttribute('aria-valuenow')).toBe('3')
     expect(bar.getAttribute('aria-valuemax')).toBe('6')
-    expect(within(body()).getByText(copy.currentLabel)).toBeTruthy()
-    expect(within(body()).getByText('Draw the panel')).toBeTruthy()
+    expect(within(body()).getByText(copy.tasksSummary(1, 1, 1))).toBeTruthy()
+
+    // The three non-empty sections, in the PWA's order, each under its own heading.
+    for (const key of ['in-progress', 'pending', 'done'] as const) {
+      expect(within(body()).getByRole('heading', { name: copy.taskGroups[key] })).toBeTruthy()
+    }
+    expect(within(body()).queryByRole('heading', { name: copy.taskGroups.dropped })).toBeNull()
 
     const rows = within(body()).getAllByRole('listitem')
     expect(rows).toHaveLength(3)
-    expect(rows[0].textContent).toContain('Read the contract')
-    expect(rows[0].textContent).toContain(copy.todoMarks.done)
-    expect(rows[1].textContent).toContain(copy.todoMarks['in-progress'])
+    // In progress first, then pending, then done.
+    expect(rows[0].textContent).toContain('Draw the tablist')
+    expect(rows[0].textContent).toContain(copy.todoMarks['in-progress'])
     // The running task's own note is drawn under its title.
-    expect(rows[1].textContent).toContain('the tablist')
-    expect(rows[2].textContent).toContain(copy.todoMarks.pending)
+    expect(rows[0].textContent).toContain('the tablist')
+    expect(rows[1].textContent).toContain('Write the tests')
+    expect(rows[1].textContent).toContain(copy.todoMarks.pending)
+    expect(rows[2].textContent).toContain('Read the contract')
+    expect(rows[2].textContent).toContain(copy.todoMarks.done)
   })
 
   it('says a chat with no tasks sent none', async () => {

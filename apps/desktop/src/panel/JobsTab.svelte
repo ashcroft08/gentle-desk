@@ -62,15 +62,16 @@
   }
 
   .sp-job {
-    padding: 8px 10px;
+    padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface2);
   }
 
   .sp-job-label {
     color: var(--text);
     font-size: 13px;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -80,6 +81,8 @@
     margin-top: 4px;
     color: var(--faint);
     font-size: 11.5px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   .sp-empty {

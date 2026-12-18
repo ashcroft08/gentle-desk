@@ -110,7 +110,7 @@
   .sp-body {
     flex: 1 1 0;
     min-height: 0;
-    padding: 12px 12px 16px;
+    padding: 14px 14px 20px;
     overflow: auto;
   }
 </style>

@@ -39,8 +39,8 @@
   .sp-review {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: 2px 4px;
+    gap: 8px;
+    margin: 0;
   }
 
   .sp-review-status,
@@ -50,6 +50,10 @@
     align-items: baseline;
     gap: 8px;
     margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface2);
   }
 
   /* The label the session itself reports for its review - drawn verbatim. */

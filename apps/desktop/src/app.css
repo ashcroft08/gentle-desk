@@ -5498,3 +5498,95 @@ p {
 .sp-tabs.sp-folded button:focus-visible .sp-tab-tip {
   display: block;
 }
+
+/* --- the status panel bodies' cards and section headings (status-panel) --- */
+  .sp-panel .sp-summary,
+  .sp-panel .sp-empty {
+    margin: 2px 0 4px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .sp-panel .sp-empty {
+    padding: 10px 4px;
+  }
+
+  .sp-panel .sp-group {
+    margin-top: 16px;
+  }
+
+  .sp-panel .sp-group-title {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .sp-panel .sp-agent {
+    display: block;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface2);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .sp-panel .sp-agent:hover {
+    border-color: var(--accent);
+  }
+
+  .sp-panel .sp-agent[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--tint);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .sp-panel .sp-agent-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sp-panel .sp-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+  }
+
+  .sp-panel .sp-agent-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sp-panel .sp-agent-meta,
+  .sp-panel .sp-agent-snip {
+    display: block;
+    color: var(--faint);
+    font-size: 11.5px;
+    margin-top: 4px;
+  }
+
+  .sp-panel .sp-agent-snip {
+    display: -webkit-box;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }

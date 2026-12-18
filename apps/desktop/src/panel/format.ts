@@ -4,10 +4,14 @@
 // answered nothing. The words themselves live in `./copy`; nothing here is a
 // sentence, so the same rule draws the same mark in both languages.
 import type {
+  HelperRowView_Serialize as HelperRow,
+  HelperStatusView,
   HelpersView_Serialize as Helpers,
   LanguageView,
   PanelChangeMark,
+  PanelTodoItemView_Serialize as TodoItem,
   PanelTodoMark,
+  PanelTodoView_Serialize as Todo,
   PanelView_Serialize as PanelView,
 } from '../contract/bindings'
 import type { PanelTab } from './tabs'
@@ -216,4 +220,91 @@ export function noteOf(error: string | null): AgentNote | null {
   if (probe.startsWith(STOPPED_FROM_DESK)) return { kind: 'stopped', text: error }
   if (BARE_CANCELS.includes(probe)) return { kind: 'cancelled', text: error }
   return { kind: 'error', text: error }
+}
+
+/** The four sections the Tareas tab groups its cards under, in drawing order. */
+export type TaskGroupKey = 'in-progress' | 'pending' | 'done' | 'dropped'
+
+/** One non-empty task section, in the child's own item order. */
+export interface TaskGroup {
+  key: TaskGroupKey
+  items: TodoItem[]
+}
+
+const TASK_GROUP_ORDER: readonly TaskGroupKey[] = ['in-progress', 'pending', 'done', 'dropped']
+
+/** The section a task mark belongs to: blocked and other wait with pending. */
+export function taskGroupOf(mark: PanelTodoMark): TaskGroupKey {
+  switch (mark) {
+    case 'in-progress':
+      return 'in-progress'
+    case 'done':
+      return 'done'
+    case 'dropped':
+      return 'dropped'
+    case 'pending':
+    case 'blocked':
+    case 'other':
+      return 'pending'
+  }
+}
+
+/** The non-empty task sections, in the fixed order, keeping the child's order. */
+export function taskGroups(todo: Todo | null | undefined): TaskGroup[] {
+  const items = todo?.items ?? []
+  return TASK_GROUP_ORDER.map((key) => ({
+    key,
+    items: items.filter((item) => taskGroupOf(item.mark) === key),
+  })).filter((group) => group.items.length > 0)
+}
+
+/** The counts line's numbers from the items; dropped is not part of the line. */
+export function taskCounts(todo: Todo | null | undefined): {
+  inProgress: number
+  pending: number
+  done: number
+} {
+  const counts = { inProgress: 0, pending: 0, done: 0 }
+  for (const item of todo?.items ?? []) {
+    const section = taskGroupOf(item.mark)
+    if (section === 'in-progress') counts.inProgress += 1
+    else if (section === 'pending') counts.pending += 1
+    else if (section === 'done') counts.done += 1
+  }
+  return counts
+}
+
+/** The two sections the Agentes tab groups its cards under, in drawing order. */
+export type AgentGroupKey = 'running' | 'finished'
+
+/** One non-empty agent section, in the child's own row order. */
+export interface AgentGroup {
+  key: AgentGroupKey
+  rows: HelperRow[]
+}
+
+const AGENT_GROUP_ORDER: readonly AgentGroupKey[] = ['running', 'finished']
+
+/** Which section an agent belongs to: everything not finished is running. */
+export function agentGroupOf(status: HelperStatusView): AgentGroupKey {
+  switch (status) {
+    case 'Queued':
+    case 'Running':
+    case 'Waiting':
+      return 'running'
+    case 'Done':
+    case 'Failed':
+    case 'Cancelled':
+      return 'finished'
+  }
+}
+
+/** The non-empty agent groups, running first, keeping the child's row order. */
+export function agentGroups(rows: readonly HelperRow[]): AgentGroup[] {
+  const held: Record<AgentGroupKey, HelperRow[]> = { running: [], finished: [] }
+  for (const row of rows) held[agentGroupOf(row.status)].push(row)
+  return AGENT_GROUP_ORDER.filter((key) => held[key].length > 0).map((key) => ({
+    key,
+    rows: held[key],
+  }))
 }

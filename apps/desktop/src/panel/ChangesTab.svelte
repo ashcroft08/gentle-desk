@@ -48,32 +48,45 @@
      column totals the shell has always drawn green and red. */
   .sp-sum {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
-    margin: 2px 4px 6px;
+    margin: 2px 0 6px;
   }
 
   .sp-sum-n {
-    font-weight: 600;
-    font-size: 13px;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .sp-add,
+  .sp-del {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
   }
 
   .sp-add {
     color: var(--success);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--success) 14%, transparent);
   }
 
   .sp-del {
     color: var(--danger);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
   }
 
   .sp-worktree {
-    margin: 0 4px 8px;
-    color: var(--faint);
-    font-size: 12px;
+    display: inline-block;
+    max-width: 100%;
+    margin: 0 0 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -82,7 +95,7 @@
   .sp-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -92,13 +105,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 3px 4px;
-    border-radius: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface2);
     font-size: 12px;
   }
 
   .sp-file:hover {
-    background: var(--surface2);
+    border-color: var(--muted);
   }
 
   .sp-file-mark {

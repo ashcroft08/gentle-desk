@@ -6,6 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHANGE_LETTERS,
+  agentGroups,
+  taskCounts,
+  taskGroups,
   DASH,
   TODO_GLYPHS,
   clockOf,
@@ -256,4 +259,48 @@ describe('what an agent card says under its counts (S12)', () => {
     expect(noteOf(null)).toBeNull()
     expect(noteOf('   ')).toBeNull()
   })
+
+describe('the task and agent sections', () => {
+  it('groups tasks in the PWA order and keeps the dropped section out of the counts', () => {
+    const todo = {
+      done: 2,
+      total: 5,
+      open: 2,
+      current: null,
+      items: [
+        { id: 1, title: 'a', mark: 'done' as const, note: null },
+        { id: 2, title: 'b', mark: 'blocked' as const, note: null },
+        { id: 3, title: 'c', mark: 'in-progress' as const, note: 'doing' },
+        { id: 4, title: 'd', mark: 'dropped' as const, note: null },
+      ],
+      truncated: false,
+    }
+
+    expect(taskGroups(todo).map((group) => group.key)).toEqual([
+      'in-progress',
+      'pending',
+      'done',
+      'dropped',
+    ])
+    expect(taskGroups(todo)[1].items.map((item) => item.title)).toEqual(['b'])
+    expect(taskCounts(todo)).toEqual({ inProgress: 1, pending: 1, done: 1 })
+  })
+
+  it('groups agents running first, finished second, dropping empty groups', () => {
+    const row = (id: string, status: 'Running' | 'Queued' | 'Done' | 'Failed' | 'Cancelled') =>
+      helperRow(id, { status })
+    const groups = agentGroups([
+      row('1', 'Failed'),
+      row('2', 'Running'),
+      row('3', 'Done'),
+      row('4', 'Queued'),
+    ])
+
+    expect(groups.map((group) => group.key)).toEqual(['running', 'finished'])
+    expect(groups[0].rows.map((entry) => entry.id)).toEqual(['2', '4'])
+    expect(groups[1].rows.map((entry) => entry.id)).toEqual(['1', '3'])
+    expect(agentGroups([row('1', 'Done')]).map((group) => group.key)).toEqual(['finished'])
+  })
+})
+
 })
