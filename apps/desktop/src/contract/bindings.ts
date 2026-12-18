@@ -39,6 +39,11 @@ export const commands = {
 	 */
 	openLink: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_link", { url })),
 	/**
+	 *  Opens `path` (resolved against `folder` when relative) with the system's
+	 *  default program, or refuses it with the reason before anything runs.
+	 */
+	openPath: (path: string, folder: string | null) => typedError<null, string>(__TAURI_INVOKE("open_path", { path, folder })),
+	/**
 	 *  "Choose an existing folder": the picker, then the folder becomes a workspace
 	 *  and a new chat opens there (S7).
 	 * 
@@ -3959,6 +3964,13 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	collapsed: boolean,
 } } | 
 /**
+ *  Fold every workspace of the sidebar at once: the collapse-all control of
+ *  the header. The state is remembered in the app config like one row's fold
+ *  (`SetWorkspaceCollapsed`), and a folder the history derived is remembered
+ *  folded too.
+ */
+{ type: "CollapseAllWorkspaces" } | 
+/**
  *  Choose the window's theme (the v1 Appearance setting). The choice is
  *  remembered in the app config, so it survives the run, and the window's
  *  own chrome follows it ([`gentle_runtime::app_config::Theme`]).
@@ -4664,6 +4676,13 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	path: string,
 	collapsed: boolean,
 } } | 
+/**
+ *  Fold every workspace of the sidebar at once: the collapse-all control of
+ *  the header. The state is remembered in the app config like one row's fold
+ *  (`SetWorkspaceCollapsed`), and a folder the history derived is remembered
+ *  folded too.
+ */
+{ type: "CollapseAllWorkspaces" } | 
 /**
  *  Choose the window's theme (the v1 Appearance setting). The choice is
  *  remembered in the app config, so it survives the run, and the window's

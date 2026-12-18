@@ -44,6 +44,20 @@ export async function openLink(url: string): Promise<void> {
 }
 
 /**
+ * Opens a local file or folder a reply named, resolved by Rust against the
+ * foreground chat's folder when relative (`path_link`). The path is checked and
+ * canonicalized by the shell; a refusal is silent here, exactly as `openLink`.
+ */
+export async function openPath(path: string, folder: string | null): Promise<void> {
+  try {
+    await commands.openPath(path, folder)
+  } catch {
+    // The shell refused the path (missing, outside the chat folder, control
+    // characters); nothing is drawn for a refusal in this slice.
+  }
+}
+
+/**
  * Renames one chat (T2): the row sends the session path it was given and the name
  * the user typed in its title, and Rust appends it to the session file. A
  * refused rename - a chat that is working, a blank name, a file the disk would

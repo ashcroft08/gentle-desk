@@ -773,6 +773,11 @@ pub enum UiIntent {
         path: String,
         collapsed: bool,
     },
+    /// Fold every workspace of the sidebar at once: the collapse-all control of
+    /// the header. The state is remembered in the app config like one row's fold
+    /// (`SetWorkspaceCollapsed`), and a folder the history derived is remembered
+    /// folded too.
+    CollapseAllWorkspaces,
     /// Choose the window's theme (the v1 Appearance setting). The choice is
     /// remembered in the app config, so it survives the run, and the window's
     /// own chrome follows it ([`gentle_runtime::app_config::Theme`]).

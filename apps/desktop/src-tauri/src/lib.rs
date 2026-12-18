@@ -29,6 +29,8 @@ pub mod link;
 pub mod link_commands;
 pub mod link_opener;
 pub mod new_folder;
+pub mod path_commands;
+pub mod path_link;
 pub mod pending;
 pub mod phone;
 pub mod picker;
@@ -70,6 +72,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             sessions::commands::sessions_window,
             sessions::commands::get_view_state,
             link_commands::open_link,
+            path_commands::open_path,
             workspace_commands::add_workspace,
             workspace_commands::create_workspace,
             chat_rename::rename_session,

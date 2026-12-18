@@ -50,8 +50,7 @@
     mark = null,
     sessionMode = null,
     provisional = false,
-    userIndex = null,
-    threadWindow = null,
+    userIndex = null, threadWindow = null, folder = null,
   }: {
     /** The same chat's whole transcript: text, reasoning and tool rows. */
     items?: ChatItem[]
@@ -81,6 +80,8 @@
     /** The history window drawn around one message, or `null` for the tail
      * (thread-navigation T1, S4). */
     threadWindow?: ThreadWindowView | null
+    /** The foreground chat's folder, for opening local paths a reply names. */
+    folder?: string | null
   } = $props()
 
   /** The thread's own words in the language the app holds (0.2.0, S3/D4). */
@@ -240,7 +241,7 @@
     <div class="thread-in">
       {#each rows as row (row.id)}
         {#if row.kind === 'message'}
-          <Message message={row.message} html={row.html} {provisional} />
+          <Message message={row.message} html={row.html} {provisional} {folder} />
         {:else if row.kind === 'thinking'}
           <ReasoningRow item={row.thinking} />
         {:else}

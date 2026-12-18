@@ -106,6 +106,36 @@ pub fn collapse(holder: &AppStateHolder, path: &str, collapsed: bool) -> ViewSta
     holder.push_view()
 }
 
+/// Folds EVERY workspace the sidebar lists, remembered in the config like one
+/// row's fold (`collapse`).
+///
+/// A folder the history derived has no config entry yet: it is added expanded and
+/// folded in the same edit, exactly as `collapse` does for one row. A config that
+/// already had every workspace folded changes nothing: no write is asked for.
+pub fn collapse_all(holder: &AppStateHolder) -> ViewState {
+    let paths = holder.workspace_paths();
+    if paths.is_empty() {
+        return holder.push_view();
+    }
+    holder.update_config(|config| {
+        let mut changed = false;
+        for path in &paths {
+            if config.workspace(path).is_none() {
+                if !config.add_workspace(path) {
+                    continue;
+                }
+                changed = true;
+            }
+            if config.workspace(path).is_some_and(|entry| !entry.collapsed) {
+                config.set_collapsed(path, true);
+                changed = true;
+            }
+        }
+        changed
+    });
+    holder.push_view()
+}
+
 /// Starts the new chat of `folder` through the same path
 /// `NewChatInWorkspace` takes, with the folder waiting for the child its
 /// composer will ask for.
