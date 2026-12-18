@@ -709,6 +709,11 @@ p {
   padding: 4px 9px;
 }
 
+.dg-png-fail {
+  color: var(--danger);
+  font-size: 12px;
+}
+
 .dg-viewport {
   position: relative;
   flex: 1;

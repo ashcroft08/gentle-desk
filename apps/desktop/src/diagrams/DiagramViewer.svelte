@@ -7,7 +7,7 @@
   import CopyFeedbackButton from '../copy-feedback/CopyFeedbackButton.svelte'
   import { language } from '../i18n/language.svelte'
   import { diagramCopy } from './copy'
-  import { downloadSvg } from './download'
+  import { downloadPng, downloadSvg } from './download'
   import { viewBoxSize } from './marker'
 
   let { svg, source }: { svg: string; source: string } = $props()
@@ -21,6 +21,7 @@
   let ty = $state(0)
   let dragging = $state(false)
   let drag = { x: 0, y: 0, tx: 0, ty: 0 }
+  let pngFailed = $state(false)
 
   /** Scales the diagram to fit the viewport and centres it. */
   function fit(): void {
@@ -94,7 +95,20 @@
     <button class="dg-tool" type="button" onclick={actualSize}>{copy.actualSize}</button>
     <span class="dg-grow"></span>
     <button class="dg-tool" type="button" onclick={() => downloadSvg(svg)}>{copy.download}</button>
+    <button
+      class="dg-tool"
+      type="button"
+      onclick={() => {
+        pngFailed = false
+        void downloadPng(svg).then((ok) => {
+          pngFailed = !ok
+        })
+      }}>{copy.downloadPng}</button
+    >
     <CopyFeedbackButton text={source} label={copy.copySource} />
+    {#if pngFailed}
+      <span class="dg-png-fail" role="status">{copy.pngError}</span>
+    {/if}
   </div>
   <div
     class="dg-viewport"
