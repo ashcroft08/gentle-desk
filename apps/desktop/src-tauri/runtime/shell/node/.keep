@@ -1,0 +1,5 @@
+# Placeholder for the bundled Node runtime directory.
+# `tools/runtime/prepare.mjs` replaces this directory with the pinned Node LTS
+# (node.exe, npm) at build/release time. It is tracked so Tauri's
+# `bundle.resources` (`runtime/shell/node/`) validates on a clean checkout
+# without running prepare.

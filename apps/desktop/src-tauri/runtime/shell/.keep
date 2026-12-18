@@ -1,6 +1,7 @@
-# Placeholder for the bundled shell runtime directory.
+# Placeholder for the bundled Node runtime directory.
 # `tools/runtime/prepare.mjs` fills this directory at build/release time:
 #   runtime/shell/node/  portable Node LTS (node.exe, npm)
-#   runtime/shell/app/   npm prefix with node_modules/gentle-pi + bin shims
-# Tauri ships runtime/shell/ beside the executable (bundle.resources), so the
-# launcher resolves <exe dir>/runtime/shell at runtime.
+# It is only the tool that installs and updates the machine's global
+# gentle-shell; the app resolves gentle-shell from GENTLE_SHELL_BIN, PATH, or
+# %APPDATA%\npm. Tauri ships runtime/shell/node/ beside the executable
+# (bundle.resources).

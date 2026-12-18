@@ -1,7 +1,8 @@
-// Unit tests of the bundled shell runtime preparation script (gentle-shell-only
-// T2, S2). They never reach the network: download and extraction are the real
-// script's job at build/release time, while the checksum rule, the layout rule
-// and the dry-run plan are pure and exercised here against temp directories.
+// Unit tests of the bundled Node runtime preparation script (gentle-shell-only
+// T2, S2; gentle-shell-machine). They never reach the network: download and
+// extraction are the real script's job at build/release time, while the
+// checksum rule, the layout rule and the dry-run plan are pure and exercised
+// here against temp directories.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -12,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import {
+  BUNDLED_NPM_VERSION,
   NODE_VERSION,
   NODE_ZIP_SHA256,
   parseArgs,
@@ -42,20 +44,20 @@ test('the pinned Node archive has a version, a win-x64 URL and a 64-hex sha256',
   )
 })
 
-test('runtimeLayout puts node and the npm app prefix under runtime/shell', () => {
+test('runtimeLayout puts only the portable Node tree under runtime/shell', () => {
   const root = path.resolve('/tmp/runtime/shell')
   const layout = runtimeLayout(root)
 
   assert.equal(layout.root, root)
   assert.equal(layout.node, path.join(root, 'node'))
-  assert.equal(layout.app, path.join(root, 'app'))
   assert.equal(layout.nodeExe, path.join(root, 'node', 'node.exe'))
   assert.equal(
     layout.npmCli,
     path.join(root, 'node', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
   )
-  assert.equal(layout.gentlePackage, path.join(root, 'app', 'node_modules', 'gentle-pi'))
-  assert.equal(layout.packageJson, path.join(layout.gentlePackage, 'package.json'))
+  assert.equal(layout.app, undefined, 'the bundle carries no local npm prefix')
+  assert.equal(layout.gentlePackage, undefined, 'gentle-pi is not bundled in the app folder')
+  assert.equal(layout.packageJson, undefined)
 })
 
 test('sha256File and verifySha256 accept the matching inventory and refuse a mismatch', () => {
@@ -116,6 +118,27 @@ test('promoteNodeExtraction moves the zip top-level folder to node/ and is re-ru
   }
 })
 
+test('promoteNodeExtraction keeps the tracked placeholder when replacing the node tree', () => {
+  const dir = scratch()
+  try {
+    const extract = path.join(dir, 'extract')
+    const top = path.join(extract, `node-${NODE_VERSION}-win-x64`)
+    fs.mkdirSync(top, { recursive: true })
+    fs.writeFileSync(path.join(top, 'node.exe'), 'node binary')
+    const nodeDir = path.join(dir, 'runtime', 'shell', 'node')
+    fs.mkdirSync(nodeDir, { recursive: true })
+    const keep = path.join(nodeDir, '.keep')
+    fs.writeFileSync(keep, '# placeholder\n')
+
+    promoteNodeExtraction(extract, nodeDir)
+
+    assert.equal(fs.readFileSync(keep, 'utf8'), '# placeholder\n')
+    assert.equal(fs.readFileSync(path.join(nodeDir, 'node.exe'), 'utf8'), 'node binary')
+  } finally {
+    remove(dir)
+  }
+})
+
 test('parseArgs understands dry-run and custom runtime/cache directories', () => {
   assert.deepEqual(parseArgs(['--dry-run']), {
     dryRun: true,
@@ -150,16 +173,18 @@ test('dry-run prints the pinned plan and writes nothing', async () => {
         log: (line) => lines.push(line),
         download: () => assert.fail('dry-run must not download'),
         extract: () => assert.fail('dry-run must not extract'),
-        runNpm: () => assert.fail('dry-run must not install packages'),
       },
     )
 
     const text = lines.join('\n')
     assert.equal(result.dryRun, true)
+    assert.equal(result.npmVersion, BUNDLED_NPM_VERSION)
+    assert.equal(result.packageSpec, undefined, 'no package is installed by this script')
     assert.match(text, new RegExp(`Node ${NODE_VERSION.replaceAll('.', '\\.')}`))
     assert.match(text, new RegExp(NODE_ZIP_SHA256))
     assert.ok(text.includes(path.join(root, 'node', 'node.exe')), text)
     assert.match(text, /runtime\/shell/)
+    assert.doesNotMatch(text, /npm prefix|package ->/)
     assert.equal(fs.existsSync(root), false)
     assert.equal(fs.existsSync(cache), false)
   } finally {

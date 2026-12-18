@@ -49,12 +49,12 @@ It does not reimplement the agent: it starts `gentle-shell --mode rpc` for each 
 
 > **Your computer may warn you the first time.** The installer is not code-signed yet, so Windows can show *Windows protected your PC*. Click **More info**, then **Run anyway**.
 
-The installer ships a self-contained Windows shell runtime (portable Node LTS + `gentle-shell` from npm) beside the app executable. No Node or npm has to be installed on the machine, and a missing runtime is repaired silently on first start ([First start](#first-start)).
+The installer ships portable Node LTS beside the app executable as the tool that installs and updates `gentle-shell`; no private gentle-pi copy is bundled. No Node or npm has to be installed on the machine: on first start `gentle-shell` is installed into the machine's global npm prefix, so the terminal and the app share the same installation, and a missing shell is repaired silently ([First start](#first-start)).
 
 ### Requirements
 
 - **Windows 10 or 11, x64.**
-- **No Node/npm prerequisite**: the installer bundles the shell runtime.
+- **No Node/npm prerequisite**: the installer bundles portable Node to install and update `gentle-shell` into the global npm prefix.
 - **Windows Terminal**, for the buttons that open a shell. Without it those buttons still work: they open a plain console window instead.
 
 ## What you get
@@ -114,11 +114,11 @@ The composer shows how much of the model's window the chat is using, as a percen
   </tr>
 </table>
 
-At the first start the app looks for the `gentle-shell` launcher in this order: the bundled runtime next to the app executable (`runtime/shell`, populated at build/release time; `GENTLE_DESK_BUNDLED_RUNTIME` overrides it for development), then `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows).
+The app runs the machine's global `gentle-shell`, resolved in this order: `GENTLE_SHELL_BIN` when it is set, then the folders of `PATH`, then the npm global folder (`%APPDATA%\npm` on Windows). The installer bundles portable Node LTS next to the app executable (`runtime/shell/node`, populated at build/release time; `GENTLE_DESK_BUNDLED_RUNTIME` overrides it for development) only as the tool that installs and updates that global copy.
 
-- **Bundled runtime present:** the app opens directly and no repair screen appears. Child commands and `gentle-shell upgrade`/`update` run through the bundled Node with `npm_config_prefix` set to the bundled app prefix, so updates move the bundled copy.
-- **No `gentle-shell` found:** the repair screen appears and starts the install **by itself, without asking** (using the bundled node/npm when present, or the host npm fallback). It shows honest progress, the failure output and a retry button, plus Check again. No screen asks about pi or a separate home.
-- **`gentle-shell` resolved:** the app opens directly. gentle-shell always runs on its own isolated home at `~/.gentle-shell/agent` (or `GENTLE_SHELL_HOME` when set); any `~/.pi/agent` folder on the machine is left untouched.
+- **`gentle-shell` already installed:** the app opens directly and installs nothing.
+- **No `gentle-shell` found:** the repair screen appears and starts the install **by itself, without asking** (using the bundled Node/npm when present, or the host npm fallback). It installs `gentle-pi` into the machine's global npm prefix (`%APPDATA%\npm` on Windows), copies `node.exe` beside the shims and adds the npm global folder to the user `PATH`, so a normal terminal can run `gentle-shell` too. It shows honest progress, the failure output and a retry button, plus Check again. No screen asks about pi or a separate home.
+- **`gentle-shell` resolved:** the app opens directly. gentle-shell always runs on its own isolated home at `~/.gentle-shell/agent` (or `GENTLE_SHELL_HOME` when set); any `~/.pi/agent` folder on the machine is left untouched. Its children, including `gentle-shell upgrade`/`update`, get `npm_config_prefix` set to the global prefix and the bundled Node/npm on `PATH`, so in-app updates work on a machine with no system Node.
 
 <p align="right"><a href="#top">Back to top</a></p>
 
@@ -130,7 +130,7 @@ Progress and decisions live in [`odd/tasks/`](odd/tasks/).
 
 ```
 crates/gentle-core   UI-free core: RPC protocol, codec, chat state (pure, testable)
-crates/backend       Launcher resolution (bundled runtime + npm .cmd shims) and the rpc child process (no orphans)
+crates/backend       Launcher resolution (global gentle-shell + npm .cmd shims, bundled Node env) and the rpc child process (no orphans)
 crates/app           Application state, reducers and commands (no window framework)
 crates/runtime       UI-agnostic runtime: chat children, session refresh, startup,
                      app config, workspaces
@@ -163,7 +163,7 @@ npm run lint && npm run check && npm run test
 npm run build   # the Rust app embeds the built dist/
 ```
 
-To build the Windows installer (NSIS, per-user, no admin rights needed), prepare the bundled shell runtime first (it downloads the pinned Node LTS win-x64 archive, checks its sha256 and installs `gentle-pi` into the local npm prefix under `apps/desktop/src-tauri/runtime/shell/`):
+To build the Windows installer (NSIS, per-user, no admin rights needed), prepare the bundled Node runtime first (it downloads the pinned Node LTS win-x64 archive and checks its sha256 under `apps/desktop/src-tauri/runtime/shell/node/`):
 
 ```sh
 node tools/runtime/prepare.mjs   # --dry-run prints the pinned plan and writes nothing
@@ -171,7 +171,7 @@ cd apps/desktop
 npx tauri build   # writes target/release/bundle/nsis/Gentle Shell Desktop_<version>_x64-setup.exe
 ```
 
-`tauri.conf.json` ships `runtime/shell/` through `bundle.resources`, so NSIS installs it beside the executable (see `apps/desktop/src-tauri/runtime/README.md`). CI builds with `tauri build --no-bundle` use the committed `runtime/shell/.keep` placeholder and fall back to `GENTLE_SHELL_BIN`/`PATH` for development.
+`tauri.conf.json` ships `runtime/shell/node/` through `bundle.resources`, so NSIS installs it beside the executable (see `apps/desktop/src-tauri/runtime/README.md`). CI builds with `tauri build --no-bundle` use the committed placeholders (`runtime/shell/.keep` and `runtime/shell/node/.keep`, so `bundle.resources` validates on a clean checkout) and resolve the machine's `GENTLE_SHELL_BIN`/`PATH` for development.
 
 The installer shows the rose on its welcome and header pages: `tools/installer/make-images.ps1` draws
 `apps/desktop/src-tauri/installer/sidebar.bmp` and `header.bmp` from the app icon (run it again after changing the icon).
@@ -179,9 +179,9 @@ The icon set under `apps/desktop/src-tauri/icons/` is generated from `apps/deskt
 with `npx tauri icon app-icon.png -o src-tauri/icons`.
 
 To run the app against the stand-in shell instead of a real gentle-shell, set
-`GENTLE_SHELL_BIN` to `tools/fake-gentle-shell/fake.mjs`. It is used whenever no
-bundled runtime is present (a dev build without `prepare.mjs`), and wins over both
-the `PATH` folders and the npm global folder.
+`GENTLE_SHELL_BIN` to `tools/fake-gentle-shell/fake.mjs`. It wins over both the
+`PATH` folders and the npm global folder; the bundled Node, when present, only
+supplies `node`/`npm` to its children.
 
 The fixtures under `crates/gentle-core/tests/fixtures/` are recorded RPC streams copied from the reference TypeScript app (`gentle-shell-desktop`).
 

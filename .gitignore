@@ -6,10 +6,13 @@ apps/desktop/dist/
 apps/desktop/src-tauri/gen/
 node_modules/
 
-# The bundled Windows shell runtime prepared at build/release time by
-# tools/runtime/prepare.mjs (Node + gentle-pi under a local npm prefix).
-# The placeholder keeps the directory present for dev/CI `tauri build --no-bundle`
-# builds without downloading anything.
+# The bundled portable Node runtime prepared at build/release time by
+# tools/runtime/prepare.mjs. The placeholders (runtime/shell/.keep and
+# runtime/shell/node/.keep) keep the directory present for dev/CI
+# `tauri build --no-bundle` builds and resource validation without downloading.
 apps/desktop/src-tauri/runtime/shell/*
 !apps/desktop/src-tauri/runtime/shell/.keep
+!apps/desktop/src-tauri/runtime/shell/node/
+apps/desktop/src-tauri/runtime/shell/node/*
+!apps/desktop/src-tauri/runtime/shell/node/.keep
 tools/runtime/.cache/

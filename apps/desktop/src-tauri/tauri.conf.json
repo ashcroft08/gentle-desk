@@ -39,7 +39,7 @@
     ],
     "shortDescription": "Desktop client for gentle-shell",
     "resources": {
-      "runtime/shell/": "runtime/shell/"
+      "runtime/shell/node/": "runtime/shell/node/"
     },
     "windows": {
       "nsis": {
