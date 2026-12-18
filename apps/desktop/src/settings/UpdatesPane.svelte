@@ -86,7 +86,9 @@
   const blocked = $derived(openChats > 0)
   const running = $derived(updateRun?.running === true)
   const rowsRun = $derived(
-    updateRun !== null && updateRun.action !== 'UpdateExtensions' ? updateRun : null,
+    updateRun !== null && (updateRun.action === 'Update' || updateRun.action === 'UpgradeShell')
+      ? updateRun
+      : null,
   )
   const extensionsRun = $derived(
     updateRun !== null && updateRun.action === 'UpdateExtensions' ? updateRun : null,

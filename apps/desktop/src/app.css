@@ -3179,6 +3179,10 @@ p {
   line-height: 1.5;
 }
 
+.settings-pane .d2cl .update-run {
+  margin-top: 10px;
+}
+
 /* The last check and its one button close the pane (S4). */
 .settings-pane .tcheck {
   display: flex;

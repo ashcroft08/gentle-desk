@@ -76,7 +76,6 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             link_commands::open_link,
             path_commands::open_path,
             d2_commands::d2_cli_status,
-            d2_commands::open_d2_install,
             workspace_commands::add_workspace,
             workspace_commands::create_workspace,
             chat_rename::rename_session,

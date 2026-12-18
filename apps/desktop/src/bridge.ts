@@ -43,20 +43,6 @@ export async function d2CliStatus(): Promise<D2CliView | null> {
 }
 
 /**
- * Opens the visible terminal on the official winget install of the optional D2
- * CLI. Only the Install button calls this: nothing is installed on its own. A
- * refusal comes back as the one line the pane draws.
- */
-export async function openD2Install(): Promise<string | null> {
-  try {
-    const answer = await commands.openD2Install()
-    return answer.status === 'ok' ? null : answer.error
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
-
-/**
  * Opens a link of a drawn reply in the system browser. The web side only
  * forwards (and refuses an empty or non-web href before calling); Rust decides
  * what it opens, and a refusal is silent here because the shell already told

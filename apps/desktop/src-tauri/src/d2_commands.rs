@@ -1,17 +1,15 @@
-//! The optional D2 CLI commands of Settings (odd/tasks/diagram-tool.md, T4):
-//! whether `d2` is installed, and the explicit install button that opens a
-//! visible terminal on the official winget package.
+//! The optional D2 CLI commands and helpers of Settings (odd/tasks/diagram-tool.md,
+//! T4): whether `d2` is installed, and the winget command an in-app Install run
+//! executes with captured output (drawn as a bash block in the card).
 //!
-//! The app already renders diagrams with its bundled D2.js WASM; this CLI is
-//! only for PDF/ASCII export. It is never installed automatically: the pane
-//! shows the exact command, and only a click opens a terminal running it.
+//! The app renders diagrams with its bundled D2.js WASM; this CLI is only for
+//! PDF/ASCII export. It is never installed automatically: the pane shows the
+//! exact command, and only a click starts the in-app run.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::commands::Bridge;
 use crate::contract::{D2CliView, ToolState};
-use crate::terminal;
 
 /// The exact winget command the Install button runs, and the pane shows.
 pub const WINGET_ARGS: &[&str] = &[
@@ -26,6 +24,14 @@ pub const WINGET_ARGS: &[&str] = &[
 /// The one line the pane draws before the click: the command it runs.
 pub const DISPLAY_COMMAND: &str =
     "winget install -e --id Terrastruct.D2 --accept-source-agreements --accept-package-agreements";
+
+/// The refusal line when winget is not on this machine, in the app's language.
+pub fn winget_missing(language: gentle_core::i18n::Language) -> String {
+    match language {
+        gentle_core::i18n::Language::Es => "No se encontró winget en este equipo.".to_owned(),
+        gentle_core::i18n::Language::En => "winget was not found on this machine.".to_owned(),
+    }
+}
 
 /// `winget.exe` on this machine: `PATH`, then the per-user WindowsApps alias.
 pub fn winget_program() -> Option<PathBuf> {
@@ -44,19 +50,9 @@ pub fn winget_program() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
-/// Opens a visible terminal window on the D2 CLI install. A refusal is one line
-/// and no window: winget missing, or no terminal to open.
-pub fn install(language: gentle_core::i18n::Language) -> Result<(), String> {
-    let program = winget_program().ok_or_else(|| match language {
-        gentle_core::i18n::Language::Es => "No se encontró winget en este equipo.".to_owned(),
-        gentle_core::i18n::Language::En => "winget was not found on this machine.".to_owned(),
-    })?;
-    let args: Vec<OsString> = WINGET_ARGS.iter().map(OsString::from).collect();
-    let label = match language {
-        gentle_core::i18n::Language::Es => "Instalar D2",
-        gentle_core::i18n::Language::En => "Install D2",
-    };
-    terminal::open_program(language, "install-d2", label, &program, &args)
+/// The winget argv as owned strings, for the in-app run.
+pub fn winget_args() -> Vec<OsString> {
+    WINGET_ARGS.iter().map(OsString::from).collect()
 }
 
 /// Probes `d2 version` off the window's thread, answering the optional CLI's
@@ -70,14 +66,6 @@ pub async fn d2_cli_status() -> D2CliView {
             state: ToolState::Unreadable,
             version: None,
         })
-}
-
-/// Opens the visible terminal that installs the optional D2 CLI, only when the
-/// user pressed the Install button.
-#[tauri::command]
-#[specta::specta]
-pub async fn open_d2_install(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
-    bridge.inner().open_d2_install()
 }
 
 #[cfg(test)]

@@ -14,8 +14,6 @@ export interface D2CliCopy {
   recheck: string
   /** What pressing Install does, and that nothing is installed on its own. */
   consent: string
-  /** After the terminal opened: what to do once winget finishes. */
-  afterInstall: string
 }
 
 const COMMAND =
@@ -30,8 +28,7 @@ const ENGLISH: D2CliCopy = {
   install: 'Install D2',
   recheck: 'Recheck D2',
   consent:
-    'Opens a terminal window with that exact command. Gentle Desk never installs it on its own.',
-  afterInstall: 'When the terminal finishes, press Recheck D2.',
+    'Runs winget inside Gentle Desk and shows the output here. Nothing is installed until you press Install D2.',
 }
 
 const SPANISH: D2CliCopy = {
@@ -43,8 +40,7 @@ const SPANISH: D2CliCopy = {
   install: 'Instalar D2',
   recheck: 'Comprobar D2',
   consent:
-    'Abre una ventana de terminal con ese comando exacto. Gentle Desk no la instala por su cuenta.',
-  afterInstall: 'Cuando termine la terminal, pulsa Comprobar D2.',
+    'Ejecuta winget dentro de Gentle Desk y muestra la salida aquí. No se instala nada hasta que pulses Instalar D2.',
 }
 
 export function d2CliCopy(language: LanguageView): D2CliCopy {

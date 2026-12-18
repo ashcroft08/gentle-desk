@@ -124,29 +124,34 @@ pub fn view(
     }
 }
 
+/// The `d2` program to probe: the current-user winget install folder first
+/// (`%LOCALAPPDATA%\\Programs\\D2\\d2.exe`), then `d2` on PATH. A fresh winget
+/// install updates the user PATH in the registry, which this running process
+/// never sees, so the known folder is what makes Recheck find it without a
+/// restart.
+pub fn d2_program(local_app_data: Option<&Path>) -> OsString {
+    if let Some(base) = local_app_data {
+        let candidate = base.join("Programs").join("D2").join("d2.exe");
+        if candidate.is_file() {
+            return candidate.into_os_string();
+        }
+    }
+    OsString::from("d2")
+}
+
 /// The optional D2 CLI check (`d2 version`): installed with the version it
 /// printed, missing, or unreadable - the same bounded probe and budget as node
 /// and git, and never needed for the app's own D2 rendering.
 pub fn d2_cli() -> D2CliView {
+    let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    let program = d2_program(local.as_deref());
     // D2's flag is `--version`; older docs also name the `version` subcommand.
     // Try the flag first and fall back to the subcommand only when the run
     // itself was unreadable, so an installed CLI is never judged unreadable for
     // the spelling of one invocation.
-    let flag = read_env(
-        OsStr::new("d2"),
-        &[],
-        TOOL_TIMEOUT,
-        &["--version"],
-        d2_version,
-    );
+    let flag = read_env(&program, &[], TOOL_TIMEOUT, &["--version"], d2_version);
     let answer = match flag {
-        ToolAnswer::Unreadable => read_env(
-            OsStr::new("d2"),
-            &[],
-            TOOL_TIMEOUT,
-            &["version"],
-            d2_version,
-        ),
+        ToolAnswer::Unreadable => read_env(&program, &[], TOOL_TIMEOUT, &["version"], d2_version),
         other => other,
     };
     match answer {
@@ -351,6 +356,7 @@ fn git_version(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::sync::Arc;
 
     use super::*;
@@ -755,5 +761,19 @@ mod tests {
             .state,
             ToolState::Missing
         );
+    }
+
+    #[test]
+    fn d2_program_prefers_the_user_install_folder_then_path() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(d2_program(Some(dir.path())), OsString::from("d2"));
+        let install = dir.path().join("Programs").join("D2");
+        fs::create_dir_all(&install).unwrap();
+        fs::write(install.join("d2.exe"), b"stub").unwrap();
+        assert_eq!(
+            d2_program(Some(dir.path())),
+            install.join("d2.exe").into_os_string()
+        );
+        assert_eq!(d2_program(None), OsString::from("d2"));
     }
 }

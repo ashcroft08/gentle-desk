@@ -596,6 +596,12 @@ describe('the Updates pane', () => {
     )
   })
 
+  it('leaves the optional D2 CLI install run to the General pane', () => {
+    const pane = draw(updates(), 0, false, ask(), run({ action: 'InstallD2', command: 'winget install -e --id Terrastruct.D2' }))
+    expect(pane.querySelector('.tool-card')).toBeNull()
+    expect(pane.querySelector('.card.ext .tool-card')).toBeNull()
+  })
+
   it('draws a failed run as a bash block with its error line, and clears it', async () => {
     const error = 'The update could not start node: denied'
     const pane = draw(updates(), 0, false, ask(), run({ running: false, error }))

@@ -41,6 +41,9 @@ pub fn terminal_action(action: UpdateRunActionView) -> TerminalActionView {
         UpdateRunActionView::Update => TerminalActionView::Update,
         UpdateRunActionView::UpgradeShell => TerminalActionView::UpgradeShell,
         UpdateRunActionView::UpdateExtensions => TerminalActionView::UpdateExtensions,
+        // Never routed here: `command_for_action` and `command_line` answer the
+        // D2 CLI install directly (winget, not gentle-shell).
+        UpdateRunActionView::InstallD2 => TerminalActionView::Update,
     }
 }
 
@@ -48,6 +51,9 @@ pub fn terminal_action(action: UpdateRunActionView) -> TerminalActionView {
 /// `update-commands.ts`: `gentle-shell update`, `gentle-shell upgrade` or
 /// `gentle-shell update --extensions`.
 pub fn command_line(action: UpdateRunActionView) -> String {
+    if action == UpdateRunActionView::InstallD2 {
+        return crate::d2_commands::DISPLAY_COMMAND.to_owned();
+    }
     format!(
         "gentle-shell {}",
         crate::terminal::action_args(terminal_action(action)).join(" ")
@@ -261,6 +267,15 @@ pub fn command_for_action(
     home_args: &[OsString],
     language: Language,
 ) -> Result<CommandRun, String> {
+    if action == UpdateRunActionView::InstallD2 {
+        let program = crate::d2_commands::winget_program()
+            .ok_or_else(|| crate::d2_commands::winget_missing(language))?;
+        let mut run = CommandRun::new(program, crate::d2_commands::winget_args());
+        if let Some(home) = home_dir() {
+            run = run.with_cwd(home);
+        }
+        return Ok(run);
+    }
     let env = LauncherEnv::from_process();
     let launcher = launcher::resolve(&env)
         .map_err(|error| messages::update_run_shell_not_found(language, &error.to_string()))?;
