@@ -67,14 +67,14 @@
 <style>
   /* The artboard's `.sec`: one section of the card, separated by a small gap. */
   .pvmodesec {
-    margin-top: 14px;
+    margin-top: 0;
   }
 
   /* The title explains itself, so it takes the focus (ProfileTip gives it). */
   :global(.pvmodesec h4) {
     margin: 0 0 6px;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -99,7 +99,7 @@
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13.5px;
     padding: 5px 12px;
     cursor: pointer;
   }

@@ -69,22 +69,32 @@
   }
 </script>
 
-<section class="pvsec" aria-label={copy.fallbackLabel}>
+<section class="pvsec pvpanel" aria-label={copy.fallbackLabel}>
   <div class="pvsechead">
     <ProfileTip tag="h4" text={copy.tipFallback}>{copy.fallbackLabel}</ProfileTip>
-    {#if chain === null}
+    {#if chain === null && !creating}
       <span class="pvhint">{copy.withoutFallback}</span>
+    {/if}
+    {#if read && !creating}
+      {#if chain === null}
+        <ProfileTip text={copy.tipAddFallback} cls="pvaddwrap">
+          <button class="pvmini pvadd" type="button" disabled={saving} onclick={onBegin}>
+            {copy.addFallback}
+          </button>
+        </ProfileTip>
+      {:else}
+        <button
+          class="pvmini pvadd"
+          type="button"
+          disabled={saving || steps.length >= MAX_CHAIN_STEPS}
+          onclick={() => onSteps(addStep(steps))}>{copy.fallbackAdd}</button
+        >
+      {/if}
     {/if}
   </div>
   {#if !read}
     <p class="pvquiet">{copy.storeMissing('fallbacks')}</p>
-  {:else if chain === null && !creating}
-    <ProfileTip text={copy.tipAddFallback}>
-      <button class="pvmini" type="button" disabled={saving} onclick={onBegin}>
-        {copy.addFallback}
-      </button>
-    </ProfileTip>
-  {:else}
+  {:else if chain !== null || creating}
     <ol class="pvsteps">
       {#each steps as step, index (index)}
         <FallbackStep
@@ -100,16 +110,6 @@
         />
       {/each}
     </ol>
-    {#if chain !== null}
-      <div class="pvacts">
-        <button
-          class="pvmini"
-          type="button"
-          disabled={saving || steps.length >= MAX_CHAIN_STEPS}
-          onclick={() => onSteps(addStep(steps))}>{copy.fallbackAdd}</button
-        >
-      </div>
-    {/if}
     {#if problem !== null}
       <p class="pvbadv" role="status">{problemText(copy, problem)}</p>
     {/if}
@@ -120,6 +120,21 @@
   /* The artboard's `.sec`: one section of the card, separated by a small gap. */
   .pvsec {
     margin-top: 14px;
+  }
+
+  .pvpanel {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  .pvsechead {
+    justify-content: space-between;
+  }
+
+  .pvadd {
+    margin-left: auto;
   }
 
   .pvsechead {
@@ -133,7 +148,7 @@
   :global(.pvsechead h4) {
     margin: 0;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -141,7 +156,7 @@
 
   .pvhint {
     color: var(--faint);
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
 
   .pvsteps {
@@ -153,18 +168,10 @@
     list-style: none;
   }
 
-  .pvacts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .pvmini { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 11.5px; cursor: pointer; }
+  .pvmini { padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; }
   .pvmini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .pvmini:disabled { color: var(--faint); cursor: default; }
 
-  .pvbadv, .pvquiet { margin: 4px 0 0; color: var(--danger); font-size: 11.5px; line-height: 1.4; }
-  .pvquiet { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .pvbadv, .pvquiet { margin: 4px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.4; }
+  .pvquiet { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 </style>

@@ -15,6 +15,7 @@ import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
 import type { UsageView_Serialize as UsageView } from '../contract/bindings'
+import { setLanguage } from '../i18n/language.svelte'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import APP_CSS from '../app.css?raw'
 import UsagePane from './UsagePane.svelte'
@@ -26,7 +27,10 @@ const copy = usageCopy('en')
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setLanguage('en')
+})
 
 beforeEach(() => {
   resetTauriMock()
@@ -68,7 +72,7 @@ function installed(): UsageView {
         ],
       },
       {
-        provider: 'gemini',
+        provider: 'antigravity',
         status: 'Ok',
         plan: null,
         error: null,
@@ -112,7 +116,7 @@ function draw(
 }
 
 describe('the Usage pane', () => {
-  it('draws one rounded card per provider, sorted by peak usage and named by its heading', () => {
+  it('draws one rounded card per provider, sorted by peak usage, with the approved brand names', () => {
     const pane = draw()
 
     // Only the providers with a reading are drawn (the fixture's opencode-go
@@ -121,9 +125,9 @@ describe('the Usage pane', () => {
     const cards = [...pane.querySelectorAll('section.ucard')]
     expect(cards).toHaveLength(3)
     expect(cards.map((card) => card.querySelector('.uname')?.textContent)).toEqual([
-      'gemini',
-      'commandcode',
-      'claude-bridge',
+      'Gemini',
+      'Command Code',
+      'Claude',
     ])
     for (const card of cards) {
       const name = card.querySelector('h4.uname') as HTMLElement
@@ -131,6 +135,57 @@ describe('the Usage pane', () => {
       expect(labelled).toBe(name.id)
       expect(document.getElementById(labelled as string)).toBe(name)
     }
+  })
+
+  it('keeps the raw provider id as identity and sort key while the heading draws the brand name', () => {
+    const quiet = (id: string): UsageView['providers'][number] => ({
+      provider: id,
+      status: 'Ok',
+      plan: null,
+      error: null,
+      limits: [
+        {
+          name: 'l',
+          limit_reached: false,
+          windows: [{ label: 'week', used_percent: 0, resets_in: null }],
+        },
+      ],
+    })
+    const pane = draw({
+      status: { type: 'Installed' },
+      providers: [
+        quiet('opencode-go'),
+        quiet('commandcode'),
+        quiet('claude-bridge'),
+        quiet('antigravity'),
+      ],
+    })
+
+    // Ties sort by the raw provider id, not the brand name; the unknown id
+    // travels exactly as the source sent it.
+    const cards = [...pane.querySelectorAll('section.ucard')]
+    expect(cards.map((card) => card.querySelector('.uname')?.textContent)).toEqual([
+      'Gemini',
+      'Claude',
+      'Command Code',
+      'opencode-go',
+    ])
+    for (const card of cards) {
+      const name = card.querySelector('h4.uname') as HTMLElement
+      const labelled = card.getAttribute('aria-labelledby')
+      expect(labelled).toBe(name.id)
+      expect(document.getElementById(labelled as string)).toBe(name)
+    }
+  })
+
+  it('draws the same brand names in Spanish', () => {
+    setLanguage('es')
+    const pane = draw()
+
+    expect(
+      [...pane.querySelectorAll('.uname')].map((name) => name.textContent),
+    ).toEqual(['Gemini', 'Command Code', 'Claude'])
+    expect(within(pane).getAllByText('Semanal').length).toBeGreaterThan(0)
   })
 
   it('puts the plan or the reached badge on the card header right', () => {
@@ -244,6 +299,7 @@ describe('the Usage pane', () => {
     const pane = draw({ status: { type: 'Missing', data: 'not installed' }, providers: [] })
 
     expect(within(pane).getByText(copy.missing)).toBeTruthy()
+    expect(within(pane).getByRole('button', { name: copy.checkAgain })).toBeTruthy()
     await fireEvent.click(within(pane).getByRole('button', { name: copy.install }))
     expect(handlerArgs('open_terminal')).toEqual([{ action: 'InstallUsageSources' }])
   })
@@ -287,9 +343,24 @@ describe('the Usage pane', () => {
     expect(within(pane).getByText(copy.noProviders)).toBeTruthy()
   })
 
-  it('reads nothing when it appears, and asks for one load when the user asks', async () => {
+  it('draws no bottom Check again button and no sources note in the data state', () => {
     const again = ask()
     const pane = draw(installed(), false, again)
+
+    expect(within(pane).queryByRole('button', { name: copy.checkAgain })).toBeNull()
+    expect(pane.textContent).not.toContain("These numbers come from the shell's own sources")
+    expect(pane.querySelector('.acts')).toBeNull()
+    // Nothing was asked for: the dialog's one load is what read this.
+    expect(again).not.toHaveBeenCalled()
+  })
+
+  it('keeps the retry action in the states that still need it, without reading on appear', async () => {
+    const again = ask()
+    const pane = draw(
+      { status: { type: 'Unreadable', data: 'permission denied' }, providers: [] },
+      false,
+      again,
+    )
     expect(again).not.toHaveBeenCalled()
 
     await fireEvent.click(within(pane).getByRole('button', { name: copy.checkAgain }))

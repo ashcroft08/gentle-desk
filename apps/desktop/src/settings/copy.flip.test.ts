@@ -63,6 +63,7 @@ function shellBehind(): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+    pi: { current: '1.5.2', latest: '1.5.2', update_available: false },
     shell: { current: '4.8.0', latest: '5.0.0', update_available: true },
     packages: { available: true, behind: [], unknown: false, unchecked: false, truncated: false, checked: null },
   }

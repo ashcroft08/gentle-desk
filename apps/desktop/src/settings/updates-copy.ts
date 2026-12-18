@@ -30,7 +30,7 @@
 import type { LanguageView, UpdateReasonView } from '../contract/bindings'
 
 /** Which piece a row is, for the one sentence that names it. */
-export type ReasonRow = 'app' | 'shell'
+export type ReasonRow = 'app' | 'pi' | 'shell'
 
 /** The Updates pane's own words for one language. */
 export interface UpdatesCopy {
@@ -50,6 +50,7 @@ export interface UpdatesCopy {
   notCheckedTag: string
   /** How each piece of this machine is named: no file, no product's file name. */
   appLabel: string
+  piLabel: string
   shellLabel: string
   /** What a version the check could not read is drawn as, never a guess. */
   unknownVersion: string
@@ -127,7 +128,9 @@ function rowReason(row: ReasonRow, reason: UpdateReasonView): string {
   const subject =
     row === 'app'
       ? 'the latest version of this app'
-      : 'the latest gentle-shell version on npm'
+      : row === 'pi'
+        ? 'the latest pi version on npm'
+        : 'the latest gentle-shell version on npm'
   return `Could not check ${subject}: ${clause}.`
 }
 
@@ -144,6 +147,7 @@ const ENGLISH: UpdatesCopy = {
   upToDate: 'Everything is up to date',
   notCheckedTag: 'Not checked',
   appLabel: 'This app',
+  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'unknown',
   rowReason,
@@ -198,6 +202,7 @@ const SPANISH: typeof ENGLISH = {
   appLabel: 'Esta app',
   // `pi` is the name the terminal gives that piece; `Gentle Shell` is the
   // product's, and a product's name is not translated (D10).
+  piLabel: 'pi',
   shellLabel: 'Gentle Shell',
   unknownVersion: 'desconocida',
   rowReason: (row, reason) => {
@@ -211,7 +216,9 @@ const SPANISH: typeof ENGLISH = {
     const subject =
       row === 'app'
         ? 'la última versión de esta app'
-        : 'la última versión de gentle-shell en npm'
+        : row === 'pi'
+          ? 'la última versión de pi en npm'
+          : 'la última versión de gentle-shell en npm'
     return `No se pudo comprobar ${subject}: ${clause}.`
   },
   skippedNote: (version) => `Omitiste la ${version}: no se vuelve a ofrecer al abrir la app.`,

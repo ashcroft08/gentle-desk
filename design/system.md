@@ -20,8 +20,10 @@ theme blocks (the brand rose's own pink, same value in every theme).
 choices (`.home-setting`, `.home-choices`, `.home-choice`, `.home-restart`,
 `.home-restart-go`) and the welcome choices (`.welcome-choices`,
 `.welcome-choice`, `.welcome-pick`, `.welcome-badge`, `.welcome-where`);
-the view modal gains optional header pieces (`.vm-sub`, `.vm-action`,
-`.vm-head.with-sub .dt` at 20px/700), and the Usage pane becomes a stack of
+the view modal gains an optional header action (`.vm-action`), an emphasized
+title variant (`.vm-head.title-large .dt` at 20px/700, line-height 1.2) and a
+content-fit variant (`.dlg.view-modal.fit` with `height: auto` bounded by
+`max-height: calc(100vh - 48px)`), and the Usage pane becomes a stack of
 `.ucards` cards (removing `--ucols`, `.usecs`, `.uprov` and `.ulimit`).
 `phone.css` is resynced end to end for the redesigned PWA: the `--pwa-bottom`
 floor is now `48px` (was `20px`), the header loses its bottom border and pads
@@ -239,7 +241,7 @@ wins.
   under 900px, helper thread name, usage provider name), 15px (dialog titles,
   pane headings, profile name), 16px (markdown h2, welcome h2, whats-new title),
   18px (markdown h1), `clamp(18px, 2.2vh + 10px, 24px)` (the home title), 20px
-  (new-session title, view-modal title with sub), 26px (welcome card h1).
+  (new-session title, view-modal emphasized title), 26px (welcome card h1).
 - Phone scale in use (`apps/desktop/phone/src/phone.css`): 10px
   (`.pwa-thumb-lbl`), 11px (`.pwa-n`, `.pwa-steps` counters,
   `.pwa-asked-title`), 11.5px (`.pwa-ask-k`, `.pwa-doc-sz`, `.pwa-todo-group`),
@@ -258,8 +260,8 @@ wins.
   (500 metadata/counts, 600 labels/actions, 700 header/primary/priority/task
   number, 800 badges and the refusal mark).
 - Weights: 600 for titles, section labels, filled actions and selected tabs;
-  desktop uses 700 on the selected status-panel count, `.settings-pane .uname`
-  and `.vm-head.with-sub .dt`; phone adds 500/700/800 as listed; nothing else is
+  desktop uses 700 on the selected status-panel count, `.settings-pane .uname`,
+  `.vm-head.title-large .dt` and `.pvename`; phone adds 500/700/800 as listed; nothing else is
   heavier than body.
 - Section labels are 11–12px uppercase with `letter-spacing: 0.05em`–`0.08em` in
   `--faint`, or 12px/600 in `--muted` with `letter-spacing: 0.02em` for sidebar
@@ -652,10 +654,54 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `max-height: calc(100vh - 48px)`, `overflow: hidden`, `padding: 0`, a
   flex-column card. `.vm-head` is the fixed title row (`padding: 10px 14px 10px
   18px`, 8px gap, bottom border) with `.dt` taking the remaining width and
-  `.vm-action`/`.vm-close` fixed; `.vm-head.with-sub .dt` is 20px/700 at
-  line-height 1.2, with `.vm-sub` a 12px `--muted` baseline-aligned line taking
-  the remaining width; `.vm-body` is `flex: 1 1 0; min-height: 0`, a flex column
-  with `overflow: hidden`.
+  `.vm-action`/`.vm-close` fixed; `.vm-head.title-large .dt` is 20px/700 at
+  line-height 1.2 (the Usage modal's emphasized title). Perfil uses the bare
+  header variant (`.vm-sr`): the shared title row is replaced by a visually
+  hidden `Dialog.Title` carrying the modal's accessible name, while the view
+  draws its own right-column header and close X, keeping Escape and focus
+  return intact. The content-fit variant `.dlg.view-modal.fit` sets `height:
+  auto` with the same `max-height: calc(100vh - 48px)` bound, and its
+  `.dlg.view-modal.fit .vm-body` takes `flex: 1 1 auto` so the body sizes to the
+  content and scrolls inside when taller than the bound; the plain modal's
+  `.vm-body` is `flex: 1 1 0; min-height: 0`, a flex column with `overflow:
+  hidden`. The Perfil variant `.dlg.view-modal.profile-wide` adds its own width
+  `min(1080px, calc(100vw - 48px))` while Usage and every other view modal keep
+  the shared 760px.
+- **Perfil master-detail modal** (`.pvmd`): inside the fixed-height
+  `profile-wide` view modal, a 260px left column (`.pvleft`, `--surface2`, right
+  border) holds the Profiles header (`16px/600` text name, `13px` count, `14px`
+  `+ New`), the selectable profile rows and a `Pin` row at the bottom. Each row
+  (`.pvrow`) shows the profile name (`15px/600`) and its secondary line (`13px`;
+  used and default tags, agent count, fallback state) and carries its own kebab
+  menu (`.pvrowmenu`) at the right side of the row, beside the 6px accent dot of
+  the selected row; the kebab opens the actions of THAT row's profile, even when
+  another profile is selected, and never changes the selection. The selected row
+  takes `--tint` with an accent border. The `Pin` row (`14px`) toggles the pin
+  view: `aria-pressed='true'` draws the accent border, `--tint` fill and accent
+  text, and a second click closes the view back to the selected profile editor;
+  there is no separate back control. The right column (`.pvright`, flex column)
+  shows either the selected profile editor (`.pve`) or the pin editor view
+  (`.pvpins`, scrolling, `22px/700` title and the modal X). The editor keeps its
+  header (`.pvefixed`) and footer (`.pvfoot`, `flex: none`) fixed while only the
+  middle body (`.pvescroll`, `flex: 1 1 auto; min-height: 0; overflow-y: auto`)
+  scrolls. The header has the profile name `22px/700`, an accent `In this chat`
+  pill and muted `Default` tag (`12px`) with the approximation as the pill's
+  tooltip, and the close X (no kebab: the actions belong to each row of the left
+  list); the sub-line (`13px`) counts agents and configured fallback steps. The
+  Orchestrator and Controlled engineering switches (`13.5px` options, `12px`
+  uppercase headings) share one row (`.pvswitchrow`), followed by the
+  Model/Thinking pickers (field values `13.5px`, raw ids `13px`; model pair
+  `flex: 1 1 320px`, thinking pair `flex: 0 0 190px`), a `FALLBACK` panel
+  (`.pvpanel`, 10px radius, `--surface`, `12px` uppercase heading with a
+  right-aligned `+ Add fallback`; per step model `flex: 1 1 0`, thinking
+  `flex: 0 0 112px`), a `SUBAGENTS � N` panel with the quiet `Model & thinking`
+  note (`12.5px`) and a fixed-layout table (`13.5px` rows, `11.5px` uppercase
+  headings; agent column 20%, thinking 120px, tier 72px, model the remaining
+  width), and a footer (`.pvfoot`) with `Applied to this chat when you save.`
+  (`13px`) at left and `Cancel` + accent `Save changes` (`13px`) at right
+  (`Save changes` disabled while the selected profile's draft is clean or
+  invalid).
+
 - **Whats-new modal** (`.dlg.whatsnew`): `padding: 0`, `max-height: min(560px,
   calc(100vh - 48px))`, header `20px 24px 14px` over a bottom border, title 16px,
   a version pill (999px, `--tint`, accent, monospace 600 12px, `padding: 4px 8px`)

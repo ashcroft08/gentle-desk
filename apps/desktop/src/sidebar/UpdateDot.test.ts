@@ -25,15 +25,21 @@ function packages(over: Partial<PackagesView> = {}): PackagesView {
   return { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null, ...over }
 }
 
-/** The pushed check, with Gentle Shell behind or level. */
-function updates(behind: boolean, packagesView: PackagesView = packages()): UpdatesView {
-  const row = behind
-    ? { current: '4.7.0', latest: '4.8.0', update_available: true }
-    : { current: '4.8.0', latest: '4.8.0', update_available: false }
+/** The pushed check, with pi or Gentle Shell behind or level. */
+function updates(
+  behind: boolean,
+  packagesView: PackagesView = packages(),
+  which: 'pi' | 'shell' = 'shell',
+): UpdatesView {
+  const piBehind = { current: '1.5.2', latest: '2.0.5', update_available: true }
+  const piLevel = { current: '2.0.5', latest: '2.0.5', update_available: false }
+  const shellBehind = { current: '4.7.0', latest: '4.8.0', update_available: true }
+  const shellLevel = { current: '4.8.0', latest: '4.8.0', update_available: false }
   return {
     status: 'Ready',
     desk: { current: '0.1.14', latest: '0.1.14', update_available: false },
-    shell: row,
+    pi: behind && which === 'pi' ? piBehind : piLevel,
+    shell: behind && which === 'shell' ? shellBehind : shellLevel,
 
     packages: packagesView,
   }
@@ -73,6 +79,14 @@ describe('The gear that promises an update', () => {
 
     expect(await screen.findByRole('button', { name: WAITING })).toBeTruthy()
     expect(screen.queryByRole('button', { name: SETTINGS })).toBeNull()
+  })
+
+  it('draws the dot when pi is behind', async () => {
+    const container = draw(updates(true, packages(), 'pi'))
+
+    const gear = await screen.findByRole('button', { name: WAITING })
+    expect(container.querySelector('.foot .ic .dot')).not.toBeNull()
+    expect(gear.getAttribute('aria-label')).toBe(WAITING)
   })
 
   it('draws no dot when nothing this app updates from a terminal is behind', async () => {

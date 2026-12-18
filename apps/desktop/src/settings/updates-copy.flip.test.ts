@@ -40,11 +40,12 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW_MS)
 })
 
-/** The check the user's machine really answers: Gentle Shell behind. */
+/** The check the user's machine really answers: pi and Gentle Shell behind. */
 function updates(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.11', latest: '0.1.12', update_available: true },
+    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '4.9.2', update_available: true },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -77,11 +78,14 @@ describe('a drawn Updates pane', () => {
 
     expect(pane.querySelector('.tag')?.textContent?.trim()).toBe('Update available')
     expect(pane.textContent).toContain('This app')
+    expect(pane.textContent).toContain('pi')
     expect(pane.textContent).toContain('Gentle Shell')
     expect(pane.textContent).toContain('0.1.11 \u2192 0.1.12')
+    expect(pane.textContent).toContain('1.5.2 \u2192 2.0.5')
     expect(pane.textContent).toContain('4.8.0 \u2192 4.9.2')
     expect(pane.textContent).toContain('Last checked: 3m ago')
     expect(within(pane).getByRole('button', { name: 'Check again' })).toBeTruthy()
+    expect(within(pane).getByRole('button', { name: 'Update' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Update Gentle Shell' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Update extensions' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Skip this version' })).toBeTruthy()
@@ -91,14 +95,17 @@ describe('a drawn Updates pane', () => {
 
     expect(pane.querySelector('.tag')?.textContent?.trim()).toBe('Actualización disponible')
     expect(pane.textContent).toContain('Esta app')
-    // D10: the product's name reads the same in both languages.
+    // D10: the piece name `pi` and the product's name read the same in both.
+    expect(pane.textContent).toContain('pi')
     expect(pane.textContent).toContain('Gentle Shell')
     // D7: the versions are the check's, so only the words around them change.
     expect(pane.textContent).toContain('0.1.11 \u2192 0.1.12')
+    expect(pane.textContent).toContain('1.5.2 \u2192 2.0.5')
     expect(pane.textContent).toContain('4.8.0 \u2192 4.9.2')
     // D11: the age is `ago`'s word in both, and the sentence around it flips.
     expect(pane.textContent).toContain('Última comprobación: hace 3m')
     expect(within(pane).getByRole('button', { name: 'Comprobar de nuevo' })).toBeTruthy()
+    expect(within(pane).getByRole('button', { name: 'Actualizar' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Actualizar Gentle Shell' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Actualizar extensiones' })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Omitir esta versión' })).toBeTruthy()
@@ -111,6 +118,7 @@ describe('a drawn Updates pane', () => {
     const pane = draw(
       updates({
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
@@ -136,6 +144,7 @@ describe('a drawn Updates pane', () => {
     setLanguage('en')
     const pane = draw(
       updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
@@ -154,6 +163,7 @@ describe('a drawn Updates pane', () => {
     const pane = draw(
       updates({
         desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: {
           current: '4.8.0',
           latest: null,
@@ -185,6 +195,9 @@ describe('a drawn Updates pane', () => {
     const pane = draw(updates(), 2)
     expect(pane.textContent).toContain('2 chats are open')
     expect(
+      (within(pane).getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
       (within(pane).getByRole('button', { name: 'Update Gentle Shell' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
@@ -193,6 +206,9 @@ describe('a drawn Updates pane', () => {
     await tick()
 
     expect(pane.textContent).toContain('2 chats están abiertos')
+    expect(
+      (within(pane).getByRole('button', { name: 'Actualizar' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
     expect(
       (
         within(pane).getByRole('button', { name: 'Actualizar Gentle Shell' }) as HTMLButtonElement

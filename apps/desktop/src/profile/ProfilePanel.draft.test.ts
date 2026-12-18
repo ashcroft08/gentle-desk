@@ -1,17 +1,16 @@
-// The Profile tab's ONE draft per card (profile-management T6b, L20, L23, L24):
-// a card's Orquestador, its Fallback, its subagent rows and its mode edit a single
-// draft, and its foot - the last thing in the card - carries the count of changed
-// members and the actions. The card of the profile THIS chat uses saves and then
-// applies it here; every other card saves alone and offers "Use in this chat",
-// which saves first while the draft is dirty. One test per rule.
+// The selected profile's ONE sparse draft and its Save changes sequence
+// (profile-master-detail S3): the draft belongs to the panel per profile, Save
+// writes the selected profile's bundle in order and then applies it to this
+// chat, Cancel discards the draft, and switching profiles keeps each draft.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
+import { tick } from 'svelte'
 import type {
   ChatProfileView_Serialize as ChatProfile,
   ModelChoiceView as Model,
 } from '../contract/bindings'
-import { setLanguage } from '../i18n/language.svelte'
+import { language, setLanguage } from '../i18n/language.svelte'
 import { agent, chain, chatProfile, definition } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
@@ -22,14 +21,12 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 
 const copy = profileCopy('en')
 
-/** The catalog the composer's chip pushed, as this tab receives it. */
 const MODELS: Model[] = [
   { provider: 'anthropic', model_id: 'claude-sonnet-4', name: 'Sonnet 4', reasoning: true },
   { provider: 'openrouter', model_id: 'anthropic/claude-haiku', name: 'Haiku', reasoning: true },
   { provider: 'openai', model_id: 'gpt-5-codex', name: 'GPT-5 Codex', reasoning: true },
 ]
 
-/** The profile this chat uses: an orchestrator, a worker and one fallback. */
 const USED = definition('team', {
   agents: [
     agent('orchestrator', 'anthropic/claude-sonnet-4', 'high'),
@@ -38,7 +35,6 @@ const USED = definition('team', {
   chains: [chain('orchestrator', [{ model: 'anthropic/claude-haiku-4-5', thinking: 'low' }])],
 })
 
-/** The other profile, with a fallback of its own. */
 const OTHER = definition('fast', {
   agents: [
     agent('orchestrator', 'openai/gpt-5-codex', 'low'),
@@ -54,7 +50,6 @@ beforeEach(() => {
   setLanguage('en')
 })
 
-/** Draws the tab as the shell draws it: the open tab of one chat. */
 function draw(over: Partial<ChatProfile> = {}) {
   return render(ProfilePanel, {
     props: {
@@ -66,20 +61,24 @@ function draw(over: Partial<ChatProfile> = {}) {
   })
 }
 
-/** A card's head, by the name it opens with. */
-function head(name: RegExp): HTMLElement {
-  return screen.getByRole('button', { name })
+function left(): HTMLElement {
+  return screen.getByRole('complementary', { name: copy.profilesLabel })
 }
 
-/** The body a card head controls. */
-function body(name: RegExp): HTMLElement {
-  const id = head(name).getAttribute('aria-controls') ?? ''
-  const node = document.getElementById(id)
-  if (node === null) throw new Error('the head controls no body')
-  return node
+function row(name: string): HTMLElement {
+  return within(left()).getByRole('button', { name: new RegExp(`^${name}(\\s|$)`) })
 }
 
-/** Every intent the page asked the shell for, in order, the read and the language aside. */
+function editor(name = 'team'): HTMLElement {
+  return screen.getByRole('region', { name })
+}
+
+function save(name = 'team'): HTMLButtonElement {
+  return within(editor(name)).getByRole('button', {
+    name: profileCopy(language.current).card.save,
+  }) as HTMLButtonElement
+}
+
 function sent(): { type: string; data: Record<string, unknown> }[] {
   const quiet = new Set(['RefreshChatProfile', 'SetLanguage'])
   return handlerArgs('dispatch_intent')
@@ -88,80 +87,85 @@ function sent(): { type: string; data: Record<string, unknown> }[] {
     .map((intent) => ({ type: intent.type, data: (intent.data ?? {}) as Record<string, unknown> }))
 }
 
-/** Picks one value in the picker `label` opens, as a person would. */
+function types(): string[] {
+  return sent().map((intent) => intent.type)
+}
+
 async function pick(scope: HTMLElement, label: string, choice: string | RegExp): Promise<void> {
   await fireEvent.click(within(scope).getByRole('button', { name: label }))
   const list = screen.getByRole('listbox', { name: label })
   await fireEvent.click(within(list).getByRole('option', { name: choice }))
 }
 
-/** One intent type's records, in order. */
-function types(): string[] {
-  return sent().map((intent) => intent.type)
+async function openMenu(name = 'team'): Promise<HTMLElement> {
+  await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor(name) }))
+  return await screen.findByRole('menu', { name: copy.actionsFor(name) })
 }
 
-describe('one draft per card', () => {
-  it('counts every changed member of the card, not one section at a time', async () => {
+describe('one draft per selected profile', () => {
+  it('keeps Save disabled while clean, enables it on a change, and writes nothing until Save', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
+    expect(save().disabled).toBe(true)
 
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
     await pick(team, copy.fallbackModel(1), /Sonnet 4/)
     await fireEvent.click(within(team).getByRole('radio', { name: copy.modeFullDelegation }))
 
-    expect(within(team).getByText(copy.card.unsaved(3))).toBeTruthy()
-    // Nothing is written until the card's own Save.
+    expect(save().disabled).toBe(false)
     expect(sent()).toEqual([])
   })
 
-  it('counts one change in the singular and hides the count when there is none', async () => {
+  it('returns to clean when the draft goes back to the stored value', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
 
-    expect(within(team).queryByText(copy.card.unsaved(0))).toBeNull()
-    await pick(team, copy.agentModelCell('worker'), /Sonnet 4/)
+    await fireEvent.click(within(team).getByRole('radio', { name: copy.modeFullDelegation }))
+    expect(save().disabled).toBe(false)
+    await fireEvent.click(within(team).getByRole('radio', { name: copy.modeOrganic }))
 
-    expect(within(team).getByText(copy.card.unsaved(1))).toBeTruthy()
+    expect(save().disabled).toBe(true)
   })
 
-  it('throws the whole card`s draft away on Cancelar, and writes nothing', async () => {
+  it('throws the whole draft away on Cancel, and writes nothing', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
     await fireEvent.click(within(team).getByRole('radio', { name: copy.modeFullDelegation }))
-    expect(within(team).getByText(copy.card.unsaved(2))).toBeTruthy()
+    expect(save().disabled).toBe(false)
 
     await fireEvent.click(within(team).getByRole('button', { name: copy.card.cancel }))
 
-    expect(within(team).queryByText(copy.card.unsaved(2))).toBeNull()
+    expect(save().disabled).toBe(true)
     expect(
-      within(team).getByRole('button', { name: copy.agentModelCell('orchestrator') }).textContent,
+      within(editor('team')).getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
     ).toContain('Sonnet 4')
     expect(
-      within(team).getByRole('radio', { name: copy.modeOrganic }).getAttribute('aria-checked'),
+      within(editor('team'))
+        .getByRole('radio', { name: copy.modeOrganic })
+        .getAttribute('aria-checked'),
     ).toBe('true')
     expect(sent()).toEqual([])
   })
 
-  it('no longer saves a section by itself: the card`s foot carries the actions', () => {
+  it('carries one Cancel and one Save in the editor, never a per-section save', () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
 
-    expect(within(team).queryByRole('button', { name: /^save$/i })).toBeNull()
-    // One Cancelar in the card: the foot's, never one per section.
     expect(within(team).getAllByRole('button', { name: copy.card.cancel })).toHaveLength(1)
-    expect(within(team).getByRole('button', { name: copy.card.save })).toBeTruthy()
+    expect(within(team).getAllByRole('button', { name: copy.card.save })).toHaveLength(1)
   })
 })
 
-describe('saving the card in use', () => {
+describe('saving the selected profile', () => {
   it('writes the profile and then applies it to this chat, in that order', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
     await fireEvent.click(within(team).getByRole('radio', { name: copy.modeFullDelegation }))
 
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(save())
 
     await waitFor(() => expect(sent()).toHaveLength(3))
     expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileMode', 'ApplyChatProfile'])
@@ -182,11 +186,11 @@ describe('saving the card in use', () => {
 
   it('writes the profiles document before the fallback chain (T3`s order)', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
     await pick(team, copy.fallbackModel(1), /Sonnet 4/)
 
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(save())
 
     await waitFor(() => expect(sent()).toHaveLength(3))
     expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileChain', 'ApplyChatProfile'])
@@ -200,12 +204,11 @@ describe('saving the card in use', () => {
 
   it('says the profile was saved but this chat was not updated when the apply fails', async () => {
     const drawn = draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(save())
     await waitFor(() => expect(types()).toContain('ApplyChatProfile'))
 
-    // The answer: the profile WAS written, and the apply did not happen.
     await drawn.rerender({
       chatId: 'foreground_chat',
       view: chatProfile({ profiles: [USED, OTHER], apply_notice: 'no_answer' }),
@@ -213,16 +216,15 @@ describe('saving the card in use', () => {
       active: true,
     })
 
-    expect(within(body(/^team/)).getByText(copy.card.savedNotApplied)).toBeTruthy()
-    // One honest line, not two: the generic notice is not doubled beside it.
+    expect(within(editor('team')).getByText(copy.card.savedNotApplied)).toBeTruthy()
     expect(screen.queryByText(copy.apply.notices.no_answer)).toBeNull()
   })
 
   it('drops its own "saved but not updated" line when a menu applies again', async () => {
     const drawn = draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(save())
     await waitFor(() => expect(types()).toContain('ApplyChatProfile'))
     await drawn.rerender({
       chatId: 'foreground_chat',
@@ -230,63 +232,60 @@ describe('saving the card in use', () => {
       models: MODELS,
       active: true,
     })
-    expect(within(body(/^team/)).getByText(copy.card.savedNotApplied)).toBeTruthy()
+    expect(within(editor('team')).getByText(copy.card.savedNotApplied)).toBeTruthy()
 
-    // A later apply, asked for from another card's menu, is a new one: the tab's
-    // own line about the earlier save-then-apply stops being its evidence, and the
-    // answer that arrived for THAT apply is what the view says again.
-    await fireEvent.click(head(/^fast/))
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
+    await fireEvent.click(row('fast'))
+    const menu = await openMenu('fast')
     await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.apply.useInChat }))
+    await fireEvent.click(row('team'))
 
-    expect(within(body(/^team/)).queryByText(copy.card.savedNotApplied)).toBeNull()
+    expect(within(editor('team')).queryByText(copy.card.savedNotApplied)).toBeNull()
     expect(screen.getByText(copy.apply.notices.no_answer)).toBeTruthy()
   })
 
-  it('says saving applies to this chat, visibly, on the card in use only', async () => {
+  it('shows the applies-on-save note on every selected profile, not only the used one', async () => {
     draw()
 
-    expect(within(body(/^team/)).getByText(copy.card.appliesOnSave)).toBeTruthy()
-    await fireEvent.click(head(/^fast/))
-    expect(within(body(/^fast/)).queryByText(copy.card.appliesOnSave)).toBeNull()
+    expect(within(editor('team')).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    await fireEvent.click(row('fast'))
+    expect(within(editor('fast')).getByText(copy.card.appliesOnSave)).toBeTruthy()
   })
 
   it('draws each failure of the bundle as its own honest line', () => {
     draw({ agents_failed: true, chain_failed: true, controlled_failed: true })
 
-    const team = body(/^team/)
+    const team = editor('team')
     expect(within(team).getByText(copy.agentNotSaved)).toBeTruthy()
     expect(within(team).getByText(copy.chainNotSaved)).toBeTruthy()
     expect(within(team).getByText(copy.controlledNotSaved)).toBeTruthy()
   })
 })
 
-describe('saving a card this chat does not use', () => {
-  it('writes that profile and applies nothing', async () => {
+describe('saving a profile this chat does not use', () => {
+  it('writes that profile and then applies it to this chat', async () => {
     draw()
-    await fireEvent.click(head(/^fast/))
-    const fast = body(/^fast/)
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
     await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
 
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(save('fast'))
 
-    await waitFor(() => expect(sent()).toHaveLength(1))
-    expect(types()).toEqual(['SaveChatProfileAgent'])
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(types()).toEqual(['SaveChatProfileAgent', 'ApplyChatProfile'])
     expect(sent()[0].data).toMatchObject({
       profile: 'fast',
       agent: 'worker',
       model: 'anthropic/claude-sonnet-4',
     })
+    expect(sent()[1].data).toMatchObject({ profile: 'fast', mode: 'session' })
   })
 
-  it('uses the saved profile of that card when its draft is clean', async () => {
+  it('uses the saved profile of the selected one from its kebab while clean', async () => {
     draw()
-    await fireEvent.click(head(/^fast/))
+    await fireEvent.click(row('fast'))
+    const menu = await openMenu('fast')
 
-    await fireEvent.click(
-      within(body(/^fast/)).getByRole('button', { name: copy.card.use }),
-    )
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.apply.useInChat }))
 
     await waitFor(() => expect(sent()).toHaveLength(1))
     expect(sent()[0]).toEqual({
@@ -295,33 +294,25 @@ describe('saving a card this chat does not use', () => {
     })
   })
 
-  it('refuses to use a card whose draft breaks one of the owner`s rules', async () => {
+  it('refuses to save a draft that breaks one of the owner`s rules', async () => {
     draw()
-    await fireEvent.click(head(/^fast/))
-    const fast = body(/^fast/)
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
 
-    // A step with no model is not a chain gentle-pi keeps: nothing may be sent,
-    // by the card's Save or by the button that would save and then use it.
     await fireEvent.click(within(fast).getByRole('button', { name: copy.fallbackAdd }))
     expect(within(fast).getByText(copy.chainMissingModel(2))).toBeTruthy()
-
-    expect(
-      (within(fast).getByRole('button', { name: copy.card.saveAndUse }) as HTMLButtonElement).disabled,
-    ).toBe(true)
-    expect((within(fast).getByRole('button', { name: copy.card.save }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    expect(save('fast').disabled).toBe(true)
+    await fireEvent.click(save('fast'))
+    expect(sent()).toEqual([])
   })
 
-  it('saves and then uses that card`s profile while the draft is dirty', async () => {
+  it('writes and applies the dirty selected profile from Save changes', async () => {
     draw()
-    await fireEvent.click(head(/^fast/))
-    const fast = body(/^fast/)
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
     await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
 
-    // The foot's button says what it does now, and the menu's does not (L23).
-    expect(within(fast).queryByRole('button', { name: copy.card.use })).toBeNull()
-    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.saveAndUse }))
+    await fireEvent.click(save('fast'))
 
     await waitFor(() => expect(sent()).toHaveLength(2))
     expect(types()).toEqual(['SaveChatProfileAgent', 'ApplyChatProfile'])
@@ -330,11 +321,12 @@ describe('saving a card this chat does not use', () => {
 })
 
 describe('the quiet default tag', () => {
-  it('marks the default profile`s card, and only that one', async () => {
+  it('marks the default profile`s row and header, and only that one', async () => {
     const drawn = draw()
 
-    expect(within(head(/^team/)).getByText(copy.tagDefault)).toBeTruthy()
-    expect(within(head(/^fast/)).queryByText(copy.tagDefault)).toBeNull()
+    expect(row('team').querySelector('.pvprosub')?.textContent).toContain(copy.tagDefault)
+    expect(row('fast').querySelector('.pvprosub')?.textContent).not.toContain(copy.tagDefault)
+    expect(within(editor('team')).getByText(copy.tagDefault)).toBeTruthy()
 
     await drawn.rerender({
       chatId: 'foreground_chat',
@@ -343,44 +335,46 @@ describe('the quiet default tag', () => {
       active: true,
     })
 
-    expect(within(head(/^fast/)).getByText(copy.tagDefault)).toBeTruthy()
-    expect(within(head(/^team/)).queryByText(copy.tagDefault)).toBeNull()
+    expect(row('fast').querySelector('.pvprosub')?.textContent).toContain(copy.tagDefault)
+    expect(row('team').querySelector('.pvprosub')?.textContent).not.toContain(copy.tagDefault)
+    await fireEvent.click(row('fast'))
+    expect(within(editor('fast')).getByText(copy.tagDefault)).toBeTruthy()
+    await fireEvent.click(row('team'))
+    expect(within(editor('team')).queryByText(copy.tagDefault)).toBeNull()
   })
 })
 
 describe('Escape, and the words in both languages', () => {
-  it('is the card`s own Cancel while the card has focus', async () => {
+  it('is the selected profile`s Cancel while the editor has focus', async () => {
     draw()
-    const team = body(/^team/)
+    const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    expect(within(team).getByText(copy.card.unsaved(1))).toBeTruthy()
+    expect(save().disabled).toBe(false)
 
     within(team).getByRole('radio', { name: copy.modeOrganic }).focus()
     await fireEvent.keyDown(window, { key: 'Escape' })
 
-    expect(within(team).queryByText(copy.card.unsaved(1))).toBeNull()
+    expect(save().disabled).toBe(true)
+    expect(
+      within(editor('team')).getByRole('button', { name: copy.agentModelCell('orchestrator') })
+        .textContent,
+    ).toContain('Sonnet 4')
     expect(sent()).toEqual([])
   })
 
   it('speaks the foot and the apply failure in Spanish, in the same tick', async () => {
     const spanish = profileCopy('es')
     draw()
-    await tickClock()
+    await tick()
 
     setLanguage('es')
-    await waitFor(() =>
-      expect(within(body(/^team/)).getByText(spanish.card.appliesOnSave)).toBeTruthy(),
-    )
+    await tick()
 
-    const team = body(/^team/)
+    expect(within(editor('team')).getByText(spanish.card.appliesOnSave)).toBeTruthy()
+    const team = editor('team')
     await pick(team, spanish.agentModelCell('orchestrator'), /Haiku/)
-    expect(within(team).getByText(spanish.card.unsaved(1))).toBeTruthy()
-    expect(within(team).getByRole('button', { name: spanish.card.save })).toBeTruthy()
+    expect(save().disabled).toBe(false)
+    expect(within(editor('team')).getByRole('button', { name: spanish.card.save })).toBeTruthy()
     expect(spanish.card.savedNotApplied).toBe('El perfil se guardó, pero este chat no se actualizó.')
   })
 })
-
-/** One tick of the clock, so a language change has landed before the next query. */
-function tickClock(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0))
-}

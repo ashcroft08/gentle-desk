@@ -28,12 +28,16 @@ describe('the view modal', () => {
     expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
     expect(screen.getByText('Modal body')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
-    // The default header carries no subtitle and no extra action.
+    // The default (non-bare) header carries no subtitle, no extra action, no
+    // title emphasis and no content-fit variant.
     expect(document.querySelector('.vm-sub')).toBeNull()
+    expect(document.querySelector('.vm-head.title-large')).toBeNull()
+    expect(document.querySelector('.dlg.view-modal.fit')).toBeNull()
     expect(document.querySelector('.vm-action')).toBeNull()
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeNull()
   })
 
-  it('draws an optional subtitle beside the title and an optional header action', () => {
+  it('emphasizes the title and fits its content only when asked, with an optional header action', () => {
     const children = createRawSnippet(() => ({ render: () => '<p>Modal body</p>' }))
     const headerAction = createRawSnippet(() => ({
       render: () => '<button class="vm-action" type="button">Refresh</button>',
@@ -42,7 +46,8 @@ describe('the view modal', () => {
       props: {
         open: true,
         title: 'Usage limits',
-        subtitle: 'Now',
+        titleLarge: true,
+        fit: true,
         closeLabel: 'Close',
         children,
         headerAction,
@@ -50,10 +55,55 @@ describe('the view modal', () => {
     })
 
     expect(screen.getByRole('heading', { name: 'Usage limits' })).toBeTruthy()
-    expect(screen.getByText('Now')).toBeTruthy()
+    expect(screen.queryByText('Now')).toBeNull()
+    expect(screen.queryByText('Ahora')).toBeNull()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
-    expect(document.querySelector('.vm-head.with-sub')).toBeTruthy()
+    expect(document.querySelector('.vm-head.title-large')).toBeTruthy()
+    expect(document.querySelector('.dlg.view-modal.fit')).toBeTruthy()
+    expect(document.querySelector('.vm-sub')).toBeNull()
+    expect(document.querySelector('.vm-head.with-sub')).toBeNull()
+  })
+
+  it('draws a bare header with only a visually hidden accessible title and no shared title row', () => {
+    const children = createRawSnippet(() => ({ render: () => '<p>Profile body</p>' }))
+    render(ViewModal, {
+      props: {
+        open: true,
+        title: 'Profile',
+        titleName: 'Profile',
+        bare: true,
+        closeLabel: 'Close',
+        children,
+      },
+    })
+
+    expect(screen.getByRole('dialog', { name: 'Profile' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Profile' })).toBeTruthy()
+    expect(screen.getByText('Profile body')).toBeTruthy()
+    expect(document.querySelector('.vm-head')).toBeNull()
+    expect(document.querySelector('.vm-sr')).toBeTruthy()
+    // The view draws its own close control in the bare layout.
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeNull()
+  })
+
+  it('marks the wide Perfil card only when asked, leaving the Usage modal at the shared width', () => {
+    const children = createRawSnippet(() => ({ render: () => '<p>Profile body</p>' }))
+    render(ViewModal, {
+      props: {
+        open: true,
+        title: 'Profile',
+        titleName: 'Profile',
+        bare: true,
+        profileWide: true,
+        closeLabel: 'Close',
+        children,
+      },
+    })
+
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeTruthy()
+    expect(document.querySelector('.dlg.view-modal.fit')).toBeNull()
   })
 
   it('closes from its close control and reports the close', async () => {
@@ -139,11 +189,23 @@ describe('the view modal', () => {
     expect(ruleIn(APP_CSS, '.settings-pane')).toContain('overflow-y: auto')
   })
 
-  it('styles the optional subtitle and header action without changing the plain header', () => {
+  it('styles the emphasized title and the content-fit variant without changing the plain header', () => {
     const head = ruleIn(APP_CSS, '.vm-head')
     expect(head).toContain('display: flex')
     expect(ruleIn(APP_CSS, '.vm-head .dt')).toContain('flex: 1')
-    expect(ruleIn(APP_CSS, '.vm-sub')).toContain('color: var(--muted)')
-    expect(ruleIn(APP_CSS, '.vm-head.with-sub .dt')).toContain('font-weight: 700')
+    const large = ruleIn(APP_CSS, '.vm-head.title-large .dt')
+    expect(large).toContain('font-size: 20px')
+    expect(large).toContain('font-weight: 700')
+    expect(large).toContain('line-height: 1.2')
+    expect(ruleIn(APP_CSS, '.vm-sub')).toBe('')
+    expect(ruleIn(APP_CSS, '.vm-head.with-sub .dt')).toBe('')
+    const fit = ruleIn(APP_CSS, '.dlg.view-modal.fit')
+    expect(fit).toContain('height: auto')
+    expect(fit).toContain('max-height: calc(100vh - 48px)')
+    expect(ruleIn(APP_CSS, '.dlg.view-modal.fit .vm-body')).toContain('flex: 1 1 auto')
+    const sr = ruleIn(APP_CSS, '.vm-sr')
+    expect(sr).toContain('position: absolute')
+    expect(sr).toContain('width: 1px')
+    expect(sr).toContain('clip: rect(0 0 0 0)')
   })
 })

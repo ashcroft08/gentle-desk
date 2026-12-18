@@ -30,9 +30,9 @@
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { coalesced, type CoalescedRead } from '../settings/files-changed'
+  import Icon from '../icons/Icon.svelte'
   import { profileCopy } from './copy'
-  import ProfileBand from './ProfileBand.svelte'
-  import ProfileBody from './ProfileBody.svelte'
+    import ProfileBody from './ProfileBody.svelte'
   import ProfileConfirm from './ProfileConfirm.svelte'
   import ProfileNotice from './ProfileNotice.svelte'
   import { panelState } from './rules'
@@ -49,6 +49,8 @@
     view = null,
     models = [],
     active = false,
+    closeLabel = '',
+    onClose = undefined,
   }: {
     /** The foreground chat this view belongs to, or `null` while none is open. */
     chatId?: string | null
@@ -58,6 +60,10 @@
     models?: Model[]
     /** Whether this is the tab on screen: a read happens only while it is. */
     active?: boolean
+    /** The modal close control's accessible word; empty when drawn without one. */
+    closeLabel?: string
+    /** closes the modal from the header's X in the mockup layout. */
+    onClose?: () => void
   } = $props()
 
   /** The tab's own words in the language the app holds (0.2.0, D4). */
@@ -182,12 +188,20 @@
 </script>
 
 <div class="pv">
-  <div class="pvin">
-    {#if shape === 'reading'}
-      <!-- The first read of a freshly opened tab: quiet, never an error. -->
+  {#if shape === 'reading'}
+    <div class="pvsimple">
+      {#if closeLabel !== ''}
+        <button class="pvclose" type="button" aria-label={closeLabel} title={closeLabel}
+          onclick={() => onClose?.()}><Icon name="x" size={16} /></button>
+      {/if}
       <p class="pvquiet">{copy.reading}</p>
-    {:else if shape === 'unavailable'}
-      <!-- This chat's child did not answer, or no store could be read. -->
+    </div>
+  {:else if shape === 'unavailable'}
+    <div class="pvsimple">
+      {#if closeLabel !== ''}
+        <button class="pvclose" type="button" aria-label={closeLabel} title={closeLabel}
+          onclick={() => onClose?.()}><Icon name="x" size={16} /></button>
+      {/if}
       <div class="pvnotice">
         <ProfileNotice
           title={copy.unavailable}
@@ -196,104 +210,58 @@
           onTryAgain={tryAgain}
         />
       </div>
-    {:else if view !== null}
-      <!-- Keyed by chat: another chat's profile starts from its own first card,
-           never from the one the reader left open. -->
-      {#key view.chat_id}
-        <div class="pvcol">
-          <ProfileBand {view} {copy} />
-          <!-- The apply outcomes are evidence, not explanation (L26): a line per
-               answer that wrote nothing, and the child's own notes when one ran.
-               An apply that followed a save has its own line on that card, so it
-               is never doubled here (L24). -->
-          {#if view.apply_notice !== null && !applyAfterSaveFailed}
-            <p class="pvfail" role="status">{copy.apply.notices[view.apply_notice]}</p>
-          {/if}
-          {#if view.apply_answer !== null && view.apply_answer.notes.length > 0}
-            <div class="pvanswers" role="status">
-              {#each view.apply_answer.notes as note}
-                <p class="pvanswer">{note}</p>
-              {/each}
-            </div>
-          {/if}
-          <ProfileBody
-            {view}
-            {copy}
-            {chatId}
-            {models}
-            saving={view.saving}
-            applying={view.applying}
-            attempted={attempt}
-            chainFailed={view.chain_failed}
-            newChainFailed={view.new_chain_failed}
-            agentsFailed={view.agents_failed}
-            modeFailed={view.save_failed}
-            controlledFailed={view.controlled_failed}
-            pinFailed={view.pin_failed}
-            applyFailedIn={applyAfterSaveFailed ? (afterSave?.profile ?? null) : null}
-            onSave={save}
-            onApply={forgetApplied}
-            onSavePin={savePin}
-          />
-        </div>
-      {/key}
-    {/if}
-
-    <!-- The channel's own question, over the panel, in its own words (T3b, L30
-         ruling 2): its title, its message, and the app's two buttons. It draws
-         nothing while there is no dialog. -->
-    <ProfileConfirm chatId={chat} {confirmation} copy={copy.apply} />
-  </div>
+    </div>
+  {:else if view !== null}
+    {#key view.chat_id}
+      <div class="pvready">
+        {#if view.apply_notice !== null && !applyAfterSaveFailed}
+          <p class="pvfail pvbanner" role="status">{copy.apply.notices[view.apply_notice]}</p>
+        {/if}
+        {#if view.apply_answer !== null && view.apply_answer.notes.length > 0}
+          <div class="pvanswers pvbanner" role="status">
+            {#each view.apply_answer.notes as note}
+              <p class="pvanswer">{note}</p>
+            {/each}
+          </div>
+        {/if}
+        <ProfileBody
+          {view}
+          {copy}
+          {chatId}
+          {models}
+          saving={view.saving}
+          applying={view.applying}
+          attempted={attempt}
+          chainFailed={view.chain_failed}
+          newChainFailed={view.new_chain_failed}
+          agentsFailed={view.agents_failed}
+          modeFailed={view.save_failed}
+          controlledFailed={view.controlled_failed}
+          pinFailed={view.pin_failed}
+          applyFailedIn={applyAfterSaveFailed ? (afterSave?.profile ?? null) : null}
+          {closeLabel}
+          onSave={save}
+          onApply={forgetApplied}
+          onSavePin={savePin}
+          {onClose}
+        />
+      </div>
+    {/key}
+  {/if}
+  <ProfileConfirm chatId={chat} {confirmation} copy={copy.apply} />
 </div>
 
 <style>
-  /* The artboard's `.pv`: the view fills the panel and scrolls its own body. */
-  .pv {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-    background: var(--bg);
-  }
-
-  .pvin {
-    flex: 1 1 0;
-    min-height: 0;
-    padding: 22px 24px 26px;
-    overflow: auto;
-    scrollbar-gutter: stable;
-  }
-
-  /* The artboard's `.col`: the thread's width, so the view lines up with the chat. */
-  .pvcol {
-    max-width: var(--chat-max);
-    margin: 0 auto;
-  }
-
-  .pvnotice {
-    max-width: var(--chat-max);
-    margin: 0 auto;
-  }
-
-  .pvquiet {
-    max-width: var(--chat-max);
-    margin: 0 auto;
-    color: var(--muted);
-    font-size: 12.5px;
-    line-height: 1.5;
-  }
-
-  .pvfail {
-    margin: 10px 0 0;
-    color: var(--danger);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .pvanswers { margin-top: 10px; color: var(--text); font-size: 12px; line-height: 1.55; }
-
-  .pvanswer {
-    margin: 0;
-    white-space: pre-wrap;
-  }
+  .pv { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--bg); }
+  .pvready { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .pvsimple { position: relative; flex: 1 1 auto; min-height: 0; padding: 22px 24px 26px; overflow: auto; }
+  .pvnotice { max-width: var(--chat-max); margin: 0 auto; }
+  .pvready .pvbanner { margin: 10px 18px 0; }
+  .pvquiet { max-width: var(--chat-max); margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .pvfail { margin: 10px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
+  .pvanswers { margin-top: 10px; color: var(--text); font-size: 13px; line-height: 1.55; }
+  .pvanswer { margin: 0; white-space: pre-wrap; }
+  .pvclose { position: absolute; top: 12px; right: 14px; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .pvclose:hover { background: var(--surface2); color: var(--text); }
+  .pvclose:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
 </style>

@@ -164,10 +164,26 @@
   .vm-demo { display: flex; flex-direction: column; height: 220px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
   .vm-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--border); }
   .vm-head .dt { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; }
-  .vm-sub { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; align-self: baseline; white-space: nowrap; }
-  .vm-head.with-sub .dt { flex: none; font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .vm-head.title-large .dt { font-size: 20px; font-weight: 700; line-height: 1.2; }
   .vm-action, .vm-close { flex: none; }
   .vm-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+  .vm-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .pvmd-demo { display: flex; height: 240px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  .pvmd-left { display: flex; flex-direction: column; gap: 4px; flex: 0 0 230px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface2); font-size: 14px; }
+  .pvmd-left > strong { font-size: 16px; font-weight: 600; }
+  .pvmd-row { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 44px 8px 9px; border: 1px solid transparent; border-radius: 8px; font-size: 15px; font-weight: 600; }
+  .pvmd-row.sel { border-color: var(--accent); background: var(--tint); }
+  .pvmd-row small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .pvmd-row .dots { position: absolute; top: 50%; right: 8px; margin-top: -11px; color: var(--muted); font-weight: 400; }
+  .pvmd-pin { font-size: 14px; }
+  .pvmd-pin { border-color: var(--accent); background: var(--tint); color: var(--accent); }
+  .pvmd-right { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+  .pvmd-fixed { flex: none; padding: 12px 14px 6px; border-bottom: 1px solid var(--border); }
+  .pvmd-right h4 { margin: 0; color: var(--text); font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvmd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
+  .pvmd-foot { flex: none; padding: 8px 14px 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--faint); }
+  .pvmd-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 12px; font-weight: 600; }
+  .pvmd-panel { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--faint); font-size: 12px; }
 
   /* menu */
   .menu { min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px 0; overflow: hidden; z-index: 15; }
@@ -694,13 +710,32 @@
         <div style="flex:1;min-width:0">
           <p class="label" style="margin-top:0">View modal (Uso / Perfil)</p>
           <div class="vm-demo" role="group" aria-label="View modal">
-            <div class="vm-head with-sub">
-              <p class="dt">Uso</p>
-              <p class="vm-sub">Límites de uso</p>
-              <button class="ic vm-action" type="button" aria-label="More">⋯</button>
+            <div class="vm-head title-large">
+              <p class="dt">Límites de uso</p>
+              <button class="ic vm-action" type="button" aria-label="Refresh">⟳</button>
               <button class="ic vm-close" type="button" aria-label="Close">×</button>
             </div>
-            <div class="vm-body">Fixed title row, optional sub line and action before close, and a scrolling internal body; top 24px, height min(680px, calc(100vh - 48px)); wide dialogs use min(760px, calc(100vw - 48px)).</div>
+            <div class="vm-body">Fixed title row, optional action before close, emphasized title (20px/700, line-height 1.2), and a scrolling internal body; top 24px; Perfil uses the bare header (.vm-sr hidden Dialog.Title, own right-column header and X) and keeps height min(680px, calc(100vh - 48px)) while the Usage modal (.dlg.view-modal.fit) sizes to its content with height auto and the same max-height bound (calc(100vh - 48px)); wide dialogs use min(760px, calc(100vw - 48px)), except the Perfil modal (.dlg.view-modal.profile-wide) which uses min(1080px, calc(100vw - 48px)) so model names have room.</div>
+          </div>
+          <p class="label">Perfil master-detail</p>
+          <div class="pvmd-demo" role="group" aria-label="Perfil master-detail">
+            <div class="pvmd-left">
+              <strong>Profiles 2</strong>
+              <div class="pvmd-row sel"><span>Claude-CommandCode</span><small>In this chat · Default · 13 agents</small><span class="dots" aria-hidden="true">⋮</span></div>
+              <div class="pvmd-row"><span>CommandCode</span><small>13 agents · with fallback</small><span class="dots" aria-hidden="true">⋮</span></div>
+              <div class="pvmd-row pvmd-pin" aria-pressed="true"><span>Pin ›</span></div>
+            </div>
+            <div class="pvmd-right">
+              <div class="pvmd-fixed">
+                <h4>Claude-CommandCode<span class="pvmd-pill">In this chat</span></h4>
+                <div>13 agents · 2 fallbacks configured</div>
+              </div>
+              <div class="pvmd-scroll">
+                <div class="pvmd-panel">FALLBACK · + Add fallback</div>
+                <div class="pvmd-panel">SUBAGENTS · 12 · Model &amp; thinking</div>
+              </div>
+              <div class="pvmd-foot">Applied to this chat when you save. · Cancel · Save changes</div>
+            </div>
           </div>
         </div>
       </div>

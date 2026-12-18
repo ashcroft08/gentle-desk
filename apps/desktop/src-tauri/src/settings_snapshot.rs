@@ -166,7 +166,7 @@ pub struct SettingsSnapshot {
     /// Where the shell's authentication stands: one row per provider the store
     /// lists, with its own check's answer. Names only, never a key or a token.
     pub auth: AuthView,
-    /// What the machine runs and what is published for it: the desk and
+    /// What the machine runs and what is published for it: the desk, pi and
     /// gentle-shell, each row with its own answer and its own reason for having
     /// none.
     pub updates: UpdatesView,

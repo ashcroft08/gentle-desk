@@ -167,8 +167,11 @@ it('keeps the typed draft when a push carries the same chain', async () => {
   }
 
   expect(stepEffort()).toContain('high')
-  // The card still counts the change a push did not clear (L18).
-  expect(screen.getByText(profileCopy('en').card.unsaved(1))).toBeTruthy()
+  // The draft still holds the change a push did not clear (L18).
+  expect(
+    (screen.getByRole('button', { name: profileCopy('en').card.save }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false)
   await fireEvent.click(screen.getByRole('button', { name: profileCopy('en').card.save }))
   await waitFor(() => expect(chainSaves()).toHaveLength(1))
   expect(chainSaves()[0].steps).toEqual([{ model: 'openai/gpt-fallback', thinking: 'high' }])

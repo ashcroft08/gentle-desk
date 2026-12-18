@@ -53,7 +53,8 @@ describe('the agent rows, drawn in the language of the moment', () => {
       within(row('worker')).getByRole('button', {
         name: ENGLISH.agentModelCell('worker'),
       }),
-    ).toBeTruthy()
+    ).toBeTruthy()
+
 
     setLanguage('es')
     await tick()
@@ -67,12 +68,14 @@ describe('the agent rows, drawn in the language of the moment', () => {
       within(row('worker')).getByRole('button', {
         name: SPANISH.agentThinkingCell('worker'),
       }),
-    ).toBeTruthy()
+    ).toBeTruthy()
+
+
 
     setLanguage('en')
   })
 
-  it('flips the card`s foot and its count with the draft it holds', async () => {
+  it('flips the footer with the draft it holds', async () => {
     draw()
 
     await fireEvent.click(
@@ -82,14 +85,17 @@ describe('the agent rows, drawn in the language of the moment', () => {
     )
     await fireEvent.click(screen.getByRole('button', { name: ENGLISH.agentClearModel }))
 
-    expect(screen.getByText(CARD_ENGLISH.unsaved(1))).toBeTruthy()
-    expect(screen.getByRole('button', { name: CARD_ENGLISH.save })).toBeTruthy()
+    expect(
+      (screen.getByRole('button', { name: CARD_ENGLISH.save }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+    expect(screen.getByText(CARD_ENGLISH.appliesOnSave)).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
-    expect(screen.getByText(CARD_SPANISH.unsaved(1))).toBeTruthy()
-    expect(screen.getByRole('button', { name: CARD_SPANISH.save })).toBeTruthy()
+    expect(
+      (screen.getByRole('button', { name: CARD_SPANISH.save }) as HTMLButtonElement).disabled,
+    ).toBe(false)
     expect(screen.getByRole('button', { name: CARD_SPANISH.cancel })).toBeTruthy()
     expect(screen.getByText(CARD_SPANISH.appliesOnSave)).toBeTruthy()
 

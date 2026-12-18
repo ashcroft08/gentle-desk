@@ -1,9 +1,8 @@
 // A Usage pane DRAWN from its dictionary (0.2.0, S3; Límites de uso): choosing
 // Español redraws every word the pane owns in the same tick the language changes
-// - no push, no restart (S2) - while the provider names, the plan names, the
-// shares and the wait itself the shell reported keep arriving exactly as they
-// were written (D7). The window labels and countdown wording the pane owns flip
-// with the dictionary.
+// - no push, no restart (S2) - while the provider brand names, the plan names,
+// the shares and the wait itself keep arriving exactly as they were written (D7).
+// The window labels and countdown wording the pane owns flip with the dictionary.
 //
 // The English words are asserted literally. The two columns themselves are
 // pinned in `usage-copy.test.ts`.
@@ -19,8 +18,9 @@ import UsagePane from './UsagePane.svelte'
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
-/** The shell's own readings: a provider name, a plan, a share, a wait (D7). */
+/** The shell's own readings: a provider id, a plan, a share, a wait (D7). */
 const PROVIDER = 'commandcode'
+const PROVIDER_NAME = 'Command Code'
 const PLAN = 'Individual'
 const SHARE = '5%'
 const WAIT = '4h'
@@ -80,30 +80,32 @@ function draw(view: UsageView | null = installed()): HTMLElement {
 }
 
 describe('a drawn Usage pane', () => {
-  it('flips its badge, labels, countdown wording, button and note, and never a reading', async () => {
+  it('flips its badge, labels and countdown wording, and never a reading, with no note or bottom button', async () => {
     setLanguage('en')
     const pane = draw()
 
     const rows = [...pane.querySelectorAll('.uwindow')]
     expect(pane.querySelector('.ubadge')?.textContent?.trim()).toBe('Limit reached')
-    expect(within(pane).getByRole('button', { name: 'Check again' })).toBeTruthy()
     expect(rows[1].querySelector('.ulabel')?.textContent).toBe('5 h')
     expect(rows[1].querySelector('.ushare')?.textContent).toBe('5% · resets in 4h')
     expect(rows[2].querySelector('.ulabel')?.textContent).toBe('Credits')
-    expect(pane.textContent).toContain("These numbers come from the shell's own sources")
+    expect(within(pane).queryByRole('button', { name: 'Check again' })).toBeNull()
+    expect(pane.textContent).not.toContain("These numbers come from the shell's own sources")
 
     setLanguage('es')
     await tick()
 
     const flipped = [...pane.querySelectorAll('.uwindow')]
     expect(pane.querySelector('.ubadge')?.textContent?.trim()).toBe('Límite alcanzado')
-    expect(within(pane).getByRole('button', { name: 'Comprobar de nuevo' })).toBeTruthy()
-    expect(pane.textContent).toContain('Estos números vienen de las propias fuentes de la shell')
+    expect(within(pane).queryByRole('button', { name: 'Comprobar de nuevo' })).toBeNull()
+    expect(pane.textContent).not.toContain('Estos números vienen de las propias fuentes de la shell')
     expect(flipped[1].querySelector('.ulabel')?.textContent).toBe('5 h')
     expect(flipped[1].querySelector('.ushare')?.textContent).toBe('5% · reinicia en 4h')
     expect(flipped[2].querySelector('.ulabel')?.textContent).toBe('Créditos')
-    // D7: every reading the shell sent keeps its own words and numbers.
-    expect(pane.textContent).toContain(PROVIDER)
+    // D7: every reading the shell sent keeps its own words and numbers; the
+    // card heading draws the approved brand name instead of the raw id.
+    expect(pane.textContent).toContain(PROVIDER_NAME)
+    expect(pane.textContent).not.toContain(PROVIDER)
     expect(pane.textContent).toContain(PLAN)
     expect(pane.textContent).toContain(SHARE)
     expect(pane.textContent).toContain(WAIT)
@@ -117,12 +119,14 @@ describe('a drawn Usage pane', () => {
 
     expect(within(pane).getByText('The usage sources are not installed.')).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Install in terminal' })).toBeTruthy()
+    expect(within(pane).getByRole('button', { name: 'Check again' })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
     expect(within(pane).getByText('Las fuentes de uso no están instaladas.')).toBeTruthy()
     expect(within(pane).getByRole('button', { name: 'Instalar en la terminal' })).toBeTruthy()
+    expect(within(pane).getByRole('button', { name: 'Comprobar de nuevo' })).toBeTruthy()
     expect(pane.textContent).toContain('Son las propias fuentes de la shell')
 
     setLanguage('en')

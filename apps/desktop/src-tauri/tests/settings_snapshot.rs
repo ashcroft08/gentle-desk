@@ -25,6 +25,9 @@ use gentle_runtime::chat_runtime::{PackagesItem, PackagesRead, PackagesState, Pa
 /// The release manifest the desk's own row is compared against.
 const MANIFEST: &str = "https://example.invalid/latest.json";
 
+/// The npm entry pi's published version lives in.
+const PI_ENTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
+
 /// The npm entry gentle-shell's published version lives in (0.8.1 S6).
 const SHELL_ENTRY: &str = SHELL_REGISTRY;
 
@@ -131,6 +134,7 @@ fn web(asked: &Arc<Mutex<Vec<String>>>) -> WebGet {
     Arc::new(move |url: &str| {
         lock(&asked).push(url.to_owned());
         match url {
+            PI_ENTRY => Ok(r#"{"version":"2.0.5"}"#.to_owned()),
             SHELL_ENTRY => Ok(r#"{"version":"4.8.0"}"#.to_owned()),
             MANIFEST => Ok(r#"{"version":"0.2.0"}"#.to_owned()),
             other => Err(format!("{other} did not answer")),
@@ -282,10 +286,14 @@ fn one_load_answers_every_section_of_the_dialog() {
         ]
     );
 
-    // Updates: the rows the one version run and the two GETs answer.
+    // Updates: the rows the one version run and the three GETs answer.
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
     assert_eq!(read.updates.desk.latest.as_deref(), Some("0.2.0"));
     assert_eq!(read.updates.desk.update_available, Some(true));
+    // pi, from the one version run against npm's published entry: 1.5.2 behind 2.0.5.
+    assert_eq!(read.updates.pi.current.as_deref(), Some("1.5.2"));
+    assert_eq!(read.updates.pi.latest.as_deref(), Some("2.0.5"));
+    assert_eq!(read.updates.pi.update_available, Some(true));
     // The shell's row, measured against npm's stable entry (0.8.1 S6): 4.7.0
     // against 4.8.0, so the stable upgrade is offered.
     assert_eq!(read.updates.shell.current.as_deref(), Some("4.7.0"));
@@ -378,8 +386,12 @@ fn one_load_asks_every_source_once_and_no_more() {
     );
     assert_eq!(
         *lock(&seams.web_gets),
-        vec![MANIFEST.to_owned(), SHELL_ENTRY.to_owned()],
-        "the desk's manifest and the shell's registry, one GET each"
+        vec![
+            MANIFEST.to_owned(),
+            PI_ENTRY.to_owned(),
+            SHELL_ENTRY.to_owned()
+        ],
+        "the desk's manifest, pi's registry and the shell's registry, one GET each"
     );
 }
 
@@ -409,8 +421,10 @@ fn a_version_probe_that_fails_leaves_only_its_own_rows_unknown() {
 
     let read = snapshot(&seams);
 
-    // The row the one probe fills is unknown, and it claims no update.
+    // The rows the one probe fills are unknown, and they claim no update.
     assert_eq!(read.updates.status, UpdatesStatusView::Ready);
+    assert_eq!(read.updates.pi.current, None);
+    assert_eq!(read.updates.pi.update_available, None);
     assert_eq!(read.updates.shell.current, None);
     assert_eq!(read.updates.shell.update_available, None);
     // The desk's own row is a GET, so it is still read.
@@ -557,6 +571,7 @@ fn a_machine_without_the_launcher_is_missing_and_leaves_the_other_rows_alone() {
     assert_eq!(read.general.tools[2].state, ToolState::Installed);
     // The Updates rows still say what they could not read, in their own words
     // (S5): the environment check never rewrites them.
+    assert_eq!(read.updates.pi.current, None);
     assert_eq!(read.updates.shell.current, None);
     assert_eq!(read.auth.status, AuthStatusView::Ready);
 }

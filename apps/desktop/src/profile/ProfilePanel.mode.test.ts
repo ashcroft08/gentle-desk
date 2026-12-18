@@ -64,13 +64,12 @@ function group(): HTMLElement {
   return screen.getByRole('radiogroup', { name: copy.modeLabel })
 }
 
-/** The used profile's card, whose foot saves the draft (T6b). */
+/** The selected used profile's editor, whose footer saves the draft. */
 function card(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^team/ })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  return screen.getByRole('region', { name: 'team' })
 }
 
-/** The card's own Save. */
+/** The editor's own Save. */
 function save(): HTMLButtonElement {
   return within(card()).getByRole('button', { name: copy.card.save }) as HTMLButtonElement
 }
@@ -98,9 +97,9 @@ describe("the used profile's mode, as a switch", () => {
     draw({ view: chatProfile({ profiles: [TEAM], default_profile: 'team' }) })
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.modeFullDelegation }))
-    // Picking alone writes nothing: the mode is part of the card's draft (L20).
+    // Picking alone writes nothing: the mode is part of the selected profile's draft.
     expect(saves()).toEqual([])
-    expect(within(card()).getByText(copy.card.unsaved(1))).toBeTruthy()
+    expect(save().disabled).toBe(false)
 
     await fireEvent.click(save())
 
@@ -133,8 +132,7 @@ describe("the used profile's mode, as a switch", () => {
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.modeOrganic }))
 
-    // Nothing changed, so the card has nothing to save and no count to show.
-    expect(within(card()).queryByText(copy.card.unsaved(1))).toBeNull()
+    // Nothing changed, so the editor has nothing to save.
     expect(save().disabled).toBe(true)
     await fireEvent.click(save())
     expect(saves()).toEqual([])

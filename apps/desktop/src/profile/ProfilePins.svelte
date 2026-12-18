@@ -116,10 +116,10 @@
   }
 
   .plab {
-    width: 76px;
+    width: 84px;
     flex: none;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -130,12 +130,12 @@
     align-items: center;
     gap: 6px;
     margin: 0;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
 
   .mono {
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   /* The house's tag: the state is its WORD, and the colour only repeats it. */
@@ -144,7 +144,7 @@
     border: 1px solid currentColor;
     border-radius: 999px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -156,7 +156,7 @@
   .fail {
     margin: 6px 0 0;
     color: var(--danger);
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.5;
   }
 
@@ -167,7 +167,7 @@
     border-radius: 10px;
     background: var(--surface2);
     box-shadow: inset 3px 0 0 var(--warning);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   .worktree .bt {
@@ -178,13 +178,13 @@
   .worktree .why {
     margin: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
   }
 
   .quiet {
     margin: 8px 0 0;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 </style>

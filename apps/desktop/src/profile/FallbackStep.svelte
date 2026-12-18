@@ -109,15 +109,15 @@
   .pvstep {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
   }
 
   .pvstepn {
-    width: 72px;
+    width: 78px;
     flex: none;
     color: var(--faint);
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
   }
 
@@ -127,11 +127,13 @@
   }
 
   .pvmodel {
-    flex: 1 1 60%;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .pvthink {
-    flex: 0 1 26%;
+    flex: 0 0 112px;
+    min-width: 0;
   }
 
   .pvicon {

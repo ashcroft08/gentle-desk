@@ -37,4 +37,11 @@ describe('UserMessage', () => {
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('just words')).toBeTruthy()
   })
+
+  it('draws an [img#N] marker as the literal text that was sent', () => {
+    draw('look at [img#1]', [image('img-1', 'a.png')])
+
+    expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy()
+    expect(screen.getByText('look at [img#1]')).toBeTruthy()
+  })
 })

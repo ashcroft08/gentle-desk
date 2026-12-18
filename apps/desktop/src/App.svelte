@@ -107,10 +107,11 @@
   const stopHelper = (id: string): void =>
     void dispatchIntent({ type: 'StopHelper', data: { helper_id: id } })
 
-  // The status panel beside the chat (status-panel S3): the header's icon opens
-  // and folds it, and nothing remembers the choice - no config, no storage (S9),
-  // so the next run starts with the chat's full width.
-  let panelOpen = $state(false)
+  // The status panel beside the chat (status-panel S3): it starts open while a
+  // chat is in the foreground, and the header's icon folds and reopens it. Nothing
+  // remembers the choice - no config, no storage (S9) - so the next run starts
+  // open again.
+  let panelOpen = $state(true)
 
   /**
    * The header's panel icon (S3): it draws the aside and folds it away, and hiding

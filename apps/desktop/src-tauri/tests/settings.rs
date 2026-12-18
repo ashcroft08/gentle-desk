@@ -32,6 +32,9 @@ use gentle_desk_lib::settings::{
     auth_view, FileRead, ProviderAnswer, ProviderProbe, VersionProbe, WebGet, SHELL_REGISTRY,
 };
 
+/// The npm entry pi's published version lives in.
+const PI_ENTRY: &str = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest";
+
 /// The wait of the update check's own thread.
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -218,17 +221,20 @@ fn versions() -> VersionProbe {
     })
 }
 
-/// One GET that answers the test's two bodies and records every URL it was
-/// asked: the desk's manifest and the shell's npm entry (S6).
+/// One GET that answers the test's three bodies and records every URL it was
+/// asked: the desk's manifest, pi's npm entry and the shell's npm entry.
 fn web(
     manifest: Option<&'static str>,
+    pi: Option<&'static str>,
     shell: Option<&'static str>,
     asked: &Arc<Mutex<Vec<String>>>,
 ) -> WebGet {
     let asked = Arc::clone(asked);
     Arc::new(move |url: &str| {
         lock(&asked).push(url.to_owned());
-        let body = if url == SHELL_REGISTRY {
+        let body = if url == PI_ENTRY {
+            pi
+        } else if url == SHELL_REGISTRY {
             shell
         } else {
             manifest
@@ -292,7 +298,7 @@ fn the_auth_store_is_read_for_its_names_and_never_its_values() {
 }
 
 #[test]
-fn the_update_check_covers_the_desk_and_the_shell() {
+fn the_update_check_covers_the_desk_pi_and_the_shell() {
     let _harness = Harness::new();
     let asked = Arc::new(Mutex::new(Vec::new()));
     let (emit, views) = recorder();
@@ -301,6 +307,7 @@ fn the_update_check_covers_the_desk_and_the_shell() {
         .with_version_probe(versions())
         .with_web_get(web(
             Some(r#"{"version":"0.1.12","notes":"..."}"#),
+            Some(r#"{"name":"@earendil-works/pi-coding-agent","version":"2.0.5"}"#),
             Some(r#"{"name":"gentle-pi","version":"4.8.0"}"#),
             &asked,
         ));
@@ -320,6 +327,10 @@ fn the_update_check_covers_the_desk_and_the_shell() {
     assert_eq!(ready.updates.desk.current.as_deref(), Some("0.1.12"));
     assert_eq!(ready.updates.desk.latest, None);
     assert_eq!(ready.updates.desk.update_available, None);
+    // pi, from the version probe against npm's published entry: 1.5.2 behind 2.0.5.
+    assert_eq!(ready.updates.pi.current.as_deref(), Some("1.5.2"));
+    assert_eq!(ready.updates.pi.latest.as_deref(), Some("2.0.5"));
+    assert_eq!(ready.updates.pi.update_available, Some(true));
     // gentle-shell, measured against npm's stable entry (S6): 4.7.0 behind 4.8.0.
     assert_eq!(ready.updates.shell.current.as_deref(), Some("4.7.0"));
     assert_eq!(ready.updates.shell.latest.as_deref(), Some("4.8.0"));
@@ -328,8 +339,8 @@ fn the_update_check_covers_the_desk_and_the_shell() {
     assert!(ready.updates.checked_ms.is_some_and(|ms| ms > 0.0));
     assert_eq!(
         *lock(&asked),
-        vec![SHELL_REGISTRY.to_owned()],
-        "one GET: the shell's registry, since no manifest was named"
+        vec![PI_ENTRY.to_owned(), SHELL_REGISTRY.to_owned()],
+        "one GET each: pi's registry and the shell's, since no manifest was named"
     );
 }
 
@@ -343,6 +354,7 @@ fn the_check_runs_once_when_the_app_opens() {
         .with_version_probe(versions())
         .with_web_get(web(
             Some(r#"{"version":"0.1.13"}"#),
+            Some(r#"{"version":"2.0.5"}"#),
             Some(r#"{"version":"4.8.0"}"#),
             &asked,
         ));
@@ -365,11 +377,13 @@ fn the_check_runs_once_when_the_app_opens() {
         Some(true),
         "the manifest announces 0.1.13 and the run is 0.1.12"
     );
+    assert_eq!(ready.updates.pi.update_available, Some(true));
     assert_eq!(ready.updates.shell.update_available, Some(true));
     assert_eq!(
         *lock(&asked),
         vec![
             "https://releases.test/latest.json".to_owned(),
+            PI_ENTRY.to_owned(),
             SHELL_REGISTRY.to_owned()
         ]
     );
@@ -430,7 +444,7 @@ fn the_check_that_runs_at_open_does_not_offer_the_version_the_user_skipped() {
     let bridge = Bridge::new()
         .with_emit(emit)
         .with_version_probe(versions())
-        .with_web_get(web(None, Some(r#"{"version":"4.8.0"}"#), &asked));
+        .with_web_get(web(None, None, Some(r#"{"version":"4.8.0"}"#), &asked));
     bridge.holder.set_app_version("0.1.12");
     bridge.holder.replace_config(skipping("4.8.0"));
 
@@ -460,7 +474,7 @@ fn a_version_newer_than_the_skipped_one_is_offered_as_usual() {
     let bridge = Bridge::new()
         .with_emit(emit)
         .with_version_probe(versions())
-        .with_web_get(web(None, Some(r#"{"version":"4.8.0"}"#), &asked));
+        .with_web_get(web(None, None, Some(r#"{"version":"4.8.0"}"#), &asked));
     bridge.holder.set_app_version("0.1.12");
     bridge.holder.replace_config(skipping("4.7.9"));
 
@@ -477,6 +491,32 @@ fn a_version_newer_than_the_skipped_one_is_offered_as_usual() {
 }
 
 #[test]
+fn the_check_that_runs_at_open_does_not_offer_the_skipped_pi_version() {
+    let _harness = Harness::new();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let (emit, views) = recorder();
+    let bridge = Bridge::new()
+        .with_emit(emit)
+        .with_version_probe(versions())
+        .with_web_get(web(None, Some(r#"{"version":"2.0.5"}"#), None, &asked));
+    bridge.holder.set_app_version("0.1.12");
+    bridge.holder.replace_config(skipping("2.0.5"));
+
+    bridge.start_updates(None);
+
+    let ready = wait_for("the opening check to push its versions", || {
+        last_answer(&views)
+    });
+    assert_eq!(ready.updates.pi.latest.as_deref(), Some("2.0.5"));
+    assert_eq!(
+        ready.updates.pi.update_available,
+        Some(false),
+        "the check that runs at open does not offer the skipped pi version again"
+    );
+    assert_eq!(ready.updates.skipped.as_deref(), Some("2.0.5"));
+}
+
+#[test]
 fn a_check_that_learned_nothing_when_the_app_opened_says_nothing() {
     let _harness = Harness::new();
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -485,7 +525,7 @@ fn a_check_that_learned_nothing_when_the_app_opened_says_nothing() {
     let bridge = Bridge::new()
         .with_emit(emit)
         .with_version_probe(failing)
-        .with_web_get(web(None, None, &asked));
+        .with_web_get(web(None, None, None, &asked));
     bridge.holder.set_app_version("0.1.12");
 
     bridge.start_updates(None);

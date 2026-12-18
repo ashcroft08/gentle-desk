@@ -122,6 +122,43 @@ impl DesktopRequest {
     }
 }
 
+/// Whether `text` is this channel's control prompt: `/gentle:desktop` followed
+/// by whitespace and the documented JSON request envelope, framed exactly as
+/// [`DesktopRequest::prompt`] builds it. An ordinary user message that merely
+/// mentions the command, starts with a similar word, or carries anything that is
+/// not a valid `gentle-shell.desktop-rpc/v1` request is never one.
+pub fn is_control_prompt(text: &str) -> bool {
+    let Some(rest) = text.trim_start().strip_prefix(COMMAND) else {
+        return false;
+    };
+    if !rest.chars().next().is_some_and(char::is_whitespace) {
+        return false;
+    }
+    let body = rest.trim_start();
+    if body.len() > MAX_REQUEST_BYTES {
+        return false;
+    }
+    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(body) else {
+        return false;
+    };
+    if object.get("schema").and_then(Value::as_str) != Some(SCHEMA) {
+        return false;
+    }
+    let Some(request_id) = object.get("requestId").and_then(Value::as_str) else {
+        return false;
+    };
+    if request_id.is_empty() || request_id.chars().count() > MAX_REQUEST_ID_CHARS {
+        return false;
+    }
+    let Some(method) = object.get("method").and_then(Value::as_str) else {
+        return false;
+    };
+    if validate_method(method).is_err() {
+        return false;
+    }
+    object.contains_key("params")
+}
+
 /// A method name the contract accepts: lowercase snake case, 1..=64 characters.
 fn validate_method(method: &str) -> Result<(), RequestError> {
     let chars = method.chars().count();
@@ -593,5 +630,80 @@ fn interpret(request: &DesktopRequest, reply: ChannelReply) -> DesktopOutcome {
         // cannot parse is no answer either.
         Some(WidgetPayload::Event(_)) => DesktopOutcome::NoAnswer(NoAnswer::Uncorrelated),
         None => DesktopOutcome::NoAnswer(NoAnswer::Malformed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_documented_desktop_envelope_is_a_control_prompt() {
+        let request = DesktopRequest::new("desktop-1", "capabilities", json!({}))
+            .expect("the documented request");
+        let command = request.command();
+        assert!(
+            command.is_control_prompt(),
+            "a request built by the channel is a control prompt"
+        );
+        assert!(is_control_prompt(&request.prompt()));
+        assert!(
+            is_control_prompt(&format!("  {}\n", request.prompt())),
+            "surrounding framing whitespace keeps it a control prompt"
+        );
+
+        let pretty = format!(
+            "{COMMAND} {}",
+            serde_json::to_string_pretty(&json!({
+                "schema": SCHEMA,
+                "requestId": "desk-panel-get_snapshot-1",
+                "method": "get_snapshot",
+                "params": { "sections": ["todo"] },
+            }))
+            .expect("the envelope serializes")
+        );
+        assert!(
+            is_control_prompt(&pretty),
+            "a pretty-printed envelope frames the same command"
+        );
+
+        for ordinary in [
+            "hola".to_owned(),
+            format!("mirá {COMMAND} {}", request.json()),
+            format!("decí algo y después {COMMAND} {}", request.json()),
+            format!("{COMMAND} es el comando del escritorio"),
+            format!("{COMMAND}no-envelope"),
+            format!("{COMMAND}2 {}", request.json()),
+            COMMAND.to_string(),
+            format!("{COMMAND} {{\"schema\":\"{SCHEMA}\"}}"),
+            format!(
+                "{COMMAND} {}",
+                json!({ "schema": "other", "requestId": "r", "method": "capabilities", "params": {} })
+            ),
+            format!(
+                "{COMMAND} {}",
+                json!({ "schema": SCHEMA, "requestId": "", "method": "capabilities", "params": {} })
+            ),
+            format!(
+                "{COMMAND} {}",
+                json!({ "schema": SCHEMA, "requestId": "r", "method": "Bad Method", "params": {} })
+            ),
+            format!(
+                "{COMMAND} {}",
+                json!({ "schema": SCHEMA, "requestId": "r", "method": "capabilities" })
+            ),
+        ] {
+            assert!(
+                !is_control_prompt(&ordinary),
+                "an ordinary message is not a control prompt: {ordinary}"
+            );
+        }
+
+        assert!(!RpcCommand::GetState.is_control_prompt());
+        assert!(!RpcCommand::prompt("hola").is_control_prompt());
+        assert!(
+            !RpcCommand::prompt(format!("decí {COMMAND} {}", request.json())).is_control_prompt(),
+            "a user message mentioning the control command stays a user prompt"
+        );
     }
 }

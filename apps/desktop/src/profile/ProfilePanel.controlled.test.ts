@@ -61,10 +61,9 @@ function group(): HTMLElement {
   return screen.getByRole('radiogroup', { name: copy.controlledLabel })
 }
 
-/** The used profile's card, whose foot saves the draft. */
+/** The selected used profile's editor, whose footer saves the draft. */
 function card(): HTMLElement {
-  const head = screen.getByRole('button', { name: /^team/ })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  return screen.getByRole('region', { name: 'team' })
 }
 
 /** The card's own Save. */
@@ -98,7 +97,7 @@ describe("the profile's controlled engineering, as a switch", () => {
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.controlledOn }))
     expect(saves()).toEqual([])
-    expect(within(card()).getByText(copy.card.unsaved(1))).toBeTruthy()
+    expect(save().disabled).toBe(false)
 
     await fireEvent.click(save())
 
@@ -115,7 +114,7 @@ describe("the profile's controlled engineering, as a switch", () => {
       within(card()).getByRole('radio', { name: copy.modeFullDelegation }),
     )
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.controlledOn }))
-    expect(within(card()).getByText(copy.card.unsaved(2))).toBeTruthy()
+    expect(save().disabled).toBe(false)
     await fireEvent.click(save())
 
     await waitFor(() => expect(handlerArgs('dispatch_intent').length).toBeGreaterThan(0))
@@ -150,7 +149,6 @@ describe("the profile's controlled engineering, as a switch", () => {
 
     await fireEvent.click(within(group()).getByRole('radio', { name: copy.controlledOff }))
 
-    expect(within(card()).queryByText(copy.card.unsaved(1))).toBeNull()
     expect(save().disabled).toBe(true)
     await fireEvent.click(save())
     expect(saves()).toEqual([])

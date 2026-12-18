@@ -1,13 +1,13 @@
-// The Profile tab's READ states (profile-management T6a, artboard
-// 01-profile-tab.html): the "Este chat" band (the profile this chat runs, its tag
-// and the approximation as a tooltip), the pins, the calm unavailable state and
-// the partial read. Editing is pinned in the per-control files.
+// The Profile tab's READ states and master-detail layout: the left list, the
+// selected profile editor, the approximation tooltip on the In this chat pill,
+// the pin view, the calm unavailable state and the partial read. Editing is
+// pinned in the per-control files.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
-import { setLanguage } from '../i18n/language.svelte'
+import { language, setLanguage } from '../i18n/language.svelte'
 import { chatProfile, definition } from '../test-support/chat-profile'
 import { resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
@@ -33,110 +33,123 @@ function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?
   })
 }
 
-/** The body a card head controls. */
-function bodyOf(head: HTMLElement): HTMLElement {
-  const id = head.getAttribute('aria-controls') ?? ''
-  const body = document.getElementById(id)
-  if (body === null) throw new Error('the card head controls no body')
-  return body
+/** The left column landmark. */
+function left(): HTMLElement {
+  return screen.getByRole('complementary', { name: profileCopy(language.current).profilesLabel })
 }
 
-/** One card's head, by the name it opens with. */
-function card(name: RegExp): HTMLElement {
-  return screen.getByRole('button', { name })
+/** One profile row in the left list. */
+function row(name: string): HTMLElement {
+  return within(left()).getByRole('button', { name: new RegExp(`^${name}(\\s|$)`) })
+}
+
+/** The right editor of one profile. */
+function editor(name = 'team'): HTMLElement {
+  return screen.getByRole('region', { name })
+}
+
+/** The description a control points at with `aria-describedby`. */
+function tipOf(control: HTMLElement): HTMLElement {
+  const id = control.getAttribute('aria-describedby')
+  if (id === null) throw new Error('the control carries no description')
+  const node = document.getElementById(id)
+  if (node === null) throw new Error('the described node is not drawn')
+  return node
 }
 
 describe('the profile this chat uses', () => {
-  it('draws the default profile it follows, and says the answer is approximate', () => {
+  it('selects the default profile, marks the row and header, and keeps the approximation on the pill', () => {
     draw()
 
-    expect(screen.getByRole('heading', { level: 2, name: /team/ })).toBeTruthy()
-    // The band's tag is the band's: the card's own "predeterminado" mark is its
-    // own state (T6b, the artboard's line 328) and is pinned in the draft file.
-    expect(within(screen.getByRole('region', { name: copy.kicker })).getByText(copy.tagDefault)).toBeTruthy()
-    // L25: the approximation is the name's tooltip, so it is still drawn - as a
-    // description, never as the paragraph the tab used to print.
-    expect(screen.getByText(copy.approximation)).toBeTruthy()
-    // The profile the chat runs opens first, and its head says what it holds.
-    const team = card(/^team/)
-    expect(team.getAttribute('aria-expanded')).toBe('true')
-    expect(within(team).getByText('3 agents \u00b7 with fallback')).toBeTruthy()
-    expect(within(bodyOf(team)).getByText('anthropic/claude-sonnet-4')).toBeTruthy()
+    expect(row('team').getAttribute('aria-pressed')).toBe('true')
+    expect(row('team').querySelector('.pvprosub')?.textContent?.trim()).toBe(
+      'In this chat \u00b7 Default \u00b7 3 agents',
+    )
+    const team = editor('team')
+    expect(within(team).getByRole('heading', { level: 2, name: 'team' })).toBeTruthy()
+    expect(within(team).getByText(copy.tagHere)).toBeTruthy()
+    expect(within(team).getByText(copy.tagDefault)).toBeTruthy()
+    expect(within(team).getByText('3 agents \u00b7 2 fallbacks configured')).toBeTruthy()
+    // L25: the approximation is the pill's accessible description, on hover and focus.
+    const pill = within(team).getByText(copy.tagHere)
+    const control = pill.closest('[aria-describedby]') as HTMLElement
+    expect(control).toBeTruthy()
+    expect(tipOf(control).getAttribute('role')).toBe('tooltip')
+    expect(tipOf(control).textContent).toBe(copy.approximation)
+    // The orchestrator route is drawn inside the editor.
+    expect(within(team).getByText('anthropic/claude-sonnet-4')).toBeTruthy()
   })
 
-  it('draws no name and no tag for a chat whose default is not named', () => {
+  it('selects the first profile and shows no used or default tag when the default is not named', () => {
     draw({ view: chatProfile({ default_profile: null }) })
 
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+    expect(row('team').getAttribute('aria-pressed')).toBe('true')
+    expect(within(editor('team')).getByRole('heading', { level: 2, name: 'team' })).toBeTruthy()
+    expect(screen.queryByText(copy.tagHere)).toBeNull()
     expect(screen.queryByText(copy.tagDefault)).toBeNull()
-    expect(screen.getByRole('region', { name: copy.kicker })).toBeTruthy()
   })
 
-  it('draws a profile this chat bound to itself, with no extra tag', () => {
+  it('draws the bound profile, keeping the global default tagged in the left list only', () => {
     draw({ view: chatProfile({ bound: 'fast', bound_from_session_file: true, bound_origin: 'user' }) })
 
-    expect(screen.getByRole('heading', { level: 2, name: /fast/ })).toBeTruthy()
-    // The band's label already says "this chat": no second tag repeats it (L18).
-    const band = screen.getByRole('region', { name: copy.kicker })
-    expect(within(band).queryByText(copy.tagDefault)).toBeNull()
-    // The global default is still named in the list, never mixed with the bound one.
-    expect(card(/^team/)).toBeTruthy()
+    expect(row('fast').getAttribute('aria-pressed')).toBe('true')
+    const fast = editor('fast')
+    expect(within(fast).getByRole('heading', { level: 2, name: 'fast' })).toBeTruthy()
+    expect(within(fast).getByText(copy.tagHere)).toBeTruthy()
+    expect(within(fast).queryByText(copy.tagDefault)).toBeNull()
+    expect(row('team').querySelector('.pvprosub')?.textContent).toContain(copy.tagDefault)
   })
 
-  it('draws a bound profile the store no longer defines instead of hiding the binding', () => {
+  it('keeps a bound profile the store no longer defines visible instead of hiding the binding', () => {
     draw({ view: chatProfile({ bound: 'gone', bound_from_session_file: true }) })
 
-    expect(screen.getByRole('heading', { level: 2, name: /gone/ })).toBeTruthy()
+    expect(within(editor('gone')).getByRole('heading', { level: 2, name: 'gone' })).toBeTruthy()
+    expect(within(editor('gone')).getByText(copy.missingProfile)).toBeTruthy()
+    expect(row('gone').getAttribute('aria-pressed')).toBe('true')
   })
 })
 
 describe('the profiles the tab lists', () => {
-  it('draws every profile, the profile-wide chain labelled and the orchestrator out of the table', async () => {
+  it('draws every profile and switches the editor to the selected one', async () => {
     draw()
 
-    expect(card(/^team/)).toBeTruthy()
-    expect(card(/^fast/)).toBeTruthy()
+    expect(row('team')).toBeTruthy()
+    expect(row('fast')).toBeTruthy()
 
-    const team = bodyOf(card(/^team/))
+    const team = editor('team')
     expect(within(team).getByText(copy.agentColumn)).toBeTruthy()
     expect(within(team).getAllByText(copy.modelColumn).length).toBeGreaterThan(0)
     expect(within(team).getAllByText(copy.thinkingColumn).length).toBeGreaterThan(0)
     expect(within(team).getByText(copy.tierColumn)).toBeTruthy()
-    // The subagents table holds every other row, and never the orchestrator's.
     expect(within(team).getByRole('row', { name: /^worker/ })).toBeTruthy()
     expect(within(team).queryByRole('row', { name: /^orchestrator/ })).toBeNull()
-    // The `*` chain is the fallback the section edits, drawn as pickers.
     expect(within(team).getByRole('button', { name: copy.fallbackModel(1) })).toBeTruthy()
     expect(within(team).getByRole('button', { name: copy.fallbackModel(2) })).toBeTruthy()
 
-    // One card open at a time: opening `fast` closes `team`.
-    await fireEvent.click(card(/^fast/))
+    await fireEvent.click(row('fast'))
 
-    expect(card(/^team/).getAttribute('aria-expanded')).toBe('false')
-    expect(bodyOf(card(/^team/)).hidden).toBe(true)
-    expect(card(/^fast/).getAttribute('aria-expanded')).toBe('true')
-    // The fast profile's own route is the orchestrator it records: none.
-    const fast = bodyOf(card(/^fast/))
+    expect(row('fast').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('region', { name: 'team' })).toBeNull()
+    const fast = editor('fast')
     expect(within(fast).getByText(copy.noOrchestrator)).toBeTruthy()
+    expect(within(fast).getByRole('row', { name: /^worker/ })).toBeTruthy()
   })
 
-  it('opens the card of the profile this chat runs, not the first one in the store', () => {
+  it('opens the profile this chat uses, not the first one in the store', () => {
     draw({ view: chatProfile({ bound: 'fast', bound_from_session_file: true }) })
 
-    expect(card(/^fast/).getAttribute('aria-expanded')).toBe('true')
-    expect(card(/^team/).getAttribute('aria-expanded')).toBe('false')
-    expect(bodyOf(card(/^fast/)).hidden).toBe(false)
+    expect(row('fast').getAttribute('aria-pressed')).toBe('true')
+    expect(row('team').getAttribute('aria-pressed')).toBe('false')
+    expect(editor('fast')).toBeTruthy()
   })
 
-  it('draws each card`s sections as controls, and nothing that edits another profile', () => {
+  it('draws each profile`s sections as controls, and nothing that edits another profile', () => {
     draw()
 
-    const team = bodyOf(card(/^team/))
-    // The orchestrator's pair and the subagents' cells are pickers, never text.
+    const team = editor('team')
     expect(within(team).getByRole('button', { name: copy.agentModelCell('orchestrator') })).toBeTruthy()
     expect(within(team).getByRole('button', { name: copy.agentModelCell('worker') })).toBeTruthy()
     expect(within(team).getByRole('radiogroup', { name: copy.modeLabel })).toBeTruthy()
-    // The terminal footer, the top block and the old apply buttons are gone.
     expect(screen.queryByRole('button', { name: copy.editInTerminal })).toBeNull()
     expect(screen.queryByText(copy.footer)).toBeNull()
     expect(screen.queryByRole('region', { name: copy.routesLabel })).toBeNull()
@@ -145,14 +158,11 @@ describe('the profiles the tab lists', () => {
   it('draws the same sections for a profile this chat does not use, in that profile`s scope', async () => {
     draw()
 
-    await fireEvent.click(card(/^fast/))
+    await fireEvent.click(row('fast'))
 
-    const fast = bodyOf(card(/^fast/))
-    // Its own subagent row, its own chain and its own mode, all editable.
+    const fast = editor('fast')
     expect(within(fast).getByRole('button', { name: copy.agentModelCell('worker') })).toBeTruthy()
     expect(within(fast).getByRole('radiogroup', { name: copy.modeLabel })).toBeTruthy()
-    // The scope notes are tooltips: a profile with no fallback carries the add
-    // action's own explanation instead.
     expect(within(fast).getByText(copy.tipAddFallback)).toBeTruthy()
   })
 
@@ -178,7 +188,6 @@ describe('a chat whose profile cannot be read', () => {
     expect(screen.getByText(copy.unavailable)).toBeTruthy()
     expect(screen.getByText(copy.unavailableWhy)).toBeTruthy()
     expect(screen.getByRole('button', { name: copy.tryAgain })).toBeTruthy()
-    // Nothing read is drawn, and nothing is an error.
     expect(screen.queryByText('team')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -188,12 +197,11 @@ describe('a chat whose profile cannot be read', () => {
       view: chatProfile({ stores: { profiles: 'read', fallbacks: 'skipped', pins: 'unavailable' } }),
     })
 
-    // The profiles it read are drawn, one card per profile.
-    expect(card(/^team/)).toBeTruthy()
-    // The store that did not answer is marked where its content would be.
-    expect(within(bodyOf(card(/^team/))).getByText(copy.storeMissing('fallbacks'))).toBeTruthy()
-    await fireEvent.click(card(/^Pin/))
-    expect(within(bodyOf(card(/^Pin/))).getByText(copy.storeMissing('pins'))).toBeTruthy()
+    expect(row('team')).toBeTruthy()
+    expect(within(editor('team')).getByText(copy.storeMissing('fallbacks'))).toBeTruthy()
+    await fireEvent.click(within(left()).getByRole('button', { name: new RegExp(`^${copy.pinTitle}`) }))
+    const pins = screen.getByRole('region', { name: copy.pinTitle })
+    expect(within(pins).getByText(copy.storeMissing('pins'))).toBeTruthy()
   })
 
   it('marks a profiles store it could not read instead of drawing an empty list', () => {
@@ -208,8 +216,8 @@ describe('a chat whose profile cannot be read', () => {
     })
 
     expect(screen.getByText(copy.storeMissing('profiles'))).toBeTruthy()
-    // The bound name still reaches the page: it came from the session file.
-    expect(screen.getByRole('heading', { level: 2, name: /fast/ })).toBeTruthy()
+    expect(within(editor('fast')).getByRole('heading', { level: 2, name: 'fast' })).toBeTruthy()
+    expect(within(editor('fast')).getByText(copy.missingProfile)).toBeTruthy()
   })
 })
 
@@ -223,10 +231,11 @@ describe('the tab in Spanish', () => {
     await tick()
 
     expect(screen.getByText(spanish.approximation)).toBeTruthy()
+    expect(within(left()).getByText(spanish.profilesLabel)).toBeTruthy()
     expect(
-      within(screen.getByRole('region', { name: spanish.kicker })).getByText(spanish.tagDefault),
-    ).toBeTruthy()
-    expect(screen.getByRole('region', { name: spanish.kicker })).toBeTruthy()
+      row('team').querySelector('.pvprosub')?.textContent,
+    ).toContain(spanish.tagDefault)
+    expect(within(editor('team')).getByText(spanish.card.appliesOnSave)).toBeTruthy()
     expect(screen.queryByText(copy.approximation)).toBeNull()
   })
 })

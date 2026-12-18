@@ -2299,6 +2299,14 @@ p {
   width: min(760px, calc(100vw - 48px));
 }
 
+/* The Perfil modal's own width (profile-master-detail, S6): wider than the shared
+   760px view card where the window allows, so the master-detail columns and the
+   model names in the orchestrator, fallback and subagent rows have room. Usage and
+   every other view modal keep the shared width. */
+.dlg.view-modal.profile-wide {
+  width: min(1080px, calc(100vw - 48px));
+}
+
 /* The view modals (modals-views T1, S1-S2): Uso and Perfil open over the chat as
    wide cards bounded to the window, with a fixed title row, a close control and
    an internal scrolling body. No transform, so a nested fixed dialog stays placed
@@ -2317,6 +2325,18 @@ p {
   flex-direction: column;
 }
 
+/* The Usage modal sizes to its content instead of reserving the fixed 680px
+   height: it stays bounded to the window, and its body takes the content's
+   height so the pane scrolls inside once the cards are taller than the bound. */
+.dlg.view-modal.fit {
+  height: auto;
+  max-height: calc(100vh - 48px);
+}
+
+.dlg.view-modal.fit .vm-body {
+  flex: 1 1 auto;
+}
+
 .vm-head {
   flex: none;
   display: flex;
@@ -2332,20 +2352,9 @@ p {
   margin: 0;
 }
 
-/* Optional header pieces (Límites de uso): a small muted word beside the title
-   and an optional control before the close. The plain header keeps its rules. */
-.vm-sub {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  align-self: baseline;
-  white-space: nowrap;
-}
-
-.vm-head.with-sub .dt {
-  flex: none;
+/* Optional title emphasis (Límites de uso): the plain header keeps the base
+   title; only this variant takes the larger bold heading. */
+.vm-head.title-large .dt {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
@@ -2354,6 +2363,21 @@ p {
 .vm-action,
 .vm-close {
   flex: none;
+}
+
+/* The bare header (Perfil): its visible title row is drawn by the view itself, so
+   the shared Dialog.Title stays in the accessibility tree as a visually hidden
+   heading and the view's own right-side X closes the modal. */
+.vm-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .vm-body {

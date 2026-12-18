@@ -83,6 +83,14 @@ impl RpcCommand {
             _ => None,
         }
     }
+
+    /// Whether this command is the shell's internal `/gentle:desktop` control
+    /// prompt (a panel refresh, a voice action) rather than a real user prompt.
+    /// Internal control prompts never carry or consume a chat's pending images.
+    pub fn is_control_prompt(&self) -> bool {
+        self.prompt_text()
+            .is_some_and(super::desktop::is_control_prompt)
+    }
 }
 
 /// One image a prompt carries, in the shape pi documents

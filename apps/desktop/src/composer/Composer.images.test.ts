@@ -127,3 +127,174 @@ describe('Composer images', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
+
+/** Lets a drop, its image push and the DOM settle. */
+async function settle(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  await tick()
+  await tick()
+}
+
+describe('Composer image markers', () => {
+  const at = { x: 10, y: 10 }
+
+  it('inserts one marker per accepted drop image at the captured caret, in order', async () => {
+    setHandler('describe_attachments', () => [
+      { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },
+      { path: 'C:\\shots\\b.png', name: 'b.png', kind: { type: 'Image' }, outside: false },
+    ])
+    const drawn = draw({ chat: 'chat-1' })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'ver esto' } })
+    box.focus()
+    box.setSelectionRange(4, 4)
+
+    dragEvent({ type: 'drop', paths: ['C:\\shots\\a.png', 'C:\\shots\\b.png'], position: at })
+    await settle()
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1', 'a.png'), image('img-2', 'b.png')] })
+    await settle()
+
+    expect(box.value).toBe('ver [img#1][img#2]esto')
+  })
+
+  it('appends the marker at the end when the box is unfocused at drop time', async () => {
+    setHandler('describe_attachments', () => [
+      { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },
+    ])
+    const drawn = draw({ chat: 'chat-1' })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola' } })
+    box.blur()
+
+    dragEvent({ type: 'drop', paths: ['C:\\shots\\a.png'], position: at })
+    await settle()
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1', 'a.png')] })
+    await settle()
+
+    expect(box.value).toBe('hola[img#1]')
+  })
+
+  it('adds no marker when the attach was refused and no new id appeared', async () => {
+    setHandler('describe_attachments', () => [
+      { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },
+    ])
+    const drawn = draw({ chat: 'chat-1' })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola' } })
+    box.focus()
+    box.setSelectionRange(4, 4)
+
+    dragEvent({ type: 'drop', paths: ['C:\\shots\\a.png'], position: at })
+    await settle()
+    await drawn.rerender({ chat: 'chat-1', images: [], imagesNotice: 'too many images' })
+    await settle()
+
+    expect(box.value).toBe('hola')
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('removes the marker of a removed image and renumbers the later ones', async () => {
+    const drawn = draw({
+      chat: 'chat-1',
+      images: [image('img-1', 'a.png'), image('img-2', 'b.png'), image('img-3', 'c.png')],
+    })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'A[img#1]B[img#2]C[img#3]D' } })
+
+    await fireEvent.click(screen.getByRole('button', { name: `${REMOVE_IMAGE} a.png` }))
+    await settle()
+
+    expect(handlerArgs('remove_image')).toEqual([{ id: 'img-1' }])
+    expect(box.value).toBe('AB[img#1]C[img#2]D')
+
+    await drawn.rerender({
+      chat: 'chat-1',
+      images: [image('img-2', 'b.png'), image('img-3', 'c.png')],
+    })
+    await settle()
+    expect(box.value).toBe('AB[img#1]C[img#2]D')
+  })
+
+  it('still renumbers remaining markers when the removed image marker is absent', async () => {
+    draw({ chat: 'chat-1', images: [image('img-1', 'a.png'), image('img-2', 'b.png')] })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'keep [img#2]' } })
+
+    await fireEvent.click(screen.getByRole('button', { name: `${REMOVE_IMAGE} a.png` }))
+    await settle()
+
+    expect(handlerArgs('remove_image')).toEqual([{ id: 'img-1' }])
+    expect(box.value).toBe('keep [img#1]')
+  })
+
+  it('leaves text untouched when the removed image had no marker to remove', async () => {
+    draw({ chat: 'chat-1', images: [image('img-1', 'a.png'), image('img-2', 'b.png')] })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'plain text' } })
+
+    await fireEvent.click(screen.getByRole('button', { name: `${REMOVE_IMAGE} b.png` }))
+    await settle()
+
+    expect(handlerArgs('remove_image')).toEqual([{ id: 'img-2' }])
+    expect(box.value).toBe('plain text')
+  })
+
+  it('makes an image-only message sendable through its marker', async () => {
+    setHandler('describe_attachments', () => [
+      { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },
+    ])
+    const drawn = draw({ chat: 'chat-1' })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+
+    dragEvent({ type: 'drop', paths: ['C:\\shots\\a.png'], position: at })
+    await settle()
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-1', 'a.png')] })
+    await settle()
+    expect(box.value).toBe('[img#1]')
+
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    box.dispatchEvent(event)
+    await settle()
+
+    expect(handlerArgs('dispatch_intent').map((args) => args.intent)).toEqual([
+      { type: 'SendPrompt', data: { text: '[img#1]' } },
+    ])
+    expect(box.value).toBe('')
+  })
+
+  it('keeps the marked text in a queued send while the chat works', async () => {
+    setHandler('describe_attachments', () => [
+      { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },
+    ])
+    const drawn = draw({ chat: 'chat-1', mark: 'Working' })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+
+    dragEvent({ type: 'drop', paths: ['C:\\shots\\a.png'], position: at })
+    await settle()
+    await drawn.rerender({
+      chat: 'chat-1',
+      mark: 'Working',
+      images: [image('img-1', 'a.png')],
+    })
+    await settle()
+    expect(box.value).toBe('[img#1]')
+
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    box.dispatchEvent(event)
+    await settle()
+
+    expect(handlerArgs('dispatch_intent').map((args) => args.intent)).toEqual([
+      { type: 'SendPrompt', data: { text: '[img#1]' } },
+    ])
+  })
+})

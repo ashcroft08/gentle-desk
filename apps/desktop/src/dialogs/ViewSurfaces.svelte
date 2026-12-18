@@ -42,11 +42,17 @@
   const copy = $derived(chatCopy(language.current))
   const usageWords = $derived(usageCopy(language.current))
   let usageView = $state<{ refresh: () => void } | null>(null)
+
+  /** Closes the Perfil modal from the header X its own right column draws. */
+  function closeProfile(): void {
+    profileOpen = false
+    onCloseProfile()
+  }
 </script>
 
 <ViewModal
   bind:open={usageOpen} title={usageWords.title} titleName={copy.usageToggle}
-  subtitle={usageWords.now} closeLabel={copy.close}
+  titleLarge fit closeLabel={copy.close}
   onClose={onCloseUsage}
 >
   {#snippet headerAction()}
@@ -63,8 +69,15 @@
   <UsageView bind:this={usageView} active={usageOpen} heading={false} />
 </ViewModal>
 <ViewModal
-  bind:open={profileOpen} title={copy.profileToggle} closeLabel={copy.close}
+  bind:open={profileOpen} title={copy.profileToggle} closeLabel={copy.close} bare profileWide
   onClose={onCloseProfile}
 >
-  <ProfilePanel {chatId} view={profile} {models} active={profileOpen} />
+  <ProfilePanel
+    {chatId}
+    view={profile}
+    {models}
+    active={profileOpen}
+    closeLabel={copy.close}
+    onClose={closeProfile}
+  />
 </ViewModal>

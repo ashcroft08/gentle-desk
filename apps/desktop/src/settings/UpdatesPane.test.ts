@@ -1,6 +1,6 @@
 // The Updates pane (0.1.12, S2, S3, S4, S7; 0.8.1 settings-polish S6, S8): TWO
 // cards drawn from the check the dialog's one load ran (settings-snapshot) - the
-// two rows with their tag, their sentences, their actions and the last time it
+// three rows with their tag, their sentences, their actions and the last time it
 // was read, and the extensions block, which no data drives. The terminal buttons
 // are the shell's, and they are dead while any chat is open (S4) with the reason
 // said in place; "Check again" only ever asks the dialog for another load. No test
@@ -43,11 +43,12 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW_MS)
 })
 
-/** The check the user's machine really answers: Gentle Shell behind. */
+/** The check the user's machine really answers: pi and Gentle Shell both behind. */
 function updates(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '4.9.2', update_available: true },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -59,6 +60,7 @@ function updates(over: Partial<UpdatesView> = {}): UpdatesView {
 /** Everything current: the same rows with nothing newer published. */
 function current(): UpdatesView {
   return updates({
+    pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
     shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -117,19 +119,21 @@ function commands(pane: HTMLElement): string[] {
 }
 
 /** One row's element, by the key it is drawn under. */
-function row(pane: HTMLElement, key: 'app' | 'shell'): HTMLElement {
+function row(pane: HTMLElement, key: 'app' | 'pi' | 'shell'): HTMLElement {
   const found = pane.querySelector(`[data-row="${key}"]`)
   if (!(found instanceof HTMLElement)) throw new Error(`no ${key} row was drawn`)
   return found
 }
 
 describe('the Updates pane', () => {
-  it('draws the two rows, the tag, the note and when it last checked', () => {
+  it('draws the three rows, the tag, the note and when it last checked', () => {
     const pane = draw()
 
     expect(within(pane).getByText(copy.updateAvailable)).toBeTruthy()
     expect(pane.querySelector('.tag')?.classList.contains('warn')).toBe(true)
+    expect(row(pane, 'pi').querySelector('.mono')?.textContent).toBe('1.5.2 \u2192 2.0.5')
     expect(row(pane, 'shell').querySelector('.mono')?.textContent).toBe('4.8.0 \u2192 4.9.2')
+    expect(within(pane).getByRole('button', { name: copy.update })).toBeTruthy()
     expect(within(pane).getByRole('button', { name: copy.updateShell })).toBeTruthy()
     // The two terminal buttons are the note's subject, word by word.
     expect(pane.querySelector('.note')?.textContent).toBe(copy.updateInTerminal)
@@ -142,6 +146,7 @@ describe('the Updates pane', () => {
 
     expect(within(pane).getByText(copy.upToDate)).toBeTruthy()
     expect(pane.querySelector('.tag')?.classList.contains('ok')).toBe(true)
+    expect(within(pane).queryByRole('button', { name: copy.update })).toBeNull()
     expect(within(pane).queryByRole('button', { name: copy.updateShell })).toBeNull()
     expect(pane.querySelector('.note')).toBeNull()
     expect(within(pane).getByRole('button', { name: copy.checkAgain })).toBeTruthy()
@@ -152,6 +157,7 @@ describe('the Updates pane', () => {
     // word of the client's message reaches the screen.
     const pane = draw(
       updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: {
           current: '4.8.0',
           latest: null,
@@ -175,6 +181,16 @@ describe('the Updates pane', () => {
     await fireEvent.click(within(pane).getByRole('button', { name: copy.updateShell }))
     expect(handlerArgs('dispatch_intent')).toEqual([
       { intent: { type: 'RunUpdateAction', data: { action: 'UpgradeShell' } } },
+    ])
+    expect(handlerArgs('open_terminal')).toEqual([])
+  })
+
+  it('runs pi update in the app, never in a terminal window', async () => {
+    const pane = draw()
+
+    await fireEvent.click(within(pane).getByRole('button', { name: copy.update }))
+    expect(handlerArgs('dispatch_intent')).toEqual([
+      { intent: { type: 'RunUpdateAction', data: { action: 'Update' } } },
     ])
     expect(handlerArgs('open_terminal')).toEqual([])
   })
@@ -261,15 +277,20 @@ describe('the Updates pane', () => {
     expect(again).not.toHaveBeenCalled()
   })
 
-  it('disables the terminal action and says why while any chat is open', () => {
+  it('disables the terminal actions and says why while any chat is open', () => {
     const pane = draw(updates(), 2)
+    const update = within(pane).getByRole('button', {
+      name: copy.update,
+    }) as HTMLButtonElement
     const upgrade = within(pane).getByRole('button', {
       name: copy.updateShell,
     }) as HTMLButtonElement
 
+    expect(update.disabled).toBe(true)
     expect(upgrade.disabled).toBe(true)
     const hint = within(pane).getByText(copy.gateHint(2))
     expect(hint.getAttribute('role')).toBe('status')
+    expect(update.getAttribute('aria-describedby')).toBe(hint.id)
     expect(upgrade.getAttribute('aria-describedby')).toBe(hint.id)
     // The gate explains the buttons above it instead of the note they would have.
     expect(pane.querySelector('.note')).toBeNull()
@@ -420,7 +441,10 @@ describe('the Updates pane', () => {
   it('offers Stop skipping on the skipped row, with the sentence that says what it means', async () => {
     const again = ask()
     const pane = draw(
-      updates({ skipped: '4.9.2' }),
+      updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
+        skipped: '4.9.2',
+      }),
       0,
       false,
       again,
@@ -437,6 +461,23 @@ describe('the Updates pane', () => {
     )
     await fireEvent.click(stop)
     expect(handlerArgs('dispatch_intent')).toEqual([{ intent: { type: 'UnskipUpdate' } }])
+    expect(again).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Skip this version on the pi row when only pi is behind', async () => {
+    const again = ask()
+    const pane = draw(
+      updates({ shell: { current: '4.9.2', latest: '4.9.2', update_available: false } }),
+      0,
+      false,
+      again,
+    )
+
+    const skip = within(row(pane, 'pi')).getByRole('button', { name: copy.skipVersion })
+    await fireEvent.click(skip)
+    expect(handlerArgs('dispatch_intent')).toEqual([
+      { intent: { type: 'SkipUpdate', data: { version: '2.0.5' } } },
+    ])
     expect(again).toHaveBeenCalledTimes(1)
   })
 
@@ -528,6 +569,7 @@ describe('the Updates pane', () => {
     // updates-by-home S4: one quiet line under each button. The literals are
     // Rust's table's (and its tests'), in the pane's own order.
     expect(commands(draw())).toEqual([
+      'gentle-shell update',
       'gentle-shell upgrade',
       'gentle-shell update --extensions',
     ])
@@ -537,12 +579,15 @@ describe('the Updates pane', () => {
     const pane = draw()
     const lines = [...pane.querySelectorAll('[data-command]')]
 
-    expect(lines).toHaveLength(2)
+    expect(lines).toHaveLength(3)
     for (const line of lines) {
       // The pane's own quiet mono (`.reason mono`): no new look for this line.
       expect(line.tagName).toBe('P')
       expect(line.classList.contains('mono')).toBe(true)
     }
+    expect(row(pane, 'pi').querySelector('[data-command]')?.textContent).toBe(
+      'gentle-shell update',
+    )
     expect(row(pane, 'shell').querySelector('[data-command]')?.textContent).toBe(
       'gentle-shell upgrade',
     )

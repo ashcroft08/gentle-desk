@@ -72,7 +72,7 @@
     <p class="pvquiet">{copy.noOrchestrator}</p>
   {:else}
     <div class="pvpairs">
-      <div class="pvpair">
+      <div class="pvpair pvmodelpair">
         <span class="pvplab">{copy.modelColumn}</span>
         <AgentRoutePicker
           label={copy.agentModelCell(row.agent)}
@@ -89,7 +89,7 @@
           onClear={() => onEdit(withModel(draft, ''))}
         />
       </div>
-      <div class="pvpair">
+      <div class="pvpair pvthinkpair">
         <span class="pvplab">{copy.thinkingColumn}</span>
         <AgentRoutePicker
           label={copy.agentThinkingCell(row.agent)}
@@ -131,7 +131,7 @@
   :global(.pvsechead h4) {
     margin: 0;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -139,14 +139,14 @@
 
   .pvhint {
     color: var(--faint);
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
 
   .pvpairs {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
+    gap: 8px 14px;
   }
 
   .pvpair {
@@ -156,11 +156,19 @@
     min-width: 0;
   }
 
+  .pvmodelpair {
+    flex: 1 1 320px;
+  }
+
+  .pvthinkpair {
+    flex: 0 0 190px;
+  }
+
   .pvplab {
-    width: 88px;
+    width: 96px;
     flex: none;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -170,12 +178,12 @@
   .pvquiet {
     margin: 4px 0 0;
     color: var(--danger);
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.4;
   }
 
   .pvquiet {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 </style>

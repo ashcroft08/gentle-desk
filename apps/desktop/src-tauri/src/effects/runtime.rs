@@ -288,11 +288,15 @@ impl RuntimeExecutor {
     /// The send with the chat's attached images in it, and the same command when
     /// the chat attached nothing.
     ///
-    /// Only a PROMPT takes them: every other command to the child (a dialog's
-    /// answer) leaves the chat's images waiting for the prompt that follows.
+    /// Only a real USER PROMPT takes them: every other command to the child (a
+    /// dialog's answer) and the shell's internal `/gentle:desktop` control
+    /// prompts (panel refresh, voice) leave the chat's images waiting for the
+    /// user prompt that follows.
     fn with_images(&self, command: ChatCommand) -> ChatCommand {
         let taken = match &command {
-            ChatCommand::Send { chat, rpc } if rpc.prompt_text().is_some() => {
+            ChatCommand::Send { chat, rpc }
+                if rpc.prompt_text().is_some() && !rpc.is_control_prompt() =>
+            {
                 let attachments = self.holder.take_images(chat);
                 if attachments.is_empty() {
                     None
@@ -527,4 +531,127 @@ fn spawner(language: Language, forwarded: Option<Vec<OsString>>) -> Result<Proce
 /// not stop every later chat from starting.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gentle_app::{ChatCommand, ChatId, Input, Intent};
+    use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent};
+
+    use super::*;
+    use crate::contract::UiIntent;
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\none";
+
+    #[test]
+    fn a_control_prompt_never_takes_the_images_of_the_released_queued_send() {
+        let scratch = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let file = scratch.path().join("shot.png");
+        std::fs::write(&file, PNG).expect("the scratch image is writable");
+        let path = file.to_string_lossy().into_owned();
+
+        let holder = Arc::new(AppStateHolder::default());
+        let chat = ChatId::of_session("/sessions/a.jsonl");
+        holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
+        holder.fold_input(Input::ChatOpened { chat: chat.clone() });
+        holder.attach_images(std::slice::from_ref(&path));
+        assert_eq!(holder.images().pending(chat.as_str()).len(), 1);
+
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::AgentStart,
+        });
+        let (_, queued) = holder.dispatch_commands(UiIntent::SendPrompt {
+            text: "mirá esto".into(),
+        });
+        assert!(
+            queued.is_empty(),
+            "the running turn queues the prompt instead of sending it"
+        );
+
+        let (_, settled) = holder.fold_event(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::AgentSettled,
+        });
+        let send = settled
+            .iter()
+            .find(|command| {
+                matches!(
+                    command,
+                    ChatCommand::Send { rpc, .. } if rpc.prompt_text() == Some("mirá esto")
+                )
+            })
+            .cloned()
+            .expect("the queued prompt is released when the turn settles");
+        let control = settled
+            .iter()
+            .find(|command| {
+                matches!(
+                    command,
+                    ChatCommand::Send { rpc, .. }
+                        if rpc
+                            .prompt_text()
+                            .is_some_and(|text| text.starts_with("/gentle:desktop "))
+                )
+            })
+            .cloned()
+            .expect("the settled foreground turn asks its panel over the desktop command");
+
+        let pump = Arc::new(EventPump::new(Arc::clone(&holder)));
+        let executor = RuntimeExecutor::new(
+            pump,
+            Arc::new(PendingFolders::default()),
+            Arc::clone(&holder),
+        );
+
+        let control_after = executor.with_images(control.clone());
+        assert_eq!(
+            control_after, control,
+            "a control prompt stays plain and never takes the chat's images"
+        );
+        assert_eq!(
+            holder.images().pending(chat.as_str()).len(),
+            1,
+            "the pending image waits for the released user prompt"
+        );
+        let ChatCommand::Send {
+            rpc: control_rpc, ..
+        } = &control_after
+        else {
+            panic!("a control send stays a send");
+        };
+        assert!(
+            !control_rpc
+                .prompt_text()
+                .expect("the control prompt has text")
+                .contains("Attached image:"),
+            "the control prompt carries no attached-image text"
+        );
+
+        let send_after = executor.with_images(send);
+        assert_eq!(
+            send_after,
+            ChatCommand::Send {
+                chat: chat.clone(),
+                rpc: RpcCommand::prompt_with_images(
+                    format!("mirá esto\n\nAttached image: {path}"),
+                    vec![ImageContent {
+                        mime_type: "image/png".to_owned(),
+                        data: base64::encode(PNG),
+                    }],
+                ),
+            },
+            "the released user prompt carries its pending image"
+        );
+        assert!(
+            holder.images().pending(chat.as_str()).is_empty(),
+            "the release leaves no pending images behind"
+        );
+        assert!(
+            holder.view().images.is_empty(),
+            "the composer no longer holds the sent image"
+        );
+    }
 }

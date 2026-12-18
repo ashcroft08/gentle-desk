@@ -52,7 +52,7 @@ describe('the header Usage view (S1)', () => {
 
     expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
     expect(container.querySelector('.settings-pane')).toBeTruthy()
-    await waitFor(() => expect(screen.getByText('commandcode')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Command Code')).toBeTruthy())
 
     expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
@@ -60,6 +60,10 @@ describe('the header Usage view (S1)', () => {
     expect(screen.getByText('5 h')).toBeTruthy()
     expect(screen.getByText('5%')).toBeTruthy()
     expect(screen.getByText(/resets in 2h/)).toBeTruthy()
+    // The data state has no bottom Check again button or sources note: the
+    // modal's header refresh is its only refresh control.
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
+    expect(screen.queryByText(/These numbers come from/)).toBeNull()
   })
 
   it('reads nothing while the view is not active', async () => {
@@ -84,8 +88,8 @@ describe('the header Usage view (S1)', () => {
     await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
   })
 
-  it('asks for a forced read on Check again and draws the new reading', async () => {
-    setHandler('usage_snapshot', () => installed())
+  it('asks for a forced read from Check again in a state that keeps it and draws the new reading', async () => {
+    setHandler('usage_snapshot', () => ({ status: { type: 'Unreadable', data: 'permission denied' }, providers: [] }))
     render(UsageViewComponent, { props: { active: true } })
     const again = await waitFor(() => screen.getByRole('button', { name: 'Check again' }))
     expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
@@ -100,22 +104,6 @@ describe('the header Usage view (S1)', () => {
     expect(screen.getByText(usageCopy('en').reading)).toBeTruthy()
     held.resolve(installed(42))
     await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
-    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
-  })
-
-  it('keeps the previous reading when Check again is rejected and stops busy', async () => {
-    setHandler('usage_snapshot', () => installed(42))
-    render(UsageViewComponent, { props: { active: true } })
-    const again = await waitFor(() => screen.getByRole('button', { name: 'Check again' }))
-    expect(screen.getByText('42%')).toBeTruthy()
-
-    setHandler('usage_snapshot', () => Promise.reject(new Error('the read refused')))
-    await fireEvent.click(again)
-
-    await waitFor(() => expect(handlerArgs('usage_snapshot')).toHaveLength(2))
-    await waitFor(() => expect(screen.queryByText(usageCopy('en').reading)).toBeNull())
-    expect(screen.getByText('42%')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
     expect(handlerArgs('settings_snapshot')).toHaveLength(0)
   })
 
@@ -135,17 +123,38 @@ describe('the header Usage view (S1)', () => {
 })
 
 describe('the Usage modal header (Límites de uso)', () => {
-  it('shows the title, the muted Now beside it, the refresh action and the modal close', async () => {
+  it('shows the emphasized title, the refresh action and the modal close, with no muted Now', async () => {
     setLanguage('en')
     setHandler('usage_snapshot', () => installed())
     render(ViewSurfaces, { props: { usageOpen: true } })
 
     const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Usage' }))
     expect(within(dialog).getByText('Usage limits')).toBeTruthy()
-    expect(within(dialog).getByText('Now')).toBeTruthy()
+    expect(within(dialog).queryByText('Now')).toBeNull()
+    expect(dialog.querySelector('.vm-sub')).toBeNull()
+    expect(dialog.querySelector('.vm-head.title-large')).toBeTruthy()
+    expect(dialog.classList.contains('fit')).toBe(true)
     expect(within(dialog).getByRole('button', { name: 'Refresh' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy()
-    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
+    await waitFor(() => expect(within(dialog).getByText('Command Code')).toBeTruthy())
+  })
+
+  it('keeps the previous reading when the header refresh is rejected and stops busy', async () => {
+    setLanguage('en')
+    setHandler('usage_snapshot', () => installed(42))
+    render(ViewSurfaces, { props: { usageOpen: true } })
+    const refresh = await waitFor(() => screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(screen.getByText('42%')).toBeTruthy())
+    expect(handlerArgs('usage_snapshot')).toEqual([{ force: false }])
+
+    setHandler('usage_snapshot', () => Promise.reject(new Error('the read refused')))
+    await fireEvent.click(refresh)
+
+    await waitFor(() => expect(handlerArgs('usage_snapshot')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText(usageCopy('en').reading)).toBeNull())
+    expect(screen.getByText('42%')).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy())
+    expect(handlerArgs('settings_snapshot')).toHaveLength(0)
   })
 
   it('asks for a fresh read when the header refresh button is pressed', async () => {
@@ -174,10 +183,21 @@ describe('the Usage modal header (Límites de uso)', () => {
 
     const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Uso' }))
     expect(within(dialog).getByText('Límites de uso')).toBeTruthy()
-    expect(within(dialog).getByText('Ahora')).toBeTruthy()
+    expect(within(dialog).queryByText('Ahora')).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Actualizar' })).toBeTruthy()
-    await waitFor(() => expect(within(dialog).getByText('commandcode')).toBeTruthy())
+    await waitFor(() => expect(within(dialog).getByText('Command Code')).toBeTruthy())
     expect(within(dialog).getByText(/reinicia en 2h/)).toBeTruthy()
     setLanguage('en')
+  })
+
+  it('keeps the Profile modal header plain and its fixed height', async () => {
+    setLanguage('en')
+    render(ViewSurfaces, { props: { profileOpen: true } })
+
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Profile' }))
+    expect(within(dialog).getByRole('heading', { name: 'Profile' })).toBeTruthy()
+    expect(dialog.classList.contains('fit')).toBe(false)
+    expect(dialog.querySelector('.vm-head.title-large')).toBeNull()
+    expect(dialog.querySelector('.vm-sub')).toBeNull()
   })
 })

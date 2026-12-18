@@ -82,15 +82,15 @@
 
   .pvheadname {
     margin: 0;
-    color: var(--muted);
-    font-size: 12px;
+    color: var(--text);
+    font-size: 16px;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
   }
 
   .pvcount {
-    color: var(--faint);
-    font-size: 11.5px;
+    color: var(--muted);
+    font-size: 13px;
   }
 
   /* The create action wears the house secondary `.btn` (border, surface fill,
@@ -101,12 +101,14 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    padding: 5px 10px;
+    font-size: 14px;
   }
 
   .pvfail {
     margin: 6px 0 0;
     color: var(--danger);
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 1.5;
   }
 </style>

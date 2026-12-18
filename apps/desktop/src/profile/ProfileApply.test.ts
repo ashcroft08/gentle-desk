@@ -8,7 +8,7 @@ import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import type { ChatProfileView_Serialize as ChatProfile } from '../contract/bindings'
-import { setLanguage } from '../i18n/language.svelte'
+import { language, setLanguage } from '../i18n/language.svelte'
 import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
@@ -35,21 +35,26 @@ function draw(over: { chatId?: string | null; view?: ChatProfile | null; active?
   })
 }
 
-/** One card's head button, by the name it opens with. */
-function head(name: RegExp): HTMLElement {
-  return screen.getByRole('button', { name })
-}
-
-/** The body a card head controls. */
+/** The selected profile editor whose accessible label matches `name`. */
 function body(name: RegExp): HTMLElement {
-  const control = head(name)
-  return document.getElementById(control.getAttribute('aria-controls') ?? '') as HTMLElement
+  const found = screen
+    .getAllByRole('region')
+    .find((node) => name.test(node.getAttribute('aria-label') ?? ''))
+  if (found === undefined) throw new Error('no matching profile editor')
+  return found
 }
 
-/** Opens a card and answers its body. */
+/** Selects the profile row that starts with `name` and answers its editor. */
 async function open(name: RegExp): Promise<HTMLElement> {
-  await fireEvent.click(head(name))
+  await fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name.source.replace('^', '')}(\\s|$)`) }))
   return body(name)
+}
+
+/** Opens the selected profile's kebab menu. */
+async function menu(name: string): Promise<HTMLElement> {
+  const words = profileCopy(language.current)
+  await fireEvent.click(screen.getByRole('button', { name: words.actionsFor(name) }))
+  return await screen.findByRole('menu', { name: words.actionsFor(name) })
 }
 
 /** Every apply the page asked the shell for, in order. */
@@ -84,50 +89,49 @@ function applies(): {
     )
 }
 
-describe('the two apply outcomes, on the profile they act on', () => {
-  it('draws "Use in this chat" at the foot of another profile`s card, and not on the used one', async () => {
+describe('the two apply outcomes, in the selected profile`s kebab', () => {
+  it('keeps "Use in this chat" in the kebab of another profile, and not on the used one', async () => {
     draw()
+    const usedMenu = await menu('team')
+    expect(within(usedMenu).queryByRole('menuitem', { name: apply.useInChat })).toBeNull()
+    await fireEvent.keyDown(usedMenu, { key: 'Escape' })
 
-    const fast = await open(/^fast/)
-    expect(within(fast).getByRole('button', { name: apply.useInChat })).toBeTruthy()
-    // The card this chat already runs offers no apply: it is already used.
-    expect(within(body(/^team/)).queryByRole('button', { name: apply.useInChat })).toBeNull()
+    await open(/^fast/)
+    const fastMenu = await menu('fast')
+    expect(within(fastMenu).getByRole('menuitem', { name: apply.useInChat })).toBeTruthy()
   })
 
   it('keeps both applies in the menu of a profile, each with its own scope as a tooltip', async () => {
     draw()
+    await open(/^fast/)
+    const menuEl = await menu('fast')
 
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
-
-    expect(within(menu).getByRole('menuitem', { name: apply.useInChat })).toBeTruthy()
-    expect(within(menu).getByRole('menuitem', { name: copy.useAsDefault })).toBeTruthy()
-    // L26: what each one touches is the item's description, never a printed line.
-    const used = within(menu).getByRole('menuitem', { name: apply.useInChat })
-    const full = within(menu).getByRole('menuitem', { name: copy.useAsDefault })
-    expect(within(menu).getByText(copy.tipUseInChat)).toBeTruthy()
-    expect(within(menu).getByText(copy.tipMakeDefault)).toBeTruthy()
+    expect(within(menuEl).getByRole('menuitem', { name: apply.useInChat })).toBeTruthy()
+    expect(within(menuEl).getByRole('menuitem', { name: copy.useAsDefault })).toBeTruthy()
+    const used = within(menuEl).getByRole('menuitem', { name: apply.useInChat })
+    const full = within(menuEl).getByRole('menuitem', { name: copy.useAsDefault })
+    expect(within(menuEl).getByText(copy.tipUseInChat)).toBeTruthy()
+    expect(within(menuEl).getByText(copy.tipMakeDefault)).toBeTruthy()
     expect(used.getAttribute('aria-describedby')).toBeTruthy()
     expect(full.getAttribute('aria-describedby')).toBeTruthy()
   })
 
-  it('sends the card`s profile in the session mode, with no token', async () => {
+  it('sends the selected profile in the session mode, with no token', async () => {
     draw()
-
-    const fast = await open(/^fast/)
-    await fireEvent.click(within(fast).getByRole('button', { name: apply.useInChat }))
+    await open(/^fast/)
+    const menuEl = await menu('fast')
+    await fireEvent.click(within(menuEl).getByRole('menuitem', { name: apply.useInChat }))
 
     expect(applies()).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
     ])
   })
 
-  it('sends the card`s profile in the default mode, which the owner confirms', async () => {
+  it('sends the selected profile in the default mode, which the owner confirms', async () => {
     draw()
-
-    await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: copy.actionsFor('fast') })
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: copy.useAsDefault }))
+    await open(/^fast/)
+    const menuEl = await menu('fast')
+    await fireEvent.click(within(menuEl).getByRole('menuitem', { name: copy.useAsDefault }))
 
     expect(applies()).toEqual([
       { chat_id: 'foreground_chat', profile: 'fast', mode: 'default', confirmation: null },
@@ -136,8 +140,11 @@ describe('the two apply outcomes, on the profile they act on', () => {
 
   it('sends nothing while an apply is in flight', async () => {
     draw({ view: chatProfile({ applying: true }) })
+    await open(/^fast/)
 
-    expect((screen.getByRole('button', { name: copy.actionsFor('fast') }) as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: copy.actionsFor('fast') }) as HTMLButtonElement).disabled,
+    ).toBe(true)
     expect(applies()).toEqual([])
   })
 
@@ -153,11 +160,10 @@ describe('the two apply outcomes, on the profile they act on', () => {
     const spanish = profileCopy('es')
     draw()
 
-    const fast = await open(/^fast/)
-    expect(within(fast).getByRole('button', { name: spanish.apply.useInChat })).toBeTruthy()
-    await fireEvent.click(screen.getByRole('button', { name: spanish.actionsFor('fast') }))
-    const menu = await screen.findByRole('menu', { name: spanish.actionsFor('fast') })
-    expect(within(menu).getByRole('menuitem', { name: spanish.useAsDefault })).toBeTruthy()
+    await open(/^fast/)
+    const menuEl = await menu('fast')
+    expect(within(menuEl).getByRole('menuitem', { name: spanish.apply.useInChat })).toBeTruthy()
+    expect(within(menuEl).getByRole('menuitem', { name: spanish.useAsDefault })).toBeTruthy()
   })
 })
 

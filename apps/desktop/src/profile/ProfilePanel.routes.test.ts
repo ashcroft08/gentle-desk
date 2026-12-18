@@ -33,10 +33,13 @@ function draw(over: { view?: ChatProfile | null } = {}) {
   })
 }
 
-/** The body of the card whose head starts with `name`. */
+/** The selected profile editor whose accessible label matches `name`. */
 function body(name: RegExp): HTMLElement {
-  const head = screen.getByRole('button', { name })
-  return document.getElementById(head.getAttribute('aria-controls') ?? '') as HTMLElement
+  const found = screen
+    .getAllByRole('region')
+    .find((node) => name.test(node.getAttribute('aria-label') ?? ''))
+  if (found === undefined) throw new Error('no matching profile editor')
+  return found
 }
 
 /** One section of one card, by the name the section carries. */
@@ -129,8 +132,9 @@ describe("a card's orchestrator and fallback", () => {
       within(orchestrator).getByRole('button', { name: copy.agentModelCell('orchestrator') })
         .textContent,
     ).toContain('prov/big')
-    // Both cards carry their own sections; the used one is the one that opens.
-    expect(screen.getByRole('button', { name: /^both/ }).getAttribute('aria-expanded')).toBe('true')
+    // The bound used profile is the one the editor opens on.
+    expect(screen.getByRole('button', { name: /^both/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('region', { name: 'both' })).toBeTruthy()
   })
 
   it('says a profile names no orchestrator row instead of inventing one', () => {

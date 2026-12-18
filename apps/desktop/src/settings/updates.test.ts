@@ -1,8 +1,8 @@
 // The Updates pane's data rules (0.1.12, S2, S3, S4, S7; 0.8.1 settings-polish S6,
 // S8), one test per rule: which card the pushed check calls for, what each of the
-// two rows draws, that an unknown row is never "up to date" and says which read
-// failed, and that only Gentle Shell offers the terminal's action - its own
-// `upgrade` (S7). The pane's drawing is
+// three rows draws, that an unknown row is never "up to date" and says which read
+// failed, and that pi and Gentle Shell offer the terminal's action - pi's `update`
+// and the shell's `upgrade` (S7). The pane's drawing is
 // UpdatesPane.test.ts's and the rows' is UpdateRows.test.ts's.
 import { describe, expect, it } from 'vitest'
 import type {
@@ -21,6 +21,7 @@ function updates(over: Partial<UpdatesView> = {}): UpdatesView {
   return {
     status: 'Ready',
     desk: { current: '0.1.12', latest: '0.1.12', update_available: false },
+    pi: { current: '1.5.2', latest: '2.0.5', update_available: true },
     shell: { current: '4.8.0', latest: '4.9.2', update_available: true },
 
     packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
@@ -35,7 +36,7 @@ function packages(over: Partial<PackagesView> = {}): PackagesView {
 }
 
 /** The one row a test asks about, by the key the pane draws it under. */
-function row(view: UpdatesView, key: 'app' | 'shell') {
+function row(view: UpdatesView, key: 'app' | 'pi' | 'shell') {
   const found = drawn(view).rows.find((each) => each.key === key)
   if (found === undefined) throw new Error(`the card draws no ${key} row`)
   return found
@@ -65,14 +66,18 @@ describe('the Updates card', () => {
     expect(card.rows).toEqual([])
   })
 
-  it('draws the two rows, each with its own version and its own action', () => {
+  it('draws the three rows, each with its own version and its own action', () => {
     const card = drawn(updates())
 
-    expect(card.rows.map((each) => each.label)).toEqual(['This app', 'Gentle Shell'])
-    expect(card.rows.map((each) => each.version)).toEqual(['0.1.12', '4.8.0 \u2192 4.9.2'])
+    expect(card.rows.map((each) => each.label)).toEqual(['This app', 'pi', 'Gentle Shell'])
+    expect(card.rows.map((each) => each.version)).toEqual([
+      '0.1.12',
+      '1.5.2 \u2192 2.0.5',
+      '4.8.0 \u2192 4.9.2',
+    ])
     // The app's own release is the banner's job: no button, and its row says so
     // while it is the one that is behind.
-    expect(card.rows.map((each) => each.action)).toEqual([null, 'upgrade'])
+    expect(card.rows.map((each) => each.action)).toEqual([null, 'update', 'upgrade'])
     expect(row(updates(), 'app').note).toBeNull()
     const appBehind = updates({
       desk: { current: '0.1.11', latest: '0.1.12', update_available: true },
@@ -81,7 +86,11 @@ describe('the Updates card', () => {
   })
 
   it('names every row that is behind, and only those', () => {
-    const card = drawn(updates())
+    const card = drawn(
+      updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
+      }),
+    )
 
     expect(card.available).toBe(true)
     expect(card.rows.filter((each) => each.behind).map((each) => each.key)).toEqual(['shell'])
@@ -90,6 +99,7 @@ describe('the Updates card', () => {
   it('is up to date only when every row was read and none is behind', () => {
     const card = drawn(
       updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
@@ -106,6 +116,7 @@ describe('the Updates card', () => {
     // says "not checked" instead of "everything is up to date".
     const card = drawn(
       updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.8.0', latest: null, update_available: null },
       }),
     )
@@ -115,14 +126,20 @@ describe('the Updates card', () => {
     expect(card.upToDate).toBe(false)
     // The version it runs is still shown: only the comparison is unknown.
     expect(
-      row(updates({ shell: { current: '4.8.0', latest: null, update_available: null } }), 'shell')
-        .version,
+      row(
+        updates({
+          pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
+          shell: { current: '4.8.0', latest: null, update_available: null },
+        }),
+        'shell',
+      ).version,
     ).toBe('4.8.0')
   })
 
   it('says which read failed on the row it failed on, and only there', () => {
     const card = drawn(
       updates({
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: {
           current: '4.8.0',
           latest: null,
@@ -132,14 +149,37 @@ describe('the Updates card', () => {
       }),
     )
 
-    expect(card.rows.map((each) => each.note)).toEqual([null, copy.rowReason('shell', 'Offline')])
-    expect(card.rows[1].note).toBe(
+    expect(card.rows.map((each) => each.note)).toEqual([
+      null,
+      null,
+      copy.rowReason('shell', 'Offline'),
+    ])
+    expect(card.rows[2].note).toBe(
       'Could not check the latest gentle-shell version on npm: offline.',
+    )
+  })
+
+  it('says the pi lookup failed on the pi row with its own sentence', () => {
+    const card = drawn(
+      updates({
+        pi: {
+          current: '1.5.2',
+          latest: null,
+          update_available: null,
+          reason: 'Offline',
+        },
+        shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
+      }),
+    )
+
+    expect(card.rows[1].note).toBe(
+      'Could not check the latest pi version on npm: offline.',
     )
   })
 
   it('draws the unknown word and its sentence for a version nobody could read', () => {
     const view = updates({
+      pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
       shell: {
         current: null,
         latest: '4.9.2',
@@ -153,26 +193,45 @@ describe('the Updates card', () => {
     expect(shell.note).toBe(copy.rowReason('shell', 'InstalledUnreadable'))
     expect(shell.behind).toBe(false)
     expect(drawn(view).partial).toBe(true)
+
+    const piView = updates({
+      pi: {
+        current: null,
+        latest: '2.0.5',
+        update_available: null,
+        reason: 'InstalledUnreadable',
+      },
+      shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
+    })
+    const pi = row(piView, 'pi')
+    expect(pi.version).toBe(copy.unknownVersion)
+    expect(pi.note).toBe(copy.rowReason('pi', 'InstalledUnreadable'))
+    expect(drawn(piView).partial).toBe(true)
   })
 
   it('offers a terminal action only on a row that is behind', () => {
     const card = drawn(updates())
 
     expect(card.terminal).toBe(true)
-    expect(card.rows.map((each) => each.action)).toEqual([null, 'upgrade'])
+    expect(card.rows.map((each) => each.action)).toEqual([null, 'update', 'upgrade'])
+    const piCurrent = drawn(
+      updates({ pi: { current: '2.0.5', latest: '2.0.5', update_available: false } }),
+    )
+    expect(piCurrent.rows.map((each) => each.action)).toEqual([null, null, 'upgrade'])
   })
 
   it('says nothing about a terminal when only this app is behind', () => {
     const card = drawn(
       updates({
         desk: { current: '0.1.11', latest: '0.1.12', update_available: true },
+        pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
         shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
       }),
     )
 
     expect(card.available).toBe(true)
     expect(card.terminal).toBe(false)
-    expect(card.rows.map((each) => each.action)).toEqual([null, null])
+    expect(card.rows.map((each) => each.action)).toEqual([null, null, null])
     expect(row(updates(), 'app').skip).toBeNull()
   })
 
@@ -294,6 +353,7 @@ describe('the Updates card', () => {
 
       expect(drawn?.packages).toEqual(pushed.packages)
       // Only the packages move: the rows are still the snapshot's.
+      expect(drawn?.pi).toEqual(snapshot.pi)
       expect(drawn?.shell).toEqual(snapshot.shell)
       expect(drawn?.checked_ms).toBe(snapshot.checked_ms)
     })
@@ -316,26 +376,54 @@ describe('the Updates card', () => {
   })
 
   describe('the one skip (D9)', () => {
-    it('lives on the shell row when it is behind', () => {
+    it('lives on the row whose published version is the greatest', () => {
+      // pi 2.0.5 and Gentle Shell 4.9.2 are both behind: 4.9.2 is the newest.
       const card = drawn(updates())
 
-      expect(card.rows.map((each) => each.skip)).toEqual([null, 'skip'])
+      expect(card.rows.map((each) => each.skip)).toEqual([null, null, 'skip'])
+    })
+
+    it('moves to the pi row when only pi is behind', () => {
+      const card = drawn(
+        updates({ shell: { current: '4.9.2', latest: '4.9.2', update_available: false } }),
+      )
+
+      expect(card.rows.map((each) => each.skip)).toEqual([null, 'skip', null])
     })
 
     it('offers nothing left to skip once that version is the skipped one', () => {
       // The check the user asks for reports the real state, so the row is still
       // behind and the pane keeps saying so - with the way to stop skipping.
-      const card = drawn(updates({ skipped: '4.9.2' }))
-      const shell = card.rows[1]
+      const card = drawn(
+        updates({
+          pi: { current: '2.0.5', latest: '2.0.5', update_available: false },
+          skipped: '4.9.2',
+        }),
+      )
+      const shell = card.rows[2]
 
       expect(card.available).toBe(true)
       expect(shell.skip).toBe('unskip')
       expect(shell.note).toBe(copy.skippedNote('4.9.2'))
-      expect(card.rows[0].skip).toBeNull()
+      expect(card.rows.slice(0, 2).map((each) => each.skip)).toEqual([null, null])
+    })
+
+    it('keeps a second row offering the skip while the newest one is skipped', () => {
+      // 4.9.2 is skipped and pi is behind with 2.0.5: the one stored version
+      // cannot be two, so the way back sits on the skipped row and the offer
+      // moves to the row that is still waiting.
+      const card = drawn(updates({ skipped: '4.9.2' }))
+
+      expect(card.rows.map((each) => each.skip)).toEqual([null, 'skip', 'unskip'])
     })
 
     it('offers a version newer than the skipped one as usual', () => {
-      const card = drawn(updates({ skipped: '4.9.1' }))
+      const card = drawn(
+        updates({
+          shell: { current: '4.9.2', latest: '4.9.2', update_available: false },
+          skipped: '2.0.4',
+        }),
+      )
 
       expect(card.rows[1].skip).toBe('skip')
       expect(card.rows[1].note).toBeNull()
@@ -343,11 +431,11 @@ describe('the Updates card', () => {
 
     it('reads the skip as a version, and a skip it cannot read hides nothing', () => {
       // The same version spelled with leading zeros is still the skipped one.
-      expect(drawn(updates({ skipped: '04.09.2' })).rows[1].skip).toBe('unskip')
+      expect(drawn(updates({ skipped: '04.09.2' })).rows[2].skip).toBe('unskip')
 
       const unreadable = drawn(updates({ skipped: 'latest' }))
-      expect(unreadable.rows[1].skip).toBe('skip')
-      expect(unreadable.rows[1].note).toBeNull()
+      expect(unreadable.rows[2].skip).toBe('skip')
+      expect(unreadable.rows[2].note).toBeNull()
     })
   })
 })

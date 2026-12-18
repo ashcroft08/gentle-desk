@@ -4,7 +4,8 @@
   // its own read of the DEDICATED `usage_snapshot` command - cached in the
   // bridge and warmed at app start - started only while the view is active, so
   // it never waits behind the Settings panes and never runs while the chat is
-  // the view. "Check again" asks for a forced fresh read.
+  // the view. The modal header's refresh (and the retry in states that offer it)
+  // asks for a forced fresh read.
   import UsagePane from './UsagePane.svelte'
   import { usageSnapshot } from '../bridge'
   import type { UsageView_Serialize as UsageView } from '../contract/bindings'
