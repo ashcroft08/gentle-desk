@@ -1,10 +1,11 @@
 // The Perfil modal's typography, fixed header/footer and wide model columns
-// (profile-master-detail, S4-S7): the sizes are raised to the app's own scale
-// (profile name 22px, list rows 14px/12.5px, section labels 12px, values 13.5px,
-// footer 13px), the editor header and footer stay put while only the body scrolls,
-// and the model columns take the room the fixed columns leave. jsdom lays nothing
-// out, so the rules are read as TEXT from each component's own `<style>` block,
-// the way `ProfileTip.test.ts` reads its own.
+// (profile-master-detail, S4-S9): the sizes are raised to the app's own scale
+// (profile name 22px, left heading 16px, list rows 15px/13px, Pin 14px, section
+// labels 12px, values 13.5px, footer 13px), the editor header and footer stay put
+// while only the body scrolls, every row carries its kebab at the right, and the
+// model columns take the room the fixed columns leave. jsdom lays nothing out, so
+// the rules are read as TEXT from each component's own `<style>` block, the way
+// `ProfileTip.test.ts` reads its own.
 import { describe, expect, it } from 'vitest'
 import APP_CSS from '../app.css?raw'
 import EDITOR from './ProfileEditor.svelte?raw'
@@ -69,13 +70,23 @@ describe('the Perfil modal typography stays coherent with the app scale', () => 
     expect(ruleIn(SHEETS.pinsView, '.pvpinstitle')).toContain('font-size: 22px')
   })
 
-  it('draws the left list header, rows, secondary line and Pin row above the old tiny sizes', () => {
-    expect(ruleIn(SHEETS.header, '.pvheadname')).toContain('font-size: 13px')
-    expect(ruleIn(SHEETS.header, '.pvcount')).toContain('font-size: 12.5px')
-    expect(ruleIn(SHEETS.list, '.pvproname')).toContain('font-size: 14px')
+  it('draws the left list header, + New, rows, secondary line and Pin row at the raised scale', () => {
+    expect(ruleIn(SHEETS.header, '.pvheadname')).toContain('font-size: 16px')
+    expect(ruleIn(SHEETS.header, '.pvheadname')).toContain('font-weight: 600')
+    expect(ruleIn(SHEETS.header, '.pvcount')).toContain('font-size: 13px')
+    expect(ruleIn(SHEETS.header, '.pvnew')).toContain('font-size: 14px')
+    expect(ruleIn(SHEETS.list, '.pvproname')).toContain('font-size: 15px')
     expect(ruleIn(SHEETS.list, '.pvproname')).toContain('font-weight: 600')
-    expect(ruleIn(SHEETS.list, '.pvprosub')).toContain('font-size: 12.5px')
-    expect(ruleIn(SHEETS.list, '.pvpinrow')).toContain('font-size: 13px')
+    expect(ruleIn(SHEETS.list, '.pvprosub')).toContain('font-size: 13px')
+    expect(ruleIn(SHEETS.list, '.pvpinrow')).toContain('font-size: 14px')
+  })
+
+  it('places each row kebab at the right of the row beside the selection dot', () => {
+    expect(ruleIn(SHEETS.list, '.pvleft')).toContain('width: 260px')
+    expect(ruleIn(SHEETS.list, '.pvrow')).toContain('position: relative')
+    expect(ruleIn(SHEETS.list, '.pvrowmenu')).toContain('position: absolute')
+    expect(ruleIn(SHEETS.list, '.pvrowmenu')).toContain('right: 6px')
+    expect(ruleIn(SHEETS.list, '.pvdot')).toContain('right: 36px')
   })
 
   it('marks the active Pin row so the toggle state is visible', () => {

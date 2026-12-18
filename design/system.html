@@ -169,10 +169,13 @@
   .vm-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
   .vm-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .pvmd-demo { display: flex; height: 240px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
-  .pvmd-left { display: flex; flex-direction: column; gap: 4px; flex: 0 0 190px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface2); font-size: 13px; }
-  .pvmd-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; font-size: 14px; font-weight: 600; }
+  .pvmd-left { display: flex; flex-direction: column; gap: 4px; flex: 0 0 230px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface2); font-size: 14px; }
+  .pvmd-left > strong { font-size: 16px; font-weight: 600; }
+  .pvmd-row { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 44px 8px 9px; border: 1px solid transparent; border-radius: 8px; font-size: 15px; font-weight: 600; }
   .pvmd-row.sel { border-color: var(--accent); background: var(--tint); }
-  .pvmd-row small { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .pvmd-row small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .pvmd-row .dots { position: absolute; top: 50%; right: 8px; margin-top: -11px; color: var(--muted); font-weight: 400; }
+  .pvmd-pin { font-size: 14px; }
   .pvmd-pin { border-color: var(--accent); background: var(--tint); color: var(--accent); }
   .pvmd-right { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
   .pvmd-fixed { flex: none; padding: 12px 14px 6px; border-bottom: 1px solid var(--border); }
@@ -718,8 +721,8 @@
           <div class="pvmd-demo" role="group" aria-label="Perfil master-detail">
             <div class="pvmd-left">
               <strong>Profiles 2</strong>
-              <div class="pvmd-row sel"><span>Claude-CommandCode</span><small>In this chat · Default · 13 agents</small></div>
-              <div class="pvmd-row"><span>CommandCode</span><small>13 agents · with fallback</small></div>
+              <div class="pvmd-row sel"><span>Claude-CommandCode</span><small>In this chat · Default · 13 agents</small><span class="dots" aria-hidden="true">⋮</span></div>
+              <div class="pvmd-row"><span>CommandCode</span><small>13 agents · with fallback</small><span class="dots" aria-hidden="true">⋮</span></div>
               <div class="pvmd-row pvmd-pin" aria-pressed="true"><span>Pin ›</span></div>
             </div>
             <div class="pvmd-right">

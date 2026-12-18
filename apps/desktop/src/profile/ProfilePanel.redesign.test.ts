@@ -86,9 +86,9 @@ async function pick(scope: HTMLElement, label: string, choice: string | RegExp):
   await fireEvent.click(within(list).getByRole('option', { name: choice }))
 }
 
-/** The menu of the selected profile, opened from its header kebab. */
+/** The menu of one profile, opened from its row kebab in the left list. */
 async function menu(name = 'team'): Promise<HTMLElement> {
-  await fireEvent.click(screen.getByRole('button', { name: copy.actionsFor(name) }))
+  await fireEvent.click(within(left()).getByRole('button', { name: copy.actionsFor(name) }))
   return await screen.findByRole('menu', { name: copy.actionsFor(name) })
 }
 
@@ -107,6 +107,41 @@ describe('the left column: profiles, tags, selection and pin', () => {
       'team',
       'fast',
     ])
+  })
+
+  it('draws its own kebab on every defined profile row and keeps the editor header free of one', () => {
+    draw()
+
+    const teamKebab = within(left()).getByRole('button', { name: copy.actionsFor('team') })
+    const fastKebab = within(left()).getByRole('button', { name: copy.actionsFor('fast') })
+    expect(teamKebab.closest('li')).toBe(row('team').closest('li'))
+    expect(fastKebab.closest('li')).toBe(row('fast').closest('li'))
+    expect(within(editor('team')).queryByRole('button', { name: copy.actionsFor('team') })).toBeNull()
+    expect(within(editor('team')).queryByRole('button', { name: /Profile actions for/ })).toBeNull()
+  })
+
+  it('opens a non-selected row menu for that row profile without changing the selection', async () => {
+    draw()
+
+    const fastMenu = await menu('fast')
+    expect(within(fastMenu).getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+      copy.apply.useInChat,
+      copy.useAsDefault,
+      copy.rename,
+      copy.duplicateAs('fast-copy'),
+      copy.delete,
+    ])
+    await fireEvent.click(within(fastMenu).getByRole('menuitem', { name: copy.apply.useInChat }))
+
+    expect(sent()).toEqual([
+      {
+        type: 'ApplyChatProfile',
+        data: { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
+      },
+    ])
+    expect(row('team').getAttribute('aria-pressed')).toBe('true')
+    expect(row('fast').getAttribute('aria-pressed')).toBe('false')
+    expect(editor('team')).toBeTruthy()
   })
 
   it('marks the selected used/default row with the accent tint, the dot and the secondary line', () => {
@@ -162,7 +197,7 @@ describe('the left column: profiles, tags, selection and pin', () => {
 })
 
 describe('the right column: the selected profile editor', () => {
-  it('draws the selected profile header, sub-line and badges', () => {
+  it('draws the selected profile header, sub-line and badges without a kebab', () => {
     draw()
 
     const team = editor('team')
@@ -170,7 +205,7 @@ describe('the right column: the selected profile editor', () => {
     expect(within(team).getByText(copy.tagHere)).toBeTruthy()
     expect(within(team).getByText(copy.tagDefault)).toBeTruthy()
     expect(within(team).getByText('3 agents \u00b7 2 fallbacks configured')).toBeTruthy()
-    expect(within(team).getByRole('button', { name: copy.actionsFor('team') })).toBeTruthy()
+    expect(within(team).queryByRole('button', { name: copy.actionsFor('team') })).toBeNull()
   })
 
   it('switches the right editor to the clicked profile, with its own counts and no used badge', async () => {
@@ -256,11 +291,13 @@ describe('the right column: the selected profile editor', () => {
     const scroll = team.querySelector('.pvescroll') as HTMLElement
     const foot = team.querySelector('.pvfoot') as HTMLElement
     const heading = within(team).getByRole('heading', { level: 2, name: 'team' })
-    const kebab = within(team).getByRole('button', { name: copy.actionsFor('team') })
+    const kebab = within(left()).getByRole('button', { name: copy.actionsFor('team') })
     const subagents = within(team).getByRole('region', { name: copy.subagentsLabel })
 
     expect(fixed.contains(heading)).toBe(true)
-    expect(fixed.contains(kebab)).toBe(true)
+    expect(fixed.contains(kebab)).toBe(false)
+    expect(scroll.contains(kebab)).toBe(false)
+    expect(left().contains(kebab)).toBe(true)
     expect(scroll.contains(heading)).toBe(false)
     expect(scroll.contains(subagents)).toBe(true)
     expect(scroll.contains(foot)).toBe(false)
@@ -442,10 +479,9 @@ describe('the selected profile draft and its Save changes sequence', () => {
   })
 })
 
-describe('the header kebab and its management dialogs', () => {
-  it('keeps the selected profile menu actions and sends its rename, duplicate and delete', async () => {
+describe('the row kebab and its management dialogs', () => {
+  it('keeps each row menu actions and sends its rename, duplicate and delete for a non-selected profile', async () => {
     draw()
-    await fireEvent.click(row('fast'))
 
     let opened = await menu('fast')
     expect(within(opened).getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
@@ -493,6 +529,8 @@ describe('the header kebab and its management dialogs', () => {
         data: { chat_id: 'foreground_chat', profile: 'fast', default: null },
       },
     ])
+    expect(row('team').getAttribute('aria-pressed')).toBe('true')
+    expect(editor('team')).toBeTruthy()
   })
 
   it('still creates a profile from the left header dialog', async () => {

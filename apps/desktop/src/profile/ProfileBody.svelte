@@ -103,7 +103,9 @@
     return parts.join(` ${DOT} `)
   }
 
-  const displayRows = $derived(rows.map((row) => ({ name: row.name, line: rowLine(row) })))
+  const displayRows = $derived(
+    rows.map((row) => ({ name: row.name, line: rowLine(row), profile: row.profile })),
+  )
   const first = $derived(
     used !== null && rows.some((row) => row.name === used) ? used : (rows[0]?.name ?? null),
   )
@@ -146,9 +148,10 @@
 
 <div class="pvmd">
   <ProfileList
-    {view} {copy} {chatId} {saving} {used} {profilesRead}
+    {view} {copy} {chatId} {saving} {applying} {used} {profilesRead}
     rows={displayRows} {selectedName} {manageLine} {pinSummary}
     pinsOpen={showPins} onSelect={select} onPin={() => (showPins = !showPins)}
+    {onApply}
   />
 
   <div class="pvright">
@@ -168,9 +171,7 @@
       {#key selected.name}
         <ProfileEditor
           profile={selected.profile}
-          {view}
           {copy}
-          {chatId}
           {models}
           used={selected.name === used}
           isDefault={selected.name === view.default_profile}
@@ -188,7 +189,6 @@
           onDraft={(next) => (drafts = { ...drafts, [selected.name]: next })}
           onCancel={() => cancelDraft(selected.name)}
           {onSave}
-          {onApply}
           {onClose}
         />
       {/key}

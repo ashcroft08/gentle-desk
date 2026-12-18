@@ -1,38 +1,25 @@
 <script lang="ts">
   // The selected profile editor's header: large name, used pill (with the
-  // approximation tooltip), default tag, kebab menu and modal close X.
-  import type {
-    ChatProfileDefinitionView_Serialize as Definition,
-    ChatProfileView_Serialize as ChatProfile,
-  } from '../contract/bindings'
+  // approximation tooltip), default tag and modal close X. The profile actions
+  // menu lives on each profile row of the left list (profile-master-detail, S8).
+  import type { ChatProfileDefinitionView_Serialize as Definition } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import type { ProfileCopy } from './copy'
-  import ProfileMenu from './ProfileMenu.svelte'
   import ProfileTip from './ProfileTip.svelte'
 
   let {
     profile,
-    view,
     copy,
-    chatId = null,
     used = false,
     isDefault = false,
-    saving = false,
-    applying = false,
     closeLabel = '',
-    onApply,
     onClose,
   }: {
     profile: Definition
-    view: ChatProfile
     copy: ProfileCopy
-    chatId?: string | null
     used?: boolean
     isDefault?: boolean
-    saving?: boolean
-    applying?: boolean
     closeLabel?: string
-    onApply?: () => void
     onClose?: () => void
   } = $props()
 </script>
@@ -49,7 +36,6 @@
       <span class="pvdef">{copy.tagDefault}</span>
     {/if}
     <div class="pvehacts">
-      <ProfileMenu {chatId} {profile} {view} {copy} {saving} {applying} {onApply} />
       {#if closeLabel !== ''}
         <button
           class="pvclose"

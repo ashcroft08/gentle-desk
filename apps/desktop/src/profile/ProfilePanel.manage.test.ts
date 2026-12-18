@@ -29,32 +29,28 @@ function draw(view: ChatProfile = chatProfile()) {
   })
 }
 
-describe('the actions menu of the selected profile', () => {
-  it('is drawn in the selected profile header, and never for the pin view', () => {
+describe('the actions menu of every profile row', () => {
+  it('is drawn on each defined profile row, never for the pin view', () => {
     draw()
 
-    expect(screen.getByRole('button', { name: 'Profile actions for team' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Profile actions for fast' })).toBeNull()
+    const left = screen.getByRole('complementary', { name: profileCopy('en').profilesLabel })
+    expect(within(left).getByRole('button', { name: 'Profile actions for team' })).toBeTruthy()
+    expect(within(left).getByRole('button', { name: 'Profile actions for fast' })).toBeTruthy()
     expect(
       screen.queryByRole('button', { name: `Profile actions for ${profileCopy('en').pinTitle}` }),
       'the pin group is not a profile: it has no profile actions',
     ).toBeNull()
   })
 
-  it('follows the selection and opens the delete dialog of the selected profile', async () => {
+  it('opens the delete dialog of a non-selected row profile without selecting it', async () => {
     draw()
 
-    await fireEvent.click(
-      within(screen.getByRole('complementary', { name: profileCopy('en').profilesLabel })).getByRole(
-        'button',
-        { name: /^fast(\s|$)/ },
-      ),
-    )
     await fireEvent.click(screen.getByRole('button', { name: 'Profile actions for fast' }))
     const menu = await screen.findByRole('menu', { name: 'Profile actions for fast' })
     await fireEvent.click(within(menu).getByRole('menuitem', { name: profileCopy('en').delete }))
 
     expect(screen.getByText(profileCopy('en').deleteTitle('fast'))).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'fast' })).toBeNull()
   })
 })
 

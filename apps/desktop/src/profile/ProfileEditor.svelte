@@ -1,11 +1,10 @@
 <script lang="ts">
   // The right column's editor for the selected profile: its header (name, used
-  // and default badges, kebab, close), the switches on one row, the orchestrator
-  // pair, the FALLBACK panel, the SUBAGENTS panel and the footer. The draft is
-  // owned by the panel so switching profiles keeps each profile's unsaved draft.
+  // and default badges, close), the switches on one row, the orchestrator pair,
+  // the FALLBACK panel, the SUBAGENTS panel and the footer. The draft is owned by
+  // the panel so switching profiles keeps each profile's unsaved draft.
   import type {
     ChatProfileDefinitionView_Serialize as Definition,
-    ChatProfileView_Serialize as ChatProfile,
     ModelChoiceView as Model,
   } from '../contract/bindings'
   import { DOT } from '../helpers/copy'
@@ -38,9 +37,7 @@
 
   let {
     profile,
-    view,
     copy,
-    chatId = null,
     models = [],
     used = false,
     isDefault = false,
@@ -58,13 +55,10 @@
     onDraft,
     onCancel,
     onSave,
-    onApply,
     onClose,
   }: {
     profile: Definition
-    view: ChatProfile
     copy: ProfileCopy
-    chatId?: string | null
     models?: Model[]
     used?: boolean
     isDefault?: boolean
@@ -82,7 +76,6 @@
     onDraft: (next: CardDraft) => void
     onCancel: () => void
     onSave?: (profile: string, writes: ProfileWrite[], apply: boolean) => void
-    onApply?: () => void
     onClose?: () => void
   } = $props()
 
@@ -135,15 +128,10 @@
   <div class="pvefixed">
     <ProfileEditorHead
       {profile}
-      {view}
       {copy}
-      {chatId}
       {used}
       {isDefault}
-      {saving}
-      {applying}
       {closeLabel}
-      {onApply}
       {onClose}
     />
     <p class="pvesub">{subline}</p>
