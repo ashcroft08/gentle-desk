@@ -98,13 +98,15 @@
   .pvpro { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
   .pvpro:hover { background: var(--surface); }
   .pvpro.sel { border-color: var(--accent); background: var(--tint); }
-  .pvproname { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  .pvprosub { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+  .pvproname { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .pvprosub { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
   .pvdot { position: absolute; top: 50%; right: 9px; width: 6px; height: 6px; margin-top: -3px; border-radius: 999px; background: var(--accent); }
   .pvleftfoot { flex: none; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--border); }
-  .pvpinrow { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+  .pvpinrow { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
   .pvpinrow:hover { background: var(--surface); color: var(--text); }
+  .pvpinrow[aria-pressed='true'] { border-color: var(--accent); background: var(--tint); color: var(--accent); }
+  .pvpinrow:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
   .pvpinchev { display: inline-flex; transform: rotate(-90deg); }
-  .pvquiet { margin: 0; padding: 8px 4px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-  .pvfail { margin: 6px 0 0; color: var(--danger); font-size: 12px; line-height: 1.5; }
+  .pvquiet { margin: 0; padding: 8px 4px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .pvfail { margin: 6px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
 </style>

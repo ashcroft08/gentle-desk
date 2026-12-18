@@ -664,25 +664,40 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `.dlg.view-modal.fit .vm-body` takes `flex: 1 1 auto` so the body sizes to the
   content and scrolls inside when taller than the bound; the plain modal's
   `.vm-body` is `flex: 1 1 0; min-height: 0`, a flex column with `overflow:
-  hidden`.
-- **Perfil master-detail modal** (`.pvmd`): inside the fixed-height view modal,
-  a 240px left column (`.pvleft`, `--surface2`, right border) holds the Profiles
-  header with the count and `+ New`, the selectable profile rows and a `Pin`
-  row at the bottom. Each row (`.pvpro`) shows the profile name and its
-  secondary line (used and default tags, agent count, fallback state); the
-  selected row takes `--tint` with an accent border and a 6px accent dot at the
-  right. The right column (`.pvright`, flex column, scrolling) shows either the
-  selected profile editor (`.pve`) or the pin editor view with a back control.
-  The editor header has the profile name 18px/700, an accent `In this chat`
-  pill carrying the approximation as its tooltip, a muted `Default` tag, the
-  kebab menu and the close X; the sub-line counts agents and configured fallback
-  steps. The Orchestrator and Controlled engineering switches share one row
-  (`.pvswitchrow`), followed by the Model/Thinking pickers, a `FALLBACK` panel
-  (`.pvpanel`, 10px radius, `--surface` with a right-aligned `+ Add fallback`),
-  a `SUBAGENTS Â· N` panel with the quiet `Model & thinking` note, and a footer
-  (`.pvfoot`) with `Applied to this chat when you save.` at left and `Cancel` +
-  accent `Save changes` at right (`Save changes` disabled while the selected
-  profile's draft is clean or invalid).
+  hidden`. The Perfil variant `.dlg.view-modal.profile-wide` adds its own width
+  `min(1080px, calc(100vw - 48px))` while Usage and every other view modal keep
+  the shared 760px.
+- **Perfil master-detail modal** (`.pvmd`): inside the fixed-height
+  `profile-wide` view modal, a 240px left column (`.pvleft`, `--surface2`, right
+  border) holds the Profiles header (`13px/600` name, `12.5px` count, `13px`
+  `+ New`), the selectable profile rows and a `Pin` row at the bottom. Each row
+  (`.pvpro`) shows the profile name (`14px/600`) and its secondary line
+  (`12.5px`; used and default tags, agent count, fallback state); the selected
+  row takes `--tint` with an accent border and a 6px accent dot at the right.
+  The `Pin` row (`13px`) toggles the pin view: `aria-pressed='true'` draws the
+  accent border, `--tint` fill and accent text, and a second click closes the
+  view back to the selected profile editor; there is no separate back control.
+  The right column (`.pvright`, flex column) shows either the selected profile
+  editor (`.pve`) or the pin editor view (`.pvpins`, scrolling, `22px/700`
+  title and the modal X). The editor keeps its header (`.pvefixed`) and footer
+  (`.pvfoot`, `flex: none`) fixed while only the middle body (`.pvescroll`,
+  `flex: 1 1 auto; min-height: 0; overflow-y: auto`) scrolls. The header has the
+  profile name `22px/700`, an accent `In this chat` pill and muted `Default` tag
+  (`12px`) with the approximation as the pill's tooltip, the kebab menu and the
+  close X; the sub-line (`13px`) counts agents and configured fallback steps. The
+  Orchestrator and Controlled engineering switches (`13.5px` options, `12px`
+  uppercase headings) share one row (`.pvswitchrow`), followed by the
+  Model/Thinking pickers (field values `13.5px`, raw ids `13px`; model pair
+  `flex: 1 1 320px`, thinking pair `flex: 0 0 190px`), a `FALLBACK` panel
+  (`.pvpanel`, 10px radius, `--surface`, `12px` uppercase heading with a
+  right-aligned `+ Add fallback`; per step model `flex: 1 1 0`, thinking
+  `flex: 0 0 112px`), a `SUBAGENTS · N` panel with the quiet `Model & thinking`
+  note (`12.5px`) and a fixed-layout table (`13.5px` rows, `11.5px` uppercase
+  headings; agent column 20%, thinking 120px, tier 72px, model the remaining
+  width), and a footer (`.pvfoot`) with `Applied to this chat when you save.`
+  (`13px`) at left and `Cancel` + accent `Save changes` (`13px`) at right
+  (`Save changes` disabled while the selected profile's draft is clean or
+  invalid).
 
 - **Whats-new modal** (`.dlg.whatsnew`): `padding: 0`, `max-height: min(560px,
   calc(100vh - 48px))`, header `20px 24px 14px` over a bottom border, title 16px,

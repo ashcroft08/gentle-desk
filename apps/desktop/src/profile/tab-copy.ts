@@ -32,8 +32,6 @@ export interface TabCopy {
   noFallbacks: string
   /** The subagents panel's quiet column note. */
   modelThinkingLabel: string
-  /** The pin view's control that returns to the selected profile editor. */
-  backToProfile: string
   /** A bound profile the store no longer defines. */
   missingProfile: string
   /** A state hint: the orchestrator row holds no model yet. */
@@ -85,7 +83,6 @@ export const TAB_ENGLISH: TabCopy = {
     count === 1 ? '1 fallback configured' : `${count} fallbacks configured`,
   noFallbacks: 'no fallbacks',
   modelThinkingLabel: 'Model & thinking',
-  backToProfile: 'Back to profile',
   missingProfile: 'This profile is not defined in the store.',
   noModelYet: 'No model yet',
   noOrchestrator: 'This profile has no orchestrator row.',
@@ -132,7 +129,6 @@ export const TAB_SPANISH: TabCopy = {
     count === 1 ? '1 fallback configurado' : `${count} fallbacks configurados`,
   noFallbacks: 'sin fallbacks',
   modelThinkingLabel: 'Modelo y razonamiento',
-  backToProfile: 'Volver al perfil',
   missingProfile: 'Este perfil no está definido en el almacén.',
   noModelYet: 'Todavía sin modelo',
   noOrchestrator: 'Este perfil no tiene una fila de orquestador.',

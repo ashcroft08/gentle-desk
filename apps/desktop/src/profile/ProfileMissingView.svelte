@@ -56,13 +56,13 @@
   .pve { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 18px 20px 20px; }
   .pvehead { flex: none; margin-bottom: 8px; }
   .pvehtop { display: flex; align-items: center; gap: 8px; }
-  .pvename { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
-  .pvpill, .pvdef { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pvename { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvpill, .pvdef { padding: 2px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pvpill { color: var(--accent); }
   .pvdef { color: var(--muted); }
   .pvehacts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
   .pvclose { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
   .pvclose:hover { background: var(--surface2); color: var(--text); }
   .pvclose:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
-  .pvquiet { margin: 0; padding: 8px 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .pvquiet { margin: 0; padding: 8px 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 </style>

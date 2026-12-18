@@ -66,10 +66,10 @@
 </header>
 
 <style>
-  .pvehead { flex: none; margin-bottom: 14px; }
+  .pvehead { flex: none; margin-bottom: 2px; }
   .pvehtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pvename { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
-  .pvpill, .pvdef { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pvename { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvpill, .pvdef { padding: 2px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pvpill { color: var(--accent); }
   .pvdef { color: var(--muted); }
   .pvehacts { display: flex; align-items: center; gap: 4px; margin-left: auto; }

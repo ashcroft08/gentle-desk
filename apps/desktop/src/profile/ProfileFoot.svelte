@@ -65,11 +65,11 @@
 </div>
 
 <style>
-  .pvfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--border); }
-  .pvon { margin: 0; color: var(--faint); font-size: 11.5px; }
+  .pvfoot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--border); }
+  .pvon { margin: 0; color: var(--faint); font-size: 13px; }
   .pvfa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
-  .pvfail { flex: 1 1 100%; margin: 0; color: var(--danger); font-size: 12px; line-height: 1.5; }
-  .pvcmp { padding: 4px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  .pvfail { flex: 1 1 100%; margin: 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
+  .pvcmp { padding: 5px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); font-size: 13px; cursor: pointer; white-space: nowrap; }
   .pvcmp:hover:not(:disabled) { border-color: var(--accent); }
   .pvcmp.quiet { background: transparent; color: var(--muted); }
   .pvcmp.quiet:hover:not(:disabled) { border-color: var(--border); background: var(--surface2); color: var(--text); }

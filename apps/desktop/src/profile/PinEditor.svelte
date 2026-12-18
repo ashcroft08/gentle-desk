@@ -103,7 +103,8 @@
     border-radius: 6px;
     background: var(--bg);
     color: var(--text);
-    font: 12px ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 13px;
   }
 
   .pick:focus-visible {
@@ -118,8 +119,8 @@
   }
 
   .save {
-    font-size: 11.5px;
-    padding: 3px 9px;
+    font-size: 12.5px;
+    padding: 4px 10px;
   }
 
   /* The Save is the control whose tooltip carries the pin's scope (T6a, L26): a
@@ -144,7 +145,7 @@
 
   .bad {
     color: var(--danger);
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.5;
   }
 </style>

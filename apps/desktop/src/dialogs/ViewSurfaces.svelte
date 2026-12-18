@@ -69,7 +69,7 @@
   <UsageView bind:this={usageView} active={usageOpen} heading={false} />
 </ViewModal>
 <ViewModal
-  bind:open={profileOpen} title={copy.profileToggle} closeLabel={copy.close} bare
+  bind:open={profileOpen} title={copy.profileToggle} closeLabel={copy.close} bare profileWide
   onClose={onCloseProfile}
 >
   <ProfilePanel

@@ -134,23 +134,28 @@ describe('the left column: profiles, tags, selection and pin', () => {
     expect(within(editor('fast')).queryByText(copy.tagHere)).toBeNull()
   })
 
-  it('opens the existing pin editor in the right column and comes back to the profile editor', async () => {
+  it('toggles the pin editor with the Pin row and keeps no Back to profile control', async () => {
     draw()
 
     const pinButton = within(left()).getByRole('button', {
       name: new RegExp(`^${copy.pinTitle}`),
     })
+    expect(pinButton.getAttribute('aria-pressed')).toBe('false')
     await fireEvent.click(pinButton)
 
+    expect(pinButton.getAttribute('aria-pressed')).toBe('true')
     const pins = screen.getByRole('region', { name: copy.pinTitle })
     expect(
       (within(pins).getByRole('combobox', { name: copy.pinPick(copy.pinRepo) }) as HTMLSelectElement)
         .value,
     ).toBe('fast')
     expect(screen.queryByRole('region', { name: 'team' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /back to profile/i })).toBeNull()
+    expect(screen.queryByText(/back to profile/i)).toBeNull()
 
-    await fireEvent.click(within(pins).getByRole('button', { name: copy.backToProfile }))
+    await fireEvent.click(pinButton)
 
+    expect(pinButton.getAttribute('aria-pressed')).toBe('false')
     expect(editor('team')).toBeTruthy()
     expect(screen.queryByRole('region', { name: copy.pinTitle })).toBeNull()
   })
@@ -216,6 +221,10 @@ describe('the right column: the selected profile editor', () => {
     expect(within(team).getByRole('row', { name: /^worker/ })).toBeTruthy()
     expect(within(team).getByRole('row', { name: /^explore/ })).toBeTruthy()
     expect(within(team).queryByRole('row', { name: /^orchestrator/ })).toBeNull()
+    expect(team.querySelector('.pvmodelpair .pvplab')).not.toBeNull()
+    expect(team.querySelector('.pvthinkpair .pvplab')).not.toBeNull()
+    expect(team.querySelector('.pvstep .pvmodel')).not.toBeNull()
+    expect(team.querySelector('.pvstep .pvthink')).not.toBeNull()
   })
 
   it('draws the footer note, Cancel and the primary Save changes, disabled while clean', () => {
@@ -237,6 +246,25 @@ describe('the right column: the selected profile editor', () => {
     await fireEvent.click(close)
 
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the editor header and footer fixed outside the scrolling body', () => {
+    draw()
+
+    const team = editor('team')
+    const fixed = team.querySelector('.pvefixed') as HTMLElement
+    const scroll = team.querySelector('.pvescroll') as HTMLElement
+    const foot = team.querySelector('.pvfoot') as HTMLElement
+    const heading = within(team).getByRole('heading', { level: 2, name: 'team' })
+    const kebab = within(team).getByRole('button', { name: copy.actionsFor('team') })
+    const subagents = within(team).getByRole('region', { name: copy.subagentsLabel })
+
+    expect(fixed.contains(heading)).toBe(true)
+    expect(fixed.contains(kebab)).toBe(true)
+    expect(scroll.contains(heading)).toBe(false)
+    expect(scroll.contains(subagents)).toBe(true)
+    expect(scroll.contains(foot)).toBe(false)
+    expect(team.lastElementChild).toBe(foot)
   })
 })
 

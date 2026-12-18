@@ -148,7 +148,7 @@
   :global(.pvsechead h4) {
     margin: 0;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -156,7 +156,7 @@
 
   .pvhint {
     color: var(--faint);
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
 
   .pvsteps {
@@ -168,10 +168,10 @@
     list-style: none;
   }
 
-  .pvmini { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 11.5px; cursor: pointer; }
+  .pvmini { padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; }
   .pvmini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .pvmini:disabled { color: var(--faint); cursor: default; }
 
-  .pvbadv, .pvquiet { margin: 4px 0 0; color: var(--danger); font-size: 11.5px; line-height: 1.4; }
-  .pvquiet { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .pvbadv, .pvquiet { margin: 4px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.4; }
+  .pvquiet { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 </style>

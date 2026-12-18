@@ -82,109 +82,92 @@
 {#if agents.length === 0}
   <p class="quiet">{copy.noAgents}</p>
 {:else}
-  <!-- The table's own measured box: `@container` below asks THIS box how much room
-       the card gave it, because the window never says - the status panel's 320 px
-       column takes that room off the main track without resizing the window. -->
-  <div class="agents-box">
-    <table class="agents">
-      <thead>
+  <table class="agents">
+    <thead>
+      <tr>
+        <th scope="col" class="agentcol">{copy.agentColumn}</th>
+        <th scope="col" class="modelcol">{copy.modelColumn}</th>
+        <th scope="col" class="eff thinkcol">{copy.thinkingColumn}</th>
+        {#if showsTier}<th scope="col" class="eff tiercol">{copy.tierColumn}</th>{/if}
+      </tr>
+    </thead>
+    <tbody>
+      {#each agents as row (row.agent)}
+        {@const draft = draftFor(row)}
+        {@const problem = agentProblem(draft)}
         <tr>
-          <th scope="col">{copy.agentColumn}</th>
-          <th scope="col">{copy.modelColumn}</th>
-          <th scope="col" class="eff">{copy.thinkingColumn}</th>
-          {#if showsTier}<th scope="col" class="eff">{copy.tierColumn}</th>{/if}
+          <th scope="row">{row.agent}</th>
+          {#if editing}
+            <td>
+              <AgentRoutePicker
+                label={copy.agentModelCell(row.agent)}
+                value={draft.model}
+                none={copy.agentNone}
+                choices={catalog}
+                empty={copy.agentNoCatalog}
+                clearLabel={copy.agentClearModel}
+                filterable
+                searchPlaceholder={copy.agentModelSearch}
+                noMatch={copy.agentModelNoMatch}
+                disabled={saving}
+                onPick={(picked) => edit(row, withModel(draft, picked))}
+                onClear={() => edit(row, withModel(draft, ''))}
+              />
+            </td>
+            <td class="eff">
+              <AgentRoutePicker
+                label={copy.agentThinkingCell(row.agent)}
+                value={draft.thinking}
+                none={copy.agentNone}
+                choices={levels}
+                empty={copy.agentNoCatalog}
+                clearLabel={copy.agentClearThinking}
+                disabled={saving}
+                onPick={(picked) => edit(row, withThinking(draft, picked))}
+                onClear={() => edit(row, withThinking(draft, ''))}
+              />
+              {#if problem !== null}
+                <p class="problem" role="status">
+                  {copy.agentUnsafe(
+                    problem.kind === 'unsafe-model' ? problem.model : problem.thinking,
+                  )}
+                </p>
+              {/if}
+            </td>
+          {:else}
+            <td class="mono">{row.model ?? ''}</td>
+            <td class="mono think">{row.thinking ?? ''}</td>
+          {/if}
+          {#if showsTier}<td class="eff">{row.tier ?? ''}</td>{/if}
         </tr>
-      </thead>
-      <tbody>
-        {#each agents as row (row.agent)}
-          {@const draft = draftFor(row)}
-          {@const problem = agentProblem(draft)}
-          <tr>
-            <th scope="row">{row.agent}</th>
-            {#if editing}
-              <td>
-                <AgentRoutePicker
-                  label={copy.agentModelCell(row.agent)}
-                  value={draft.model}
-                  none={copy.agentNone}
-                  choices={catalog}
-                  empty={copy.agentNoCatalog}
-                  clearLabel={copy.agentClearModel}
-                  filterable
-                  searchPlaceholder={copy.agentModelSearch}
-                  noMatch={copy.agentModelNoMatch}
-                  disabled={saving}
-                  onPick={(picked) => edit(row, withModel(draft, picked))}
-                  onClear={() => edit(row, withModel(draft, ''))}
-                />
-              </td>
-              <td class="eff">
-                <AgentRoutePicker
-                  label={copy.agentThinkingCell(row.agent)}
-                  value={draft.thinking}
-                  none={copy.agentNone}
-                  choices={levels}
-                  empty={copy.agentNoCatalog}
-                  clearLabel={copy.agentClearThinking}
-                  disabled={saving}
-                  onPick={(picked) => edit(row, withThinking(draft, picked))}
-                  onClear={() => edit(row, withThinking(draft, ''))}
-                />
-                {#if problem !== null}
-                  <p class="problem" role="status">
-                    {copy.agentUnsafe(
-                      problem.kind === 'unsafe-model' ? problem.model : problem.thinking,
-                    )}
-                  </p>
-                {/if}
-              </td>
-            {:else}
-              <td class="mono">{row.model ?? ''}</td>
-              <td class="mono think">{row.thinking ?? ''}</td>
-            {/if}
-            {#if showsTier}<td class="eff">{row.tier ?? ''}</td>{/if}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {/each}
+    </tbody>
+  </table>
 {/if}
 
 <style>
-  /* The house's own `.agents` table: 13px rows, 11px uppercase headings. One rule
-     per LINE - not per declaration - because this component sits at the eslint
-     200-code-line budget and may not be split (the surface this slice owns lists no
-     second component file); the drawing is what a reader comes here for. */
-  .agents { width: 100%; border-collapse: collapse; font-size: 13px; }
-  /* The box the narrow-card rule measures: a block that is exactly as wide as the
-     card, never as wide as its text. */
-  .agents-box { container-type: inline-size; }
+  /* The house's own `.agents` table: 13.5px rows, 11.5px uppercase headings; the
+     agent column is bounded, the thinking column fixed and narrow, and the model
+     column takes whatever is left so model names read whole. One rule per LINE -
+     not per declaration - because this component sits at the eslint 200-code-line
+     budget and may not be split. */
+  .agents { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13.5px; }
   /* A cell breaks its word when the column it got is narrower than the word: an
-     agent key, a model id and an effort are words with no spaces in them, and a
-     table's min-content - the floor it can never go under - is made of exactly
-     those. Without this the table refused to be narrower than ~450 px. */
+     agent key, a model id and an effort are words with no spaces in them. */
   .agents th, .agents td { overflow-wrap: anywhere; }
-  th { padding: 6px 8px 8px; border-bottom: 1px solid var(--border); color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-align: left; text-transform: uppercase; }
-  tbody th { padding: 5px 8px; border: 0; color: var(--text); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+  th { padding: 6px 8px 8px; border-bottom: 1px solid var(--border); color: var(--faint); font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-align: left; text-transform: uppercase; }
+  th.agentcol { width: 20%; }
+  th.thinkcol { width: 120px; }
+  th.tiercol { width: 72px; }
+  tbody th { padding: 5px 8px; border: 0; color: var(--text); font-size: 13.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
   td { padding: 5px 8px; vertical-align: middle; }
-  .mono { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
+  .mono { color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; }
   .think { color: var(--accent); }
-  /* The effort and tier HEADINGS are words, never broken mid-word: their cells
-     stay nowrap and the table's auto layout gives the column what that word asks
-     for (the 1% is the shrink-to-content hint), taken from the left columns,
-     which wrap safely. The body cells keep the base `anywhere` rule for tokens. */
-  th.eff { width: 1%; text-align: right; white-space: nowrap; overflow-wrap: normal; }
-  td.eff { width: 90px; text-align: right; }
+  /* The effort and tier HEADINGS are words, never broken mid-word; their columns
+     take the fixed widths above and the model column gets the remaining room. */
+  th.eff { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+  td.eff { text-align: right; }
   tbody tr:hover td, tbody tr:hover th { background: var(--surface2); }
-  .problem { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 11.5px; line-height: 1.4; text-align: right; }
-  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
-  /* A NARROW CARD (the status panel's column open, or a small window): the four
-     columns cannot hold their own min-content, so the table stops asking for it and
-     takes the widths the card gives it instead. The heading column gets a share
-     that holds its word; past the last room it clips with an ellipsis rather than
-     break mid-word or grow the profile's horizontal scroller. */
-  @container (max-width: 560px) {
-    .agents { table-layout: fixed; }
-    th.eff { width: 30%; overflow: hidden; text-overflow: ellipsis; }
-  }
+  .problem { margin: 4px 0 0; color: var(--danger, var(--accent)); font-size: 12.5px; line-height: 1.4; text-align: right; }
+  .quiet { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 </style>

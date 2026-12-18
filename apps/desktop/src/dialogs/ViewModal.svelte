@@ -15,6 +15,7 @@
     titleLarge = false,
     fit = false,
     bare = false,
+    profileWide = false,
     headerAction,
     closeLabel,
     onClose = () => {},
@@ -32,6 +33,8 @@
     fit?: boolean
     /** Whether the content draws its own header instead of the shared title row (Perfil). */
     bare?: boolean
+    /** Whether the card takes the wider Perfil width instead of the shared 760px. */
+    profileWide?: boolean
     /** An optional control before the close button in the header. */
     headerAction?: Snippet
     /** The close control's accessible word and tooltip. */
@@ -78,7 +81,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class="ovl" />
     <Dialog.Content
-      class={`dlg wide view-modal${fit ? ' fit' : ''}`}
+      class={`dlg wide view-modal${fit ? ' fit' : ''}${profileWide ? ' profile-wide' : ''}`}
       interactOutsideBehavior="ignore"
       onEscapeKeydown={escape}
       onCloseAutoFocus={(event) => event.preventDefault()}

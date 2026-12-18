@@ -168,15 +168,19 @@
   .vm-action, .vm-close { flex: none; }
   .vm-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
   .vm-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .pvmd-demo { display: flex; height: 220px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
-  .pvmd-left { display: flex; flex-direction: column; gap: 4px; flex: 0 0 170px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface2); font-size: 12px; }
-  .pvmd-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; }
+  .pvmd-demo { display: flex; height: 240px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  .pvmd-left { display: flex; flex-direction: column; gap: 4px; flex: 0 0 190px; padding: 10px; border-right: 1px solid var(--border); background: var(--surface2); font-size: 13px; }
+  .pvmd-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; font-size: 14px; font-weight: 600; }
   .pvmd-row.sel { border-color: var(--accent); background: var(--tint); }
-  .pvmd-row small { color: var(--muted); font-size: 10.5px; }
-  .pvmd-right { flex: 1 1 auto; min-width: 0; padding: 12px 14px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-  .pvmd-right h4 { margin: 0; color: var(--text); font-size: 17px; font-weight: 700; }
-  .pvmd-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 10.5px; font-weight: 600; }
-  .pvmd-panel { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--faint); font-size: 11px; }
+  .pvmd-row small { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .pvmd-pin { border-color: var(--accent); background: var(--tint); color: var(--accent); }
+  .pvmd-right { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+  .pvmd-fixed { flex: none; padding: 12px 14px 6px; border-bottom: 1px solid var(--border); }
+  .pvmd-right h4 { margin: 0; color: var(--text); font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvmd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
+  .pvmd-foot { flex: none; padding: 8px 14px 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--faint); }
+  .pvmd-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 12px; font-weight: 600; }
+  .pvmd-panel { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--faint); font-size: 12px; }
 
   /* menu */
   .menu { min-width: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px 0; overflow: hidden; z-index: 15; }
@@ -708,7 +712,7 @@
               <button class="ic vm-action" type="button" aria-label="Refresh">⟳</button>
               <button class="ic vm-close" type="button" aria-label="Close">×</button>
             </div>
-            <div class="vm-body">Fixed title row, optional action before close, emphasized title (20px/700, line-height 1.2), and a scrolling internal body; top 24px; Perfil uses the bare header (.vm-sr hidden Dialog.Title, own right-column header and X) and keeps height min(680px, calc(100vh - 48px)) while the Usage modal (.dlg.view-modal.fit) sizes to its content with height auto and the same max-height bound (calc(100vh - 48px)); wide dialogs use min(760px, calc(100vw - 48px)).</div>
+            <div class="vm-body">Fixed title row, optional action before close, emphasized title (20px/700, line-height 1.2), and a scrolling internal body; top 24px; Perfil uses the bare header (.vm-sr hidden Dialog.Title, own right-column header and X) and keeps height min(680px, calc(100vh - 48px)) while the Usage modal (.dlg.view-modal.fit) sizes to its content with height auto and the same max-height bound (calc(100vh - 48px)); wide dialogs use min(760px, calc(100vw - 48px)), except the Perfil modal (.dlg.view-modal.profile-wide) which uses min(1080px, calc(100vw - 48px)) so model names have room.</div>
           </div>
           <p class="label">Perfil master-detail</p>
           <div class="pvmd-demo" role="group" aria-label="Perfil master-detail">
@@ -716,14 +720,18 @@
               <strong>Profiles 2</strong>
               <div class="pvmd-row sel"><span>Claude-CommandCode</span><small>In this chat · Default · 13 agents</small></div>
               <div class="pvmd-row"><span>CommandCode</span><small>13 agents · with fallback</small></div>
-              <small style="margin-top:auto">Pin ›</small>
+              <div class="pvmd-row pvmd-pin" aria-pressed="true"><span>Pin ›</span></div>
             </div>
             <div class="pvmd-right">
-              <h4>Claude-CommandCode<span class="pvmd-pill">In this chat</span></h4>
-              <div>13 agents · 2 fallbacks configured</div>
-              <div class="pvmd-panel">FALLBACK · + Add fallback</div>
-              <div class="pvmd-panel">SUBAGENTS · 12 · Model &amp; thinking</div>
-              <div style="margin-top:8px;color:var(--faint)">Applied to this chat when you save. · Cancel · Save changes</div>
+              <div class="pvmd-fixed">
+                <h4>Claude-CommandCode<span class="pvmd-pill">In this chat</span></h4>
+                <div>13 agents · 2 fallbacks configured</div>
+              </div>
+              <div class="pvmd-scroll">
+                <div class="pvmd-panel">FALLBACK · + Add fallback</div>
+                <div class="pvmd-panel">SUBAGENTS · 12 · Model &amp; thinking</div>
+              </div>
+              <div class="pvmd-foot">Applied to this chat when you save. · Cancel · Save changes</div>
             </div>
           </div>
         </div>

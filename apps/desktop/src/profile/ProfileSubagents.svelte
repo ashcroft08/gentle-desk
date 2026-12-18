@@ -41,6 +41,6 @@
   .pvsec { margin-top: 14px; }
   .pvpanel { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
   .pvsechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-  :global(.pvsechead h4) { margin: 0; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
-  .pvhint { margin-left: auto; color: var(--faint); font-size: 11.5px; }
+  :global(.pvsechead h4) { margin: 0; color: var(--faint); font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+  .pvhint { margin-left: auto; color: var(--faint); font-size: 12.5px; }
 </style>

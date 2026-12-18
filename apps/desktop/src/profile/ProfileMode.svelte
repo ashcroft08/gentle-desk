@@ -74,7 +74,7 @@
   :global(.pvmodesec h4) {
     margin: 0 0 6px;
     color: var(--faint);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -99,7 +99,7 @@
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13.5px;
     padding: 5px 12px;
     cursor: pointer;
   }

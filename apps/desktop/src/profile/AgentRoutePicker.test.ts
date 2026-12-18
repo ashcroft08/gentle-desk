@@ -202,10 +202,14 @@ describe('one agent cell and its picker', () => {
 // row, that asked-for width was a floor the row could not go under. The card was
 // then wider than the column the status panel leaves it.
 describe('the width one cell asks for', () => {
-  it('lets the cell shrink inside its row, so the value ellipsizes instead', () => {
+  it('lets the cell shrink and grow inside its row, so it takes the room the column gives', () => {
     const cell = rule('.cell')
 
     expect(cell).toContain('min-width: 0')
+    expect(cell).toContain('flex: 1 1 auto')
+    expect(rule('.field')).toContain('width: 100%')
+    expect(rule('.field')).toContain('min-width: 0')
+    expect(rule('.v')).toContain('min-width: 0')
     expect(rule('.v')).toContain('text-overflow: ellipsis')
   })
 

@@ -239,12 +239,12 @@ describe('the agents of one profile, editable', () => {
   })
 })
 
-// THE COLUMN THE TABLE GETS (the maintainer's horizontal scrollbar in Profile):
-// the table is four columns of values that never wrap - an agent key, a model id
-// up to ~35 characters, an effort - plus a 90 px effort column, and a table's
-// min-content is a floor it cannot go under. With the status panel's 320 px column
-// open the card is narrower than that floor, so the table ran past the card and
-// the profile's own scroller drew a horizontal bar under everything.
+// THE COLUMN WIDTHS THE TABLE GIVES (profile-master-detail, S6): the model column
+// takes whatever the table has left, so model names read whole at normal window
+// widths, while the agent column stays bounded and the thinking column fixed and
+// narrow. `table-layout: fixed` takes the columns from the table, never from the
+// text: a table that asks for its min-content cannot be narrower than it, and the
+// model column would be squeezed by long agent names.
 //
 // The stylesheet is read as TEXT out of the component's own `<style>` block, the
 // way `ProfileTip.test.ts` reads its own: jsdom lays nothing out.
@@ -253,39 +253,32 @@ describe('the width the table asks for', () => {
     expect(rule('.agents th, .agents td')).toContain('overflow-wrap: anywhere')
   })
 
-  it('stops asking for its min-content when the card is narrow', () => {
-    // `table-layout: fixed` takes the columns from the card, never from the text:
-    // a table that asks for its min-content cannot be narrower than it.
-    const narrow = SHEET.slice(SHEET.indexOf('@container'))
+  it('takes its column widths from the table, never from the text', () => {
+    const table = rule('.agents')
 
-    expect(SHEET).toContain('@container')
-    expect(narrow).toContain('.agents')
-    expect(narrow).toContain('table-layout: fixed')
+    expect(table).toContain('table-layout: fixed')
+    expect(table).toContain('width: 100%')
   })
 
-  it('measures itself against the box the card gives it, not the window', () => {
-    // A container query answers for the CARD, which is what the panel's column
-    // changes; the window says nothing about it.
-    expect(rule('.agents-box')).toContain('container-type: inline-size')
+  it('bounds the agent column, fixes a narrow thinking column and leaves the model the rest', () => {
+    expect(rule('th.agentcol')).toContain('width: 20%')
+    expect(rule('th.thinkcol')).toContain('width: 120px')
+    expect(rule('th.tiercol')).toContain('width: 72px')
+    // The model column declares no width: fixed layout gives it what the others leave.
+    expect(rule('th.modelcol')).toBe('')
+    expect(rule('th.eff')).not.toContain('width:')
+    expect(rule('td.eff')).not.toContain('width:')
   })
 
-  it('draws the table inside that measured box', () => {
-    draw()
-
-    const box = document.querySelector('.agents-box')
-    expect(box).not.toBeNull()
-    expect(box?.querySelector('table.agents')).not.toBeNull()
-  })
-
-  // The maintainer's Â«en la parte de perfil un pequeÃ±o arreglo ... esa palabra
-  // hay suficiente espacio a su izquierdaÂ»: the 90 px effort/tier column plus the
-  // base `overflow-wrap: anywhere` broke "RAZONAMIENTO" as "RAZONAMIE / NTO". The
-  // HEADING must stay whole while the body cells keep breaking long tokens.
+  // The maintainer's «en la parte de perfil un pequeño arreglo ... esa palabra
+  // hay suficiente espacio a su izquierda»: the effort/tier headings must stay
+  // whole while the body cells keep breaking long tokens.
   it('never breaks the effort and tier headings mid-word, and keeps body cells wrappable', () => {
     const head = rule('th.eff')
 
     expect(head).toContain('white-space: nowrap')
     expect(head).toContain('overflow-wrap: normal')
+    expect(head).toContain('text-align: right')
     // Long agent keys, model ids and effort values still break in the body.
     expect(rule('.agents th, .agents td')).toContain('overflow-wrap: anywhere')
     const body = rule('td.eff')
@@ -294,24 +287,13 @@ describe('the width the table asks for', () => {
     expect(body).not.toContain('overflow-wrap: normal')
   })
 
-  it('lets the heading column take the width its word asks for, not a hard 90 px', () => {
-    const head = rule('th.eff')
+  it('gives each column heading its own width class in the table', () => {
+    draw()
 
-    expect(head).not.toContain('width: 90px')
-    expect(head).toContain('width: 1%')
-  })
-
-  // In the narrow card (status panel open) the fixed layout takes the column
-  // widths from the card: the heading column gets a share that holds the word,
-  // and past the last room it clips with an ellipsis instead of breaking
-  // mid-word or growing the profile's horizontal scroller.
-  it('keeps the heading whole inside a narrow card instead of scrolling sideways', () => {
-    const narrow = SHEET.slice(SHEET.indexOf('@container'))
-    const head = narrow.match(/th\.eff\s*\{([^}]*)\}/)?.[1] ?? ''
-
-    expect(head).toContain('width: 30%')
-    expect(head).toContain('overflow: hidden')
-    expect(head).toContain('text-overflow: ellipsis')
-    expect(head).not.toContain('white-space: normal')
+    const headers = screen.getAllByRole('columnheader')
+    expect(headers[0].classList.contains('agentcol')).toBe(true)
+    expect(headers[1].classList.contains('modelcol')).toBe(true)
+    expect(headers[2].classList.contains('thinkcol')).toBe(true)
+    expect(headers[3].classList.contains('tiercol')).toBe(true)
   })
 })

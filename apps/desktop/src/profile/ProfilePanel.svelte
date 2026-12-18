@@ -257,9 +257,9 @@
   .pvsimple { position: relative; flex: 1 1 auto; min-height: 0; padding: 22px 24px 26px; overflow: auto; }
   .pvnotice { max-width: var(--chat-max); margin: 0 auto; }
   .pvready .pvbanner { margin: 10px 18px 0; }
-  .pvquiet { max-width: var(--chat-max); margin: 0 auto; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-  .pvfail { margin: 10px 0 0; color: var(--danger); font-size: 12px; line-height: 1.5; }
-  .pvanswers { margin-top: 10px; color: var(--text); font-size: 12px; line-height: 1.55; }
+  .pvquiet { max-width: var(--chat-max); margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .pvfail { margin: 10px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
+  .pvanswers { margin-top: 10px; color: var(--text); font-size: 13px; line-height: 1.55; }
   .pvanswer { margin: 0; white-space: pre-wrap; }
   .pvclose { position: absolute; top: 12px; right: 14px; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
   .pvclose:hover { background: var(--surface2); color: var(--text); }

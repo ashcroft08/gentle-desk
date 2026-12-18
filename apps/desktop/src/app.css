@@ -2299,6 +2299,14 @@ p {
   width: min(760px, calc(100vw - 48px));
 }
 
+/* The Perfil modal's own width (profile-master-detail, S6): wider than the shared
+   760px view card where the window allows, so the master-detail columns and the
+   model names in the orchestrator, fallback and subagent rows have room. Usage and
+   every other view modal keep the shared width. */
+.dlg.view-modal.profile-wide {
+  width: min(1080px, calc(100vw - 48px));
+}
+
 /* The view modals (modals-views T1, S1-S2): Uso and Perfil open over the chat as
    wide cards bounded to the window, with a fixed title row, a close control and
    an internal scrolling body. No transform, so a nested fixed dialog stays placed

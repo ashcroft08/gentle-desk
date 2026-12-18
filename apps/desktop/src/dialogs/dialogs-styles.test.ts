@@ -32,6 +32,13 @@ describe('the dialog card stays inside the window', () => {
     expect(wide).toContain('width: min(760px, calc(100vw - 48px))')
   })
 
+  it('gives the Perfil modal its own wider card while the other view modals keep 760px', () => {
+    const profile = ruleIn(APP_CSS, '.dlg.view-modal.profile-wide')
+
+    expect(profile).toContain('width: min(1080px, calc(100vw - 48px))')
+    expect(ruleIn(APP_CSS, '.dlg.wide')).toContain('width: min(760px, calc(100vw - 48px))')
+  })
+
   it('keeps the Perfil modal at the fixed view-modal height and lets the Usage modal fit its content', () => {
     const modal = ruleIn(APP_CSS, '.dlg.view-modal')
     expect(modal).toContain('height: min(680px, calc(100vh - 48px))')

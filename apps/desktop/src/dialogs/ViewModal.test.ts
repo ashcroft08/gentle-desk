@@ -34,6 +34,7 @@ describe('the view modal', () => {
     expect(document.querySelector('.vm-head.title-large')).toBeNull()
     expect(document.querySelector('.dlg.view-modal.fit')).toBeNull()
     expect(document.querySelector('.vm-action')).toBeNull()
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeNull()
   })
 
   it('emphasizes the title and fits its content only when asked, with an optional header action', () => {
@@ -84,6 +85,25 @@ describe('the view modal', () => {
     expect(document.querySelector('.vm-sr')).toBeTruthy()
     // The view draws its own close control in the bare layout.
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeNull()
+  })
+
+  it('marks the wide Perfil card only when asked, leaving the Usage modal at the shared width', () => {
+    const children = createRawSnippet(() => ({ render: () => '<p>Profile body</p>' }))
+    render(ViewModal, {
+      props: {
+        open: true,
+        title: 'Profile',
+        titleName: 'Profile',
+        bare: true,
+        profileWide: true,
+        closeLabel: 'Close',
+        children,
+      },
+    })
+
+    expect(document.querySelector('.dlg.view-modal.profile-wide')).toBeTruthy()
+    expect(document.querySelector('.dlg.view-modal.fit')).toBeNull()
   })
 
   it('closes from its close control and reports the close', async () => {

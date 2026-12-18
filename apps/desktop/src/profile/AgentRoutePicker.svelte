@@ -253,18 +253,18 @@
   /* The artboard's `.cellpop`: the field and its popover, the popover over the
      row rather than inside it. One rule per LINE - not per declaration - because
      this component sits at the eslint 200-code-line budget the house keeps. */
-  .cell { position: relative; min-width: 0; }
-  .field { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
+  .cell { position: relative; min-width: 0; flex: 1 1 auto; }
+  .field { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font-size: 13.5px; cursor: pointer; text-align: left; }
   .field:hover:not(:disabled) { border-color: var(--border); background: var(--surface2); }
   .field:disabled { color: var(--muted); cursor: default; }
-  .v { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v.none { color: var(--faint); }
   .chev { display: inline-flex; color: var(--faint); font-size: 10px; }
-  .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; }
+  .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; }
   .route-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 260px; max-height: 280px; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 28px rgb(0 0 0 / 45%); }
   .route-pop.end { left: auto; right: 0; }
   .options { margin: 0; padding: 0; list-style: none; }
-  .opt { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
+  .opt { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; text-align: left; }
   .opt:hover { background: var(--tint); }
   .opt[aria-selected='true'] { background: var(--tint); color: var(--accent); }
   /* The row the arrows moved to: the composer's own highlight (a filled row), so
@@ -272,10 +272,10 @@
   .opt.active { background: var(--surface2); }
   /* The composer's field, mirrored from app.css `.popover .filter` under this
      component's OWN class: the sizes travel, the global name does not. */
-  .route-search { box-sizing: border-box; width: 100%; margin: 2px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; }
+  .route-search { box-sizing: border-box; width: 100%; margin: 2px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: none; }
   .route-search:focus { border-color: var(--accent); }
-  .hint { color: var(--faint); font-size: 11px; }
-  .empty { padding: 5px 7px; color: var(--muted); font-size: 12px; }
-  .clear { width: 100%; margin-top: 2px; padding: 5px 7px; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; text-align: left; }
+  .hint { color: var(--faint); font-size: 12px; }
+  .empty { padding: 5px 7px; color: var(--muted); font-size: 13px; }
+  .clear { width: 100%; margin-top: 2px; padding: 5px 7px; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; text-align: left; }
   .clear:hover { color: var(--text); }
 </style>

@@ -132,22 +132,24 @@
 <svelte:window onkeydown={escape} />
 
 <section class="pve" aria-label={profile.name} bind:this={root}>
-  <ProfileEditorHead
-    {profile}
-    {view}
-    {copy}
-    {chatId}
-    {used}
-    {isDefault}
-    {saving}
-    {applying}
-    {closeLabel}
-    {onApply}
-    {onClose}
-  />
-  <p class="pvesub">{subline}</p>
+  <div class="pvefixed">
+    <ProfileEditorHead
+      {profile}
+      {view}
+      {copy}
+      {chatId}
+      {used}
+      {isDefault}
+      {saving}
+      {applying}
+      {closeLabel}
+      {onApply}
+      {onClose}
+    />
+    <p class="pvesub">{subline}</p>
+  </div>
 
-  <div class="pvebody">
+  <div class="pvescroll">
     <div class="pvswitchrow">
       <ProfileMode {profile} mode={modeFor(draft, profile)} {copy} {saving}
         onPick={(mode) => onDraft(withMode(draft, mode))}
@@ -189,25 +191,26 @@
       {saving}
       onEdit={(agent, next) => onDraft(withRow(draft, agent, next))}
     />
-
-    <ProfileFoot
-      copy={copy.card}
-      {count}
-      canSave={allowed}
-      {saving}
-      {applying}
-      {failures}
-      {applyFailed}
-      onCancel={onCancel}
-      onSave={save}
-    />
   </div>
+
+  <ProfileFoot
+    copy={copy.card}
+    {count}
+    canSave={allowed}
+    {saving} {applying}
+    {failures}
+    {applyFailed}
+    onCancel={onCancel}
+    onSave={save}
+  />
 </section>
 
 <style>
-  /* Right editor: header, switches row, panels and footer; one rule per line. */
-  .pve { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 18px 20px 20px; }
-  .pvesub { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-  .pvebody { min-height: 0; }
-  .pvswitchrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin-top: 2px; }
+  /* Right editor: fixed header and footer, with only the middle body scrolling
+     (profile-master-detail, S7); one rule per line. */
+  .pve { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+  .pvefixed { flex: none; padding: 16px 20px 6px; }
+  .pvescroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 20px 16px; }
+  .pvesub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .pvswitchrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin-top: 0; }
 </style>

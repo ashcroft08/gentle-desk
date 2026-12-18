@@ -148,15 +148,14 @@
   <ProfileList
     {view} {copy} {chatId} {saving} {used} {profilesRead}
     rows={displayRows} {selectedName} {manageLine} {pinSummary}
-    pinsOpen={showPins} onSelect={select} onPin={() => (showPins = true)}
+    pinsOpen={showPins} onSelect={select} onPin={() => (showPins = !showPins)}
   />
 
   <div class="pvright">
     {#if showPins}
       <ProfilePinsView
         pins={view.pins} read={pinsRead} {copy} {defined} {saving}
-        failed={pinFailed} {closeLabel} onSave={onSavePin}
-        onBack={() => (showPins = false)} {onClose}
+        failed={pinFailed} {closeLabel} onSave={onSavePin} {onClose}
       />
     {:else if selected === null}
       <!-- The left column already says there is no profile or store to show. -->
