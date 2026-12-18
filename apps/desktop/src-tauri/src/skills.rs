@@ -83,8 +83,10 @@ mod tests {
         );
         let written = fs::read_to_string(root.join("SKILL.md")).unwrap();
         assert_eq!(written, D2_SKILL);
-        assert!(written.starts_with("---\nname: d2-diagrams\n"));
-        assert!(written.contains("```d2"));
+        // A Windows checkout may carry CRLF; the frontmatter survives either ending.
+        let normalized = written.replace("\r\n", "\n");
+        assert!(normalized.starts_with("---\nname: d2-diagrams\n"));
+        assert!(normalized.contains("```d2"));
     }
 
     #[test]
