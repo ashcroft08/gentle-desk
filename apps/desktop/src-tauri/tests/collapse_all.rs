@@ -65,9 +65,7 @@ fn collapse_all_with_everything_already_folded_writes_nothing() {
     let path = dir.path().join("config.json");
     let holder = holder_at(&path);
     let one = folder(dir.path(), "one");
-    holder.update_config(|config| {
-        config.add_workspace(&one) && config.set_collapsed(&one, true)
-    });
+    holder.update_config(|config| config.add_workspace(&one) && config.set_collapsed(&one, true));
     wait_for("the first fold to reach the file", || {
         app_config::load(&path)
             .config
