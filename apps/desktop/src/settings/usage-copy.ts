@@ -1,22 +1,27 @@
-// The Usage pane's words (settings-0.1.12 S6's deferred half). Plain, and no file
-// name of anyone's: the user is told what the numbers are, where they come from, and
-// what the one button does.
+// The Usage pane's words (Límites de uso). Plain, and no file name of anyone's:
+// the user is told what the numbers are, where they come from, and what the one
+// button does.
 //
 // 0.2.0 (S3, D4): those words are written in BOTH languages here - one dictionary
-// per language and a builder that answers the whole object, so the two lines that
-// carry the shell's own reason and plan stay functions and no string-keyed lookup is
-// introduced. The English column is what the pane has drawn since 0.1.12, unchanged;
-// the Spanish one is neutral - no voseo, no regionalisms - and keeps its accents.
+// per language and a builder that answers the whole object, so the lines that
+// carry the shell's own reason, plan and countdown stay functions and no
+// string-keyed lookup is introduced. The Spanish column is neutral - no voseo,
+// no regionalisms - and keeps its accents.
 //
 // The rule the pane repeats wherever it can: a provider without credentials is
 // drawn as "no data", never as a used-up plan.
 //
-// What does NOT move: the provider names, the plan names, the window labels, the
-// shares and the countdowns, which are the shell's own readings (D7).
+// What does NOT move: the provider names, the plan names, the shares and the
+// wait itself, which are the shell's own readings (D7). The pane owns the
+// wording around them (window labels and countdown wording).
 import type { LanguageView } from '../contract/bindings'
 
 /** The Usage pane's own words for one language. */
 export interface UsageCopy {
+  /** The modal header: its title, the quiet "Now" beside it and the refresh action. */
+  title: string
+  now: string
+  refresh: string
   /** Before the first answer, and while the read runs (the shell's own sources). */
   reading: string
   /**
@@ -36,6 +41,13 @@ export interface UsageCopy {
   /** The two actions every state offers, when they apply. */
   checkAgain: string
   retrySafe: string
+  /** The window labels the pane owns; unknown shell labels travel untouched. */
+  week: string
+  credits: string
+  fiveHours: string
+  /** "resets now" / "resets in 4h": the wording around the shell's wait. */
+  resetsNow: string
+  resetsIn: (wait: string) => string
   /** One provider's own words: its plan, a no-data answer, and a reached limit. */
   plan: (plan: string) => string
   noData: string
@@ -53,8 +65,11 @@ export interface UsageCopy {
   note: string
 }
 
-/** English: the words the pane already drew. */
+/** English: the words the pane draws. */
 const ENGLISH: UsageCopy = {
+  title: 'Usage limits',
+  now: 'Now',
+  refresh: 'Refresh',
   reading: 'Reading the usage...',
   cannotRead: (reason) => `Could not read the usage: ${reason}`,
   notRead: 'The usage has not been read yet.',
@@ -66,7 +81,12 @@ const ENGLISH: UsageCopy = {
     "Install opens a terminal window and runs the shell's own installer; read what it says there.",
   checkAgain: 'Check again',
   retrySafe: 'Checking again is safe.',
-  plan: (plan) => `Plan: ${plan}`,
+  week: 'Weekly',
+  credits: 'Credits',
+  fiveHours: '5 h',
+  resetsNow: 'resets now',
+  resetsIn: (wait) => `resets in ${wait}`,
+  plan: (plan) => plan,
   noData: 'No data',
   noDataWhy: 'A provider without credentials reports no data, never 0%.',
   limitReached: 'Limit reached',
@@ -78,6 +98,9 @@ const ENGLISH: UsageCopy = {
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 const SPANISH: typeof ENGLISH = {
+  title: 'Límites de uso',
+  now: 'Ahora',
+  refresh: 'Actualizar',
   reading: 'Leyendo el uso...',
   cannotRead: (reason) => `No se pudo leer el uso: ${reason}`,
   notRead: 'Todavía no se ha leído el uso.',
@@ -89,9 +112,13 @@ const SPANISH: typeof ENGLISH = {
     'Instalar abre una ventana de terminal y ejecuta el instalador de la shell; lee lo que dice allí.',
   checkAgain: 'Comprobar de nuevo',
   retrySafe: 'Volver a comprobar es seguro.',
-  // `Plan` is the same word in Spanish, so the line reads the same: the plan it
-  // carries is the shell's and is never touched.
-  plan: (plan) => `Plan: ${plan}`,
+  week: 'Semanal',
+  credits: 'Créditos',
+  fiveHours: '5 h',
+  resetsNow: 'reinicia ahora',
+  resetsIn: (wait) => `reinicia en ${wait}`,
+  // The plan/account name is the shell's reading and is drawn untouched (D7).
+  plan: (plan) => plan,
   noData: 'Sin datos',
   noDataWhy: 'Un proveedor sin credenciales informa "sin datos", nunca 0%.',
   limitReached: 'Límite alcanzado',
@@ -104,4 +131,27 @@ const SPANISH: typeof ENGLISH = {
 /** The pane's own words in `language`, the whole dictionary at once (D4). */
 export function usageCopy(language: LanguageView): typeof ENGLISH {
   return language === 'es' ? SPANISH : ENGLISH
+}
+
+/** The pane's label for a window the shell reported, in the current language. */
+export function windowLabel(copy: UsageCopy, label: string): string {
+  const key = label.trim().toLowerCase()
+  if (key === 'week') return copy.week
+  if (key === 'billing') return copy.credits
+  if (key === '5h' || key === '5 h') return copy.fiveHours
+  return label
+}
+
+/**
+ * The countdown in the current language, keeping the shell's own wait word
+ * ("4h", "7d") intact. An unknown phrase travels untouched rather than guessed.
+ */
+export function countdownText(copy: UsageCopy, resets: string | null): string | null {
+  if (resets === null) return null
+  const text = resets.trim()
+  if (text === 'resets now' || text === 'reinicia ahora') return copy.resetsNow
+  for (const prefix of ['resets in ', 'reinicia en ']) {
+    if (text.startsWith(prefix)) return copy.resetsIn(text.slice(prefix.length))
+  }
+  return resets
 }

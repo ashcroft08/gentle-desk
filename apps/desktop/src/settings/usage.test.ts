@@ -66,11 +66,52 @@ describe('the Usage pane state', () => {
     expect(near.width).toBe('5%')
     expect(near.tone).toBe('normal')
     expect(near.resets).toBe('resets in 2h')
+    expect(near.reached).toBe(false)
 
     // 88% is past the warning step of the reader's own scale.
     expect(far.percent).toBe(88)
     expect(far.tone).toBe('warning')
     expect(far.resets).toBe('resets in 6d')
+    expect(far.reached).toBe(false)
+    expect(state.providers[0].reached).toBe(false)
+  })
+
+  it('marks a provider and its window reached when the limit is marked or a window hits 100%', () => {
+    const marked = paneOf(
+      usage({
+        providers: [
+          provider({
+            provider: 'marked',
+            limits: [
+              {
+                name: 'credits',
+                limit_reached: true,
+                windows: [{ label: 'billing', used_percent: 44, resets_in: null }],
+              },
+            ],
+          }),
+          provider({
+            provider: 'full',
+            limits: [
+              {
+                name: 'week',
+                limit_reached: false,
+                windows: [{ label: 'week', used_percent: 100, resets_in: null }],
+              },
+            ],
+          }),
+        ],
+      }),
+    )
+    if (marked.kind !== 'installed') throw new Error('installed expected')
+
+    const byName = Object.fromEntries(marked.providers.map((row) => [row.provider, row]))
+    expect(byName.marked.reached).toBe(true)
+    expect(byName.marked.limits[0].reached).toBe(true)
+    expect(byName.marked.limits[0].windows[0].reached).toBe(true)
+    expect(byName.full.reached).toBe(true)
+    expect(byName.full.limits[0].reached).toBe(true)
+    expect(byName.full.limits[0].windows[0].reached).toBe(true)
   })
 
   it('never lets a reading past its own ends overflow the gauge', () => {
@@ -95,7 +136,9 @@ describe('the Usage pane state', () => {
     expect(window.percent).toBe(140)
     expect(window.width).toBe('100%')
     expect(window.tone).toBe('danger')
+    expect(window.reached).toBe(true)
     expect(state.providers[0].limits[0].reached).toBe(true)
+    expect(state.providers[0].reached).toBe(true)
   })
 
   it('leaves out a window the contract could not carry a share for, never drawing it as 0%', () => {

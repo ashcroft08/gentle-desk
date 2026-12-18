@@ -5,7 +5,9 @@
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { createRawSnippet } from 'svelte'
 import APP_CSS from '../app.css?raw'
+import ViewModal from './ViewModal.svelte'
 import ViewModalHost from '../test-support/ViewModalHost.svelte'
 
 afterEach(cleanup)
@@ -26,6 +28,32 @@ describe('the view modal', () => {
     expect(screen.getByRole('heading', { name: 'Usage' })).toBeTruthy()
     expect(screen.getByText('Modal body')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    // The default header carries no subtitle and no extra action.
+    expect(document.querySelector('.vm-sub')).toBeNull()
+    expect(document.querySelector('.vm-action')).toBeNull()
+  })
+
+  it('draws an optional subtitle beside the title and an optional header action', () => {
+    const children = createRawSnippet(() => ({ render: () => '<p>Modal body</p>' }))
+    const headerAction = createRawSnippet(() => ({
+      render: () => '<button class="vm-action" type="button">Refresh</button>',
+    }))
+    render(ViewModal, {
+      props: {
+        open: true,
+        title: 'Usage limits',
+        subtitle: 'Now',
+        closeLabel: 'Close',
+        children,
+        headerAction,
+      },
+    })
+
+    expect(screen.getByRole('heading', { name: 'Usage limits' })).toBeTruthy()
+    expect(screen.getByText('Now')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(document.querySelector('.vm-head.with-sub')).toBeTruthy()
   })
 
   it('closes from its close control and reports the close', async () => {
@@ -109,5 +137,13 @@ describe('the view modal', () => {
     expect(body).toContain('overflow: hidden')
     // The contents scroll inside that body (the Usage pane and the Profile tab).
     expect(ruleIn(APP_CSS, '.settings-pane')).toContain('overflow-y: auto')
+  })
+
+  it('styles the optional subtitle and header action without changing the plain header', () => {
+    const head = ruleIn(APP_CSS, '.vm-head')
+    expect(head).toContain('display: flex')
+    expect(ruleIn(APP_CSS, '.vm-head .dt')).toContain('flex: 1')
+    expect(ruleIn(APP_CSS, '.vm-sub')).toContain('color: var(--muted)')
+    expect(ruleIn(APP_CSS, '.vm-head.with-sub .dt')).toContain('font-weight: 700')
   })
 })

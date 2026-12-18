@@ -1,12 +1,11 @@
-// The Usage pane (settings-0.1.12 S6's deferred half; settings-redesign S8, L5,
-// L7): the subscription usage the shell's own sources report, as the maintainer
-// asked for it - per provider its name and plan on one line, then one sub-heading
-// per limit and one row per window with a small gauge and the countdown to its
-// reset, all of it on ONE four-column grid declared once (D1, D2, D4). No card:
-// a provider is a section of the whole column, separated from the next by a
-// hairline and its own air (R1). A provider with no credentials says "no data";
-// the pane never turns that into a zero, and a provider with no windows says so
-// in its own sentence (D3).
+// The Usage pane (Límites de uso): the subscription usage the shell's own
+// sources report, drawn as one rounded card per provider on a slightly lighter
+// dark surface. Each card names the provider on the left and either the plan or
+// a red "Limit reached" pill on the right; under it one row per window with the
+// window label, a rounded gauge and the right-aligned share + countdown line
+// ("4% · resets in 4h"). A provider with no credentials says "no data" and is
+// never drawn as a zero, and a provider with no windows says so in its own
+// sentence.
 //
 // The pane reads NOTHING (settings-snapshot): the dialog's one load already
 // ran the sources, so appearing costs no run. "Check again" asks the dialog for
@@ -21,7 +20,7 @@ import APP_CSS from '../app.css?raw'
 import UsagePane from './UsagePane.svelte'
 import { usageCopy } from './usage-copy'
 
-/** The pane's own words in English, read through the dictionary (0.2.0, D4). */
+/** The pane's own words in English, read through the dictionary. */
 const copy = usageCopy('en')
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -35,7 +34,7 @@ beforeEach(() => {
   setHandler('open_terminal', () => null)
 })
 
-/** The real document this machine's sources printed, as the pane receives it. */
+/** The reference's three providers, plus a no-data source that is not drawn. */
 function installed(): UsageView {
   return {
     status: { type: 'Installed' },
@@ -50,23 +49,47 @@ function installed(): UsageView {
       {
         provider: 'commandcode',
         status: 'Ok',
-        plan: 'individual goat',
+        plan: 'Individual',
         error: null,
         limits: [
           {
             name: 'command code',
             limit_reached: false,
             windows: [
-              { label: '5h', used_percent: 4.6771898400000005, resets_in: 'resets in 2h' },
-              { label: 'week', used_percent: 88.272975324, resets_in: 'resets in 6d' },
+              { label: '5h', used_percent: 4.6771898400000005, resets_in: 'resets in 4h' },
+              { label: 'week', used_percent: 38.8, resets_in: 'resets in 6d' },
             ],
           },
           {
             name: 'credits',
+            limit_reached: false,
+            windows: [{ label: 'billing', used_percent: 58.2, resets_in: 'resets in 22d' }],
+          },
+        ],
+      },
+      {
+        provider: 'gemini',
+        status: 'Ok',
+        plan: null,
+        error: null,
+        limits: [
+          {
+            name: 'Gemini Models',
             limit_reached: true,
-            windows: [
-              { label: 'billing', used_percent: 44.13765581735515, resets_in: 'resets in 30d' },
-            ],
+            windows: [{ label: 'week', used_percent: 100, resets_in: 'resets in 7d' }],
+          },
+        ],
+      },
+      {
+        provider: 'claude-bridge',
+        status: 'Ok',
+        plan: 'Plan Pro',
+        error: null,
+        limits: [
+          {
+            name: 'claude',
+            limit_reached: false,
+            windows: [{ label: 'week', used_percent: 51, resets_in: 'resets in 4d' }],
           },
         ],
       },
@@ -89,70 +112,85 @@ function draw(
 }
 
 describe('the Usage pane', () => {
-  it('draws each provider as a full-column section named by its heading (S8, D1)', () => {
+  it('draws one rounded card per provider, sorted by peak usage and named by its heading', () => {
     const pane = draw()
 
     // Only the providers with a reading are drawn (the fixture's opencode-go
     // answered no data, as a machine without that credential does), and the one
     // spending most comes first.
-    const sections = [...pane.querySelectorAll('section.uprov')]
-    expect(sections).toHaveLength(1)
-
-    const head = sections[0].querySelector('.uprov-head') as HTMLElement
-    const name = head.querySelector('h4.uname') as HTMLElement
-    expect(name.textContent).toBe('commandcode')
-    // The section is NAMED by that heading, never by a bare glyph or a plan.
-    const labelled = sections[0].getAttribute('aria-labelledby')
-    expect(labelled).toBe(name.id)
-    expect(document.getElementById(labelled as string)).toBe(name)
-    // The plan sits at the right edge of the same line (D1).
-    expect(head.querySelector('.uplan')?.textContent).toBe('Plan: individual goat')
+    const cards = [...pane.querySelectorAll('section.ucard')]
+    expect(cards).toHaveLength(3)
+    expect(cards.map((card) => card.querySelector('.uname')?.textContent)).toEqual([
+      'gemini',
+      'commandcode',
+      'claude-bridge',
+    ])
+    for (const card of cards) {
+      const name = card.querySelector('h4.uname') as HTMLElement
+      const labelled = card.getAttribute('aria-labelledby')
+      expect(labelled).toBe(name.id)
+      expect(document.getElementById(labelled as string)).toBe(name)
+    }
   })
 
-  it('draws one row per window on the four columns, with the gauge and the share', () => {
+  it('puts the plan or the reached badge on the card header right', () => {
+    const pane = draw()
+
+    const [gemini, commandcode, claude] = [...pane.querySelectorAll('section.ucard')]
+    // Reached: red pill with the word, and no plan pretending otherwise.
+    expect(gemini.querySelector('.ubadge')?.textContent).toBe(copy.limitReached)
+    expect(gemini.querySelector('.uplan')).toBeNull()
+    // Not reached: the muted plan/account name.
+    expect(commandcode.querySelector('.uplan')?.textContent).toBe('Individual')
+    expect(commandcode.querySelector('.ubadge')).toBeNull()
+    expect(claude.querySelector('.uplan')?.textContent).toBe('Plan Pro')
+  })
+
+  it('draws one row per window with localized label, gauge and share line', () => {
     const pane = draw()
 
     const rows = [...pane.querySelectorAll('.uwindow')]
+    // One flattened row per window: Gemini's week, Command Code's 5h + week +
+    // billing, Claude's week. Limit sub-headings are gone.
     expect(rows.map((row) => row.querySelector('.ulabel')?.textContent)).toEqual([
-      '5h',
-      'week',
-      'billing',
+      'Weekly',
+      '5 h',
+      'Weekly',
+      'Credits',
+      'Weekly',
     ])
-    // The gauge is the context chip's language: a bar and the rounded share.
-    expect(rows[0].querySelector('.upercent')?.textContent).toBe('5%')
-    expect(rows[1].querySelector('.upercent')?.textContent).toBe('88%')
-    expect(rows[1].textContent).toContain('resets in 6d')
-    expect((rows[1].querySelector('.ubar i') as HTMLElement).style.width).toBe('88%')
-    // Four cells per row, in the order the grid declares them.
+    expect(pane.querySelector('.ulimit-head')).toBeNull()
+
+    // The right-hand cell reads "X% · countdown", right-aligned, with the
+    // percentage split from the muted rest.
+    expect(rows[1].querySelector('.ushare')?.textContent).toBe('5% · resets in 4h')
+    expect(rows[1].querySelector('.upercent')?.textContent).toBe('5%')
+    expect((rows[1].querySelector('.ubar i') as HTMLElement).style.width).toBe('5%')
+    expect(rows[1].querySelector('.ubar.danger')).toBeNull()
+    expect(rows[1].querySelector('.upercent.reached')).toBeNull()
+
+    expect(rows[2].querySelector('.ushare')?.textContent).toBe('39% · resets in 6d')
+    expect(rows[3].querySelector('.ushare')?.textContent).toBe('58% · resets in 22d')
+    expect(rows[3].querySelector('.ulabel')?.textContent).toBe('Credits')
+    expect(rows[4].querySelector('.ushare')?.textContent).toBe('51% · resets in 4d')
+
+    // Three cells per row, in the order the line reads.
     expect([...rows[0].children].map((cell) => cell.className.split(' ')[0])).toEqual([
       'ulabel',
       'ubar',
-      'upercent',
-      'ureset',
+      'ushare',
     ])
   })
 
-  it('names each limit as a quiet sub-heading and marks the one it reached (D2)', () => {
+  it('marks a reached / 100% window in salmon and carries the word in the badge', () => {
     const pane = draw()
 
-    expect(
-      [...pane.querySelectorAll('.ulimit-head')].map((head) =>
-        (head.querySelector('.ulimit-name') as HTMLElement).textContent,
-      ),
-    ).toEqual(['command code', 'credits'])
-    // The provider's own mark reaches the row it belongs to.
-    const reached = [...pane.querySelectorAll('.ulimit.reached')]
-    expect(reached).toHaveLength(1)
-    expect(reached[0].querySelector('.ulimit-head .tag')?.textContent).toBe(copy.limitReached)
-  })
-
-  it('leaves no card anywhere: the grid is the whole column', () => {
-    const pane = draw()
-
-    expect(pane.querySelector('.usecs')).toBeTruthy()
-    expect(pane.querySelector('.card')).toBeNull()
-    expect(pane.querySelector('.usage-provider')).toBeNull()
-    expect(pane.querySelector('.ucards')).toBeNull()
+    const [gemini] = [...pane.querySelectorAll('section.ucard')]
+    const reached = gemini.querySelector('.uwindow') as HTMLElement
+    expect(reached.querySelector('.ubar.danger')).toBeTruthy()
+    expect(reached.querySelector('.upercent.reached')?.textContent).toBe('100%')
+    expect(reached.querySelector('.ushare')?.textContent).toBe('100% · resets in 7d')
+    expect(gemini.querySelector('.ubadge')?.textContent).toBe(copy.limitReached)
   })
 
   it('does not list a provider with no credentials, and never draws it as 0%', () => {
@@ -166,8 +204,6 @@ describe('the Usage pane', () => {
     }
   })
 
-  // D3: a provider that reported no window has its own sentence, and never the
-  // one the pane says when the sources named no provider at all.
   it('says a provider has no windows instead of borrowing the no-provider line', () => {
     const pane = draw({
       status: { type: 'Installed' },
@@ -175,7 +211,7 @@ describe('the Usage pane', () => {
         {
           provider: 'claude-bridge',
           status: 'Ok',
-          plan: 'pro',
+          plan: 'Plan Pro',
           error: null,
           limits: [],
         },
@@ -184,6 +220,24 @@ describe('the Usage pane', () => {
 
     expect(within(pane).getByText(copy.noWindows)).toBeTruthy()
     expect(within(pane).queryByText(copy.noProviders)).toBeNull()
+  })
+
+  it('keeps a failed provider readable with its own reason and no gauge', () => {
+    const pane = draw({
+      status: { type: 'Installed' },
+      providers: [
+        {
+          provider: 'commandcode',
+          status: 'Failed',
+          plan: null,
+          error: 'timed out',
+          limits: [],
+        },
+      ],
+    })
+
+    expect(within(pane).getByText(`${copy.providerFailed}: timed out`)).toBeTruthy()
+    expect(pane.querySelector('.uwindow')).toBeNull()
   })
 
   it('says the sources are not installed, and installs only through the terminal', async () => {
@@ -225,7 +279,7 @@ describe('the Usage pane', () => {
     const pane = draw(installed(), true)
 
     expect(within(pane).getByText(copy.reading)).toBeTruthy()
-    expect(pane.querySelector('.uprov')).toBeNull()
+    expect(pane.querySelector('.ucard')).toBeNull()
   })
 
   it('says so when the sources answered with no provider at all', () => {
@@ -259,58 +313,56 @@ function declarations(selector: string): string {
   return SHEET.slice(open, SHEET.indexOf('}', open))
 }
 
-// The stylesheet the markup above depends on (R1, R3, R4; D1, D2, D4). Every
-// assertion reads a DECLARATION out of app.css, never the raw text, which
-// explains itself in comments and would satisfy a substring search with the
-// declaration gone. What a stylesheet read cannot prove - how the four columns
-// LOOK in a real window - is reported as unverified.
+// The stylesheet the markup above depends on: cards on the lighter surface with
+// a gap, the reached pill in the danger token, and one three-part row. Every
+// assertion reads a DECLARATION out of app.css, never the raw text. What a
+// stylesheet read cannot prove - how the cards LOOK in a real window - is
+// reported as unverified.
 describe("the Usage pane's stylesheet", () => {
-  it('declares the four columns ONCE and hangs every row on them (R3, D4)', () => {
-    expect([...SHEET.matchAll(/--ucols\s*:/g)]).toHaveLength(1)
-    expect(declarations('.settings-pane .usecs')).toMatch(
-      /--ucols:\s*96px\s+minmax\(0,\s*1fr\)\s+46px\s+112px\s*;/,
-    )
+  it('separates provider cards by a gap on the lighter dark surface', () => {
+    const cards = declarations('.settings-pane .ucards')
+    expect(cards).toMatch(/display:\s*flex\s*;/)
+    expect(cards).toMatch(/flex-direction:\s*column\s*;/)
+    expect(cards).toMatch(/gap:\s*\d+px\s*;/)
+    expect(cards).toMatch(/width:\s*100%\s*;/)
+
+    const card = declarations('.settings-pane .ucard')
+    expect(card).toMatch(/background:\s*var\(--surface2\)\s*;/)
+    expect(card).toMatch(/border:\s*1px solid var\(--border\)\s*;/)
+    expect(card).toMatch(/border-radius:\s*\d+px\s*;/)
+    expect(card).toMatch(/padding:\s*\d+px\s+\d+px\s*;/)
+  })
+
+  it('puts the provider name and the plan/badge on one line at the card edges', () => {
+    const head = declarations('.settings-pane .ucard-head')
+    expect(head).toMatch(/display:\s*flex\s*;/)
+    expect(head).toMatch(/justify-content:\s*space-between\s*;/)
+    expect(declarations('.settings-pane .uname')).toMatch(/font-weight:\s*700\s*;/)
+    expect(declarations('.settings-pane .uplan')).toMatch(/color:\s*var\(--muted\)\s*;/)
+  })
+
+  it('draws the reached badge as a red translucent pill carrying the word', () => {
+    const badge = declarations('.settings-pane .ubadge')
+    expect(badge).toMatch(/color:\s*var\(--danger\)\s*;/)
+    expect(badge).toMatch(/background:\s*color-mix\([^;]*var\(--danger\)/)
+    expect(badge).toMatch(/border-radius:\s*999px\s*;/)
+  })
+
+  it('draws the three-part row with the accent fill and the danger fill when reached', () => {
     expect(declarations('.settings-pane .uwindow')).toMatch(
-      /grid-template-columns:\s*var\(--ucols\)\s*;/,
+      /grid-template-columns:\s*96px\s+minmax\(0,\s*1fr\)\s+auto\s*;/,
     )
-    // The list is the pane's whole column, so no row can shrink the grid.
-    expect(declarations('.settings-pane .usecs')).toMatch(/width:\s*100%\s*;/)
-  })
-
-  it('puts the reset column at a fixed left edge instead of a trailing auto margin', () => {
-    // `margin-left: auto` is what made the widest countdown start further left.
-    expect(declarations('.settings-pane .ureset')).not.toMatch(/margin-left/)
-    expect(declarations('.settings-pane .upercent')).toMatch(/text-align:\s*right\s*;/)
-    expect(declarations('.settings-pane .ubar')).not.toMatch(/width:\s*\d+px\s*;/)
-  })
-
-  it('separates two providers with one hairline and no box (R1)', () => {
-    expect(declarations('.settings-pane .uprov + .uprov')).toMatch(
-      /border-top:\s*1px solid var\(--border\)\s*;/,
+    expect(declarations('.settings-pane .ubar')).toMatch(/background:\s*var\(--border\)\s*;/)
+    expect(declarations('.settings-pane .ubar i')).toMatch(
+      /background:\s*var\(--accent\)\s*;/,
     )
-    for (const selector of ['.settings-pane .uprov', '.settings-pane .uprov-head']) {
-      const rule = declarations(selector)
-      expect(rule, selector).not.toMatch(/(^|[\s;])border(-[a-z]+)?\s*:/)
-      expect(rule, selector).not.toMatch(/(^|[\s;])background(-[a-z]+)?\s*:/)
-      expect(rule, selector).not.toMatch(/border-radius/)
-    }
-    // The two classes the card world used are gone from the sheet.
-    expect(SHEET).not.toMatch(/\.ucards|\.usage-provider/)
-  })
-
-  it('draws a limit name as the quiet sub-heading of the house (R4, D2)', () => {
-    const head = declarations('.settings-pane .ulimit-head')
-    expect(head).toMatch(/font-size:\s*11px\s*;/)
-    expect(head).toMatch(/font-weight:\s*600\s*;/)
-    expect(head).toMatch(/text-transform:\s*uppercase\s*;/)
-    expect(head).toMatch(/letter-spacing:\s*\.?0?\.05em\s*;/)
-    expect(head).toMatch(/color:\s*var\(--faint\)\s*;/)
-  })
-
-  it('puts the plan at the right edge of the provider line (D1)', () => {
-    expect(declarations('.settings-pane .uprov-head')).toMatch(
-      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s*;/,
+    expect(declarations('.settings-pane .ubar.danger i')).toMatch(
+      /background:\s*var\(--danger\)\s*;/,
     )
-    expect(declarations('.settings-pane .uplan')).toMatch(/text-align:\s*right\s*;/)
+    expect(declarations('.settings-pane .ushare')).toMatch(/justify-content:\s*flex-end\s*;/)
+    expect(declarations('.settings-pane .upercent.reached')).toMatch(
+      /color:\s*var\(--danger\)\s*;/,
+    )
+    expect(declarations('.settings-pane .ureset')).toMatch(/color:\s*var\(--muted\)\s*;/)
   })
 })

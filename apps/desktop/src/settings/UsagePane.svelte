@@ -1,27 +1,23 @@
 <script lang="ts">
-  // The Usage pane (settings-0.1.12 S6's deferred half; settings-redesign S8, L5,
-  // L7): the subscription usage the shell's own sources report. It draws the slice
-  // the dialog's ONE load answered (settings-snapshot), and reads nothing when it
-  // appears: the run of the sources happens on the dialog's open, off the window's
-  // thread, once, whether the user walks to this section or not. "Check again"
-  // asks the dialog for another load, and `refreshing` is what makes that ask
-  // visible while it is on its way: the same quiet reading line the first read
-  // draws, never a frozen block.
+  // The Usage pane (Límites de uso): the subscription usage the shell's own
+  // sources report. It draws the slice the read answered, and reads nothing when
+  // it appears: the run of the sources happens on the view's open, off the
+  // window's thread, once. "Check again" asks for another load, and `refreshing`
+  // is what makes that ask visible while it is on its way: the same quiet reading
+  // line the first read draws, never a frozen block.
   //
-  // NOTHING IS A CARD HERE ANY MORE (L5, S8): one provider is a `<section>` of the
-  // pane's whole column, named by its own heading, its plan at the right edge of
-  // that line (D1), its limits as quiet sub-headings (D2) and its windows as rows
-  // of ONE four-column grid the stylesheet declares once (`--ucols`, D4). A
-  // hairline and 18px of air separate two providers (R1); the box, the radius and
-  // the extra gap went with the cards the maintainer rejected.
+  // One rounded card per provider on a slightly lighter dark surface, separated
+  // by a gap. Card header: provider name bold left; right is a red pill badge
+  // when a limit is reached, otherwise the muted plan/account name. Under it one
+  // row per window: label left, rounded gauge (accent normally, danger when the
+  // limit is reached/100%), and the right-aligned "X% · countdown" line whose
+  // percentage turns danger when reached. The word always carries a reached
+  // limit, never colour alone.
   //
-  // The numbers are the sources' own readings: one row per window with the share
-  // used and the countdown to its reset, in the context chip's language (a small
-  // bar and the rounded share, the same reader's scale for the tone). A provider
-  // that answered "no data" says so and draws no gauge at all, a provider with no
-  // window says that in its own sentence (D3), and a limit the provider marked
-  // reached wears the warning tag, so the word carries it and the colour never
-  // does.
+  // A provider that answered "no data" says so and draws no gauge at all (it is
+  // filtered out of the drawn cards, as the shell's own panel does), a provider
+  // with no window says that in its own sentence, and a provider that failed
+  // keeps its own reason.
   //
   // A package that is not installed is ONE line and one button: the install runs
   // in a terminal window the user reads, never silently from here.
@@ -29,18 +25,18 @@
   import type { UsageView_Serialize as UsageView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { paneOf, windowCount } from './usage'
-  import { usageCopy } from './usage-copy'
+  import { countdownText, usageCopy, windowLabel } from './usage-copy'
 
   let {
     usage,
     refreshing = false,
     onRefresh = () => {},
   }: {
-    /** The usage as the dialog's one load answered, or null before any read. */
+    /** The usage as the view's read answered, or null before any read. */
     usage: UsageView | null
     /** Whether a load the user asked for is in flight: the reading line. */
     refreshing?: boolean
-    /** Asks the dialog for one more load: the pane's only read path. */
+    /** Asks the shell for one more load: the pane's only read path. */
     onRefresh?: () => void
   } = $props()
 
@@ -80,15 +76,18 @@
   {#if pane.providers.length === 0}
     <p class="quiet">{copy.noProviders}</p>
   {:else}
-    <!-- One section per provider, the pane's whole column wide: the PANE scrolls,
-         so nothing here has a scroll of its own and no provider is ever sliced. -->
-    <div class="usecs">
+    <!-- One rounded card per provider, the pane's whole column wide: the PANE
+         scrolls, so nothing here has a scroll of its own and no provider is
+         ever sliced. -->
+    <div class="ucards">
       {#each pane.providers as provider, index (provider.provider)}
         {@const head = `usage-provider-${index}`}
-        <section class="uprov" aria-labelledby={head}>
-          <div class="uprov-head">
+        <section class="ucard" aria-labelledby={head}>
+          <div class="ucard-head">
             <h4 class="uname" id={head}>{provider.provider}</h4>
-            {#if provider.plan !== null}
+            {#if provider.reached}
+              <span class="ubadge">{copy.limitReached}</span>
+            {:else if provider.plan !== null}
               <span class="uplan">{copy.plan(provider.plan)}</span>
             {/if}
           </div>
@@ -106,28 +105,20 @@
                  and never borrows the line about the whole read. -->
             <p class="quiet">{copy.noWindows}</p>
           {:else}
-            {#each provider.limits as limit (limit.name)}
-              <div class="ulimit" class:reached={limit.reached}>
-                <p class="ulimit-head">
-                  <span class="ulimit-name">{limit.name}</span>
-                  {#if limit.reached}
-                    <span class="tag warn">{copy.limitReached}</span>
-                  {/if}
-                </p>
+            <div class="uwindows">
+              {#each provider.limits as limit (limit.name)}
                 {#each limit.windows as window (`${limit.name}-${window.label}`)}
+                  {@const reset = countdownText(copy, window.resets)}
                   <div class="uwindow">
-                    <span class="ulabel">{window.label}</span>
-                    <span class="ubar {window.tone}" aria-hidden="true">
+                    <span class="ulabel">{windowLabel(copy, window.label)}</span>
+                    <span class="ubar" class:danger={window.reached} aria-hidden="true">
                       <i style="width: {window.width}"></i>
                     </span>
-                    <span class="upercent">{window.percent}%</span>
-                    {#if window.resets !== null}
-                      <span class="ureset">{window.resets}</span>
-                    {/if}
+                    <span class="ushare"><span class="upercent" class:reached={window.reached}>{window.percent}%</span>{#if reset !== null}<span class="ureset">{` · ${reset}`}</span>{/if}</span>
                   </div>
                 {/each}
-              </div>
-            {/each}
+              {/each}
+            </div>
           {/if}
         </section>
       {/each}
