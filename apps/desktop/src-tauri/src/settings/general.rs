@@ -170,10 +170,15 @@ pub fn d2_cli() -> D2CliView {
 /// is the answer, kept as printed.
 pub fn d2_version(text: &str) -> Option<String> {
     text.split_whitespace().find_map(|word| {
-        let clean = word.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == 'v'));
+        let clean =
+            word.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == 'v'));
         let digits = clean.strip_prefix('v').unwrap_or(clean);
         let parts: Vec<&str> = digits.split('.').collect();
-        if parts.len() < 3 || !parts.iter().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())) {
+        if parts.len() < 3
+            || !parts
+                .iter()
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+        {
             return None;
         }
         Some(clean.to_owned())
@@ -751,5 +756,4 @@ mod tests {
             ToolState::Missing
         );
     }
-
 }

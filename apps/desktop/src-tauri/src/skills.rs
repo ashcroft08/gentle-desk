@@ -42,7 +42,10 @@ pub fn ensure_d2_skill(local_app_data: Option<OsString>) -> Option<PathBuf> {
 
 /// The child's arguments with the bundled skill appended as `--skill <dir>`.
 /// Idempotent: the same directory is never passed twice.
-pub fn with_bundled_skills(mut args: Vec<OsString>, local_app_data: Option<OsString>) -> Vec<OsString> {
+pub fn with_bundled_skills(
+    mut args: Vec<OsString>,
+    local_app_data: Option<OsString>,
+) -> Vec<OsString> {
     let Some(dir) = ensure_d2_skill(local_app_data) else {
         return args;
     };
@@ -73,7 +76,10 @@ mod tests {
 
         assert_eq!(
             root,
-            dir.path().join("gentle-desk").join("skills").join("d2-diagrams")
+            dir.path()
+                .join("gentle-desk")
+                .join("skills")
+                .join("d2-diagrams")
         );
         let written = fs::read_to_string(root.join("SKILL.md")).unwrap();
         assert_eq!(written, D2_SKILL);
@@ -98,7 +104,11 @@ mod tests {
         let args = vec![OsString::from("--isolated"), OsString::from("--model")];
         let with = with_bundled_skills(args.clone(), local_data(&dir));
 
-        let expected_dir = dir.path().join("gentle-desk").join("skills").join("d2-diagrams");
+        let expected_dir = dir
+            .path()
+            .join("gentle-desk")
+            .join("skills")
+            .join("d2-diagrams");
         assert_eq!(
             with,
             vec![
@@ -117,6 +127,9 @@ mod tests {
     fn a_run_without_local_app_data_changes_no_argument() {
         let args = vec![OsString::from("--isolated")];
         assert_eq!(with_bundled_skills(args.clone(), None), args);
-        assert_eq!(with_bundled_skills(args.clone(), Some(OsString::new())), args);
+        assert_eq!(
+            with_bundled_skills(args.clone(), Some(OsString::new())),
+            args
+        );
     }
 }
