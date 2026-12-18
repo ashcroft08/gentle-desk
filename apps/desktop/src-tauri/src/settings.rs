@@ -31,7 +31,7 @@ use gentle_core::i18n::{messages, Language};
 use crate::contract::ToolKind;
 
 mod auth;
-mod general;
+pub mod general;
 mod paths;
 mod updates;
 mod usage;

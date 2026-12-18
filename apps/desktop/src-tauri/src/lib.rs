@@ -16,6 +16,7 @@ pub mod coalesce;
 pub mod commands;
 pub mod config;
 pub mod contract;
+pub mod d2_commands;
 pub mod dialogs;
 pub mod effects;
 pub mod events;
@@ -74,6 +75,8 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             sessions::commands::get_view_state,
             link_commands::open_link,
             path_commands::open_path,
+            d2_commands::d2_cli_status,
+            d2_commands::open_d2_install,
             workspace_commands::add_workspace,
             workspace_commands::create_workspace,
             chat_rename::rename_session,

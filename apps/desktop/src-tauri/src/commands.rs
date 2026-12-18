@@ -960,6 +960,13 @@ impl Bridge {
         crate::terminal::open(language, action, &self.settings.paths.home_args)
     }
 
+    /// The optional D2 CLI install button: a visible terminal on the official
+    /// winget package, opened only when the user pressed it.
+    pub fn open_d2_install(&self) -> Result<(), String> {
+        self.accepting_work()?;
+        crate::d2_commands::install(self.holder.language())
+    }
+
     /// The automatic check of this run (S3): once, when the app opens, and never
     /// on the thread that draws. The endpoint is kept so a later "Check again"
     /// - the Settings dialog's own load - reads the same manifest.

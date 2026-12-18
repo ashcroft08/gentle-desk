@@ -3094,6 +3094,91 @@ p {
   padding: 1px 5px;
 }
 
+/* The optional D2 CLI card in General (odd/tasks/diagram-tool.md, T4): the same
+   raised card as the tool rows, with its own command and actions. */
+.settings-pane .d2cl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.settings-pane .d2cl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.settings-pane .d2cl-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-pane .d2cl-head .tag {
+  margin-left: auto;
+}
+
+.settings-pane .d2cl-state {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-pane .d2cl-ver {
+  margin: 0;
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.settings-pane .d2cl-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.settings-pane .d2cl-cmd {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 9px;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-pane .d2cl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-pane .d2cl-note {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-pane .d2cl-err {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* The last check and its one button close the pane (S4). */
 .settings-pane .tcheck {
   display: flex;

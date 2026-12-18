@@ -44,6 +44,16 @@ export const commands = {
 	 */
 	openPath: (path: string, folder: string | null) => typedError<null, string>(__TAURI_INVOKE("open_path", { path, folder })),
 	/**
+	 *  Probes `d2 version` off the window's thread, answering the optional CLI's
+	 *  state. A probe that cannot run is "could not read", never "installed".
+	 */
+	d2CliStatus: () => __TAURI_INVOKE<D2CliView_Serialize>("d2_cli_status"),
+	/**
+	 *  Opens the visible terminal that installs the optional D2 CLI, only when the
+	 *  user pressed the Install button.
+	 */
+	openD2Install: () => typedError<null, string>(__TAURI_INVOKE("open_d2_install")),
+	/**
 	 *  "Choose an existing folder": the picker, then the folder becomes a workspace
 	 *  and a new chat opens there (S7).
 	 * 
@@ -1393,6 +1403,33 @@ export type ContextUsageView_Serialize = {
 	percent: number | null,
 	/**  The model's window, the denominator of the percentage. */
 	window: number | null,
+};
+
+/**
+ *  What the optional D2 CLI check found (odd/tasks/diagram-tool.md, T4): the
+ *  command that exports PDF/ASCII, never needed to draw diagrams in the app.
+ *  Same three states as the environment rows, so the pane words them apart.
+ */
+export type D2CliView = D2CliView_Serialize | D2CliView_Deserialize;
+
+/**
+ *  What the optional D2 CLI check found (odd/tasks/diagram-tool.md, T4): the
+ *  command that exports PDF/ASCII, never needed to draw diagrams in the app.
+ *  Same three states as the environment rows, so the pane words them apart.
+ */
+export type D2CliView_Deserialize = {
+	state: ToolState,
+	version?: string | null,
+};
+
+/**
+ *  What the optional D2 CLI check found (odd/tasks/diagram-tool.md, T4): the
+ *  command that exports PDF/ASCII, never needed to draw diagrams in the app.
+ *  Same three states as the environment rows, so the pane words them apart.
+ */
+export type D2CliView_Serialize = {
+	state: ToolState,
+	version: string | null,
 };
 
 /**

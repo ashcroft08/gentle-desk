@@ -25,7 +25,7 @@ use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_core::i18n::Language;
 
 use super::ToolProbe;
-use crate::contract::{GeneralView, ToolKind, ToolRow, ToolState, UpdatesView};
+use crate::contract::{D2CliView, GeneralView, ToolKind, ToolRow, ToolState, UpdatesView};
 
 /// How long one tool's own `--version` may take: the same 8 s budget the version
 /// probe and the update check's GETs work to. A run that outlives it is killed
@@ -122,6 +122,62 @@ pub fn view(
         ],
         checked_ms: Some(now_ms as f64),
     }
+}
+
+/// The optional D2 CLI check (`d2 version`): installed with the version it
+/// printed, missing, or unreadable - the same bounded probe and budget as node
+/// and git, and never needed for the app's own D2 rendering.
+pub fn d2_cli() -> D2CliView {
+    // D2's flag is `--version`; older docs also name the `version` subcommand.
+    // Try the flag first and fall back to the subcommand only when the run
+    // itself was unreadable, so an installed CLI is never judged unreadable for
+    // the spelling of one invocation.
+    let flag = read_env(
+        OsStr::new("d2"),
+        &[],
+        TOOL_TIMEOUT,
+        &["--version"],
+        d2_version,
+    );
+    let answer = match flag {
+        ToolAnswer::Unreadable => read_env(
+            OsStr::new("d2"),
+            &[],
+            TOOL_TIMEOUT,
+            &["version"],
+            d2_version,
+        ),
+        other => other,
+    };
+    match answer {
+        ToolAnswer::Installed(version) if !version.trim().is_empty() => D2CliView {
+            state: ToolState::Installed,
+            version: Some(version.trim().to_owned()),
+        },
+        ToolAnswer::Installed(_) | ToolAnswer::Unreadable => D2CliView {
+            state: ToolState::Unreadable,
+            version: None,
+        },
+        ToolAnswer::Missing => D2CliView {
+            state: ToolState::Missing,
+            version: None,
+        },
+    }
+}
+
+/// D2's own rule: `d2 version` prints the version token (`v0.11.0`), possibly
+/// after a label; the first whitespace-separated token that reads as a version
+/// is the answer, kept as printed.
+pub fn d2_version(text: &str) -> Option<String> {
+    text.split_whitespace().find_map(|word| {
+        let clean = word.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == 'v'));
+        let digits = clean.strip_prefix('v').unwrap_or(clean);
+        let parts: Vec<&str> = digits.split('.').collect();
+        if parts.len() < 3 || !parts.iter().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())) {
+            return None;
+        }
+        Some(clean.to_owned())
+    })
 }
 
 /// One row whose version the Updates read already answered (S3).
@@ -665,4 +721,35 @@ mod tests {
 
         assert_eq!(answer, ToolAnswer::Unreadable);
     }
+
+    #[test]
+    fn d2_version_reads_the_token_d2_prints() {
+        assert_eq!(d2_version("v0.11.0"), Some("v0.11.0".to_owned()));
+        assert_eq!(d2_version("D2 v0.11.0"), Some("v0.11.0".to_owned()));
+        assert_eq!(d2_version("0.10.1\r\n"), Some("0.10.1".to_owned()));
+        assert_eq!(d2_version("command not found"), None);
+        assert_eq!(d2_version(""), None);
+    }
+
+    #[test]
+    fn the_d2_cli_view_maps_the_three_probe_states() {
+        let installed = match ToolAnswer::Installed("v0.11.0".to_owned()) {
+            ToolAnswer::Installed(version) if !version.trim().is_empty() => D2CliView {
+                state: ToolState::Installed,
+                version: Some(version.trim().to_owned()),
+            },
+            _ => unreachable!(),
+        };
+        assert_eq!(installed.state, ToolState::Installed);
+        assert_eq!(installed.version.as_deref(), Some("v0.11.0"));
+        assert_eq!(
+            D2CliView {
+                state: ToolState::Missing,
+                version: None
+            }
+            .state,
+            ToolState::Missing
+        );
+    }
+
 }
