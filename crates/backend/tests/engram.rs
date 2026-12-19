@@ -102,7 +102,10 @@ fn http_status_errors_map_to_the_closed_kinds() {
     let error = EngramHttp::new(base, None)
         .projects()
         .expect_err("401 must fail");
-    assert_eq!(error, EngramError::Unauthorized("authorization required".into()));
+    assert_eq!(
+        error,
+        EngramError::Unauthorized("authorization required".into())
+    );
 
     let (base, _) = reply(404, r#"{"error":"404 page not found"}"#);
     let error = EngramHttp::new(base, None)
@@ -195,7 +198,10 @@ fn sessions_parse_and_request_the_project() {
 
 #[test]
 fn current_project_sends_the_folder_as_cwd() {
-    let (base, requests) = reply(200, r#"{"project":"gentle-desk","project_source":"git_remote"}"#);
+    let (base, requests) = reply(
+        200,
+        r#"{"project":"gentle-desk","project_source":"git_remote"}"#,
+    );
     let project = EngramHttp::new(base, None)
         .current_project(Some(r"C:\Users\josep\dev\gentle-desk"))
         .expect("current project answer");
@@ -374,11 +380,17 @@ fn delete_project_propagates_the_cli_error_and_skips_blank_names() {
     let runner = FakeRunner::new(failure("Error: project not found\n"));
     let (cli, _) = cli_for(&dir, runner.clone());
     let error = cli.delete_project("missing").expect_err("cli failure");
-    assert_eq!(error, EngramError::Failed("Error: project not found".into()));
+    assert_eq!(
+        error,
+        EngramError::Failed("Error: project not found".into())
+    );
 
     let runner = FakeRunner::new(success(""));
     let (cli, _) = cli_for(&dir, runner.clone());
-    assert!(matches!(cli.delete_project("   "), Err(EngramError::Failed(_))));
+    assert!(matches!(
+        cli.delete_project("   "),
+        Err(EngramError::Failed(_))
+    ));
     assert!(runner.calls.lock().unwrap().is_empty());
 }
 

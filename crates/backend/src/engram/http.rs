@@ -52,12 +52,10 @@ impl EngramHttp {
 
     /// `GET /projects`: all known projects with their counts.
     pub fn projects(&self) -> Result<Vec<ProjectSummary>, EngramError> {
-        let value = self
-            .get("/projects", &[])
-            .map_err(|error| match error {
-                EngramError::NotFound(detail) => EngramError::Unsupported(detail),
-                other => other,
-            })?;
+        let value = self.get("/projects", &[]).map_err(|error| match error {
+            EngramError::NotFound(detail) => EngramError::Unsupported(detail),
+            other => other,
+        })?;
         Ok(engram::parse_projects(value))
     }
 
@@ -114,11 +112,7 @@ impl EngramHttp {
         Ok(engram::parse_sessions(value))
     }
 
-    fn get(
-        &self,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<serde_json::Value, EngramError> {
+    fn get(&self, path: &str, query: &[(&str, String)]) -> Result<serde_json::Value, EngramError> {
         let client = self
             .client
             .as_ref()
@@ -155,7 +149,10 @@ impl EngramHttp {
 
 /// The base URL from the two environment values, blank treated as unset.
 pub fn base_url_from_env(url: Option<String>, port: Option<String>) -> String {
-    if let Some(url) = url.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty()) {
+    if let Some(url) = url
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+    {
         return url.trim_end_matches('/').to_string();
     }
     let port = port
@@ -178,7 +175,10 @@ fn error_detail(text: &str) -> Option<String> {
         return None;
     }
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
-        if let Some(error) = value["error"].as_str().filter(|error| !error.trim().is_empty()) {
+        if let Some(error) = value["error"]
+            .as_str()
+            .filter(|error| !error.trim().is_empty())
+        {
             return Some(error.trim().to_owned());
         }
     }

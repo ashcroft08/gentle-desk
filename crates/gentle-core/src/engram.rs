@@ -67,9 +67,7 @@ pub fn parse_projects(value: serde_json::Value) -> Vec<ProjectSummary> {
         .into_iter()
         .flatten()
         .filter_map(|project| {
-            let name = project["name"]
-                .as_str()
-                .filter(|name| !name.is_empty())?;
+            let name = project["name"].as_str().filter(|name| !name.is_empty())?;
             Some(ProjectSummary {
                 name: name.to_string(),
                 observation_count: project["observation_count"].as_u64().unwrap_or(0),
@@ -300,7 +298,10 @@ mod tests {
             parse_project_current(serde_json::json!({"project": "gentle-desk"})),
             Some("gentle-desk".into())
         );
-        assert_eq!(parse_project_current(serde_json::json!({"project": "  "})), None);
+        assert_eq!(
+            parse_project_current(serde_json::json!({"project": "  "})),
+            None
+        );
         assert_eq!(parse_project_current(serde_json::json!({})), None);
     }
 
@@ -417,7 +418,8 @@ Learned: preload() avoids the N+1.";
 
     #[test]
     fn project_delete_output_reads_the_three_counts() {
-        let stdout = "Project \"gentle-desk\" hard-deleted: 12 observation(s), 3 prompt(s), 5 session(s)\n";
+        let stdout =
+            "Project \"gentle-desk\" hard-deleted: 12 observation(s), 3 prompt(s), 5 session(s)\n";
         assert_eq!(
             parse_delete_project_output(stdout),
             DeleteCounts {

@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use gentle_backend::engram::{
-    CommandRunner, EngramCli, EngramError, EngramHttp, ProgramEnv,
-};
+use gentle_backend::engram::{CommandRunner, EngramCli, EngramError, EngramHttp, ProgramEnv};
 use gentle_core::engram::{self, DeleteCounts, Observation, ProjectSummary, SessionSummary};
 
 use crate::contract::{
@@ -67,10 +65,7 @@ impl EngramService {
             .filter(|text| !text.is_empty());
         if let Some(text) = text {
             let limit = if query.limit == 0 { 40 } else { query.limit } as usize;
-            let items = self
-                .http
-                .search(text, project, limit)
-                .map_err(error_view)?;
+            let items = self.http.search(text, project, limit).map_err(error_view)?;
             return Ok(EngramObservationsView {
                 items: items.into_iter().map(observation_view).collect(),
                 more: false,
