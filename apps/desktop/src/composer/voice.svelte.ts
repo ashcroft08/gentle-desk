@@ -57,8 +57,8 @@ export function createDictation(host: DictationHost): Dictation {
   /** The recording's elapsed time, as the strip reads it out (sheet D). */
   const elapsed = $derived(elapsedLabel(seconds))
 
-  /** What the row says beside the mic: the recording's hint, then what landed. */
-  const noteText = $derived(mode === 'recording' ? host.copy().voice.voiceRecordingHint : note)
+  /** What the row says beside the mic: what the last dictation did. */
+  const noteText = $derived(note)
 
   // The seconds of a running recording, counted once each and cleared when the
   // child says the recording is over.

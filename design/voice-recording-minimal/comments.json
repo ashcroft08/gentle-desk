@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "20b5tpmy",
+      "file": "03-floating-pill.html",
+      "selector": "body > div > section:nth-of-type(2) > div > div > div:nth-of-type(2)",
+      "excerpt": "0:04 Listo",
+      "comment": "una pregunta la franja rojo se anima con la voz dependiendo el tono o es estativo?",
+      "createdAt": "2026-12-18T22:03:05.832Z",
+      "status": "resolved",
+      "sentAt": "2026-12-18T22:03:05.854Z",
+      "resolvedAt": "2026-12-18T22:03:19.823Z",
+      "resolution": "Aclaré en el artboard que las barras rojas son decorativas y estáticas (el contrato de voz no envía amplitud); solo el punto respira. Hacerlas reaccionar al tono exigiría un campo de nivel en voice_update."
+    },
+    {
+      "id": "zlvr0avi",
+      "file": "03-floating-pill.html",
+      "selector": "body > div > section:nth-of-type(2) > div > div > div:nth-of-type(2) > button:nth-of-type(2)",
+      "excerpt": "Listo",
+      "comment": "en vez de listo que sea un boton de stop con icono que es algo mas familiar para cualquier usuario",
+      "createdAt": "2026-12-18T22:13:04.347Z",
+      "status": "resolved",
+      "sentAt": "2026-12-18T22:13:04.365Z",
+      "resolvedAt": "2026-12-18T22:13:19.303Z",
+      "resolution": "Cambié el botón \"Listo\" por un botón redondo de stop con cuadrado (ícono familiar), con aria-label \"Detener grabación\"; actualicé las notas del artboard."
+    },
+    {
+      "id": "rtgjahat",
+      "file": "03-floating-pill.html",
+      "selector": "body > div > section:nth-of-type(2) > div > div > div:nth-of-type(2) > button:nth-of-type(2)",
+      "excerpt": "Detener grabación",
+      "comment": "de que color crees que deberia ser? azul es correcto?",
+      "createdAt": "2026-12-18T22:13:43.099Z",
+      "status": "resolved",
+      "sentAt": "2026-12-18T22:13:43.116Z",
+      "resolvedAt": "2026-12-18T22:13:51.207Z",
+      "resolution": "El stop queda en color accent (azul): es la acción primaria y --danger ya marca el punto de grabación y cancelar. Lo dejé explicado en las notas del artboard."
+    }
+  ]
+}

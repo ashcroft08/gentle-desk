@@ -61,7 +61,10 @@ describe('the dock', () => {
 
     const rail = container.querySelector('.composer-dock > .ctx-rail')
     expect(rail).toBeTruthy()
-    expect(rail?.nextElementSibling?.tagName).toBe('FORM')
+    // The stage wraps the box so the recording pill can float over it.
+    const stage = rail?.nextElementSibling
+    expect(stage?.className).toBe('composer-stage')
+    expect(stage?.querySelector('form.composer')).toBeTruthy()
     // Outside the border: the box holds the input and the row, nothing else.
     expect(container.querySelector('.composer .ctx-rail')).toBeNull()
   })
@@ -72,7 +75,8 @@ describe('the dock', () => {
 
     expect(hint.textContent).toBe(KEYS)
     expect(hint.closest('form')).toBeNull()
-    expect(hint.previousElementSibling?.tagName).toBe('FORM')
+    expect(hint.previousElementSibling?.className).toBe('composer-stage')
+    expect(hint.previousElementSibling?.querySelector('form.composer')).toBeTruthy()
   })
 
   it('regroups the row: the clip, the two selects, a hairline, the folder, the mic, then Send', () => {
