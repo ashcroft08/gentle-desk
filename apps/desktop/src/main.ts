@@ -2,6 +2,7 @@ import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
 import { startFont } from './theme/font'
+import { startPanelWidths } from './layout/widths.svelte'
 import { startTheme } from './theme/paint'
 
 // The theme and the typography are painted BEFORE the app mounts: the first read
@@ -12,6 +13,6 @@ import { startTheme } from './theme/paint'
 // own default (the dark surface, the System family, 14px), which is exactly the
 // typography of a run that chose none. Neither starter rejects: a bridge that
 // cannot answer leaves those defaults.
-void Promise.all([startTheme(), startFont()]).then(() => {
+void Promise.all([startTheme(), startFont(), startPanelWidths()]).then(() => {
   mount(App, { target: document.getElementById('app')! })
 })

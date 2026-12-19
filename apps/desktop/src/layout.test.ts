@@ -21,7 +21,7 @@ describe('the sidebar collapse (responsive-sidebar S4)', () => {
   // content's min-content, so one nowrap title or code line pushed the whole
   // chat past the window's right edge (the user's narrow-window screenshot).
   it('the conversation column can shrink below its content', () => {
-    expect(ruleBody('.app')).toContain('280px minmax(0, 1fr)')
+    expect(ruleBody('.app')).toContain('var(--sidebar-w, 280px) minmax(0, 1fr)')
     expect(ruleBody('.main')).toContain('min-width: 0')
   })
 
@@ -38,7 +38,16 @@ describe('the sidebar collapse (responsive-sidebar S4)', () => {
   it('on a narrow window an open sidebar overlays the chat, one full-width column', () => {
     expect(ruleBody('.app.soverlay')).toContain('grid-template-columns: minmax(0, 1fr)')
     expect(ruleBody('.app.soverlay .side')).toContain('position: absolute')
+    expect(ruleBody('.app.soverlay .side')).toContain('var(--sidebar-w, 280px)')
     expect(ruleBody('.app.soverlay .scrim')).toContain('position: absolute')
+  })
+
+  it('tracks the stored widths of the sidebar, status panel and thread drawer', () => {
+    expect(ruleBody('.app.panelopen')).toContain('var(--status-w, 320px)')
+    expect(ruleBody('.app.panelopen.scollapsed,\n.app.panelopen.soverlay')).toContain(
+      'var(--status-w, 320px)',
+    )
+    expect(ruleBody('.thread-drawer')).toContain('flex: 0 0 var(--thread-w, 360px)')
   })
 
   it('the toggle control exists as a real button rule', () => {

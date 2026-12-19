@@ -306,8 +306,9 @@ wins.
   rail entries 36px; theme grid 3 columns at 12px gaps; pane
   `padding: 4px 12px 24px 4px`, `scrollbar-gutter: stable` with a 24px bottom
   fade mask.
-- Status panel column (`.app.panelopen`): third grid column `320px`; with the
-  sidebar collapsed/floating the grid is `minmax(0, 1fr) 320px`.
+- Status panel column (`.app.panelopen`): third grid column `var(--status-w, 320px)`
+  (resizable 280–560px, default 320); with the sidebar collapsed/floating the grid is
+  `minmax(0, 1fr) var(--status-w, 320px)`.
 - Phone geometry (`apps/desktop/phone/src/phone.css`): every touch target is at
   least 44px tall (back/bell/new/more/clip 44×44, view-switch options 44px, send/
   stop 44×44, chips/search/workspace rows 44px, question options 48px, primary
@@ -411,11 +412,21 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   splash, rose and wordmark cells lose animation and transition.
 ## Component rules
 
-- **Shell** — `.app` is a grid of `280px minmax(0, 1fr)`; `.app.scollapsed` and
+- **Shell** — `.app` is a grid of `var(--sidebar-w, 280px) minmax(0, 1fr)`
+  (sidebar resizable 220–420px, default 280); `.app.scollapsed` and
   `.app.soverlay` become one column, and `.soverlay .side` floats at
-  `min(280px, 85vw)` over a `.scrim`; `.app.panelopen` adds the status panel's
-  fixed `320px` third column (`minmax(0, 1fr) 320px` when the sidebar is
-  collapsed/floating). `html, body`, `#app`, `.app` and `.main` use
+  `min(var(--sidebar-w, 280px), 85vw)` over a `.scrim`; `.app.panelopen` adds the
+  status panel's `var(--status-w, 320px)` third column (`minmax(0, 1fr)
+  var(--status-w, 320px)` when the sidebar is collapsed/floating). The widths are
+  stored in the app config (`panel_widths`) and painted as the `--sidebar-w`,
+  `--status-w` and `--thread-w` custom properties on `.app`. Each visible panel
+  edge has a focusable `role="separator"` handle (`.resizer`, 8px hit area, 2px
+  accent line on hover/focus/drag): drag previews live and commits on release,
+  ArrowLeft/ArrowRight step 16px (sidebar widens moving right; status and thread
+  widen moving left), Home/End jump to the panel's min/max and double-click
+  resets its default. The agent thread drawer uses `flex: 0 0 var(--thread-w,
+  360px)` (resizable 260–560px, default 360) with the existing 55% max-width
+  guard. `html, body`, `#app`, `.app` and `.main` use
   `overflow: clip` (the window never scrolls; the thread does). `#app` is a flex
   column so `.fatal` and `.app` split the window. `.side` is `--surface` with a
   1px right border and `padding: 12px 10px 8px`; `.side-toggle` is a 30px square,
@@ -627,7 +638,7 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
 - **Menus** (`.menu`): `--surface`, 1px `--border`, radius 10px, `--shadow`,
   `padding: 6px 0`, `min-width: 210px`, `overflow: hidden`, `z-index: 15`
   (`.chat-menu` 190px; chat and workspace menus capped at
-  `calc(280px - 24px)`); items are full-width, left-aligned, radius 0,
+  `calc(var(--sidebar-w, 280px) - 24px)`); items are full-width, left-aligned, radius 0,
   `padding: 7px 12px`, 13px, line-height 1.4, nowrap; hover and
   `[data-highlighted]` fill `--tint`; a danger item (`.d`) takes `--danger` text
   only.
@@ -844,8 +855,9 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `1px solid currentColor`; tone from `.ok` `--success`, `.warn` `--warning`,
   `.quiet` `--muted`, `.bad` `--danger`. The same tag rules are scoped under
   `.settings-pane .tag` with `white-space: nowrap`.
-- **Status panel** (`status-panel` S1/S13): `.app.panelopen` adds the fixed
-  `320px` third column; the chat keeps `minmax(0, 1fr)`. Tab counts
+- **Status panel** (`status-panel` S1/S13): `.app.panelopen` adds the
+  `var(--status-w, 320px)` third column (resizable 280–560, default 320); the chat
+  keeps `minmax(0, 1fr)`. Tab counts
   (`.sp-tab-count`) are pill badges: `min-width: 15px`, `height: 15px`,
   `padding: 0 3px`, radius 999, `--surface2` fill, `--muted` 10px/600 tabular
   text, 120ms color/background transition; `.sp-tab-count-on` fills `--accent`
