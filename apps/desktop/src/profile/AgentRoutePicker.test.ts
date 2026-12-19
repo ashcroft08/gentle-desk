@@ -61,6 +61,25 @@ afterEach(() => {
 })
 
 /**
+ * A column that scrolls vertically, with a cell at `top` in it and a panel of
+ * `panelHeight` px that would open under the cell - jsdom lays nothing out.
+ */
+function columnBand(bottom: number, top: number, panelHeight: number): HTMLElement {
+  const column = document.createElement('div')
+  column.style.overflowX = 'auto'
+  column.style.overflowY = 'auto'
+  document.body.appendChild(column)
+  scratch.push(column)
+  HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement): DOMRect {
+    if (this === column) return new DOMRect(0, 0, 800, bottom)
+    if (this.classList.contains('cell')) return new DOMRect(100, top, 60, 20)
+    if (this.classList.contains('route-pop')) return new DOMRect(0, 0, 300, panelHeight)
+    return new DOMRect(0, 0, 0, 0)
+  }
+  return column
+}
+
+/**
  * The choices one cell offers: the id it stores, the name the chat's own picker
  * draws for it, and the provider beside it.
  */
@@ -243,5 +262,37 @@ describe('the width one cell asks for', () => {
     await tick()
 
     expect(document.querySelector('.route-pop')?.classList.contains('end')).toBe(false)
+  })
+})
+
+// THE HEIGHT A CELL ASKS FOR (the maintainer's vertical scroll in Profile): the
+// picker opens under its cell inside the profile's own scroller, so on the last
+// rows its panel dropped below the visible column and the modal grew a scroll.
+describe('the height a cell asks for', () => {
+  it('opens the panel above the cell when there is no room below', async () => {
+    const scroller = columnBand(640, 560, 280)
+
+    draw({}, scroller)
+    await fireEvent.click(screen.getByRole('button', { name: 'Model of orchestrator' }))
+    await tick()
+
+    expect(document.querySelector('.route-pop')?.classList.contains('up')).toBe(true)
+  })
+
+  it('keeps the panel below the cell while the column has room under it', async () => {
+    const scroller = columnBand(640, 40, 280)
+
+    draw({}, scroller)
+    await fireEvent.click(screen.getByRole('button', { name: 'Model of orchestrator' }))
+    await tick()
+
+    expect(document.querySelector('.route-pop')?.classList.contains('up')).toBe(false)
+  })
+
+  it('anchors the flipped panel to the cell`s top edge', () => {
+    const up = rule('.route-pop.up')
+
+    expect(up).toContain('bottom: calc(100% + 4px)')
+    expect(up).toContain('top: auto')
   })
 })

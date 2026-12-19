@@ -244,6 +244,19 @@ describe('the Engram viewer', () => {
     expect(handlerArgs('engram_delete_observation')[0]).toEqual({ id: 1, confirmed: true })
   })
 
+  it('offers the refresh action as an icon button that reloads', async () => {
+    serveView({ current: 'gentle-desk' })
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
+    await screen.findByRole('heading', { name: 'Memory 1' })
+
+    const refresh = screen.getByRole('button', { name: 'Refresh' })
+    expect(refresh.textContent?.trim()).toBe('')
+    expect(refresh.getAttribute('title')).toBe('Refresh')
+    const before = handlerArgs('engram_projects').length
+    await fireEvent.click(refresh)
+    await waitFor(() => expect(handlerArgs('engram_projects').length).toBeGreaterThan(before))
+  })
+
   it('shows the localized unreachable line when Engram is not running', async () => {
     setHandler('engram_projects', () => Promise.reject({ kind: 'unreachable', detail: null }))
     render(EngramView, { props: { active: true, folder: null } })

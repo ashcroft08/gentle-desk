@@ -53,7 +53,7 @@
 <style>
   .pvpins { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 20px 20px; }
   .pvpinshead { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-  .pvpinstitle { margin: 0 0 6px; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvpinstitle { margin: 0 0 6px; font-size: 20px; font-weight: 700; line-height: 1.2; }
   .pvclose { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
   .pvclose:hover { background: var(--surface2); color: var(--text); }
   .pvclose:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }

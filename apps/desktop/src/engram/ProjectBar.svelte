@@ -1,6 +1,7 @@
 <script lang="ts">
   // The Engram project chooser: one select with All projects plus every known
   // project and its totals, the project's Delete action and the refresh button.
+  import Icon from '../icons/Icon.svelte'
   import type { EngramProjectView } from '../contract/bindings'
   import type { EngramCopy } from './copy'
 
@@ -49,7 +50,16 @@
       {copy.deleteProject}
     </button>
   {/if}
-  <button class="btn" type="button" disabled={busy} onclick={onRefresh}>{copy.refresh}</button>
+  <button
+    class="ic"
+    type="button"
+    disabled={busy}
+    aria-label={copy.refresh}
+    title={copy.refresh}
+    onclick={onRefresh}
+  >
+    <Icon name="restart" size={16} />
+  </button>
 </div>
 
 <style>
@@ -72,5 +82,9 @@
   }
   .engram-danger {
     color: var(--danger);
+  }
+  .ic:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>

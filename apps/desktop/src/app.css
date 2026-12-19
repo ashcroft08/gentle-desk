@@ -2733,14 +2733,14 @@ p {
   background: var(--surface);
 }
 
-/* The dialog's title sits at the top of the sidebar, the way the mockup draws it. */
+/* The dialog's title sits at the top of the sidebar, the way the mockup draws it;
+   it shares the 20px/700 line of the view modals (Uso, Engram, Perfil). */
 .dlg.settings .dt {
   margin: 0;
   padding: 0 8px;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 22px;
-  letter-spacing: -0.1px;
+  line-height: 1.2;
 }
 
 /* The rail and the pane, side by side. The body has a height of its own (S7) and
@@ -2925,13 +2925,12 @@ p {
   }
 }
 
-/* The section's title is the mockup's headline: large and bold. */
+/* The section's title shares the 20px/700 line of the view modals. */
 .settings-pane h3 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 28px;
-  letter-spacing: -0.2px;
+  line-height: 1.2;
 }
 
 .settings-pane .hint {

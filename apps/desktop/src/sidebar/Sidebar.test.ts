@@ -153,6 +153,7 @@ describe('Sidebar', () => {
     const brain = await screen.findByRole('button', { name: 'Engram memory' })
     await fireEvent.click(brain)
     const dialog = await screen.findByRole('dialog', { name: 'Engram' })
+    expect(dialog.querySelector('.vm-head.title-large')).not.toBeNull()
     expect(within(dialog).getByRole('combobox', { name: 'Projects' })).toBeTruthy()
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))

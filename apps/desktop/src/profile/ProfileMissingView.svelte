@@ -56,7 +56,7 @@
   .pve { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 18px 20px 20px; }
   .pvehead { flex: none; margin-bottom: 8px; }
   .pvehtop { display: flex; align-items: center; gap: 8px; }
-  .pvename { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .pvename { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
   .pvpill, .pvdef { padding: 2px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pvpill { color: var(--accent); }
   .pvdef { color: var(--muted); }

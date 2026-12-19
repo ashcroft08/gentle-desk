@@ -11,7 +11,7 @@
 // box the helper asks and how the answer is read.
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it } from 'vitest'
-import { passesEdge, scrollRight } from './edges'
+import { opensAbove, passesEdge, scrollBand, scrollRight } from './edges'
 
 /** Report this box for these elements while the test runs; jsdom reports 0. */
 function stub(entries: Array<[Element, number, number]>): void {
@@ -67,5 +67,45 @@ describe('whether a box of a width at a place passes that edge', () => {
 
   it('counts touching the edge as fitting, as the window rule always did', () => {
     expect(passesEdge(200, 300, 500)).toBe(false)
+  })
+})
+
+/** A record inside a column that scrolls vertically, which is the profile's body. */
+function columnY(overflow: string, top: number, bottom: number) {
+  document.body.innerHTML = `<div class="column" style="overflow-y: ${overflow}"><div class="card"><span class="box"></span></div></div>`
+  const column = document.querySelector<HTMLElement>('.column')
+  const box = document.querySelector<HTMLElement>('.box')
+  if (column === null || box === null) throw new Error('the fixture drew no column and no box')
+  column.getBoundingClientRect = () => new DOMRect(0, top, 600, bottom - top)
+  return { box }
+}
+
+describe('the vertical band a floating box stops at', () => {
+  it('names the column`s top and bottom edges, never the window`s', () => {
+    const { box } = columnY('auto', 40, 640)
+
+    expect(scrollBand(box)).toEqual({ top: 40, bottom: 640 })
+  })
+
+  it('falls back to the window when nothing between it and the page scrolls vertically', () => {
+    const { box } = columnY('visible', 40, 640)
+
+    expect(scrollBand(box)).toEqual({ top: 0, bottom: window.innerHeight })
+  })
+})
+
+describe('whether a picker panel should open above its cell', () => {
+  const band = { top: 40, bottom: 640 }
+
+  it('opens above when the panel would drop past the band and there is more room above', () => {
+    expect(opensAbove(560, 580, 280, band)).toBe(true)
+  })
+
+  it('stays below while the panel fits under the cell', () => {
+    expect(opensAbove(100, 120, 280, band)).toBe(false)
+  })
+
+  it('stays below when the band leaves more room below than above', () => {
+    expect(opensAbove(120, 140, 560, { top: 40, bottom: 640 })).toBe(false)
   })
 })

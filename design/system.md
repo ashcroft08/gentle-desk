@@ -238,10 +238,10 @@ wins.
   command, thinking row, About/General facts and fix hints), 13px (base UI text,
   menus, rows, notices, buttons, activity line, reasoning text, `.tool-card`
   body, thread drawer title), 13.5px (`.voice-card h4`), 14px (body, header title
-  under 900px, helper thread name, usage provider name), 15px (dialog titles,
-  pane headings, profile name), 16px (markdown h2, welcome h2, whats-new title),
+  under 900px, helper thread name, usage provider name), 15px (small dialog titles), 16px (markdown h2, welcome h2, whats-new title),
   18px (markdown h1), `clamp(18px, 2.2vh + 10px, 24px)` (the home title), 20px
-  (new-session title, view-modal emphasized title), 26px (welcome card h1).
+  (new-session title, the view modals' emphasized title — Usage and Engram — and
+  the Profile name and Settings dialog title and pane heading), 26px (welcome card h1).
 - Phone scale in use (`apps/desktop/phone/src/phone.css`): 10px
   (`.pwa-thumb-lbl`), 11px (`.pwa-n`, `.pwa-steps` counters,
   `.pwa-asked-title`), 11.5px (`.pwa-ask-k`, `.pwa-doc-sz`, `.pwa-todo-group`),
@@ -681,10 +681,10 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   text, and a second click closes the view back to the selected profile editor;
   there is no separate back control. The right column (`.pvright`, flex column)
   shows either the selected profile editor (`.pve`) or the pin editor view
-  (`.pvpins`, scrolling, `22px/700` title and the modal X). The editor keeps its
+  (`.pvpins`, scrolling, `20px/700` title and the modal X). The editor keeps its
   header (`.pvefixed`) and footer (`.pvfoot`, `flex: none`) fixed while only the
   middle body (`.pvescroll`, `flex: 1 1 auto; min-height: 0; overflow-y: auto`)
-  scrolls. The header has the profile name `22px/700`, an accent `In this chat`
+  scrolls. The header has the profile name `20px/700`, an accent `In this chat`
   pill and muted `Default` tag (`12px`) with the approximation as the pill's
   tooltip, and the close X (no kebab: the actions belong to each row of the left
   list); the sub-line (`13px`) counts agents and configured fallback steps. The
