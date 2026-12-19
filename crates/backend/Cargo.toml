@@ -9,6 +9,9 @@ description = "Process layer of gentle-desk: launcher resolution and the gentle-
 gentle-core = { path = "../gentle-core" }
 # The session watcher that the refresh strategy is built on.
 notify = "8"
+# Engram's local HTTP API: the same reqwest/rustls stack the Tauri bridge uses.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Moving a deleted chat's session file to the OS trash, as pi's own delete does (S4).

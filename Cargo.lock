@@ -1221,6 +1221,8 @@ version = "0.1.0"
 dependencies = [
  "gentle-core",
  "notify",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
