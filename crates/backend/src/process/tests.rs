@@ -237,6 +237,70 @@ fn spawned_child_receives_the_launchers_env_additions() {
     );
 }
 
+/// ACP agents start long-running background commands through Node's
+/// `detached: true, shell: true, windowsHide: true` spawn. On Windows that
+/// hands the command a fresh visible console window unless the chat's
+/// `NODE_OPTIONS` preload keeps `windowsHide` and drops `detached`.
+#[cfg(windows)]
+#[test]
+fn a_detached_shell_command_of_a_chat_stays_windowless() {
+    let dir = tempfile::tempdir().unwrap();
+    let probe = dir.path().join("console-probe.ps1");
+    let out = dir.path().join("console-window.txt");
+    fs::write(
+        &probe,
+        r#"Add-Type -Namespace DeskProbe -Name Native -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("kernel32.dll")] public static extern uint GetConsoleCP(); [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);'
+Start-Sleep -Milliseconds 700
+$window = [DeskProbe.Native]::GetConsoleWindow()
+$visible = if ($window -eq [IntPtr]::Zero) { $false } else { [DeskProbe.Native]::IsWindowVisible($window) }
+Set-Content -Path $args[0] -Value ("hwnd=" + $window.ToInt64() + " cp=" + [DeskProbe.Native]::GetConsoleCP() + " visible=" + $visible)
+"#,
+    )
+    .unwrap();
+    let script = dir.path().join("background.mjs");
+    fs::write(
+        &script,
+        r#"import { spawn } from 'node:child_process';
+const [probe, out] = process.argv.slice(4);
+const child = spawn(`powershell -NoProfile -File "${probe}" "${out}"`, {
+  detached: true,
+  shell: true,
+  windowsHide: true,
+  stdio: 'ignore',
+});
+child.unref();
+setTimeout(() => process.exit(0), 300);
+"#,
+    )
+    .unwrap();
+    let launcher = Launcher {
+        program: "node".into(),
+        args: vec![script.into_os_string()],
+        env: Vec::new(),
+    };
+    let options = SpawnOptions {
+        args: vec![probe.into_os_string(), out.clone().into_os_string()],
+        ..SpawnOptions::default()
+    };
+    let process = RpcProcess::spawn(&launcher, &options).unwrap();
+    drop(process);
+    let deadline = Instant::now() + TIMEOUT;
+    let report = loop {
+        if let Ok(text) = fs::read_to_string(&out) {
+            let text = text.trim();
+            if !text.is_empty() {
+                break text.to_owned();
+            }
+        }
+        assert!(Instant::now() < deadline, "the probe wrote no report");
+        thread::sleep(Duration::from_millis(50));
+    };
+    assert!(
+        report.ends_with("visible=False"),
+        "the background command opened a console window: {report}"
+    );
+}
+
 #[test]
 fn spawning_a_missing_program_is_an_error() {
     let launcher = Launcher {
