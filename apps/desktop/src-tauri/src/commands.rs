@@ -38,6 +38,7 @@ use crate::contract::{
     TerminalActionView, UiIntent, UpdatesView, UsageView, ViewState, WhatsNewRead,
 };
 use crate::effects::{self, Ran, RuntimeExecutor};
+use crate::engram_commands::EngramService;
 use crate::events::{EventPump, Push};
 use crate::link_opener::{LinkOpener, SystemLinkOpener};
 use crate::pending::PendingFolders;
@@ -135,6 +136,9 @@ pub struct Bridge {
     /// The Usage view's in-memory cache: the last successful reading of the
     /// shell's sources, warmed at startup and valid for its TTL.
     usage_cache: Arc<Mutex<UsageCache>>,
+    /// Engram's HTTP reader and CLI deleter (engram-view), replaceable by a
+    /// test through [`Bridge::with_engram`].
+    engram: Arc<EngramService>,
     /// Where a later "Check again" reads the desk's own manifest from: the same
     /// endpoint the updater names, named once at startup by
     /// [`Bridge::start_updates`].
@@ -204,6 +208,7 @@ impl Bridge {
             // files it reads and the flags the shell runs with.
             settings: SettingsSeams::new(),
             usage_cache: Arc::new(Mutex::new(UsageCache::default())),
+            engram: Arc::new(EngramService::from_process()),
             desk_endpoint: Mutex::new(None),
             settings_watch: Arc::new(SettingsWatch::new()),
             // Nothing to push to until the window exists: the setup step installs
@@ -332,6 +337,18 @@ impl Bridge {
     pub fn with_node_probe(mut self, node: crate::settings::NodeProbe) -> Self {
         self.settings.node = node;
         self
+    }
+
+    /// Engram's reader and CLI deleter, instead of the real local server and
+    /// binary: no test reaches a live Engram or spawns `engram`.
+    pub fn with_engram(mut self, service: EngramService) -> Self {
+        self.engram = Arc::new(service);
+        self
+    }
+
+    /// A clone of the Engram service for a blocking worker.
+    pub(crate) fn engram(&self) -> Arc<EngramService> {
+        Arc::clone(&self.engram)
     }
 
     /// The emit seam as it stands, cloned out so no lock is held while a push

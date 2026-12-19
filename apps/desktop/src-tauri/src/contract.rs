@@ -3773,6 +3773,121 @@ impl tauri_specta::Event for SettingsFilesChanged {
     const NAME: &'static str = SETTINGS_FILES_CHANGED;
 }
 
+/// One Engram project as the viewer lists it, with its three totals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramProjectView {
+    pub name: String,
+    pub observations: u32,
+    pub sessions: u32,
+    pub prompts: u32,
+}
+
+/// One section of a structured Engram memory (`What`, `Why`, `Where`, `Learned`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum EngramSectionKind {
+    What,
+    Why,
+    Where,
+    Learned,
+}
+
+/// One parsed section of an observation body.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramSectionView {
+    pub kind: EngramSectionKind,
+    pub body: String,
+}
+
+/// One Engram observation as the viewer lists and details it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct EngramObservationView {
+    /// Engram's row id; an `f64` like every other number on this wire, because
+    /// the generated bindings refuse a 64-bit integer.
+    pub id: f64,
+    /// The observation type (`decision`, `bugfix`, `session_summary`, ...).
+    pub kind: String,
+    pub title: String,
+    pub content: String,
+    pub project: Option<String>,
+    pub scope: String,
+    pub topic_key: Option<String>,
+    pub revision_count: u32,
+    pub created_at: String,
+    pub updated_at: String,
+    /// Structured sections when the content follows Engram's `What/Why/Where/
+    /// Learned` shape; `None` means the whole content is rendered as Markdown.
+    pub sections: Option<Vec<EngramSectionView>>,
+}
+
+/// The viewer's observation read: recent (page of `limit`) or a search query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramObservationQuery {
+    /// The selected project; ignored when `all_projects` is true.
+    pub project: Option<String>,
+    pub all_projects: bool,
+    /// A non-blank value switches from recent browsing to `/search`.
+    pub query: Option<String>,
+    /// Page size for recent browsing; the search path passes the same limit.
+    pub limit: u32,
+}
+
+/// One page of observations plus whether older rows remain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct EngramObservationsView {
+    pub items: Vec<EngramObservationView>,
+    pub more: bool,
+}
+
+/// One Engram session as the viewer lists it for a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramSessionView {
+    pub id: String,
+    pub project: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub summary: Option<String>,
+    pub observation_count: u32,
+}
+
+/// What one hard project delete reported back from the CLI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramDeleteResultView {
+    pub observations: u32,
+    pub prompts: u32,
+    pub sessions: u32,
+}
+
+/// The closed failure vocabulary of Engram reads and deletes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum EngramErrorKind {
+    Unreachable,
+    Unauthorized,
+    Unsupported,
+    NotFound,
+    BinaryMissing,
+    Refused,
+    Failed,
+}
+
+/// A failed Engram read or delete, keeping the kind for localized copy and the
+/// detail Engram or the CLI reported when there is one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EngramErrorView {
+    pub kind: EngramErrorKind,
+    pub detail: Option<String>,
+}
+
+impl EngramErrorView {
+    pub(crate) fn failed(detail: impl Into<String>) -> Self {
+        Self {
+            kind: EngramErrorKind::Failed,
+            detail: Some(detail.into()),
+        }
+    }
+}
+
 /// Sample contract command. Trivial by design: it exists so the generator
 /// proves that command names, camel-cased argument names and return types are
 /// typed over the same Rust definition, not re-declared by hand.
