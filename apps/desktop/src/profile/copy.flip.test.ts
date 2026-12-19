@@ -88,7 +88,8 @@ describe('the agent rows, drawn in the language of the moment', () => {
     expect(
       (screen.getByRole('button', { name: CARD_ENGLISH.save }) as HTMLButtonElement).disabled,
     ).toBe(false)
-    expect(screen.getByText(CARD_ENGLISH.appliesOnSave)).toBeTruthy()
+    expect(screen.getByText(CARD_ENGLISH.saveNote)).toBeTruthy()
+    expect(screen.getByRole('button', { name: CARD_ENGLISH.saveAndUse })).toBeTruthy()
 
     setLanguage('es')
     await tick()
@@ -97,7 +98,8 @@ describe('the agent rows, drawn in the language of the moment', () => {
       (screen.getByRole('button', { name: CARD_SPANISH.save }) as HTMLButtonElement).disabled,
     ).toBe(false)
     expect(screen.getByRole('button', { name: CARD_SPANISH.cancel })).toBeTruthy()
-    expect(screen.getByText(CARD_SPANISH.appliesOnSave)).toBeTruthy()
+    expect(screen.getByText(CARD_SPANISH.saveNote)).toBeTruthy()
+    expect(screen.getByRole('button', { name: CARD_SPANISH.saveAndUse })).toBeTruthy()
 
     setLanguage('en')
   })

@@ -697,10 +697,13 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `flex: 0 0 112px`), a `SUBAGENTS � N` panel with the quiet `Model & thinking`
   note (`12.5px`) and a fixed-layout table (`13.5px` rows, `11.5px` uppercase
   headings; agent column 20%, thinking 120px, tier 72px, model the remaining
-  width), and a footer (`.pvfoot`) with `Applied to this chat when you save.`
-  (`13px`) at left and `Cancel` + accent `Save changes` (`13px`) at right
-  (`Save changes` disabled while the selected profile's draft is clean or
-  invalid).
+  width), and a footer (`.pvfoot`) with `Save stores the profile; applying it is
+  a separate action.` (`13px`) at left and `Use in this chat`, `Make default`,
+  `Cancel` + accent `Save changes` (`13px`) at right. `Save changes` stores only
+  the definition and is disabled while the selected profile's draft is clean or
+  invalid; the two apply actions save a valid dirty draft first and then run
+  that one apply (disabled when this chat already runs it clean, when it already
+  is the default, or while the draft is invalid).
 
 - **Whats-new modal** (`.dlg.whatsnew`): `padding: 0`, `max-height: min(560px,
   calc(100vh - 48px))`, header `20px 24px 14px` over a bottom border, title 16px,

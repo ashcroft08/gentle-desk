@@ -75,7 +75,7 @@
     closeLabel?: string
     onDraft: (next: CardDraft) => void
     onCancel: () => void
-    onSave?: (profile: string, writes: ProfileWrite[], apply: boolean) => void
+    onSave?: (profile: string, writes: ProfileWrite[], apply: 'none' | 'session' | 'default') => void
     onClose?: () => void
   } = $props()
 
@@ -101,9 +101,14 @@
     return lines
   })
 
-  function save(): void {
-    if (count === 0 || !allowed || saving || applying) return
-    onSave?.(profile.name, writesOf(draft, profile), true)
+  function act(mode: 'none' | 'session' | 'default'): void {
+    const dirty = count > 0
+    if (saving || applying) return
+    if (dirty && !allowed) return
+    if (mode === 'none' && !dirty) return
+    if (mode === 'session' && used && !dirty) return
+    if (mode === 'default' && isDefault) return
+    onSave?.(profile.name, writesOf(draft, profile), mode)
   }
 
   function escape(event: KeyboardEvent): void {
@@ -182,14 +187,18 @@
   </div>
 
   <ProfileFoot
-    copy={copy.card}
+    {copy}
     {count}
     canSave={allowed}
     {saving} {applying}
     {failures}
     {applyFailed}
+    {used}
+    {isDefault}
     onCancel={onCancel}
-    onSave={save}
+    onSave={() => act('none')}
+    onUse={() => act('session')}
+    onMakeDefault={() => act('default')}
   />
 </section>
 

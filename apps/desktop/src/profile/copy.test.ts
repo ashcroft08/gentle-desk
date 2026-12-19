@@ -91,7 +91,7 @@ const ENGLISH = {
   fallbackModelOne: 'Model of the Fallback',
   fallbackThinkingOne: 'Thinking of the Fallback',
   actionsTip: 'Only the actions that apply to this profile are offered here.',
-  useAsDefault: 'Use as default...',
+  useAsDefault: 'Make default',
   tipUseInChat:
     'This chat moves to this profile from now on. It applies what is saved: its card’s unsaved changes are not included.',
   tipMakeDefault:
@@ -191,7 +191,7 @@ const SPANISH = {
   fallbackModelOne: 'Modelo del Fallback',
   fallbackThinkingOne: 'Razonamiento del Fallback',
   actionsTip: 'Solo se ofrecen las acciones que aplican a este perfil.',
-  useAsDefault: 'Usar como predeterminado...',
+  useAsDefault: 'Hacer predeterminado',
   tipUseInChat:
     'Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.',
   tipMakeDefault:

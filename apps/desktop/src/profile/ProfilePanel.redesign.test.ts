@@ -262,11 +262,18 @@ describe('the right column: the selected profile editor', () => {
     expect(team.querySelector('.pvstep .pvthink')).not.toBeNull()
   })
 
-  it('draws the footer note, Cancel and the primary Save changes, disabled while clean', () => {
+  it('draws the footer note, the apply actions, Cancel and the primary Save changes, disabled while clean', () => {
     draw()
 
     const team = editor('team')
-    expect(within(team).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    expect(within(team).getByText(copy.card.saveNote)).toBeTruthy()
+    expect(
+      (within(team).getByRole('button', { name: copy.card.use }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(
+      (within(team).getByRole('button', { name: copy.apply.makeDefault }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
     expect(within(team).getByRole('button', { name: copy.card.cancel })).toBeTruthy()
     const save = within(team).getByRole('button', { name: copy.card.save }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
@@ -306,7 +313,7 @@ describe('the right column: the selected profile editor', () => {
 })
 
 describe('the selected profile draft and its Save changes sequence', () => {
-  it('writes the selected profile and then applies it to this chat, even when it is not the used one', async () => {
+  it('Save changes stores the selected profile and applies nothing, even when it is not the used one', async () => {
     draw()
     await fireEvent.click(row('fast'))
     const fast = editor('fast')
@@ -316,16 +323,28 @@ describe('the selected profile draft and its Save changes sequence', () => {
     expect(save.disabled).toBe(false)
     await fireEvent.click(save)
 
-    await waitFor(() => expect(sent()).toHaveLength(2))
-    expect(sent().map((intent) => intent.type)).toEqual([
-      'SaveChatProfileAgent',
-      'ApplyChatProfile',
-    ])
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent().map((intent) => intent.type)).toEqual(['SaveChatProfileAgent'])
     expect(sent()[0].data).toMatchObject({
       profile: 'fast',
       agent: 'worker',
       model: 'anthropic/claude-sonnet-4',
     })
+  })
+
+  it('Use in this chat in the foot saves the draft and applies that profile to this chat', async () => {
+    draw()
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
+
+    await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
+    await fireEvent.click(within(fast).getByRole('button', { name: copy.card.saveAndUse }))
+
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(sent().map((intent) => intent.type)).toEqual([
+      'SaveChatProfileAgent',
+      'ApplyChatProfile',
+    ])
     expect(sent()[1].data).toEqual({
       chat_id: 'foreground_chat',
       profile: 'fast',
@@ -334,7 +353,7 @@ describe('the selected profile draft and its Save changes sequence', () => {
     })
   })
 
-  it('writes the profiles document before the fallback chain and then applies', async () => {
+  it('writes the profiles document before the fallback chain', async () => {
     draw()
     const team = editor('team')
 
@@ -342,11 +361,10 @@ describe('the selected profile draft and its Save changes sequence', () => {
     await pick(team, copy.fallbackModel(1), /Sonnet 4/)
     await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
 
-    await waitFor(() => expect(sent()).toHaveLength(3))
+    await waitFor(() => expect(sent()).toHaveLength(2))
     expect(sent().map((intent) => intent.type)).toEqual([
       'SaveChatProfileAgent',
       'SaveChatProfileChain',
-      'ApplyChatProfile',
     ])
   })
 
@@ -354,7 +372,7 @@ describe('the selected profile draft and its Save changes sequence', () => {
     const drawn = draw()
     const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.saveAndUse }))
     await waitFor(() => expect(sent().some((intent) => intent.type === 'ApplyChatProfile')).toBe(true))
 
     await drawn.rerender({
@@ -372,7 +390,7 @@ describe('the selected profile draft and its Save changes sequence', () => {
     const drawn = draw()
     const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(within(team).getByRole('button', { name: copy.card.save }))
+    await fireEvent.click(within(team).getByRole('button', { name: copy.card.saveAndUse }))
     await waitFor(() => expect(sent().some((intent) => intent.type === 'ApplyChatProfile')).toBe(true))
     await drawn.rerender({
       chatId: 'foreground_chat',
@@ -593,15 +611,16 @@ describe('the approximation notice and both languages', () => {
         name: new RegExp(`^${spanish.subagentsLabel} \\u00b7 2$`),
       }),
     ).toBeTruthy()
-    expect(within(team).getByText(spanish.card.appliesOnSave)).toBeTruthy()
+    expect(within(team).getByText(spanish.card.saveNote)).toBeTruthy()
     expect(within(team).getByRole('button', { name: spanish.card.cancel })).toBeTruthy()
     expect(within(team).getByRole('button', { name: spanish.card.save })).toBeTruthy()
+    expect(within(team).getByRole('button', { name: spanish.apply.makeDefault })).toBeTruthy()
     expect(
       within(team).getByRole('button', { name: spanish.addFallback }),
     ).toBeTruthy()
     expect(
       within(left()).getByRole('button', { name: new RegExp(`^${spanish.pinTitle}`) }),
     ).toBeTruthy()
-    expect(screen.queryByText(copy.card.appliesOnSave)).toBeNull()
+    expect(screen.queryByText(copy.card.saveNote)).toBeNull()
   })
 })
