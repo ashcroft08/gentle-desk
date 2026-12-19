@@ -5,11 +5,11 @@
   // shows All projects. Deletes go through the CLI and ask for confirmation.
   import { errorLine } from './copy'
   import { createEngramView } from './view.svelte'
+  import type { EngramObservationView_Serialize as EngramObservation } from '../contract/bindings'
   import type { DeleteTarget } from './target'
   import ProjectBar from './ProjectBar.svelte'
   import ObservationList from './ObservationList.svelte'
   import ObservationDetail from './ObservationDetail.svelte'
-  import SessionList from './SessionList.svelte'
   import DeleteDialog from './DeleteDialog.svelte'
 
   let { active = false, folder = null }: { active?: boolean; folder?: string | null } = $props()
@@ -32,8 +32,10 @@
     deleteOpen = true
   }
 
-  function askDeleteSession(id: string): void {
-    deleting = { kind: 'session', id }
+  function askDeleteObservation(observation: EngramObservation): void {
+    if (observation.id === null) return
+    const title = observation.title.trim() === '' ? `#${observation.id}` : observation.title
+    deleting = { kind: 'observation', id: observation.id, title }
     deleteOpen = true
   }
 
@@ -87,11 +89,9 @@
       <ObservationDetail
         copy={view.copy}
         observation={view.observations.find((item) => item.id === view.selectedId) ?? null}
+        onDelete={askDeleteObservation}
       />
     </div>
-    {#if view.selectedProject !== null}
-      <SessionList copy={view.copy} sessions={view.sessions} onDelete={askDeleteSession} />
-    {/if}
   {/if}
   <DeleteDialog bind:open={deleteOpen} copy={view.copy} target={deleting} onDelete={confirmDelete} />
 </div>

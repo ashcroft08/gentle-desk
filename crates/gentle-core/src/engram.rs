@@ -1,6 +1,6 @@
-//! Engram's HTTP protocol, pure side: the project, observation and session
-//! models plus the decoding rules shared by the bridge and its tests. Nothing
-//! here performs I/O.
+//! Engram's HTTP protocol, pure side: the project and observation models plus
+//! the decoding rules shared by the bridge and its tests. Nothing here performs
+//! I/O.
 
 use serde::{Deserialize, Serialize};
 
@@ -38,22 +38,6 @@ pub struct Observation {
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
-}
-
-/// Engram's `store.SessionSummary`, limited to the fields the view draws.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct SessionSummary {
-    pub id: String,
-    #[serde(default)]
-    pub project: String,
-    #[serde(default)]
-    pub started_at: String,
-    #[serde(default)]
-    pub ended_at: Option<String>,
-    #[serde(default)]
-    pub summary: Option<String>,
-    #[serde(default)]
-    pub observation_count: u64,
 }
 
 /// Observations the view adds per step while browsing without a search.
@@ -96,17 +80,6 @@ pub fn parse_project_current(value: serde_json::Value) -> Option<String> {
 /// `/observations/recent` and `/search` both answer observation arrays; a
 /// malformed entry is skipped instead of discarding the whole page.
 pub fn parse_observations(value: serde_json::Value) -> Vec<Observation> {
-    match value {
-        serde_json::Value::Array(items) => items
-            .into_iter()
-            .filter_map(|item| serde_json::from_value(item).ok())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// `/sessions/recent` answers a session array; malformed entries are skipped.
-pub fn parse_sessions(value: serde_json::Value) -> Vec<SessionSummary> {
     match value {
         serde_json::Value::Array(items) => items
             .into_iter()
@@ -222,9 +195,9 @@ pub fn delete_project_args(name: &str) -> Vec<String> {
     ]
 }
 
-/// The arguments of `engram delete session <id>`.
-pub fn delete_session_args(id: &str) -> Vec<String> {
-    vec!["delete".into(), "session".into(), id.into()]
+/// The arguments of `engram delete <obs_id> --hard`.
+pub fn delete_observation_args(id: i64) -> Vec<String> {
+    vec!["delete".into(), id.to_string(), "--hard".into()]
 }
 
 /// Reads the counts from `Project "<name>" hard-deleted: N observation(s),
@@ -330,23 +303,6 @@ mod tests {
     }
 
     #[test]
-    fn sessions_parse_with_and_without_optional_fields() {
-        let value = serde_json::json!([
-            {"id": "s1", "project": "gentle-desk", "started_at": "2026-12-19 00:04:18",
-             "ended_at": "2026-12-19 01:25:07", "observation_count": 0},
-            {"id": "s2", "project": "gentle-desk", "started_at": "2026-12-18 22:27:22",
-             "summary": "Worked on the view", "observation_count": 4},
-            {"project": "missing-id"}
-        ]);
-        let sessions = parse_sessions(value);
-        assert_eq!(sessions.len(), 2);
-        assert_eq!(sessions[0].ended_at.as_deref(), Some("2026-12-19 01:25:07"));
-        assert_eq!(sessions[1].summary.as_deref(), Some("Worked on the view"));
-        assert_eq!(sessions[1].observation_count, 4);
-        assert!(parse_sessions(serde_json::json!({"error": "x"})).is_empty());
-    }
-
-    #[test]
     fn a_recent_page_shows_what_was_asked_and_knows_if_more_remain() {
         let rows = |n: i64| -> Vec<_> {
             parse_observations(serde_json::Value::Array(
@@ -410,10 +366,7 @@ Learned: preload() avoids the N+1.";
             delete_project_args("gentle-desk"),
             vec!["delete", "project", "gentle-desk", "--hard"]
         );
-        assert_eq!(
-            delete_session_args("01a28b0c-8edd"),
-            vec!["delete", "session", "01a28b0c-8edd"]
-        );
+        assert_eq!(delete_observation_args(42), vec!["delete", "42", "--hard"]);
     }
 
     #[test]

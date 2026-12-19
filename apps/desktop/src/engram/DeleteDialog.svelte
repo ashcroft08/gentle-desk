@@ -26,18 +26,18 @@
       ? ''
       : target.kind === 'project'
         ? copy.deleteProjectTitle(target.name)
-        : copy.deleteSessionTitle(target.id),
+        : copy.deleteObservationTitle(target.title),
   )
   const line = $derived(
     target === null
       ? ''
       : target.kind === 'project'
         ? copy.deleteProjectLine(target.observations, target.prompts, target.sessions)
-        : copy.deleteSessionLine,
+        : copy.deleteObservationLine,
   )
   const confirmLabel = $derived(
-    target !== null && target.kind === 'session'
-      ? copy.deleteSessionConfirm
+    target !== null && target.kind === 'observation'
+      ? copy.deleteObservationConfirm
       : copy.deleteProjectConfirm,
   )
 

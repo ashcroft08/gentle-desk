@@ -40,23 +40,10 @@ function observation(id: number, over: Record<string, unknown> = {}) {
   }
 }
 
-function session(id: string, over: Record<string, unknown> = {}) {
-  return {
-    id,
-    project: 'shop',
-    started_at: '2026-01-01',
-    ended_at: null,
-    summary: null,
-    observation_count: 1,
-    ...over,
-  }
-}
-
 function serveView(options: {
   projects?: unknown[]
   current?: string | null
   observations?: (query: Query) => { items: unknown[]; more: boolean }
-  sessions?: (project: string) => unknown[]
 } = {}) {
   setHandler('engram_projects', () => options.projects ?? PROJECTS)
   setHandler('engram_current_project', () => options.current ?? null)
@@ -64,9 +51,6 @@ function serveView(options: {
     const query = args.query as Query
     return options.observations ? options.observations(query) : { items: [observation(1)], more: false }
   })
-  setHandler('engram_sessions', (args) =>
-    options.sessions ? options.sessions(args.project as string) : [session('s1')],
-  )
 }
 
 beforeEach(() => {
@@ -76,7 +60,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('the Engram viewer', () => {
-  it('resolves the folder project and draws its memories, detail and sessions', async () => {
+  it('resolves the folder project and draws its memories and detail', async () => {
     serveView({ current: 'gentle-desk' })
     render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
 
@@ -93,8 +77,8 @@ describe('the Engram viewer', () => {
     expect(await screen.findByRole('heading', { name: 'Memory 1' })).toBeTruthy()
     expect(screen.getByText('What')).toBeTruthy()
     expect(screen.getByText('body 1')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Sessions' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Delete session s1' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Sessions' })).toBeNull()
+    expect(handlerArgs('engram_sessions')).toHaveLength(0)
   })
 
   it('shows all projects when no folder resolves and offers no project delete there', async () => {
@@ -158,7 +142,6 @@ describe('the Engram viewer', () => {
     setHandler('engram_projects', () => projects)
     setHandler('engram_current_project', () => 'gentle-desk')
     setHandler('engram_observations', () => ({ items: [observation(1)], more: false }))
-    setHandler('engram_sessions', () => [session('s1', { project: 'gentle-desk' })])
     setHandler('engram_delete_project', () => ({ observations: 101, prompts: 954, sessions: 774 }))
     render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
     await screen.findByRole('heading', { name: 'Memory 1' })
@@ -204,27 +187,61 @@ describe('the Engram viewer', () => {
     expect(handlerArgs('engram_delete_project')).toHaveLength(0)
   })
 
-  it('deletes a session from its confirmation and surfaces a CLI refusal in the view', async () => {
-    serveView({
-      current: 'shop',
-      sessions: () => [session('s1')],
+  it('deletes one memory only from the confirmation, sends its id and refreshes', async () => {
+    let items = [observation(1), observation(2, { title: 'Memory 2' })]
+    setHandler('engram_projects', () => PROJECTS)
+    setHandler('engram_current_project', () => 'gentle-desk')
+    setHandler('engram_observations', () => ({ items, more: false }))
+    setHandler('engram_delete_observation', () => {
+      items = items.filter((item) => item.id !== 1)
+      return null
     })
-    setHandler('engram_delete_session', () =>
-      Promise.reject({ kind: 'failed', detail: 'Error: session has observations' }),
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
+
+    await screen.findByRole('heading', { name: 'Memory 1' })
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete memory "Memory 1"?')).toBeTruthy()
+    expect(within(dialog).getByText(/permanently deletes this memory/)).toBeTruthy()
+    expect(handlerArgs('engram_delete_observation')).toHaveLength(0)
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete memory permanently' }))
+    await waitFor(() => expect(handlerArgs('engram_delete_observation')).toHaveLength(1))
+    expect(handlerArgs('engram_delete_observation')[0]).toEqual({ id: 1, confirmed: true })
+    expect(await screen.findByText('Memory #1 deleted.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Memory 2' })).toBeTruthy()
+  })
+
+  it('cancelling the memory delete sends nothing', async () => {
+    serveView({ current: 'shop' })
+    setHandler('engram_delete_observation', () => null)
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\shop' } })
+    await screen.findByRole('heading', { name: 'Memory 1' })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const dialog = await screen.findByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(handlerArgs('engram_delete_observation')).toHaveLength(0)
+  })
+
+  it('surfaces a CLI refusal when deleting a memory', async () => {
+    serveView({ current: 'shop' })
+    setHandler('engram_delete_observation', () =>
+      Promise.reject({ kind: 'failed', detail: 'engram: observation not found' }),
     )
     render(EngramView, { props: { active: true, folder: 'C:\\dev\\shop' } })
+    await screen.findByRole('heading', { name: 'Memory 1' })
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Delete session s1' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Delete session "s1"?')).toBeTruthy()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete session' }))
-    await waitFor(() => expect(handlerArgs('engram_delete_session')).toHaveLength(1))
-    expect(handlerArgs('engram_delete_session')[0]).toEqual({ id: 's1', confirmed: true })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete memory permanently' }))
     expect(
       await screen.findByText(
-        `${engramCopy('en').errors.failed} (Error: session has observations)`,
+        `${engramCopy('en').errors.failed} (engram: observation not found)`,
       ),
     ).toBeTruthy()
+    expect(handlerArgs('engram_delete_observation')[0]).toEqual({ id: 1, confirmed: true })
   })
 
   it('shows the localized unreachable line when Engram is not running', async () => {

@@ -10,9 +10,11 @@
   let {
     copy,
     observation,
+    onDelete,
   }: {
     copy: EngramCopy
     observation: EngramObservation | null
+    onDelete: (observation: EngramObservation) => void
   } = $props()
 
   const markdown = createMarkdownCache()
@@ -26,7 +28,17 @@
     <p class="engram-empty">{copy.selectObservation}</p>
   {:else}
     <header>
-      <h3>{observation.title}</h3>
+      <div class="head">
+        <h3>{observation.title}</h3>
+        <button
+          class="btn danger"
+          type="button"
+          aria-label={copy.deleteObservationNamed(observation.title)}
+          onclick={() => observation && onDelete(observation)}
+        >
+          {copy.deleteObservation}
+        </button>
+      </div>
       <div class="meta">
         <span class="chip">#{observation.id ?? ''}</span>
         <span class="chip">{observation.kind}</span>
@@ -61,10 +73,20 @@
     flex-direction: column;
     gap: 10px;
   }
+  header .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
   header h3 {
     margin: 0 0 6px;
     font-size: 15px;
     overflow-wrap: anywhere;
+  }
+  .danger {
+    color: var(--danger);
+    flex: none;
   }
   .meta {
     display: flex;

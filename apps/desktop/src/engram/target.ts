@@ -1,4 +1,4 @@
-/** What a delete dialog is confirming: one project cascade or one session. */
+/** What a delete dialog is confirming: one project cascade or one memory. */
 export type DeleteTarget =
   | {
       kind: 'project'
@@ -7,4 +7,4 @@ export type DeleteTarget =
       prompts: number
       sessions: number
     }
-  | { kind: 'session'; id: string }
+  | { kind: 'observation'; id: number; title: string }

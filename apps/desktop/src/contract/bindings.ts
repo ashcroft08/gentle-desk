@@ -196,9 +196,8 @@ export const commands = {
 	engramProjects: () => typedError<EngramProjectView[], EngramErrorView_Serialize>(__TAURI_INVOKE("engram_projects")),
 	engramCurrentProject: (cwd: string | null) => typedError<string | null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_current_project", { cwd })),
 	engramObservations: (query: EngramObservationQuery_Deserialize) => typedError<EngramObservationsView_Serialize, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_observations", { query })),
-	engramSessions: (project: string) => typedError<EngramSessionView_Serialize[], EngramErrorView_Serialize>(__TAURI_INVOKE("engram_sessions", { project })),
 	engramDeleteProject: (name: string, confirmed: boolean) => typedError<EngramDeleteResultView, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_project", { name, confirmed })),
-	engramDeleteSession: (id: string, confirmed: boolean) => typedError<null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_session", { id, confirmed })),
+	engramDeleteObservation: (id: number | null, confirmed: boolean) => typedError<null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_observation", { id, confirmed })),
 	/**
 	 *  Opens a visible terminal window on `action`: the shell's profiles screen, its
 	 *  login or logout, or its own update.
@@ -1639,29 +1638,6 @@ export type EngramSectionKind = "what" | "why" | "where" | "learned";
 export type EngramSectionView = {
 	kind: EngramSectionKind,
 	body: string,
-};
-
-/**  One Engram session as the viewer lists it for a project. */
-export type EngramSessionView = EngramSessionView_Serialize | EngramSessionView_Deserialize;
-
-/**  One Engram session as the viewer lists it for a project. */
-export type EngramSessionView_Deserialize = {
-	id: string,
-	project: string,
-	started_at: string,
-	ended_at?: string | null,
-	summary?: string | null,
-	observation_count: number,
-};
-
-/**  One Engram session as the viewer lists it for a project. */
-export type EngramSessionView_Serialize = {
-	id: string,
-	project: string,
-	started_at: string,
-	ended_at: string | null,
-	summary: string | null,
-	observation_count: number,
 };
 
 /**
