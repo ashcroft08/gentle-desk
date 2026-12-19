@@ -88,6 +88,10 @@ tauri = { version = "2", default-features = false, features = ["wry"] }
 # in `capabilities/default.json`.
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
+# One app per desktop session: a second launch hands its request to the open
+# instance and brings its window forward instead of starting another process
+# over the same config, sessions and chats.
+tauri-plugin-single-instance = "2"
 # The what's-new notes are read from the updater's own `latest.json` (what's-new
 # S3): one GET with a bounded timeout. The client rides the SAME TLS stack the
 # updater plugin already brings - reqwest with rustls and the ring provider - so

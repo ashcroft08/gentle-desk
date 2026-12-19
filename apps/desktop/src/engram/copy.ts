@@ -24,12 +24,10 @@ export interface EngramCopy {
   noObservations: string
   noMatches: string
   selectObservation: string
-  delete: string
   deleteProject: string
   deleteProjectTitle: (name: string) => string
   deleteProjectLine: (observations: number, prompts: number, sessions: number) => string
   deleteProjectConfirm: string
-  deleteObservation: string
   deleteObservationNamed: (title: string) => string
   deleteObservationTitle: (title: string) => string
   deleteObservationLine: string
@@ -59,13 +57,11 @@ const ENGLISH: EngramCopy = {
   noObservations: 'No memories here yet.',
   noMatches: 'No memories match that search.',
   selectObservation: 'Select a memory to read it.',
-  delete: 'Delete',
   deleteProject: 'Delete project',
   deleteProjectTitle: (name) => `Delete project "${name}"?`,
   deleteProjectLine: (observations, prompts, sessions) =>
     `This permanently deletes ${observations} observations, ${prompts} prompts and ${sessions} sessions from Engram's local store. Chats and files in gentle-desk are not touched.`,
   deleteProjectConfirm: 'Delete project permanently',
-  deleteObservation: 'Delete memory',
   deleteObservationNamed: (title) => `Delete memory "${title}"`,
   deleteObservationTitle: (title) => `Delete memory "${title}"?`,
   deleteObservationLine:
@@ -111,13 +107,11 @@ const SPANISH: typeof ENGLISH = {
   noObservations: 'Todavía no hay memorias aquí.',
   noMatches: 'Ninguna memoria coincide con la búsqueda.',
   selectObservation: 'Elige una memoria para leerla.',
-  delete: 'Eliminar',
   deleteProject: 'Eliminar proyecto',
   deleteProjectTitle: (name) => `¿Eliminar el proyecto "${name}"?`,
   deleteProjectLine: (observations, prompts, sessions) =>
     `Esto elimina de forma permanente ${observations} observaciones, ${prompts} prompts y ${sessions} sesiones del almacén local de Engram. Los chats y archivos de gentle-desk no se tocan.`,
   deleteProjectConfirm: 'Eliminar proyecto permanentemente',
-  deleteObservation: 'Eliminar memoria',
   deleteObservationNamed: (title) => `Eliminar la memoria "${title}"`,
   deleteObservationTitle: (title) => `¿Eliminar la memoria "${title}"?`,
   deleteObservationLine:

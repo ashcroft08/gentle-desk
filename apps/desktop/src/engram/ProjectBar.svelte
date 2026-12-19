@@ -46,8 +46,14 @@
     {/each}
   </select>
   {#if selected !== null}
-    <button class="btn engram-danger" type="button" onclick={onDeleteProject}>
-      {copy.deleteProject}
+    <button
+      class="ic danger"
+      type="button"
+      aria-label={copy.deleteProject}
+      title={copy.deleteProject}
+      onclick={onDeleteProject}
+    >
+      <Icon name="trash" size={16} />
     </button>
   {/if}
   <button
@@ -79,9 +85,6 @@
     background: var(--surface2);
     color: var(--text);
     font-size: 13px;
-  }
-  .engram-danger {
-    color: var(--danger);
   }
   .ic:disabled {
     opacity: 0.5;

@@ -79,6 +79,9 @@ describe('the Engram viewer', () => {
     expect(screen.getByText('body 1')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Sessions' })).toBeNull()
     expect(handlerArgs('engram_sessions')).toHaveLength(0)
+    const removeProject = screen.getByRole('button', { name: 'Delete project' })
+    expect(removeProject.textContent?.trim()).toBe('')
+    expect(removeProject.getAttribute('title')).toBe('Delete project')
   })
 
   it('shows all projects when no folder resolves and offers no project delete there', async () => {
@@ -199,7 +202,10 @@ describe('the Engram viewer', () => {
     render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
 
     await screen.findByRole('heading', { name: 'Memory 1' })
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const remove = screen.getByRole('button', { name: 'Delete memory "Memory 1"' })
+    expect(remove.textContent?.trim()).toBe('')
+    expect(remove.getAttribute('title')).toBe('Delete memory "Memory 1"')
+    await fireEvent.click(remove)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Delete memory "Memory 1"?')).toBeTruthy()
     expect(within(dialog).getByText(/permanently deletes this memory/)).toBeTruthy()

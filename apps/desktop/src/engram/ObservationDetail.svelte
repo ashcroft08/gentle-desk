@@ -3,6 +3,7 @@
   // thread's sanitized Markdown pipeline, either as What/Why/Where/Learned
   // sections or as one freeform document.
   import type { EngramObservationView_Serialize as EngramObservation } from '../contract/bindings'
+  import Icon from '../icons/Icon.svelte'
   import Markdown from '../thread/Markdown.svelte'
   import { createMarkdownCache } from '../thread/markdown'
   import type { EngramCopy } from './copy'
@@ -31,12 +32,13 @@
       <div class="head">
         <h3>{observation.title}</h3>
         <button
-          class="btn danger"
+          class="ic danger"
           type="button"
           aria-label={copy.deleteObservationNamed(observation.title)}
+          title={copy.deleteObservationNamed(observation.title)}
           onclick={() => observation && onDelete(observation)}
         >
-          {copy.deleteObservation}
+          <Icon name="trash" size={16} />
         </button>
       </div>
       <div class="meta">
@@ -84,8 +86,7 @@
     font-size: 15px;
     overflow-wrap: anywhere;
   }
-  .danger {
-    color: var(--danger);
+  .head :global(.ic) {
     flex: none;
   }
   .meta {

@@ -188,6 +188,16 @@ pub fn run() {
         .expect("failed to export the phone's TypeScript contract to ../src/phone");
 
     tauri::Builder::default()
+        // One process per desktop session: a second launch hands its request to
+        // this instance and brings the existing window forward. Registered first
+        // so the other plugins never start in the second process.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         // The updater, which the app side reads from the web (see `update/`). On
         // Windows it closes the app itself to hand over to the installer.
         .plugin(tauri_plugin_updater::Builder::new().build())

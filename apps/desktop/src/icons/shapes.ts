@@ -117,6 +117,8 @@ export type IconName =
   | 'smartphone'
   // The sidebar footer's Engram button (engram-view, S1): Lucide's `brain`.
   | 'brain'
+  // The Engram viewer's delete actions: Lucide's `trash-2`.
+  | 'trash'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -138,6 +140,11 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
     path('M9 14.5h6'),
   ],
   'circle-plus': [circle(12, 12, 10), path('M8 12h8'), path('M12 8v8')],
+  // Lucide's `trash-2`: the lid, the bin and its two lines.
+  trash: [
+    path('M3 6h18'), path('M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'),
+    path('M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'), path('M10 11v6'), path('M14 11v6'),
+  ],
   // The row's "..." menu (T2): the artboard's `i-more` symbol, three dots.
   more: [circle(12, 12, 1), circle(19, 12, 1), circle(5, 12, 1)],
   // The composer's two actions and the restart notice's: the artboard's own
