@@ -105,6 +105,29 @@ pub enum FontSizeView {
     S125,
 }
 
+/// The widths of the three resizable side panels, in logical pixels: the left
+/// sidebar, the right status panel and the agent/subagent thread drawer.
+///
+/// The ranges live in the config's own layout module (`gentle_runtime::app_config`)
+/// and are enforced there; this is only the shape both sides read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelWidthsView {
+    pub sidebar: u32,
+    pub status: u32,
+    pub thread: u32,
+}
+
+impl Default for PanelWidthsView {
+    fn default() -> Self {
+        let widths = gentle_runtime::app_config::PanelWidths::default();
+        Self {
+            sidebar: widths.sidebar,
+            status: widths.status,
+            thread: widths.thread,
+        }
+    }
+}
+
 /// The two languages the app's own words can be written in (0.2.0, S4), named
 /// exactly as the config file stores them and as the web's dictionaries are
 /// keyed: one spelling for the stored value, the contract and the copy module,
@@ -798,6 +821,17 @@ pub enum UiIntent {
     SetFont {
         font: FontView,
         font_size: FontSizeView,
+    },
+    /// Resize the three resizable side panels (the left sidebar, the right
+    /// status panel and the agent/subagent thread drawer), in logical pixels.
+    /// The widths are clamped into their panels' ranges and remembered in the app
+    /// config, so they survive the run, and re-emitted as the slice this call
+    /// answers with ([`PanelWidthsView`]). The same widths again change nothing
+    /// and save nothing.
+    SetPanelWidths {
+        sidebar: u32,
+        status: u32,
+        thread: u32,
     },
     /// Choose the language the app's own words are written in (0.2.0, S2): the
     /// one tag the picker sent, stored in the app config so it survives the run,
@@ -3456,6 +3490,11 @@ pub struct ViewState {
     /// a payload written before the field existed.
     #[serde(default)]
     pub font_size: FontSizeView,
+    /// The widths of the resizable side panels, as the app config remembers them
+    /// ([`PanelWidthsView`]): the defaults for a payload written before the field
+    /// existed.
+    #[serde(default)]
+    pub panel_widths: PanelWidthsView,
     /// The language the app's own words are written in, as the app config
     /// remembers it ([`LanguageView`]): `null` while no preference is stored,
     /// which is when the web side starts from the system's own locale, and the

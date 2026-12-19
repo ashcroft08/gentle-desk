@@ -63,6 +63,8 @@ pub struct ShellParts<'a> {
     pub font: FontView,
     /// The base text size this run draws in, the same way.
     pub font_size: FontSizeView,
+    /// The resizable panel widths this run holds, as the app config remembers them.
+    pub panel_widths: crate::contract::PanelWidthsView,
     /// The language this run holds, as the app config remembers it: `None` while
     /// no preference is stored, which is when the web side starts from the
     /// system's own locale.
@@ -166,6 +168,7 @@ pub(crate) fn view_state(
         theme,
         font,
         font_size,
+        panel_widths,
         language,
         notifications,
         phone,
@@ -261,6 +264,7 @@ pub(crate) fn view_state(
         theme: view_theme(theme),
         font,
         font_size,
+        panel_widths,
         language: view_language(language),
         notifications: view_notifications(notifications),
         phone,

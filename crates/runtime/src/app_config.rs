@@ -24,6 +24,7 @@
 mod config;
 mod font;
 mod last_run;
+mod layout;
 mod notifications;
 mod paths;
 mod phone;
@@ -35,6 +36,10 @@ mod window;
 pub(crate) use config::canonical_path;
 pub use config::{folder_key, AppConfig, WorkspaceEntry, CONFIG_VERSION};
 pub use font::{Font, FontSize};
+pub use layout::{
+    PanelWidths, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, STATUS_DEFAULT, STATUS_MAX, STATUS_MIN,
+    THREAD_DEFAULT, THREAD_MAX, THREAD_MIN,
+};
 pub use notifications::Notifications;
 pub use paths::config_path;
 pub use status::{workspace_status, WorkspaceStatus};

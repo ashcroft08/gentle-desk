@@ -939,3 +939,54 @@ fn turning_the_phone_push_switch_off_takes_the_key_out_of_the_file() {
     );
     assert!(!load(&path).config.phone_push);
 }
+
+#[test]
+fn panel_widths_are_omitted_while_default_and_round_trip_when_changed() {
+    use crate::app_config::{PanelWidths, SIDEBAR_MIN, STATUS_MAX, THREAD_MIN};
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    let mut config = AppConfig::default();
+
+    save(&path, &config).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        document.get("panel_widths").is_none(),
+        "the defaults are not written: {document}"
+    );
+
+    let chosen = PanelWidths {
+        sidebar: 340,
+        status: 400,
+        thread: 420,
+    };
+    assert!(config.set_panel_widths(chosen));
+    save(&path, &config).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        document["panel_widths"],
+        serde_json::json!({ "sidebar": 340, "status": 400, "thread": 420 })
+    );
+    assert_eq!(load(&path).config.panel_widths, chosen);
+
+    // Clamping happens on the way in and the same clamped widths change nothing.
+    let wild = PanelWidths {
+        sidebar: 1,
+        status: 9_999,
+        thread: 10,
+    };
+    assert!(config.set_panel_widths(wild));
+    assert_eq!(
+        config.panel_widths,
+        PanelWidths {
+            sidebar: SIDEBAR_MIN,
+            status: STATUS_MAX,
+            thread: THREAD_MIN,
+        }
+    );
+    assert!(!config.set_panel_widths(wild));
+
+    assert!(config.set_panel_widths(PanelWidths::default()));
+    save(&path, &config).unwrap();
+    let after: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(after.get("panel_widths").is_none());
+}

@@ -10,6 +10,7 @@ use gentle_core::i18n::Language;
 
 use super::super::config::{AppConfig, WorkspaceEntry, CONFIG_VERSION};
 use super::super::font::{Font, FontSize};
+use super::super::layout::PanelWidths;
 use super::super::notifications::Notifications;
 use super::super::theme::Theme;
 use super::super::window::WindowState;
@@ -59,6 +60,12 @@ struct DocumentRef<'a> {
     /// deserializer, like the theme and the home.
     #[serde(skip_serializing_if = "Option::is_none")]
     window: Option<WindowState>,
+    /// The resizable panel widths, written only once they are not the defaults,
+    /// for the same reason: a file of a user who never resized a panel stays
+    /// byte-for-byte what older builds wrote. It reads back leniently through
+    /// the field's own deserializer.
+    #[serde(skip_serializing_if = "is_default_panel_widths")]
+    panel_widths: PanelWidths,
     /// The version the last run of the app was, written only once a run stored
     /// one, for the same reason: a run that never stored one writes the document
     /// older builds wrote.
@@ -100,6 +107,11 @@ fn is_default_size(font_size: &FontSize) -> bool {
     *font_size == FontSize::default()
 }
 
+/// The same answer for the panel widths: an absent key is the default widths.
+fn is_default_panel_widths(widths: &PanelWidths) -> bool {
+    *widths == PanelWidths::default()
+}
+
 /// The bytes of `config` as this app writes them.
 pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
     let document = DocumentRef {
@@ -112,6 +124,7 @@ pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
         phone_access: config.phone_access,
         phone_push: config.phone_push,
         window: config.window,
+        panel_widths: config.panel_widths,
         last_run_version: config.last_run_version.as_deref(),
         skipped_update: config.skipped_update.as_deref(),
         workspaces: &config.workspaces,
