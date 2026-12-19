@@ -179,24 +179,6 @@ fn search_sends_the_query_scope_and_limit() {
 }
 
 #[test]
-fn sessions_parse_and_request_the_project() {
-    let (base, requests) = reply(
-        200,
-        r#"[{"id":"s1","project":"gentle-desk","started_at":"2026-12-19 00:04:18","ended_at":"2026-12-19 01:25:07","observation_count":0},
-            {"id":"s2","project":"gentle-desk","started_at":"2026-12-18 22:27:22","summary":"Worked on the view","observation_count":4}]"#,
-    );
-    let sessions = EngramHttp::new(base, None)
-        .recent_sessions("gentle-desk", 50)
-        .expect("sessions answer");
-    assert_eq!(sessions.len(), 2);
-    assert_eq!(sessions[1].summary.as_deref(), Some("Worked on the view"));
-    let line = request_line(&requests);
-    assert!(line.starts_with("GET /sessions/recent?"));
-    assert!(line.contains("project=gentle-desk"));
-    assert!(line.contains("limit=50"));
-}
-
-#[test]
 fn current_project_sends_the_folder_as_cwd() {
     let (base, requests) = reply(
         200,
@@ -392,26 +374,6 @@ fn delete_project_propagates_the_cli_error_and_skips_blank_names() {
         Err(EngramError::Failed(_))
     ));
     assert!(runner.calls.lock().unwrap().is_empty());
-}
-
-#[test]
-fn delete_session_runs_the_exact_command_and_propagates_refusals() {
-    let dir = tempfile::tempdir().unwrap();
-    let runner = FakeRunner::new(success("Session \"s1\" deleted\n"));
-    let (cli, _) = cli_for(&dir, runner.clone());
-    cli.delete_session("s1").expect("session delete works");
-    assert_eq!(
-        runner.calls.lock().unwrap()[0].1,
-        vec!["delete", "session", "s1"]
-    );
-
-    let runner = FakeRunner::new(failure("Error: session has observations\n"));
-    let (cli, _) = cli_for(&dir, runner);
-    let error = cli.delete_session("s2").expect_err("refusal propagates");
-    assert_eq!(
-        error,
-        EngramError::Failed("Error: session has observations".into())
-    );
 }
 
 #[test]

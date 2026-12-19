@@ -36,10 +36,8 @@ describe('the Engram copy', () => {
     expect(english.projectDeleted('shop', 2, 1, 3)).toBe(
       'Project "shop" deleted: 2 observations, 1 prompts, 3 sessions.',
     )
-    expect(spanish.sessionDeleted('s1')).toBe('Sesión "s1" eliminada.')
     expect(english.revisions(3)).toBe('3 revisions')
     expect(spanish.revisions(3)).toBe('3 revisiones')
-    expect(english.deleteSessionNamed('s1')).toBe('Delete session s1')
   })
 
   it('names each structured section in both languages', () => {

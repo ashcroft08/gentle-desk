@@ -7,15 +7,13 @@
 use std::sync::Arc;
 
 use gentle_backend::engram::{CommandRunner, EngramCli, EngramError, EngramHttp, ProgramEnv};
-use gentle_core::engram::{self, DeleteCounts, Observation, ProjectSummary, SessionSummary};
+use gentle_core::engram::{self, DeleteCounts, Observation, ProjectSummary};
 
 use crate::contract::{
     EngramDeleteResultView, EngramErrorKind, EngramErrorView, EngramObservationQuery,
     EngramObservationView, EngramObservationsView, EngramProjectView, EngramSectionKind,
-    EngramSectionView, EngramSessionView,
+    EngramSectionView,
 };
-
-const SESSION_PAGE: usize = 50;
 
 /// The bridge's Engram reader and deleter, built once from the process
 /// environment (or injected by a test through `Bridge::with_engram`).
@@ -86,17 +84,6 @@ impl EngramService {
         })
     }
 
-    fn sessions(&self, project: String) -> Result<Vec<EngramSessionView>, EngramErrorView> {
-        let project = project.trim().to_owned();
-        if project.is_empty() {
-            return Ok(Vec::new());
-        }
-        self.http
-            .recent_sessions(&project, SESSION_PAGE)
-            .map(|sessions| sessions.into_iter().map(session_view).collect())
-            .map_err(error_view)
-    }
-
     fn delete_project(
         &self,
         name: String,
@@ -109,13 +96,6 @@ impl EngramService {
             .delete_project(&name)
             .map(delete_result_view)
             .map_err(error_view)
-    }
-
-    fn delete_session(&self, id: String, confirmed: bool) -> Result<(), EngramErrorView> {
-        if !confirmed {
-            return Err(EngramError::Refused("deletion requires confirmation".into()).into());
-        }
-        self.cli.delete_session(&id).map_err(error_view)
     }
 }
 
@@ -178,17 +158,6 @@ fn observation_view(observation: Observation) -> EngramObservationView {
         created_at: observation.created_at,
         updated_at: observation.updated_at,
         sections,
-    }
-}
-
-fn session_view(session: SessionSummary) -> EngramSessionView {
-    EngramSessionView {
-        id: session.id,
-        project: session.project,
-        started_at: session.started_at,
-        ended_at: session.ended_at,
-        summary: session.summary,
-        observation_count: count(session.observation_count),
     }
 }
 
@@ -260,18 +229,6 @@ pub async fn engram_observations(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn engram_sessions(
-    bridge: tauri::State<'_, crate::commands::Bridge>,
-    project: String,
-) -> Result<Vec<EngramSessionView>, EngramErrorView> {
-    let service = bridge.engram();
-    tauri::async_runtime::spawn_blocking(move || service.sessions(project))
-        .await
-        .map_err(|error| EngramErrorView::failed(error.to_string()))?
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn engram_delete_project(
     bridge: tauri::State<'_, crate::commands::Bridge>,
     name: String,
@@ -279,19 +236,6 @@ pub async fn engram_delete_project(
 ) -> Result<EngramDeleteResultView, EngramErrorView> {
     let service = bridge.engram();
     tauri::async_runtime::spawn_blocking(move || service.delete_project(name, confirmed))
-        .await
-        .map_err(|error| EngramErrorView::failed(error.to_string()))?
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn engram_delete_session(
-    bridge: tauri::State<'_, crate::commands::Bridge>,
-    id: String,
-    confirmed: bool,
-) -> Result<(), EngramErrorView> {
-    let service = bridge.engram();
-    tauri::async_runtime::spawn_blocking(move || service.delete_session(id, confirmed))
         .await
         .map_err(|error| EngramErrorView::failed(error.to_string()))?
 }
@@ -359,9 +303,5 @@ mod tests {
             .delete_project("shop".into(), false)
             .expect_err("refused");
         assert_eq!(project.kind, EngramErrorKind::Refused);
-        let session = service
-            .delete_session("s1".into(), false)
-            .expect_err("refused");
-        assert_eq!(session.kind, EngramErrorKind::Refused);
     }
 }

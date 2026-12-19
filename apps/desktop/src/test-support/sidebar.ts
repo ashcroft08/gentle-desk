@@ -51,9 +51,7 @@ export function serveSidebar(
   setHandler('engram_projects', () => [])
   setHandler('engram_current_project', () => null)
   setHandler('engram_observations', () => ({ items: [], more: false }))
-  setHandler('engram_sessions', () => [])
   setHandler('engram_delete_project', () => ({ observations: 0, prompts: 0, sessions: 0 }))
-  setHandler('engram_delete_session', () => null)
   return fixture
 }
 

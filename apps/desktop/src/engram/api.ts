@@ -7,7 +7,6 @@ import {
   type EngramObservationQuery_Deserialize as EngramObservationQuery,
   type EngramObservationsView_Serialize as EngramObservationsView,
   type EngramProjectView,
-  type EngramSessionView_Serialize as EngramSessionView,
 } from '../contract/bindings'
 
 export type EngramOutcome<T> = { ok: true; data: T } | { ok: false; error: EngramError }
@@ -40,14 +39,6 @@ export function engramObservations(
   return call(() => commands.engramObservations(query))
 }
 
-export function engramSessions(project: string): Promise<EngramOutcome<EngramSessionView[]>> {
-  return call(() => commands.engramSessions(project))
-}
-
 export function engramDeleteProject(name: string): Promise<EngramOutcome<EngramDeleteResultView>> {
   return call(() => commands.engramDeleteProject(name, true))
-}
-
-export function engramDeleteSession(id: string): Promise<EngramOutcome<null>> {
-  return call(() => commands.engramDeleteSession(id, true))
 }

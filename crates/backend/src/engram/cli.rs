@@ -1,9 +1,9 @@
 //! Engram's CLI hard-delete runner and binary resolution.
 //!
-//! `engram delete project <name> --hard` and `engram delete session <id>` are
-//! invoked with separate arguments (never through a shell), a hidden console
-//! window, captured streams and a bounded timeout. The binary resolves through
-//! `ENGRAM_BIN`, then `PATH`, then the usual install folders.
+//! `engram delete project <name> --hard` is invoked with separate arguments
+//! (never through a shell), a hidden console window, captured streams and a
+//! bounded timeout. The binary resolves through `ENGRAM_BIN`, then `PATH`, then
+//! the usual install folders.
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -200,8 +200,8 @@ fn joined(handle: Option<std::thread::JoinHandle<String>>) -> String {
         .unwrap_or_default()
 }
 
-/// The CLI seam: resolves the binary and runs `delete project --hard` and
-/// `delete session` through an injectable runner.
+/// The CLI seam: resolves the binary and runs `delete project --hard` through
+/// an injectable runner.
 #[derive(Clone)]
 pub struct EngramCli {
     env: ProgramEnv,
@@ -233,24 +233,6 @@ impl EngramCli {
             return Err(EngramError::Failed(failure_detail(&output)));
         }
         Ok(engram::parse_delete_project_output(&output.stdout))
-    }
-
-    /// Deletes one session; Engram refuses when it still has observations.
-    pub fn delete_session(&self, id: &str) -> Result<(), EngramError> {
-        let id = id.trim();
-        if id.is_empty() {
-            return Err(EngramError::Failed("a session id is required".into()));
-        }
-        let program = resolve_program(&self.env).map_err(EngramError::BinaryMissing)?;
-        let args = to_os(engram::delete_session_args(id));
-        let output = self
-            .runner
-            .run(&program, &args)
-            .map_err(EngramError::Failed)?;
-        if !output.success {
-            return Err(EngramError::Failed(failure_detail(&output)));
-        }
-        Ok(())
     }
 }
 

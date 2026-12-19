@@ -23,23 +23,14 @@ export interface EngramCopy {
   noProjects: string
   noObservations: string
   noMatches: string
-  sessionsTitle: string
-  noSessions: string
   selectObservation: string
   delete: string
   deleteProject: string
-  deleteSession: string
-  deleteSessionNamed: (id: string) => string
   deleteProjectTitle: (name: string) => string
   deleteProjectLine: (observations: number, prompts: number, sessions: number) => string
   deleteProjectConfirm: string
-  deleteSessionTitle: (id: string) => string
-  deleteSessionLine: string
-  deleteSessionConfirm: string
   cancel: string
   projectDeleted: (name: string, observations: number, prompts: number, sessions: number) => string
-  sessionDeleted: (id: string) => string
-  sessionMeta: (startedAt: string, count: number) => string
   revisions: (count: number) => string
   sectionLabel: (kind: EngramSectionKind) => string
   errors: Record<EngramErrorKind, string>
@@ -61,26 +52,16 @@ const ENGLISH: EngramCopy = {
   noProjects: 'No projects in Engram yet.',
   noObservations: 'No memories here yet.',
   noMatches: 'No memories match that search.',
-  sessionsTitle: 'Sessions',
-  noSessions: 'No sessions for this project.',
   selectObservation: 'Select a memory to read it.',
   delete: 'Delete',
   deleteProject: 'Delete project',
-  deleteSession: 'Delete session',
-  deleteSessionNamed: (id) => `Delete session ${id}`,
   deleteProjectTitle: (name) => `Delete project "${name}"?`,
   deleteProjectLine: (observations, prompts, sessions) =>
     `This permanently deletes ${observations} observations, ${prompts} prompts and ${sessions} sessions from Engram's local store. Chats and files in gentle-desk are not touched.`,
   deleteProjectConfirm: 'Delete project permanently',
-  deleteSessionTitle: (id) => `Delete session "${id}"?`,
-  deleteSessionLine:
-    'Engram removes this session from its local store. A session that still has observations is refused. Chats and files in gentle-desk are not touched.',
-  deleteSessionConfirm: 'Delete session',
   cancel: 'Cancel',
   projectDeleted: (name, observations, prompts, sessions) =>
     `Project "${name}" deleted: ${observations} observations, ${prompts} prompts, ${sessions} sessions.`,
-  sessionDeleted: (id) => `Session "${id}" deleted.`,
-  sessionMeta: (startedAt, count) => `${startedAt} · ${count} obs`,
   revisions: (count) => `${count} revisions`,
   sectionLabel: (kind) => {
     if (kind === 'what') return 'What'
@@ -116,26 +97,16 @@ const SPANISH: typeof ENGLISH = {
   noProjects: 'Todavía no hay proyectos en Engram.',
   noObservations: 'Todavía no hay memorias aquí.',
   noMatches: 'Ninguna memoria coincide con la búsqueda.',
-  sessionsTitle: 'Sesiones',
-  noSessions: 'Este proyecto no tiene sesiones.',
   selectObservation: 'Elige una memoria para leerla.',
   delete: 'Eliminar',
   deleteProject: 'Eliminar proyecto',
-  deleteSession: 'Eliminar sesión',
-  deleteSessionNamed: (id) => `Eliminar sesión ${id}`,
   deleteProjectTitle: (name) => `¿Eliminar el proyecto "${name}"?`,
   deleteProjectLine: (observations, prompts, sessions) =>
     `Esto elimina de forma permanente ${observations} observaciones, ${prompts} prompts y ${sessions} sesiones del almacén local de Engram. Los chats y archivos de gentle-desk no se tocan.`,
   deleteProjectConfirm: 'Eliminar proyecto permanentemente',
-  deleteSessionTitle: (id) => `¿Eliminar la sesión "${id}"?`,
-  deleteSessionLine:
-    'Engram elimina esta sesión de su almacén local. Se rechaza si la sesión todavía tiene observaciones. Los chats y archivos de gentle-desk no se tocan.',
-  deleteSessionConfirm: 'Eliminar sesión',
   cancel: 'Cancelar',
   projectDeleted: (name, observations, prompts, sessions) =>
     `Proyecto "${name}" eliminado: ${observations} observaciones, ${prompts} prompts y ${sessions} sesiones.`,
-  sessionDeleted: (id) => `Sesión "${id}" eliminada.`,
-  sessionMeta: (startedAt, count) => `${startedAt} · ${count} obs`,
   revisions: (count) => `${count} revisiones`,
   sectionLabel: (kind) => {
     if (kind === 'what') return 'Qué'

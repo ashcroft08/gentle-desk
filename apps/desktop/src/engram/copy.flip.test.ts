@@ -35,16 +35,6 @@ beforeEach(() => {
     ],
     more: false,
   }))
-  setHandler('engram_sessions', () => [
-    {
-      id: 's1',
-      project: 'shop',
-      started_at: '2026-01-01',
-      ended_at: null,
-      summary: null,
-      observation_count: 1,
-    },
-  ])
 })
 
 afterEach(cleanup)
@@ -55,7 +45,6 @@ describe('the Engram viewer language flip', () => {
 
     expect(await screen.findByRole('button', { name: 'Delete project' })).toBeTruthy()
     expect(screen.getByPlaceholderText('Search memories...')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Sessions' })).toBeTruthy()
     expect(await screen.findByText('What')).toBeTruthy()
 
     setLanguage('es')
@@ -63,7 +52,6 @@ describe('the Engram viewer language flip', () => {
 
     expect(screen.getByRole('button', { name: 'Eliminar proyecto' })).toBeTruthy()
     expect(screen.getByPlaceholderText('Buscar memorias...')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Sesiones' })).toBeTruthy()
     expect(screen.getByText('Qué')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeTruthy()
 

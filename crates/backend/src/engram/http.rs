@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use gentle_core::engram::{self, Observation, ProjectSummary, SessionSummary};
+use gentle_core::engram::{self, Observation, ProjectSummary};
 
 use super::EngramError;
 
@@ -96,20 +96,6 @@ impl EngramHttp {
         query.push(("limit", limit.to_string()));
         let value = self.get("/search", &query)?;
         Ok(engram::parse_observations(value))
-    }
-
-    /// `GET /sessions/recent` for one project.
-    pub fn recent_sessions(
-        &self,
-        project: &str,
-        limit: usize,
-    ) -> Result<Vec<SessionSummary>, EngramError> {
-        let query = vec![
-            ("project", project.to_string()),
-            ("limit", limit.to_string()),
-        ];
-        let value = self.get("/sessions/recent", &query)?;
-        Ok(engram::parse_sessions(value))
     }
 
     fn get(&self, path: &str, query: &[(&str, String)]) -> Result<serde_json::Value, EngramError> {

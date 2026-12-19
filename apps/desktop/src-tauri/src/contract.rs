@@ -3839,17 +3839,6 @@ pub struct EngramObservationsView {
     pub more: bool,
 }
 
-/// One Engram session as the viewer lists it for a project.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct EngramSessionView {
-    pub id: String,
-    pub project: String,
-    pub started_at: String,
-    pub ended_at: Option<String>,
-    pub summary: Option<String>,
-    pub observation_count: u32,
-}
-
 /// What one hard project delete reported back from the CLI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct EngramDeleteResultView {

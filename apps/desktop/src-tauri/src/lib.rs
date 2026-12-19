@@ -96,9 +96,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             engram_commands::engram_projects,
             engram_commands::engram_current_project,
             engram_commands::engram_observations,
-            engram_commands::engram_sessions,
             engram_commands::engram_delete_project,
-            engram_commands::engram_delete_session,
             terminal_commands::open_terminal,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
             // actions of one dictation, each its own command because the page

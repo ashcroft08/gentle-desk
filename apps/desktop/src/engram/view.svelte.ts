@@ -1,20 +1,17 @@
 // The Engram viewer's state and reads, outside the component's markup. Reads run
 // while the modal is active; deletes swap back to the CLI's confirmation result
-// and reload projects, observations and sessions.
+// and reload projects and observations.
 import { language } from '../i18n/language.svelte'
 import type {
   EngramErrorView_Serialize as EngramError,
   EngramObservationView_Serialize as EngramObservation,
   EngramProjectView,
-  EngramSessionView_Serialize as EngramSession,
 } from '../contract/bindings'
 import {
   engramCurrentProject,
   engramDeleteProject,
-  engramDeleteSession,
   engramObservations,
   engramProjects,
-  engramSessions,
 } from './api'
 import { engramCopy, type EngramCopy } from './copy'
 import type { DeleteTarget } from './target'
@@ -30,7 +27,6 @@ export function createEngramView(folder: () => string | null) {
   let selectedId = $state<number | null>(null)
   let query = $state('')
   let appliedQuery = $state('')
-  let sessions = $state<EngramSession[]>([])
   let shown = $state(PAGE)
   let more = $state(false)
   let busy = $state(false)
@@ -46,21 +42,17 @@ export function createEngramView(folder: () => string | null) {
     limit: number,
   ): Promise<void> {
     const searching = text.trim() !== ''
-    const [page, projectSessions] = await Promise.all([
-      engramObservations({
-        project,
-        all_projects: project === null,
-        query: searching ? text : null,
-        limit: searching ? 40 : limit,
-      }),
-      project === null ? Promise.resolve(null) : engramSessions(project),
-    ])
+    const page = await engramObservations({
+      project,
+      all_projects: project === null,
+      query: searching ? text : null,
+      limit: searching ? 40 : limit,
+    })
     if (mine !== generation) return
     if (!page.ok) {
       error = page.error
       observations = []
       more = false
-      sessions = []
       return
     }
     error = null
@@ -70,9 +62,6 @@ export function createEngramView(folder: () => string | null) {
     if (selectedId === null || !observations.some((item) => item.id === selectedId)) {
       selectedId = observations[0]?.id ?? null
     }
-    if (project === null) sessions = []
-    else if (projectSessions !== null && projectSessions.ok) sessions = projectSessions.data
-    else if (projectSessions !== null) actionError = projectSessions.error
   }
 
   async function loadAll(mine: number, fresh: boolean): Promise<void> {
@@ -83,7 +72,6 @@ export function createEngramView(folder: () => string | null) {
       error = answer.error
       projects = []
       observations = []
-      sessions = []
       selectedProject = null
       selectedId = null
       busy = false
@@ -155,22 +143,13 @@ export function createEngramView(folder: () => string | null) {
   async function confirmDelete(target: DeleteTarget): Promise<void> {
     actionError = null
     notice = null
-    if (target.kind === 'project') {
-      const answer = await engramDeleteProject(target.name)
-      if (!answer.ok) {
-        actionError = answer.error
-        return
-      }
-      const { observations: obs, prompts, sessions: sess } = answer.data
-      notice = copy.projectDeleted(target.name, obs, prompts, sess)
-    } else {
-      const answer = await engramDeleteSession(target.id)
-      if (!answer.ok) {
-        actionError = answer.error
-        return
-      }
-      notice = copy.sessionDeleted(target.id)
+    const answer = await engramDeleteProject(target.name)
+    if (!answer.ok) {
+      actionError = answer.error
+      return
     }
+    const { observations: obs, prompts, sessions: sess } = answer.data
+    notice = copy.projectDeleted(target.name, obs, prompts, sess)
     const mine = ++generation
     await loadAll(mine, false)
   }
@@ -188,7 +167,6 @@ export function createEngramView(folder: () => string | null) {
     get selectedId(): number | null { return selectedId },
     get query(): string { return query },
     get appliedQuery(): string { return appliedQuery },
-    get sessions(): EngramSession[] { return sessions },
     get more(): boolean { return more },
     get busy(): boolean { return busy },
     get error(): EngramError | null { return error },

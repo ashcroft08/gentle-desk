@@ -9,7 +9,6 @@
   import ProjectBar from './ProjectBar.svelte'
   import ObservationList from './ObservationList.svelte'
   import ObservationDetail from './ObservationDetail.svelte'
-  import SessionList from './SessionList.svelte'
   import DeleteDialog from './DeleteDialog.svelte'
 
   let { active = false, folder = null }: { active?: boolean; folder?: string | null } = $props()
@@ -29,11 +28,6 @@
       prompts: counts.prompts,
       sessions: counts.sessions,
     }
-    deleteOpen = true
-  }
-
-  function askDeleteSession(id: string): void {
-    deleting = { kind: 'session', id }
     deleteOpen = true
   }
 
@@ -89,9 +83,6 @@
         observation={view.observations.find((item) => item.id === view.selectedId) ?? null}
       />
     </div>
-    {#if view.selectedProject !== null}
-      <SessionList copy={view.copy} sessions={view.sessions} onDelete={askDeleteSession} />
-    {/if}
   {/if}
   <DeleteDialog bind:open={deleteOpen} copy={view.copy} target={deleting} onDelete={confirmDelete} />
 </div>
