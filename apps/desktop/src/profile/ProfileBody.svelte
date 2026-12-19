@@ -54,7 +54,7 @@
     pinFailed?: boolean
     applyFailedIn?: string | null
     closeLabel?: string
-    onSave?: (profile: string, writes: ProfileWrite[], apply: boolean) => void
+    onSave?: (profile: string, writes: ProfileWrite[], apply: 'none' | 'session' | 'default') => void
     onApply?: () => void
     onSavePin?: (source: string, profile: string | null) => void
     onClose?: () => void

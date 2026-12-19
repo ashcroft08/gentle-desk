@@ -1,7 +1,9 @@
 // The selected profile's ONE sparse draft and its Save changes sequence
-// (profile-master-detail S3): the draft belongs to the panel per profile, Save
-// writes the selected profile's bundle in order and then applies it to this
-// chat, Cancel discards the draft, and switching profiles keeps each draft.
+// (profile-master-detail S3; profile save/apply split): the draft belongs to the
+// panel per profile, Save writes the selected profile's bundle in order and
+// applies nothing, the foot's Use in this chat and Make default save the draft
+// first when there is one and then run that one apply, Cancel discards the draft,
+// and switching profiles keeps each draft.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
@@ -77,6 +79,11 @@ function save(name = 'team'): HTMLButtonElement {
   return within(editor(name)).getByRole('button', {
     name: profileCopy(language.current).card.save,
   }) as HTMLButtonElement
+}
+
+/** One action of the editor's foot, by its visible word. */
+function foot(name: string, label: string): HTMLButtonElement {
+  return within(editor(name)).getByRole('button', { name: label }) as HTMLButtonElement
 }
 
 function sent(): { type: string; data: Record<string, unknown> }[] {
@@ -159,7 +166,7 @@ describe('one draft per selected profile', () => {
 })
 
 describe('saving the selected profile', () => {
-  it('writes the profile and then applies it to this chat, in that order', async () => {
+  it('Save changes stores the profile in order and applies nothing', async () => {
     draw()
     const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
@@ -167,8 +174,8 @@ describe('saving the selected profile', () => {
 
     await fireEvent.click(save())
 
-    await waitFor(() => expect(sent()).toHaveLength(3))
-    expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileMode', 'ApplyChatProfile'])
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileMode'])
     expect(sent()[0].data).toEqual({
       chat_id: 'foreground_chat',
       profile: 'team',
@@ -176,10 +183,40 @@ describe('saving the selected profile', () => {
       model: 'openrouter/anthropic/claude-haiku',
       thinking: 'high',
     })
+  })
+
+  it('Use in this chat saves the valid draft first and then applies it, in that order', async () => {
+    draw()
+    const team = editor('team')
+    await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
+    await fireEvent.click(within(team).getByRole('radio', { name: copy.modeFullDelegation }))
+
+    await fireEvent.click(foot('team', copy.card.saveAndUse))
+
+    await waitFor(() => expect(sent()).toHaveLength(3))
+    expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileMode', 'ApplyChatProfile'])
     expect(sent()[2].data).toEqual({
       chat_id: 'foreground_chat',
       profile: 'team',
       mode: 'session',
+      confirmation: null,
+    })
+  })
+
+  it('Make default saves the valid draft first and then applies it globally', async () => {
+    draw()
+    await fireEvent.click(row('fast'))
+    const fast = editor('fast')
+    await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
+
+    await fireEvent.click(foot('fast', copy.apply.makeDefault))
+
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(types()).toEqual(['SaveChatProfileAgent', 'ApplyChatProfile'])
+    expect(sent()[1].data).toEqual({
+      chat_id: 'foreground_chat',
+      profile: 'fast',
+      mode: 'default',
       confirmation: null,
     })
   })
@@ -192,8 +229,8 @@ describe('saving the selected profile', () => {
 
     await fireEvent.click(save())
 
-    await waitFor(() => expect(sent()).toHaveLength(3))
-    expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileChain', 'ApplyChatProfile'])
+    await waitFor(() => expect(sent()).toHaveLength(2))
+    expect(types()).toEqual(['SaveChatProfileAgent', 'SaveChatProfileChain'])
     expect(sent()[1].data).toEqual({
       chat_id: 'foreground_chat',
       profile: 'team',
@@ -206,7 +243,7 @@ describe('saving the selected profile', () => {
     const drawn = draw()
     const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(save())
+    await fireEvent.click(foot('team', copy.card.saveAndUse))
     await waitFor(() => expect(types()).toContain('ApplyChatProfile'))
 
     await drawn.rerender({
@@ -224,7 +261,7 @@ describe('saving the selected profile', () => {
     const drawn = draw()
     const team = editor('team')
     await pick(team, copy.agentModelCell('orchestrator'), /Haiku/)
-    await fireEvent.click(save())
+    await fireEvent.click(foot('team', copy.card.saveAndUse))
     await waitFor(() => expect(types()).toContain('ApplyChatProfile'))
     await drawn.rerender({
       chatId: 'foreground_chat',
@@ -243,12 +280,12 @@ describe('saving the selected profile', () => {
     expect(screen.getByText(copy.apply.notices.no_answer)).toBeTruthy()
   })
 
-  it('shows the applies-on-save note on every selected profile, not only the used one', async () => {
+  it('shows the save-only note on every selected profile, not only the used one', async () => {
     draw()
 
-    expect(within(editor('team')).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    expect(within(editor('team')).getByText(copy.card.saveNote)).toBeTruthy()
     await fireEvent.click(row('fast'))
-    expect(within(editor('fast')).getByText(copy.card.appliesOnSave)).toBeTruthy()
+    expect(within(editor('fast')).getByText(copy.card.saveNote)).toBeTruthy()
   })
 
   it('draws each failure of the bundle as its own honest line', () => {
@@ -262,7 +299,7 @@ describe('saving the selected profile', () => {
 })
 
 describe('saving a profile this chat does not use', () => {
-  it('writes that profile and then applies it to this chat', async () => {
+  it('Save changes writes that profile and applies nothing', async () => {
     draw()
     await fireEvent.click(row('fast'))
     const fast = editor('fast')
@@ -270,14 +307,64 @@ describe('saving a profile this chat does not use', () => {
 
     await fireEvent.click(save('fast'))
 
-    await waitFor(() => expect(sent()).toHaveLength(2))
-    expect(types()).toEqual(['SaveChatProfileAgent', 'ApplyChatProfile'])
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(types()).toEqual(['SaveChatProfileAgent'])
     expect(sent()[0].data).toMatchObject({
       profile: 'fast',
       agent: 'worker',
       model: 'anthropic/claude-sonnet-4',
     })
-    expect(sent()[1].data).toMatchObject({ profile: 'fast', mode: 'session' })
+  })
+
+  it('Use in this chat on a clean profile applies the saved one without writing', async () => {
+    draw()
+    await fireEvent.click(row('fast'))
+    await fireEvent.click(foot('fast', copy.card.use))
+
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toEqual({
+      type: 'ApplyChatProfile',
+      data: { chat_id: 'foreground_chat', profile: 'fast', mode: 'session', confirmation: null },
+    })
+  })
+
+  it('Make default on a clean profile applies the saved one globally', async () => {
+    draw()
+    await fireEvent.click(row('fast'))
+    await fireEvent.click(foot('fast', copy.apply.makeDefault))
+
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toEqual({
+      type: 'ApplyChatProfile',
+      data: { chat_id: 'foreground_chat', profile: 'fast', mode: 'default', confirmation: null },
+    })
+  })
+
+  it('shows the generic apply notice when a clean apply fails, never the saved-but-not-updated line', async () => {
+    const drawn = draw()
+    await fireEvent.click(row('fast'))
+    await fireEvent.click(foot('fast', copy.card.use))
+    await waitFor(() => expect(types()).toContain('ApplyChatProfile'))
+
+    await drawn.rerender({
+      chatId: 'foreground_chat',
+      view: chatProfile({ profiles: [USED, OTHER], apply_notice: 'no_answer' }),
+      models: MODELS,
+      active: true,
+    })
+
+    expect(screen.getByText(copy.apply.notices.no_answer)).toBeTruthy()
+    expect(within(editor('fast')).queryByText(copy.card.savedNotApplied)).toBeNull()
+  })
+
+  it('disables the foot actions with nothing to do: the chat already runs it and it is already the default', async () => {
+    draw()
+    expect(foot('team', copy.card.use).disabled).toBe(true)
+    expect(foot('team', copy.apply.makeDefault).disabled).toBe(true)
+
+    await fireEvent.click(row('fast'))
+    expect(foot('fast', copy.card.use).disabled).toBe(false)
+    expect(foot('fast', copy.apply.makeDefault).disabled).toBe(false)
   })
 
   it('uses the saved profile of the selected one from its kebab while clean', async () => {
@@ -294,7 +381,7 @@ describe('saving a profile this chat does not use', () => {
     })
   })
 
-  it('refuses to save a draft that breaks one of the owner`s rules', async () => {
+  it('refuses to save a draft that breaks one of the owner`s rules, and disables applying it too', async () => {
     draw()
     await fireEvent.click(row('fast'))
     const fast = editor('fast')
@@ -302,17 +389,19 @@ describe('saving a profile this chat does not use', () => {
     await fireEvent.click(within(fast).getByRole('button', { name: copy.fallbackAdd }))
     expect(within(fast).getByText(copy.chainMissingModel(2))).toBeTruthy()
     expect(save('fast').disabled).toBe(true)
+    expect(foot('fast', copy.card.saveAndUse).disabled).toBe(true)
+    expect(foot('fast', copy.apply.makeDefault).disabled).toBe(true)
     await fireEvent.click(save('fast'))
     expect(sent()).toEqual([])
   })
 
-  it('writes and applies the dirty selected profile from Save changes', async () => {
+  it('saves the dirty selected profile without applying, and applies it from Use in this chat', async () => {
     draw()
     await fireEvent.click(row('fast'))
     const fast = editor('fast')
     await pick(fast, copy.agentModelCell('worker'), /Sonnet 4/)
 
-    await fireEvent.click(save('fast'))
+    await fireEvent.click(foot('fast', copy.card.saveAndUse))
 
     await waitFor(() => expect(sent()).toHaveLength(2))
     expect(types()).toEqual(['SaveChatProfileAgent', 'ApplyChatProfile'])
@@ -370,11 +459,12 @@ describe('Escape, and the words in both languages', () => {
     setLanguage('es')
     await tick()
 
-    expect(within(editor('team')).getByText(spanish.card.appliesOnSave)).toBeTruthy()
+    expect(within(editor('team')).getByText(spanish.card.saveNote)).toBeTruthy()
     const team = editor('team')
     await pick(team, spanish.agentModelCell('orchestrator'), /Haiku/)
     expect(save().disabled).toBe(false)
     expect(within(editor('team')).getByRole('button', { name: spanish.card.save })).toBeTruthy()
+    expect(within(editor('team')).getByRole('button', { name: spanish.apply.makeDefault })).toBeTruthy()
     expect(spanish.card.savedNotApplied).toBe('El perfil se guardó, pero este chat no se actualizó.')
   })
 })

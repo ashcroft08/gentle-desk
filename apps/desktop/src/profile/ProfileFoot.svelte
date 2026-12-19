@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The selected profile's FOOT: the note that saving applies it to this chat,
-  // Cancel and the primary Save changes. Save is disabled while the draft is clean
-  // or breaks a rule, and every action waits while a save/apply slot is busy.
-  // Failures are evidence printed above the actions, one honest line each.
-  import type { CardCopy } from './card-copy'
+  // The selected profile's FOOT: the note that Save only stores the profile,
+  // Cancel, Save changes, and the two explicit apply actions (Use in this chat,
+  // Make default) that save the draft in front when there is one - the same
+  // footer gentle-shell-gpui draws. Every action waits while a save/apply slot is
+  // busy, and failures are evidence printed above the actions.
+  import type { ProfileCopy } from './copy'
   import ProfileTip from './ProfileTip.svelte'
 
   let {
@@ -14,10 +15,14 @@
     applying = false,
     failures = [],
     applyFailed = false,
+    used = false,
+    isDefault = false,
     onCancel,
     onSave,
+    onUse,
+    onMakeDefault,
   }: {
-    copy: CardCopy
+    copy: ProfileCopy
     /** How many members of the selected profile changed. */
     count: number
     /** Whether every changed member is one the owner would keep. */
@@ -26,14 +31,25 @@
     applying?: boolean
     failures?: string[]
     applyFailed?: boolean
+    /** Whether this chat already runs the profile. */
+    used?: boolean
+    /** Whether the profile already is the global default. */
+    isDefault?: boolean
     onCancel: () => void
     onSave: () => void
+    onUse: () => void
+    onMakeDefault: () => void
   } = $props()
 
   /** Whether the draft holds something to send or discard. */
   const dirty = $derived(count > 0)
-  const live = $derived(dirty && canSave && !saving && !applying)
-  const discardable = $derived((dirty || applyFailed) && !saving && !applying)
+  const busy = $derived(saving || applying)
+  const live = $derived(dirty && canSave && !busy)
+  const discardable = $derived((dirty || applyFailed) && !busy)
+  /** An apply may run when the draft is clean or valid; it saves a dirty draft first. */
+  const ready = $derived(!busy && (!dirty || canSave))
+  const canUse = $derived(ready && (!used || dirty))
+  const canDefault = $derived(ready && !isDefault)
 </script>
 
 <div class="pvfoot">
@@ -41,24 +57,31 @@
     <p class="pvfail" role="status">{line}</p>
   {/each}
   {#if applyFailed}
-    <p class="pvfail" role="status">{copy.savedNotApplied}</p>
+    <p class="pvfail" role="status">{copy.card.savedNotApplied}</p>
   {/if}
-  <p class="pvon">{copy.appliesOnSave}</p>
+  <p class="pvon">{copy.card.saveNote}</p>
   <div class="pvfa">
-    <ProfileTip text={copy.tipCancel}>
+    <ProfileTip text={dirty ? copy.card.tipSaveAndUse : copy.card.tipUse}>
+      <button class="pvcmp" type="button" disabled={!canUse} onclick={onUse}
+        >{dirty ? copy.card.saveAndUse : copy.card.use}</button
+      >
+    </ProfileTip>
+    <ProfileTip text={copy.tipMakeDefault}>
+      <button class="pvcmp" type="button" disabled={!canDefault} onclick={onMakeDefault}
+        >{copy.apply.makeDefault}</button
+      >
+    </ProfileTip>
+    <ProfileTip text={copy.card.tipCancel}>
       <button
         class="pvcmp quiet"
         type="button"
         disabled={!discardable}
-        onclick={onCancel}>{copy.cancel}</button
+        onclick={onCancel}>{copy.card.cancel}</button
       >
     </ProfileTip>
-    <ProfileTip text={copy.tipSaveUsed}>
-      <button
-        class="pvcmp primary"
-        type="button"
-        disabled={!live}
-        onclick={onSave}>{copy.save}</button
+    <ProfileTip text={copy.card.tipSave}>
+      <button class="pvcmp primary" type="button" disabled={!live} onclick={onSave}
+        >{copy.card.save}</button
       >
     </ProfileTip>
   </div>

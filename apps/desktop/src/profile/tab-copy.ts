@@ -93,7 +93,7 @@ export const TAB_ENGLISH: TabCopy = {
   fallbackThinking: (index) =>
     `Thinking of the ${index === 1 ? 'Fallback' : `Fallback ${index}`}`,
   actionsTip: 'Only the actions that apply to this profile are offered here.',
-  useAsDefault: 'Use as default...',
+  useAsDefault: 'Make default',
   tipUseInChat:
     'This chat moves to this profile from now on. It applies what is saved: its card\u2019s unsaved changes are not included.',
   tipMakeDefault:
@@ -139,7 +139,7 @@ export const TAB_SPANISH: TabCopy = {
   fallbackThinking: (index) =>
     `Razonamiento del ${index === 1 ? 'Fallback' : `Fallback ${index}`}`,
   actionsTip: 'Solo se ofrecen las acciones que aplican a este perfil.',
-  useAsDefault: 'Usar como predeterminado...',
+  useAsDefault: 'Hacer predeterminado',
   tipUseInChat:
     'Este chat pasa a este perfil desde ahora. Aplica lo guardado: los cambios sin guardar de su tarjeta no van incluidos.',
   tipMakeDefault:

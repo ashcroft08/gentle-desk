@@ -235,7 +235,7 @@ describe('the tab in Spanish', () => {
     expect(
       row('team').querySelector('.pvprosub')?.textContent,
     ).toContain(spanish.tagDefault)
-    expect(within(editor('team')).getByText(spanish.card.appliesOnSave)).toBeTruthy()
+    expect(within(editor('team')).getByText(spanish.card.saveNote)).toBeTruthy()
     expect(screen.queryByText(copy.approximation)).toBeNull()
   })
 })

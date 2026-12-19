@@ -6,13 +6,12 @@
   // its mode - then the pin of this chat's worktree.
   //
   // What it WRITES is unchanged: an agent row's whole route, a chain, a new chain,
-  // a profile's orchestration mode, a pin layer, and (through the menu) the two
-  // applies. A card's Save sends its WHOLE bundle at once (T6b, L20): each write is
-  // the same intent a section used to send alone, the profiles document's ones go
-  // first and the fallback chain after them (T3's order), and - on the card of the
-  // profile THIS chat uses - the session apply follows the writes (L24). A write
-  // STORES its profile; an apply from the menu is the separate action, and it names
-  // the profile of the CARD it was clicked from (L17).
+  // a profile's orchestration mode, a pin layer, and the two applies. A card's Save
+  // sends its WHOLE bundle at once (T6b, L20) and applies nothing: each write is the
+  // same intent a section used to send alone, the profiles document's ones go first
+  // and the fallback chain after them (T3's order). The foot's Use in this chat and
+  // Make default save that bundle first when there is a draft, then run the one
+  // apply; the menu's apply names the profile of the CARD it was clicked from (L17).
   //
   // The owner's own confirmation for a global apply is drawn by `ProfileConfirm`,
   // verbatim, at the panel's level, because the child asks the chat, not a card.
@@ -84,7 +83,7 @@
   let attempted = $state<(Attempt & { chat: string }) | null>(null)
 
   /**
-   * The save-then-apply this tab asked for (L24), and the profile it was for: its
+   * The save-then-apply the foot asked for, and the profile it was for: its
    * second call can fail after the first one landed, and that is a state of its
    * own - the profile IS saved and this chat was not updated.
    */
@@ -153,21 +152,26 @@
   }
 
   /**
-   * Sends ONE card's bundle (T6b, L20, L24): the writes in the order the card built
+   * Sends ONE card's bundle (T6b, L20): the writes in the order the card built
    * them - the `profiles` document first, its fallback chain after - one exchange at
-   * a time, so each write reads the store the previous one left. With `apply`, the
-   * session apply of the SAME profile follows them, which is what makes saving the
-   * card in use reach this chat. A failed dispatch is not thrown back: the view's
-   * own flags say what did not happen, and the card draws its lines (S9).
+   * a time, so each write reads the store the previous one left. `none` STORES the
+   * profile and applies nothing; `session` or `default` then runs that one apply for
+   * the same profile (the foot's Use in this chat and Make default). A failed
+   * dispatch is not thrown back: the view's own flags say what did not happen, and
+   * the card draws its lines (S9).
    */
-  async function save(profile: string, writes: ProfileWrite[], apply: boolean): Promise<void> {
+  async function save(
+    profile: string,
+    writes: ProfileWrite[],
+    apply: 'none' | 'session' | 'default',
+  ): Promise<void> {
     if (chat === null || view === null || view.saving || view.applying) return
     attempted = { profile, kinds: writes.map((write) => write.kind), chat }
     afterSave = null
     for (const write of writes) await dispatchIntent(profileWrite(chat, profile, write))
-    if (!apply) return
-    afterSave = { profile, chat }
-    await dispatchIntent(applyWrite(chat, profile, 'session'))
+    if (apply === 'none') return
+    if (writes.length > 0) afterSave = { profile, chat }
+    await dispatchIntent(applyWrite(chat, profile, apply))
   }
 
   /**

@@ -1,14 +1,15 @@
 // The card's foot and its one draft, in both languages (profile-management T6b,
-// L24, L26): the exact lines the maintainer's rulings turn into evidence on screen
-// are pinned here, so no later edit can soften them. The rest is the house's rule
-// that every word is translated and nothing is left in English.
+// L24, L26; profile save/apply split): the exact lines the maintainer's rulings
+// turn into evidence on screen are pinned here, so no later edit can soften
+// them. The rest is the house's rule that every word is translated and nothing
+// is left in English.
 import { describe, expect, it } from 'vitest'
 import { CARD_ENGLISH, CARD_SPANISH, cardCopy } from './card-copy'
 
 describe('the card`s own words', () => {
-  it('pins the visible line that says saving applies to this chat', () => {
-    expect(CARD_SPANISH.appliesOnSave).toBe('Se aplican en este chat al guardar.')
-    expect(CARD_ENGLISH.appliesOnSave).toBe('Applied to this chat when you save.')
+  it('pins the visible line that says Save only stores the profile', () => {
+    expect(CARD_SPANISH.saveNote).toBe('Guardar guarda el perfil; aplicarlo es una acción aparte.')
+    expect(CARD_ENGLISH.saveNote).toBe('Save stores the profile; applying it is a separate action.')
   })
 
   it('pins the line of an apply that failed after the save succeeded', () => {
@@ -27,7 +28,7 @@ describe('the card`s own words', () => {
     expect(CARD_SPANISH.unsaved(3)).toBe('3 cambios sin guardar')
   })
 
-  it('names the three actions, and the one that also uses the profile', () => {
+  it('names the actions, and the one that also uses the profile', () => {
     expect(CARD_ENGLISH.save).toBe('Save changes')
     expect(CARD_SPANISH.save).toBe('Guardar cambios')
     expect(CARD_ENGLISH.use).toBe('Use in this chat')
@@ -47,11 +48,13 @@ describe('the card`s own words', () => {
 
   it('explains what each action touches, in both languages', () => {
     for (const copy of [CARD_ENGLISH, CARD_SPANISH]) {
-      for (const tip of [copy.tipCancel, copy.tipSaveUsed, copy.tipSaveOther, copy.tipUse, copy.tipSaveAndUse]) {
+      for (const tip of [copy.tipCancel, copy.tipSave, copy.tipUse, copy.tipSaveAndUse]) {
         expect(tip.length).toBeGreaterThan(20)
       }
     }
-    // The applied result is what "Use in this chat" applies, never the draft.
+    // Save stores only; the applied result is what "Use in this chat" applies.
+    expect(CARD_ENGLISH.tipSave).toContain('applies it to no chat')
+    expect(CARD_SPANISH.tipSave).toContain('no lo aplica a ningún chat')
     expect(CARD_ENGLISH.tipUse).toContain('saved')
     expect(CARD_SPANISH.tipUse).toContain('guardado')
   })
