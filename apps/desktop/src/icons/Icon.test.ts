@@ -41,6 +41,8 @@ const NAMES: IconName[] = [
   'smartphone',
   // The sidebar footer's Engram button (engram-view, S1): Lucide's `brain`.
   'brain',
+  // The Engram viewer's delete actions: Lucide's `trash-2`.
+  'trash',
 ]
 
 describe('Icon', () => {
