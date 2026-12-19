@@ -1,6 +1,6 @@
 // The Perfil modal's typography, fixed header/footer and wide model columns
-// (profile-master-detail, S4-S9): the sizes are raised to the app's own scale
-// (profile name 22px, left heading 16px, list rows 15px/13px, Pin 14px, section
+// (profile-master-detail, S4-S9): the profile name shares the view modals' 20px
+// line (left heading 16px, list rows 15px/13px, Pin 14px, section
 // labels 12px, values 13.5px, footer 13px), the editor header and footer stay put
 // while only the body scrolls, every row carries its kebab at the right, and the
 // model columns take the room the fixed columns leave. jsdom lays nothing out, so
@@ -62,12 +62,12 @@ const SHEETS = {
 
 describe('the Perfil modal typography stays coherent with the app scale', () => {
   it('draws the selected profile name large and the sub-line at the body scale', () => {
-    expect(ruleIn(SHEETS.head, '.pvename')).toContain('font-size: 22px')
+    expect(ruleIn(SHEETS.head, '.pvename')).toContain('font-size: 20px')
     expect(ruleIn(SHEETS.head, '.pvename')).toContain('font-weight: 700')
     expect(ruleIn(SHEETS.head, '.pvpill, .pvdef')).toContain('font-size: 12px')
     expect(ruleIn(SHEETS.editor, '.pvesub')).toContain('font-size: 13px')
-    expect(ruleIn(SHEETS.missing, '.pvename')).toContain('font-size: 22px')
-    expect(ruleIn(SHEETS.pinsView, '.pvpinstitle')).toContain('font-size: 22px')
+    expect(ruleIn(SHEETS.missing, '.pvename')).toContain('font-size: 20px')
+    expect(ruleIn(SHEETS.pinsView, '.pvpinstitle')).toContain('font-size: 20px')
   })
 
   it('draws the left list header, + New, rows, secondary line and Pin row at the raised scale', () => {

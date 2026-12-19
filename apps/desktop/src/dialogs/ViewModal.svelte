@@ -29,7 +29,7 @@
     title: string
     /** The title's accessible name when it differs from the visible words. */
     titleName?: string
-    /** Whether the title takes the emphasized 20px/700 treatment (Límites de uso). */
+    /** Whether the title takes the emphasized 20px/700 treatment (Uso, Engram). */
     titleLarge?: boolean
     /** Whether the card sizes to its content instead of the fixed 680px height (Límites de uso). */
     fit?: boolean

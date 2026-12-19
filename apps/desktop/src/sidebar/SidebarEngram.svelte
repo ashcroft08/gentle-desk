@@ -32,6 +32,6 @@
 >
   <Icon name="brain" />
 </button>
-<ViewModal bind:open title={copy.title} closeLabel={copy.close} engramWide onClose={close}>
+<ViewModal bind:open title={copy.title} closeLabel={copy.close} titleLarge engramWide onClose={close}>
   <EngramView active={open} {folder} />
 </ViewModal>

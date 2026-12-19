@@ -133,12 +133,12 @@
   }
   .engram-row .meta {
     grid-column: 1 / -1;
-    font-size: 11.5px;
+    font-size: 12.5px;
     color: var(--muted);
     overflow-wrap: anywhere;
   }
   .chip {
-    font-size: 10.5px;
+    font-size: 11px;
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 0 6px;
