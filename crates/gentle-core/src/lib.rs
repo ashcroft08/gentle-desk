@@ -6,6 +6,7 @@
 //! `gentle-shell --mode rpc`.
 
 pub mod chat;
+pub mod engram;
 pub mod helpers;
 pub mod i18n;
 pub mod rpc;

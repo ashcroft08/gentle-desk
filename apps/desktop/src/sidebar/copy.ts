@@ -61,6 +61,8 @@ export interface SidebarCopy {
   /** The run's Preview chip, and the promise its tooltip carries. */
   preview: string
   previewTitle: string
+  /** The footer's Engram button (engram-view, S1): its accessible name and tip. */
+  engram: string
   /**
    * The gear's name while an update waits. The Settings word itself is the
    * dialog's (settings/copy.ts), so it is passed in and only the news is ours.
@@ -134,6 +136,7 @@ const ENGLISH: SidebarCopy = {
     total === 0 ? 'Reading chats...' : `Reading chats... ${done} / ${total}`,
   preview: 'Preview',
   previewTitle: 'Preview: under active development - fixes ship fast',
+  engram: 'Engram memory',
   updateWaiting: (settings) => `${settings} - an update is available`,
   chatActionsTip: 'Chat actions',
   chatActions: (title) => `Chat actions for ${title}`,
@@ -204,6 +207,7 @@ const SPANISH: typeof ENGLISH = {
     total === 0 ? 'Leyendo chats...' : `Leyendo chats... ${done} / ${total}`,
   preview: 'Vista previa',
   previewTitle: 'Vista previa: en desarrollo activo; las correcciones llegan rápido',
+  engram: 'Memoria de Engram',
   updateWaiting: (settings) => `${settings} - hay una actualización disponible`,
   chatActionsTip: 'Acciones del chat',
   chatActions: (title) => `Acciones del chat: ${title}`,

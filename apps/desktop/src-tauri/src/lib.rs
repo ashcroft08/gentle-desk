@@ -19,6 +19,7 @@ pub mod contract;
 pub mod d2_commands;
 pub mod dialogs;
 pub mod effects;
+pub mod engram_commands;
 pub mod events;
 pub mod folder_name;
 pub mod git;
@@ -92,6 +93,12 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             commands::settings_snapshot,
             commands::usage_snapshot,
             commands::check_packages,
+            engram_commands::engram_projects,
+            engram_commands::engram_current_project,
+            engram_commands::engram_observations,
+            engram_commands::engram_sessions,
+            engram_commands::engram_delete_project,
+            engram_commands::engram_delete_session,
             terminal_commands::open_terminal,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
             // actions of one dictation, each its own command because the page

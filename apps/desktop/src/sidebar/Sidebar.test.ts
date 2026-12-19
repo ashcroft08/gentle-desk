@@ -118,8 +118,7 @@ describe('Sidebar', () => {
     )
   })
 
-  it('keeps the footer to the Preview chip and the Settings gear', async () => {
-    // The footer draws the chip and the gear and nothing else (S1).
+  it('keeps the footer to the Preview chip, the Engram brain and the Settings gear', async () => {
     fixture = serveSidebar({
       view: viewState({
         total_sessions: 0,
@@ -129,14 +128,34 @@ describe('Sidebar', () => {
     const { container } = render(Sidebar)
 
     const gear = await screen.findByRole('button', { name: 'Settings' })
+    const brain = screen.getByRole('button', { name: 'Engram memory' })
     const chip = screen.getByText('Preview')
     const foot = container.querySelector('.foot')
     expect(foot).not.toBeNull()
     expect(foot?.contains(chip)).toBe(true)
+    expect(foot?.contains(brain)).toBe(true)
     expect(foot?.contains(gear)).toBe(true)
     // The two controls that live in the Settings dialog now are not drawn until
     // the user opens it.
     expect(screen.queryByRole('button', { name: /^Theme: / })).toBeNull()
     expect(screen.queryByRole('group', { name: 'Home' })).toBeNull()
+  })
+
+  it('opens the Engram viewer from the footer brain and returns focus on close', async () => {
+    fixture = serveSidebar({
+      view: viewState({
+        total_sessions: 0,
+        shell: { launcher_found: true, install: { type: 'Idle' } },
+      }),
+    })
+    render(Sidebar)
+
+    const brain = await screen.findByRole('button', { name: 'Engram memory' })
+    await fireEvent.click(brain)
+    const dialog = await screen.findByRole('dialog', { name: 'Engram' })
+    expect(within(dialog).getByRole('combobox', { name: 'Projects' })).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(brain))
   })
 })

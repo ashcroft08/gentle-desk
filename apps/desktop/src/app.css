@@ -2508,6 +2508,12 @@ p {
   width: min(1080px, calc(100vw - 48px));
 }
 
+/* The Engram viewer modal (engram-view): the same wide master-detail card as
+   Perfil, so the project bar, memory list and detail have room. */
+.dlg.view-modal.engram-wide {
+  width: min(1080px, calc(100vw - 48px));
+}
+
 /* The view modals (modals-views T1, S1-S2): Uso and Perfil open over the chat as
    wide cards bounded to the window, with a fixed title row, a close control and
    an internal scrolling body. No transform, so a nested fixed dialog stays placed

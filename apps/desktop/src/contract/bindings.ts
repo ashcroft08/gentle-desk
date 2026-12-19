@@ -193,6 +193,12 @@ export const commands = {
 	 *  chat open nothing runs at all, and the pane keeps its honest sentence.
 	 */
 	checkPackages: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("check_packages")),
+	engramProjects: () => typedError<EngramProjectView[], EngramErrorView_Serialize>(__TAURI_INVOKE("engram_projects")),
+	engramCurrentProject: (cwd: string | null) => typedError<string | null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_current_project", { cwd })),
+	engramObservations: (query: EngramObservationQuery_Deserialize) => typedError<EngramObservationsView_Serialize, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_observations", { query })),
+	engramSessions: (project: string) => typedError<EngramSessionView_Serialize[], EngramErrorView_Serialize>(__TAURI_INVOKE("engram_sessions", { project })),
+	engramDeleteProject: (name: string, confirmed: boolean) => typedError<EngramDeleteResultView, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_project", { name, confirmed })),
+	engramDeleteSession: (id: string, confirmed: boolean) => typedError<null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_session", { id, confirmed })),
 	/**
 	 *  Opens a visible terminal window on `action`: the shell's profiles screen, its
 	 *  login or logout, or its own update.
@@ -1492,6 +1498,171 @@ export type DialogView_Serialize =
 { kind: "Input"; id: string; title: string; placeholder: string | null } | 
 /**  A multiline box; `prefill` is the text it starts with. */
 { kind: "Editor"; id: string; title: string; prefill: string | null };
+
+/**  What one hard project delete reported back from the CLI. */
+export type EngramDeleteResultView = {
+	observations: number,
+	prompts: number,
+	sessions: number,
+};
+
+/**  The closed failure vocabulary of Engram reads and deletes. */
+export type EngramErrorKind = "unreachable" | "unauthorized" | "unsupported" | "not_found" | "binary_missing" | "refused" | "failed";
+
+/**
+ *  A failed Engram read or delete, keeping the kind for localized copy and the
+ *  detail Engram or the CLI reported when there is one.
+ */
+export type EngramErrorView = EngramErrorView_Serialize | EngramErrorView_Deserialize;
+
+/**
+ *  A failed Engram read or delete, keeping the kind for localized copy and the
+ *  detail Engram or the CLI reported when there is one.
+ */
+export type EngramErrorView_Deserialize = {
+	kind: EngramErrorKind,
+	detail?: string | null,
+};
+
+/**
+ *  A failed Engram read or delete, keeping the kind for localized copy and the
+ *  detail Engram or the CLI reported when there is one.
+ */
+export type EngramErrorView_Serialize = {
+	kind: EngramErrorKind,
+	detail: string | null,
+};
+
+/**  The viewer's observation read: recent (page of `limit`) or a search query. */
+export type EngramObservationQuery = EngramObservationQuery_Serialize | EngramObservationQuery_Deserialize;
+
+/**  The viewer's observation read: recent (page of `limit`) or a search query. */
+export type EngramObservationQuery_Deserialize = {
+	/**  The selected project; ignored when `all_projects` is true. */
+	project?: string | null,
+	all_projects: boolean,
+	/**  A non-blank value switches from recent browsing to `/search`. */
+	query?: string | null,
+	/**  Page size for recent browsing; the search path passes the same limit. */
+	limit: number,
+};
+
+/**  The viewer's observation read: recent (page of `limit`) or a search query. */
+export type EngramObservationQuery_Serialize = {
+	/**  The selected project; ignored when `all_projects` is true. */
+	project: string | null,
+	all_projects: boolean,
+	/**  A non-blank value switches from recent browsing to `/search`. */
+	query: string | null,
+	/**  Page size for recent browsing; the search path passes the same limit. */
+	limit: number,
+};
+
+/**  One Engram observation as the viewer lists and details it. */
+export type EngramObservationView = EngramObservationView_Serialize | EngramObservationView_Deserialize;
+
+/**  One Engram observation as the viewer lists and details it. */
+export type EngramObservationView_Deserialize = {
+	/**
+	 *  Engram's row id; an `f64` like every other number on this wire, because
+	 *  the generated bindings refuse a 64-bit integer.
+	 */
+	id: number | null,
+	/**  The observation type (`decision`, `bugfix`, `session_summary`, ...). */
+	kind: string,
+	title: string,
+	content: string,
+	project?: string | null,
+	scope: string,
+	topic_key?: string | null,
+	revision_count: number,
+	created_at: string,
+	updated_at: string,
+	/**
+	 *  Structured sections when the content follows Engram's `What/Why/Where/
+	 *  Learned` shape; `None` means the whole content is rendered as Markdown.
+	 */
+	sections?: EngramSectionView[] | null,
+};
+
+/**  One Engram observation as the viewer lists and details it. */
+export type EngramObservationView_Serialize = {
+	/**
+	 *  Engram's row id; an `f64` like every other number on this wire, because
+	 *  the generated bindings refuse a 64-bit integer.
+	 */
+	id: number | null,
+	/**  The observation type (`decision`, `bugfix`, `session_summary`, ...). */
+	kind: string,
+	title: string,
+	content: string,
+	project: string | null,
+	scope: string,
+	topic_key: string | null,
+	revision_count: number,
+	created_at: string,
+	updated_at: string,
+	/**
+	 *  Structured sections when the content follows Engram's `What/Why/Where/
+	 *  Learned` shape; `None` means the whole content is rendered as Markdown.
+	 */
+	sections: EngramSectionView[] | null,
+};
+
+/**  One page of observations plus whether older rows remain. */
+export type EngramObservationsView = EngramObservationsView_Serialize | EngramObservationsView_Deserialize;
+
+/**  One page of observations plus whether older rows remain. */
+export type EngramObservationsView_Deserialize = {
+	items: EngramObservationView_Deserialize[],
+	more: boolean,
+};
+
+/**  One page of observations plus whether older rows remain. */
+export type EngramObservationsView_Serialize = {
+	items: EngramObservationView_Serialize[],
+	more: boolean,
+};
+
+/**  One Engram project as the viewer lists it, with its three totals. */
+export type EngramProjectView = {
+	name: string,
+	observations: number,
+	sessions: number,
+	prompts: number,
+};
+
+/**  One section of a structured Engram memory (`What`, `Why`, `Where`, `Learned`). */
+export type EngramSectionKind = "what" | "why" | "where" | "learned";
+
+/**  One parsed section of an observation body. */
+export type EngramSectionView = {
+	kind: EngramSectionKind,
+	body: string,
+};
+
+/**  One Engram session as the viewer lists it for a project. */
+export type EngramSessionView = EngramSessionView_Serialize | EngramSessionView_Deserialize;
+
+/**  One Engram session as the viewer lists it for a project. */
+export type EngramSessionView_Deserialize = {
+	id: string,
+	project: string,
+	started_at: string,
+	ended_at?: string | null,
+	summary?: string | null,
+	observation_count: number,
+};
+
+/**  One Engram session as the viewer lists it for a project. */
+export type EngramSessionView_Serialize = {
+	id: string,
+	project: string,
+	started_at: string,
+	ended_at: string | null,
+	summary: string | null,
+	observation_count: number,
+};
 
 /**
  *  The folder the foreground chat runs in (design/composer-dock S2, R4): the

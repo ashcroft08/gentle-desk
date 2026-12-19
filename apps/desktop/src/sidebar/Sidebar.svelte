@@ -17,6 +17,7 @@
   import NewSessionButton from './NewSessionButton.svelte'
   import SidebarHeader from './SidebarHeader.svelte'
   import SidebarNotices from './SidebarNotices.svelte'
+  import SidebarEngram from './SidebarEngram.svelte'
   import WorkspaceTree from './WorkspaceTree.svelte'
   import Icon from '../icons/Icon.svelte'
   import SettingsDialog from '../settings/SettingsDialog.svelte'
@@ -261,14 +262,11 @@
     openChats={model.view?.open_chats ?? 0}
     workingChats={workingChats(model.view?.activity)}
   />
-  <!-- The footer keeps exactly two things (S1): the run's Preview chip and the
-       gear that opens Settings. -->
+  <!-- The footer keeps the Preview chip and the gear that opens Settings (S1),
+       plus the brain that opens the Engram viewer (engram-view, S1). -->
   <footer class="foot">
-    <span
-      class="preview-chip"
-      title={copy.previewTitle}
-      >{copy.preview}</span
-    >
+    <span class="preview-chip" title={copy.previewTitle}>{copy.preview}</span>
+    <SidebarEngram label={copy.engram} folder={currentPath} />
     <button
       class="ic"
       type="button"

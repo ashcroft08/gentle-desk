@@ -17,6 +17,7 @@
     bare = false,
     profileWide = false,
     diagramWide = false,
+    engramWide = false,
     headerAction,
     closeLabel,
     onClose = () => {},
@@ -38,6 +39,8 @@
     profileWide?: boolean
     /** Whether the card takes the diagram viewer's large width and height. */
     diagramWide?: boolean
+    /** Whether the card takes the Engram viewer's wide master-detail width. */
+    engramWide?: boolean
     /** An optional control before the close button in the header. */
     headerAction?: Snippet
     /** The close control's accessible word and tooltip. */
@@ -84,7 +87,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class="ovl" />
     <Dialog.Content
-      class={`dlg wide view-modal${fit ? ' fit' : ''}${profileWide ? ' profile-wide' : ''}${diagramWide ? ' diagram-wide' : ''}`}
+      class={`dlg wide view-modal${fit ? ' fit' : ''}${profileWide ? ' profile-wide' : ''}${diagramWide ? ' diagram-wide' : ''}${engramWide ? ' engram-wide' : ''}`}
       interactOutsideBehavior="ignore"
       onEscapeKeydown={escape}
       onCloseAutoFocus={(event) => event.preventDefault()}
