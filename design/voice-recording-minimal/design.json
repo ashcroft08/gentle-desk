@@ -1,0 +1,9 @@
+{
+  "title": "Grabación de voz minimalista en el compositor",
+  "brief": "Al apretar el micrófono hoy aparecen demasiadas cosas en pantalla (riel, adjuntos, modelo, carpeta, rama, tira de grabación, botones Cancelar/Listo, frase de ayuda, micrófono, enviar y línea de teclas). Tres direcciones para reducir el estado de grabación a lo mínimo, sin transcripción en tiempo real y manteniendo Cancelar/Listo y Esc.",
+  "artboards": [
+    { "file": "01-pill-collapse.html", "title": "A · Una línea: el compositor colapsa", "tradeoff": "Máxima calma y altura mínima (píldora de 52px); el dock cambia de altura al empezar y al terminar", "width": 720, "height": 980 },
+    { "file": "02-quiet-box.html", "title": "B · El cuadro, sin ruido", "tradeoff": "Mantiene el tamaño y el borrador visible sin saltos de layout; el cuadro queda algo más alto que la píldora", "width": 720, "height": 980 },
+    { "file": "03-floating-pill.html", "title": "C · Píldora flotante sobre el borrador atenuado", "tradeoff": "Una sola cosa activa con el contexto visible de fondo; dos superficies superpuestas y cancelar pasa a ícono ×", "width": 720, "height": 1040 }
+  ]
+}

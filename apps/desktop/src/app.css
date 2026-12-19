@@ -1815,6 +1815,14 @@ p {
   font-size: 12px;
 }
 
+/* The one quiet key hint under the recording pill (design/voice-recording-minimal). */
+.composer-dock .esc {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12px;
+}
+
 /* The context rail ABOVE the box and outside its border (design/composer-dock S1,
    S5): a 2px line narrower than the composer, the percent at its left with a
    clock and the window at its right. It is a measure, not a chip - no box, no
@@ -5241,26 +5249,45 @@ p {
   color: var(--accent);
 }
 
-/* Recording: the artboard's red, breathing mark. */
-.composer .mic.mic-on {
-  background: rgba(255, 133, 133, 0.16);
-  color: var(--danger);
+/* Recording (design/voice-recording-minimal/03-floating-pill.html): the composer
+   stays as a dimmed, inert ghost that still shows the draft and its context, and
+   ONE floating pill is the thing that is active. The stage is what centres it. */
+.composer-stage {
+  position: relative;
 }
 
-.composer .mic.mic-on svg {
-  animation: breathe 1.4s ease-in-out infinite;
+.composer.ghost {
+  opacity: 0.4;
+  pointer-events: none;
+  user-select: none;
 }
 
-/* The recording strip (sheet D): what the box holds instead of its text, with the
-   elapsed time read out to a screen reader by the strip's own name. */
-.composer .rec {
+.composer.ghost:focus-within {
+  outline: none;
+}
+
+/* The floating pill: dot, time, decorative wave, cancel (×) and the stop square.
+   It names itself with the elapsed time for a screen reader. */
+.composer-stage .rec {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 2px;
+  width: min(420px, 92%);
+  height: 52px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  box-shadow: var(--shadow);
 }
 
-.composer .rec .dot {
+.composer-stage .rec .dot {
   width: 9px;
   height: 9px;
   flex: none;
@@ -5269,24 +5296,86 @@ p {
   animation: breathe 1.4s ease-in-out infinite;
 }
 
-.composer .rec .time {
+.composer-stage .rec .time {
   font-variant-numeric: tabular-nums;
   color: var(--text);
+  font-size: 14px;
+  min-width: 36px;
 }
 
-.composer .rec .wave {
+.composer-stage .rec .wave {
   flex: 1;
+  min-width: 24px;
   height: 24px;
   display: flex;
   align-items: center;
   gap: 3px;
 }
 
-.composer .rec .wave i {
+.composer-stage .rec .wave i {
   width: 3px;
   border-radius: 2px;
   background: var(--danger);
   opacity: 0.75;
+}
+
+.composer-stage .rec .rec-x {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.composer-stage .rec .rec-x:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.composer-stage .rec .rec-x svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.composer-stage .rec .rec-stop {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.composer-stage .rec .rec-stop:hover {
+  filter: brightness(1.1);
+}
+
+.composer-stage .rec .rec-stop span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.composer-stage .rec .rec-x:focus-visible,
+.composer-stage .rec .rec-stop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @keyframes breathe {
@@ -5296,8 +5385,7 @@ p {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composer .mic.mic-on svg,
-  .composer .rec .dot {
+  .composer-stage .rec .dot {
     animation: none;
   }
 }

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The composer's microphone (voice-dictation T2, S1, S4): the artboard's quiet
-  // round button beside Send, in the four shapes it draws - idle, pressed (the
-  // install card is open, sheet B), recording (sheet D) and mute while the child is
-  // busy (sheets C and E).
+  // round button beside Send, in the three shapes it draws - idle, pressed (the
+  // install card is open, sheet B) and mute while the child is busy (sheets C and E).
+  // While the child records, the row gives way to the floating pill.
   //
   // Its glyph is the artboard's own `#mic` symbol, drawn here rather than added to
   // the shared icon set: it is this one control's mark, as the clip's is.
@@ -33,7 +33,6 @@
 
 <button
   class="ib mic"
-  class:mic-on={mode === 'recording'}
   class:chosen={mode === 'offer'}
   type="button"
   aria-label={label}

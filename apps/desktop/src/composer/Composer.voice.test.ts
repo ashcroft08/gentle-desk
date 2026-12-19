@@ -219,26 +219,41 @@ describe('the install (sheet B, sheet C; S3)', () => {
 })
 
 describe('the recording (sheet D; S4)', () => {
-  it('shows the strip, counts the time and finishes with Done', async () => {
+  it('shows the floating pill, counts the time and finishes with the stop button', async () => {
     vi.useFakeTimers()
     draw(voiceView({ recording: true }))
 
-    // The strip is the only thing in the box, and it says what is happening.
-    expect(screen.queryByRole('textbox', { name: MESSAGE })).toBeNull()
+    // The pill says what is happening; the box behind it leaves the accessible tree.
     expect(screen.getByRole('status', { name: 'Recording, 0:00' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: MESSAGE })).toBeNull()
+    expect(screen.getByText(EN.voice.voiceEscHint)).toBeTruthy()
 
     await vi.advanceTimersByTimeAsync(7000)
     await tick()
     expect(screen.getByRole('status', { name: 'Recording, 0:07' })).toBeTruthy()
 
-    await fireEvent.click(screen.getByRole('button', { name: EN.voice.voiceDone }))
+    await fireEvent.click(screen.getByRole('button', { name: EN.voice.voiceStopLabel }))
     expect(handlerArgs('voice_stop')).toHaveLength(1)
   })
 
-  it('ends with the microphone itself, and cancels with Escape or Cancel', async () => {
+  it('keeps the draft visible but inert behind the pill', async () => {
+    const { rerender } = draw(voiceView())
+    await type(screen.getByRole('textbox', { name: MESSAGE }) as HTMLTextAreaElement, 'keep this')
+
+    await rerender({ chat: 'chat-1', voice: voiceView({ recording: true }) })
+
+    const ghost = document.querySelector('form.composer') as HTMLFormElement | null
+    expect(ghost?.hasAttribute('inert')).toBe(true)
+    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
+    expect((ghost?.querySelector('textarea') as HTMLTextAreaElement | null)?.value).toBe('keep this')
+  })
+
+  it('finishes with the stop button, cancels with Escape or the cross and hides the mic', async () => {
     draw(voiceView({ recording: true }))
 
-    await fireEvent.click(mic(EN.voice.micStop))
+    expect(screen.queryByRole('button', { name: EN.voice.micStop })).toBeNull()
+
+    await fireEvent.click(screen.getByRole('button', { name: EN.voice.voiceStopLabel }))
     expect(handlerArgs('voice_stop')).toHaveLength(1)
 
     await key('Escape')
@@ -249,11 +264,11 @@ describe('the recording (sheet D; S4)', () => {
     expect(handlerArgs('voice_stop')).toHaveLength(1)
   })
 
-  it('holds the text back while it records: Send is off and Enter sends nothing', async () => {
+  it('hides the idle chrome and holds the text back while it records: no Send and Enter sends nothing', async () => {
     draw(voiceView({ recording: true }))
 
-    const send = screen.getByRole('button', { name: EN.send })
-    expect(send.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByRole('button', { name: EN.send })).toBeNull()
+    expect(screen.queryByRole('button', { name: EN.voice.micIdle })).toBeNull()
     expect(prompts()).toEqual([])
   })
 })
@@ -406,10 +421,11 @@ describe('the microphone in both languages', () => {
 
     await rerender({ chat: 'chat-1', voice: voiceView({ recording: true }) })
     expect(screen.getByRole('status', { name: 'Grabando, 0:00' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: ES.voice.voiceDone })).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.voice.voiceStopLabel })).toBeTruthy()
+    expect(screen.getByText(ES.voice.voiceEscHint)).toBeTruthy()
 
     setLanguage('en')
     await tick()
-    expect(screen.getByRole('button', { name: EN.voice.voiceDone })).toBeTruthy()
+    expect(screen.getByRole('button', { name: EN.voice.voiceStopLabel })).toBeTruthy()
   })
 })

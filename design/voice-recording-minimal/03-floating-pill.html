@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C · Píldora flotante sobre el borrador atenuado — grabación de voz</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --surface: #151a21;
+    --surface2: #1c222b;
+    --border: #2b333d;
+    --text: #e4e8ee;
+    --muted: #9aa4b2;
+    --faint: #7d8593;
+    --accent: #7aa2f7;
+    --tint: rgba(122, 162, 247, 0.14);
+    --success: #7edc9a;
+    --warning: #e7b455;
+    --danger: #ff8585;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    padding: 32px;
+  }
+  .wrap { max-width: 672px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+  .head .kicker {
+    margin: 0 0 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--faint);
+  }
+  .head h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .head p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .sheet { display: flex; flex-direction: column; gap: 8px; }
+  .lbl { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .stage {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 18px 24px;
+  }
+  .rail { margin: 0 10px 10px; }
+  .rail-top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 4px; font-size: 10.5px; color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-track { height: 2px; border-radius: 1px; background: var(--border); }
+  .rail-fill { width: 76%; height: 100%; border-radius: 1px; background: var(--warning); }
+
+  /* idle composer */
+  .composer {
+    display: flex; flex-direction: column; gap: 6px;
+    border: 1px solid var(--border); border-radius: 18px;
+    background: var(--surface); padding: 10px 12px 8px 16px;
+  }
+  .composer:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ta { padding: 4px 0; min-height: 24px; line-height: 1.5; color: var(--text); }
+  .row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .grp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .ic {
+    width: 32px; height: 32px; flex: none; display: inline-grid; place-items: center;
+    border: 0; border-radius: 8px; background: transparent; color: var(--faint);
+    cursor: default; font: inherit;
+  }
+  .ic:hover { background: var(--surface2); color: var(--text); }
+  .pill {
+    border: 0; border-radius: 10px; padding: 3px 6px; background: transparent;
+    color: var(--faint); font: inherit; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .pill b { font-weight: 600; color: var(--text); }
+  .pill .gem { color: var(--accent); font-size: 12px; }
+  .folder { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .branch { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .grow { flex: 1; min-width: 6px; }
+  .mic {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0;
+    background: transparent; color: var(--muted);
+    display: inline-grid; place-items: center; cursor: pointer;
+  }
+  .mic:hover { background: var(--surface2); color: var(--text); }
+  .send {
+    width: 36px; height: 36px; flex: none; border-radius: 999px; border: 0;
+    display: inline-grid; place-items: center; cursor: pointer;
+    background: var(--accent); color: var(--bg);
+  }
+  .send:hover { filter: brightness(1.1); }
+  .keys { margin: 8px 0 0; padding-left: 16px; color: var(--faint); font-size: 12px; }
+
+  /* ---------- C · floating pill over the dimmed draft ---------- */
+  .rec-zone {
+    position: relative;
+    min-height: 104px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ghost {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    padding: 10px 12px 8px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    opacity: 0.4;
+    pointer-events: none;
+    user-select: none;
+  }
+  .ghost .ta {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--muted);
+  }
+  .ghost .row { visibility: hidden; }
+  .ghost .ghost-tags {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 12px; color: var(--muted);
+  }
+  .ghost .ghost-tags b { color: var(--text); font-weight: 600; }
+  .float {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(420px, 92%);
+    height: 52px;
+    padding: 0 8px 0 16px;
+    border-radius: 999px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .float:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dot {
+    width: 9px; height: 9px; flex: none; border-radius: 50%;
+    background: var(--danger);
+    animation: breathe 1.4s ease-in-out infinite;
+  }
+  .time { font-variant-numeric: tabular-nums; color: var(--text); font-size: 14px; min-width: 36px; }
+  .wave { flex: 1; height: 24px; display: flex; align-items: center; gap: 3px; min-width: 24px; }
+  .wave i { width: 3px; border-radius: 2px; background: var(--danger); opacity: 0.75; }
+  .xbtn {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0;
+    display: inline-grid; place-items: center;
+    background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .xbtn:hover { background: var(--surface); color: var(--text); }
+  .xbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stopbtn {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0;
+    display: inline-grid; place-items: center; cursor: pointer;
+    background: var(--accent); color: var(--bg);
+  }
+  .stopbtn:hover { filter: brightness(1.1); }
+  .stopbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stopbtn span { width: 10px; height: 10px; border-radius: 2px; background: var(--bg); }
+  .esc { margin: 8px 0 0; text-align: center; font-size: 12px; color: var(--faint); }
+  .decor {
+    margin: 4px 0 0; text-align: center; font-size: 11.5px; color: var(--faint);
+  }
+  .decor b { color: var(--muted); font-weight: 600; }
+  .esc kbd {
+    font: 10.5px ui-monospace, 'Cascadia Code', Consolas, monospace;
+    border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px;
+  }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+  @media (prefers-reduced-motion: reduce) {
+    .dot { animation: none; }
+    * { transition: none !important; }
+  }
+  .notes {
+    border-top: 1px solid var(--border); padding-top: 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .notes h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+  .notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .notes b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <p class="kicker">Dirección C</p>
+    <h1>Píldora flotante sobre el borrador atenuado</h1>
+    <p>El cuadro de siempre queda de fondo, atenuado, con tu borrador todavía visible. Encima flota una única píldora de grabación centrada. En pantalla hay literalmente una cosa activa.</p>
+  </header>
+
+  <section class="sheet">
+    <p class="lbl">Antes · en reposo (la misma en las tres direcciones)</p>
+    <div class="stage">
+      <div class="rail" aria-hidden="true">
+        <div class="rail-top"><span>76%</span><span>1m</span></div>
+        <div class="rail-track"><div class="rail-fill"></div></div>
+      </div>
+      <div class="composer">
+        <div class="ta">Revisa el borde del compositor al grabar</div>
+        <div class="row">
+          <span class="grp"><button class="ic" aria-label="Adjuntar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5 12.5 21a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8.5-8.5"/></svg>
+          </button></span>
+          <span class="grp"><span class="pill"><span class="gem" aria-hidden="true">✦</span><b>DeepSeek V4.1 Flash (latest) (CC)</b></span></span>
+          <span class="grp"><span class="folder">gentle-desk</span><span class="branch">⑂ chore/release-0.9</span></span>
+          <span class="grow"></span>
+          <button class="mic" aria-label="Dictar (Ctrl+Shift+M)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button class="send" aria-label="Enviar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="keys">Enter para enviar · Shift+Enter para una línea nueva</p>
+    </div>
+  </section>
+
+  <section class="sheet">
+    <p class="lbl">Grabando · 0:04 (la propuesta)</p>
+    <div class="stage">
+      <div class="rec-zone" role="status" aria-label="Grabando, 0:04">
+        <div class="ghost" aria-hidden="true">
+          <div class="ta">Revisa el borde del compositor al grabar</div>
+          <div class="ghost-tags"><b>DeepSeek V4.1 Flash (latest) (CC)</b><span>gentle-desk</span><span>chore/release-0.9</span></div>
+        </div>
+        <div class="float">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="time">0:04</span>
+          <span class="wave" aria-hidden="true">
+            <i style="height:8px"></i><i style="height:16px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:6px"></i>
+          </span>
+          <button class="xbtn" type="button" aria-label="Cancelar" title="Cancelar (Esc)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+          <button class="stopbtn" type="button" aria-label="Detener y transcribir" title="Detener y transcribir"><span aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <p class="esc"><kbd>Esc</kbd> cancela</p>
+      <p class="decor">Las barras rojas son <b>un dibujo, no un medidor</b>: no reaccionan a tu voz. Solo el punto rojo respira.</p>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <h2>Qué cambia</h2>
+    <ul>
+      <li>El cuadro <b>no desaparece</b>: baja a 40% de opacidad y deja ver tu borrador y el contexto (modelo, carpeta, rama). Nada de eso se puede tocar mientras grabás.</li>
+      <li>Sobre él, una <b>píldora centrada</b> con sombra: punto, tiempo, onda, cancelar (×) y el botón redondo de stop (cuadrado). Es lo único activo.</li>
+      <li><b>Listo pasa a stop:</b> cuadrado en círculo, el gesto familiar de grabar en cualquier app; su nombre accesible es "Detener y transcribir" (coincide con el cuadrado del botón de parar del compositor).</li>
+      <li><b>Color: accent (azul).</b> Es la acción primaria del momento y el color de acción de la casa; <code>--danger</code> queda reservado para el punto de grabación y para cancelar/borrar, así el rojo no se duplica dos veces en la misma píldora. En temas con accent rosa o rojo (Gentleman-Cute/Sexy) se sigue leyendo como acción primaria, no como alarma.</li>
+      <li>El riel de contexto, el clip, el micrófono, Enviar y la línea de teclas se ocultan por completo.</li>
+      <li>Compromiso: se superponen dos superficies; cancelar pasa a un ícono × (con aria-label) en vez de texto, lo que pierde algo de claridad frente a A y B.</li>
+      <li>La sombra y el contraste de la píldora la separan del cuadro de fondo; <kbd>Esc</kbd> cancela se mantiene como ayuda mínima.</li>
+      <li><b>Las ondas no son un medidor:</b> el contrato <code>voice_update</code> no envía amplitud, así que las barras son estáticas y solo el punto rojo late (<code>breathe</code>, se apaga con movimiento reducido). Hacerlas reaccionar al tono o al volumen exigiría que gentle-pi mande un nivel de audio en cada actualización; queda fuera de este rediseño.</li>
+    </ul>
+  </aside>
+</div>
+</body>
+</html>

@@ -34,10 +34,14 @@ export type VoiceCopy = {
   voiceBytes: (done: string, total: string) => string
   voicePercent: (percent: number) => string
   voiceCancel: string
-  /** The recording strip (sheet D) and the box's own spinner (sheet E). */
-  voiceDone: string
+  /** The × button's title while recording, with its Escape shortcut. */
+  voiceCancelTitle: string
+  /** The floating pill's stop button (sheet D). */
+  voiceStopLabel: string
+  /** The recording pill (sheet D) and the box's own spinner (sheet E). */
   voiceRecordingLabel: (elapsed: string) => string
-  voiceRecordingHint: string
+  /** The one quiet hint under the pill. */
+  voiceEscHint: string
   voiceTranscribing: string
   /** What a landed dictation says (sheet F), and the note a cut one adds (S5). */
   voiceInserted: string
@@ -64,9 +68,10 @@ export const VOICE_EN: VoiceCopy = {
   voiceBytes: (done, total) => `${done} of ${total}`,
   voicePercent: (percent) => `${percent}%`,
   voiceCancel: 'Cancel',
-  voiceDone: 'Done',
+  voiceCancelTitle: 'Cancel (Esc)',
+  voiceStopLabel: 'Stop and transcribe',
   voiceRecordingLabel: (elapsed) => `Recording, ${elapsed}`,
-  voiceRecordingHint: 'Speak; tap Done or the microphone to finish. Escape cancels.',
+  voiceEscHint: 'Esc cancels',
   voiceTranscribing: 'Turning your voice into text...',
   voiceInserted: 'Dictation added. Review it before sending.',
   voiceTruncated: 'The dictation was cut off at the end; check the last part.',
@@ -149,9 +154,10 @@ export const VOICE_ES: typeof VOICE_EN = {
   voiceBytes: (done, total) => `${done} de ${total}`,
   voicePercent: (percent) => `${percent} %`,
   voiceCancel: 'Cancelar',
-  voiceDone: 'Listo',
+  voiceCancelTitle: 'Cancelar (Esc)',
+  voiceStopLabel: 'Detener y transcribir',
   voiceRecordingLabel: (elapsed) => `Grabando, ${elapsed}`,
-  voiceRecordingHint: 'Habla; toca Listo o el micrófono para terminar. Escape cancela.',
+  voiceEscHint: 'Esc cancela',
   voiceTranscribing: 'Pasando tu voz a texto...',
   voiceInserted: 'Dictado agregado. Revísalo antes de enviar.',
   voiceTruncated: 'El dictado se cortó al final; revisa la última parte.',

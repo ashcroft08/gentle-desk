@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "03-floating-pill.html",
+  "handoffs": {
+    "03-floating-pill.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-18T22:23:11.889Z",
+      "startedAt": "2026-12-18T22:23:14.970Z",
+      "implementedAt": "2026-12-18T22:38:23.461Z",
+      "note": "Píldora flotante implementada en Composer/VoiceRecording/app.css: el compositor queda de fondo atenuado e inerte y la píldora activa lleva punto, tiempo, onda decorativa, × cancelar y stop accent. Tests 2744/2744, check y lint en verde."
+    }
+  }
+}

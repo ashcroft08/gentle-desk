@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The recording strip (design/voice-dictation/01-composer-voice.html, sheet D):
-  // what the box draws INSTEAD of its text while the child records - the pulsing
-  // dot, the elapsed time, the artboard's decorative bars, and the two ways out
-  // (Cancel discards, Done sends the audio to the child's own model).
+  // The recording pill (design/voice-recording-minimal/03-floating-pill.html):
+  // it floats over the dimmed composer while the child records - the pulsing dot,
+  // the elapsed time, the artboard's decorative bars, the cross that discards the
+  // recording and the round stop that sends the audio to the child's own model.
   //
   // The bars are a drawing, not a measurement: the child's `voice_update` carries
   // no amplitude, so nothing here animates with the audio and nothing pretends to.
-  // The strip names itself "Recording, 0:07" for a screen reader, which is where
-  // the elapsed time is actually read out.
+  // The pill names itself "Recording, 0:07" for a screen reader, which is where the
+  // elapsed time is actually read out.
   import { language } from '../i18n/language.svelte'
   import { composerCopy } from './copy'
 
@@ -34,6 +34,10 @@
   <span class="wave" aria-hidden="true">
     {#each BARS as height}<i style="height:{height}px"></i>{/each}
   </span>
-  <button class="btn" type="button" onclick={onCancel}>{voice.voiceCancel}</button>
-  <button class="btn stop" type="button" onclick={onDone}>{voice.voiceDone}</button>
+  <button class="rec-x" type="button" aria-label={voice.voiceCancel} title={voice.voiceCancelTitle} onclick={onCancel}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+  </button>
+  <button class="rec-stop" type="button" aria-label={voice.voiceStopLabel} title={voice.voiceStopLabel} onclick={onDone}>
+    <span aria-hidden="true"></span>
+  </button>
 </div>

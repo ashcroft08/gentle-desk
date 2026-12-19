@@ -84,6 +84,9 @@
   /** A recording and a transcription both hold the send back, as the artboard draws. */
   const busy = $derived(dictation.mode === 'recording' || dictation.mode === 'transcribing')
 
+  /** While the child records, the composer is a dimmed ghost behind the floating pill. */
+  const recording = $derived(dictation.mode === 'recording')
+
   /**
    * Whether a send would do anything: a chat, an unlocked composer that takes a
    * prompt now, and real text or chips. A working chat takes a queued prompt
@@ -243,19 +246,20 @@
   {#if dropping}
     <p class="drop">{copy.dropHint}</p>
   {/if}
-  {#if images.length > 0}
-    <ImageShots {images} {copy} onTake={take} />
-  {/if}
-  <ContextRail usage={contextUsage} />
-  <VoiceCard {...dictation.card} />
-  <form class="composer" class:over={dropping} onsubmit={submitted}>
-    <Attachments attachments={draft.attached} onRemove={remove} />
-    {#if draft.attachNotice !== null}
-      <p class="attach-failed" role="alert">{draft.attachNotice}</p>
+  {#if !recording}
+    {#if images.length > 0}
+      <ImageShots {images} {copy} onTake={take} />
     {/if}
-    {#if dictation.mode === 'recording'}
-      <VoiceRecording elapsed={dictation.elapsed} onCancel={dictation.cancel} onDone={dictation.stop} />
-    {:else}
+    <ContextRail usage={contextUsage} />
+    <VoiceCard {...dictation.card} />
+  {/if}
+  <div class="composer-stage">
+    <form class="composer" class:over={dropping} class:ghost={recording} onsubmit={submitted}
+      aria-hidden={recording ? 'true' : undefined} {...{ inert: recording ? true : undefined }}>
+      {#if !recording}
+        <Attachments attachments={draft.attached} onRemove={remove} />
+        {#if draft.attachNotice !== null}<p class="attach-failed" role="alert">{draft.attachNotice}</p>{/if}
+      {/if}
       <textarea
         id="msg"
         rows="1"
@@ -267,40 +271,31 @@
         onkeydown={keyed}
         onpaste={pasted}
       ></textarea>
-    {/if}
-    <div class="row">
-      <span class="grp"><AttachButton label={copy.attachFiles} disabled={chat === null} onPick={attach} /></span>
-      <span class="grp"><ModelChip {chip} /></span>
-      <span class="grp"><FolderChip {folder} /><BranchChip {branch} /></span>
-      <DictationRow
-        mode={dictation.mode}
-        note={dictation.note}
-        disabled={dictation.disabled}
-        onPress={dictation.press}
-      />
-      {#if rule.mode === 'stop'}
-        <StopButton onStop={() => dispatchIntent({ type: 'Abort' })} />
-      {/if}
-      <SendButton
-        disabled={rule.disabled || rule.queued || busy}
-        describedBy={rule.reason !== null ? SEND_WHY_ID : null}
-      />
-    </div>
-  </form>
-  {#if rule.queued}
-    <p class="why" role="status">{copy.queuedHint}</p>
+      <div class="row">
+        {#if !recording}<span class="grp"><AttachButton label={copy.attachFiles} disabled={chat === null} onPick={attach} /></span>{/if}
+        <span class="grp"><ModelChip {chip} /></span>
+        <span class="grp"><FolderChip {folder} /><BranchChip {branch} /></span>
+        {#if !recording}
+          <DictationRow mode={dictation.mode} note={dictation.note} disabled={dictation.disabled} onPress={dictation.press} />
+          {#if rule.mode === 'stop'}<StopButton onStop={() => dispatchIntent({ type: 'Abort' })} />{/if}
+          <SendButton disabled={rule.disabled || rule.queued || busy} describedBy={rule.reason !== null ? SEND_WHY_ID : null} />
+        {/if}
+      </div>
+    </form>
+    {#if recording}<VoiceRecording elapsed={dictation.elapsed} onCancel={dictation.cancel} onDone={dictation.stop} />{/if}
+  </div>
+  {#if recording}
+    <p class="esc">{copy.voice.voiceEscHint}</p>
+  {:else}
+    {#if rule.queued}<p class="why" role="status">{copy.queuedHint}</p>{/if}
+    {#if rule.reason !== null}<p class="why" id={SEND_WHY_ID}>{rule.reason}</p>{/if}
+    {#if imagesNotice !== null}<p class="refused" role="status">{imagesNotice}</p>{/if}
+    <p class="keys">
+      {rule.queued
+        ? copy.keysHintQueued
+        : rule.mode === 'stop'
+          ? copy.keysHintWorking
+          : copy.keysHint}
+    </p>
   {/if}
-  {#if rule.reason !== null}
-    <p class="why" id={SEND_WHY_ID}>{rule.reason}</p>
-  {/if}
-  {#if imagesNotice !== null}
-    <p class="refused" role="status">{imagesNotice}</p>
-  {/if}
-  <p class="keys">
-    {rule.queued
-      ? copy.keysHintQueued
-      : rule.mode === 'stop'
-        ? copy.keysHintWorking
-        : copy.keysHint}
-  </p>
 </div>
