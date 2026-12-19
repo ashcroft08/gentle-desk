@@ -13,8 +13,8 @@ Feature document for the Engram viewer cleanup: the bottom Sessions panel goes a
 
 ## Tasks
 
-- [ ] T1 (S1, S3, S4) route: inline — remove the Sessions panel and all session code end to end (Svelte, API, copy, view state, Tauri commands and contract, backend HTTP/CLI, core models/parsers, tests, bindings). Commit:
-- [ ] T2 (S2, S3, S5, S6) route: inline — observation delete: core args, CLI runner, bridge command with confirmation + id validation, contract binding, API seam, delete target/dialog, detail button, copy, tests. Commit:
+- [x] T1 (S1, S3, S4) route: inline — remove the Sessions panel and all session code end to end (Svelte, API, copy, view state, Tauri commands and contract, backend HTTP/CLI, core models/parsers, tests, bindings). Commit: 9f547fe (498 deletions vs 64 insertions; deletion-dominant slice recorded per the ~400-line slice rule).
+- [x] T2 (S2, S3, S5, S6) route: inline — observation delete: core args, CLI runner, bridge command with confirmation + id validation, contract binding, API seam, delete target/dialog, detail button, copy, tests. Evidence: `cargo test -p gentle-core --lib engram` 8, `cargo test -p gentle-backend --test engram` 13, `cargo test -p gentle-desk-app --lib engram` 4, `npx vitest run src/engram src/sidebar` 21 files / 147 tests, `npm run check` 0 errors, `npm run lint` clean. Commit: d8106e6.
 - [ ] T3 (S6) route: inline — verification: cargo fmt/clippy/test, npm lint/check/test, independent verifier (Risk item 1). Commit:
 
 ## Log
@@ -22,3 +22,4 @@ Feature document for the Engram viewer cleanup: the bottom Sessions panel goes a
 - L1 (user): "El apartado de abajo sesiones vamos a eliminarlo, solo dejemos el panes de la izquierda y derecha, lo de eliminar agreguemos lo que te dije y otra duda se puede traducir el contenido [img#1]? otra cosa los botones a lado de donde se selecciona el proyecto en diseño lo vez bien asi o es mejor con iconos?"
 - L2 (user, earlier): "creo que se implemento mal lo que deberia poderse eliminar es lo del panel izquierdo o esta bien eso de sesiones?"
 - L3 (evidence, isolated `ENGRAM_DATA_DIR` with real engram 3.8.0): `engram delete 1 --hard` printed `Observation #1 hard-deleted` (exit 0); `engram delete 999 --hard` printed `engram: observation not found` (exit 1); `engram delete 2` printed `Observation #2 soft-deleted` (exit 0).
+- L4 (user, after work started): "Algo paso con engram y con go" / "se cayo el servidor de engram y go aparecia como si no estudiera instalado" — checked: engram daemon back up (pid 17252, port 7437, HTTP 200; log shows shutdown 02:07:34 and restart 10:11:33), `go1.26.4` present in bash/PowerShell/cmd; no lasting failure. The previous model provider timeout restarted the session and killed the previous background Rust check; it was rerun.
