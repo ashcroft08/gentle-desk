@@ -27,6 +27,8 @@ use gentle_core::rpc::{decode_line, Decoded, LineSplitter, RpcCommand};
 
 use crate::launcher::Launcher;
 
+#[cfg(windows)]
+mod node_console;
 mod tree;
 mod writer;
 
@@ -93,6 +95,8 @@ impl RpcProcess {
         if let Some(cwd) = &options.cwd {
             command.current_dir(cwd);
         }
+        #[cfg(windows)]
+        node_console::apply(&mut command, &launcher.env, &options.env);
         hide_console_window(&mut command);
 
         let mut child = command.spawn()?;
