@@ -35,6 +35,9 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // so the holder answers it before asking this. So is the chosen typography
         // (S4): two more fields of the config, answered by `bridge::font`.
         UiIntent::SetTheme { .. } | UiIntent::SetFont { .. } => return None,
+        // The resizable panel widths are the app config's too (panel-resize):
+        // answered by `bridge::layout` before the reducer is asked.
+        UiIntent::SetPanelWidths { .. } => return None,
         // So is the chosen language (0.2.0, S4): a field of the config, answered
         // by `bridge::language` and re-emitted as the slice the web side draws.
         UiIntent::SetLanguage { .. } => return None,

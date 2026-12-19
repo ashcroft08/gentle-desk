@@ -26,6 +26,8 @@
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
   import StatePanel from './panel/StatePanel.svelte'
+  import PanelResizer from './layout/PanelResizer.svelte'
+  import { panelWidths } from './layout/widths.svelte'
   import Sidebar from './sidebar/Sidebar.svelte'
   import SidebarToggle from './chat/SidebarToggle.svelte'
   import { collapsedOf, overlayOf } from './sidebar/collapse'
@@ -211,8 +213,11 @@
 {#if chat.fatal !== null}
   <FatalBanner text={chat.fatal} />
 {/if}
-<div class="app" class:scollapsed={sidebarCollapsed} class:soverlay={sidebarOverlay} class:panelopen={panelOpen && model.chat !== null}>
+<div class="app" class:scollapsed={sidebarCollapsed} class:soverlay={sidebarOverlay} class:panelopen={panelOpen && model.chat !== null} style="--sidebar-w: {panelWidths.sidebar}px; --status-w: {panelWidths.status}px; --thread-w: {panelWidths.thread}px">
   <Sidebar />
+  {#if !sidebarCollapsed && !sidebarOverlay}
+    <PanelResizer kind="sidebar" label={copy.resizeSidebar} />
+  {/if}
   {#if sidebarOverlay}
     <!-- Click outside the floating sidebar closes it; the manual choice wins. -->
     <button
@@ -250,6 +255,7 @@
         </div>
         {#if openThread !== null}
           <!-- An agent's thread, opened from its card in the panel (S2, S11). -->
+          <PanelResizer kind="thread" label={copy.resizeThread} />
           <ThreadDrawer
             thread={openThread} startedAt={threadStartedAt}
             onStop={stopHelper} onClose={closeThread}
@@ -263,6 +269,7 @@
     <StatePanel
       panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper}
     />
+    <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
 </div>
 {#if model.chat !== null}

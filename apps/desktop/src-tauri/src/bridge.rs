@@ -62,6 +62,7 @@ mod fatal;
 mod font;
 mod images;
 mod language;
+mod layout;
 mod notice;
 mod notifications;
 mod phone;
@@ -1433,6 +1434,7 @@ impl AppStateHolder {
             theme: self.theme_value(),
             font: self.font_value(),
             font_size: self.font_size_value(),
+            panel_widths: self.panel_widths_value(),
             language: self.language_value(),
             notifications: self.notifications_value(),
             phone: self.phone_view(),
@@ -1500,6 +1502,11 @@ impl AppStateHolder {
             UiIntent::CollapseAllWorkspaces => Some(workspace::collapse_all(self)),
             UiIntent::SetTheme { theme } => Some(self.set_theme(*theme)),
             UiIntent::SetFont { font, font_size } => Some(self.set_font(*font, *font_size)),
+            UiIntent::SetPanelWidths {
+                sidebar,
+                status,
+                thread,
+            } => Some(self.set_panel_widths(*sidebar, *status, *thread)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
             UiIntent::SkipUpdate { version } => Some(self.skip_update(version)),
@@ -1539,6 +1546,12 @@ impl AppStateHolder {
     /// The base text size this run draws in, the same way.
     fn font_size_value(&self) -> crate::contract::FontSizeView {
         font::view_font_size(self.config_snapshot().config.font_size)
+    }
+
+    /// The resizable panel widths this run holds, taken off the config lock
+    /// before any state lock is taken, as the typography is.
+    fn panel_widths_value(&self) -> crate::contract::PanelWidthsView {
+        layout::view_panel_widths(self.config_snapshot().config.panel_widths)
     }
 
     /// The language this run holds, taken off the config lock before any state

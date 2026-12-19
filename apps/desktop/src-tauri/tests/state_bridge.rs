@@ -10,8 +10,8 @@ use gentle_app::{ChatId, Input, Intent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
     AuthView, ContextUsageView, FontSizeView, FontView, InstallView, ListStatusView, ModelChipView,
-    ModelListStatusView, NoticeLevel, NotificationsMode, PanelView, PhoneView, ShellView,
-    ThemeView, UiIntent, UpdatesView, UsageView, ViewState, WelcomeView,
+    ModelListStatusView, NoticeLevel, NotificationsMode, PanelView, PanelWidthsView, PhoneView,
+    ShellView, ThemeView, UiIntent, UpdatesView, UsageView, ViewState, WelcomeView,
 };
 
 #[test]
@@ -82,6 +82,8 @@ fn the_view_state_slice_has_no_invented_fields() {
             // (typography S4) at the size it always had.
             font: FontView::System,
             font_size: FontSizeView::S100,
+            // The resizable panels open at their defaults (panel-resize).
+            panel_widths: PanelWidthsView::default(),
             // No language was chosen yet, so the web side starts from the
             // system's own locale.
             language: None,

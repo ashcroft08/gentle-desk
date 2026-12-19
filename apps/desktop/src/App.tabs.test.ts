@@ -401,6 +401,40 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     expect(composer()).toBeTruthy()
   })
 
+  it('offers resize handles for the sidebar, the status panel and an open agent thread', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
+    })
+    render(App)
+    await waitFor(() => panelAside())
+
+    expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeTruthy()
+    expect(screen.getByRole('separator', { name: 'Resize status panel' })).toBeTruthy()
+    expect(screen.queryByRole('separator', { name: 'Resize agent thread' })).toBeNull()
+
+    fixture.view = withPanel({
+      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+      selected_helper: 'h1',
+      helper_thread: helperThread({ id: 'h1' }),
+    })
+    fixture.push()
+    expect(await screen.findByRole('separator', { name: 'Resize agent thread' })).toBeTruthy()
+
+    await fireEvent.click(panelToggle())
+    await waitFor(() =>
+      expect(screen.queryByRole('separator', { name: 'Resize status panel' })).toBeNull(),
+    )
+    fixture.view = withPanel({
+      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
+      selected_helper: null,
+      helper_thread: null,
+    })
+    fixture.push()
+    await waitFor(() =>
+      expect(screen.queryByRole('separator', { name: 'Resize agent thread' })).toBeNull(),
+    )
+  })
+
   it('starts open on the Agents tab while a chat is in the foreground, and folds and reopens (S3)', async () => {
     serveSidebar({ view: withPanel() })
     render(App)

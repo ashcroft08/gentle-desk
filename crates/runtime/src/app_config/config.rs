@@ -35,6 +35,7 @@ use gentle_core::i18n::Language;
 
 use super::font::{self, Font, FontSize};
 use super::last_run;
+use super::layout::{self, PanelWidths};
 use super::notifications::{self, Notifications};
 use super::phone;
 use super::theme::{self, Theme};
@@ -117,6 +118,12 @@ pub struct AppConfig {
     /// mistyped value is `None`, never a damaged file.
     #[serde(default, deserialize_with = "window::or_none")]
     pub window: Option<WindowState>,
+    /// The widths of the resizable side panels (the sidebar, the right status
+    /// panel and the agent thread drawer). An ADDITIVE field like the theme,
+    /// read leniently with per-member clamping: an absent or mistyped value
+    /// reads as the defaults, never a damaged file.
+    #[serde(default, deserialize_with = "layout::or_default")]
+    pub panel_widths: PanelWidths,
     /// The version of the app the last run of it was, `None` until a run stores
     /// one: written when the what's-new modal is dismissed, or at startup when
     /// the notes could not be shown. An ADDITIVE field like the window state, read
@@ -157,6 +164,7 @@ impl Default for AppConfig {
             phone_access: false,
             phone_push: false,
             window: None,
+            panel_widths: PanelWidths::default(),
             last_run_version: None,
             skipped_update: None,
             workspaces: Vec::new(),
@@ -258,6 +266,18 @@ impl AppConfig {
             return false;
         }
         self.language = Some(language);
+        true
+    }
+
+    /// Sets the resizable panel widths. Answers whether it changed: the same
+    /// widths again change nothing, so nothing is saved and no revision moves.
+    /// Every member is clamped into its panel's range before it is stored.
+    pub fn set_panel_widths(&mut self, widths: PanelWidths) -> bool {
+        let widths = widths.clamped();
+        if self.panel_widths == widths {
+            return false;
+        }
+        self.panel_widths = widths;
         true
     }
 

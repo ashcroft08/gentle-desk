@@ -3005,6 +3005,19 @@ export type PanelView_Serialize = {
 };
 
 /**
+ *  The widths of the three resizable side panels, in logical pixels: the left
+ *  sidebar, the right status panel and the agent/subagent thread drawer.
+ * 
+ *  The ranges live in the config's own layout module (`gentle_runtime::app_config`)
+ *  and are enforced there; this is only the shape both sides read.
+ */
+export type PanelWidthsView = {
+	sidebar: number,
+	status: number,
+	thread: number,
+};
+
+/**
  *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
  *  T5): the fixed-vocabulary device label, the two times the store records and
  *  the outcome of its last send attempt. The endpoint and the browser keys never
@@ -4175,6 +4188,19 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	font_size: FontSizeView,
 } } | 
 /**
+ *  Resize the three resizable side panels (the left sidebar, the right
+ *  status panel and the agent/subagent thread drawer), in logical pixels.
+ *  The widths are clamped into their panels' ranges and remembered in the app
+ *  config, so they survive the run, and re-emitted as the slice this call
+ *  answers with ([`PanelWidthsView`]). The same widths again change nothing
+ *  and save nothing.
+ */
+{ type: "SetPanelWidths"; data: {
+	sidebar: number,
+	status: number,
+	thread: number,
+} } | 
+/**
  *  Choose the language the app's own words are written in (0.2.0, S2): the
  *  one tag the picker sent, stored in the app config so it survives the run,
  *  and re-emitted as the very slice this call answers with - the words change
@@ -4886,6 +4912,19 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 { type: "SetFont"; data: {
 	font: FontView,
 	font_size: FontSizeView,
+} } | 
+/**
+ *  Resize the three resizable side panels (the left sidebar, the right
+ *  status panel and the agent/subagent thread drawer), in logical pixels.
+ *  The widths are clamped into their panels' ranges and remembered in the app
+ *  config, so they survive the run, and re-emitted as the slice this call
+ *  answers with ([`PanelWidthsView`]). The same widths again change nothing
+ *  and save nothing.
+ */
+{ type: "SetPanelWidths"; data: {
+	sidebar: number,
+	status: number,
+	thread: number,
 } } | 
 /**
  *  Choose the language the app's own words are written in (0.2.0, S2): the
@@ -6101,6 +6140,12 @@ export type ViewState_Deserialize = {
 	 */
 	font_size?: FontSizeView,
 	/**
+	 *  The widths of the resizable side panels, as the app config remembers them
+	 *  ([`PanelWidthsView`]): the defaults for a payload written before the field
+	 *  existed.
+	 */
+	panel_widths?: PanelWidthsView,
+	/**
 	 *  The language the app's own words are written in, as the app config
 	 *  remembers it ([`LanguageView`]): `null` while no preference is stored,
 	 *  which is when the web side starts from the system's own locale, and the
@@ -6474,6 +6519,12 @@ export type ViewState_Serialize = {
 	 *  a payload written before the field existed.
 	 */
 	font_size: FontSizeView,
+	/**
+	 *  The widths of the resizable side panels, as the app config remembers them
+	 *  ([`PanelWidthsView`]): the defaults for a payload written before the field
+	 *  existed.
+	 */
+	panel_widths: PanelWidthsView,
 	/**
 	 *  The language the app's own words are written in, as the app config
 	 *  remembers it ([`LanguageView`]): `null` while no preference is stored,

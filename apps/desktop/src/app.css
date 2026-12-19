@@ -135,7 +135,7 @@ p {
   /* minmax(0, 1fr), never a bare 1fr: a bare 1fr cannot shrink below its
      content's min-content, so one nowrap title or code line pushed the whole
      chat past the window's right edge. */
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr);
   position: relative;
   /* The frame's own box: clipped, never scrollable, so no jump and no focus can
      move the grid (thread-navigation T3). */
@@ -164,7 +164,7 @@ p {
   top: 0;
   bottom: 0;
   left: 0;
-  width: min(280px, 85vw);
+  width: min(var(--sidebar-w, 280px), 85vw);
   z-index: 40;
   box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
 }
@@ -182,14 +182,14 @@ p {
    chat while the header's icon says so. The chat keeps minmax(0, 1fr) for the
    reason above - the panel takes its 320px and never the conversation's width. */
 .app.panelopen {
-  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--status-w, 320px);
 }
 
 /* With the sidebar folded or floating, the panel is still the last column and
    the main area still the one that gives way. */
 .app.panelopen.scollapsed,
 .app.panelopen.soverlay {
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) var(--status-w, 320px);
 }
 
 /* The sidebar collapse toggle: the header's first control, quiet until
@@ -245,6 +245,7 @@ p {
 
 .views.has-thread {
   flex-direction: row;
+  position: relative;
 }
 
 .view {
@@ -266,7 +267,7 @@ p {
    chat and its composer stay usable. Its height is bounded by the app frame and
    its thread body keeps its own scroll. */
 .thread-drawer {
-  flex: 0 0 clamp(260px, 36vw, 420px);
+  flex: 0 0 var(--thread-w, 360px);
   max-width: 55%;
   display: flex;
   flex-direction: column;
@@ -2429,13 +2430,13 @@ p {
    further in from the edge - with every label on one readable line. */
 .chat-menu {
   min-width: 190px;
-  max-width: calc(280px - 24px);
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
 }
 
 /* A workspace header's menu (S8): the same card and the same ceiling, so its one
    label cannot be cut by the sidebar's edge either. */
 .ws-menu {
-  max-width: calc(280px - 24px);
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
 }
 
 .menu [role='menuitem'] {

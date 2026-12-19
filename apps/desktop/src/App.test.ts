@@ -449,6 +449,9 @@ describe("the shell's own words", () => {
     closeSidebar: 'Close sidebar',
     noChatOpen: 'No chat open',
     noChatHint: 'Choose a chat in the workspace tree, or start a new session.',
+    resizeSidebar: 'Resize sidebar',
+    resizePanel: 'Resize status panel',
+    resizeThread: 'Resize agent thread',
   }
 
   /** The Spanish words: neutral Spanish, accents allowed. */
@@ -457,6 +460,9 @@ describe("the shell's own words", () => {
     closeSidebar: 'Cerrar la barra lateral',
     noChatOpen: 'Ningún chat abierto',
     noChatHint: 'Elige un chat en el árbol de espacios de trabajo o inicia una sesión nueva.',
+    resizeSidebar: 'Redimensionar barra lateral',
+    resizePanel: 'Redimensionar panel de estado',
+    resizeThread: 'Redimensionar hilo del agente',
   }
 
   /** The shell's words in one language, as the main area draws them. */

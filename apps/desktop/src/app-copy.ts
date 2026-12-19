@@ -24,6 +24,10 @@ export interface AppCopy {
   noChatOpen: string
   /** What to do about it: pick a chat, or start one. */
   noChatHint: string
+  /** The resize handles of the three resizable panels (panel-resize). */
+  resizeSidebar: string
+  resizePanel: string
+  resizeThread: string
 }
 
 /** English: the words the shell already drew. */
@@ -32,6 +36,9 @@ const ENGLISH: AppCopy = {
   closeSidebar: 'Close sidebar',
   noChatOpen: 'No chat open',
   noChatHint: 'Choose a chat in the workspace tree, or start a new session.',
+  resizeSidebar: 'Resize sidebar',
+  resizePanel: 'Resize status panel',
+  resizeThread: 'Resize agent thread',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -40,6 +47,9 @@ const SPANISH: typeof ENGLISH = {
   closeSidebar: 'Cerrar la barra lateral',
   noChatOpen: 'Ningún chat abierto',
   noChatHint: 'Elige un chat en el árbol de espacios de trabajo o inicia una sesión nueva.',
+  resizeSidebar: 'Redimensionar barra lateral',
+  resizePanel: 'Redimensionar panel de estado',
+  resizeThread: 'Redimensionar hilo del agente',
 }
 
 /** The app shell's own words in `language`, the whole dictionary at once (D4). */
