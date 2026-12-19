@@ -39,6 +39,8 @@ const NAMES: IconName[] = [
   // The Settings rail's Celular entry (phone-access T1b, S2): Lucide's
   // `smartphone`, the handset the section is about.
   'smartphone',
+  // The sidebar footer's Engram button (engram-view, S1): Lucide's `brain`.
+  'brain',
 ]
 
 describe('Icon', () => {

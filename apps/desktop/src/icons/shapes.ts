@@ -115,6 +115,8 @@ export type IconName =
   // `smartphone`, the handset the section is about, so the rail says "phone"
   // with the drawing the word means.
   | 'smartphone'
+  // The sidebar footer's Engram button (engram-view, S1): Lucide's `brain`.
+  | 'brain'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -234,6 +236,18 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   smartphone: [
     path('M12 18h.01'),
     path('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z'),
+  ],
+  // The footer's Engram button (engram-view, S1): Lucide's `brain` verbatim -
+  // both lobes and the inner fold, outline only.
+  brain: [
+    path('M12 18V5'),
+    path('M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4'),
+    path('M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294'),
+    path('M17.996 5.125a4 4 0 0 1 2.526 5.77'),
+    path('M18 18a4 4 0 0 0 2-7.465'),
+    path('M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517'),
+    path('M6 18a4 4 0 0 1-2-7.465'),
+    path('M6.004 5.125a4 4 0 0 0-2.526 5.77'),
   ],
 }
 
