@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import Icon from '../icons/Icon.svelte'
-  import { passesEdge, scrollRight } from './edges'
+  import { opensAbove, passesEdge, scrollBand, scrollRight } from './edges'
   import { activeAt, choiceLabel, filterChoices, labelOf, moveActive } from './route-filter'
   // ONE cell of an agent row (profiles-editor T4, artboard 06 state 3): the value
   // is a BUTTON, and the button opens a picker of the choices that cell may hold -
@@ -114,6 +114,13 @@
    */
   let end = $state(false)
 
+  /**
+   * Whether the panel hangs above the cell: on the last rows the panel under the
+   * cell dropped past the profile's scroller and grew its vertical scroll, so it
+   * flips above when the column has more room there.
+   */
+  let up = $state(false)
+
   /** Opens or closes the picker; an open one is measured against the column. */
   async function toggle(): Promise<void> {
     open = disabled ? false : !open
@@ -122,8 +129,10 @@
     const box = cell
     const panel = panelEl
     if (box === null || panel === null) return
-    const left = box.getBoundingClientRect().left
-    end = passesEdge(left, panel.getBoundingClientRect().width, scrollRight(box))
+    const cellRect = box.getBoundingClientRect()
+    const panelRect = panel.getBoundingClientRect()
+    end = passesEdge(cellRect.left, panelRect.width, scrollRight(box))
+    up = opensAbove(cellRect.top, cellRect.bottom, panelRect.height, scrollBand(box))
   }
 
   // Opening resets the search and highlights the stored choice, so a second open
@@ -207,7 +216,7 @@
   </button>
 
   {#if open}
-    <div class="route-pop" class:end bind:this={panelEl} id={panel} role="group" aria-label={label}>
+    <div class="route-pop" class:end class:up bind:this={panelEl} id={panel} role="group" aria-label={label}>
       {#if filterable}
         <input
           class="route-search"
@@ -263,6 +272,7 @@
   .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; }
   .route-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 260px; max-height: 280px; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 28px rgb(0 0 0 / 45%); }
   .route-pop.end { left: auto; right: 0; }
+  .route-pop.up { top: auto; bottom: calc(100% + 4px); }
   .options { margin: 0; padding: 0; list-style: none; }
   .opt { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; text-align: left; }
   .opt:hover { background: var(--tint); }

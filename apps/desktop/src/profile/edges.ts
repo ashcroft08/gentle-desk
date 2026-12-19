@@ -36,3 +36,43 @@ export function scrollRight(from: Element): number {
 export function passesEdge(left: number, width: number, edge: number): boolean {
   return left + width > edge
 }
+
+/** The computed values a box clips or scrolls vertically with. */
+const SCROLLS_Y = new Set(['auto', 'scroll', 'overlay', 'hidden', 'clip'])
+
+/** The top and bottom edges of the band a floating box may draw inside. */
+export interface Band {
+  top: number
+  bottom: number
+}
+
+/**
+ * The band of the nearest box above `from` that scrolls or clips vertically - the
+ * profile's own body - or, when there is none, the window's.
+ */
+export function scrollBand(from: Element): Band {
+  let node = from.parentElement
+  while (node !== null) {
+    if (SCROLLS_Y.has(getComputedStyle(node).overflowY)) {
+      const box = node.getBoundingClientRect()
+      return { top: box.top, bottom: box.top + box.height }
+    }
+    node = node.parentElement
+  }
+  return { top: 0, bottom: window.innerHeight }
+}
+
+/**
+ * Whether a panel `height` px tall below a cell at `cellTop`..`cellBottom` would
+ * drop past the band while the band leaves more room above the cell than below it.
+ */
+export function opensAbove(
+  cellTop: number,
+  cellBottom: number,
+  height: number,
+  band: Band,
+): boolean {
+  const below = band.bottom - cellBottom
+  const above = cellTop - band.top
+  return height > below && above > below
+}
