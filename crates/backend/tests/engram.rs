@@ -377,6 +377,36 @@ fn delete_project_propagates_the_cli_error_and_skips_blank_names() {
 }
 
 #[test]
+fn delete_observation_runs_the_exact_command_and_propagates_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = FakeRunner::new(success("Observation #7 hard-deleted\n"));
+    let (cli, program) = cli_for(&dir, runner.clone());
+    cli.delete_observation(7).expect("observation delete works");
+    {
+        let calls = runner.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, program);
+        assert_eq!(calls[0].1, vec!["delete", "7", "--hard"]);
+    }
+
+    let runner = FakeRunner::new(failure("engram: observation not found\n"));
+    let (cli, _) = cli_for(&dir, runner.clone());
+    let error = cli.delete_observation(999).expect_err("cli failure");
+    assert_eq!(
+        error,
+        EngramError::Failed("engram: observation not found".into())
+    );
+
+    let runner = FakeRunner::new(success(""));
+    let (cli, _) = cli_for(&dir, runner.clone());
+    assert!(matches!(
+        cli.delete_observation(0),
+        Err(EngramError::Failed(_))
+    ));
+    assert!(runner.calls.lock().unwrap().is_empty());
+}
+
+#[test]
 fn missing_binary_is_reported_as_binary_missing_without_running() {
     let dir = tempfile::tempdir().unwrap();
     let runner = FakeRunner::new(success(""));

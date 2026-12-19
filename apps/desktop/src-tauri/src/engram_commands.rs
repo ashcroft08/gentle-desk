@@ -97,6 +97,22 @@ impl EngramService {
             .map(delete_result_view)
             .map_err(error_view)
     }
+
+    fn delete_observation(&self, id: f64, confirmed: bool) -> Result<(), EngramErrorView> {
+        if !confirmed {
+            return Err(EngramError::Refused("deletion requires confirmation".into()).into());
+        }
+        let id = observation_id(id)?;
+        self.cli.delete_observation(id).map_err(error_view)
+    }
+}
+
+fn observation_id(value: f64) -> Result<i64, EngramErrorView> {
+    if value.is_finite() && value.fract() == 0.0 && value >= 1.0 && value <= i64::MAX as f64 {
+        Ok(value as i64)
+    } else {
+        Err(EngramError::Failed("a positive whole observation id is required".into()).into())
+    }
 }
 
 fn selected_project(query: &EngramObservationQuery) -> Option<&str> {
@@ -240,6 +256,19 @@ pub async fn engram_delete_project(
         .map_err(|error| EngramErrorView::failed(error.to_string()))?
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn engram_delete_observation(
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+    id: f64,
+    confirmed: bool,
+) -> Result<(), EngramErrorView> {
+    let service = bridge.engram();
+    tauri::async_runtime::spawn_blocking(move || service.delete_observation(id, confirmed))
+        .await
+        .map_err(|error| EngramErrorView::failed(error.to_string()))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +332,15 @@ mod tests {
             .delete_project("shop".into(), false)
             .expect_err("refused");
         assert_eq!(project.kind, EngramErrorKind::Refused);
+        let observation = service.delete_observation(7.0, false).expect_err("refused");
+        assert_eq!(observation.kind, EngramErrorKind::Refused);
+    }
+
+    #[test]
+    fn observation_id_requires_a_positive_whole_number() {
+        assert_eq!(observation_id(42.0).unwrap(), 42);
+        for bad in [0.0, -1.0, 1.5, f64::NAN, f64::INFINITY] {
+            assert!(observation_id(bad).is_err(), "{bad} must be refused");
+        }
     }
 }

@@ -197,6 +197,7 @@ export const commands = {
 	engramCurrentProject: (cwd: string | null) => typedError<string | null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_current_project", { cwd })),
 	engramObservations: (query: EngramObservationQuery_Deserialize) => typedError<EngramObservationsView_Serialize, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_observations", { query })),
 	engramDeleteProject: (name: string, confirmed: boolean) => typedError<EngramDeleteResultView, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_project", { name, confirmed })),
+	engramDeleteObservation: (id: number | null, confirmed: boolean) => typedError<null, EngramErrorView_Serialize>(__TAURI_INVOKE("engram_delete_observation", { id, confirmed })),
 	/**
 	 *  Opens a visible terminal window on `action`: the shell's profiles screen, its
 	 *  login or logout, or its own update.

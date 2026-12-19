@@ -9,6 +9,7 @@ import type {
 } from '../contract/bindings'
 import {
   engramCurrentProject,
+  engramDeleteObservation,
   engramDeleteProject,
   engramObservations,
   engramProjects,
@@ -143,13 +144,22 @@ export function createEngramView(folder: () => string | null) {
   async function confirmDelete(target: DeleteTarget): Promise<void> {
     actionError = null
     notice = null
-    const answer = await engramDeleteProject(target.name)
-    if (!answer.ok) {
-      actionError = answer.error
-      return
+    if (target.kind === 'project') {
+      const answer = await engramDeleteProject(target.name)
+      if (!answer.ok) {
+        actionError = answer.error
+        return
+      }
+      const { observations: obs, prompts, sessions: sess } = answer.data
+      notice = copy.projectDeleted(target.name, obs, prompts, sess)
+    } else {
+      const answer = await engramDeleteObservation(target.id)
+      if (!answer.ok) {
+        actionError = answer.error
+        return
+      }
+      notice = copy.observationDeleted(target.id)
     }
-    const { observations: obs, prompts, sessions: sess } = answer.data
-    notice = copy.projectDeleted(target.name, obs, prompts, sess)
     const mine = ++generation
     await loadAll(mine, false)
   }

@@ -42,3 +42,7 @@ export function engramObservations(
 export function engramDeleteProject(name: string): Promise<EngramOutcome<EngramDeleteResultView>> {
   return call(() => commands.engramDeleteProject(name, true))
 }
+
+export function engramDeleteObservation(id: number): Promise<EngramOutcome<null>> {
+  return call(() => commands.engramDeleteObservation(id, true))
+}

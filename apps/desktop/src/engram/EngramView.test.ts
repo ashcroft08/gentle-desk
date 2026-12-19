@@ -187,6 +187,63 @@ describe('the Engram viewer', () => {
     expect(handlerArgs('engram_delete_project')).toHaveLength(0)
   })
 
+  it('deletes one memory only from the confirmation, sends its id and refreshes', async () => {
+    let items = [observation(1), observation(2, { title: 'Memory 2' })]
+    setHandler('engram_projects', () => PROJECTS)
+    setHandler('engram_current_project', () => 'gentle-desk')
+    setHandler('engram_observations', () => ({ items, more: false }))
+    setHandler('engram_delete_observation', () => {
+      items = items.filter((item) => item.id !== 1)
+      return null
+    })
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\gentle-desk' } })
+
+    await screen.findByRole('heading', { name: 'Memory 1' })
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete memory "Memory 1"?')).toBeTruthy()
+    expect(within(dialog).getByText(/permanently deletes this memory/)).toBeTruthy()
+    expect(handlerArgs('engram_delete_observation')).toHaveLength(0)
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete memory permanently' }))
+    await waitFor(() => expect(handlerArgs('engram_delete_observation')).toHaveLength(1))
+    expect(handlerArgs('engram_delete_observation')[0]).toEqual({ id: 1, confirmed: true })
+    expect(await screen.findByText('Memory #1 deleted.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Memory 2' })).toBeTruthy()
+  })
+
+  it('cancelling the memory delete sends nothing', async () => {
+    serveView({ current: 'shop' })
+    setHandler('engram_delete_observation', () => null)
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\shop' } })
+    await screen.findByRole('heading', { name: 'Memory 1' })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const dialog = await screen.findByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(handlerArgs('engram_delete_observation')).toHaveLength(0)
+  })
+
+  it('surfaces a CLI refusal when deleting a memory', async () => {
+    serveView({ current: 'shop' })
+    setHandler('engram_delete_observation', () =>
+      Promise.reject({ kind: 'failed', detail: 'engram: observation not found' }),
+    )
+    render(EngramView, { props: { active: true, folder: 'C:\\dev\\shop' } })
+    await screen.findByRole('heading', { name: 'Memory 1' })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete memory "Memory 1"' }))
+    const dialog = await screen.findByRole('dialog')
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete memory permanently' }))
+    expect(
+      await screen.findByText(
+        `${engramCopy('en').errors.failed} (engram: observation not found)`,
+      ),
+    ).toBeTruthy()
+    expect(handlerArgs('engram_delete_observation')[0]).toEqual({ id: 1, confirmed: true })
+  })
+
   it('shows the localized unreachable line when Engram is not running', async () => {
     setHandler('engram_projects', () => Promise.reject({ kind: 'unreachable', detail: null }))
     render(EngramView, { props: { active: true, folder: null } })

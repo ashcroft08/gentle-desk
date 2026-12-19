@@ -195,6 +195,11 @@ pub fn delete_project_args(name: &str) -> Vec<String> {
     ]
 }
 
+/// The arguments of `engram delete <obs_id> --hard`.
+pub fn delete_observation_args(id: i64) -> Vec<String> {
+    vec!["delete".into(), id.to_string(), "--hard".into()]
+}
+
 /// Reads the counts from `Project "<name>" hard-deleted: N observation(s),
 /// M prompt(s), K session(s)`; an unrecognized wording yields zeros, because
 /// the process exiting successfully already proves the deletion happened.
@@ -356,11 +361,12 @@ Learned: preload() avoids the N+1.";
     }
 
     #[test]
-    fn delete_project_arguments_are_exact() {
+    fn delete_arguments_are_exact() {
         assert_eq!(
             delete_project_args("gentle-desk"),
             vec!["delete", "project", "gentle-desk", "--hard"]
         );
+        assert_eq!(delete_observation_args(42), vec!["delete", "42", "--hard"]);
     }
 
     #[test]

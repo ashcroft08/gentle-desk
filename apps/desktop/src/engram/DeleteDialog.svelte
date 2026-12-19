@@ -21,11 +21,25 @@
   let busy = $state(false)
   let cancel = $state<HTMLButtonElement | null>(null)
 
-  const title = $derived(target === null ? '' : copy.deleteProjectTitle(target.name))
-  const line = $derived(
-    target === null ? '' : copy.deleteProjectLine(target.observations, target.prompts, target.sessions),
+  const title = $derived(
+    target === null
+      ? ''
+      : target.kind === 'project'
+        ? copy.deleteProjectTitle(target.name)
+        : copy.deleteObservationTitle(target.title),
   )
-  const confirmLabel = $derived(copy.deleteProjectConfirm)
+  const line = $derived(
+    target === null
+      ? ''
+      : target.kind === 'project'
+        ? copy.deleteProjectLine(target.observations, target.prompts, target.sessions)
+        : copy.deleteObservationLine,
+  )
+  const confirmLabel = $derived(
+    target !== null && target.kind === 'observation'
+      ? copy.deleteObservationConfirm
+      : copy.deleteProjectConfirm,
+  )
 
   $effect(() => {
     if (open) {

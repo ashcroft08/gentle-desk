@@ -45,6 +45,9 @@ describe('the Engram viewer language flip', () => {
 
     expect(await screen.findByRole('button', { name: 'Delete project' })).toBeTruthy()
     expect(screen.getByPlaceholderText('Search memories...')).toBeTruthy()
+    expect(
+      await screen.findByRole('button', { name: 'Delete memory "Keep the view"' }),
+    ).toBeTruthy()
     expect(await screen.findByText('What')).toBeTruthy()
 
     setLanguage('es')
@@ -52,6 +55,7 @@ describe('the Engram viewer language flip', () => {
 
     expect(screen.getByRole('button', { name: 'Eliminar proyecto' })).toBeTruthy()
     expect(screen.getByPlaceholderText('Buscar memorias...')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Eliminar la memoria "Keep the view"' })).toBeTruthy()
     expect(screen.getByText('Qué')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeTruthy()
 

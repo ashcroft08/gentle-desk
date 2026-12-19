@@ -5,6 +5,7 @@
   // shows All projects. Deletes go through the CLI and ask for confirmation.
   import { errorLine } from './copy'
   import { createEngramView } from './view.svelte'
+  import type { EngramObservationView_Serialize as EngramObservation } from '../contract/bindings'
   import type { DeleteTarget } from './target'
   import ProjectBar from './ProjectBar.svelte'
   import ObservationList from './ObservationList.svelte'
@@ -28,6 +29,13 @@
       prompts: counts.prompts,
       sessions: counts.sessions,
     }
+    deleteOpen = true
+  }
+
+  function askDeleteObservation(observation: EngramObservation): void {
+    if (observation.id === null) return
+    const title = observation.title.trim() === '' ? `#${observation.id}` : observation.title
+    deleting = { kind: 'observation', id: observation.id, title }
     deleteOpen = true
   }
 
@@ -81,6 +89,7 @@
       <ObservationDetail
         copy={view.copy}
         observation={view.observations.find((item) => item.id === view.selectedId) ?? null}
+        onDelete={askDeleteObservation}
       />
     </div>
   {/if}

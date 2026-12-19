@@ -36,6 +36,10 @@ describe('the Engram copy', () => {
     expect(english.projectDeleted('shop', 2, 1, 3)).toBe(
       'Project "shop" deleted: 2 observations, 1 prompts, 3 sessions.',
     )
+    expect(english.deleteObservationTitle('Keep')).toBe('Delete memory "Keep"?')
+    expect(spanish.deleteObservationConfirm).toBe('Eliminar memoria permanentemente')
+    expect(english.observationDeleted(7)).toBe('Memory #7 deleted.')
+    expect(spanish.observationDeleted(7)).toBe('Memoria #7 eliminada.')
     expect(english.revisions(3)).toBe('3 revisions')
     expect(spanish.revisions(3)).toBe('3 revisiones')
   })

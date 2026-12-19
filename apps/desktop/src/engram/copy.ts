@@ -29,8 +29,14 @@ export interface EngramCopy {
   deleteProjectTitle: (name: string) => string
   deleteProjectLine: (observations: number, prompts: number, sessions: number) => string
   deleteProjectConfirm: string
+  deleteObservation: string
+  deleteObservationNamed: (title: string) => string
+  deleteObservationTitle: (title: string) => string
+  deleteObservationLine: string
+  deleteObservationConfirm: string
   cancel: string
   projectDeleted: (name: string, observations: number, prompts: number, sessions: number) => string
+  observationDeleted: (id: number) => string
   revisions: (count: number) => string
   sectionLabel: (kind: EngramSectionKind) => string
   errors: Record<EngramErrorKind, string>
@@ -59,9 +65,16 @@ const ENGLISH: EngramCopy = {
   deleteProjectLine: (observations, prompts, sessions) =>
     `This permanently deletes ${observations} observations, ${prompts} prompts and ${sessions} sessions from Engram's local store. Chats and files in gentle-desk are not touched.`,
   deleteProjectConfirm: 'Delete project permanently',
+  deleteObservation: 'Delete memory',
+  deleteObservationNamed: (title) => `Delete memory "${title}"`,
+  deleteObservationTitle: (title) => `Delete memory "${title}"?`,
+  deleteObservationLine:
+    "This permanently deletes this memory from Engram's local store. Chats and files in gentle-desk are not touched.",
+  deleteObservationConfirm: 'Delete memory permanently',
   cancel: 'Cancel',
   projectDeleted: (name, observations, prompts, sessions) =>
     `Project "${name}" deleted: ${observations} observations, ${prompts} prompts, ${sessions} sessions.`,
+  observationDeleted: (id) => `Memory #${id} deleted.`,
   revisions: (count) => `${count} revisions`,
   sectionLabel: (kind) => {
     if (kind === 'what') return 'What'
@@ -104,9 +117,16 @@ const SPANISH: typeof ENGLISH = {
   deleteProjectLine: (observations, prompts, sessions) =>
     `Esto elimina de forma permanente ${observations} observaciones, ${prompts} prompts y ${sessions} sesiones del almacén local de Engram. Los chats y archivos de gentle-desk no se tocan.`,
   deleteProjectConfirm: 'Eliminar proyecto permanentemente',
+  deleteObservation: 'Eliminar memoria',
+  deleteObservationNamed: (title) => `Eliminar la memoria "${title}"`,
+  deleteObservationTitle: (title) => `¿Eliminar la memoria "${title}"?`,
+  deleteObservationLine:
+    'Esto elimina de forma permanente esta memoria del almacén local de Engram. Los chats y archivos de gentle-desk no se tocan.',
+  deleteObservationConfirm: 'Eliminar memoria permanentemente',
   cancel: 'Cancelar',
   projectDeleted: (name, observations, prompts, sessions) =>
     `Proyecto "${name}" eliminado: ${observations} observaciones, ${prompts} prompts y ${sessions} sesiones.`,
+  observationDeleted: (id) => `Memoria #${id} eliminada.`,
   revisions: (count) => `${count} revisiones`,
   sectionLabel: (kind) => {
     if (kind === 'what') return 'Qué'
