@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The Actividad tab of the Agents modal (gentle-shell-gpui layout): the selected
-  // agent's live feed on the left and its detail cards on the right, with no
-  // lateral drawer anywhere.
+  // The Actividad tab of the Agents modal (gentle-shell-gpui layout;
+  // agents-activity-design T2): the selected agent's live feed on the left and
+  // its one detail column on the right; the detail names the agent once, so
+  // the feed starts straight at what it was asked.
   import type {
     HelperRowView_Serialize as HelperRow,
     PanelAgentClockView_Serialize as AgentClock,
@@ -53,7 +54,6 @@
 </div>
 
 <style>
-  .ag-body { flex: 1 1 0; min-height: 0; display: flex; border-top: 1px solid var(--border); }
-  .ag-activity-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 16px 20px; }
+  .ag-activity-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 18px 12px 22px; }
   .ag-empty { margin: 0; padding: 8px 2px; color: var(--faint); font-size: 12.5px; }
 </style>

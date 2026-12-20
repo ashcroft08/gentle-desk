@@ -824,6 +824,13 @@
    and detail pane, as wide as the window allows. */
 .dlg.view-modal.agents-wide {
   width: min(1180px, calc(100vw - 48px));
+  height: auto;
+  max-height: min(680px, calc(100vh - 48px));
+}
+
+.dlg.view-modal.agents-wide .vm-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* The view modals (modals-views T1, S1-S2): Uso and Perfil open over the chat as

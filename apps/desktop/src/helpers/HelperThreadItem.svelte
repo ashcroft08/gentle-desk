@@ -50,8 +50,11 @@
   }
 
   .note {
+    margin: 0;
+    padding: 0 2px;
     color: var(--muted);
     font-size: 12px;
+    line-height: 1.55;
     white-space: pre-wrap;
   }
 </style>

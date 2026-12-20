@@ -465,6 +465,17 @@
   overflow: hidden;
 }
 
+/* The card's quiet state tones (agents-activity-design T3): a running call
+   leans on the accent edge, a failed one on the danger edge, while the card
+   stays the same quiet surface in the chat and in a helper's activity. */
+.tool-card.run {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.tool-card.bad {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
 .tc-head {
   display: flex;
   align-items: center;
@@ -637,6 +648,14 @@
 }
 
 .tc-foot.bad .tc-mark {
+  color: var(--danger);
+}
+
+.tc-foot.run .tc-state {
+  color: var(--accent);
+}
+
+.tc-foot.bad .tc-state {
   color: var(--danger);
 }
 

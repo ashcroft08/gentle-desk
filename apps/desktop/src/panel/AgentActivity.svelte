@@ -70,11 +70,11 @@
 
 <style>
   .ag-activity.full { display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; }
-  .ag-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 4px 14px 0; display: flex; flex-direction: column; gap: 8px; }
+  .ag-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 6px 12px 0; display: flex; flex-direction: column; gap: 10px; }
   .ag-activity-empty { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; padding: 8px 2px; }
   .ag-spin { width: 12px; height: 12px; border-radius: 999px; border: 2px solid var(--border); border-top-color: var(--accent); animation: ag-spin 0.9s linear infinite; }
   @keyframes ag-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .ag-spin { animation: none; } }
-  .ag-dropped { margin: 0; color: var(--faint); font-size: 11.5px; }
-  .ag-act-empty { margin: 0; color: var(--faint); font-size: 12px; }
+  .ag-dropped { margin: 0; color: var(--faint); font-size: 11.5px; padding: 4px 2px; }
+  .ag-act-empty { margin: 0; color: var(--faint); font-size: 12px; padding: 6px 2px; }
 </style>
