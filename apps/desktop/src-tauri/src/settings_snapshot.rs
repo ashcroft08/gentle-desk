@@ -43,8 +43,8 @@ use gentle_core::i18n::Language;
 use gentle_runtime::chat_runtime::PackagesRead;
 
 use crate::contract::{
-    AuthView, FontSizeView, FontView, GeneralView, LanguageView, NotificationsMode, ShellView,
-    ThemeView, UpdatesView,
+    AuthView, EditorPrefsView, FontSizeView, FontView, GeneralView, LanguageView,
+    NotificationsMode, ShellView, TerminalPrefsView, ThemeView, UpdatesView,
 };
 use crate::settings::{self, FileRead, ProviderProbe, ToolProbe, VersionProbe, WebGet};
 
@@ -153,6 +153,17 @@ pub struct SettingsSnapshot {
     /// When the app notifies the user, live like the theme and carried for the
     /// same reason: the Settings pane draws the mode this run holds.
     pub notifications: NotificationsMode,
+    /// The Terminal preferences, live like the theme (settings-improvements T1):
+    /// the defaults for a payload written before the field existed.
+    #[serde(default)]
+    pub terminal_prefs: TerminalPrefsView,
+    /// The Files / Editor preferences, live like the theme, the same way.
+    #[serde(default)]
+    pub editor_prefs: EditorPrefsView,
+    /// The config folder path, when this run knows it, for the Data & backup
+    /// section (settings-improvements T1). `None` when no config path resolved.
+    #[serde(default)]
+    pub config_folder: Option<String>,
     /// The shell and where installing it stands. Live, like the theme.
     pub shell: ShellView,
     /// The version this run runs as, which the About section draws, or `None`
@@ -233,6 +244,9 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
         font_size: config.font_size,
         language: config.language,
         notifications: config.notifications,
+        terminal_prefs: TerminalPrefsView::default(),
+        editor_prefs: EditorPrefsView::default(),
+        config_folder: None,
         shell: config.shell,
         app_version: config.app_version,
         open_chats: config.open_chats,
@@ -245,5 +259,117 @@ pub fn gather(config: SettingsConfig, reads: &Reads) -> SettingsSnapshot {
         ),
         updates,
         general,
+    }
+}
+
+/// Lays the current run's preferences and config folder over a gathered
+/// snapshot. `gather` itself only knows the `SettingsConfig`/`Reads` contracts
+/// (kept unchanged so existing callers keep their shape); the bridge holds the
+/// live preferences and the resolved config path and calls this before the
+/// snapshot is answered.
+pub fn with_preferences(
+    mut snapshot: SettingsSnapshot,
+    terminal_prefs: TerminalPrefsView,
+    editor_prefs: EditorPrefsView,
+    config_folder: Option<String>,
+) -> SettingsSnapshot {
+    snapshot.terminal_prefs = terminal_prefs;
+    snapshot.editor_prefs = editor_prefs;
+    snapshot.config_folder = config_folder;
+    snapshot
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_preferences_lays_the_run_values_over_the_gathered_snapshot() {
+        let snapshot = SettingsSnapshot {
+            theme: ThemeView::System,
+            font: FontView::System,
+            font_size: FontSizeView::S100,
+            language: None,
+            notifications: NotificationsMode::WhenUnfocused,
+            terminal_prefs: TerminalPrefsView::default(),
+            editor_prefs: EditorPrefsView::default(),
+            config_folder: None,
+            shell: ShellView {
+                launcher_found: false,
+                install: crate::contract::InstallView::Idle,
+            },
+            app_version: None,
+            open_chats: 0,
+            config_notice: None,
+            auth: AuthView::default(),
+            updates: UpdatesView::default(),
+            general: GeneralView::default(),
+        };
+        let terminal = TerminalPrefsView {
+            shell: crate::contract::TerminalShellView::Pwsh,
+            font_size: 15,
+            scrollback: 2_000,
+            cursor_blink: false,
+            cursor_style: crate::contract::TerminalCursorStyleView::Bar,
+            right_click: crate::contract::TerminalRightClickView::Copy,
+        };
+        let editor = EditorPrefsView {
+            markdown_view: crate::contract::MarkdownModeView::Edit,
+            font_size: 16,
+            tab_size: 4,
+            word_wrap: true,
+            highlight_limit_kb: 512,
+        };
+
+        let updated = with_preferences(
+            snapshot,
+            terminal,
+            editor,
+            Some(r"C:\Users\me\AppData\Roaming\gentle-desk".to_owned()),
+        );
+
+        assert_eq!(updated.terminal_prefs, terminal);
+        assert_eq!(updated.editor_prefs, editor);
+        assert_eq!(
+            updated.config_folder.as_deref(),
+            Some(r"C:\Users\me\AppData\Roaming\gentle-desk")
+        );
+    }
+
+    #[test]
+    fn a_snapshot_payload_without_the_new_fields_reads_their_defaults() {
+        let mut payload = serde_json::to_value(SettingsSnapshot {
+            theme: ThemeView::Dark,
+            font: FontView::System,
+            font_size: FontSizeView::S100,
+            language: None,
+            notifications: NotificationsMode::WhenUnfocused,
+            terminal_prefs: TerminalPrefsView::default(),
+            editor_prefs: EditorPrefsView::default(),
+            config_folder: Some(r"C:\config".to_owned()),
+            shell: ShellView {
+                launcher_found: true,
+                install: crate::contract::InstallView::Idle,
+            },
+            app_version: None,
+            open_chats: 0,
+            config_notice: None,
+            auth: AuthView::default(),
+            updates: UpdatesView::default(),
+            general: GeneralView::default(),
+        })
+        .expect("the snapshot serializes");
+        let fields = payload.as_object_mut().expect("an object");
+        fields.remove("terminal_prefs");
+        fields.remove("editor_prefs");
+        fields.remove("config_folder");
+
+        let back: SettingsSnapshot =
+            serde_json::from_value(payload).expect("an older payload loads");
+
+        assert_eq!(back.terminal_prefs, TerminalPrefsView::default());
+        assert_eq!(back.editor_prefs, EditorPrefsView::default());
+        assert_eq!(back.config_folder, None);
+        assert_eq!(back.theme, ThemeView::Dark);
     }
 }

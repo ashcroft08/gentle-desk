@@ -66,6 +66,7 @@ mod layout;
 mod notice;
 mod notifications;
 mod phone;
+pub(crate) mod prefs;
 mod session_mode;
 mod session_notice;
 mod settings;
@@ -1513,6 +1514,8 @@ impl AppStateHolder {
             panel_widths: self.panel_widths_value(),
             language: self.language_value(),
             notifications: self.notifications_value(),
+            terminal_prefs: self.terminal_prefs_value(),
+            editor_prefs: self.editor_prefs_value(),
             phone: self.phone_view(),
             shell: self.shell_view(),
             chat_profile: self.chat_profile(),
@@ -1585,6 +1588,10 @@ impl AppStateHolder {
             } => Some(self.set_panel_widths(*sidebar, *status, *thread)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
+            UiIntent::SetTerminalPrefs { prefs } => Some(self.set_terminal_prefs(*prefs)),
+            UiIntent::ResetTerminalPrefs => Some(self.reset_terminal_prefs()),
+            UiIntent::SetEditorPrefs { prefs } => Some(self.set_editor_prefs(*prefs)),
+            UiIntent::ResetEditorPrefs => Some(self.reset_editor_prefs()),
             UiIntent::SkipUpdate { version } => Some(self.skip_update(version)),
             UiIntent::UnskipUpdate => Some(self.unskip_update()),
             // The phone section (phone-access T1b): the switch is a config field

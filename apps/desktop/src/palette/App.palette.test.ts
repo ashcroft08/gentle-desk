@@ -185,6 +185,30 @@ describe('the command palette in the app shell', () => {
     )
   })
 
+  it('deep-links to the Terminal, Files and Data settings sections', async () => {
+    mountApp()
+    await screen.findByRole('region', { name: 'Chat thread' })
+
+    for (const [action, tab] of [
+      ['Terminal settings', 'Terminal'],
+      ['Files and editor settings', 'Files and editor'],
+      ['Data and backup settings', 'Data and backup'],
+    ] as const) {
+      await openPalette()
+      await pick(action, new RegExp(`^${action}`))
+      await screen.findByRole('dialog', { name: 'Settings' })
+      await waitFor(() =>
+        expect(
+          screen.getByRole('tab', { name: tab }).getAttribute('aria-selected'),
+        ).toBe('true'),
+      )
+      await fireEvent.keyDown(document.body, { key: 'Escape' })
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull(),
+      )
+    }
+  })
+
   it('opens the Agents modal from its action', async () => {
     mountApp()
     await screen.findByRole('region', { name: 'Chat thread' })

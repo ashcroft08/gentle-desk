@@ -90,6 +90,7 @@
       class="ph-sw"
       type="button"
       role="switch"
+      id="settings-control-phone-switch"
       aria-checked={phone.on}
       aria-label={copy.switchLabel}
       onclick={toggle}></button>
@@ -162,7 +163,7 @@
 
   {#if phone.on && phone.running}
     <div class="ph-acts">
-      <button class="btn" type="button" onclick={rotate}>{copy.rotate}</button>
+      <button class="btn" type="button" id="settings-control-phone-rotate" onclick={rotate}>{copy.rotate}</button>
     </div>
   {/if}
 </div>

@@ -16,6 +16,7 @@ import { chatProfile } from '../test-support/chat-profile'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import { helperThread as openThread } from '../test-support/helper-thread'
 import { welcomeChat, welcomeView, welcomeWorkspace } from '../test-support/welcome'
+import { DEFAULT_APP_PREFS } from './prefs'
 import { chatOf, createChatView, type ChatViewState } from './view'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -74,6 +75,8 @@ describe('chatOf', () => {
       fatal: null,
       whatsNew: null,
       shell: { launcher_found: true, install: { type: 'Idle' } },
+      // The terminal and editor preferences a run that chose none keeps.
+      prefs: DEFAULT_APP_PREFS,
       updates: state.updates,
       // View A's data is drawn only while no chat is open: with one, none.
       welcome: null,
@@ -197,6 +200,7 @@ describe('chatOf', () => {
       fatal: null,
       whatsNew: null,
       shell: { launcher_found: true, install: { type: 'Idle' } },
+      prefs: DEFAULT_APP_PREFS,
       updates: null,
       // The state's own view A: null until a push carries the slice.
       welcome: null,

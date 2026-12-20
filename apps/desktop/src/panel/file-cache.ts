@@ -156,3 +156,8 @@ export function evictCachedKey(key: string): void {
 export function clearFileCache(): void {
   fileCache.clear()
 }
+
+/** How many files the shared cache holds, and their approximate characters. */
+export function fileCacheStats(): { entries: number; chars: number } {
+  return { entries: fileCache.size, chars: fileCache.totalChars }
+}

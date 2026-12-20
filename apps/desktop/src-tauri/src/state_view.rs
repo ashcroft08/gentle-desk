@@ -72,6 +72,11 @@ pub struct ShellParts<'a> {
     pub language: Option<Language>,
     /// When this run notifies the user, as the app config remembers it.
     pub notifications: Notifications,
+    /// The Terminal preferences this run holds (settings-improvements T1),
+    /// already in the contract's own spelling.
+    pub terminal_prefs: crate::contract::TerminalPrefsView,
+    /// The Files / Editor preferences this run holds, the same way.
+    pub editor_prefs: crate::contract::EditorPrefsView,
     /// The phone section's slice (phone-access T1b): the switch, the loopback
     /// server that exists only while it is on, and what Tailscale reports.
     pub phone: PhoneView,
@@ -172,6 +177,8 @@ pub(crate) fn view_state(
         panel_widths,
         language,
         notifications,
+        terminal_prefs,
+        editor_prefs,
         phone,
         shell,
         chat_profile,
@@ -280,6 +287,8 @@ pub(crate) fn view_state(
         panel_widths,
         language: view_language(language),
         notifications: view_notifications(notifications),
+        terminal_prefs,
+        editor_prefs,
         phone,
         shell,
         foreground_chat: foreground.clone(),

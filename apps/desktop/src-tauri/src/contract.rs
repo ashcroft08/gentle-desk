@@ -154,6 +154,113 @@ pub enum NotificationsMode {
     Off,
 }
 
+/// Which shell a new terminal tab starts (settings-improvements T1), named
+/// exactly as the config file stores it: one spelling for the stored value, the
+/// contract and the Settings pane, so no side translates a shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+pub enum TerminalShellView {
+    /// The platform discovery order.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "pwsh")]
+    Pwsh,
+    #[serde(rename = "windows-powershell")]
+    WindowsPowerShell,
+    #[serde(rename = "cmd")]
+    Cmd,
+    #[serde(rename = "git-bash")]
+    GitBash,
+}
+
+/// The cursor shape the terminal draws (settings-improvements T1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+pub enum TerminalCursorStyleView {
+    #[default]
+    #[serde(rename = "block")]
+    Block,
+    #[serde(rename = "underline")]
+    Underline,
+    #[serde(rename = "bar")]
+    Bar,
+}
+
+/// What a right click inside the terminal does (settings-improvements T1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+pub enum TerminalRightClickView {
+    #[default]
+    #[serde(rename = "smart")]
+    Smart,
+    #[serde(rename = "paste")]
+    Paste,
+    #[serde(rename = "copy")]
+    Copy,
+}
+
+/// The Terminal preferences this run holds (settings-improvements T1), as the
+/// config remembers them: default shell, font size, scrollback, cursor blink,
+/// cursor style and right-click behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalPrefsView {
+    pub shell: TerminalShellView,
+    pub font_size: u32,
+    pub scrollback: u32,
+    pub cursor_blink: bool,
+    pub cursor_style: TerminalCursorStyleView,
+    pub right_click: TerminalRightClickView,
+}
+
+impl Default for TerminalPrefsView {
+    fn default() -> Self {
+        let prefs = gentle_runtime::app_config::TerminalPrefs::default();
+        Self {
+            shell: TerminalShellView::Auto,
+            font_size: prefs.font_size,
+            scrollback: prefs.scrollback,
+            cursor_blink: prefs.cursor_blink,
+            cursor_style: TerminalCursorStyleView::Block,
+            right_click: TerminalRightClickView::Smart,
+        }
+    }
+}
+
+/// Which markdown view the file drawer opens in (settings-improvements T1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+pub enum MarkdownModeView {
+    #[default]
+    #[serde(rename = "preview")]
+    Preview,
+    #[serde(rename = "split")]
+    Split,
+    #[serde(rename = "edit")]
+    Edit,
+}
+
+/// The Files / Editor preferences this run holds (settings-improvements T1), as
+/// the config remembers them: default markdown view, font size, tab size, word
+/// wrap and the large-file highlight threshold in kilobytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EditorPrefsView {
+    pub markdown_view: MarkdownModeView,
+    pub font_size: u32,
+    pub tab_size: u32,
+    pub word_wrap: bool,
+    pub highlight_limit_kb: u32,
+}
+
+impl Default for EditorPrefsView {
+    fn default() -> Self {
+        let prefs = gentle_runtime::app_config::EditorPrefs::default();
+        Self {
+            markdown_view: MarkdownModeView::Preview,
+            font_size: prefs.font_size,
+            tab_size: prefs.tab_size,
+            word_wrap: prefs.word_wrap,
+            highlight_limit_kb: prefs.highlight_limit_kb,
+        }
+    }
+}
+
 /// One gentle-desk alert that can play a configured Gentle Shell sound
 /// (notification-sounds T2): reply → agent.completed, needs-you →
 /// agent.attention, failure → agent.failed.
@@ -957,6 +1064,26 @@ pub enum UiIntent {
     SetNotifications {
         mode: NotificationsMode,
     },
+    /// Choose the Terminal preferences (settings-improvements T1): default shell,
+    /// font size, scrollback, cursor blink and cursor style. The values are
+    /// clamped by the config, remembered in the app config, and re-emitted as the
+    /// slice this call answers with. The same clamped preferences again change
+    /// nothing and save nothing.
+    SetTerminalPrefs {
+        prefs: TerminalPrefsView,
+    },
+    /// Reset the Terminal preferences to their defaults. Already-default
+    /// preferences change nothing and save nothing.
+    ResetTerminalPrefs,
+    /// Choose the Files / Editor preferences (settings-improvements T1): default
+    /// markdown view, font size, tab size, word wrap and the large-file highlight
+    /// threshold. Clamped by the config and re-emitted like the Terminal prefs.
+    SetEditorPrefs {
+        prefs: EditorPrefsView,
+    },
+    /// Reset the Files / Editor preferences to their defaults. Already-default
+    /// preferences change nothing and save nothing.
+    ResetEditorPrefs,
     /// Start the silent repair install of gentle-shell (the missing-shell
     /// screen sends this once on mount, and again on a retry after failure).
     /// Nothing installs without this intent.
@@ -3760,6 +3887,16 @@ pub struct ViewState {
     /// it before it decides whether to play a tone or send a toast
     /// (notifications S4, S1).
     pub notifications: NotificationsMode,
+    /// The Terminal preferences, as the app config remembers them
+    /// (settings-improvements T1): the defaults for a payload written before the
+    /// field existed.
+    #[serde(default)]
+    pub terminal_prefs: TerminalPrefsView,
+    /// The Files / Editor preferences, as the app config remembers them
+    /// (settings-improvements T1): the defaults for a payload written before the
+    /// field existed.
+    #[serde(default)]
+    pub editor_prefs: EditorPrefsView,
     /// The shell and home this run sees (shell-choice).
     pub shell: ShellView,
     pub foreground_chat: Option<String>,

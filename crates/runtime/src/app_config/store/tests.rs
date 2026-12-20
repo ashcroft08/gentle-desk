@@ -990,3 +990,117 @@ fn panel_widths_are_omitted_while_default_and_round_trip_when_changed() {
     let after: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert!(after.get("panel_widths").is_none());
 }
+
+#[test]
+fn terminal_and_editor_prefs_are_omitted_while_default_and_round_trip_when_changed() {
+    use crate::app_config::{
+        EditorPrefs, MarkdownView, TerminalCursorStyle, TerminalPrefs, TerminalShell,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = config_file(dir.path());
+    let mut config = AppConfig::default();
+
+    save(&path, &config).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        document.get("terminal").is_none(),
+        "the default terminal prefs are not written: {document}"
+    );
+    assert!(
+        document.get("editor").is_none(),
+        "the default editor prefs are not written: {document}"
+    );
+
+    let terminal = TerminalPrefs {
+        shell: TerminalShell::Pwsh,
+        font_size: 15,
+        scrollback: 2_000,
+        cursor_blink: false,
+        cursor_style: TerminalCursorStyle::Underline,
+        right_click: crate::app_config::TerminalRightClick::Paste,
+    };
+    let editor = EditorPrefs {
+        markdown_view: MarkdownView::Edit,
+        font_size: 16,
+        tab_size: 4,
+        word_wrap: true,
+        highlight_limit_kb: 512,
+    };
+    assert!(config.set_terminal_prefs(terminal));
+    assert!(config.set_editor_prefs(editor));
+    save(&path, &config).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        document["terminal"],
+        serde_json::json!({
+            "shell": "pwsh",
+            "font_size": 15,
+            "scrollback": 2000,
+            "cursor_blink": false,
+            "cursor_style": "underline",
+            "right_click": "paste"
+        })
+    );
+    assert_eq!(
+        document["editor"],
+        serde_json::json!({
+            "markdown_view": "edit",
+            "font_size": 16,
+            "tab_size": 4,
+            "word_wrap": true,
+            "highlight_limit_kb": 512
+        })
+    );
+    let loaded = load(&path);
+    assert_eq!(loaded.notice, None);
+    assert_eq!(loaded.config.terminal, terminal);
+    assert_eq!(loaded.config.editor, editor);
+
+    assert!(config.reset_terminal_prefs());
+    assert!(config.reset_editor_prefs());
+    save(&path, &config).unwrap();
+    let after: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(after.get("terminal").is_none());
+    assert!(after.get("editor").is_none());
+}
+
+#[test]
+fn a_config_without_the_preference_fields_loads_the_defaults_and_keeps_the_rest() {
+    let data =
+        br#"{"version":1,"theme":"dark","workspaces":[{"path":"C:/dev/p","collapsed":true}]}"#;
+    let loaded = super::document::parse(data).expect("an older v1 document loads");
+
+    assert_eq!(loaded.terminal, crate::app_config::TerminalPrefs::default());
+    assert_eq!(loaded.editor, crate::app_config::EditorPrefs::default());
+    assert_eq!(loaded.theme, crate::app_config::Theme::Dark);
+    assert_eq!(loaded.workspaces.len(), 1);
+}
+
+#[test]
+fn unknown_or_out_of_range_preference_values_read_leniently_and_clamp() {
+    let data = br#"{"version":1,"theme":"Gentle","terminal":{"shell":"fish","font_size":99,"scrollback":1,"cursor_blink":"yes","cursor_style":"beam"},"editor":{"markdown_view":"reader","font_size":1,"tab_size":7,"word_wrap":"on","highlight_limit_kb":99999},"workspaces":[{"path":"C:/dev/p","collapsed":true}]}"#;
+    let loaded = super::document::parse(data).expect("lenient preference fields are not damage");
+
+    assert_eq!(
+        loaded.terminal,
+        crate::app_config::TerminalPrefs {
+            shell: crate::app_config::TerminalShell::Auto,
+            font_size: 24,
+            scrollback: 100,
+            cursor_blink: true,
+            cursor_style: crate::app_config::TerminalCursorStyle::Block,
+            right_click: crate::app_config::TerminalRightClick::Smart,
+        }
+    );
+    assert_eq!(
+        loaded.editor,
+        crate::app_config::EditorPrefs {
+            markdown_view: crate::app_config::MarkdownView::Preview,
+            font_size: 10,
+            tab_size: 8,
+            word_wrap: false,
+            highlight_limit_kb: 1024,
+        }
+    );
+    assert_eq!(loaded.workspaces.len(), 1);
+}

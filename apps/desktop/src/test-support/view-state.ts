@@ -26,6 +26,25 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     // Nothing was turned off: a chat that needs the user says so while the
     // window is not in front (notifications S4).
     notifications: 'when-unfocused',
+    // The Terminal preferences of a run that chose none: the current terminal
+    // defaults (settings-improvements T1).
+    terminal_prefs: {
+      shell: 'auto',
+      font_size: 13,
+      scrollback: 1000,
+      cursor_blink: true,
+      cursor_style: 'block',
+      right_click: 'smart',
+    },
+    // The Files / Editor preferences of a run that chose none: the current
+    // editor defaults (settings-improvements T1).
+    editor_prefs: {
+      markdown_view: 'preview',
+      font_size: 13,
+      tab_size: 2,
+      word_wrap: false,
+      highlight_limit_kb: 200,
+    },
     // Before the first look: the launcher is assumed there and no install ran.
     shell: {
       launcher_found: true,

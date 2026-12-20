@@ -22,6 +22,7 @@
 //!   of where it opens ([`placement`]), from the screens that exist right now.
 
 mod config;
+mod editor;
 mod font;
 mod last_run;
 mod layout;
@@ -30,11 +31,17 @@ mod paths;
 mod phone;
 mod status;
 mod store;
+mod terminal;
 mod theme;
 mod window;
 
 pub(crate) use config::canonical_path;
 pub use config::{folder_key, AppConfig, WorkspaceEntry, CONFIG_VERSION};
+pub use editor::{
+    clamp_tab_size, EditorPrefs, MarkdownView, EDITOR_FONT_SIZE_DEFAULT, EDITOR_FONT_SIZE_MAX,
+    EDITOR_FONT_SIZE_MIN, EDITOR_HIGHLIGHT_LIMIT_KB_DEFAULT, EDITOR_HIGHLIGHT_LIMIT_KB_MAX,
+    EDITOR_HIGHLIGHT_LIMIT_KB_MIN, EDITOR_TAB_SIZES, EDITOR_TAB_SIZE_DEFAULT,
+};
 pub use font::{Font, FontSize};
 pub use layout::{
     PanelWidths, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, STATUS_DEFAULT, STATUS_MAX, STATUS_MIN,
@@ -44,5 +51,10 @@ pub use notifications::Notifications;
 pub use paths::config_path;
 pub use status::{workspace_status, WorkspaceStatus};
 pub use store::{load, save, ConfigNotice, ConfigProblem, Loaded};
+pub use terminal::{
+    TerminalCursorStyle, TerminalPrefs, TerminalRightClick, TerminalShell,
+    TERMINAL_FONT_SIZE_DEFAULT, TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN,
+    TERMINAL_SCROLLBACK_DEFAULT, TERMINAL_SCROLLBACK_MAX, TERMINAL_SCROLLBACK_MIN,
+};
 pub use theme::Theme;
 pub use window::{placement, Placement, Screen, WindowState};

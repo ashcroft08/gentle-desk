@@ -32,23 +32,29 @@ const NONE_ES = 'Ningún ajuste coincide.'
 const RAIL_EN = [
   'General',
   'Appearance',
+  'Terminal',
+  'Files and editor',
   'Updates',
   'Packages',
   'Account',
   'Language',
   'Notifications',
   'Phone',
+  'Data and backup',
   'About',
 ]
 const RAIL_ES = [
   'General',
   'Apariencia',
+  'Terminal',
+  'Archivos y editor',
   'Actualizaciones',
   'Paquetes',
   'Cuenta',
   'Idioma',
   'Notificaciones',
   'Celular',
+  'Datos y respaldo',
   'Acerca de',
 ]
 
@@ -193,8 +199,10 @@ describe('the Settings search field', () => {
     await search(dialog, 'typography')
     expect(names(dialog)).toEqual(['Apariencia'])
 
+    // Terminal and Files carry the same "size" keyword (settings-improvements T2),
+    // so the section matches are the three in rail order.
     await search(dialog, 'size')
-    expect(names(dialog)).toEqual(['Apariencia'])
+    expect(names(dialog)).toEqual(['Apariencia', 'Terminal', 'Archivos y editor'])
 
     setLanguage('en')
   })

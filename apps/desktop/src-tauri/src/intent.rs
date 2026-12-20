@@ -51,6 +51,12 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // So is the notifications mode (notifications S4): a field of the config,
         // answered by `bridge::notifications` the same way.
         UiIntent::SetNotifications { .. } => return None,
+        // And the Terminal and Files / Editor preferences (settings-improvements
+        // T1): fields of the config, answered by `bridge::prefs` the same way.
+        UiIntent::SetTerminalPrefs { .. }
+        | UiIntent::ResetTerminalPrefs
+        | UiIntent::SetEditorPrefs { .. }
+        | UiIntent::ResetEditorPrefs => return None,
         // And so is the version the user skipped (0.8.0 settings-polish S1): a
         // field of the config, answered by `bridge::settings` the same way.
         UiIntent::SkipUpdate { .. } | UiIntent::UnskipUpdate => return None,

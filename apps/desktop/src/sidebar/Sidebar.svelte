@@ -262,6 +262,8 @@
     auth={model.view?.auth ?? null}
     updates={model.view?.updates ?? null}
     updateRun={model.view?.update_run ?? null}
+    terminalPrefs={model.view?.terminal_prefs ?? undefined}
+    editorPrefs={model.view?.editor_prefs ?? undefined}
     openChats={model.view?.open_chats ?? 0}
     workingChats={workingChats(model.view?.activity)}
   />

@@ -87,6 +87,7 @@
         <button
           class="btn"
           type="button"
+          id="settings-control-updates-skip"
           disabled={blocked || running}
           aria-describedby={blocked ? hintId : undefined}
           onclick={() => skipClick(row)}>{row.skip === 'skip' ? copy.skipVersion : copy.stopSkipping}</button

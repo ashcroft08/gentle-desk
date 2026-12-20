@@ -28,7 +28,7 @@
   }
 </script>
 
-<div class="seg" role="radiogroup" aria-label={label}>
+<div class="seg" role="radiogroup" aria-label={label} id="settings-control-language" tabindex="-1">
   {#each LANGUAGES as option (option.id)}
     <button
       type="button"

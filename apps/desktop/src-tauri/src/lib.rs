@@ -42,6 +42,7 @@ pub mod reaper;
 pub mod release;
 pub mod sessions;
 pub mod settings;
+pub mod settings_commands;
 pub mod settings_snapshot;
 pub mod shell_install;
 pub mod skills;
@@ -108,6 +109,11 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             commands::store_last_run_version,
             commands::show_whats_new,
             commands::settings_snapshot,
+            // The Data & backup section's commands (settings-improvements T1):
+            // open the config folder, export and import the safe preferences.
+            settings_commands::open_config_folder,
+            settings_commands::export_settings,
+            settings_commands::import_settings,
             commands::usage_snapshot,
             commands::check_packages,
             engram_commands::engram_projects,

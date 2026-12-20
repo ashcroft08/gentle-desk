@@ -44,6 +44,9 @@ describe('the Settings dialog keys', () => {
       '-1',
       '-1',
       '-1',
+      '-1',
+      '-1',
+      '-1',
     ])
 
     // The dialog opens on General (S1), and the arrows walk from there.
@@ -55,7 +58,14 @@ describe('the Settings dialog keys', () => {
     )
     expect(document.activeElement).toBe(within(dialog).getByRole('tab', { name: APPEARANCE }))
 
+    // Terminal and Files sit between Appearance and Updates (settings-improvements T2).
     await fireEvent.keyDown(within(dialog).getByRole('tab', { name: APPEARANCE }), {
+      key: 'ArrowDown',
+    })
+    await fireEvent.keyDown(within(dialog).getByRole('tab', { name: 'Terminal' }), {
+      key: 'ArrowDown',
+    })
+    await fireEvent.keyDown(within(dialog).getByRole('tab', { name: 'Files and editor' }), {
       key: 'ArrowDown',
     })
     expect(within(dialog).getByRole('tab', { name: 'Updates' }).getAttribute('aria-selected')).toBe(

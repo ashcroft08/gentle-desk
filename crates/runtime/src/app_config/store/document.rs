@@ -9,9 +9,11 @@ use serde::Serialize;
 use gentle_core::i18n::Language;
 
 use super::super::config::{AppConfig, WorkspaceEntry, CONFIG_VERSION};
+use super::super::editor::EditorPrefs;
 use super::super::font::{Font, FontSize};
 use super::super::layout::PanelWidths;
 use super::super::notifications::Notifications;
+use super::super::terminal::TerminalPrefs;
 use super::super::theme::Theme;
 use super::super::window::WindowState;
 use super::ConfigProblem;
@@ -66,6 +68,15 @@ struct DocumentRef<'a> {
     /// the field's own deserializer.
     #[serde(skip_serializing_if = "is_default_panel_widths")]
     panel_widths: PanelWidths,
+    /// The Terminal preferences, written only once they are not the defaults, so
+    /// a file of a user who never touched them stays byte-for-byte what older
+    /// builds wrote.
+    #[serde(skip_serializing_if = "is_default_terminal")]
+    terminal: TerminalPrefs,
+    /// The Files / Editor preferences, written only once they are not the
+    /// defaults, for the same reason.
+    #[serde(skip_serializing_if = "is_default_editor")]
+    editor: EditorPrefs,
     /// The version the last run of the app was, written only once a run stored
     /// one, for the same reason: a run that never stored one writes the document
     /// older builds wrote.
@@ -112,6 +123,16 @@ fn is_default_panel_widths(widths: &PanelWidths) -> bool {
     *widths == PanelWidths::default()
 }
 
+/// The same answer for the Terminal preferences: an absent key is the defaults.
+fn is_default_terminal(prefs: &TerminalPrefs) -> bool {
+    *prefs == TerminalPrefs::default()
+}
+
+/// The same answer for the Files / Editor preferences: an absent key is the defaults.
+fn is_default_editor(prefs: &EditorPrefs) -> bool {
+    *prefs == EditorPrefs::default()
+}
+
 /// The bytes of `config` as this app writes them.
 pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
     let document = DocumentRef {
@@ -125,6 +146,8 @@ pub(super) fn bytes(config: &AppConfig) -> std::io::Result<Vec<u8>> {
         phone_push: config.phone_push,
         window: config.window,
         panel_widths: config.panel_widths,
+        terminal: config.terminal,
+        editor: config.editor,
         last_run_version: config.last_run_version.as_deref(),
         skipped_update: config.skipped_update.as_deref(),
         workspaces: &config.workspaces,

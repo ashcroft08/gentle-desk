@@ -27,7 +27,19 @@ import {
   storeEntry,
 } from './file-content-ops'
 
-export type FileContentProps = { folder: () => string; path: () => string; line: () => number | null; refreshToken: () => number; onSaved: () => void }
+export type FileContentProps = {
+  folder: () => string
+  path: () => string
+  line: () => number | null
+  refreshToken: () => number
+  onSaved: () => void
+  /**
+   * The view a freshly loaded markdown file opens in (settings-improvements T2).
+   * A CACHED tab keeps the mode the user left it in, so this only runs on a load
+   * that had no cache entry.
+   */
+  defaultMode?: () => FileMode
+}
 
 export function createFileContent(props: FileContentProps) {
   const state = $state<FileContentState>({
@@ -90,6 +102,12 @@ export function createFileContent(props: FileContentProps) {
     const file = result.file
     state.fileState = { status: 'ready', file }
     const loadedEol = applyLoadedText(state, file, draftKey(dir, filePath), reset)
+    // A fresh markdown load opens in the preference's view; the line-target rule
+    // below still upgrades a preview to split when a line was asked for.
+    const defaults = props.defaultMode
+    if (reset && defaults !== undefined && isMarkdownPath(filePath) && canEditFile(filePath, file)) {
+      setMode(session, defaults())
+    }
     let loadedMedia = state.media
     let loadedMediaError = state.mediaError
     if (isMediaPath(filePath) || isOfficePath(filePath)) {

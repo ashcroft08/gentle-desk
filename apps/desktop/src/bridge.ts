@@ -6,7 +6,7 @@
 // that is gone, a name Windows would not take) or `ViewState.config_notice`
 // (what became of the config file) in the next push, which the sidebar draws.
 
-import { commands, type AttachmentView, type D2CliView_Serialize as D2CliView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type UiIntent, type UsageView_Serialize as UsageView, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
+import { commands, type AttachmentView, type D2CliView_Serialize as D2CliView, type SettingsSnapshot_Serialize as SettingsSnapshot, type TerminalActionView, type TerminalShellView, type UiIntent, type UsageView_Serialize as UsageView, type ViewState_Serialize as ViewState, type WhatsNewRead } from './contract/bindings'
 
 /** Sends one user intent; the answer is drawn through the next pushed state. */
 export async function dispatchIntent(intent: UiIntent): Promise<void> {
@@ -385,11 +385,17 @@ export async function voiceCancel(): Promise<void> {
 /**
  * Starts one Terminal panel PTY session (embedded-terminal T2): the folder and
  * tab/session id reach the PTY backend, which streams base64 output and exit
- * notices as typed events and answers whether the shell started.
+ * notices as typed events and answers whether the shell started. `shell` is the
+ * Terminal shell preference (settings-improvements T1); `null` keeps Auto.
  */
-export async function startTerminal(folder: string, sessionId: string, cols: number, rows: number): Promise<{ ok: true; shell: string } | { ok: false; error: string }> {
+export async function startTerminal(folder: string, sessionId: string, cols: number, rows: number, shell: TerminalShellView | null = null): Promise<{ ok: true; shell: string } | { ok: false; error: string }> {
   try {
-    const answer = await commands.terminalStart(folder, sessionId, cols, rows)
+    // With no preference, send no shell (an undefined key is dropped from the
+    // invoke payload) so callers keep the previous Auto request shape.
+    const answer =
+      shell === null
+        ? await commands.terminalStart(folder, sessionId, cols, rows, undefined as unknown as TerminalShellView)
+        : await commands.terminalStart(folder, sessionId, cols, rows, shell)
     if (answer.status === 'ok') return { ok: true, shell: answer.data.shell }
     return { ok: false, error: answer.error }
   } catch (error) {

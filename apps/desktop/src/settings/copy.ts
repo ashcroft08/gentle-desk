@@ -33,6 +33,8 @@ export interface SettingsCopy {
   searchPlaceholder: string
   /** The one quiet line when the query leaves no entry in the rail. */
   noMatches: string
+  /** The group of matching CONTROL rows under the rail (settings-improvements S2). */
+  controlResults: string
   /**
    * The rail's update dot in words (packages-status S8, T5): the
    * "Actualizaciones" entry's DESCRIPTION while something waits, so the promise
@@ -77,23 +79,30 @@ const ENGLISH: SettingsCopy = {
   searchLabel: 'Find a setting',
   searchPlaceholder: 'Find a setting…',
   noMatches: 'No settings match.',
+  controlResults: 'Matching settings',
   updateWaiting: 'An update is available',
   themeGroup: 'Theme',
   titles: {
     general: 'General',
     appearance: 'Appearance',
+    terminal: 'Terminal',
+    files: 'Files and editor',
     updates: 'Updates',
     packages: 'Packages',
     account: 'Account',
     language: 'Language',
     notifications: 'Notifications',
     phone: 'Phone',
+    data: 'Data and backup',
     about: 'About',
   },
   hints: {
     // Verbatim from the approved artboard's G4 table (0.9.0 general S2).
     general: 'What this app needs on the machine, and how to fix what is missing.',
     appearance: 'The look of this window.',
+    // settings-improvements T2: the two surfaces the window opens into.
+    terminal: 'The shell new tabs start, and how the terminal looks and behaves.',
+    files: 'How the editor draws files, and which view markdown opens in.',
     updates: 'What this machine runs, and whether something newer is out.',
     packages: 'Install or manage pi packages through gentle-shell, with the bash output live.',
     account: 'Which providers are signed in, and where to sign in or out.',
@@ -103,6 +112,7 @@ const ENGLISH: SettingsCopy = {
     // The pane's one-line hint, verbatim from the approved artboard's own hint
     // (`design/phone-access/01-settings.html`).
     phone: 'Watch your chats and agents live from the phone, over your Tailscale network. Only while this app is open.',
+    data: 'Your config folder, an export you can keep, and the local caches.',
     about: 'Which build this is.',
   },
   appName: 'Gentle Shell Desktop',
@@ -121,22 +131,29 @@ const SPANISH: typeof ENGLISH = {
   searchLabel: 'Buscar un ajuste',
   searchPlaceholder: 'Buscar un ajuste…',
   noMatches: 'Ningún ajuste coincide.',
+  controlResults: 'Ajustes coincidentes',
   updateWaiting: 'Hay una actualización disponible',
   themeGroup: 'Tema',
   titles: {
     general: 'General',
     appearance: 'Apariencia',
+    terminal: 'Terminal',
+    files: 'Archivos y editor',
     updates: 'Actualizaciones',
     packages: 'Paquetes',
     account: 'Cuenta',
     language: 'Idioma',
     notifications: 'Notificaciones',
     phone: 'Celular',
+    data: 'Datos y respaldo',
     about: 'Acerca de',
   },
   hints: {
     general: 'Lo que esta app necesita en la máquina, y cómo se arregla lo que falta.',
     appearance: 'El aspecto de esta ventana.',
+    terminal:
+      'El shell con el que abren las pestañas nuevas, y cómo se ve y se comporta la terminal.',
+    files: 'Cómo dibuja el editor los archivos y en qué vista abre el markdown.',
     updates: 'Lo que corre en esta máquina y si hay algo más nuevo.',
     packages: 'Instala o administra paquetes de pi con gentle-shell y su salida bash en vivo.',
     account: 'Qué proveedores tienen sesión abierta y dónde iniciar o cerrar sesión.',
@@ -144,6 +161,7 @@ const SPANISH: typeof ENGLISH = {
     notifications: 'Un tono y un aviso del sistema cuando la ventana no está al frente.',
     phone:
       'Mira tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.',
+    data: 'Tu carpeta de configuración, una exportación que puedes guardar y las cachés locales.',
     about: 'Qué versión es esta.',
   },
   appName: 'Gentle Shell Desktop',

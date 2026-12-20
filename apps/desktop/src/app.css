@@ -14,6 +14,7 @@
 @import './styles/overlays.css';
 @import './styles/panel.css';
 @import './styles/settings-packages.css';
+@import './styles/settings-prefs.css';
 @import './styles/files.css';
 @import './styles/agents.css';
 @import './styles/notifications.css';

@@ -13,6 +13,7 @@ import tree_status from './tree-status.css?raw'
 import overlays from './overlays.css?raw'
 import panel from './panel.css?raw'
 import settings_packages from './settings-packages.css?raw'
+import settings_prefs from './settings-prefs.css?raw'
 import files from './files.css?raw'
 import agents from './agents.css?raw'
 import notifications from './notifications.css?raw'
@@ -29,6 +30,7 @@ export const SHEETS = [
   ['overlays.css', overlays],
   ['panel.css', panel],
   ['settings-packages.css', settings_packages],
+  ['settings-prefs.css', settings_prefs],
   ['files.css', files],
   ['agents.css', agents],
   ['notifications.css', notifications],

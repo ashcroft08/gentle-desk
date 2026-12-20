@@ -133,7 +133,7 @@
 
     <div class="ns-rows">
       {#each view.rows as row (row.alert)}
-        <div class="ns-row">
+        <div class="ns-row" id={`settings-control-sound-${row.alert}`} tabindex="-1">
           <span class="ns-name">{soundAlertLabel(row.alert, copy)}</span>
           <button
             type="button"
