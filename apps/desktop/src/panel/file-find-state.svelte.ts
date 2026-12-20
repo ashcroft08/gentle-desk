@@ -2,6 +2,7 @@
 // Ctrl/Cmd+F opens it only while the drawer is mounted, Escape closes it first,
 // and the active match cycles through all matches of the current buffer.
 import { cycleMatch, findMatches } from './file-find'
+import type { FileFindState } from './file-cache'
 
 export function createFileFind(text: () => string, afterClose: () => void) {
   let open = $state(false)
@@ -62,6 +63,16 @@ export function createFileFind(text: () => string, afterClose: () => void) {
     afterClose()
   }
 
+  function snapshot(): FileFindState {
+    return { open, query, index }
+  }
+
+  function restore(next: FileFindState): void {
+    open = next.open
+    query = next.query
+    index = next.index
+  }
+
   return {
     get open() {
       return open
@@ -80,5 +91,7 @@ export function createFileFind(text: () => string, afterClose: () => void) {
     prev,
     reset,
     close,
+    snapshot,
+    restore,
   }
 }

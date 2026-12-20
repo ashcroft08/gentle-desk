@@ -16,7 +16,8 @@
   import { language } from '../i18n/language.svelte'
   import { treeCopy } from './tree-copy'
   import { isLegacyOfficePath, isMarkdownPath, isMediaPath, isOfficePath } from './file-modes'
-  import { linkTargetOf } from './file-target'
+  import { evictCachedKey, fileCacheKey, peekCachedFile } from './file-cache'
+  import { attachFileLinkListener } from './file-links'
   import type { DrawerTab } from './file-tabs'
 
   let {
@@ -57,7 +58,9 @@
   const tabItems = $derived<DrawerTab[]>(tabs ?? [{ path, line }])
   const sourceKey = $derived(`${folder}\u0000${path}`)
   let drawerEl = $state<HTMLElement | null>(null)
+  let previewScroll = $state<HTMLElement | null>(null)
   let lastFindKey: string | null = null
+  let seenTabKeys: string[] = []
 
   const content = createFileContent({
     folder: () => folder,
@@ -85,9 +88,35 @@
   $effect(() => {
     const key = sourceKey
     if (lastFindKey === key) return
+    const previous = lastFindKey
+    if (previous !== null) {
+      const left = peekCachedFile(previous)
+      if (left !== undefined) left.find = find.snapshot()
+    }
     lastFindKey = key
-    find.reset()
+    const next = peekCachedFile(key)
+    if (next !== undefined) find.restore(next.find)
+    else find.reset()
   })
+
+  $effect(() => {
+    const keys = tabItems.map((tab) => fileCacheKey(folder, tab.path))
+    for (const old of seenTabKeys) {
+      if (!keys.includes(old)) evictCachedKey(old)
+    }
+    seenTabKeys = keys
+  })
+
+  $effect(() => {
+    const box = previewScroll
+    const saved = content.scrollTop
+    if (box === null || Math.abs(box.scrollTop - saved) < 1) return
+    box.scrollTop = saved
+  })
+
+  function previewScrolled(event: Event): void {
+    content.setScrollTop((event.currentTarget as HTMLElement).scrollTop)
+  }
 
   // Markdown preview links with a `:line` suffix open at that line standalone;
   // the shell's own capture listener owns the app-wide case.
@@ -95,24 +124,7 @@
     const dir = folder
     const host = drawerEl
     if (host === null || onOpenFile === null) return
-    const open = onOpenFile
-    const onClick = (event: MouseEvent) => {
-      if (event.type === 'auxclick' && event.button !== 1) return
-      const target = event.target
-      const anchor = target instanceof Element ? target.closest('a') : null
-      if (anchor === null) return
-      const link = linkTargetOf(anchor.getAttribute('href'), dir)
-      if (link === null) return
-      event.preventDefault()
-      event.stopPropagation()
-      open(link.path, link.line)
-    }
-    host.addEventListener('click', onClick, true)
-    host.addEventListener('auxclick', onClick, true)
-    return () => {
-      host.removeEventListener('click', onClick, true)
-      host.removeEventListener('auxclick', onClick, true)
-    }
+    return attachFileLinkListener(host, dir, onOpenFile)
   })
 </script>
 
@@ -167,15 +179,17 @@
             dirty={content.dirty}
             saving={content.saving}
             status={content.editorStatus}
+            scrollTop={content.editorScrollTop}
             findMatches={find.matches}
             findActive={find.active}
             onInput={content.input}
             onSave={() => void content.saveFile()}
             onDiscard={content.discard}
+            onScrollTop={content.setEditorScrollTop}
           />
           {#if mode === 'split' && markdown}
             <div class="fd-preview-pane">
-              <div class="fd-scroll">
+              <div class="fd-scroll" bind:this={previewScroll} onscroll={previewScrolled}>
                 <div class="fd-doc">
                   <MarkdownDocument text={previewSource} {folder} path={path} {onOpenFile} findQuery={find.query} findActive={find.active} />
                 </div>
@@ -184,13 +198,13 @@
           {/if}
         </div>
       {:else if markdown}
-        <div class="fd-scroll">
+        <div class="fd-scroll" bind:this={previewScroll} onscroll={previewScrolled}>
           <div class="fd-doc">
             <MarkdownDocument text={previewSource} {folder} path={path} {onOpenFile} findQuery={find.query} findActive={find.active} />
           </div>
         </div>
       {:else}
-        <FilePlainBody buffer={buffer} {line} query={find.query} matches={find.matches} active={find.active} />
+        <FilePlainBody buffer={buffer} {line} scrollTop={content.scrollTop} query={find.query} matches={find.matches} active={find.active} onScrollTop={content.setScrollTop} />
       {/if}
     {/if}
   </div>

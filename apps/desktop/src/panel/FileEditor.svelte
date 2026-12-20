@@ -8,7 +8,7 @@
   import { language } from '../i18n/language.svelte'
   import { EDITOR_LINE_HEIGHT, lineNumbers } from './file-modes'
   import { lineOfOffset, type FindMatch } from './file-find'
-  import { highlightToHtml, languageForPath } from './syntax'
+  import { MAX_HIGHLIGHT, highlightToHtml, languageForPath, plainHtml } from './syntax'
   import { treeCopy } from './tree-copy'
 
   let {
@@ -19,11 +19,13 @@
     saving,
     status,
     line = null,
+    scrollTop = 0,
     findMatches = [],
     findActive = -1,
     onInput,
     onSave,
     onDiscard,
+    onScrollTop = null,
   }: {
     name: string
     /** The file's workspace path, which selects the syntax language. */
@@ -35,22 +37,28 @@
     status: { kind: 'idle' | 'saved' | 'error'; reason?: string }
     /** The 1-based target line to select and scroll to, or `null`. */
     line?: number | null
+    /** The cached scroll position restored when there is no target line. */
+    scrollTop?: number
     findMatches?: FindMatch[]
     /** The active find match's 0-based index, or `-1` when there is none. */
     findActive?: number
     onInput: (text: string) => void
     onSave: () => void
     onDiscard: () => void
+    onScrollTop?: ((top: number) => void) | null
   } = $props()
 
   const copy = $derived(treeCopy(language.current))
   let input = $state<HTMLTextAreaElement | null>(null)
   let gutter = $state<HTMLPreElement | null>(null)
   let highlight = $state<HTMLPreElement | null>(null)
-  let scrollTop = $state(0)
+  let viewTop = $state(0)
 
   const numbers = $derived(lineNumbers(value))
-  const highlighted = $derived(`${highlightToHtml(value, languageForPath(path))}\n`)
+  const large = $derived(value.length > MAX_HIGHLIGHT)
+  const highlighted = $derived(
+    `${large ? plainHtml(value) : highlightToHtml(value, languageForPath(path))}\n`,
+  )
 
   const statusText = $derived.by(() => {
     if (status.kind === 'error') return `${copy.saveFailed}: ${status.reason ?? ''}`.trim()
@@ -87,13 +95,26 @@
     box.focus()
   })
 
+  $effect(() => {
+    const saved = scrollTop
+    const target = line
+    const box = input
+    if (box === null) return
+    if (target !== null && lineRange(box.value, target) !== null) return
+    if (Math.abs(box.scrollTop - saved) < 1) return
+    box.scrollTop = saved
+    viewTop = saved
+    if (gutter !== null) gutter.scrollTop = saved
+    if (highlight !== null) highlight.scrollTop = saved
+  })
+
   const targetTop = $derived.by(() => {
     const highlightLine =
       findActive >= 0 && findActive < findMatches.length
         ? lineOfOffset(value, findMatches[findActive].start)
         : line
     return highlightLine !== null && highlightLine >= 1
-      ? 10 + (highlightLine - 1) * EDITOR_LINE_HEIGHT - scrollTop
+      ? 10 + (highlightLine - 1) * EDITOR_LINE_HEIGHT - viewTop
       : null
   })
 
@@ -112,7 +133,8 @@
 
   function syncScroll(): void {
     if (input === null) return
-    scrollTop = input.scrollTop
+    viewTop = input.scrollTop
+    onScrollTop?.(input.scrollTop)
     if (gutter !== null) gutter.scrollTop = input.scrollTop
     if (highlight !== null) {
       highlight.scrollTop = input.scrollTop

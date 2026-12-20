@@ -8,19 +8,24 @@
   let {
     buffer,
     line = null,
+    scrollTop = 0,
     query = '',
     matches = [],
     active = -1,
+    onScrollTop = null,
   }: {
     buffer: string
     line?: number | null
+    scrollTop?: number
     query?: string
     matches?: FindMatch[]
     active?: number
+    onScrollTop?: ((top: number) => void) | null
   } = $props()
 
   let targetEl = $state<HTMLElement | null>(null)
   let codeEl = $state<HTMLElement | null>(null)
+  let scrollEl = $state<HTMLElement | null>(null)
   const lines = $derived(lineNumbers(buffer))
   type Range = { start: number; end: number }
   const targetRange = $derived.by((): Range | null => {
@@ -56,6 +61,14 @@
   })
 
   $effect(() => {
+    const saved = scrollTop
+    const box = scrollEl
+    if (box === null || targetRange !== null) return
+    if (Math.abs(box.scrollTop - saved) < 1) return
+    box.scrollTop = saved
+  })
+
+  $effect(() => {
     const list = matches
     if (query === '' || active < 0 || codeEl === null || list.length === 0) return
     const element = codeEl.querySelector('.fd-find-active')
@@ -67,7 +80,7 @@
 
 {#snippet textPart(part: TextPart)}{#if part.hit}<mark class="fd-find-hit" class:fd-find-active={part.active}>{part.text}</mark>{:else}{part.text}{/if}{/snippet}
 
-<div class="fd-scroll">
+<div class="fd-scroll" bind:this={scrollEl} onscroll={(event) => onScrollTop?.(event.currentTarget.scrollTop)}>
   <div class="fd-code" bind:this={codeEl}>
     <pre class="fd-gutter" aria-hidden="true">{lines}</pre>
     <pre class="fd-text">{#if targetRange === null}{#each beforeParts as part (part.key)}{@render textPart(part)}{/each}{:else}{#each beforeParts as part (part.key)}{@render textPart(part)}{/each}<span class="fd-line-target" bind:this={targetEl}>{#each targetParts as part (part.key)}{@render textPart(part)}{/each}</span>{#each afterParts as part (part.key)}{@render textPart(part)}{/each}{/if}</pre>

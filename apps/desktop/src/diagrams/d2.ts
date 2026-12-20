@@ -66,6 +66,9 @@ let engine: D2 | null = null
 let loading: Promise<D2> | null = null
 const cache = new Map<string, Promise<DiagramRender>>()
 
+/** The most renders kept in the LRU cache; older ones recompile on demand. */
+export const D2_CACHE_MAX_ENTRIES = 32
+
 // D2.js carries the WASM compiler (~5.8 MB): it loads on the first diagram, not
 // when the window starts, so a chat with no diagrams pays nothing for it.
 async function compiler(): Promise<D2> {
@@ -96,12 +99,21 @@ function messageOf(error: unknown): string {
 export function renderD2(source: string, theme: DiagramTheme = currentDiagramTheme()): Promise<DiagramRender> {
   const key = `${theme}\u0000${source}`
   const held = cache.get(key)
-  if (held !== undefined) return held
+  if (held !== undefined) {
+    cache.delete(key)
+    cache.set(key, held)
+    return held
+  }
   const pending = compiler()
     .then((d2) => d2.renderSVG(source, diagramOptions(source, theme)))
     .then((svg): DiagramRender => ({ svg }))
     .catch((error: unknown): DiagramRender => ({ error: messageOf(error) }))
   cache.set(key, pending)
+  while (cache.size > D2_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value as string | undefined
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
   return pending
 }
 
