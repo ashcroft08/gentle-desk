@@ -7,7 +7,12 @@ export type ListKind = 'ul' | 'ol'
 
 export async function listKinds(zip: ZipArchive): Promise<Map<string, ListKind>> {
   const kinds = new Map<string, ListKind>()
-  const bytes = await zip.read('word/numbering.xml')
+  let bytes: Uint8Array | null
+  try {
+    bytes = await zip.read('word/numbering.xml')
+  } catch {
+    return kinds
+  }
   if (!bytes) return kinds
   let doc: Document
   try {

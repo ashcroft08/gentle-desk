@@ -37,7 +37,12 @@ function propsOfRPr(rPr: Element | null): Partial<RunProps> {
 /** Reads word/styles.xml; a missing or broken styles part leaves an empty map. */
 export async function loadStyles(zip: ZipArchive): Promise<StyleSheet> {
   const sheet: StyleSheet = new Map()
-  const bytes = await zip.read('word/styles.xml')
+  let bytes: Uint8Array | null
+  try {
+    bytes = await zip.read('word/styles.xml')
+  } catch {
+    return sheet
+  }
   if (!bytes) return sheet
   let doc: Document
   try {

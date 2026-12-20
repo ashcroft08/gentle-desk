@@ -21,18 +21,20 @@ const MIMES: Record<string, string> = {
 export type DocxImage = { src: string; width: number | null; height: number | null }
 export type DocxImages = Map<string, DocxImage>
 
-function partTarget(target: string): string {
+function partTarget(target: string): string | null {
   const raw = target.replace(/\\/g, '/')
   const parts = raw.startsWith('/') ? [] : ['word']
   for (const segment of raw.replace(/^\/+/, '').split('/')) {
     if (segment === '' || segment === '.') continue
     if (segment === '..') {
-      if (parts.length > 0) parts.pop()
+      if (parts.length <= 1) return null
+      parts.pop()
       continue
     }
     parts.push(segment)
   }
-  return parts.join('/')
+  const path = parts.join('/')
+  return path.startsWith('word/') ? path : null
 }
 
 function relationId(el: Element): string | null {
@@ -70,7 +72,12 @@ function extentSize(holder: Element): { width: number | null; height: number | n
 /** Loads the embedded images referenced by document.xml, bounded and local. */
 export async function loadDocxImages(zip: ZipArchive, doc: Document): Promise<DocxImages> {
   const out: DocxImages = new Map()
-  const relBytes = await zip.read('word/_rels/document.xml.rels')
+  let relBytes: Uint8Array | null
+  try {
+    relBytes = await zip.read('word/_rels/document.xml.rels')
+  } catch {
+    return out
+  }
   if (!relBytes) return out
   let relDoc: Document
   try {
@@ -83,7 +90,8 @@ export async function loadDocxImages(zip: ZipArchive, doc: Document): Promise<Do
     const id = rel.getAttribute('Id') ?? ''
     const target = rel.getAttribute('Target') ?? ''
     const type = rel.getAttribute('Type') ?? ''
-    if (id !== '' && target !== '' && type.endsWith('/image')) targets.set(id, partTarget(target))
+    const path = id !== '' && target !== '' && type.endsWith('/image') ? partTarget(target) : null
+    if (id !== '' && path !== null) targets.set(id, path)
   }
   let total = 0
   const holders = [...tags(doc, 'drawing'), ...tags(doc, 'pict')]
@@ -99,7 +107,12 @@ export async function loadDocxImages(zip: ZipArchive, doc: Document): Promise<Do
       const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       const mime = MIMES[extension]
       if (mime === undefined) continue
-      const bytes = await zip.read(path)
+      let bytes: Uint8Array | null
+      try {
+        bytes = await zip.read(path)
+      } catch {
+        continue
+      }
       if (bytes === null || bytes.byteLength > MAX_IMAGE_BYTES) continue
       if (total + bytes.byteLength > MAX_TOTAL_IMAGE_BYTES) continue
       total += bytes.byteLength

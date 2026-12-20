@@ -84,3 +84,104 @@ describe('the DOCX fidelity renderer', () => {
     expect(html).not.toContain('<img')
   })
 })
+
+function plainDoc(body: string): ArrayBuffer {
+  return zipStored([
+    {
+      name: 'word/document.xml',
+      text: `<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${body}</w:body></w:document>`,
+    },
+  ])
+}
+const NUMBERING = `<?xml version="1.0"?><w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+const LIST_P = (t: string, extra = '') =>
+  `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>${extra}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`
+
+describe('DOCX fidelity regressions', () => {
+  it('keeps boundary page breaks', async () => {
+    const html = await parseDocx(
+      openOfficeZip(
+        plainDoc(
+          `<w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:br w:type="page"/><w:t>After</w:t></w:r></w:p><w:p><w:r><w:t>Before</w:t><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>`,
+        ),
+      ),
+    )
+    expect(html).toContain('<p>One</p><hr>')
+    expect(html).toContain('<hr><p>After</p>')
+    expect(html).toContain('<p>Before</p><hr><p>Next</p>')
+  })
+
+  it('never nests hr inside lists on pageBreakBefore', async () => {
+    const html = await parseDocx(
+      openOfficeZip(
+        zipStored([
+          {
+            name: 'word/document.xml',
+            text: `<?xml version="1.0"?><w:document xmlns:w="${W}"><w:body>${LIST_P('one')}${LIST_P('two', '<w:pageBreakBefore/>')}<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>after</w:t></w:r></w:p></w:body></w:document>`,
+          },
+          { name: 'word/numbering.xml', text: NUMBERING },
+        ]),
+      ),
+    )
+    expect(html).not.toMatch(/<ul>(?:(?!<\/ul>)[\s\S])*<hr>/)
+    expect(html).toContain('<hr><p>after</p>')
+  })
+
+  it('handles a page break inside a table cell without a control char', async () => {
+    const html = await parseDocx(
+      openOfficeZip(
+        plainDoc(
+          `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t><w:br w:type="page"/><w:t>B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`,
+        ),
+      ),
+    )
+    expect(html).not.toContain('\u0001')
+    expect(html).toContain('A<br>B')
+  })
+
+  it('skips a corrupt media entry instead of failing the document', async () => {
+    const zip = zipStored([
+      {
+        name: 'word/document.xml',
+        text: `<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${drawing('r1')}</w:body></w:document>`,
+      },
+      {
+        name: 'word/_rels/document.xml.rels',
+        text: `<?xml version="1.0"?><Relationships xmlns="${REL}"><Relationship Id="r1" Type="${R}/image" Target="media/i.png"/></Relationships>`,
+      },
+      { name: 'word/media/i.png', bytes: new Uint8Array([137, 80, 78, 71]) },
+    ])
+    const bytes = new Uint8Array(zip)
+    const needle = new TextEncoder().encode('word/media/i.png')
+    let at = -1
+    outer: for (let i = 0; i + needle.length <= bytes.length; i += 1) {
+      for (let j = 0; j < needle.length; j += 1) {
+        if (bytes[i + j] !== needle[j]) continue outer
+      }
+      at = i
+      break
+    }
+    bytes[at - 30] = 0
+    const html = await parseDocx(openOfficeZip(bytes.buffer))
+    expect(html).not.toContain('<img')
+  })
+
+  it('refuses a rel target escaping word/', async () => {
+    const html = await parseDocx(
+      openOfficeZip(
+        zipStored([
+          {
+            name: 'word/document.xml',
+            text: `<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${drawing('r1')}</w:body></w:document>`,
+          },
+          {
+            name: 'word/_rels/document.xml.rels',
+            text: `<?xml version="1.0"?><Relationships xmlns="${REL}"><Relationship Id="r1" Type="${R}/image" Target="../outside.png"/></Relationships>`,
+          },
+          { name: 'outside.png', bytes: new Uint8Array([7, 8, 9]) },
+        ]),
+      ),
+    )
+    expect(html).not.toContain('<img')
+  })
+})

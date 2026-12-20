@@ -87,7 +87,7 @@ function renderRow(tr: Element, ctx: DocContext): string {
     for (const p of Array.from(tc.children)) {
       if (nameOf(p) !== 'p') continue
       const style = paragraphStyleId(p)
-      const inline = paragraphInline(p, ctx, style)
+      const inline = paragraphInline(p, ctx, style).replaceAll(PAGE_BREAK, '<br>')
       if (inline) parts.push(`<p${alignAttr(p, ctx)}>${inline}</p>`)
     }
     if (!parts.length) {
@@ -118,6 +118,18 @@ function renderTable(tbl: Element, ctx: DocContext): string {
   return `<table>${thead}${tbody}</table>`
 }
 
+function renderSegments(inline: string, tag: string | null, align: string): string {
+  const parts = inline.split(PAGE_BREAK)
+  const out: string[] = []
+  for (let index = 0; index < parts.length; index += 1) {
+    if (index > 0) out.push('<hr>')
+    const part = parts[index]
+    if (part === '') continue
+    out.push(tag ? `<${tag}${align}>${part}</${tag}>` : `<p${align}>${part}</p>`)
+  }
+  return out.join('')
+}
+
 function renderBody(body: Element, ctx: DocContext): string {
   const out: string[] = []
   let openList: ListKind | null = null
@@ -136,19 +148,16 @@ function renderBody(body: Element, ctx: DocContext): string {
     if (name !== 'p') continue
     const style = paragraphStyleId(block)
     const inline = paragraphInline(block, ctx, style)
+    const breakBefore = pageBreakBefore(block)
+    if (!inline && !breakBefore) continue
+    if (breakBefore) {
+      closeList()
+      out.push('<hr>')
+    }
     if (!inline) continue
     const align = alignAttr(block, ctx)
-    if (inline.includes(PAGE_BREAK)) {
-      closeList()
-      if (pageBreakBefore(block)) out.push('<hr>')
-      const parts = inline.split(PAGE_BREAK).filter((part) => part !== '')
-      const tag = headingTag(block, ctx.sheet)
-      out.push(parts.map((part) => (tag ? `<${tag}${align}>${part}</${tag}>` : `<p${align}>${part}</p>`)).join('<hr>'))
-      continue
-    }
-    if (pageBreakBefore(block)) out.push('<hr>')
     const kind = listKindOf(block, ctx.kinds)
-    if (kind) {
+    if (kind && !inline.includes(PAGE_BREAK)) {
       if (openList !== kind) {
         closeList()
         out.push(`<${kind}>`)
@@ -158,6 +167,10 @@ function renderBody(body: Element, ctx: DocContext): string {
       continue
     }
     closeList()
+    if (inline.includes(PAGE_BREAK)) {
+      out.push(renderSegments(inline, headingTag(block, ctx.sheet), align))
+      continue
+    }
     const tag = headingTag(block, ctx.sheet)
     out.push(tag ? `<${tag}${align}>${inline}</${tag}>` : `<p${align}>${inline}</p>`)
   }
