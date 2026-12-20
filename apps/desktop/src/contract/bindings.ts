@@ -66,13 +66,18 @@ export const commands = {
 	workspaceFile: (folder: string, path: string) => typedError<WorkspaceFileView, string>(__TAURI_INVOKE("workspace_file", { folder, path })),
 	workspaceWriteFile: (folder: string, path: string, content: string) => typedError<WorkspaceWriteView, string>(__TAURI_INVOKE("workspace_write_file", { folder, path, content })),
 	/**  The shared sound policy, read fresh from notifications.json. */
-	notificationSounds: () => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("notification_sounds")),
+	notificationSounds: () => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("notification_sounds")),
 	/**  Sets the shared master sounds switch. */
-	setNotificationSoundsEnabled: (enabled: boolean) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_enabled", { enabled })),
+	setNotificationSoundsEnabled: (enabled: boolean) => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("set_notification_sounds_enabled", { enabled })),
 	/**  Turns one alert's sound on or off (a custom file survives turning it back on). */
-	setNotificationSoundsEvent: (alert: NotificationAlert, on: boolean) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_event", { alert, on })),
+	setNotificationSoundsEvent: (alert: NotificationAlert, on: boolean) => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("set_notification_sounds_event", { alert, on })),
 	/**  Replaces one alert's sound with a bundled tone. */
-	setNotificationSoundsTone: (alert: NotificationAlert, tone: NotificationBuiltInTone) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_tone", { alert, tone })),
+	setNotificationSoundsTone: (alert: NotificationAlert, tone: NotificationBuiltInTone) => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("set_notification_sounds_tone", { alert, tone })),
+	/**
+	 *  Asks the native file dialog for one WAV sound file and assigns it to `alert`
+	 *  as a custom `file:` sound. A cancelled dialog changes nothing.
+	 */
+	chooseNotificationSound: (alert: NotificationAlert, title: string) => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("choose_notification_sound", { alert, title })),
 	/**
 	 *  Plays one alert's configured sound under the policy's own gates and reports
 	 *  the outcome (Settings' per-alert Test button).
@@ -2422,21 +2427,49 @@ export type NotificationBuiltInTone = "success" | "error" | "attention";
 export type NotificationPolicyState = "missing" | "valid" | "invalid" | "unreadable";
 
 /**  One alert row of the shared sound settings. */
-export type NotificationSoundRow = {
+export type NotificationSoundRow = NotificationSoundRow_Serialize | NotificationSoundRow_Deserialize;
+
+/**  One alert row of the shared sound settings. */
+export type NotificationSoundRow_Deserialize = {
 	alert: NotificationAlert,
 	/**  Whether this alert currently has a sound (not `null` in the file). */
 	on: boolean,
 	tone: NotificationToneView,
+	/**  The file name of the custom sound when `tone` is `Custom`. */
+	custom?: string | null,
+};
+
+/**  One alert row of the shared sound settings. */
+export type NotificationSoundRow_Serialize = {
+	alert: NotificationAlert,
+	/**  Whether this alert currently has a sound (not `null` in the file). */
+	on: boolean,
+	tone: NotificationToneView,
+	/**  The file name of the custom sound when `tone` is `Custom`. */
+	custom: string | null,
 };
 
 /**  The shared Gentle Shell notification sound settings the pane draws. */
-export type NotificationSoundsView = {
+export type NotificationSoundsView = NotificationSoundsView_Serialize | NotificationSoundsView_Deserialize;
+
+/**  The shared Gentle Shell notification sound settings the pane draws. */
+export type NotificationSoundsView_Deserialize = {
 	/**  The notifications.json path, for the pane's file line and warnings. */
 	file: string,
 	state: NotificationPolicyState,
 	/**  The master sounds switch. */
 	enabled: boolean,
-	rows: NotificationSoundRow[],
+	rows: NotificationSoundRow_Deserialize[],
+};
+
+/**  The shared Gentle Shell notification sound settings the pane draws. */
+export type NotificationSoundsView_Serialize = {
+	/**  The notifications.json path, for the pane's file line and warnings. */
+	file: string,
+	state: NotificationPolicyState,
+	/**  The master sounds switch. */
+	enabled: boolean,
+	rows: NotificationSoundRow_Serialize[],
 };
 
 /**  What one per-alert Test says: it played, or why it did not. */

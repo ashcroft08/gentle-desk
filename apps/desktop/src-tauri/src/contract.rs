@@ -204,6 +204,8 @@ pub struct NotificationSoundRow {
     /// Whether this alert currently has a sound (not `null` in the file).
     pub on: bool,
     pub tone: NotificationToneView,
+    /// The file name of the custom sound when `tone` is `Custom`.
+    pub custom: Option<String>,
 }
 
 /// The shared Gentle Shell notification sound settings the pane draws.

@@ -16,9 +16,9 @@ function view(over: Record<string, unknown> = {}) {
     state: 'valid',
     enabled: true,
     rows: [
-      { alert: 'reply', on: true, tone: 'custom' },
-      { alert: 'needs-you', on: true, tone: 'attention' },
-      { alert: 'failure', on: false, tone: 'off' },
+      { alert: 'reply', on: true, tone: 'custom', custom: 'passed.wav' },
+      { alert: 'needs-you', on: true, tone: 'attention', custom: null },
+      { alert: 'failure', on: false, tone: 'off', custom: null },
     ],
     ...over,
   }
@@ -51,7 +51,7 @@ describe('the shared notification sounds card', () => {
     expect(within(container).getByText('Something failed')).toBeTruthy()
     const select = within(container).getByRole('combobox', { name: 'Tone: Reply finished' }) as HTMLSelectElement
     expect(select.value).toBe('custom')
-    expect(within(select).getByRole('option', { name: 'Custom' })).toBeTruthy()
+    expect(within(select).getByRole('option', { name: 'passed.wav' })).toBeTruthy()
     expect(
       within(container).getByRole('switch', { name: 'Sound: Something failed' }).getAttribute('aria-checked'),
     ).toBe('false')
@@ -77,9 +77,9 @@ describe('the shared notification sounds card', () => {
     setHandler('set_notification_sounds_event', (args) =>
       view({
         rows: [
-          { alert: 'reply', on: !(args.on as boolean) ? false : true, tone: 'off' },
-          { alert: 'needs-you', on: true, tone: 'attention' },
-          { alert: 'failure', on: false, tone: 'off' },
+          { alert: 'reply', on: !(args.on as boolean) ? false : true, tone: 'off', custom: null },
+          { alert: 'needs-you', on: true, tone: 'attention', custom: null },
+          { alert: 'failure', on: false, tone: 'off', custom: null },
         ],
       }),
     )
@@ -94,9 +94,9 @@ describe('the shared notification sounds card', () => {
     setHandler('set_notification_sounds_tone', () =>
       view({
         rows: [
-          { alert: 'reply', on: true, tone: 'success' },
-          { alert: 'needs-you', on: true, tone: 'attention' },
-          { alert: 'failure', on: false, tone: 'off' },
+          { alert: 'reply', on: true, tone: 'success', custom: null },
+          { alert: 'needs-you', on: true, tone: 'attention', custom: null },
+          { alert: 'failure', on: false, tone: 'off', custom: null },
         ],
       }),
     )
@@ -107,6 +107,28 @@ describe('the shared notification sounds card', () => {
     )
     await waitFor(() =>
       expect((within(container).getByRole('combobox', { name: 'Tone: Reply finished' }) as HTMLSelectElement).value).toBe('success'),
+    )
+  })
+
+  it('chooses another sound file for an alert and shows its name', async () => {
+    const container = await renderCard()
+    setHandler('choose_notification_sound', () =>
+      view({
+        rows: [
+          { alert: 'reply', on: true, tone: 'custom', custom: 'new-song.wav' },
+          { alert: 'needs-you', on: true, tone: 'attention', custom: null },
+          { alert: 'failure', on: false, tone: 'off', custom: null },
+        ],
+      }),
+    )
+    await fireEvent.click(within(container).getByRole('button', { name: 'Choose a custom sound file: Reply finished' }))
+    await waitFor(() =>
+      expect(handlerArgs('choose_notification_sound')).toEqual([
+        { alert: 'reply', title: 'Choose a custom sound file' },
+      ]),
+    )
+    await waitFor(() =>
+      expect(within(container).getByRole('option', { name: 'new-song.wav' })).toBeTruthy(),
     )
   })
 

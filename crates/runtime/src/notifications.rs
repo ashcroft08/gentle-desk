@@ -85,11 +85,27 @@ pub enum AlertSound {
     Custom,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     Enabled(bool),
     Event(Alert, bool),
     Tone(Alert, BuiltInTone),
+    /// A `file:<absolute path>` sound chosen by the user (already validated
+    /// through [`file_sound`]).
+    Sound(Alert, String),
+}
+
+/// Builds and validates a `file:` sound from a picked absolute path: the
+/// schema's path rules plus the file must exist on disk.
+pub fn file_sound(path: &str) -> Result<String, String> {
+    let sound = format!("file:{path}");
+    if !valid_sound(&Value::String(sound.clone()), cfg!(windows)) {
+        return Err("the sound must be an absolute file path".to_owned());
+    }
+    if !std::path::Path::new(path).is_file() {
+        return Err("the selected sound file does not exist".to_owned());
+    }
+    Ok(sound)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -307,6 +323,11 @@ impl Policy {
             }
             Change::Tone(alert, tone) => {
                 value["audio"]["events"][alert.event()] = tone.sound().into();
+            }
+            Change::Sound(alert, sound) => {
+                if valid_sound(&Value::String(sound.clone()), cfg!(windows)) {
+                    value["audio"]["events"][alert.event()] = sound.into();
+                }
             }
         }
         value

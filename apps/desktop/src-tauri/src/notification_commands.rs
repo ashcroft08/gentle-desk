@@ -73,6 +73,13 @@ fn view_of(policy: &Policy) -> NotificationSoundsView {
             },
             on: policy.sound(alert).is_some(),
             tone: tone_view(policy.alert_sound(alert)),
+            custom: policy
+                .sound(alert)
+                .and_then(|sound| sound.strip_prefix("file:"))
+                .and_then(|path| std::path::Path::new(path).file_name())
+                .and_then(|name| name.to_str())
+                .map(str::to_owned)
+                .filter(|_| policy.alert_sound(alert) == AlertSound::Custom),
         })
         .collect();
     NotificationSoundsView {
@@ -191,6 +198,27 @@ pub fn set_notification_sounds_tone(
     apply(Change::Tone(alert_of(alert), built_in_of(tone)))
 }
 
+/// Asks the native file dialog for one WAV sound file and assigns it to `alert`
+/// as a custom `file:` sound. A cancelled dialog changes nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn choose_notification_sound(
+    alert: NotificationAlert,
+    title: String,
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<NotificationSoundsView, String> {
+    let file = policy_file()?;
+    let picker = bridge.inner().file_picker();
+    let picked = tauri::async_runtime::spawn_blocking(move || picker.pick_sound(&title))
+        .await
+        .map_err(|error| format!("the file dialog could not run: {error}"))?;
+    let Some(path) = picked else {
+        return Ok(view_of(&Policy::load(file)));
+    };
+    let sound = gentle_runtime::notifications::file_sound(&path.to_string_lossy())?;
+    apply_at(&file, Change::Sound(alert_of(alert), sound))
+}
+
 /// Plays one alert's configured sound under the policy's own gates and reports
 /// the outcome (Settings' per-alert Test button).
 #[tauri::command]
@@ -251,6 +279,7 @@ mod tests {
         assert!(view.rows[0].on);
         assert_eq!(view.rows[0].tone, NotificationToneView::Success);
         assert_eq!(view.rows[1].tone, NotificationToneView::Custom);
+        assert_eq!(view.rows[1].custom.as_deref(), Some("a.wav"));
         assert!(!view.rows[2].on);
         assert_eq!(view.rows[2].tone, NotificationToneView::Off);
     }
@@ -270,6 +299,30 @@ mod tests {
         let raw = std::fs::read_to_string(&file).unwrap();
         assert!(raw.ends_with('\n'));
         assert!(raw.contains(SCHEMA));
+    }
+
+    #[test]
+    fn choosing_a_file_writes_a_custom_sound_and_names_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("notifications.json");
+        let sound_path = dir.path().join("my-song.wav");
+        std::fs::write(&sound_path, b"RIFF").unwrap();
+        apply_at(&file, Change::Enabled(true)).unwrap();
+        let sound = gentle_runtime::notifications::file_sound(sound_path.to_str().unwrap())
+            .expect("file sound");
+        let view = apply_at(&file, Change::Sound(Alert::Reply, sound)).unwrap();
+        assert_eq!(view.rows[0].tone, NotificationToneView::Custom);
+        assert_eq!(view.rows[0].custom.as_deref(), Some("my-song.wav"));
+        assert!(view.rows[0].on);
+        assert!(Policy::load(file)
+            .sound(Alert::Reply)
+            .unwrap()
+            .starts_with("file:"));
+        assert!(gentle_runtime::notifications::file_sound("relative.wav").is_err());
+        assert!(gentle_runtime::notifications::file_sound(
+            dir.path().join("missing.wav").to_str().unwrap()
+        )
+        .is_err());
     }
 
     #[test]

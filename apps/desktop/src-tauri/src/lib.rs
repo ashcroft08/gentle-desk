@@ -89,6 +89,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             notification_commands::set_notification_sounds_enabled,
             notification_commands::set_notification_sounds_event,
             notification_commands::set_notification_sounds_tone,
+            notification_commands::choose_notification_sound,
             notification_commands::test_notification_sound,
             notification_commands::play_notification_sound,
             workspace_commands::create_workspace,

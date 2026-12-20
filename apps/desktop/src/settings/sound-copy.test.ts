@@ -10,6 +10,8 @@ describe('the notification sounds copy', () => {
     expect(es.title).toBe('Sonidos')
     expect(en.title).toBe('Sounds')
     expect(es.toneAttention).toBe('Atención')
+    expect(es.chooseFileShort).toBe('Archivo…')
+    expect(en.chooseFileShort).toBe('File…')
     expect(es.alerts.failure).toBe('Algo falló')
     expect(es.testPlayed).not.toBe(en.testPlayed)
     expect(es.testSoundsOff).not.toBe(en.testSoundsOff)
