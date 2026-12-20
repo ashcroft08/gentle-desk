@@ -11,10 +11,12 @@
 //
 // - nothing on the first state after launch: that is `detect(prev = null)`, and
 //   the same rule is what keeps reopening a stored chat silent (S6);
-// - nothing while the window is in front (S1) and nothing while the setting is
-//   off (S4) - and a push that arrives then is still consumed, so turning the
-//   setting on later never replays an old transition;
-// - one configured tone and one toast per alert, tone first (S2, S3);
+// - nothing while the app's notifications setting is off (S4), and a push that
+//   arrives then is still consumed, so turning the setting on later never plays
+//   an old transition;
+// - one configured tone per alert always while the setting is on - even with
+//   the window in front, per the maintainer's 2026-12-20 follow-up - and the
+//   system toast only while the window is not in front, tone first (S2, S3);
 // - one kind never sounds twice inside five seconds, so a burst is a single
 //   greeting and not a queue (S6). The budget is per kind: a failure right after
 //   a reply is still worth hearing.
@@ -87,13 +89,13 @@ export function startNotifications(options: NotifyOptions): () => void {
   let stopped = false
   let unlisten: (() => void) | null = null
 
-  /** Plays the tone and shows the toast of one alert, tone first. */
-  async function raise(alert: Alert, view: ViewState): Promise<void> {
+  /** Plays the alert's configured tone and, when due, shows its toast. */
+  async function raise(alert: Alert, view: ViewState, toast: boolean): Promise<void> {
     const copy = notifyCopy(speak(options.language))
     const { title, body } = words(alert, view, copy)
     try {
       await playTone(alert.kind)
-      await sendToast(title, body)
+      if (toast) await sendToast(title, body)
     } catch {
       // Both resolve by contract; a path that still throws is only silence.
     }
@@ -103,15 +105,17 @@ export function startNotifications(options: NotifyOptions): () => void {
   function announce(next: ViewState): void {
     const alerts = detect(previous, next)
     previous = next
-    // The two gates come first, so a push nothing may announce never spends a
-    // kind's budget: the alert is not held back, it is not due at all.
-    if (next.notifications !== 'when-unfocused' || focus.focused) return
+    // The app's setting is the only gate: the sound plays whether or not the
+    // window is in front (the maintainer's follow-up), and the toast is kept
+    // for when the window is not in front.
+    if (next.notifications !== 'when-unfocused') return
+    const toast = !focus.focused
     const now = Date.now()
     for (const alert of alerts) {
       const at = sounded.get(alert.kind)
       if (at !== undefined && now - at < RATE_LIMIT_MS) continue
       sounded.set(alert.kind, now)
-      void raise(alert, next)
+      void raise(alert, next, toast)
     }
   }
 

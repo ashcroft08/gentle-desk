@@ -20,7 +20,7 @@ const ENGLISH = {
   whenUnfocused: 'When the window is not in front',
   off: 'Off',
   explain:
-    'A system notification when a reply finishes, when the agent needs you or when something fails. They only happen while the window is not in front: with the window in front, the app stays silent.',
+    'A system notification when a reply finishes, when the agent needs you or when something fails. The sound follows the Sounds card below and plays even while the window is in front; the system notification only appears while the window is not in front.',
   tryIt: 'Try it',
   sentTag: 'Sent',
   sentLine: 'The notification was sent.',
@@ -38,7 +38,7 @@ const SPANISH = {
   whenUnfocused: 'Cuando la ventana no está al frente',
   off: 'Desactivado',
   explain:
-    'Un aviso del sistema cuando una respuesta termina, cuando el agente te necesita o cuando algo falla. Sólo ocurren mientras la ventana no está al frente: con la ventana al frente, la app se queda en silencio.',
+    'Un aviso del sistema cuando una respuesta termina, cuando el agente te necesita o cuando algo falla. El sonido sigue la tarjeta Sonidos de abajo y suena también con la ventana al frente; el aviso del sistema sólo aparece mientras la ventana no está al frente.',
   tryIt: 'Probar',
   sentTag: 'Enviado',
   sentLine: 'El aviso se envió.',
