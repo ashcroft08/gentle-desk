@@ -504,6 +504,24 @@ fn validate_session_id(session_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `std::fs::canonicalize` returns a `\\?\` verbatim path on Windows. A shell
+/// started with that spelling as its cwd fails relative `Set-Location` calls
+/// (PowerShell: "the value of argument path is not valid"), so the PTY gets the
+/// plain drive/UNC path after canonicalization has validated it.
+fn shell_cwd(root: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = root.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    root
+}
+
 fn canonical_dir(folder: &str) -> Result<PathBuf, String> {
     if folder.trim().is_empty() {
         return Err("the workspace folder is empty".to_owned());
@@ -513,7 +531,7 @@ fn canonical_dir(folder: &str) -> Result<PathBuf, String> {
     if !root.is_dir() {
         return Err("not a folder".to_owned());
     }
-    Ok(root)
+    Ok(shell_cwd(root))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -702,6 +720,17 @@ mod tests {
         assert_eq!(
             command.get_env("COLORTERM"),
             Some(OsStr::new(COLORTERM_ENV))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn canonical_workspace_paths_are_plain_drive_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = canonical_dir(&dir.path().to_string_lossy()).expect("the folder exists");
+        assert!(
+            !root.to_string_lossy().starts_with(r"\\?\"),
+            "a shell must receive a plain path, got {root:?}"
         );
     }
 

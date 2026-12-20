@@ -2,7 +2,10 @@
 // to xterm's theme and follows `data-theme` changes without remounting.
 import type { ITheme } from '@xterm/xterm'
 
-export const TERMINAL_FONT_FAMILY = "ui-monospace, 'Cascadia Mono', Consolas, monospace"
+// Keep the prompt's Nerd Font glyphs (oh-my-posh/starship) readable when the
+// user has one installed; plain monospace if not.
+export const TERMINAL_FONT_FAMILY =
+  "'Iosevka Nerd Font', 'Iosevka NF', 'Cascadia Mono NF', 'Cascadia Mono', 'Cascadia Code', ui-monospace, Consolas, monospace"
 
 const FALLBACKS: Record<string, string> = {
   '--bg': '#0e1116',
