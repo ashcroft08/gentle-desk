@@ -36,6 +36,7 @@
     folder = null,
     branch = null,
     openPath = null,
+    refreshToken = 0,
     onOpenFile = () => {},
   }: {
     /** The sections the foreground chat's child answered. */
@@ -46,6 +47,8 @@
     branch?: BranchView | null
     /** The file open in the preview drawer, highlighted in the tree. */
     openPath?: string | null
+    /** Bumped by the shell on window focus and after saves to reload the tree. */
+    refreshToken?: number
     /** A file was clicked: the shell opens it in the lateral drawer. */
     onOpenFile?: (path: string, line?: number) => void
   } = $props()
@@ -95,11 +98,15 @@
   let query = $state('')
 
   let lastFolder: string | null | undefined = undefined
+  let lastRefreshSignal: number | null = null
   $effect(() => {
     const path = folder?.path ?? null
     const forced = reload
+    const signal = refreshToken
     const changedFolder = path !== lastFolder
     lastFolder = path
+    const signalChanged = lastRefreshSignal !== null && signal !== lastRefreshSignal
+    lastRefreshSignal = signal
     if (changedFolder) {
       query = ''
       expanded = {}
@@ -109,8 +116,9 @@
       listing = { status: 'idle' }
       return
     }
-    if (forced && !changedFolder) cache.delete(path)
-    void load(path, forced !== 0 && !changedFolder)
+    const forceReload = !changedFolder && (forced !== 0 || signalChanged)
+    if (forceReload) cache.delete(path)
+    void load(path, forceReload)
     return () => {
       requestSeq += 1
     }
@@ -123,8 +131,7 @@
     reload += 1
   }
 
-  const files = $derived(listing.status === 'ready' ? listing.files : [])
-  const truncated = $derived(listing.status === 'ready' ? listing.truncated : false)
+  const files = $derived(listing.status === 'ready' ? listing.files : []); const truncated = $derived(listing.status === 'ready' ? listing.truncated : false)
 
   const changedMap = $derived.by(() => {
     const map = new Map<string, PanelChangeMark>()
@@ -158,17 +165,9 @@
               : 'rows',
   )
 
-  function toggleDir(path: string): void {
-    expanded = { ...expanded, [path]: !expanded[path] }
-  }
-
-  function collapseAll(): void {
-    expanded = {}
-  }
-
-  const totalChanges = $derived(
-    changes === null ? null : { added: changes.added, deleted: changes.deleted },
-  )
+  function toggleDir(path: string): void { expanded = { ...expanded, [path]: !expanded[path] } }
+  function collapseAll(): void { expanded = {} }
+  const totalChanges = $derived(changes === null ? null : { added: changes.added, deleted: changes.deleted })
   const rootName = $derived(folder?.name ?? changes?.roots[0]?.label ?? '')
   const branchName = $derived(branch !== null && branch.name !== '' ? branch.name : null)
 </script>

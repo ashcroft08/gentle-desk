@@ -199,7 +199,9 @@
                the resizer lives inside the drawer's own wrapper at its left edge. -->
           <div class="lateral-drawer">
             <PanelResizer kind="thread" label={copy.resizeThread} />
-            <FileDrawer folder={openFile.folder} path={openFile.path} line={openFile.line} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
+            <FileDrawer folder={openFile.folder} path={openFile.path} line={openFile.line} tabs={shell.tabs}
+              refreshToken={shell.refreshToken} onSelectTab={shell.selectTab} onCloseTab={(next) => void shell.closeTab(next)}
+              onSaved={shell.refreshFiles} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
           </div>
         {/if}
       </div>
@@ -207,7 +209,7 @@
   </main>
   {#if shell.state.panelOpen && model.chat !== null}
     <!-- The right panel (S1): its view is chosen from the rail beside it. -->
-    <StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} onOpenFile={shell.openInPanel} fixed={shell.state.panelView === 'files' ? 'changes' : shell.state.panelView} />
+    <StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={shell.state.panelView === 'files' ? 'changes' : shell.state.panelView} />
     <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
   <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->

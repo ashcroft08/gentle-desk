@@ -1,7 +1,7 @@
-// The shell's right-panel, rail, Agents modal, lateral file-preview and sidebar
-// collapse state (shell-rail-pickers-modal T4-T5; changes-tree-viewer T3):
-// App keeps the markup and this keeps the toggles, the preview drawer, Escape
-// and the agents shortcut.
+// The shell's right-panel, rail, Agents modal, lateral file drawer tabs and
+// sidebar collapse state (shell-rail-pickers-modal T4-T5; changes-tree-viewer T3;
+// file-drawer-tabs T1/T3): App keeps the markup and this keeps the toggles, the
+// open tabs, the active file per workspace, Escape and the refresh signal.
 import { tick } from 'svelte'
 import { dispatchIntent } from '../bridge'
 import type { ChatViewState } from '../chat/view'
@@ -9,8 +9,15 @@ import type { ThreadViewState } from '../thread/view'
 import { closesThread, focusAgentCard, startedAtOf } from '../helpers/close'
 import { collapsedOf, overlayOf } from '../sidebar/collapse'
 import type { RailPanelView } from './PanelRail.svelte'
+import { closeFileTab, openFileTab, type TabModel } from './file-tabs'
+import { listenForFileTargetLinks, parseFileTarget } from './file-target'
 
 export type OpenFile = { folder: string; path: string; line: number | null }
+
+function focusTreeRow(path: string): void {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('.changes [data-path]'))
+  rows.find((element) => element.dataset.path === path)?.focus()
+}
 
 export function createShellState(model: () => ThreadViewState, chat: () => ChatViewState) {
   const state = $state({
@@ -19,7 +26,9 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     agentsOpen: false,
     settingsOpen: false,
     engramOpen: false,
-    openFile: null as OpenFile | null,
+    tabs: [] as OpenFile[],
+    activePath: null as string | null,
+    refreshToken: 0,
     sidebarManual: null as boolean | null,
     sidebarWidth: typeof window === 'undefined' ? null : window.innerWidth,
   })
@@ -31,6 +40,11 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
 
   const backToChat = (): void => void dispatchIntent({ type: 'CloseHelper' })
 
+  function clearTabs(): void {
+    state.tabs = []
+    state.activePath = null
+  }
+
   function closeThread(): void {
     const thread = openThreadOf()
     if (thread === null) return
@@ -39,24 +53,45 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     focusAgentCard(id)
   }
 
-  /** Opens one workspace file picked in the Cambios explorer or code search. */
-  function openInPanel(path: string, line: number | null = null): void {
+  /** Opens one workspace file in the drawer, deduping or focusing its tab. */
+  function openInPanel(rawPath: string, line: number | null = null): void {
     const folder = chat().folder?.path ?? null
     if (folder === null) return
     if (openThreadOf() !== null) backToChat()
-    state.openFile = { folder, path, line }
+    const target = parseFileTarget(rawPath)
+    if (target.path === '') return
+    if (state.tabs.length > 0 && state.tabs[0].folder !== folder) clearTabs()
+    const opened = openFileTab({ tabs: state.tabs, active: state.activePath }, target.path, line ?? target.line)
+    state.tabs = opened.tabs.map((tab) => ({ folder, path: tab.path, line: tab.line }))
+    state.activePath = opened.active
   }
 
-  /** Closes the preview and, when asked, puts the focus back on its tree row. */
+  /** Focuses an open file tab. */
+  function selectTab(path: string): void {
+    if (state.tabs.some((tab) => tab.path === path)) state.activePath = path
+  }
+
+  /** Closes one tab, landing on its neighbour or closing the last drawer. */
+  async function closeTab(path: string): Promise<void> {
+    const before: TabModel = { tabs: state.tabs, active: state.activePath }
+    const closed = closeFileTab(before, path)
+    if (closed.model === before) return
+    const folder = state.tabs[0]?.folder ?? ''
+    state.tabs = closed.model.tabs.map((tab) => ({ folder, path: tab.path, line: tab.line }))
+    state.activePath = closed.model.active
+    if (closed.closedActive && state.tabs.length === 0) {
+      await tick()
+      focusTreeRow(path)
+    }
+  }
+
+  /** Closes the whole drawer and, when asked, refocuses its tree row. */
   async function closeFile(refocus = true): Promise<void> {
-    const path = state.openFile?.path ?? null
-    state.openFile = null
+    const path = state.activePath ?? state.tabs[0]?.path ?? null
+    clearTabs()
     if (!refocus || path === null) return
     await tick()
-    const row = Array.from(document.querySelectorAll<HTMLElement>('.changes [data-path]')).find(
-      (element) => element.dataset.path === path,
-    )
-    row?.focus()
+    focusTreeRow(path)
   }
 
   /** The thread bar's stop square: that helper alone, never its neighbour. */
@@ -69,7 +104,7 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
    */
   function escapeKey(event: KeyboardEvent): void {
     if (!closesThread(event)) return
-    if (state.openFile !== null) {
+    if (state.tabs.length > 0) {
       event.preventDefault()
       void closeFile()
       return
@@ -79,7 +114,7 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     closeThread()
   }
 
-  /** The rail's arrow: folds or unfolds the right panel. An open file preview is
+  /** The rail's arrow: folds or unfolds the right panel. An open file drawer is
    * lateral and stays visible when the files panel folds, as in gentle-shell. */
   function togglePanel(): void {
     state.panelOpen = !state.panelOpen
@@ -102,6 +137,11 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     state.agentsOpen = true
   }
 
+  /** Bumps the token the file drawer and tree watch to reload from disk. */
+  function refreshFiles(): void {
+    state.refreshToken += 1
+  }
+
   /** The sidebar's width rule and manual choice (responsive-sidebar S2, S3). */
   const sidebarCollapsedNow = () => collapsedOf(state.sidebarManual, state.sidebarWidth)
 
@@ -115,18 +155,28 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
 
   $effect(() => {
     const onResize = () => (state.sidebarWidth = window.innerWidth)
+    const onFocus = () => {
+      if (!document.hidden) refreshFiles()
+    }
+    const onVisibility = () => {
+      if (!document.hidden) refreshFiles()
+    }
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   })
 
-  // A chat or folder change leaves no stale preview behind: the drawer is bound
-  // to the folder it was opened from.
+  // A chat or folder change leaves no stale drawer behind: the tabs are bound to
+  // the folder they were opened from.
   $effect(() => {
     const open = chat().chat
     const folder = chat().folder?.path ?? null
-    if (state.openFile !== null && (open === null || folder !== state.openFile.folder)) {
-      state.openFile = null
-    }
+    if (state.tabs.length > 0 && (open === null || folder !== state.tabs[0].folder)) clearTabs()
   })
 
   // Selecting an agent's thread takes the lateral slot over; opening a file
@@ -134,9 +184,13 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
   let lastThreadId: string | null = null
   $effect(() => {
     const id = openThreadOf()?.id ?? null
-    if (id !== null && lastThreadId === null) state.openFile = null
+    if (id !== null && lastThreadId === null) clearTabs()
     lastThreadId = id
   })
+
+  // A file link carrying `:line` opens in the drawer at that line before the
+  // thread's own link handler sees it; links without a location stay untouched.
+  $effect(() => listenForFileTargetLinks(() => chat().folder?.path ?? null, openInPanel))
 
   // Ctrl+Shift+A opens the Agents modal while a chat is open, the shortcut the
   // rail card names (shell-rail-pickers-modal T4).
@@ -164,10 +218,17 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
       return startedAtOf(openThreadOf()?.id ?? null, chat().panel?.agents ?? null)
     },
     get lateralOpen() {
-      return state.openFile !== null || openThreadOf() !== null
+      return state.tabs.length > 0 || openThreadOf() !== null
     },
     get openFile() {
-      return state.openFile
+      const active = state.tabs.find((tab) => tab.path === state.activePath) ?? null
+      return active === null ? null : { folder: active.folder, path: active.path, line: active.line }
+    },
+    get tabs() {
+      return state.tabs
+    },
+    get refreshToken() {
+      return state.refreshToken
     },
     get sidebarCollapsed() {
       return sidebarCollapsedNow()
@@ -181,7 +242,10 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     escapeKey,
     stopHelper,
     openInPanel,
+    selectTab,
+    closeTab,
     closeFile,
+    refreshFiles,
     togglePanel,
     selectRailView,
     openAgents,

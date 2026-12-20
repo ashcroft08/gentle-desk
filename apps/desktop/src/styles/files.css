@@ -37,6 +37,169 @@
     flex: none;
   }
 
+  .fd-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .fd-actions .cf-btn {
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+
+  .fd-open {
+    flex: none;
+    white-space: nowrap;
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+
+  .fd-tabs {
+    flex: none;
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 4px 8px 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+    scrollbar-width: thin;
+  }
+
+  .fd-tab {
+    flex: none;
+    display: flex;
+    align-items: center;
+    max-width: 190px;
+    min-width: 0;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    background: transparent;
+  }
+
+  .fd-tab.active {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+
+  .fd-tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 5px 4px 5px 9px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .fd-tab.active .fd-tab-btn {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .fd-tab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fd-tab-close {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 22px;
+    margin-right: 3px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+  }
+
+  .fd-tab-close:hover {
+    background: var(--surface2);
+    color: var(--text);
+  }
+
+  .fd-tab-btn:focus-visible,
+  .fd-tab-close:focus-visible,
+  .fd-find-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .fd-find {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .fd-find input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface2);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+  }
+
+  .fd-find input:focus {
+    border-color: var(--accent);
+  }
+
+  .fd-find input::placeholder {
+    color: var(--faint);
+  }
+
+  .fd-find-count {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .fd-find-count.none {
+    color: var(--warning);
+  }
+
+  .fd-find-btn {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .fd-find-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .fd-find-prev svg {
+    transform: rotate(180deg);
+  }
+
   .fd-body {
     flex: 1 1 0;
     min-height: 0;
@@ -140,6 +303,17 @@
   .fd-line-target {
     background: color-mix(in srgb, var(--accent) 22%, transparent);
     border-radius: 3px;
+  }
+
+  mark.fd-find-hit {
+    background: color-mix(in srgb, var(--warning) 30%, transparent);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+  }
+
+  mark.fd-find-hit.fd-find-active {
+    background: color-mix(in srgb, var(--accent) 42%, transparent);
   }
 
   .fd-mode {

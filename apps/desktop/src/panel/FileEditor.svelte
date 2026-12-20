@@ -7,6 +7,7 @@
   import { tick } from 'svelte'
   import { language } from '../i18n/language.svelte'
   import { EDITOR_LINE_HEIGHT, lineNumbers } from './file-modes'
+  import { lineOfOffset, type FindMatch } from './file-find'
   import { highlightToHtml, languageForPath } from './syntax'
   import { treeCopy } from './tree-copy'
 
@@ -18,6 +19,8 @@
     saving,
     status,
     line = null,
+    findMatches = [],
+    findActive = -1,
     onInput,
     onSave,
     onDiscard,
@@ -32,6 +35,9 @@
     status: { kind: 'idle' | 'saved' | 'error'; reason?: string }
     /** The 1-based target line to select and scroll to, or `null`. */
     line?: number | null
+    findMatches?: FindMatch[]
+    /** The active find match's 0-based index, or `-1` when there is none. */
+    findActive?: number
     onInput: (text: string) => void
     onSave: () => void
     onDiscard: () => void
@@ -81,11 +87,28 @@
     box.focus()
   })
 
-  const targetTop = $derived(
-    line !== null && line >= 1
-      ? 10 + (line - 1) * EDITOR_LINE_HEIGHT - scrollTop
-      : null,
-  )
+  const targetTop = $derived.by(() => {
+    const highlightLine =
+      findActive >= 0 && findActive < findMatches.length
+        ? lineOfOffset(value, findMatches[findActive].start)
+        : line
+    return highlightLine !== null && highlightLine >= 1
+      ? 10 + (highlightLine - 1) * EDITOR_LINE_HEIGHT - scrollTop
+      : null
+  })
+
+  $effect(() => {
+    const range =
+      findActive >= 0 && findActive < findMatches.length ? findMatches[findActive] : null
+    const box = input
+    if (box === null || range === null) return
+    box.selectionStart = range.start
+    box.selectionEnd = range.end
+    const target = lineOfOffset(value, range.start)
+    const centre = Math.max(0, box.clientHeight / 2 - EDITOR_LINE_HEIGHT / 2)
+    box.scrollTop = Math.max(0, (target - 1) * EDITOR_LINE_HEIGHT - centre)
+    syncScroll()
+  })
 
   function syncScroll(): void {
     if (input === null) return

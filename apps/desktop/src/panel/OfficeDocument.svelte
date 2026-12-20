@@ -2,10 +2,9 @@
   // The office document preview in the file drawer (office-preview T3): DOCX,
   // XLSX and PPTX are fetched from the tokenized gentle-media URL and parsed
   // locally from their ZIP+XML parts. Loading, parse failures and capped
-  // documents say so; the open-with-system-app action is always available.
+  // documents say so; the drawer header owns the external open action.
   import { untrack } from 'svelte'
   import type { WorkspaceMediaView } from '../contract/bindings'
-  import { openPath } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import { officeKind } from './file-modes'
   import { loadOfficeDocument, type OfficeDocumentData } from './office-load'
@@ -13,12 +12,10 @@
 
   let {
     path,
-    folder,
     media,
     mediaError,
   }: {
     path: string
-    folder: string
     media: WorkspaceMediaView | null
     mediaError: string | null
   } = $props()
@@ -65,11 +62,6 @@
 </script>
 
 <div class="of-body">
-  <div class="of-actions">
-    <button type="button" class="btn of-open-btn" onclick={() => void openPath(path, folder)}>
-      {copy.openExternally}
-    </button>
-  </div>
   {#if state.status === 'loading'}
     <p class="fd-fileState" role="status">{copy.officeLoading}</p>
   {:else if state.status === 'error'}

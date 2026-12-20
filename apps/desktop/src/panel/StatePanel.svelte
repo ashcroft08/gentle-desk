@@ -27,6 +27,7 @@
     folder = null,
     branch = null,
     openFile = null,
+    refreshToken = 0,
     fixed = undefined,
     onShowChat = () => {},
     onOpenFile = () => {},
@@ -43,6 +44,8 @@
     branch?: BranchView | null
     /** The file open in the preview drawer, highlighted in the tree. */
     openFile?: string | null
+    /** Bumped by the shell on focus and after saves to reload the file tree. */
+    refreshToken?: number
     /** The shell's switch to the chat, where a thread is drawn (S2, S12). */
     onShowChat?: () => void
     /** A workspace file was picked in Cambios: the shell opens its preview. */
@@ -97,7 +100,7 @@
       hidden={activeTab !== item}
     >
       {#if item === 'changes'}
-        <ChangesTab {panel} {folder} {branch} openPath={openFile} {onOpenFile} />
+        <ChangesTab {panel} {folder} {branch} openPath={openFile} {refreshToken} {onOpenFile} />
       {:else if item === 'tasks'}
         <TasksTab {panel} />
       {:else if item === 'agents'}
