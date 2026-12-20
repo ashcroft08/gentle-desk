@@ -5,7 +5,7 @@ import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-m
 import FileDrawer from './FileDrawer.svelte'
 import { clearDrafts } from './file-drafts'
 import { canEditFile } from './file-modes'
-import { fetchOfficeBytes } from './office-load'
+import { fetchOfficeBytes, MAX_OFFICE_FETCH_BYTES } from './office-load'
 import { zipStored } from '../test-support/office-fixture'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -102,5 +102,88 @@ describe('office preview regressions', () => {
       'http://gentle-media.localhost/m9',
       { headers: { Range: 'bytes=3-' } },
     ])
+  })
+})
+
+function reply(
+  status: number,
+  body: Uint8Array,
+  headers: Record<string, string> = {},
+  ok = status >= 200 && status < 300,
+) {
+  return {
+    ok,
+    status,
+    headers: { get: (name: string) => headers[name] ?? null },
+    arrayBuffer: async () =>
+      body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+  } as unknown as Response
+}
+
+describe('fetchOfficeBytes edge cases', () => {
+  it('returns a small 200 response unchanged without a Range request', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(200, new Uint8Array([9, 8, 7])))
+    vi.stubGlobal('fetch', fetchMock)
+    const out = new Uint8Array(await fetchOfficeBytes('http://gentle-media.localhost/x'))
+    expect(Array.from(out)).toEqual([9, 8, 7])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('http://gentle-media.localhost/x')
+  })
+
+  it('assembles three uneven 206 chunks at the right offsets', async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4, 5])
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply(206, bytes.slice(0, 2), { 'Content-Range': 'bytes 0-1/5' }))
+      .mockResolvedValueOnce(reply(206, bytes.slice(2, 3), { 'Content-Range': 'bytes 2-2/5' }))
+      .mockResolvedValueOnce(reply(206, bytes.slice(3), { 'Content-Range': 'bytes 3-4/5' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const out = new Uint8Array(await fetchOfficeBytes('http://gentle-media.localhost/x'))
+    expect(Array.from(out)).toEqual([1, 2, 3, 4, 5])
+    expect(fetchMock.mock.calls.map((call) => call[1])).toEqual([
+      undefined,
+      { headers: { Range: 'bytes=2-' } },
+      { headers: { Range: 'bytes=3-' } },
+    ])
+  })
+
+  it('rejects a 206 that does not start at the expected offset', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply(206, new Uint8Array([1, 2]), { 'Content-Range': 'bytes 1-2/5' }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchOfficeBytes('http://gentle-media.localhost/x')).rejects.toThrow(
+      'Malformed partial document response',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects missing Content-Range, wrong chunk length, and size above the cap', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(reply(206, new Uint8Array([1]), {})))
+    await expect(fetchOfficeBytes('http://gentle-media.localhost/x')).rejects.toThrow(
+      'Malformed partial document response',
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(reply(206, new Uint8Array([1]), { 'Content-Range': 'bytes 0-1/5' })),
+    )
+    await expect(fetchOfficeBytes('http://gentle-media.localhost/x')).rejects.toThrow(
+      'Partial document chunk has the wrong size',
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          reply(206, new Uint8Array([1, 2, 3]), {
+            'Content-Range': `bytes 0-2/${MAX_OFFICE_FETCH_BYTES + 1}`,
+          }),
+        ),
+    )
+    await expect(fetchOfficeBytes('http://gentle-media.localhost/x')).rejects.toThrow(
+      'file is too large to preview',
+    )
   })
 })
