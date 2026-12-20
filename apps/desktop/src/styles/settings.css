@@ -326,12 +326,12 @@
 .settings-pane .alink {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid transparent;
-  transition: border-color 120ms ease;
+  border-radius: 4px;
+  transition: background 120ms ease;
 }
 
 .settings-pane .alink:hover {
-  border-bottom-color: var(--accent);
+  background: var(--tint);
 }
 
 /* General (0.9.0 general S2): one card per tool, the name and state on one row
@@ -527,7 +527,6 @@
 }
 
 .dlg.settings .btn[aria-disabled='true']:hover {
-  border-color: var(--border);
   background: color-mix(in srgb, var(--surface2) 88%, var(--text));
 }
 
