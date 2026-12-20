@@ -27,6 +27,7 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         }
         Intent::OpenNewChat => Some(for_chat(allocate(state, ChatId::fresh()))),
         Intent::EnsureStarted(chat) => Some(for_chat(ensure_started(state, chat))),
+        Intent::TakeQueuedPrompt { chat, id } => Some(for_chat(take_queued(state, chat, *id))),
         Intent::RestartChat(chat) => Some(for_chat(open(state, chat.clone()))),
         Intent::CloseChat(chat) => Some(for_chat(close_chat(state, chat))),
         Intent::CloseAllChats => Some(for_chat(close_all_chats(state))),
@@ -66,6 +67,7 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         Intent::CopyMessage(id) => copy_message(state, id).map(for_shell),
         Intent::AnswerDialog { id, answer } => answer_dialog(state, id, answer).map(for_chat),
         Intent::SelectHelper(id) => select_helper(state, id),
+        Intent::ReadJobOutput(id) => read_job_output(state, id),
         Intent::StopHelper(id) => stop_helper(state, id),
         // The chip's three asks go to the foreground chat's child, like any
         // other prompt (0.1.11): the one-child send the fallthrough would
@@ -159,6 +161,17 @@ fn stop_helper(state: &mut AppState, id: &str) -> Option<Effects> {
 }
 
 /// Effects on one chat's child and nothing of the single child.
+/// Asks the foreground chat's child for one job's output tail. A click with no
+/// foreground chat asks nothing; the answer folds through the panel snapshot.
+fn read_job_output(state: &mut AppState, id: &str) -> Option<Effects> {
+    let chat = state.chats.foreground().cloned()?;
+    let request = gentle_core::rpc::panel::job_output_request(id).ok()?;
+    Some(for_chat(vec![ChatCommand::Send {
+        chat,
+        rpc: request.command(),
+    }]))
+}
+
 fn for_chat(chat_commands: Vec<ChatCommand>) -> Effects {
     Effects {
         commands: Vec::new(),
@@ -249,6 +262,17 @@ fn open_in_background(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
 fn allocate(state: &mut AppState, chat: ChatId) -> Vec<ChatCommand> {
     present(state, &chat);
     state.chats.mark_opening(&chat);
+    Vec::new()
+}
+
+/// Takes one waiting prompt back into the composer (composer-queued-redesign S2):
+/// it leaves the queue and its chat stops being Queued once the queue is empty.
+/// Nothing is sent and the user row was never in the thread, so nothing else
+/// changes; an id this chat does not hold changes nothing.
+fn take_queued(state: &mut AppState, chat: &ChatId, id: u32) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_some() {
+        let _ = queue::take(&mut state.chats, chat, id);
+    }
     Vec::new()
 }
 
@@ -400,15 +424,17 @@ fn send_to(state: &mut AppState, chat: &ChatId, text: &str) -> Vec<ChatCommand> 
     if state.chats.is_opening(chat) {
         return Vec::new();
     }
-    if state.chats.is_queued(chat) {
+    if state.chats.is_queue_full(chat) {
+        return Vec::new();
+    }
+    if state.chats.is_working(chat) || !queue::has_room(&state.chats) {
+        // The prompt waits above the composer; its user row is appended when
+        // it releases (composer-queued-redesign S2).
+        queue::enqueue(&mut state.chats, chat.clone(), text.to_owned());
         return Vec::new();
     }
     push_user_message(state.chats.chat_mut(chat), text);
     state.chats.clear_fresh_if_rows(chat);
-    if state.chats.is_working(chat) || !queue::has_room(&state.chats) {
-        queue::enqueue(&mut state.chats, chat.clone(), text.to_owned());
-        return Vec::new();
-    }
     vec![ChatCommand::Send {
         chat: chat.clone(),
         rpc: RpcCommand::Prompt {

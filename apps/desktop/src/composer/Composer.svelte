@@ -20,24 +20,22 @@
   // the child's own voice domain, puts the transcript where the caret was, and
   // NEVER sends it (S1, S5, S6): `./voice.svelte` holds its state and its rules, and
   // this box is only what it writes into.
-  import { dispatchIntent, pasteImage, removeImage } from '../bridge'
+  import { dispatchIntent } from '../bridge'
   import { language } from '../i18n/language.svelte'
-  import { promptWithPaths } from './attach'
-  import { emptyDraft, attachPaths, withoutPath } from './attachment-draft'
+  import { createComposerActions } from './actions'
   import { createDraftState, isRekey } from './draft-state.svelte'
   import { createImageMarkers } from './image-markers'
   import type { ComposerProps } from './props'
+  import Icon from '../icons/Icon.svelte'
   import AttachButton from './AttachButton.svelte'
   import ImageShots from './ImageShots.svelte'
   import Attachments from './Attachments.svelte'
-  import BranchChip from './BranchChip.svelte'
-  import ContextRail from './ContextRail.svelte'
+  import ContextChip from './ContextChip.svelte'
   import FolderChip from './FolderChip.svelte'
   import ModelChip from './ModelChip.svelte'
   import { SEND_WHY_ID, composerCopy } from './copy'
   import { watchDrops } from './drop'
-  import { fittedHeight, shouldSend } from './keys'
-  import { clipboardHasImage } from './paste'
+  import { fittedHeight } from './keys'
   import SendButton from './SendButton.svelte'
   import { composerStateOf } from './state'
   import StopButton from './StopButton.svelte'
@@ -45,8 +43,9 @@
   import VoiceCard from './VoiceCard.svelte'
   import VoiceRecording from './VoiceRecording.svelte'
   import { createDictation } from './voice.svelte'
+  import { splitMarkers } from './text-tokens'
 
-  let { chat, mark = null, images = [], imagesNotice = null, chip = null, contextUsage = null, folder = null, branch = null, voice = null }: ComposerProps = $props()
+  let { chat, mark = null, images = [], imagesNotice = null, queued = [], chip = null, contextUsage = null, folder = null, voice = null }: ComposerProps = $props()
 
   /** The composer's own words in the language the app holds (0.2.0, S3/D4). */
   const copy = $derived(composerCopy(language.current))
@@ -55,6 +54,12 @@
   const draftStore = createDraftState()
   /** The textarea itself, for the focus and the height measurement. */
   let box = $state<HTMLTextAreaElement | null>(null)
+  /** The token mirror behind the textarea, kept scrolled with it. */
+  let mirror = $state<HTMLDivElement | null>(null)
+  /** Keeps the mirror at the textarea's own scroll offset when it scrolls. */
+  function keepMirror(): void {
+    if (box !== null && mirror !== null) mirror.scrollTop = box.scrollTop
+  }
   /** The chat whose draft the box holds, so a switch loads the new one once. */
   let shown: string | null = null
   /** The chat the rekey/dictation effect last saw. */
@@ -64,7 +69,7 @@
   /** The `[img#N]` marker sync: accepted image ids, captured caret, draft edits (S1). */
   const markers = createImageMarkers(draftStore, () => box)
 
-  const rule = $derived(composerStateOf(mark, copy))
+  const rule = $derived(composerStateOf(mark, copy, queued.length))
   const text = $derived(draftStore.text(chat))
   /** The chips of the message being written in THIS chat, and why the last
    * attach refused anything, as one draft (`./attachment-draft`). */
@@ -94,6 +99,22 @@
    * so Send stays disabled and the draft stays where it is.
    */
   const sendable = $derived(chat !== null && !rule.disabled && !rule.queued && !busy && (text.trim() !== '' || draft.attached.length > 0))
+
+  const { attach, pasted, remove, editQueued, take, typed, keyed, submitted } =
+    createComposerActions({
+      chat: () => chat,
+      text: () => text,
+      draft: () => draft,
+      sendable: () => sendable,
+      stopMode: () => rule.mode === 'stop',
+      folderPath: () => folder?.path ?? null,
+      copy: () => copy,
+      box: () => box,
+      images: () => images,
+      dictationTyped: () => dictation.typed(),
+      store: draftStore,
+      markers,
+    })
 
   // A new chat's rekey from `new-N` to its stored session id moves its text and
   // chips instead of orphaning them under the old id (S5). Another chat starts
@@ -157,125 +178,71 @@
     const height = fittedHeight(box.scrollHeight)
     box.style.height = height === 0 ? 'auto' : `${height}px`
   })
-  function typed(event: Event): void {
-    if (chat === null) return
-    // The note of the last dictation belongs to the moment it landed: the first
-    // key typed after it says the person read it and moved on.
-    dictation.typed()
-    const value = (event.currentTarget as HTMLTextAreaElement).value
-    draftStore.setText(chat, value)
-  }
-
-  function keyed(event: KeyboardEvent): void {
-    // Escape stops a running turn, the same Abort the Stop button sends; with
-    // nothing running it keeps the meaning the box gives it.
-    if (event.key === 'Escape' && rule.mode === 'stop') {
-      event.preventDefault()
-      void dispatchIntent({ type: 'Abort' })
-      return
-    }
-    // Only a send takes the Enter: with nothing to send, or a chat that cannot
-    // take a prompt, the key keeps the meaning the box gives it.
-    if (!shouldSend(event) || !sendable) return
-    event.preventDefault()
-    send()
-  }
-
-  function submitted(event: SubmitEvent): void { event.preventDefault(); send() }
-  /** The clip and the drop both land here (T4, S3, R6): Rust says what each
-   * path is, an image keeps the road it already had, every other file becomes a
-   * chip, and a refused path draws ONE line instead. A picker or drop that
-   * arrives after the chat changed attaches nothing: the chips belong to the
-   * message of the chat they were chosen for. */
-  async function attach(paths: string[]): Promise<void> {
-    if (chat === null || paths.length === 0) return
-    const chosenFor = chat
-    markers.capture()
-    const next = await attachPaths(draft, chat, paths, folder?.path ?? null, copy.attachFailed)
-    if (chat !== chosenFor || next === null) return
-    draftStore.setChips(chosenFor, next)
-  }
-
-  /**
-   * The image the clipboard holds, pasted into this message (paste-screenshot T2,
-   * S1, S3, S5): Rust reads the bitmap and answers the slice, exactly as a drop
-   * does. A browser copy carries an image AND text/html + a URL; the image wins,
-   * so that paste is taken from the box and the HTML/URL text is never pasted
-   * beside it. A clipboard holding only TEXT is the box's own paste and typing it
-   * reads as it always did - the default is never prevented without an image.
-   */
-  function pasted(event: ClipboardEvent): void {
-    if (chat === null) return
-    markers.capture()
-    if (clipboardHasImage(event.clipboardData)) event.preventDefault()
-    void pasteImage()
-  }
-
-  /** Takes one chip away before the send. Nothing is sent and nothing is read;
-   * a file outside the chat's folder is attached like any other (R5). */
-  function remove(path: string): void { if (chat !== null) draftStore.setChips(chat, withoutPath(draft, path)) }
-
-  /**
-   * Sends the trimmed draft with the chips' whole paths below it, one per line
-   * (T4, S3, R6), and clears both. A message with no text and only files is a
-   * send like any other; the chips are cleared once it is dispatched, never on
-   * an attach.
-   */
-  function send(): void {
-    if (!sendable || chat === null) return
-    const value = promptWithPaths(
-      text,
-      draft.attached.map((view) => view.path),
-    )
-    if (value === '') return
-    draftStore.setText(chat, '')
-    draftStore.setChips(chat, emptyDraft())
-    void dispatchIntent({ type: 'SendPrompt', data: { text: value } })
-    box?.focus()
-  }
-
-  /** Takes one attached image away. Nothing is sent; Rust answers the slice.
-   * Its `[img#N]` marker leaves the draft and the later markers renumber (S1). */
-  function take(id: string): void {
-    markers.take(chat, images, id)
-    void removeImage(id)
-  }
 </script>
 
 <div class="composer-dock">
+  {#if queued.length > 0 && !recording}
+    <ul class="queued" aria-label={copy.queuedListLabel}>
+      {#each queued as item (item.id)}
+        <li class="queued-item">
+          <span class="qt" title={item.text}>{item.text}</span>
+          <button
+            type="button"
+            class="qedit"
+            aria-label={`${copy.editQueued}: ${item.text}`}
+            onclick={() => editQueued(item)}
+          >
+            <Icon name="pencil" size={12} /><span>{copy.editQueued}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if dropping}
     <p class="drop">{copy.dropHint}</p>
   {/if}
   {#if !recording}
-    {#if images.length > 0}
-      <ImageShots {images} {copy} onTake={take} />
-    {/if}
-    <ContextRail usage={contextUsage} />
     <VoiceCard {...dictation.card} />
   {/if}
   <div class="composer-stage">
     <form class="composer" class:over={dropping} class:ghost={recording} onsubmit={submitted}
       aria-hidden={recording ? 'true' : undefined} {...{ inert: recording ? true : undefined }}>
       {#if !recording}
+        {#if images.length > 0}
+          <ImageShots {images} {copy} onTake={take} />
+        {/if}
         <Attachments attachments={draft.attached} onRemove={remove} />
         {#if draft.attachNotice !== null}<p class="attach-failed" role="alert">{draft.attachNotice}</p>{/if}
       {/if}
-      <textarea
-        id="msg"
-        rows="1"
-        aria-label={copy.messageLabel}
-        placeholder={copy.messagePlaceholder}
-        bind:this={box}
-        value={text}
-        oninput={typed}
-        onkeydown={keyed}
-        onpaste={pasted}
-      ></textarea>
+      <div class="msg-box">
+        <!-- The visible text, with each `[img#N]` marker drawn as a chip; the
+             textarea above it keeps the plain text, the caret and the input. -->
+        <div class="msg-mirror" aria-hidden="true" bind:this={mirror}>
+          {#each splitMarkers(text) as token, index (index)}
+            {#if token.kind === 'image'}
+              <span class="tok"><Icon name="image" size={12} /><span>#{token.n}</span></span>
+            {:else}{token.value}{/if}
+          {/each}
+        </div>
+        <textarea
+          id="msg"
+          rows="1"
+          aria-label={copy.messageLabel}
+          placeholder={copy.messagePlaceholder}
+          bind:this={box}
+          value={text}
+          oninput={typed}
+          onkeydown={keyed}
+          onpaste={pasted}
+          onscroll={keepMirror}
+        ></textarea>
+      </div>
       <div class="row">
         {#if !recording}<span class="grp"><AttachButton label={copy.attachFiles} disabled={chat === null} onPick={attach} /></span>{/if}
         <span class="grp"><ModelChip {chip} /></span>
-        <span class="grp"><FolderChip {folder} /><BranchChip {branch} /></span>
+        <span class="grp"><FolderChip {folder} /></span>
         {#if !recording}
+          <span class="grp"><ContextChip usage={contextUsage} /></span>
           <DictationRow mode={dictation.mode} note={dictation.note} disabled={dictation.disabled} onPress={dictation.press} />
           {#if rule.mode === 'stop'}<StopButton onStop={() => dispatchIntent({ type: 'Abort' })} />{/if}
           <SendButton disabled={rule.disabled || rule.queued || busy} describedBy={rule.reason !== null ? SEND_WHY_ID : null} />
@@ -287,7 +254,6 @@
   {#if recording}
     <p class="esc">{copy.voice.voiceEscHint}</p>
   {:else}
-    {#if rule.queued}<p class="why" role="status">{copy.queuedHint}</p>{/if}
     {#if rule.reason !== null}<p class="why" id={SEND_WHY_ID}>{rule.reason}</p>{/if}
     {#if imagesNotice !== null}<p class="refused" role="status">{imagesNotice}</p>{/if}
     <p class="keys">

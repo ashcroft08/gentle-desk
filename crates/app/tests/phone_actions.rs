@@ -145,9 +145,10 @@ fn a_prompt_sent_to_a_working_chat_is_queued_for_that_chat() {
     );
     assert_eq!(
         said(&state, "b"),
-        vec!["otra cosa".to_owned()],
-        "the message is accepted into that chat's thread as waiting"
+        Vec::<String>::new(),
+        "the waiting message stays out of that chat's thread until release"
     );
+    assert_eq!(state.chats.queued_count(&chat("b")), 1);
     assert!(state.chats.is_queued(&chat("b")));
     assert_eq!(state.chats.activity(&chat("b")), Some(ChatActivity::Queued));
     assert_eq!(
@@ -180,8 +181,8 @@ fn a_prompt_sent_at_the_working_cap_waits_in_the_same_queue_the_desktop_uses() {
     );
     assert_eq!(
         said(&state, "b"),
-        vec!["esperá tu turno".to_owned()],
-        "the user message lands all the same"
+        Vec::<String>::new(),
+        "the waiting message stays above the composer, not in the thread"
     );
     assert!(
         state.chats.is_queued(&chat("b")),

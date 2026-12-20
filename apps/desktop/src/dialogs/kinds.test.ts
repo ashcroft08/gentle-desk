@@ -50,7 +50,10 @@ describe('a confirm dialog', () => {
     const modal = await open(confirmDialog('d1', 'Allow this command?', 'Run `ls`?'))
     await expectFocus(screen.getByRole('button', { name: 'Yes' }))
 
-    expect(modal.getAttribute('aria-modal')).toBe('true')
+    // Non-modal now (gentle-shell-gpui placement above the composer): no overlay
+    // blocks the thread that holds the agent's answer.
+    expect(modal.getAttribute('aria-modal')).toBe('false')
+    expect(document.querySelector('.ovl')).toBeNull()
     // The title is the modal's accessible name, not only its first line.
     expect(screen.getByRole('dialog', { name: 'Allow this command?' })).toBe(modal)
     expect(screen.getByText('Run `ls`?')).toBeTruthy()

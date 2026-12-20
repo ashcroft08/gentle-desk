@@ -118,7 +118,7 @@ describe('a drawn composer', () => {
 
     expect(screen.getByText('Models unavailable: socket closed')).toBeTruthy()
     expect(
-      screen.getByRole('status', { name: "Context used: 35 percent of the model's window" }),
+      screen.getByRole('button', { name: "Context used: 35 percent of the model's window" }),
     ).toBeTruthy()
 
     setLanguage('es')
@@ -126,7 +126,7 @@ describe('a drawn composer', () => {
 
     expect(screen.getByText('Modelos no disponibles: socket closed')).toBeTruthy()
     expect(
-      screen.getByRole('status', { name: 'Contexto usado: 35 por ciento de la ventana del modelo' }),
+      screen.getByRole('button', { name: 'Contexto usado: 35 por ciento de la ventana del modelo' }),
     ).toBeTruthy()
 
     setLanguage('en')

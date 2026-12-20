@@ -266,9 +266,12 @@ fn a_prompt_is_queued_while_that_chat_is_working() {
         "the running turn keeps the child: the prompt waits in the queue"
     );
     let messages = &state.chats.state(&chat("a")).expect("chat a").messages();
-    assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].text, "otra");
+    assert!(
+        messages.is_empty(),
+        "a waiting prompt is not in the thread until its turn comes"
+    );
     assert!(state.chats.is_queued(&chat("a")));
+    assert_eq!(state.chats.queued_count(&chat("a")), 1);
 }
 
 #[test]

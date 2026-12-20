@@ -15,7 +15,7 @@ describe('the panel width ranges', () => {
   it('uses the decided ranges and defaults', () => {
     expect(PANEL_RANGES.sidebar).toEqual({ min: 220, max: 420, default: 280 })
     expect(PANEL_RANGES.status).toEqual({ min: 280, max: 560, default: 320 })
-    expect(PANEL_RANGES.thread).toEqual({ min: 260, max: 560, default: 360 })
+    expect(PANEL_RANGES.thread).toEqual({ min: 260, max: 900, default: 360 })
     expect(DEFAULT_PANEL_WIDTHS).toEqual({ sidebar: 280, status: 320, thread: 360 })
   })
 
@@ -26,7 +26,7 @@ describe('the panel width ranges', () => {
     expect(clampPanel('status', 100)).toBe(280)
     expect(clampPanel('status', 999)).toBe(560)
     expect(clampPanel('thread', 100)).toBe(260)
-    expect(clampPanel('thread', 999)).toBe(560)
+    expect(clampPanel('thread', 999)).toBe(900)
     expect(clampPanel('thread', Number.NaN)).toBe(360)
   })
 
@@ -34,7 +34,7 @@ describe('the panel width ranges', () => {
     expect(clampWidths({ sidebar: 100, status: 400, thread: 900 })).toEqual({
       sidebar: 220,
       status: 400,
-      thread: 560,
+      thread: 900,
     })
     expect(clampWidths({ sidebar: 'wide', status: null })).toEqual(DEFAULT_PANEL_WIDTHS)
     expect(clampWidths(undefined)).toEqual(DEFAULT_PANEL_WIDTHS)
@@ -48,6 +48,7 @@ describe('the panel width ranges', () => {
     expect(dragPanelWidth('status', 320, -40)).toBe(360)
     expect(dragPanelWidth('thread', 360, 40)).toBe(320)
     expect(dragPanelWidth('thread', 360, -40)).toBe(400)
+    expect(dragPanelWidth('thread', 360, -900)).toBe(900)
     expect(dragPanelWidth('sidebar', 400, 100)).toBe(420)
     expect(dragPanelWidth('status', 320, -900)).toBe(560)
   })

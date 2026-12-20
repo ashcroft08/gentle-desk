@@ -713,8 +713,12 @@ fn a_settled_turn_control_prompt_never_steals_the_released_queued_sends_images()
     });
     assert_eq!(
         bridge.holder.images().pending(chat.as_str()).len(),
-        1,
-        "the prompt queued while working keeps its image pending"
+        0,
+        "the queued prompt parks its image out of the composer"
+    );
+    assert!(
+        bridge.holder.view().images.is_empty(),
+        "and the composer stops drawing it while the prompt waits"
     );
 
     let (_, settled) = bridge.holder.fold_event(Input::ChatEvent {
@@ -763,8 +767,8 @@ fn a_settled_turn_control_prompt_never_steals_the_released_queued_sends_images()
     );
     assert_eq!(
         bridge.holder.images().pending(chat.as_str()).len(),
-        1,
-        "a control prompt leaves the chat's pending images for the user send"
+        0,
+        "a control prompt leaves the queued prompt's parked images alone"
     );
 
     assert_eq!(

@@ -18,7 +18,7 @@
 
 use serde_json::Value;
 
-use crate::rpc::panel::PanelSnapshot;
+use crate::rpc::panel::{is_job_output_request_id, JobOutputPanel, PanelSnapshot};
 use crate::rpc::{parse_widget_payload, widget_payload, PanelMethod, WidgetPayload};
 
 /// Folds one raw `extension_ui_request` (method `setWidget`) into `current`.
@@ -39,15 +39,22 @@ pub fn fold_panel(current: PanelSnapshot, raw: &Value) -> PanelSnapshot {
             // carries the answers of every other slice of the channel
             // (`get_config`, `list_subagents`, ...), correlated with ids this
             // panel did not write.
-            let Some(method) = response
-                .request_id
-                .as_deref()
-                .and_then(PanelMethod::of_request_id)
-            else {
+            let Some(request_id) = response.request_id.as_deref() else {
                 return current;
             };
             let Ok(data) = response.outcome else {
                 return current; // the child refused: the panel keeps what it drew
+            };
+            if is_job_output_request_id(request_id) {
+                let Ok(output) = JobOutputPanel::of(&data) else {
+                    return current;
+                };
+                let mut folded = current.clone();
+                folded.job_output = Some(output);
+                return folded;
+            }
+            let Some(method) = PanelMethod::of_request_id(request_id) else {
+                return current;
             };
             let mut folded = current.clone();
             // A section that does not parse (or a broken member of one) is no

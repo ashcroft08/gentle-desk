@@ -29,7 +29,20 @@
   aria-expanded={!collapsed}
   onclick={onToggle}
 >
-  <!-- The icon shows the sidebar's state: the column painted while it is open,
-       outlined while it is folded (the maintainer, 0.9.0). -->
-  <Icon name={collapsed ? 'panel-left' : 'panel-left-filled'} size={18} />
+  <!-- The arrow panel icon (shell-rail-pickers-modal T5): points left to fold the
+       sidebar and turns around when it is folded, saying "bring it back". -->
+  <span class="side-toggle-arrow" class:closed={collapsed}>
+    <Icon name="panel-arrow" size={18} />
+  </span>
 </button>
+
+<style>
+  .side-toggle-arrow {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .side-toggle-arrow.closed {
+    transform: rotate(180deg);
+  }
+</style>

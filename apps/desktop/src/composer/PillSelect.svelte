@@ -187,14 +187,17 @@
       style={placement === null ? undefined : placementStyle(placement)}
     >
       {#if filterable}
-        <input
-          class="filter"
-          type="text"
-          placeholder={copy.searchPlaceholder}
-          bind:this={filterBox}
-          bind:value={filter}
-          oninput={() => (active = 0)}
-        />
+        <div class="filter-wrap">
+          <Icon name="search" size={13} />
+          <input
+            class="filter"
+            type="text"
+            placeholder={copy.searchPlaceholder}
+            bind:this={filterBox}
+            bind:value={filter}
+            oninput={() => (active = 0)}
+          />
+        </div>
       {/if}
       <ul class="options">
         {#each visible as option, index (option.value)}
@@ -212,6 +215,9 @@
               {#if option.hint !== undefined}
                 <span class="hint">{option.hint}</span>
               {/if}
+              <span class="option-check" aria-hidden="true">
+                {#if option.value === value}<Icon name="check" size={13} />{/if}
+              </span>
             </button>
           </li>
         {/each}
@@ -226,5 +232,4 @@
 <style>
   /* app.css anchors .popover to the pill's RIGHT edge; placement wins inline. */
   .popover { right: auto; left: 0; }
-  .popover .filter { max-width: calc(100% - 4px); }
 </style>

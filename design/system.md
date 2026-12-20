@@ -182,6 +182,7 @@ Source: `apps/desktop/src/theme.css`. Dark values above; under
 | `--chrome-row-h` | `52px` (`48px` under `@media (max-width: 900px)`) | the ONE height of the chat header, the status panel's tablist and the thread drawer header, so their bottom borders share a line | `apps/desktop/src/app.css` (`:root`, `@media (max-width: 900px)`) |
 | `--settings-chrome` | `180px` | what the Settings card's own title and Close row take out of the window, so `.settings-body` can be bounded at `calc(100vh - var(--settings-chrome))` | `apps/desktop/src/app.css` (`.dlg.settings`) |
 | `--row-h` | `34px` | one sidebar tree row | `apps/desktop/src/theme.css` |
+| `--rail-w` | `44px` | the right-edge navigation rail's column (`.app` grid ends with `var(--rail-w)`) | `apps/desktop/src/app.css` |
 
 ## Component-scoped properties
 
@@ -446,7 +447,11 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   thread over the composer; `.chat-pane.is-fresh` centres the hero and the
   composer above the middle (`justify-content: safe center`, `padding: 24px 24px
   clamp(24px, 8vh, 96px)`) and hides the empty thread, and its `.composer-dock`
-  narrows to `min(var(--fresh-max), 100%)` (720px). `.chat-pane-body >
+  and `.chat-pane-status` narrow to `min(var(--fresh-max), 100%)` (720px).
+  `.chat-pane-status` sits in `.chat-pane-dock` above the composer, outside the
+  scrolling thread, at `width: min(var(--chat-max), calc(100% - 48px))` and
+  `margin: 0 auto 6px`, so the status row stays fixed at any scroll position and
+  a new chat draws it too. `.chat-pane-body >
   .thread-lane` takes what the composer leaves (`flex: 1 1 0; min-height: 0`).
   `.new-session` is the hero: rose (a canvas, 18px under), title 20px/600
   (`margin: 0 0 12px`), `.new-session-where` 12px `--muted` (`margin: 0 0 8px`).
@@ -505,12 +510,17 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   5px`), a 12px chevron that rotates 90° with a 120ms transform transition, and
   the text behind a 2px `--border` left edge at `margin: 0 0 0 20px`,
   `padding-left: 10px`, 13px `--muted`, pre-wrap.
-- **Working row** (`.work`): `.work` is a 6px-gap column; `.work-line` is one
+- **Working row** (`.work`): lives in `.chat-pane-status` in the composer dock,
+  fixed above the composer and outside the scrolling thread, in normal and new
+  chats alike. `.work` is a 6px-gap column; `.work-line` is one
   faint line (`padding: 0 4px`, 11.5px, gap 6px) with a 9px spinner and the
   elapsed seconds in tabular numbers (`.t` muted), and at its right the
-  session-mode button (11px, radius 999, transparent 1px border, `padding: 1px
-  7px`; `.hot` turns it `--danger` with a `currentColor` border; `.wait` turns
-  it `--faint`; its `.dots` is a 9px `--muted` spinner). `.mode-pop` is a fixed
+  session-mode icon button (24px round, transparent, no visible label; icon-only
+  with `data-tip` name; `.tone-accent` `--accent`, `.tone-warning` `--warning`,
+  `.tone-danger` `--danger`, quiet `--muted`; `.wait` turns it `--faint`; its
+  `.dots` is a 9px `--muted` spinner). The mode menu rows carry a 26px tinted
+  icon tile (`.mi`, tone-coloured), the name and its description, and the check
+  in the third column. `.mode-pop` is a fixed
   292px card at radius 10px, `padding: 5px`, with a 10.5px faint `.cap` and
   `.mode-opt` rows on a `14px 1fr` grid (`padding: 6px 8px`, radius 7px); `.nm`
   12.5px/600, `.ds` 11px/1.35 muted in column 2, `.hot .nm` danger. `.mode-sep`
@@ -519,6 +529,33 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   7px, `padding: 4px 11px`) and `.mode-btn.go` in danger; `.mode-fail` is one
   11px `--danger` line under the row (`padding: 0 4px`), its code at 10.5px on
   `--surface2`.
+- **Status row chips** (`thread/StatusChips.svelte`, `.work-chips`): compact
+  icon+count buttons in the Working row before the session-mode control, showing
+  running/total for helpers (`users` icon) and background jobs (`activity` icon),
+  each with `data-tip`/`aria-label` and a `--surface` popover above it. The
+  helpers popover lists active/total counts, agent rows and an "Open Agents
+  (Ctrl+Shift+A)" button; the jobs popover lists label, status and elapsed time.
+  Only rendered when helpers or jobs slices exist.
+- **Effort picker** (`composer/EffortPicker.svelte`, `.eff-*`): the model chip's
+  level pill (`data-glyph="effort"`, `aria-haspopup="dialog"`) opens a popover
+  with a 7-stop track (`off` through `max`), a hidden range input for keyboard,
+  the current level caption and a "Pensamiento en el chat" Hide/Show toggle
+  persisted in `localStorage` (`gentle-desk:thinking-visible`). Hidden thinking
+  filters reasoning rows out of the thread.
+- **Right rail** (`panel/PanelRail.svelte`, `.panel-rail`, 44px): right-edge
+  vertical navigation. Arrow toggles the right panel; Files/Changes, Review and
+  Tasks select the right panel's fixed view (StatePanel renders no tablist);
+  Agents opens the Agents modal; Usage and Profile open their modals; Engram and
+  Settings open their dialogs at the bottom. Settings carries the update dot and
+  waiting name; Usage swaps its label back to "Back to chat" while open.
+- **Agents modal** (`panel/AgentsDialog.svelte`, `.ag-*`): a wide
+  (`min(1180px, calc(100vw - 48px))`) modal with Agentes/Trabajos tabs (no
+  Activity), a left table with clocks/counts, a right detail pane (model, cost,
+  time, turns, tools, usage tokens, reasoning effort, last step) and an "Open
+  thread" action that dispatches `SelectHelper` and closes the modal. Jobs tab
+  lists the chat's background jobs.
+- **Sidebar footer version**: `.foot .version-chip` shows `v{app_version}`
+  instead of the old Preview badge; Settings and Engram moved to the rail.
 - **Model error** (`.err`): `--surface2` fill, 1px `--danger` border plus a 3px
   inset danger left edge, radius 10px, `padding: 10px 12px`; its title `.et` is
   600 in `--danger`, `.em` plain `--text` pre-wrap. The fatal launcher bar
@@ -531,10 +568,21 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
 - **Activity**: `.activity` is 13px `--muted` with three 4px dots (3px gaps,
   6px left margin) that pulse in sequence — reduced motion leaves three still
   dots.
-- **Notices**: `.notices` stacks with 8px gaps at `margin: 10px 20px 0`;
-  `.notice` is `--surface2`, 1px `--border`, radius 10px,
-  `padding: 8px 8px 8px 12px`, 13px, with `.err`/`.warn`/`.info` adding the 3px
-  inset edge in `--danger`/`--warning`/`--accent`.
+- **Notices**: `.notices` floats over the chat in its own column box, anchored
+  `calc(var(--chrome-row-h) + 10px)` under the header, right-aligned inside a
+  20px inset, `z-index: 20`, with 8px gaps and `pointer-events: none` so the chat
+  stays usable; it never takes a row, so notices do not push the thread or the
+  composer. `.notice` takes pointer events, is `--surface2`, 1px `--border`,
+  radius 12px, `padding: 10px 8px 10px 14px`, 13px/1.45, `width: min(560px, 100%)`,
+  `box-shadow: var(--shadow)`, and enters with `notice-in` 160ms ease-out (none
+  under reduced motion); `.err`/`.warn`/`.info` add the 3px inset edge in
+  `--danger`/`--warning`/`--accent` before the shadow.
+- **Profile apply result**: the child's own answer sits in a `.pvanswers` card
+  (`--surface2`, 1px `--border`, radius 10px, `padding: 10px 14px`, 3px inset
+  `--accent` edge, max-height 132px scrolling inside), a 22px `--tint` circle with
+  the accent check at the left, one `.pvanswer` per note (verbatim, `pre-wrap`)
+  separated by a `--border` rule. `.pvfail` uses the same card with the `--danger`
+  edge and text.
 - **Buttons** (`.btn`): 1px `--border`, `--surface2` fill, `--text`, radius 8px,
   `padding: 6px 14px`; hover `border-color: --accent`; `:disabled` opacity 0.55.
   Variants: `.primary` (accent border; in the whats-new modal and settings panes
@@ -551,20 +599,33 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   The composer's send/stop circle is 36px at radius 999; `.ic.fill` is
   accent-on-`--bg` and brightens with `filter: brightness(1.1)` on hover;
   `.ic.danger` colours the glyph `--danger`.
+- **Chat header + lateral drawers**: the chat header (`.mh`) lives inside
+  `.view.chat`, not above `.views`, so when a file preview or agent thread drawer
+  opens its own `--chrome-row-h` header shares the same top line; the chat column
+  keeps `minmax(0, 1fr)` and the drawer caps at 55% of `.views` (file preview and
+  thread use the same resizer rule). The right panel's resizer sits at its left
+  edge: `right: calc(var(--status-w) + var(--rail-w) - 4px)` to account for the
+  44px rail column.
 - **Composer dock**: `.composer-dock` is `width: min(var(--chat-max), calc(100% -
   48px))` centred with `margin: 0 auto 20px`. `.composer` is a column with 6px
   gap, 1px `--border`, radius 18px, `--surface`, `padding: 10px 12px 8px 16px`,
-  and a 2px accent outline on `:focus-within`. Its textarea is transparent,
-  `padding: 4px 0`, 24px minimum to 120px maximum, `line-height: 1.5`, `--faint`
-  placeholder; a drag over it (`.over`) turns the border accent and the fill
-  `--tint`.
+  and a 2px accent outline on `:focus-within`. The prompt box is `.msg-box`:
+  `.msg-mirror` draws the same text with each `[img#N]` marker as an inline
+  `.tok` chip (`--tint` fill, `--accent`, image glyph + `#N`), and the textarea
+  on top keeps transparent glyphs, `caret-color: --text`, the `--faint`
+  placeholder, `padding: 4px 0`, 24px minimum to 120px maximum, `line-height:
+  1.5`; a drag over it (`.over`) turns the border accent and the fill `--tint`.
+  Attached images (`.shots`) sit inside the composer above the text as 64px
+  rounded tiles with a `#N` badge and the remove button. Queued prompts wait
+  above the composer as `.queued` rows (truncated `.qt` text in `--muted` plus
+  the quiet `.qedit` pencil + Edit action), up to two per chat.
   - The composer's ONE row under the input is `.row` and therefore collides with
     the sidebar row, so it resets height, padding, radius, background, shadow and
     cursor and keeps its own 12px layout. `.grp` groups keep a 6px rhythm with no
     group hover; `.vsep` is a 1px × 14px `--border` hairline; `.grow` is the
     flexible gap (`min-width: 6px`); `.folder` is the only 600 thing in the row
-    (12px `--text`, ellipsized) and `.branch` sits beside it in 12px `--muted`
-    with a 1.7 stroke glyph.
+    (12px `--text`, ellipsized). The branch moved to the Cambios panel footer
+    (changes-tree-viewer).
   - `.att` is the 26px clip button (radius 6px, `--faint`, hover `--surface2` +
     `--text`, disabled opacity 0.5, 15px stroke glyph). `.chips` holds the
     attached files: 11px chips, radius 6px, 1px `--border`, `padding: 2px 4px 2px
@@ -589,13 +650,13 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   and warning title. Its spinner (`.composer .spin`) is 14px, 2px accent border
   with transparent top, `spin 900ms linear infinite`. `.composer .note` is 12px
   `--faint`.
-- **Context rail** (`.composer-dock .ctx-rail`, `design/composer-dock` S1/S5): a
-  measure above the box, outside its border — `margin: 0 10px 10px`, a flex label
-  row at `padding-bottom: 4px` in 10.5px `--faint` with tabular numbers (the
-  percentage and a clock at the left, the window at the right) over a 2px
-  `--border` track (radius 1px) whose accent fill keeps `min-width: 4px` and
-  radius 1px. `.warning` turns the fill `--warning`, `.danger` `--danger`, so the
-  number always carries the meaning too.
+- **Context chip** (`.ctx-wrap` / `.ctx-chip` / `.ctx-pop`): a chart-pie icon (not
+  the Usage rail's gauge) and the percentage in the composer row (12px `--muted`, tabular, radius 10px, hover
+  `--surface2`; `.warning` `--warning`, `.danger` `--danger`). Its click opens the
+  details popover (`position: absolute` above the chip, 232px, `--surface`, 1px
+  border, radius 12px, `--shadow`, `padding: 10px 12px`) with a `.cap` title, a
+  `.rows` definition list (used tokens, context window, usage) and a 5px rounded
+  `.bar` fill in the chip's tone.
 - **Model chip**: `.chip` is an inline-flex 4px-gap wrapper; `.pill-select` is
   relative; `.pill` is border-less, radius 10px, `padding: 3px 6px`, 12px
   `--faint`, hover `--surface2`; the value is 600 when the pill is not `.faint`,
@@ -608,9 +669,29 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `padding: 6px 8px`, with `.active` on `--surface2` and
   `[aria-selected='true']` in `--accent`; a `.hint` inside is 11px `--faint`.
 - **Attachments**: `.shot` is relatively positioned inside `.shots` (8px gaps);
-  `.thumb` is 72×72 with `object-fit: contain`, radius 10px, 1px `--border`,
-  `--surface` fill; `.take` removes one at 16px radius 999 over
-  `color-mix(in srgb, var(--bg) 78%, transparent)`, turning `--danger` on hover.
+  `.thumb` is 64×64 with `object-fit: cover`, radius 10px, 1px `--border`,
+  `--surface` fill; `.n` is the `#N` badge at the bottom-left; `.take` removes
+  one at 18px radius 999 over `color-mix(in srgb, var(--bg) 78%, transparent)`,
+  turning `--danger` on hover.
+
+- **Cambios explorer** (`.changes`, changes-tree-viewer T2): the panel tab is a
+  workspace file explorer. `.ch-head` names the folder with its icon and a quiet
+  refresh `.ic` (26px); `.ch-search` is a `--surface2` field with 1px border,
+  radius 8px and accent focus border; `.ch-list` is a virtualized 26px-row tree
+  (`role="tree"`, rows `.ch-row` with hover `--surface2`, selected `--tint`,
+  chevron rotating 120ms, folders-first order, `.ch-dot` at the right in
+  `--warning`/`--success`/`--danger` by mark, search hits with an accent `mark`
+  highlight). `.ch-foot` pins the current branch (mono 11px) with the `±N` added
+  plus deleted totals; `.ch-note`/`.ch-state` are 11.5px `--faint` (error
+  `--danger`) notes for truncated/pending/empty/failure states.
+- **File preview drawer** (`.file-drawer`, changes-tree-viewer T3): the lateral
+  drawer shares the agent thread's column (`var(--thread-w)`, max 60%, `--surface`,
+  left border) with a 52px `.fd-head` (file icon, 13px/600 name, close `.ic`).
+  `.fd-body` shows the mono `--faint` relative path, then `.fd-scroll` with
+  `.fd-code` (12px mono, 1.55 line-height): a sticky `.fd-gutter` of line numbers
+  in `--faint` with a right border and the `.fd-text` pre content. Loading,
+  failure, binary and truncated notes reuse `.fd-state`/`.fd-note`.
+
 - **Sidebar**: wordmark cells fill `--accent` and animate in with
   `wm-type 460ms ease-out var(--d) backwards`, each over a shadow cell of
   `color-mix(in srgb, var(--accent) 24%, transparent)`. `.new` is the 38px
@@ -869,6 +950,13 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   `.sp-tabs.sp-folded button[role='tab']` switches to a row layout with 6px gap
   and clips `.sp-tab-label` to a 1px visually hidden word (kept in the accessible
   name).
+- **Welcome dashboard**: `.home` centres a `min(960px, 100%)` `.home-shell` grid
+  (`1.1fr / 0.9fr`): a left `.home-hero` (rose, uppercase eyebrow, title, workspace
+  line, primary `Nuevo workspace`-style action plus secondary `Agregar workspace`,
+  reason line when the folder is gone) and a right `.home-side` of `.home-card`
+  surfaces (`--surface`, 1px `--border`, radius 14px) for recent chats and other
+  workspaces. Under 820px it stacks and centres the hero. The composer folder chip
+  is a `.folder-btn` button that opens the native folder picker (`add_workspace`).
 - **Welcome / first run**: the missing-shell screen — `.welcome` is a centred,
   scrollable full-window flex (`padding: 24px`); `.welcome-card` is
   `min(820px, 100%)` on `--surface` with a 1px `--border`, radius 16px,

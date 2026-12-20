@@ -27,6 +27,8 @@ pub enum Intent {
     SetSessionQuery(String),
     /// Open the thread of the helper with this id.
     SelectHelper(String),
+    /// Read one background job's bounded output tail for the foreground chat.
+    ReadJobOutput(String),
     /// Stop the RUNNING helper of the foreground chat, named by the id the
     /// helpers panel drew (helper-stop S2). One helper, never the chat: its child
     /// keeps running, its other helpers are untouched, and no turn is aborted.
@@ -77,6 +79,14 @@ pub enum Intent {
     /// started already - Opening, working, queued, idle or ended - changes
     /// nothing: the start of one chat is one start.
     EnsureStarted(ChatId),
+    /// Take one waiting prompt back into the composer (composer-queued-redesign
+    /// S2): the item leaves that chat's queue, and the shell restores its
+    /// attached images and references into the draft. The prompt was never in
+    /// the thread, so nothing is removed from it.
+    TakeQueuedPrompt {
+        chat: ChatId,
+        id: u32,
+    },
     /// Start that chat's child again and reopen the chat, after its child died
     /// (S3). This is the action of the death notice; it works on any chat, not
     /// only the foreground one.

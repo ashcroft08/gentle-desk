@@ -57,8 +57,15 @@ async function type(text: string): Promise<HTMLElement> {
 }
 
 /** Renders the dock on a chat `working` or waiting (`queued`). */
-function dock(working: boolean, act: Act, queued = false) {
-  return render(Dock, { chat: 'chat-one', working, queued, language: 'es' as const, act })
+function dock(working: boolean, act: Act, queued = false, queuedCount = 0) {
+  return render(Dock, {
+    chat: 'chat-one',
+    working,
+    queued,
+    queuedCount,
+    language: 'es' as const,
+    act,
+  })
 }
 
 describe('the dock while the agent is free (E)', () => {
@@ -144,11 +151,17 @@ describe('the dock while the agent works (F, L13, S3)', () => {
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
   })
 
-  it('shows the queued state honestly and disables a second send until it dispatches', async () => {
-    dock(true, recorder().act, true)
-
+  it('shows the queued state and allows a second waiting prompt, blocking the third', async () => {
+    dock(true, recorder().act, true, 1)
+    await type('segundo')
     expect(screen.getByText(ES.queuedHint)).toBeTruthy()
     expect(screen.getByRole('button', { name: ES.stop })).toBeTruthy()
+    expect((screen.getByRole('button', { name: ES.send }) as HTMLButtonElement).disabled).toBe(false)
+    cleanup()
+    resetDrafts()
+
+    dock(true, recorder().act, true, 2)
+    await type('tercero')
     const send = screen.getByRole('button', { name: ES.send }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
   })

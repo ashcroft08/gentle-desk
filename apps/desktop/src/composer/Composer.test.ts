@@ -24,7 +24,11 @@ const MESSAGE = 'Message'
 // been told otherwise draws.
 const { endedReason: ENDED_REASON, openingReason: OPENING_REASON } = composerCopy('en')
 
-type Props = { chat: string | null; mark?: ChatActivityMark | null }
+type Props = {
+  chat: string | null
+  mark?: ChatActivityMark | null
+  queued?: { id: number; text: string }[]
+}
 
 /** Draws the composer for one chat in one state. */
 function draw(props: Props) {
@@ -163,8 +167,15 @@ describe('Composer', () => {
     expect(box.value).toBe('')
   })
 
-  it('does not queue another prompt while one already waits for the turn to end', async () => {
-    const { box } = draw({ chat: 'chat-1', mark: 'Queued' })
+  it('does not queue another prompt once two already wait for the turn to end', async () => {
+    const { box } = draw({
+      chat: 'chat-1',
+      mark: 'Queued',
+      queued: [
+        { id: 1, text: 'one' },
+        { id: 2, text: 'two' },
+      ],
+    })
     await type(box, 'a draft')
 
     const event = enter()
@@ -212,13 +223,20 @@ describe('Composer', () => {
     expect(box.value).toBe('a draft')
   })
 
-  it('shows Stop and a disabled Send for a chat that waits for a slot, and Stop cancels the queued prompt', async () => {
-    const { box } = draw({ chat: 'chat-1', mark: 'Queued' })
+  it('shows Stop and a disabled Send for a chat whose two queued prompts already wait', async () => {
+    const { box } = draw({
+      chat: 'chat-1',
+      mark: 'Queued',
+      queued: [
+        { id: 1, text: 'one' },
+        { id: 2, text: 'two' },
+      ],
+    })
     await type(box, 'a draft')
 
     const send = screen.getByRole('button', { name: 'Send' })
     expect(send.getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getByText(composerCopy('en').queuedHint)).toBeTruthy()
+    expect(screen.getByText(composerCopy('en').queuedLimitReason)).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(intents()).toEqual([{ type: 'Abort' }])

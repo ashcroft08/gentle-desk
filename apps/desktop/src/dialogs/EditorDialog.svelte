@@ -4,7 +4,6 @@
   // a Mac). The text starts from the extension's prefill, lives here and nowhere
   // else (S2), and empties again when the dialog id changes.
   import { untrack } from 'svelte'
-  import { Dialog } from 'bits-ui'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { CANCELLED, valueAnswer } from './answer'
@@ -43,7 +42,7 @@
   }
 </script>
 
-<Dialog.Title class="dt">{dialog.title}</Dialog.Title>
+<h2 class="dt">{dialog.title}</h2>
 <textarea
   class="field area"
   rows="6"

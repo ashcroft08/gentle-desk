@@ -13,7 +13,8 @@
   import type { SessionModeView_Serialize as SessionModeView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { threadCopy } from './copy'
-  import { MODE_CHOICES, modeIsDanger, modeLabel } from './session-mode'
+  import Icon from '../icons/Icon.svelte'
+  import { MODE_CHOICES, modeIcon, modeIsDanger, modeLabel, modeTone } from './session-mode'
 
   /** One of the four modes the page may ask for. */
   type Choice = (typeof MODE_CHOICES)[number]
@@ -51,6 +52,8 @@
     MODE_CHOICES.map((mode) => ({
       mode,
       label: modeLabel(mode),
+      icon: modeIcon(mode),
+      tone: modeTone(mode),
       danger: modeIsDanger(mode),
       // Only the two widest have a source for a description: Normal and Auto
       // are drawn with their name alone.
@@ -157,9 +160,9 @@
         class:hot={option.danger}
         onclick={() => choose(option.mode)}
       >
-        <span class="ck" aria-hidden="true"
-          >{option.mode === sessionMode.mode ? '\u2713' : ''}</span
-        >
+        <span class="mi tone-{option.tone}" aria-hidden="true">
+          <Icon name={option.icon} size={13} />
+        </span>
         <span class="nm">
           {option.label}
           {#if option.danger}<span class="warn">{copy.modeConfirmTag}</span>{/if}
@@ -167,6 +170,9 @@
         {#if option.why !== null}
           <span class="ds">{option.why}</span>
         {/if}
+        <span class="ck" aria-hidden="true"
+          >{option.mode === sessionMode.mode ? '\u2713' : ''}</span
+        >
       </button>
     {/each}
   </div>

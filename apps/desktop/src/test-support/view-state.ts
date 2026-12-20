@@ -62,6 +62,8 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     activity: [],
     images: [],
     images_notice: null,
+    // No prompt waits above the composer (composer-queued-redesign S2).
+    queued_prompts: [],
     model_chip: {
       status: { type: 'Unknown' },
       models: [],
@@ -79,7 +81,7 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     session_mode: null,
     // Nothing answered for the status panel yet: every tab is absent, which is
     // what a chat whose child does not serve it draws (status-panel S4-S8).
-    panel: { todo: null, changes: null, jobs: null, review: null },
+    panel: { todo: null, changes: null, jobs: null, review: null, agents: null, agent_details: null },
     // No child said anything about voice yet, so the composer has no status to
     // draw - never an "idle, not installed" nobody reported (voice-dictation S2).
     voice: null,

@@ -98,7 +98,7 @@ describe('the resize handle', () => {
     expect(panelWidths.thread).toBe(260)
     await fireEvent.keyDown(bar, { key: 'End' })
     await tick()
-    expect(panelWidths.thread).toBe(560)
+    expect(panelWidths.thread).toBe(900)
     await waitFor(() => expect(setWidthsIntents()).toHaveLength(2))
   })
 

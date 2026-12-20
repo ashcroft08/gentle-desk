@@ -47,7 +47,7 @@ describe('the sidebar collapse (responsive-sidebar S4)', () => {
     expect(ruleBody('.app.panelopen.scollapsed,\n.app.panelopen.soverlay')).toContain(
       'var(--status-w, 320px)',
     )
-    expect(ruleBody('.thread-drawer')).toContain('flex: 0 0 var(--thread-w, 360px)')
+    expect(ruleBody('.lateral-drawer')).toContain('width: min(var(--thread-w, 360px), 70%)')
   })
 
   it('the toggle control exists as a real button rule', () => {

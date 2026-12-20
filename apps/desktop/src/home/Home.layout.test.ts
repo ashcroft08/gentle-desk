@@ -63,19 +63,18 @@ describe('the welcome fills its pane and sits above the middle of a tall one', (
   it('keeps a bigger bottom padding than its top one, both scaled to the height', () => {
     const home = rule('.home')
 
-    // 24 px at the smallest window, 8vh while the window can afford it, 96 px
-    // capped: the block's centre lands a little above the pane's own.
-    expect(home).toContain('clamp(24px, 8vh, 96px)')
-    expect(home).toMatch(/padding:[^;]*clamp\(24px, 8vh, 96px\)/)
+    // 28 px at the smallest window, 7vh while the window can afford it, 72 px
+    // capped: the composed dashboard keeps air above and below.
+    expect(home).toMatch(/padding:[^;]*clamp\(28px, 7vh, 72px\)/)
   })
 
   it('gives the rose air before the title', () => {
-    expect(rule('.home-rose')).toMatch(/margin:[^;]*30px/)
-    expect(rule('.home-title')).toMatch(/margin:\s*0\s+0\s+6px/)
+    expect(rule('.home-rose')).toMatch(/margin:[^;]*22px/)
+    expect(rule('.home-title')).toMatch(/margin:\s*0\s+0\s+8px/)
   })
 
   it('sizes the title with the window, between the two steps', () => {
-    expect(rule('.home-title')).toContain('clamp(18px, 2.2vh + 10px, 24px)')
+    expect(rule('.home-title')).toContain('clamp(22px, 2.4vh + 12px, 30px)')
   })
 
   it('never lets the rose paint outside the pane', () => {
@@ -97,19 +96,21 @@ describe('a short window does not centre', () => {
 })
 
 describe('the recents column and its left edge', () => {
-  it('is 400 px wide at most, and the pane at its narrowest', () => {
-    expect(rule('.home-recents')).toContain('width: min(400px, 100%)')
+  it('is the right-hand column of the dashboard grid', () => {
+    expect(rule('.home-shell')).toContain('grid-template-columns')
+    expect(rule('.home-side')).toContain('min-width: 0')
   })
 
   it('starts its heading on the same left edge as its rows', () => {
-    // The row's text sits 10 px inside it; the heading therefore does too.
-    expect(rule('.home-chat')).toMatch(/padding:\s*7px\s+10px/)
-    expect(rule('.home-kicker')).toContain('padding: 0 10px')
+    // The row's text sits 8 px inside it; the heading therefore does too.
+    expect(rule('.home-chat')).toMatch(/padding:\s*7px\s+8px/)
+    expect(rule('.home-kicker')).toContain('padding: 0 8px')
   })
 
-  it('keeps the hero centred while the column is left-aligned', () => {
-    expect(rule('.home')).toContain('align-items: center')
-    expect(rule('.home-recents')).toContain('text-align: left')
+  it('keeps the hero left-aligned in its own column and the cards as surfaces', () => {
+    expect(rule('.home-hero')).toContain('align-items: flex-start')
+    expect(rule('.home-card')).toContain('text-align: left')
+    expect(rule('.home-card')).toContain('background: var(--surface)')
   })
 })
 

@@ -1,9 +1,8 @@
 <script lang="ts">
-  // Where a blocking extension dialog appears, over everything: the first
-  // pending dialog of the foreground chat, as a modal (bits-ui Dialog: role
-  // dialog, aria-modal, the focus trapped inside). While it is open the composer
-  // behind it takes no input, and the thread keeps updating: the state keeps
-  // arriving, only the answer waits.
+  // Where an extension question appears: above the composer dock, as a non-modal
+  // floating card (the gentle-shell-gpui placement). The card sits in the chat's
+  // own dock flow, so the thread and its answer stay readable and scrollable
+  // while the question waits; the composer stays visible below it.
   //
   // Three rules live here, because all four kinds share them:
   //
@@ -15,7 +14,7 @@
   //   wire, a second click is dropped here instead of reaching the child twice.
   // - The dialog id is what the four components are keyed by, so a different
   //   question starts with an empty field even though the host stays mounted.
-  import { Dialog } from 'bits-ui'
+  import { tick } from 'svelte'
   import { dispatchIntent } from '../bridge'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
   import { answerIntent, CANCELLED } from './answer'
@@ -25,6 +24,8 @@
   import SelectDialog from './SelectDialog.svelte'
 
   let { dialog }: { dialog: DialogView | null } = $props()
+
+  let card = $state<HTMLElement | null>(null)
 
   /** The dialog this host has already answered, if it still waits for the push. */
   let answered = $state<string | null>(null)
@@ -40,36 +41,45 @@
     void dispatchIntent(answerIntent(dialog, answer))
   }
 
-  function escape(event: Event): void {
-    // The primitive would close the modal on Escape; a blocking dialog closes
-    // only when the state says so, so the key becomes the cancelled answer.
+  // Keep the keyboard in the card after the composer's own focus effect runs.
+  $effect(() => {
+    const id = dialog?.id ?? null
+    if (id === null) return
+    void tick().then(() => {
+      if (dialog?.id !== id || card === null) return
+      if (card.contains(document.activeElement)) return
+      const first = card.querySelector<HTMLElement>('input, textarea, button:not([disabled])')
+      ;(first ?? card).focus()
+    })
+  })
+
+  function escapeKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return
     event.preventDefault()
     send(CANCELLED)
   }
 </script>
 
+<svelte:window onkeydown={escapeKey} />
 {#if dialog !== null}
-  <Dialog.Root open={true}>
-    <Dialog.Portal>
-      <Dialog.Overlay class="ovl" />
-      <Dialog.Content
-        class="dlg {dialog.kind === 'Select' ? 'wide' : ''}"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeydown={escape}
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        {#key dialog.id}
-          {#if dialog.kind === 'Confirm'}
-            <ConfirmDialog {dialog} onAnswer={send} />
-          {:else if dialog.kind === 'Select'}
-            <SelectDialog {dialog} onAnswer={send} />
-          {:else if dialog.kind === 'Input'}
-            <InputDialog {dialog} onAnswer={send} />
-          {:else}
-            <EditorDialog {dialog} onAnswer={send} />
-          {/if}
-        {/key}
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  <div
+    class="dlg ask-card {dialog.kind === 'Select' ? 'wide' : ''}"
+    role="dialog"
+    aria-modal="false"
+    aria-label={dialog.title}
+    tabindex="-1"
+    bind:this={card}
+  >
+    {#key dialog.id}
+      {#if dialog.kind === 'Confirm'}
+        <ConfirmDialog {dialog} onAnswer={send} />
+      {:else if dialog.kind === 'Select'}
+        <SelectDialog {dialog} onAnswer={send} />
+      {:else if dialog.kind === 'Input'}
+        <InputDialog {dialog} onAnswer={send} />
+      {:else}
+        <EditorDialog {dialog} onAnswer={send} />
+      {/if}
+    {/key}
+  </div>
 {/if}

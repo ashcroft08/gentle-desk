@@ -12,10 +12,17 @@
     html = '',
     copyable = false,
     folder = null,
-  }: { text: string; html?: string; copyable?: boolean; folder?: string | null } = $props()
+    onOpenFile = null,
+  }: {
+    text: string
+    html?: string
+    copyable?: boolean
+    folder?: string | null
+    onOpenFile?: ((path: string) => void) | null
+  } = $props()
 </script>
 
-<Markdown {html} {folder} />
+<Markdown {html} {folder} {onOpenFile} />
 {#if copyable}
   <CopyButton {text} />
 {/if}

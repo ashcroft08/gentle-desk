@@ -43,6 +43,7 @@ describe('the Settings dialog keys', () => {
       '-1',
       '-1',
       '-1',
+      '-1',
     ])
 
     // The dialog opens on General (S1), and the arrows walk from there.

@@ -4,6 +4,8 @@
   // open and nothing else - no storage, no shortcut (S9) - and the shell mounts it
   // only while the chat is open and the header's icon says so (S3).
   import type {
+    BranchView,
+    FolderView,
     HelpersView_Serialize as Helpers,
     PanelView_Serialize as PanelView,
   } from '../contract/bindings'
@@ -22,7 +24,12 @@
     panel = null,
     helpers = null,
     selected = null,
+    folder = null,
+    branch = null,
+    openFile = null,
+    fixed = undefined,
     onShowChat = () => {},
+    onOpenFile = () => {},
   }: {
     /** The four sections the foreground chat's child answered (S4-S7). */
     panel?: PanelView | null
@@ -30,8 +37,19 @@
     helpers?: Helpers | null
     /** The agent whose thread is open, so its card stays pressed (S12). */
     selected?: string | null
+    /** The foreground chat's folder: the Cambios explorer's workspace root. */
+    folder?: FolderView | null
+    /** That folder's git branch: the Cambios footer (changes-tree-viewer S1). */
+    branch?: BranchView | null
+    /** The file open in the preview drawer, highlighted in the tree. */
+    openFile?: string | null
     /** The shell's switch to the chat, where a thread is drawn (S2, S12). */
     onShowChat?: () => void
+    /** A workspace file was picked in Cambios: the shell opens its preview. */
+    onOpenFile?: (path: string) => void
+    /** When the right rail owns the navigation, the one section to draw (with no
+     * tablist); absent keeps the panel's own tabs for the legacy layout. */
+    fixed?: PanelTab
   } = $props()
 
   /** The panel's own words in the language the app holds (0.2.0, S3, D4). */
@@ -39,6 +57,7 @@
 
   // The approved artboard opens on the agents; a click moves it from there.
   let tab = $state<PanelTab>('agents')
+  const activeTab = $derived(fixed ?? tab)
 
   // ONE clock for every label that moves (S10): a running agent's time and a
   // running job's time read this same `now`. The interval exists only while
@@ -63,7 +82,9 @@
 </script>
 
 <aside class="sp-panel" aria-label={copy.label}>
-  <PanelTabs {tab} {panel} {helpers} onSelect={(next) => (tab = next)} />
+  {#if fixed === undefined}
+    <PanelTabs {tab} {panel} {helpers} onSelect={(next) => (tab = next)} />
+  {/if}
   <!-- Every body stays mounted, one `hidden`, as the chat's views do: each tab's
        `aria-controls` names an element that is really there, and a section that
        arrives keeps its place while another is read. -->
@@ -73,10 +94,10 @@
       role="tabpanel"
       id={PANEL_BODY_IDS[item]}
       aria-labelledby={PANEL_TAB_IDS[item]}
-      hidden={tab !== item}
+      hidden={activeTab !== item}
     >
       {#if item === 'changes'}
-        <ChangesTab {panel} />
+        <ChangesTab {panel} {folder} {branch} openPath={openFile} {onOpenFile} />
       {:else if item === 'tasks'}
         <TasksTab {panel} />
       {:else if item === 'agents'}

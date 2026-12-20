@@ -1,5 +1,6 @@
 // The status row (design/composer-dock S1; sheet D of 02-mode-picker): the one
-// quiet line at the end of the thread, above the composer. It is PERMANENT - the
+// quiet line fixed above the composer, in the pane's dock outside the scrolling
+// thread. It is PERMANENT - the
 // chat always has this row, and the session mode control lives at its right edge
 // whether or not a turn is running - and only its LEFT side, the clock, belongs
 // to the turn: a thin spinner, a word and a time, sharing the reasoning row's

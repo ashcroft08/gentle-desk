@@ -530,7 +530,7 @@ fn envelope(command: &gentle_core::rpc::RpcCommand) -> serde_json::Value {
 #[test]
 fn the_desks_panel_read_writes_the_documented_snapshot_request() {
     // S4-S8: the read the panel primes itself with is the channel's own
-    // `get_snapshot`, naming exactly the four sections the panel projects, under
+    // `get_snapshot`, naming exactly the five sections the panel projects, under
     // the request id the desk's fold reads the method back out of. It runs over
     // the host's own channel, through the same typed read the shell uses.
     let (spawner, host) = live(true);
@@ -552,8 +552,8 @@ fn the_desks_panel_read_writes_the_documented_snapshot_request() {
     assert_eq!(request["method"], "get_snapshot");
     assert_eq!(
         request["params"],
-        json!({ "sections": ["todo", "changes", "jobs", "review"] }),
-        "a panel read asks for the four tabs and nothing else"
+        json!({ "sections": ["todo", "changes", "jobs", "review", "agents"] }),
+        "a panel read asks for the five sections and nothing else"
     );
     assert_eq!(
         request["requestId"], "desk-panel-get_snapshot-1",

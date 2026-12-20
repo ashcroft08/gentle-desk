@@ -37,6 +37,7 @@ const RAIL = [
   GENERAL,
   APPEARANCE,
   UPDATES,
+  'Packages',
   ACCOUNT,
   'Language',
   'Notifications',
@@ -126,7 +127,7 @@ beforeEach(() => {
 })
 
 describe('the Settings dialog', () => {
-  it('opens from the footer gear with the eight sections in its rail and General first', async () => {
+  it('opens from the sidebar with the nine sections in its rail and General first', async () => {
     const dialog = await openSettings()
 
     expect(within(dialog).getByRole('heading', { level: 2, name: TITLE })).toBeTruthy()
@@ -135,6 +136,7 @@ describe('the Settings dialog', () => {
       rail(dialog).map((entry) => entry.getAttribute('aria-selected')),
     ).toEqual([
       'true',
+      'false',
       'false',
       'false',
       'false',
@@ -174,7 +176,7 @@ describe('the Settings dialog', () => {
   it('no longer offers a Profiles section: profiles live in the chat', async () => {
     const dialog = await openSettings()
 
-    expect(rail(dialog)).toHaveLength(8)
+    expect(rail(dialog)).toHaveLength(9)
     expect(within(dialog).queryByRole('tab', { name: 'Profiles' })).toBeNull()
     expect(within(dialog).queryByText('Your agent profiles, as the terminal keeps them.')).toBeNull()
     // The pane's read is gone with it: no intent left the dialog.

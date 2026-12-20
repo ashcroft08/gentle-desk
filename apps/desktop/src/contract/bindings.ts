@@ -57,6 +57,14 @@ export const commands = {
 	 *  `ViewState.workspace_notice`.
 	 */
 	addWorkspace: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("add_workspace")),
+	workspaceMedia: (folder: string, path: string) => typedError<WorkspaceMediaView, string>(__TAURI_INVOKE("workspace_media", { folder, path })),
+	/**
+	 *  The two Tauri commands the explorer and the preview drawer call. Both run
+	 *  under `spawn_blocking`: a git listing or a disk read never blocks the window.
+	 */
+	workspaceTree: (folder: string) => typedError<WorkspaceTreeView, string>(__TAURI_INVOKE("workspace_tree", { folder })),
+	workspaceFile: (folder: string, path: string) => typedError<WorkspaceFileView, string>(__TAURI_INVOKE("workspace_file", { folder, path })),
+	workspaceWriteFile: (folder: string, path: string, content: string) => typedError<WorkspaceWriteView, string>(__TAURI_INVOKE("workspace_write_file", { folder, path, content })),
 	/**
 	 *  "Create a new folder": the user picks the PARENT, the app makes
 	 *  `<parent>/<name>` under it (Q6: never an overwrite), and the new folder
@@ -2670,6 +2678,87 @@ export type PanelAgentClockView_Serialize = {
 	ended_at: number | null,
 };
 
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ *  One subagent of the panel's live `agents` section (shell-rail-pickers-modal
+ *  T1): the safe projection the Agents modal draws beside the helpers rows.
+ */
+export type PanelAgentDetailView = PanelAgentDetailView_Serialize | PanelAgentDetailView_Deserialize;
+
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ *  One subagent of the panel's live `agents` section (shell-rail-pickers-modal
+ *  T1): the safe projection the Agents modal draws beside the helpers rows.
+ */
+export type PanelAgentDetailView_Deserialize = {
+	id: string,
+	name: string,
+	state: string,
+	step: string,
+	model: string,
+	thinking?: string | null,
+	tokens: number | null,
+	cost: number | null,
+};
+
+/**
+ *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
+ *  each one absent until the child's own answer or event carried it.
+ * 
+ *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
+ *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
+ *  the chat on screen and never a row of the one the user left. An absent tab is
+ *  a tab that draws nothing (or its dash), which is exactly how a child that does
+ *  not serve the panel degrades.
+ *  One subagent of the panel's live `agents` section (shell-rail-pickers-modal
+ *  T1): the safe projection the Agents modal draws beside the helpers rows.
+ */
+export type PanelAgentDetailView_Serialize = {
+	id: string,
+	name: string,
+	state: string,
+	step: string,
+	model: string,
+	thinking: string | null,
+	tokens: number | null,
+	cost: number | null,
+};
+
+/**  The panel's live subagents section: the items plus the session spend. */
+export type PanelAgentsView = PanelAgentsView_Serialize | PanelAgentsView_Deserialize;
+
+/**  The panel's live subagents section: the items plus the session spend. */
+export type PanelAgentsView_Deserialize = {
+	items: PanelAgentDetailView_Deserialize[],
+	active: number,
+	runs: number,
+	tokens: number | null,
+	cost: number | null,
+};
+
+/**  The panel's live subagents section: the items plus the session spend. */
+export type PanelAgentsView_Serialize = {
+	items: PanelAgentDetailView_Serialize[],
+	active: number,
+	runs: number,
+	tokens: number | null,
+	cost: number | null,
+};
+
 /**  The letter one changed file's row draws (S5), the shell's own status letters. */
 export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
 /**  A status this build does not know: drawn as `?`, never dropped. */
@@ -2700,6 +2789,23 @@ export type PanelFileView = {
 	mark: PanelChangeMark,
 	added: number,
 	deleted: number,
+};
+
+/**  One job's bounded output tail from `get_job_output`. */
+export type PanelJobOutputView = PanelJobOutputView_Serialize | PanelJobOutputView_Deserialize;
+
+/**  One job's bounded output tail from `get_job_output`. */
+export type PanelJobOutputView_Deserialize = {
+	job: PanelJobView_Deserialize,
+	output: string,
+	truncated: boolean,
+};
+
+/**  One job's bounded output tail from `get_job_output`. */
+export type PanelJobOutputView_Serialize = {
+	job: PanelJobView_Serialize,
+	output: string,
+	truncated: boolean,
 };
 
 /**  One background job of the Trabajos tab (S6), display only. */
@@ -2932,32 +3038,14 @@ export type PanelTodoView_Serialize = {
 	truncated: boolean,
 };
 
-/**
- *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
- *  each one absent until the child's own answer or event carried it.
- * 
- *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
- *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
- *  the chat on screen and never a row of the one the user left. An absent tab is
- *  a tab that draws nothing (or its dash), which is exactly how a child that does
- *  not serve the panel degrades.
- */
 export type PanelView = PanelView_Serialize | PanelView_Deserialize;
 
-/**
- *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
- *  each one absent until the child's own answer or event carried it.
- * 
- *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
- *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
- *  the chat on screen and never a row of the one the user left. An absent tab is
- *  a tab that draws nothing (or its dash), which is exactly how a child that does
- *  not serve the panel degrades.
- */
 export type PanelView_Deserialize = {
 	todo?: PanelTodoView_Deserialize | null,
 	changes?: PanelChangesView | null,
 	jobs?: PanelJobsView_Deserialize | null,
+	/**  The last job output tail the desk asked for, when a job was opened. */
+	job_output?: PanelJobOutputView_Deserialize | null,
 	review?: PanelReviewView_Deserialize | null,
 	/**
 	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
@@ -2972,22 +3060,19 @@ export type PanelView_Deserialize = {
 	 *  slice existed reads as `None`, so an older push is still a whole panel.
 	 */
 	agents?: PanelAgentClockView_Deserialize[] | null,
+	/**
+	 *  The live subagents with model, thinking and spend from the child's
+	 *  snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
+	 */
+	agent_details?: PanelAgentsView_Deserialize | null,
 };
 
-/**
- *  The status panel beside the chat (status-panel S4-S8): the four tabs' data,
- *  each one absent until the child's own answer or event carried it.
- * 
- *  This is the FOREGROUND chat's panel and nobody else's: the panel lives in that
- *  chat's state ([`gentle_core::chat::ChatState::panel`]), so a chat switch draws
- *  the chat on screen and never a row of the one the user left. An absent tab is
- *  a tab that draws nothing (or its dash), which is exactly how a child that does
- *  not serve the panel degrades.
- */
 export type PanelView_Serialize = {
 	todo: PanelTodoView_Serialize | null,
 	changes: PanelChangesView | null,
 	jobs: PanelJobsView_Serialize | null,
+	/**  The last job output tail the desk asked for, when a job was opened. */
+	job_output?: PanelJobOutputView_Serialize | null,
 	review: PanelReviewView_Serialize | null,
 	/**
 	 *  One clock per agent the Agentes tab draws (status-panel S10), keyed by the
@@ -3002,6 +3087,11 @@ export type PanelView_Serialize = {
 	 *  slice existed reads as `None`, so an older push is still a whole panel.
 	 */
 	agents?: PanelAgentClockView_Serialize[] | null,
+	/**
+	 *  The live subagents with model, thinking and spend from the child's
+	 *  snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
+	 */
+	agent_details: PanelAgentsView_Serialize | null,
 };
 
 /**
@@ -3324,6 +3414,30 @@ export type ProviderStatusView = "Ready" | "NotReady" |
  *  nobody verified them.
  */
 "Unverified" | "Invalid" | "Error";
+
+/**
+ *  The state the current views render: the foreground chat (as the app names
+ *  it, the id the sidebar passes back) with its thread, the notices, the
+ *  per-chat activity the list rows show, and the session list as a status plus
+ *  a revision. The rows themselves are not here: the sidebar asks
+ *  `sessions_window` for the page it draws (S3).
+ * 
+ *  The push size is the notices, the chats that are not idle, the tail of one
+ *  thread and the foreground chat's helper cards, never the whole `AppState`
+ *  and never the whole list (S2).
+ * 
+ *  A chat's stderr reason lines are not a slice of their own: the app keeps them
+ *  in a bounded ring but exposes them only as the reason of the death notice, so
+ *  they reach the web side inside [`NoticeView::text`] and nowhere else.
+ *  One prompt waiting above the composer (composer-queued-redesign S2): the id
+ *  the page edits it by, and the exact text it will send when its turn comes.
+ */
+export type QueuedPromptView = {
+	/**  The id the edit takes it back by; unique within a run. */
+	id: number,
+	/**  The exact prompt text that waits (the file paths it carries included). */
+	text: string,
+};
 
 /**
  *  One mode the page may ask the session to switch to (composer-dock T3b, S1).
@@ -4138,6 +4252,15 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	chat_id: string,
 } } | 
 /**
+ *  Take one waiting prompt back into the composer (composer-queued-redesign
+ *  S2): it leaves that chat's queue and the shell restores its attached
+ *  images and marker references into the draft. Nothing is sent.
+ */
+{ type: "TakeQueuedPrompt"; data: {
+	chat_id: string,
+	id: number,
+} } | 
+/**
  *  Start a NEW chat in the workspace at `path`: what the header's New
  *  session button (D2) and a workspace's own new-chat icon (D3) send. The
  *  web side decides which workspace is the current one and names it; the
@@ -4241,6 +4364,13 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 { type: "StopUpdateRun" } | 
 /**  Clear the finished update run's block from the pane. */
 { type: "ClearUpdateRun" } | 
+/**
+ *  Install or manage packages with a user-typed pi command line, rewritten
+ *  to gentle-shell and streamed into the update-run bash block.
+ */
+{ type: "RunPackageInstall"; data: {
+	line: string,
+} } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -4297,6 +4427,13 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  *  iced panel's Back sends (`crates/ui/src/app.rs`).
  */
 { type: "CloseHelper" } | 
+/**
+ *  Read one background job's bounded output tail for the foreground chat;
+ *  the answer travels back on [`PanelView::job_output`].
+ */
+{ type: "ReadJobOutput"; data: {
+	job_id: string,
+} } | 
 /**
  *  Stop the RUNNING helper whose thread is open (helper-stop S2): one helper,
  *  never the chat. The id is the one [`HelperRowView::id`] carried, and the
@@ -4864,6 +5001,15 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	chat_id: string,
 } } | 
 /**
+ *  Take one waiting prompt back into the composer (composer-queued-redesign
+ *  S2): it leaves that chat's queue and the shell restores its attached
+ *  images and marker references into the draft. Nothing is sent.
+ */
+{ type: "TakeQueuedPrompt"; data: {
+	chat_id: string,
+	id: number,
+} } | 
+/**
  *  Start a NEW chat in the workspace at `path`: what the header's New
  *  session button (D2) and a workspace's own new-chat icon (D3) send. The
  *  web side decides which workspace is the current one and names it; the
@@ -4967,6 +5113,13 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 { type: "StopUpdateRun" } | 
 /**  Clear the finished update run's block from the pane. */
 { type: "ClearUpdateRun" } | 
+/**
+ *  Install or manage packages with a user-typed pi command line, rewritten
+ *  to gentle-shell and streamed into the update-run bash block.
+ */
+{ type: "RunPackageInstall"; data: {
+	line: string,
+} } | 
 /**  Start the child of a chat that died again and reopen it (S3). */
 { type: "RestartChat"; data: {
 	chat_id: string,
@@ -5023,6 +5176,13 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  iced panel's Back sends (`crates/ui/src/app.rs`).
  */
 { type: "CloseHelper" } | 
+/**
+ *  Read one background job's bounded output tail for the foreground chat;
+ *  the answer travels back on [`PanelView::job_output`].
+ */
+{ type: "ReadJobOutput"; data: {
+	job_id: string,
+} } | 
 /**
  *  Stop the RUNNING helper whose thread is open (helper-stop S2): one helper,
  *  never the chat. The id is the one [`HelperRowView::id`] carried, and the
@@ -5594,7 +5754,12 @@ export type UpdateRunActionView = "Update" | "UpgradeShell" | "UpdateExtensions"
  *  in-app with captured output into the same `update_run` slice, so Settings
  *  draws it as a bash block instead of opening a terminal window.
  */
-"InstallD2";
+"InstallD2" | 
+/**
+ *  A package install line the user typed in the Packages section: the pi
+ *  command is rewritten to gentle-shell and streamed into the same run block.
+ */
+"InstallPackage";
 
 /**
  *  One update action run IN-APP (gentle-shell-only T3, S3): the command the pane
@@ -6085,38 +6250,8 @@ export type VersionRowView_Serialize = {
 	reason?: UpdateReasonView,
 };
 
-/**
- *  The state the current views render: the foreground chat (as the app names
- *  it, the id the sidebar passes back) with its thread, the notices, the
- *  per-chat activity the list rows show, and the session list as a status plus
- *  a revision. The rows themselves are not here: the sidebar asks
- *  `sessions_window` for the page it draws (S3).
- * 
- *  The push size is the notices, the chats that are not idle, the tail of one
- *  thread and the foreground chat's helper cards, never the whole `AppState`
- *  and never the whole list (S2).
- * 
- *  A chat's stderr reason lines are not a slice of their own: the app keeps them
- *  in a bounded ring but exposes them only as the reason of the death notice, so
- *  they reach the web side inside [`NoticeView::text`] and nowhere else.
- */
 export type ViewState = ViewState_Serialize | ViewState_Deserialize;
 
-/**
- *  The state the current views render: the foreground chat (as the app names
- *  it, the id the sidebar passes back) with its thread, the notices, the
- *  per-chat activity the list rows show, and the session list as a status plus
- *  a revision. The rows themselves are not here: the sidebar asks
- *  `sessions_window` for the page it draws (S3).
- * 
- *  The push size is the notices, the chats that are not idle, the tail of one
- *  thread and the foreground chat's helper cards, never the whole `AppState`
- *  and never the whole list (S2).
- * 
- *  A chat's stderr reason lines are not a slice of their own: the app keeps them
- *  in a bounded ring but exposes them only as the reason of the death notice, so
- *  they reach the web side inside [`NoticeView::text`] and nowhere else.
- */
 export type ViewState_Deserialize = {
 	/**
 	 *  The chosen appearance of the whole window, as the app config remembers
@@ -6339,6 +6474,12 @@ export type ViewState_Deserialize = {
 	 */
 	images_notice?: string | null,
 	/**
+	 *  The prompts of the FOREGROUND chat waiting above the composer, in FIFO
+	 *  order (composer-queued-redesign S2): up to two, editable, never in the
+	 *  thread until their turn comes. Empty with no foreground chat.
+	 */
+	queued_prompts: QueuedPromptView[],
+	/**
 	 *  What the composer's model chip shows, for the foreground chat's child
 	 *  (0.1.11). A no-foreground-chat run shows nothing, so the chip is part of
 	 *  the chat panel, not the window.
@@ -6482,21 +6623,6 @@ export type ViewState_Deserialize = {
 	welcome?: WelcomeView_Deserialize | null,
 };
 
-/**
- *  The state the current views render: the foreground chat (as the app names
- *  it, the id the sidebar passes back) with its thread, the notices, the
- *  per-chat activity the list rows show, and the session list as a status plus
- *  a revision. The rows themselves are not here: the sidebar asks
- *  `sessions_window` for the page it draws (S3).
- * 
- *  The push size is the notices, the chats that are not idle, the tail of one
- *  thread and the foreground chat's helper cards, never the whole `AppState`
- *  and never the whole list (S2).
- * 
- *  A chat's stderr reason lines are not a slice of their own: the app keeps them
- *  in a bounded ring but exposes them only as the reason of the death notice, so
- *  they reach the web side inside [`NoticeView::text`] and nowhere else.
- */
 export type ViewState_Serialize = {
 	/**
 	 *  The chosen appearance of the whole window, as the app config remembers
@@ -6718,6 +6844,12 @@ export type ViewState_Serialize = {
 	 *  shell reads the files, so the shell is what says no.
 	 */
 	images_notice: string | null,
+	/**
+	 *  The prompts of the FOREGROUND chat waiting above the composer, in FIFO
+	 *  order (composer-queued-redesign S2): up to two, editable, never in the
+	 *  thread until their turn comes. Empty with no foreground chat.
+	 */
+	queued_prompts: QueuedPromptView[],
 	/**
 	 *  What the composer's model chip shows, for the foreground chat's child
 	 *  (0.1.11). A no-foreground-chat run shows nothing, so the chip is part of
@@ -7298,6 +7430,36 @@ export type WhatsNewView_Serialize = {
 };
 
 /**
+ *  One workspace file read for the preview drawer (changes-tree-viewer T1):
+ *  bounded, UTF-8 lossy text, with binary and truncation flagged instead of
+ *  invented content.
+ */
+export type WorkspaceFileView = {
+	/**  The path requested, normalized with `/`. */
+	path: string,
+	/**  The file's text; empty when the file is binary. */
+	content: string,
+	/**  The file's real size in bytes, saturated to `u32`. */
+	size: number,
+	/**  The file was larger than the preview cap: only the first bytes are read. */
+	truncated: boolean,
+	/**  The file holds NUL bytes in its first probe and is not shown as text. */
+	binary: boolean,
+};
+
+/**
+ *  One previewable document (PDF, image) inside a workspace folder, served
+ *  through the tokenized gentle-media protocol with HTTP Range support.
+ */
+export type WorkspaceMediaView = {
+	path: string,
+	mime: string,
+	/**  Opaque `gentle-media` URL served from disk with HTTP Range support. */
+	url: string,
+	size: number,
+};
+
+/**
  *  The removal offer of one workspace (S1, S2): the chats a removal would
  *  delete, and how much they weigh. The count is what the dialog's consequence
  *  line names in bold and the bytes are what stands beside it ("2 chats
@@ -7400,6 +7562,33 @@ export type WorkspaceRowView_Serialize = {
 	available: boolean,
 	/**  Why a folder that is not available cannot host a chat. */
 	reason: string | null,
+};
+
+/**
+ *  The workspace's files as the Cambios explorer lists them
+ *  (changes-tree-viewer T1): paths relative to the chat's folder, normalized
+ *  with `/`, sorted, capped, ignore-aware when the folder is a git worktree.
+ */
+export type WorkspaceTreeView = {
+	/**  The workspace folder the list belongs to (display path). */
+	folder: string,
+	/**  The folder's display name (its last segment). */
+	name: string,
+	/**  Every file under the folder, relative and normalized with `/`. */
+	files: string[],
+	/**  The folder held more files than the contract's cap: the list is cut. */
+	truncated: boolean,
+};
+
+/**
+ *  One workspace text file saved from the editor drawer (file-preview-editor
+ *  T1): the normalized path and the bytes written.
+ */
+export type WorkspaceWriteView = {
+	/**  The path written, normalized with `/`. */
+	path: string,
+	/**  The bytes written to disk. */
+	size: number,
 };
 
 /* Tauri Specta runtime */

@@ -55,12 +55,13 @@ beforeEach(() => {
 })
 
 describe('Thread activity line', () => {
-  it('draws Working under the last message while a turn runs', () => {
-    render(Thread, {
+  it('leaves the status row to the composer dock, drawing no Working line in the thread', () => {
+    const { container } = render(Thread, {
       props: { items: [item(user('u1', 'hi'))], foregroundChat: 'chat-1', mark: 'Working' },
     })
 
-    expect(screen.getByText('Working')).toBeTruthy()
+    expect(screen.queryByText('Working')).toBeNull()
+    expect(container.querySelector('.work-line')).toBeNull()
   })
 
   it('draws Opening chat in an empty thread while the chat opens', () => {

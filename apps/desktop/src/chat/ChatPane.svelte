@@ -25,6 +25,8 @@
   import Composer from '../composer/Composer.svelte'
   import Thread from '../thread/Thread.svelte'
   import type { ThreadViewState } from '../thread/view'
+  import WorkingLine from '../thread/WorkingLine.svelte'
+  import Dialogs from '../dialogs/Dialogs.svelte'
   import NewSession from './NewSession.svelte'
   import { DOCK_MOVE_MS, flipOffset, isFreshChat, isNewSession } from './new-session'
   import type { ChatViewState } from './view'
@@ -34,6 +36,10 @@
     thread,
     visible = true,
     scrollTop = $bindable(0),
+    onOpenAgents = () => {},
+    onOpenJob = () => {},
+    onOpenActivity = () => {},
+    onOpenFile = null,
   }: {
     /** This chat's chrome: the mark the composer reads, the folder view B names. */
     chat: ChatViewState
@@ -43,6 +49,13 @@
     visible?: boolean
     /** Where the reader was in the thread, bound so a tab switch keeps it. */
     scrollTop?: number
+    /** Opens the Agents modal from the helpers popover. */
+    onOpenAgents?: () => void
+    /** Opens one background job's detail from the jobs popover. */
+    onOpenJob?: (id: string) => void
+    onOpenActivity?: (id: string) => void
+    /** Opens a workspace document clicked in the thread in the preview drawer. */
+    onOpenFile?: ((path: string) => void) | null
   } = $props()
 
   /** View B is this chat with no row at all yet (welcome-screen T3, new-chat-hero
@@ -85,6 +98,67 @@
     // that names the same chat asks nothing new.
     void chat.chat
     ensureStarted()
+  })
+
+  /**
+   * The chats whose session mode this pane already asked for, and the Opening
+   * epoch they were last asked in (composer-dock T3c). The read belongs to a
+   * chat, not to a push: once the chat's mode is answered (`sessionMode` is no
+   * longer null) it is never asked again.
+   *
+   * The mark is not always a badge: an idle chat has none. A chat already idle
+   * when the pane mounts (a stored chat opened or restored) is asked at once. A
+   * NEW chat sits idle before its lazy start, so its first idle push is skipped;
+   * every `Opening` opens a new epoch - the proof a child was asked for - and the
+   * push after it asks again. That retry also covers a first read that went
+   * unanswered because the child was not up yet.
+   */
+  const modeAsked = new Map<string, string>()
+  const modeEpoch = new Map<string, number>()
+  $effect(() => {
+    const open = chat.chat
+    const mark = chat.mark
+    const known = chat.sessionMode !== null
+    if (open === null || known) return
+    if (mark === 'Opening') {
+      modeEpoch.set(open, (modeEpoch.get(open) ?? 0) + 1)
+      return
+    }
+    const epoch = modeEpoch.get(open) ?? 0
+    // A fresh chat that has not opened yet is before its lazy start: no child
+    // to ask. Any other idle chat (stored, or restored without an Opening push)
+    // is asked now.
+    if (mark === null && isFreshChat(open) && epoch === 0) return
+    // Each (Opening epoch, mark) asks once: a read that went unanswered while
+    // the child was still coming up is retried as soon as a live mark arrives.
+    const key = `${epoch}:${mark ?? 'idle'}`
+    if (modeAsked.get(open) === key) return
+    modeAsked.set(open, key)
+    void dispatchIntent({ type: 'ReadSessionMode', data: { chat_id: open } })
+  })
+
+  // The child may not answer the first read (the stored chat goes idle right
+  // after OpenProcess, before its desktop channel is up). While the mode is
+  // still unknown, ask again on a quiet timer, bounded, until an answer lands.
+  const MODE_RETRY_MS = 1200
+  const MODE_RETRY_TRIES = 10
+  $effect(() => {
+    const open = chat.chat
+    const mark = chat.mark
+    const known = chat.sessionMode !== null
+    if (open === null || known || mark === 'Opening') return
+    let tries = 0
+    const timer = setInterval(() => {
+      if (tries >= MODE_RETRY_TRIES) {
+        clearInterval(timer)
+        return
+      }
+      tries += 1
+      if (chat.chat === open && chat.sessionMode === null && chat.mark !== 'Opening') {
+        void dispatchIntent({ type: 'ReadSessionMode', data: { chat_id: open } })
+      }
+    }, MODE_RETRY_MS)
+    return () => clearInterval(timer)
   })
 
   /** The dock that travels, and the frame it is waiting for. */
@@ -165,12 +239,12 @@
       items={thread.items}
       foregroundChat={thread.chat}
       mark={chat.mark}
-      sessionMode={chat.sessionMode}
       provisional={thread.provisional}
       userIndex={thread.index}
       threadWindow={thread.window}
       {visible}
       folder={chat.folder?.path ?? null}
+      {onOpenFile}
       bind:scrollTop
     />
   </div>
@@ -178,15 +252,33 @@
        (welcome-screen T4): an `input` event bubbles out of the box, so the first
        key typed in it asks Rust for the child. -->
   <div class="chat-pane-dock" bind:this={dock} oninput={ensureStarted}>
+    <!-- An extension question lifts above the composer dock, not over the thread. -->
+    <Dialogs dialog={chat.dialog} />
+    <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
+         clock while the chat works and the session mode control always. It sits
+         in the dock above the composer, outside the scrolling thread, so it stays
+         in place at any scroll position and is there in a new chat too. -->
+    <div class="chat-pane-status">
+      <WorkingLine
+        mark={chat.mark}
+        chatId={chat.chat}
+        sessionMode={chat.sessionMode}
+        helpers={chat.helpers}
+        jobs={chat.panel?.jobs?.jobs ?? null}
+        {onOpenAgents}
+        {onOpenJob}
+        {onOpenActivity}
+      />
+    </div>
     <Composer
       chat={chat.chat}
       mark={chat.mark}
       images={chat.images}
       imagesNotice={chat.imagesNotice}
+      queued={chat.queued}
       chip={chat.modelChip}
       contextUsage={chat.contextUsage}
       folder={chat.folder}
-      branch={chat.branch}
       voice={chat.voice}
     />
   </div>

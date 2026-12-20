@@ -470,14 +470,14 @@ impl AppStateHolder {
                 // - a WORKING chat runs one turn: the prompt is QUEUED for that
                 //   chat and dispatched when the turn ends, exactly as the desktop
                 //   composer does (S3);
-                // - a chat that already holds a queued prompt refuses a second one
-                //   with the working answer (one turn at a time).
-                let (ended, opening, queued, room) = {
+                // - a chat that already holds two queued prompts refuses a third
+                //   with the working answer (composer-queued-redesign S2).
+                let (ended, opening, full, room) = {
                     let app = lock(&self.app);
                     (
                         app.chats.is_ended(&chat),
                         app.chats.is_opening(&chat),
-                        app.chats.is_queued(&chat),
+                        app.chats.is_queue_full(&chat),
                         !self.live_cap_refuses(&app),
                     )
                 };
@@ -503,7 +503,7 @@ impl AppStateHolder {
                         restart: ended,
                     });
                 }
-                if queued {
+                if full {
                     return Err(Complaint::Working);
                 }
                 Ok(Plan::Act {

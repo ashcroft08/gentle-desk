@@ -342,6 +342,44 @@ enum Slice {
     None,
 }
 
+/// What one fold does to the parked attachments of queued prompts
+/// (composer-queued-redesign S2): read from the input before the fold consumes it.
+enum QueueImages {
+    None,
+    Park(gentle_app::ChatId),
+    Unpark(gentle_app::ChatId, u32),
+    Drop(gentle_app::ChatId),
+    DropAll,
+}
+
+fn queue_image_action(input: &gentle_app::Input, previous: &gentle_app::AppState) -> QueueImages {
+    use gentle_app::Intent;
+    match input {
+        gentle_app::Input::Intent(Intent::SendPrompt(_)) => previous
+            .chats
+            .foreground()
+            .cloned()
+            .map(QueueImages::Park)
+            .unwrap_or(QueueImages::None),
+        gentle_app::Input::Intent(Intent::SendPromptTo { chat, .. }) => {
+            QueueImages::Park(chat.clone())
+        }
+        gentle_app::Input::Intent(Intent::TakeQueuedPrompt { chat, id }) => {
+            QueueImages::Unpark(chat.clone(), *id)
+        }
+        gentle_app::Input::Intent(Intent::Abort) => previous
+            .chats
+            .foreground()
+            .cloned()
+            .map(QueueImages::Drop)
+            .unwrap_or(QueueImages::None),
+        gentle_app::Input::Intent(Intent::AbortChat(chat))
+        | gentle_app::Input::Intent(Intent::CloseChat(chat)) => QueueImages::Drop(chat.clone()),
+        gentle_app::Input::Intent(Intent::CloseAllChats) => QueueImages::DropAll,
+        _ => QueueImages::None,
+    }
+}
+
 impl AppStateHolder {
     /// A holder for a run whose config file was read at startup, before any
     /// lock existed.
@@ -1262,6 +1300,9 @@ impl AppStateHolder {
             // Nor does the folder the workspace handed it before its session
             // existed (composer-dock L12).
             self.forget_folder_hint(chat);
+            // A closed chat's waiting prompts drop with it, and so do the
+            // attachments parked with them (composer-queued-redesign S2).
+            self.images.drop_queued(chat.as_str());
         }
         // A fresh chat that just became the stored chat of its session file is
         // the SAME chat under a new id (composer-dock L12): what the shell keeps
@@ -1308,7 +1349,9 @@ impl AppStateHolder {
             speak(&mut app, language);
             let previous = app.clone();
             let full = revision::folds_the_list(&input);
+            let queue_images = queue_image_action(&input, &previous);
             let (mut state, effects) = gentle_app::update_chats(previous.clone(), input);
+            self.apply_queue_images(queue_images, &previous, &state);
             // A rekey that really moved the chat is remembered for the phone's old
             // topic and old-route actions (phone-new-chat S1, L7).
             if let Some((from, to)) = &rekey {
@@ -1391,6 +1434,39 @@ impl AppStateHolder {
             mark_moved,
             commands: chat_commands,
             phone_commands,
+        }
+    }
+
+    /// Keeps the shell's parked queued attachments aligned with the reducer's
+    /// queue (composer-queued-redesign S2): park a just-queued prompt's pending
+    /// attachments under its id, give a taken prompt's attachments back to the
+    /// composer, or drop a cancelled chat's parked groups.
+    fn apply_queue_images(
+        &self,
+        action: QueueImages,
+        before: &gentle_app::AppState,
+        after: &gentle_app::AppState,
+    ) {
+        match action {
+            QueueImages::Park(chat) => {
+                let known: Vec<u32> = before
+                    .chats
+                    .queued_prompts(&chat)
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect();
+                if let Some((id, _)) = after.chats.queued_prompts(&chat).into_iter().last() {
+                    if !known.contains(&id) {
+                        self.images.park(chat.as_str(), id);
+                    }
+                }
+            }
+            QueueImages::Unpark(chat, id) => {
+                self.images.unpark(chat.as_str(), id);
+            }
+            QueueImages::Drop(chat) => self.images.drop_queued(chat.as_str()),
+            QueueImages::DropAll => self.images.drop_all_queued(),
+            QueueImages::None => {}
         }
     }
 
@@ -1890,7 +1966,7 @@ mod tests {
         let asked = panel_requests(&commands);
         assert_eq!(
             asked[0]["params"],
-            serde_json::json!({ "sections": ["todo", "changes", "jobs", "review"] }),
+            serde_json::json!({ "sections": ["todo", "changes", "jobs", "review", "agents"] }),
             "the snapshot ask is the section list the panel projects"
         );
         assert_eq!(
@@ -2116,6 +2192,12 @@ mod tests {
                 delta: "respuesta anterior".into(),
             }),
         });
+        // The turn ends: the waiting prompt is released and its user row lands in
+        // the thread now (composer-queued-redesign S2).
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: RpcEvent::AgentEnd { will_retry: None },
+        });
         let attachment = Attachment {
             id: "img-1".into(),
             name: "captura.png".into(),
@@ -2130,8 +2212,8 @@ mod tests {
         let sent = holder.images().sent(chat.as_str());
         assert_eq!(
             sent.keys().map(String::as_str).collect::<Vec<_>>(),
-            vec!["msg-0"],
-            "the queued user message keeps its thumbnails, not the reply"
+            vec!["msg-1"],
+            "the released user message keeps its thumbnails, not the earlier reply"
         );
     }
 }

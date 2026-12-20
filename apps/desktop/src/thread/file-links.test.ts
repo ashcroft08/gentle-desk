@@ -41,6 +41,26 @@ describe('the path detector', () => {
     expect(filePathOf('C:\\Users\\ana\\informe.pdf')).toBe('C:\\Users\\ana\\informe.pdf')
     expect(filePathOf('/home/ana/notas.txt')).toBe('/home/ana/notas.txt')
     expect(filePathOf('  src/main.rs  ')).toBe('src/main.rs')
+    // Bare root documents named even without a folder separator.
+    expect(filePathOf('README.md')).toBe('README.md')
+    expect(filePathOf('release-notes.pdf')).toBe('release-notes.pdf')
+  })
+
+  it('opens workspace documents in the preview drawer and strips :line suffixes', () => {
+    const opened: string[] = []
+    const anchor = document.createElement('a')
+    anchor.setAttribute('href', 'docs/guia.md:42')
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'target', { value: anchor })
+    linkClickHandler(event, 'C:\\dev\\workspace', (path) => opened.push(path))
+    expect(opened).toEqual(['docs/guia.md'])
+
+    const absolute = document.createElement('a')
+    absolute.setAttribute('href', 'C:\\dev\\workspace\\docs\\informe.pdf')
+    const event2 = new MouseEvent('click', { bubbles: true, cancelable: true })
+    Object.defineProperty(event2, 'target', { value: absolute })
+    linkClickHandler(event2, 'C:\\dev\\workspace', (path) => opened.push(path))
+    expect(opened).toEqual(['docs/guia.md', 'docs/informe.pdf'])
   })
 
   it('rejects commands, URLs, schemes and plain inline code', () => {

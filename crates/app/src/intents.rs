@@ -150,12 +150,14 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
         | Intent::OpenChatInBackground(_)
         | Intent::OpenNewChat
         | Intent::EnsureStarted(_)
+        | Intent::TakeQueuedPrompt { .. }
         | Intent::RestartChat(_)
         | Intent::CloseChat(_)
         | Intent::CloseAllChats
         | Intent::SendPromptTo { .. }
         | Intent::AbortChat(_)
-        | Intent::AnswerDialogOf { .. } => (state, Vec::new()),
+        | Intent::AnswerDialogOf { .. }
+        | Intent::ReadJobOutput(_) => (state, Vec::new()),
     }
 }
 

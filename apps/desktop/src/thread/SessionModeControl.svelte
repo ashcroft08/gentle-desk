@@ -30,7 +30,7 @@
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { threadCopy } from './copy'
-  import { MODE_CHOICES, modeIsDanger, modeLabel } from './session-mode'
+  import { MODE_CHOICES, modeIcon, modeLabel, modeTone } from './session-mode'
   import SessionModeMenu from './SessionModeMenu.svelte'
 
   let {
@@ -151,9 +151,9 @@
     {#if sessionMode !== null}
       <button
         type="button"
-        class="mode"
-        class:hot={modeIsDanger(sessionMode.mode)}
+        class="mode tone-{modeTone(sessionMode.mode)}"
         class:wait={pending}
+        data-tip={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-busy={pending}
@@ -161,11 +161,10 @@
         bind:this={button}
         onclick={toggle}
       >
-        <span class="mv">{label}</span>
         {#if pending}
           <span class="dots" aria-hidden="true"></span>
         {:else}
-          <Icon name="chevronDown" size={9} />
+          <Icon name={modeIcon(sessionMode.mode)} size={15} />
         {/if}
       </button>
     {/if}

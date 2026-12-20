@@ -7,6 +7,7 @@
   import { dispatchIntent } from '../bridge'
   import type { ModelChipView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
+  import EffortPicker from './EffortPicker.svelte'
   import PillSelect from './PillSelect.svelte'
   import { composerCopy } from './copy'
 
@@ -20,7 +21,7 @@
     (chip?.models ?? []).map((model) => ({
       value: `${model.provider}/${model.model_id}`,
       label: model.name,
-      hint: model.provider,
+      hint: model.provider === 'acp' ? undefined : model.provider,
     })),
   )
   const current = $derived(
@@ -28,9 +29,7 @@
       ? null
       : `${chip.current.provider}/${chip.current.model_id}`,
   )
-  const levels = $derived(
-    (chip?.thinking_levels ?? []).map((level) => ({ value: level, label: level })),
-  )
+  const levels = $derived(chip?.thinking_levels ?? [])
   const level = $derived(chip?.thinking_level ?? null)
 
   function choseModel(value: string): void {
@@ -60,14 +59,7 @@
         onchange={choseModel}
       />
       {#if levels.length > 0}
-        <PillSelect
-          label={copy.levelLabel}
-          value={level}
-          options={levels}
-          faint
-          glyph="effort"
-          onchange={choseLevel}
-        />
+        <EffortPicker label={copy.levelLabel} {levels} value={level} onchange={choseLevel} />
       {/if}
     {:else if status === 'Loading' || status === 'Unknown'}
       <p class="state">{copy.modelsLoading}</p>

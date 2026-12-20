@@ -34,6 +34,20 @@ export async function addWorkspace(): Promise<void> {
  * bounded `d2 version` probe. `null` when the command could not run at all, so
  * the pane says it could not read it instead of inventing a state.
  */
+/**
+ * Runs a package command the user typed in Settings: the line is validated and
+ * rewritten to gentle-shell by Rust, and its output streams into `update_run`.
+ * Answers `null` when accepted, or the error word to draw under the field.
+ */
+export async function runPackageInstall(line: string): Promise<string | null> {
+  try {
+    await commands.dispatchIntent({ type: 'RunPackageInstall', data: { line } })
+    return null
+  } catch (error) {
+    return typeof error === 'string' ? error : error instanceof Error ? error.message : String(error)
+  }
+}
+
 export async function d2CliStatus(): Promise<D2CliView | null> {
   try {
     return await commands.d2CliStatus()

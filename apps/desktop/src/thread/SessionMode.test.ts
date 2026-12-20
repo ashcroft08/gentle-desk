@@ -20,13 +20,17 @@ import { tick } from 'svelte'
 import type {
   ChatActivityMark,
   SessionModeView_Serialize as SessionModeView,
+  ViewState_Serialize,
 } from '../contract/bindings'
-import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
-import Thread from './Thread.svelte'
+import { activity, handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
+import ChatPane from '../chat/ChatPane.svelte'
+import { chatOf } from '../chat/view'
+import { threadOf } from '../thread/view'
 import WorkingLine from './WorkingLine.svelte'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
+vi.mock('@tauri-apps/api/webview', () => import('../test-support/webview').then((m) => m.webviewModule()))
 
 /** A mode view as the shell pushes it. */
 function mode(over: Partial<SessionModeView> = {}): SessionModeView {
@@ -109,20 +113,23 @@ describe('the session mode control', () => {
     ]
     for (const [wire, label] of cases) {
       const drawn = draw(mode({ mode: wire }))
-      expect(control(drawn.container)!.textContent).toContain(label)
+      const button = control(drawn.container)!
+      expect(button.getAttribute('data-tip')).toBe(label)
+      expect(button.getAttribute('aria-label')).toContain(label)
+      expect(button.querySelector('svg')).toBeTruthy()
       cleanup()
     }
   })
 
-  it('tones YOLO and Super YOLO as danger and leaves Normal and Auto quiet', () => {
-    for (const [wire, hot] of [
-      ['normal', false],
-      ['auto', false],
-      ['yolo', true],
-      ['super-yolo', true],
+  it('tones each mode by its role: quiet Normal, accent Auto, warning YOLO, danger Super YOLO', () => {
+    for (const [wire, tone] of [
+      ['normal', 'tone-quiet'],
+      ['auto', 'tone-accent'],
+      ['yolo', 'tone-warning'],
+      ['super-yolo', 'tone-danger'],
     ] as const) {
       const drawn = draw(mode({ mode: wire }))
-      expect(control(drawn.container)!.classList.contains('hot')).toBe(hot)
+      expect(control(drawn.container)!.classList.contains(tone)).toBe(true)
       cleanup()
     }
   })
@@ -237,14 +244,14 @@ describe('the session mode control', () => {
     // Sent, but nothing is shown as changed before the channel confirms.
     expect(writes()).toHaveLength(1)
     const button = control(drawn.container)!
-    expect(button.textContent).toContain('Normal')
+    expect(button.getAttribute('aria-label')).toContain('Normal')
     expect(button.getAttribute('aria-busy')).toBe('true')
     expect(button.querySelector('.dots')).not.toBeNull()
 
     // A push that answers the write ends the wait, with the mode it reported.
     await drawn.rerender({ mark: 'Working', chatId: 'chat-1', sessionMode: mode({ mode: 'auto', attempt: 1 }) })
 
-    expect(control(drawn.container)!.textContent).toContain('Auto')
+    expect(control(drawn.container)!.getAttribute('aria-label')).toContain('Auto')
     expect(control(drawn.container)!.getAttribute('aria-busy')).toBe('false')
     expect(control(drawn.container)!.querySelector('.dots')).toBeNull()
   })
@@ -263,7 +270,7 @@ describe('the session mode control', () => {
     await tick()
 
     expect(control(drawn.container)!.getAttribute('aria-busy')).toBe('false')
-    expect(control(drawn.container)!.textContent).toContain('Normal')
+    expect(control(drawn.container)!.getAttribute('aria-label')).toContain('Normal')
     expect(writes()).toHaveLength(1)
   })
 
@@ -292,7 +299,7 @@ describe('the session mode control', () => {
     expect(alert.textContent).toContain('permission_denied')
     expect(alert.textContent).toContain('Still on Normal.')
     // The mode itself is left exactly as it was.
-    expect(control(drawn.container)!.textContent).toContain('Normal')
+    expect(control(drawn.container)!.getAttribute('aria-label')).toContain('Normal')
   })
 
   it('shows a code it does not know exactly as the shell spelled it', async () => {
@@ -336,7 +343,7 @@ describe('the session mode control', () => {
 
       // Sheet D: the row is permanent, and the control sits on it while idle.
       expect(row).not.toBeNull()
-      expect(control(container)!.textContent).toContain('YOLO')
+      expect(control(container)!.getAttribute('aria-label')).toContain('YOLO')
       // Idle left side: no spinner, no word, no seconds, no placeholder.
       expect(row.children).toHaveLength(1)
       expect(row.querySelector('.spin')).toBeNull()
@@ -373,31 +380,87 @@ describe('the session mode control', () => {
   })
 })
 
+/** The chat pane's two slices for one pushed state. */
+function pane(over: Partial<ViewState_Serialize> = {}) {
+  const state = viewState(over)
+  return { chat: chatOf(state), thread: threadOf(state) }
+}
+
 describe('the mode read', () => {
   it('asks the chat for its mode once, however many pushes arrive', async () => {
-    const props = { items: [], foregroundChat: 'chat-1', mark: 'Working' as const }
-    const drawn = render(Thread, { props })
+    const props = pane({
+      foreground_chat: 'chat-1',
+      activity: [activity('chat-1', 'Working')],
+    })
+    const drawn = render(ChatPane, { props })
 
     expect(reads()).toEqual([{ type: 'ReadSessionMode', data: { chat_id: 'chat-1' } }])
 
-    for (let push = 0; push < 5; push += 1) await drawn.rerender({ ...props })
+    for (let push = 0; push < 5; push += 1) await drawn.rerender(props)
 
     expect(reads()).toHaveLength(1)
   })
 
   it('reads a chat the first time its mark is live, never while it is opening', async () => {
-    const drawn = render(Thread, {
-      props: { items: [], foregroundChat: 'chat-1', mark: 'Opening' as const },
+    const drawn = render(ChatPane, {
+      props: pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Opening')] }),
     })
     expect(reads()).toEqual([])
 
-    await drawn.rerender({ items: [], foregroundChat: 'chat-1', mark: 'Working' as const })
+    await drawn.rerender(pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Working')] }))
     expect(reads()).toHaveLength(1)
 
     // A second chat is its own question, and a return to the first one is not.
-    await drawn.rerender({ items: [], foregroundChat: 'chat-2', mark: 'Working' as const })
+    await drawn.rerender(pane({ foreground_chat: 'chat-2', activity: [activity('chat-2', 'Working')] }))
     expect(reads()).toHaveLength(2)
-    await drawn.rerender({ items: [], foregroundChat: 'chat-1', mark: 'Working' as const })
+    await drawn.rerender(pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Working')] }))
     expect(reads()).toHaveLength(2)
+  })
+
+  it('reads a stored chat that is already idle when the pane mounts, with no Opening push', () => {
+    render(ChatPane, { props: pane({ foreground_chat: 'chat-1' }) })
+
+    expect(reads()).toEqual([{ type: 'ReadSessionMode', data: { chat_id: 'chat-1' } }])
+  })
+
+  it('asks again after a new Opening when the first read went unanswered', async () => {
+    const drawn = render(ChatPane, { props: pane({ foreground_chat: 'chat-1' }) })
+    expect(reads()).toHaveLength(1)
+
+    await drawn.rerender(pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Opening')] }))
+    expect(reads()).toHaveLength(1)
+
+    await drawn.rerender(pane({ foreground_chat: 'chat-1' }))
+    expect(reads()).toHaveLength(2)
+  })
+
+  it('retries when a live mark arrives after an unanswered idle read', async () => {
+    const drawn = render(ChatPane, { props: pane({ foreground_chat: 'chat-1' }) })
+    expect(reads()).toHaveLength(1)
+
+    await drawn.rerender(pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Working')] }))
+    expect(reads()).toHaveLength(2)
+
+    // The same mark across many pushes still asks once for that mark.
+    for (let push = 0; push < 3; push += 1) {
+      await drawn.rerender(pane({ foreground_chat: 'chat-1', activity: [activity('chat-1', 'Working')] }))
+    }
+    expect(reads()).toHaveLength(2)
+  })
+
+  it('reads a new chat\u2019s mode once its child is up, though no turn has run', async () => {
+    // A fresh chat is idle from the start: before its lazy start nothing can
+    // answer; Opening proves the start was asked, and the idle push after it
+    // proves the child is live, so the mode is read without waiting for a turn.
+    const drawn = render(ChatPane, {
+      props: pane({ foreground_chat: 'new-1', foreground_fresh: true }),
+    })
+    expect(reads()).toEqual([])
+
+    await drawn.rerender(pane({ foreground_chat: 'new-1', foreground_fresh: true, activity: [activity('new-1', 'Opening')] }))
+    expect(reads()).toEqual([])
+
+    await drawn.rerender(pane({ foreground_chat: 'new-1', foreground_fresh: true }))
+    expect(reads()).toEqual([{ type: 'ReadSessionMode', data: { chat_id: 'new-1' } }])
   })
 })

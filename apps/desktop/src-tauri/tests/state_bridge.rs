@@ -135,6 +135,8 @@ fn the_view_state_slice_has_no_invented_fields() {
             // refused.
             images: Vec::new(),
             images_notice: None,
+            // No prompt waits above the composer with no chat open.
+            queued_prompts: Vec::new(),
             // No child has answered anything yet, so the chip starts unknown.
             model_chip: ModelChipView {
                 status: ModelListStatusView::Unknown,

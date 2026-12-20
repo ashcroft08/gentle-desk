@@ -23,12 +23,13 @@ use crate::contract::{
     AuthView, BranchView, ChatActivityMark, ChatActivityView, ChatItemView, ChatProfileView,
     ContextUsageView, FolderView, FontSizeView, FontView, ImageView, LanguageView, ModelChipView,
     ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
-    NotificationsMode, PanelAgentClockView, PanelChangeMark, PanelChangesView, PanelFileView,
-    PanelJobView, PanelJobsView, PanelReviewEffective, PanelReviewSource, PanelReviewView,
-    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
-    PhoneView, SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdateRunView, UpdatesView,
-    UsageView, UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView,
-    VoiceView, WelcomeView, WhatsNewView,
+    NotificationsMode, PanelAgentClockView, PanelAgentDetailView, PanelAgentsView, PanelChangeMark,
+    PanelChangesView, PanelFileView, PanelJobOutputView, PanelJobView, PanelJobsView,
+    PanelReviewEffective, PanelReviewSource, PanelReviewView, PanelRootView, PanelTodoItemView,
+    PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView, PhoneView, QueuedPromptView,
+    SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdateRunView, UpdatesView, UsageView,
+    UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView, VoiceView,
+    WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -190,6 +191,18 @@ pub(crate) fn view_state(
         .chats
         .foreground()
         .map(|chat| chat.as_str().to_owned());
+    let queued_prompts: Vec<QueuedPromptView> = state
+        .chats
+        .foreground()
+        .map(|chat| {
+            state
+                .chats
+                .queued_prompts(chat)
+                .into_iter()
+                .map(|(id, text)| QueuedPromptView { id, text })
+                .collect()
+        })
+        .unwrap_or_default();
     // The Profile tab's view is the foreground chat's and nobody else's, the same
     // rule the images follow (profiles-editor T2b-2, L11): a read that lands after
     // the user moved to another chat never draws on the wrong one.
@@ -310,6 +323,7 @@ pub(crate) fn view_state(
         context_usage: context_usage_view(state),
         chat_profile,
         session_mode,
+        queued_prompts,
         panel: panel_view(state),
         voice: voice_view(state),
         auth,
@@ -478,10 +492,42 @@ fn panel_view(state: &AppState) -> PanelView {
                 })
                 .collect(),
         }),
+        job_output: panel.job_output.as_ref().map(|out| PanelJobOutputView {
+            job: PanelJobView {
+                id: out.job.id.clone(),
+                label: out.job.label.clone(),
+                status: out.job.status.clone(),
+                started_at: out.job.started_at as f64,
+                ended_at: out.job.ended_at.map(|ended| ended as f64),
+                exit_code: out.job.exit_code.map(|code| code as f64),
+            },
+            output: out.output.clone(),
+            truncated: out.truncated,
+        }),
         review: panel_review_view(panel),
         // One clock per card the Agentes tab draws, from the child's OWN frame
         // (status-panel S10): no time of this app's is ever drawn as an agent's.
         agents: Some(agent_clocks(chat)),
+        agent_details: panel.agents.as_ref().map(|agents| PanelAgentsView {
+            items: agents
+                .items
+                .iter()
+                .map(|item| PanelAgentDetailView {
+                    id: item.id.clone(),
+                    name: item.name.clone(),
+                    state: item.state.clone(),
+                    step: item.step.clone(),
+                    model: item.model.clone(),
+                    thinking: item.thinking.clone(),
+                    tokens: item.tokens,
+                    cost: item.cost,
+                })
+                .collect(),
+            active: agents.active,
+            runs: agents.runs,
+            tokens: agents.tokens,
+            cost: agents.cost,
+        }),
     }
 }
 

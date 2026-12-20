@@ -41,11 +41,20 @@ describe('composerStateOf', () => {
     })
   })
 
-  it('shows Stop and reports the queued state while a prompt waits', () => {
+  it('shows Stop while a prompt waits, and still allows a second one to queue', () => {
     expect(composerStateOf('Queued', EN)).toEqual({
       mode: 'stop',
       disabled: false,
       reason: null,
+      queued: false,
+    })
+  })
+
+  it('disables Send with its reason once two prompts already wait', () => {
+    expect(composerStateOf('Working', EN, 2)).toEqual({
+      mode: 'stop',
+      disabled: true,
+      reason: EN.queuedLimitReason,
       queued: true,
     })
   })

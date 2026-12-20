@@ -12,6 +12,7 @@ import { language, setLanguage } from '../i18n/language.svelte'
 import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
+import PANEL_SOURCE from './ProfilePanel.svelte?raw'
 import { profileCopy } from './copy'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -221,5 +222,25 @@ describe("the child's own answer to an apply that ran", () => {
     draw({ view: chatProfile({ apply_answer: null }) })
 
     expect(screen.queryByText(ANSWER[0], { normalizer: (drawn) => drawn })).toBeNull()
+  })
+
+  it('draws the answer as one bounded card with a mark and one row per note', () => {
+    draw({ view: chatProfile({ apply_answer: { notes: ANSWER } }) })
+
+    const card = document.querySelector('.pvanswers')
+    expect(card?.classList.contains('pvbanner')).toBe(true)
+    expect(card?.getAttribute('role')).toBe('status')
+    expect(card?.querySelector('svg')).not.toBeNull()
+    expect(card?.querySelectorAll('.pvanswer')).toHaveLength(ANSWER.length)
+  })
+
+  it('styles the card in the notice language instead of bare paragraphs', () => {
+    const sheet = PANEL_SOURCE.slice(PANEL_SOURCE.indexOf('<style>'), PANEL_SOURCE.indexOf('</style>'))
+    const rule = sheet.match(/\.pvanswers\s*\{([^}]*)\}/)?.[1] ?? ''
+
+    expect(rule).toContain('background: var(--surface2)')
+    expect(rule).toContain('border: 1px solid var(--border)')
+    expect(rule).toContain('box-shadow: inset 3px 0 0 var(--accent)')
+    expect(rule).toContain('overflow-y: auto')
   })
 })

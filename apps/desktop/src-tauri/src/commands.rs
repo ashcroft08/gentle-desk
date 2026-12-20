@@ -696,6 +696,44 @@ impl Bridge {
         // In-app update runs (gentle-shell-only T3, S3): the command runs on a
         // thread of its own with captured output, so the pane shows the running
         // block at once and every streamed line arrives as the next push.
+        if let UiIntent::RunPackageInstall { line } = &intent {
+            let language = self.holder.language();
+            let (command, args) = crate::update_run::package_command(line, language)?;
+            let Some((view, control)) = self.holder.begin_update_run(
+                crate::contract::UpdateRunActionView::InstallPackage,
+                command,
+            ) else {
+                return Err(messages::update_run_already_running(language).to_owned());
+            };
+            emit_view(&emit, &view)?;
+            let holder = Arc::clone(&self.holder);
+            let home_args = self.settings.paths.home_args.clone();
+            let thread_emit = Arc::clone(&emit);
+            let started = std::thread::Builder::new()
+                .name("package-run".to_owned())
+                .spawn(move || {
+                    let result = crate::update_run::run_package(
+                        &args,
+                        &home_args,
+                        language,
+                        Some(&control),
+                        &mut |line| {
+                            let view = holder.update_run_line(line.to_owned());
+                            push(&thread_emit, view);
+                        },
+                    );
+                    let view = holder.finish_update_run(result);
+                    push(&thread_emit, view);
+                });
+            if started.is_err() {
+                let failure = self.holder.finish_update_run(crate::update_run::RunResult {
+                    error: Some(messages::update_run_could_not_start(language).to_owned()),
+                    ..crate::update_run::RunResult::default()
+                });
+                push(&emit, failure);
+            }
+            return Ok(view);
+        }
         if let UiIntent::RunUpdateAction { action } = &intent {
             let action = *action;
             let language = self.holder.language();

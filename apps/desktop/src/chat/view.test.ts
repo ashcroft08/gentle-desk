@@ -44,10 +44,11 @@ describe('chatOf', () => {
       helperThread: null,
       // Nothing answered for the status panel yet (status-panel S4-S7): the four
       // sections are absent, which is what a child that does not serve it draws.
-      panel: { todo: null, changes: null, jobs: null, review: null },
+      panel: { todo: null, changes: null, jobs: null, review: null, agents: null, agent_details: null },
       dialog: null,
       images: [],
       imagesNotice: null,
+      queued: [],
       // The mock's default chip: the child's truth before it answers.
       modelChip: {
         status: { type: 'Unknown' },
@@ -73,6 +74,7 @@ describe('chatOf', () => {
       fatal: null,
       whatsNew: null,
       shell: { launcher_found: true, install: { type: 'Idle' } },
+      updates: state.updates,
       // View A's data is drawn only while no chat is open: with one, none.
       welcome: null,
     })
@@ -184,6 +186,7 @@ describe('chatOf', () => {
       dialog: null,
       images: [],
       imagesNotice: null,
+      queued: [],
       modelChip: null,
       contextUsage: null,
       folder: null,
@@ -194,6 +197,7 @@ describe('chatOf', () => {
       fatal: null,
       whatsNew: null,
       shell: { launcher_found: true, install: { type: 'Idle' } },
+      updates: null,
       // The state's own view A: null until a push carries the slice.
       welcome: null,
     })

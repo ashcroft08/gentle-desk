@@ -60,6 +60,7 @@
   import GeneralPane from './GeneralPane.svelte'
   import LanguagePane from './LanguagePane.svelte'
   import NotificationsPane from './NotificationsPane.svelte'
+  import PackagesPane from './PackagesPane.svelte'
   import PhonePane from './PhonePane.svelte'
   import { OFF_PHONE } from './phone-slice'
   import RailDot from './RailDot.svelte'
@@ -290,6 +291,8 @@
                 <FontCards font={appearance.font} font_size={appearance.font_size} />
               {:else if selected === 'updates'}
                 <UpdatesPane updates={updatesView} {updateRun} {openChats} {workingChats} refreshing={rechecking} onRefresh={again} />
+              {:else if selected === 'packages'}
+                <PackagesPane {updateRun} />
               {:else if selected === 'general'}<GeneralPane general={read.snapshot?.general ?? null} refreshing={rechecking} onRefresh={again} {updateRun} />
               {:else if selected === 'account'}
                 <AccountPane auth={authView} onRefresh={again} />

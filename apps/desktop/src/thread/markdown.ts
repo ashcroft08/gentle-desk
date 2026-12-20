@@ -23,7 +23,7 @@
 import { Marked } from 'marked'
 import { d2FenceSource, diagramMarker } from '../diagrams/marker'
 import { filePathOf } from './links'
-import { sanitizeHtml } from './sanitize'
+import { sanitizeDocumentHtml, sanitizeHtml } from './sanitize'
 
 /** Turns one top-level block's raw markdown into html. Injected by the tests. */
 export type BlockRender = (raw: string) => string
@@ -121,6 +121,38 @@ function extend(entry: Entry, text: string, render: (raw: string) => string): En
     }
   })
   return { raw: text, cut, done, open, html: '' }
+}
+
+/** The parser of a workspace markdown FILE (file-preview-editor T5): keeps an
+ * `img` tag per markdown image so the drawer can swap its src for a local
+ * media url (or the alt text), the way gentle-shell gpui shows local images. */
+const documentParser = new Marked({
+  gfm: true,
+  renderer: {
+    image: ({ href, title, text }) =>
+      `<img src="${escaped(href ?? '')}" alt="${escaped(text ?? '')}"${title ? ` title="${escaped(title)}"` : ''}>`,
+  },
+})
+
+/** One document block: a d2 fence marker, else sanitized document html. */
+function renderDocumentBlock(raw: string): string {
+  const d2 = d2FenceSource(raw)
+  if (d2 !== null) return diagramMarker(d2)
+  return sanitizeDocumentHtml(documentParser.parse(raw, { async: false }))
+}
+
+/**
+ * Renders one whole markdown document for the file drawer's preview
+ * (file-preview-editor T2/T5): every top-level block goes through the
+ * document sanitizer, which keeps benign README markup (centered divs, local
+ * images, tables) and still drops script, style, iframes and event handlers.
+ */
+export function renderMarkdownDocument(text: string): string {
+  return documentParser
+    .lexer(text)
+    .filter((token) => token.type !== 'space')
+    .map((token) => renderDocumentBlock(token.raw))
+    .join('')
 }
 
 /**

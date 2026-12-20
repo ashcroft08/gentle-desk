@@ -18,19 +18,19 @@
   import ChatPane from './chat/ChatPane.svelte'
   import FatalBanner from './chat/FatalBanner.svelte'
   import { createChatView } from './chat/view'
-  import Dialogs from './dialogs/Dialogs.svelte'
   import ViewSurfaces from './dialogs/ViewSurfaces.svelte'
   import { createViewSurfaces } from './dialogs/surfaces.svelte'
-  import ThreadDrawer from './helpers/ThreadDrawer.svelte'
-  import { closesThread, focusAgentCard, startedAtOf } from './helpers/close'
   import Notices from './notices/Notices.svelte'
   import { visibleNotices } from './notices/visible'
+  import FileDrawer from './panel/FileDrawer.svelte'
+  import AgentsDialog from './panel/AgentsDialog.svelte'
+  import PanelRail from './panel/PanelRail.svelte'
+  import { createShellState } from './panel/shell-state.svelte'
   import StatePanel from './panel/StatePanel.svelte'
   import PanelResizer from './layout/PanelResizer.svelte'
   import { panelWidths } from './layout/widths.svelte'
   import Sidebar from './sidebar/Sidebar.svelte'
   import SidebarToggle from './chat/SidebarToggle.svelte'
-  import { collapsedOf, overlayOf } from './sidebar/collapse'
   import type { Update } from '@tauri-apps/plugin-updater'
   import UpdateNotice from './update/UpdateNotice.svelte'
   import { downloadAndInstall, findUpdate } from './update/plugin'
@@ -46,6 +46,7 @@
   import { dispatchIntent, renameSession } from './bridge'
   import { language } from './i18n/language.svelte'
   import { startNotifications } from './notifications/notify'
+  import { updateWaiting } from './update/dot'
 
   const thread = createThreadView()
   const chrome = createChatView()
@@ -69,61 +70,25 @@
   // open as modal dialogs and the selected agent's thread opens in a lateral
   // drawer. Neither state is Rust's, so both survive a push and a chat switch.
   const surfaces = createViewSurfaces()
-
-  /**
-   * The agent thread the drawer draws (status-panel S11): an agents card in the
-   * panel opens it through the EXISTING SelectHelper intent, so the selection is
-   * Rust's. Only the selected card's own thread is drawn - a missing one, or one
-   * that names another helper, closes the drawer.
-   */
-  const openThread = $derived(chat.helperThread?.id === chat.selectedHelper ? chat.helperThread : null)
-
-  /** Back from an agent's thread (S11, S12): iced's CloseHelper, whose answer is the chat. */
-  const backToChat = (): void => void dispatchIntent({ type: 'CloseHelper' })
-
-  /**
-   * The open thread's own clock (S12): the child's `startedAt` for THAT agent, the
-   * same value the panel's card counts from, so both draw one number.
-   */
-  const threadStartedAt = $derived(startedAtOf(openThread?.id ?? null, chat.panel?.agents ?? null))
-
-  /** Closes the drawer from its own control or from Escape (S12, T1). */
-  function closeThread(): void {
-    if (openThread === null) return
-    const id = openThread.id
-    backToChat()
-    focusAgentCard(id)
+  /** The job whose detail the Agents modal opens on (from the jobs popover). */
+  let jobFocusId = $state<string | null>(null)
+  let activityFocusId = $state<string | null>(null)
+  function openJob(id: string): void {
+    jobFocusId = id
+    shell.state.agentsOpen = true
+  }
+  function openActivity(id: string): void {
+    activityFocusId = id
+    void dispatchIntent({ type: 'SelectHelper', data: { helper_id: id } })
+    shell.state.agentsOpen = true
   }
 
-  /**
-   * Escape closes the open drawer (S12), yielding to a dialog or a text field
-   * (`./helpers/close`), and leaves the focus on the control that opened it.
-   */
-  function escapeKey(event: KeyboardEvent): void {
-    if (openThread === null || !closesThread(event)) return
-    event.preventDefault()
-    closeThread()
-  }
-
-  /** The thread bar's stop square: that helper alone, never its neighbour. */
-  const stopHelper = (id: string): void =>
-    void dispatchIntent({ type: 'StopHelper', data: { helper_id: id } })
-
-  // The status panel beside the chat (status-panel S3): it starts open while a
-  // chat is in the foreground, and the header's icon folds and reopens it. Nothing
-  // remembers the choice - no config, no storage (S9) - so the next run starts
-  // open again.
-  let panelOpen = $state(true)
-
-  /**
-   * The header's panel icon (S3): it draws the aside and folds it away, and hiding
-   * it closes the thread it opened (S12) - a thread with no panel would have no
-   * card to press, and so no way back.
-   */
-  function togglePanel(): void {
-    panelOpen = !panelOpen
-    if (!panelOpen && openThread !== null) backToChat()
-  }
+  /** The right panel, rail, Agents modal and lateral file preview. */
+  const shell = createShellState(
+    () => model,
+    () => chat,
+  )
+  const openFile = $derived(shell.openFile)
 
   /** The header's pencil (chat-chrome-helpers S2): the same rename the row sends.
    * The header is told whether there is a chat to rename (`canRename`), so the one
@@ -132,20 +97,6 @@
     const session = chat.chat
     if (session !== null) void renameSession(session, name)
   }
-  // The sidebar's collapse (responsive-sidebar S2, S3): the width decides
-  // until the user toggles it, and a manual toggle wins for the run. The
-  // width follows the window's resizes.
-  let manualCollapsed = $state<boolean | null>(null)
-  let width = $state<number | null>(typeof window === 'undefined' ? null : window.innerWidth)
-  const sidebarCollapsed = $derived(collapsedOf(manualCollapsed, width))
-  // Narrow window, sidebar opened by hand: it floats over the chat with a scrim.
-  const sidebarOverlay = $derived(overlayOf(sidebarCollapsed, width))
-
-  $effect(() => {
-    const onResize = () => (width = window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  })
   // Where the reader was in the thread. The chat stays mounted behind the modals
   // and beside the drawer, so its place is kept.
   let threadScroll = $state(0)
@@ -199,11 +150,8 @@
   $effect(() => startNotifications({ language: () => language.current }))
 </script>
 
-<svelte:window onkeydown={escapeKey} />
-<UpdateNotice
-  state={update} onInstall={() => void install()} onRetry={() => void retry()}
-  onDismiss={() => (update = dismissed(update))}
-/>
+<svelte:window onkeydown={shell.escapeKey} />
+<UpdateNotice state={update} onInstall={() => void install()} onRetry={() => void retry()} onDismiss={() => (update = dismissed(update))} />
 {#if !chat.shell.launcher_found}
   <!-- Nothing here works without gentle-shell, so while the launcher is missing
        the install screen is what the window holds. -->
@@ -213,65 +161,73 @@
 {#if chat.fatal !== null}
   <FatalBanner text={chat.fatal} />
 {/if}
-<div class="app" class:scollapsed={sidebarCollapsed} class:soverlay={sidebarOverlay} class:panelopen={panelOpen && model.chat !== null} style="--sidebar-w: {panelWidths.sidebar}px; --status-w: {panelWidths.status}px; --thread-w: {panelWidths.thread}px">
-  <Sidebar />
-  {#if !sidebarCollapsed && !sidebarOverlay}
+<div class="app" class:scollapsed={shell.sidebarCollapsed} class:soverlay={shell.sidebarOverlay} class:panelopen={shell.state.panelOpen && model.chat !== null} style="--sidebar-w: {panelWidths.sidebar}px; --status-w: {panelWidths.status}px; --thread-w: {panelWidths.thread}px">
+  <Sidebar bind:settingsOpen={shell.state.settingsOpen} bind:engramOpen={shell.state.engramOpen} />
+  {#if !shell.sidebarCollapsed && !shell.sidebarOverlay}
     <PanelResizer kind="sidebar" label={copy.resizeSidebar} />
   {/if}
-  {#if sidebarOverlay}
+  {#if shell.sidebarOverlay}
     <!-- Click outside the floating sidebar closes it; the manual choice wins. -->
-    <button
-      type="button" class="scrim" aria-label={copy.closeSidebar}
-      onclick={() => (manualCollapsed = true)}
-    ></button>
+    <button type="button" class="scrim" aria-label={copy.closeSidebar} onclick={shell.collapseSidebar}></button>
   {/if}
   <main id="main" class="main">
     {#if model.chat === null}
       <header class="mh">
-        <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => (manualCollapsed = !sidebarCollapsed)} />
+        <SidebarToggle collapsed={shell.sidebarCollapsed} onToggle={shell.toggleSidebar} />
         <h1>{noChatTitle}</h1>
       </header>
       {#if chat.welcome === null}<p class="placeholder">{copy.noChatHint}</p>{:else}<Home welcome={chat.welcome} />{/if}
     {:else}
-      <!-- One pair per line: the header's props are a list, not a paragraph. -->
-      <ChatHeader
-        title={chat.title ?? ''} running={chat.helpers?.running ?? 0}
-        collapsed={sidebarCollapsed} panelOpen={panelOpen} profileOpen={surfaces.state.profileOpen}
-        usageOpen={surfaces.state.usageOpen}
-        onToggleSidebar={() => (manualCollapsed = !sidebarCollapsed)} onTogglePanel={togglePanel}
-        onToggleProfile={surfaces.toggleProfile} onToggleUsage={surfaces.toggleUsage}
-        onRename={renameChat} canRename={chat.chat !== null}
-      />
       {#if shownNotices.length > 0}
         <div class="notices"><Notices notices={shownNotices} /></div>
       {/if}
       <!-- The chat is always here: the modals sit over it and the agent thread
            opens in a drawer beside it, so the composer keeps its draft and the
            thread keeps its place (modals-views T1, S2). -->
-      <div class="views" class:has-thread={openThread !== null}>
+      <div class="views" class:has-thread={shell.lateralOpen}>
         <div class="view chat">
+          <!-- The chat header sits inside the chat column, so an open drawer's
+               own header shares its top line and height (--chrome-row-h). -->
+          <!-- One pair per line: the header's props are a list, not a paragraph. -->
+          <ChatHeader title={chat.title ?? ''} collapsed={shell.sidebarCollapsed} onToggleSidebar={shell.toggleSidebar} onRename={renameChat} canRename={chat.chat !== null} />
           <!-- One tree for both faces of a chat: never a second composer. -->
-          <ChatPane chat={chat} thread={model} visible={true} bind:scrollTop={threadScroll} />
+          <ChatPane chat={chat} thread={model} visible={true} bind:scrollTop={threadScroll} onOpenAgents={shell.openAgents} onOpenJob={openJob} onOpenActivity={openActivity} onOpenFile={shell.openInPanel} />
         </div>
-        {#if openThread !== null}
-          <!-- An agent's thread, opened from its card in the panel (S2, S11). -->
-          <PanelResizer kind="thread" label={copy.resizeThread} />
-          <ThreadDrawer
-            thread={openThread} startedAt={threadStartedAt}
-            onStop={stopHelper} onClose={closeThread}
-          />
+        {#if openFile !== null}
+          <!-- The workspace file preview, opened from Cambios (changes-tree-viewer T3):
+               the resizer lives inside the drawer's own wrapper at its left edge. -->
+          <div class="lateral-drawer">
+            <PanelResizer kind="thread" label={copy.resizeThread} />
+            <FileDrawer folder={openFile.folder} path={openFile.path} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
+          </div>
         {/if}
       </div>
     {/if}
   </main>
-  {#if panelOpen && model.chat !== null}
-    <!-- The status panel (S1): the third column, only beside an open chat. -->
-    <StatePanel
-      panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper}
-    />
+  {#if shell.state.panelOpen && model.chat !== null}
+    <!-- The right panel (S1): its view is chosen from the rail beside it. -->
+    <StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} onOpenFile={shell.openInPanel} fixed={shell.state.panelView === 'files' ? 'changes' : shell.state.panelView} />
     <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
+  <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->
+  <PanelRail
+    chatOpen={model.chat !== null} panelOpen={shell.state.panelOpen && model.chat !== null} view={shell.state.panelView}
+    usageOpen={surfaces.state.usageOpen} profileOpen={surfaces.state.profileOpen} agentsOpen={shell.state.agentsOpen}
+    onTogglePanel={shell.togglePanel} onSelectView={shell.selectRailView} onOpenAgents={shell.openAgents}
+    onToggleUsage={surfaces.toggleUsage} onToggleProfile={surfaces.toggleProfile}
+    onOpenEngram={() => (shell.state.engramOpen = true)} onOpenSettings={() => (shell.state.settingsOpen = true)}
+    settingsWaiting={updateWaiting(chat.updates)}
+  />
 </div>
+{#if model.chat !== null}
+  <!-- The Agents modal: picking an agent opens its thread in the lateral drawer. -->
+  <AgentsDialog bind:open={shell.state.agentsOpen} helpers={chat.helpers} panel={chat.panel} focusJob={jobFocusId} focusActivity={activityFocusId} helperThread={chat.helperThread} onSelectHelper={(id) => {
+    void dispatchIntent({ type: 'SelectHelper', data: { helper_id: id } })
+  }} onClose={() => {
+    jobFocusId = null
+    activityFocusId = null
+  }} />
+{/if}
 {#if model.chat !== null}
   <!-- Uso and Perfil open over the chat as modals, active only while open (T1). -->
   <ViewSurfaces
@@ -280,7 +236,6 @@
     onCloseUsage={surfaces.closeUsage} onCloseProfile={surfaces.closeProfile}
   />
 {/if}
-<Dialogs dialog={chat.dialog} />
 <!-- The run's own notes (S4): the slice decides WHETHER it stands, so it is a
      modal of its own, not a notice and not a dialog of any chat. -->
 <WhatsNewDialog whatsNew={chat.whatsNew} />

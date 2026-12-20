@@ -227,6 +227,10 @@ pub struct Images {
 struct Inner {
     /// The images each chat attached and has not sent yet, in attach order.
     pending: HashMap<String, Vec<Attachment>>,
+    /// The attachments of each chat's queued prompts, in queue order: one entry
+    /// per waiting prompt (an empty list for a prompt with no images) so a
+    /// release takes exactly its own group (composer-queued-redesign S2).
+    queued: HashMap<String, VecDeque<(u32, Vec<Attachment>)>>,
     /// The images each chat already sent, per message id, oldest message first.
     sent: HashMap<String, VecDeque<SentMessage>>,
     /// Where each attached image is served from. Only ids the user's own drops
@@ -390,8 +394,72 @@ impl Images {
     }
 
     /// Takes every image `chat` holds, for the send that is running now.
+    ///
+    /// A queued prompt's group comes first (FIFO with the chat's queue); when
+    /// no prompt waits, the composer's pending attachments are the send's.
     pub fn take(&self, chat: &str) -> Vec<Attachment> {
-        self.inner().pending.remove(chat).unwrap_or_default()
+        let mut inner = self.inner();
+        let mut empty = false;
+        let parked = if let Some(groups) = inner.queued.get_mut(chat) {
+            let item = groups.pop_front();
+            empty = groups.is_empty();
+            item
+        } else {
+            None
+        };
+        if empty {
+            inner.queued.remove(chat);
+        }
+        if let Some((_id, attachments)) = parked {
+            return attachments;
+        }
+        inner.pending.remove(chat).unwrap_or_default()
+    }
+
+    /// Parks `chat`'s pending attachments under the id of a prompt that just
+    /// queued: the composer stops drawing them and they travel with their own
+    /// prompt (composer-queued-redesign S2). An empty group still parks, so the
+    /// queue order stays aligned even for a prompt with no images.
+    pub fn park(&self, chat: &str, id: u32) {
+        let mut inner = self.inner();
+        let attachments = inner.pending.remove(chat).unwrap_or_default();
+        inner
+            .queued
+            .entry(chat.to_owned())
+            .or_default()
+            .push_back((id, attachments));
+    }
+
+    /// Takes the parked attachments of one waiting prompt back into the
+    /// composer's pending list, at the FRONT so the `[img#N]` markers restored
+    /// with its text keep naming the same images (composer-queued-redesign S2).
+    pub fn unpark(&self, chat: &str, id: u32) -> bool {
+        let mut inner = self.inner();
+        let removed = inner.queued.get_mut(chat).and_then(|groups| {
+            let at = groups.iter().position(|(known, _)| *known == id)?;
+            groups.remove(at)
+        });
+        let Some((_id, attachments)) = removed else {
+            return false;
+        };
+        let mut held = inner.pending.remove(chat).unwrap_or_default();
+        let mut restored = attachments;
+        restored.append(&mut held);
+        if !restored.is_empty() {
+            inner.pending.insert(chat.to_owned(), restored);
+        }
+        true
+    }
+
+    /// Drops the parked attachments of a chat whose queue was cancelled or
+    /// whose chat closed (Abort and Close), so nothing leaks behind.
+    pub fn drop_queued(&self, chat: &str) {
+        self.inner().queued.remove(chat);
+    }
+
+    /// Drops every chat's parked attachments (Close all chats).
+    pub fn drop_all_queued(&self) {
+        self.inner().queued.clear();
     }
 
     /// Moves everything `chat` holds to the id it takes when a NEW chat's child
@@ -415,6 +483,9 @@ impl Images {
         let mut inner = self.inner();
         if let Some(held) = inner.pending.remove(from) {
             inner.pending.entry(to.to_owned()).or_default().extend(held);
+        }
+        if let Some(held) = inner.queued.remove(from) {
+            inner.queued.entry(to.to_owned()).or_default().extend(held);
         }
         if let Some(sent) = inner.sent.remove(from) {
             let mut kept = inner.sent.remove(to).unwrap_or_default();

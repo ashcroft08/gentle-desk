@@ -193,6 +193,49 @@ describe('the hero of a new session', () => {
   })
 })
 
+describe('the session mode in the dock', () => {
+  const mode = { mode: 'super-yolo', refusal: null, attempt: 0 }
+
+  it('keeps the mode control fixed above the composer, outside the scrolling thread', () => {
+    const { container } = render(ChatPane, {
+      props: slices({ foreground_chat: STORED, items: ITEMS, session_mode: mode }),
+    })
+
+    const control = container.querySelector('.chat-pane-dock .chat-pane-status .work-line .mode')
+    expect(control?.getAttribute('aria-label')).toContain('Super YOLO')
+    // The thread scrolls; the control lives in the dock, so scrolling never hides it.
+    expect(container.querySelector('.thread .work-line')).toBeNull()
+  })
+
+  it('draws the control in a new chat and lets it change that chat\u2019s mode', async () => {
+    const view = slices({
+      foreground_chat: 'new-1',
+      foreground_fresh: true,
+      session_mode: { mode: 'normal', refusal: null, attempt: 0 },
+    })
+    setHandler('dispatch_intent', () => viewState())
+    const { container } = render(ChatPane, { props: view })
+
+    const button = container.querySelector('.chat-pane.is-fresh .chat-pane-status .work-line .mode') as HTMLButtonElement
+    expect(button.getAttribute('aria-label')).toContain('Normal')
+
+    await fireEvent.click(button)
+    await fireEvent.click(screen.getByRole('menuitemradio', { name: /Auto/ }))
+
+    const writes = handlerArgs('dispatch_intent')
+      .map((args) => args.intent as { type: string; data?: { chat_id?: string; mode?: string } })
+      .filter((intent) => intent.type === 'SetSessionMode')
+    expect(writes).toEqual([
+      { type: 'SetSessionMode', data: { chat_id: 'new-1', mode: 'auto' } },
+    ])
+  })
+
+  it('lines the status row up with the composer column, fresh chat included', () => {
+    expect(rule('.chat-pane-status')).toContain('width: min(var(--chat-max), calc(100% - 48px))')
+    expect(rule('.chat-pane.is-fresh .chat-pane-status')).toContain('width: min(var(--fresh-max), 100%)')
+  })
+})
+
 describe('the lazy start of a new chat', () => {
   /** The intents the pane sent, oldest first. */
   function intents(): unknown[] {
@@ -221,16 +264,18 @@ describe('the lazy start of a new chat', () => {
     expect(intents()).toEqual([started('new-1')])
   })
 
-  it('asks nothing for a stored chat, however much is typed in it', async () => {
+  it('asks no child start for a stored chat, however much is typed in it', async () => {
     // A stored chat started its child when its row was opened: the trigger is a
-    // NEW chat's, and a session path is not one.
+    // NEW chat's, and a session path is not one. (The session mode read is a
+    // different ask and is not a start.)
     const { rerender } = render(ChatPane, { props: slices({ foreground_chat: STORED }) })
     const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
+    const starts = () => intents().filter((intent) => (intent as { type: string }).type === 'EnsureStarted')
 
     await fireEvent.input(box, { target: { value: 'hola' } })
     await rerender(slices({ foreground_chat: STORED }))
 
-    expect(intents()).toEqual([])
+    expect(starts()).toEqual([])
   })
 
   it('asks for the second new chat too, and never for the first one twice', async () => {

@@ -3,6 +3,7 @@
 // dialog tests share - the rail, the one pane, and a pick of a section. Kept in
 // one place so the dialog's own test files stay about their own rules.
 import { fireEvent, render, screen, within } from '@testing-library/svelte'
+import { expect, vi } from 'vitest'
 import type {
   SettingsSnapshot_Serialize as SettingsSnapshot,
   ShellView,
@@ -43,9 +44,12 @@ export async function openSettings(
   const pushed = viewState({ shell: shell(over), total_sessions: 1, app_version: appVersion, ...view })
   serveSidebar({ view: pushed })
   setHandler('settings_snapshot', () => snapshot ?? snapshotOf(pushed))
-  render(Sidebar)
-  await fireEvent.click(await screen.findByRole('button', { name: SETTINGS_LABEL }))
-  return await screen.findByRole('dialog')
+  render(Sidebar, { props: { settingsOpen: true } })
+  const dialog = await screen.findByRole('dialog')
+  // Let the sidebar's first view push land so the dialog draws the pushed
+  // updates/auth slices, not the empty pre-read ones.
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: /New session|Nueva sesión/ })).toBeTruthy())
+  return dialog
 }
 
 /**

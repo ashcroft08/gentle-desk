@@ -20,7 +20,11 @@ vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then(
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 vi.mock('@tauri-apps/api/webview', () => import('../test-support/webview').then((m) => m.webviewModule()))
 
-type Props = { chat: string | null; mark?: ChatActivityMark | null }
+type Props = {
+  chat: string | null
+  mark?: ChatActivityMark | null
+  queued?: { id: number; text: string }[]
+}
 
 /** Draws the composer for one chat in one state. */
 function draw(props: Props) {
@@ -46,9 +50,20 @@ describe('Composer keys hint', () => {
     expect(screen.queryByText(KEYS_IDLE)).toBeNull()
   })
 
-  it('says the message is queued while the chat waits for a slot', () => {
+  it('says Enter queues while the chat waits for a slot, until two already wait', () => {
     draw({ chat: 'chat-1', mark: 'Queued' })
+    expect(screen.getByText(KEYS_WORKING)).toBeTruthy()
+    expect(screen.queryByText(KEYS_IDLE)).toBeNull()
+    cleanup()
 
+    draw({
+      chat: 'chat-1',
+      mark: 'Queued',
+      queued: [
+        { id: 1, text: 'one' },
+        { id: 2, text: 'two' },
+      ],
+    })
     expect(screen.getByText(KEYS_QUEUED)).toBeTruthy()
     expect(screen.queryByText(KEYS_IDLE)).toBeNull()
   })

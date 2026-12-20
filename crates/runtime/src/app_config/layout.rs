@@ -22,10 +22,10 @@ pub const STATUS_MIN: u32 = 280;
 pub const STATUS_DEFAULT: u32 = 320;
 pub const STATUS_MAX: u32 = 560;
 
-/// The agent/subagent thread drawer: 260px minimum, 360px default, 560px maximum.
+/// The agent/subagent thread drawer: 260px minimum, 360px default, 900px maximum.
 pub const THREAD_MIN: u32 = 260;
 pub const THREAD_DEFAULT: u32 = 360;
-pub const THREAD_MAX: u32 = 560;
+pub const THREAD_MAX: u32 = 900;
 
 /// The stored widths of the three resizable panels, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

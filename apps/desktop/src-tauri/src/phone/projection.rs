@@ -182,6 +182,11 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         // wait behind it. It is the chat's own list, never the foreground one's.
         dialogs: narrow(thread.map_or(0, |chat| chat.pending_dialogs.len())),
         agents: agents(state, thread),
+        queued_prompts: state
+            .chats
+            .queued_count(chat)
+            .try_into()
+            .unwrap_or(u32::MAX),
         // The very projection the desktop's Tareas tab draws (state-panel S4):
         // one mapping for both screens, so a phone never counts a list the
         // window counts differently (phone-todo S1).

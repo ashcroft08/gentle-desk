@@ -44,6 +44,7 @@ pub fn terminal_action(action: UpdateRunActionView) -> TerminalActionView {
         // Never routed here: `command_for_action` and `command_line` answer the
         // D2 CLI install directly (winget, not gentle-shell).
         UpdateRunActionView::InstallD2 => TerminalActionView::Update,
+        UpdateRunActionView::InstallPackage => TerminalActionView::Update,
     }
 }
 
@@ -53,6 +54,9 @@ pub fn terminal_action(action: UpdateRunActionView) -> TerminalActionView {
 pub fn command_line(action: UpdateRunActionView) -> String {
     if action == UpdateRunActionView::InstallD2 {
         return crate::d2_commands::DISPLAY_COMMAND.to_owned();
+    }
+    if action == UpdateRunActionView::InstallPackage {
+        return "gentle-shell install".to_owned();
     }
     format!(
         "gentle-shell {}",
@@ -305,6 +309,80 @@ pub fn run_action(
             error: Some(error),
         },
     }
+}
+
+/// Validates and rewrites a package command line: `pi ...` becomes
+/// `gentle-shell ...`; only the package subcommands are accepted and shell
+/// metacharacters are refused, so the child runs by argv and never through a shell.
+pub fn package_command(line: &str, language: Language) -> Result<(String, Vec<String>), String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let invalid = || {
+        if language == Language::Es {
+            "Escribe una línea como «pi install <paquete>» (solo install, remove, uninstall o list)."
+                .to_owned()
+        } else {
+            "Type a line like \"pi install <package>\" (only install, remove, uninstall or list)."
+                .to_owned()
+        }
+    };
+    if words.len() < 2 {
+        return Err(invalid());
+    }
+    let head = words[0].to_ascii_lowercase();
+    if head != "pi" && head != "gentle-shell" && head != "gentle-shell.cmd" {
+        return Err(invalid());
+    }
+    let sub = words[1].to_ascii_lowercase();
+    if !matches!(sub.as_str(), "install" | "remove" | "uninstall" | "list") {
+        return Err(invalid());
+    }
+    for word in &words[1..] {
+        if word
+            .chars()
+            .any(|c| ";&|<>`$(){}[]!\n\r\t".contains(c) || c.is_control())
+        {
+            return Err(invalid());
+        }
+    }
+    let args: Vec<String> = std::iter::once(sub)
+        .chain(words.iter().skip(2).map(|w| (*w).to_owned()))
+        .collect();
+    let display = format!("gentle-shell {}", args.join(" "));
+    Ok((display, args))
+}
+
+/// Runs one user-typed package command through the resolved launcher with the
+/// same isolated home as every other in-app run.
+pub fn run_package(
+    args: &[String],
+    home_args: &[OsString],
+    language: Language,
+    control: Option<&UpdateRunControl>,
+    on_line: &mut dyn FnMut(&str),
+) -> RunResult {
+    let env = LauncherEnv::from_process();
+    let launcher = match launcher::resolve(&env) {
+        Ok(launcher) => launcher,
+        Err(error) => {
+            return RunResult {
+                lines: Vec::new(),
+                truncated: false,
+                exit_code: None,
+                error: Some(messages::update_run_shell_not_found(
+                    language,
+                    &error.to_string(),
+                )),
+            }
+        }
+    };
+    let mut full = launcher.args.clone();
+    full.extend(crate::terminal::home_flags(home_args));
+    full.extend(args.iter().map(OsString::from));
+    let mut run = CommandRun::new(launcher.program.clone(), full).with_env(launcher.env.clone());
+    if let Some(home) = home_dir() {
+        run = run.with_cwd(home);
+    }
+    run.run(language, control, on_line)
 }
 
 /// The user's home directory, so the update does not inherit the GUI's working

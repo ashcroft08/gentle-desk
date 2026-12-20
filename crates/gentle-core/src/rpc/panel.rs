@@ -40,6 +40,8 @@ pub const GET_SNAPSHOT: &str = "get_snapshot";
 pub const GET_CHANGES: &str = "get_changes";
 /// The method that answers the session's background jobs.
 pub const LIST_JOBS: &str = "list_jobs";
+/// The method that answers one job's bounded output tail.
+pub const GET_JOB_OUTPUT: &str = "get_job_output";
 /// The method that answers the receipt-driven-development mode in effect.
 pub const GET_REVIEW_MODE: &str = "get_review_mode";
 
@@ -54,10 +56,14 @@ pub const REVIEW_MODE_CHANGED_EVENT: &str = "review_mode_changed";
 /// tabs of S4-S7. The child's contract allows sixteen; a panel read names these
 /// four and nothing else, so an answer carries no identity, no cost and no
 /// activity.
-pub const PANEL_SECTIONS: [&str; 4] = ["todo", "changes", "jobs", "review"];
+pub const PANEL_SECTIONS: [&str; 5] = ["todo", "changes", "jobs", "review", "agents"];
 
 /// The prefix of every request id the desk writes for a panel read.
 const REQUEST_PREFIX: &str = "desk-panel";
+/// The prefix of the desk request that asks one job for its output tail.
+const JOB_OUTPUT_PREFIX: &str = "desk-job-output";
+/// The one sequence number a job-output read uses (one chat, serialized client).
+const JOB_OUTPUT_SEQ: u64 = 1;
 
 /// The sequence number a desk read uses. It is fixed on purpose: one chat has
 /// one serialized client, so two reads of the same method never overlap, and the
@@ -395,6 +401,46 @@ pub struct JobRow {
     pub exit_code: Option<i64>,
 }
 
+/// One job's bounded output tail (get_job_output), parsed before it reaches the view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JobOutputPanel {
+    pub job: JobRow,
+    pub output: String,
+    pub truncated: bool,
+}
+
+impl JobOutputPanel {
+    pub(crate) fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "job_output")?;
+        let job_value = required_member(object, "job")?;
+        Ok(Self {
+            job: JobRow::of(job_value, false)?,
+            output: required_str(object, "output")?,
+            truncated: required_bool(object, "truncated")?,
+        })
+    }
+}
+
+/// The desk request that reads one background job's output tail.
+pub fn job_output_request(job_id: &str) -> Result<super::desktop::DesktopRequest, RequestError> {
+    super::desktop::DesktopRequest::new(
+        format!("{JOB_OUTPUT_PREFIX}-{JOB_OUTPUT_SEQ}"),
+        GET_JOB_OUTPUT,
+        json!({ "id": job_id }),
+    )
+}
+
+/// Whether a request id names the desk's job-output read.
+pub fn is_job_output_request_id(id: &str) -> bool {
+    let Some(rest) = id
+        .strip_prefix(JOB_OUTPUT_PREFIX)
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// The session's background jobs (S6), display only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobsPanel {
@@ -463,6 +509,105 @@ impl JobRow {
                 .transpose()?,
         })
     }
+}
+
+/// One subagent of the feed's `agents` section (desktop-feed.ts): the safe
+/// projection the modal draws beside the helpers rows (id, name/agent, state,
+/// step, model, thinking, spend).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentItem {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub step: String,
+    pub model: String,
+    pub thinking: Option<String>,
+    pub tokens: f64,
+    pub cost: f64,
+}
+
+/// The feed's `agents` section: the live subagents plus the session spend.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AgentsPanel {
+    pub items: Vec<AgentItem>,
+    pub active: u32,
+    pub runs: u32,
+    pub tokens: f64,
+    pub cost: f64,
+}
+
+impl AgentsPanel {
+    fn of_section(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "agents")?;
+        let items = required_member(object, "items")?
+            .as_array()
+            .ok_or(AnswerError::WrongType { field: "items" })?
+            .iter()
+            .map(AgentItem::of)
+            .collect::<Result<Vec<_>, _>>()?;
+        let spend = optional_member(object, "spend")?;
+        let spend_obj = match spend {
+            Some(value) if !value.is_null() => Some(as_object(value, "spend")?),
+            _ => None,
+        };
+        Ok(Self {
+            items,
+            active: u32_count(object, "active")?,
+            runs: spend_obj
+                .map(|map| u32_count(map, "runs"))
+                .transpose()?
+                .unwrap_or(0),
+            tokens: spend_obj
+                .map(|map| f64_count(map, "tokens"))
+                .transpose()?
+                .unwrap_or(0.0),
+            cost: spend_obj
+                .map(|map| f64_count(map, "cost"))
+                .transpose()?
+                .unwrap_or(0.0),
+        })
+    }
+}
+
+impl AgentItem {
+    fn of(value: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(value, "agent")?;
+        let spend = optional_member(object, "spend")?
+            .filter(|value| !value.is_null())
+            .map(|value| as_object(value, "spend"))
+            .transpose()?;
+        Ok(Self {
+            id: required_str(object, "id")?,
+            name: required_str(object, "name")?,
+            state: required_str(object, "state")?,
+            step: required_str(object, "step")?,
+            model: optional_str(object, "model")?.unwrap_or_default(),
+            thinking: optional_str(object, "thinking")?,
+            tokens: spend
+                .map(|map| f64_count(map, "tokens"))
+                .transpose()?
+                .unwrap_or(0.0),
+            cost: spend
+                .map(|map| f64_count(map, "cost"))
+                .transpose()?
+                .unwrap_or(0.0),
+        })
+    }
+}
+
+fn f64_count(map: &Map<String, Value>, key: &'static str) -> Result<f64, AnswerError> {
+    match optional_member(map, key)? {
+        None => Ok(0.0),
+        Some(value) if value.is_null() => Ok(0.0),
+        Some(value) => value
+            .as_f64()
+            .filter(|number| number.is_finite())
+            .ok_or(AnswerError::WrongType { field: "number" }),
+    }
+}
+
+fn u32_count(map: &Map<String, Value>, key: &'static str) -> Result<u32, AnswerError> {
+    Ok(u32::try_from(u64_count(map, key)?).unwrap_or(u32::MAX))
 }
 
 /// The four status words the child's registry uses.
@@ -563,11 +708,13 @@ impl ReviewPanel {
 /// An absent section is not an empty one: the panel draws nothing for a section
 /// the child never answered, which is exactly how a desk talking to an older
 /// child degrades.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PanelSnapshot {
     pub todo: Option<TodoPanel>,
     pub changes: Option<ChangesPanel>,
     pub jobs: Option<JobsPanel>,
+    pub job_output: Option<JobOutputPanel>,
+    pub agents: Option<AgentsPanel>,
     pub review: Option<ReviewPanel>,
     /// The live review sidebar state from snapshots and `session_snapshot`
     /// events (S1), kept separate from the mode in `review`. Explicit `null`
@@ -596,6 +743,10 @@ impl PanelSnapshot {
                     Some(value) if !value.is_null() => Some(JobsPanel::of_section(value)?),
                     _ => None,
                 };
+                let agents = match data.get("agents") {
+                    Some(value) if !value.is_null() => Some(AgentsPanel::of_section(value)?),
+                    _ => None,
+                };
                 // `changes` is deliberately NOT read from a snapshot: the child
                 // projects it in another shape there, and Cambios reads
                 // `get_changes`'s opaque roots and its own caps (S5).
@@ -617,6 +768,9 @@ impl PanelSnapshot {
                 }
                 if let Some(jobs) = jobs {
                     self.jobs = Some(jobs);
+                }
+                if let Some(agents) = agents {
+                    self.agents = Some(agents);
                 }
                 if let Some(review_status) = review_status {
                     self.review_status = review_status;
