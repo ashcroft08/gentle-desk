@@ -15,6 +15,7 @@ import panel from './panel.css?raw'
 import settings_packages from './settings-packages.css?raw'
 import files from './files.css?raw'
 import agents from './agents.css?raw'
+import notifications from './notifications.css?raw'
 
 export const SHEETS = [
   ['shell.css', shell],
@@ -30,6 +31,7 @@ export const SHEETS = [
   ['settings-packages.css', settings_packages],
   ['files.css', files],
   ['agents.css', agents],
+  ['notifications.css', notifications],
 ] as const
 
 export const APP_CSS = SHEETS.map(([, css]) => css).join('\n')

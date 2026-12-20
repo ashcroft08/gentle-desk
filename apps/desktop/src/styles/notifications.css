@@ -1,0 +1,169 @@
+/* The Notifications pane's shared Gentle Shell sounds card
+   (notification-sounds T3): the same raised ncard, one master switch over the
+   three alert rows (switch + tone select + Test), and the file notes. */
+.settings-pane .npane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.settings-pane .ns-card {
+  align-items: stretch;
+  gap: 10px;
+}
+
+.settings-pane .ns-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+
+.settings-pane .ns-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-pane .ns-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-pane .ns-sub {
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.settings-pane .ns-switch {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+}
+
+.settings-pane .ns-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms ease;
+}
+
+.settings-pane .ns-switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+.settings-pane .ns-switch[aria-checked='true']::after {
+  transform: translateX(16px);
+  background: var(--bg);
+}
+
+.settings-pane .ns-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-pane .ns-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-pane .ns-sm {
+  width: 30px;
+  height: 17px;
+}
+
+.settings-pane .ns-sm::after {
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+}
+
+.settings-pane .ns-sm[aria-checked='true']::after {
+  transform: translateX(13px);
+}
+
+.settings-pane .ns-rows {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-pane .ns-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-pane .ns-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.settings-pane .ns-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.settings-pane .ns-select {
+  flex: none;
+  max-width: 132px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.settings-pane .ns-select:disabled {
+  opacity: 0.55;
+}
+
+.settings-pane .ns-test {
+  flex: none;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
+.settings-pane .ns-card .note {
+  margin: 0;
+}
+
+.settings-pane .ns-card .note.ns-warn {
+  color: var(--warning);
+}
+
+.settings-pane .ns-result.err {
+  color: var(--danger);
+}
+
+.settings-pane .ns-file code {
+  font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

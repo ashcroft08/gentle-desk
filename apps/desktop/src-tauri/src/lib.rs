@@ -31,6 +31,8 @@ pub mod link;
 pub mod link_commands;
 pub mod link_opener;
 pub mod new_folder;
+pub mod notification_commands;
+pub mod notification_sound;
 pub mod path_commands;
 pub mod path_link;
 pub mod pending;
@@ -83,6 +85,12 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             workspace_files::workspace_tree,
             workspace_files::workspace_file,
             workspace_files::workspace_write_file,
+            notification_commands::notification_sounds,
+            notification_commands::set_notification_sounds_enabled,
+            notification_commands::set_notification_sounds_event,
+            notification_commands::set_notification_sounds_tone,
+            notification_commands::test_notification_sound,
+            notification_commands::play_notification_sound,
             workspace_commands::create_workspace,
             chat_rename::rename_session,
             chat_delete::delete_session,

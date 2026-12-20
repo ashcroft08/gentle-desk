@@ -13,6 +13,7 @@ pub mod chat_keys;
 pub mod chat_runtime;
 pub mod clock;
 pub mod helper_text;
+pub mod notifications;
 pub mod profiles;
 pub mod refresh_flow;
 pub mod refresh_queue;

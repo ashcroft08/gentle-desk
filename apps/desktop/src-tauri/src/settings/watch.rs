@@ -605,6 +605,7 @@ mod tests {
         let paths = SettingsPaths {
             profiles: Some(PathBuf::from("C:/cfg/profiles.json")),
             fallbacks: Some(PathBuf::from("C:/cfg/profile-fallbacks.json")),
+            notifications: Some(PathBuf::from("C:/cfg/notifications.json")),
             auth: Some(PathBuf::from("C:/agent/auth.json")),
             agent: Some(PathBuf::from("C:/agent")),
             sessions: Some(PathBuf::from("C:/agent/sessions")),

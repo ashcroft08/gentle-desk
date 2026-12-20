@@ -154,6 +154,98 @@ pub enum NotificationsMode {
     Off,
 }
 
+/// One gentle-desk alert that can play a configured Gentle Shell sound
+/// (notification-sounds T2): reply → agent.completed, needs-you →
+/// agent.attention, failure → agent.failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationAlert {
+    Reply,
+    NeedsYou,
+    Failure,
+}
+
+/// The bundled tones Gentle Shell publishes (`builtin:success|error|attention`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationBuiltInTone {
+    Success,
+    Error,
+    Attention,
+}
+
+/// What one alert's tone selector shows: off, a bundled tone, or a custom file
+/// configured in Gentle Shell (the path stays in notifications.json).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationToneView {
+    Off,
+    Success,
+    Error,
+    Attention,
+    Custom,
+}
+
+/// How the shared notifications.json read: missing, valid, or rejected as
+/// Gentle Shell would reject it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationPolicyState {
+    Missing,
+    Valid,
+    Invalid,
+    Unreadable,
+}
+
+/// One alert row of the shared sound settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct NotificationSoundRow {
+    pub alert: NotificationAlert,
+    /// Whether this alert currently has a sound (not `null` in the file).
+    pub on: bool,
+    pub tone: NotificationToneView,
+}
+
+/// The shared Gentle Shell notification sound settings the pane draws.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct NotificationSoundsView {
+    /// The notifications.json path, for the pane's file line and warnings.
+    pub file: String,
+    pub state: NotificationPolicyState,
+    /// The master sounds switch.
+    pub enabled: bool,
+    pub rows: Vec<NotificationSoundRow>,
+}
+
+/// What one per-alert Test says: it played, or why it did not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationTestOutcome {
+    Played,
+    FileMissing,
+    FileInvalid,
+    FileUnreadable,
+    SoundsOff,
+    AlertOff,
+    Busy,
+    CacheUnavailable,
+    CacheWrite,
+    NoPlayer,
+    StartFailed,
+    Exited,
+    TimedOut,
+    WaitFailed,
+}
+
+/// The outcome of one test playback, with the player's own detail line when an
+/// error carries one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct NotificationTestView {
+    pub played: bool,
+    pub outcome: NotificationTestOutcome,
+    pub detail: Option<String>,
+}
+
 /// Where Tailscale stands for the phone section (phone-access T1b, S3, S7): the
 /// facts read from `tailscale status --json`, or the reason they could not be
 /// read.

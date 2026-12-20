@@ -30,16 +30,16 @@ const EN = {
   whenUnfocused: 'When the window is not in front',
   off: 'Off',
   explain:
-    'A short tone and a system notification when a reply finishes, when the agent needs you or when something fails. They only happen while the window is not in front: with the window in front, the app stays silent.',
+    'A system notification when a reply finishes, when the agent needs you or when something fails. They only happen while the window is not in front: with the window in front, the app stays silent.',
   tryIt: 'Try it',
   sentTag: 'Sent',
-  sentLine: 'The tone played and the notification was sent.',
+  sentLine: 'The notification was sent.',
   deniedTag: 'No notification',
-  deniedLine: 'The tone played, but Windows did not allow the notification.',
+  deniedLine: 'Windows did not allow the notification.',
   deniedNote:
     'Allow notifications for Gentle Shell Desktop in Windows Settings \u203a System \u203a Notifications, then try again.',
   offReason:
-    'There is nothing to try while notifications are off. Choose \u201cWhen the window is not in front\u201d to hear the tone and see the notification.',
+    'There is nothing to try while notifications are off. Choose \u201cWhen the window is not in front\u201d to send the notification.',
 }
 
 /** The Spanish words, exactly as the artboards draw them. */
@@ -48,16 +48,16 @@ const ES = {
   whenUnfocused: 'Cuando la ventana no está al frente',
   off: 'Desactivado',
   explain:
-    'Un tono breve y un aviso del sistema cuando una respuesta termina, cuando el agente te necesita o cuando algo falla. Sólo ocurren mientras la ventana no está al frente: con la ventana al frente, la app se queda en silencio.',
+    'Un aviso del sistema cuando una respuesta termina, cuando el agente te necesita o cuando algo falla. Sólo ocurren mientras la ventana no está al frente: con la ventana al frente, la app se queda en silencio.',
   tryIt: 'Probar',
   sentTag: 'Enviado',
-  sentLine: 'El tono sonó y el aviso se envió.',
+  sentLine: 'El aviso se envió.',
   deniedTag: 'Sin aviso',
-  deniedLine: 'El tono sonó, pero Windows no permitió el aviso.',
+  deniedLine: 'Windows no permitió el aviso.',
   deniedNote:
     'Habilita las notificaciones de Gentle Shell Desktop en Ajustes de Windows \u203a Sistema \u203a Notificaciones y vuelve a probar.',
   offReason:
-    'Con los avisos desactivados no hay nada que probar. Elige \u00abCuando la ventana no está al frente\u00bb para escuchar el tono y ver el aviso.',
+    'Con los avisos desactivados no hay nada que probar. Elige \u00abCuando la ventana no está al frente\u00bb para enviar el aviso.',
 }
 
 /** The tone and the toast, as the mocked module answers. */

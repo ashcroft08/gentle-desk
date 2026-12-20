@@ -28,6 +28,7 @@
   import { language } from '../i18n/language.svelte'
   import { tryNotification } from '../notifications/try'
   import { notificationsCopy } from './notifications-copy'
+  import NotificationSoundsCard from './NotificationSoundsCard.svelte'
 
   let { notifications }: {
     /** The mode the app holds, from the live push the dialog draws. */
@@ -58,6 +59,7 @@
   }
 </script>
 
+<div class="npane">
 <div class="ncard">
 <div class="seg" role="radiogroup" aria-label={copy.group}>
   {#each MODES as mode (mode)}
@@ -95,4 +97,7 @@
   </p>
   <p class="note">{copy.deniedNote}</p>
 {/if}
+</div>
+
+<NotificationSoundsCard />
 </div>

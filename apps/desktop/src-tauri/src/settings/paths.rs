@@ -19,6 +19,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use gentle_backend::home::{self, HomeEnv};
+use gentle_runtime::notifications::FILE_NAME as NOTIFICATIONS_FILE;
 use gentle_runtime::profiles::{config_home, ConfigHomeEnv, FALLBACKS_FILE, PROFILES_FILE};
 
 /// The files the Settings pane reads, and the flags to reach the shell that
@@ -30,6 +31,10 @@ pub struct SettingsPaths {
     /// `profile-fallbacks.json` BESIDE it: the FALLBACK row's chains, from the
     /// same config home (L13). `None` whenever `profiles` is.
     pub fallbacks: Option<PathBuf>,
+    /// `notifications.json` in the same config home: Gentle Shell's shared
+    /// notification policy that gentle-desk reads and configures
+    /// (notification-sounds T2). `None` whenever `profiles` is.
+    pub notifications: Option<PathBuf>,
     /// `auth.json` in the agent directory of this run's home, `None` when no
     /// agent directory resolves.
     pub auth: Option<PathBuf>,
@@ -73,6 +78,7 @@ pub fn resolve() -> SettingsPaths {
         // chains beside the profiles (lib/model-fallback-store.ts:33-35).
         profiles: config.as_ref().map(|dir| dir.join(PROFILES_FILE)),
         fallbacks: config.as_deref().map(|dir| dir.join(FALLBACKS_FILE)),
+        notifications: config.as_deref().map(|dir| dir.join(NOTIFICATIONS_FILE)),
         auth: agent.as_ref().map(|dir| dir.join("auth.json")),
         // The sessions store is the agent directory's `sessions/`, exactly the
         // folder `sessions::startup` hands its `SessionIndex`.

@@ -65,6 +65,24 @@ export const commands = {
 	workspaceTree: (folder: string) => typedError<WorkspaceTreeView, string>(__TAURI_INVOKE("workspace_tree", { folder })),
 	workspaceFile: (folder: string, path: string) => typedError<WorkspaceFileView, string>(__TAURI_INVOKE("workspace_file", { folder, path })),
 	workspaceWriteFile: (folder: string, path: string, content: string) => typedError<WorkspaceWriteView, string>(__TAURI_INVOKE("workspace_write_file", { folder, path, content })),
+	/**  The shared sound policy, read fresh from notifications.json. */
+	notificationSounds: () => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("notification_sounds")),
+	/**  Sets the shared master sounds switch. */
+	setNotificationSoundsEnabled: (enabled: boolean) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_enabled", { enabled })),
+	/**  Turns one alert's sound on or off (a custom file survives turning it back on). */
+	setNotificationSoundsEvent: (alert: NotificationAlert, on: boolean) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_event", { alert, on })),
+	/**  Replaces one alert's sound with a bundled tone. */
+	setNotificationSoundsTone: (alert: NotificationAlert, tone: NotificationBuiltInTone) => typedError<NotificationSoundsView, string>(__TAURI_INVOKE("set_notification_sounds_tone", { alert, tone })),
+	/**
+	 *  Plays one alert's configured sound under the policy's own gates and reports
+	 *  the outcome (Settings' per-alert Test button).
+	 */
+	testNotificationSound: (alert: NotificationAlert) => __TAURI_INVOKE<NotificationTestView_Serialize>("test_notification_sound", { alert }),
+	/**
+	 *  Plays the sound configured for one alert of a real gentle-desk alert, if the
+	 *  shared policy allows it; returns at once (playback runs off the thread).
+	 */
+	playNotificationSound: (alert: NotificationAlert) => __TAURI_INVOKE<void>("play_notification_sound", { alert }),
 	/**
 	 *  "Create a new folder": the user picks the PARENT, the app makes
 	 *  `<parent>/<name>` under it (Q6: never an overwrite), and the new folder
@@ -2386,6 +2404,75 @@ export type NoticeView_Serialize = {
 	 */
 	action: NoticeActionView | null,
 };
+
+/**
+ *  One gentle-desk alert that can play a configured Gentle Shell sound
+ *  (notification-sounds T2): reply → agent.completed, needs-you →
+ *  agent.attention, failure → agent.failed.
+ */
+export type NotificationAlert = "reply" | "needs-you" | "failure";
+
+/**  The bundled tones Gentle Shell publishes (`builtin:success|error|attention`). */
+export type NotificationBuiltInTone = "success" | "error" | "attention";
+
+/**
+ *  How the shared notifications.json read: missing, valid, or rejected as
+ *  Gentle Shell would reject it.
+ */
+export type NotificationPolicyState = "missing" | "valid" | "invalid" | "unreadable";
+
+/**  One alert row of the shared sound settings. */
+export type NotificationSoundRow = {
+	alert: NotificationAlert,
+	/**  Whether this alert currently has a sound (not `null` in the file). */
+	on: boolean,
+	tone: NotificationToneView,
+};
+
+/**  The shared Gentle Shell notification sound settings the pane draws. */
+export type NotificationSoundsView = {
+	/**  The notifications.json path, for the pane's file line and warnings. */
+	file: string,
+	state: NotificationPolicyState,
+	/**  The master sounds switch. */
+	enabled: boolean,
+	rows: NotificationSoundRow[],
+};
+
+/**  What one per-alert Test says: it played, or why it did not. */
+export type NotificationTestOutcome = "played" | "file-missing" | "file-invalid" | "file-unreadable" | "sounds-off" | "alert-off" | "busy" | "cache-unavailable" | "cache-write" | "no-player" | "start-failed" | "exited" | "timed-out" | "wait-failed";
+
+/**
+ *  The outcome of one test playback, with the player's own detail line when an
+ *  error carries one.
+ */
+export type NotificationTestView = NotificationTestView_Serialize | NotificationTestView_Deserialize;
+
+/**
+ *  The outcome of one test playback, with the player's own detail line when an
+ *  error carries one.
+ */
+export type NotificationTestView_Deserialize = {
+	played: boolean,
+	outcome: NotificationTestOutcome,
+	detail?: string | null,
+};
+
+/**
+ *  The outcome of one test playback, with the player's own detail line when an
+ *  error carries one.
+ */
+export type NotificationTestView_Serialize = {
+	played: boolean,
+	outcome: NotificationTestOutcome,
+	detail: string | null,
+};
+
+/**
+ *  What one alert's tone selector shows: off, a bundled tone, or a custom file
+ *  configured in Gentle Shell (the path stays in notifications.json).
+ */
+export type NotificationToneView = "off" | "success" | "error" | "attention" | "custom";
 
 /**
  *  When the app notifies the user about a chat that needs them (notifications
