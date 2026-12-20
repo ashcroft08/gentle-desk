@@ -827,6 +827,7 @@
 
 .dlg.ask-card .opt:disabled { cursor: default; opacity: 0.6; }
 
+.dlg.ask-card .ask-free .acts { justify-content: space-between; }
 .dlg.ask-card .acts {
   margin-top: 6px;
   padding-top: 0;

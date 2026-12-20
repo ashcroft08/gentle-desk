@@ -223,6 +223,7 @@ describe('the free answer row', () => {
     expect(intents()).toEqual([])
 
     const field = screen.getByRole('textbox') as HTMLInputElement
+    expect(screen.getByRole('button', { name: 'Back to options' })).toBeTruthy()
     await fireEvent.input(field, { target: { value: 'my answer' } })
     await fireEvent.keyDown(field, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'one' })).toBeTruthy()

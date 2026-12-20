@@ -37,6 +37,7 @@
   let custom = $state('')
   let field = $state<HTMLInputElement | null>(null)
   const freeLabel = $derived(language.current === 'es' ? 'Escribe tu respuesta' : FREE_LABEL)
+  const backLabel = $derived(copy.back || (language.current === 'es' ? 'Volver a opciones' : 'Back to options'))
 
   function isFree(option: string): boolean {
     return FREE_PATTERN.test(option.trim()) || option === FREE_LABEL || option === freeLabel
@@ -137,7 +138,7 @@
       }}
     />
     <div class="acts">
-      <button class="btn ghost" type="button" onkeydown={escapeBack} onclick={back}>{copy.back}</button>
+      <button class="btn back" type="button" onkeydown={escapeBack} onclick={back}>{backLabel}</button>
       <button class="btn primary" type="button" disabled={custom.trim() === ''} onkeydown={escapeBack} onclick={submitFree}>{copy.submit}</button>
     </div>
   </div>

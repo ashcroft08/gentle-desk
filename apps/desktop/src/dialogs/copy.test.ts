@@ -24,10 +24,10 @@ vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then(
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
 /** The English dictionary, exactly as iced drew it. */
-const ENGLISH = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit', back: 'Back' }
+const ENGLISH = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit', back: 'Back to options' }
 
 /** The Spanish dictionary: neutral Spanish, no voseo and no regionalisms. */
-const SPANISH = { yes: 'Sí', no: 'No', cancel: 'Cancelar', submit: 'Enviar', back: 'Volver' }
+const SPANISH = { yes: 'Sí', no: 'No', cancel: 'Cancelar', submit: 'Enviar', back: 'Volver a opciones' }
 
 /** The one word both languages spell the same: Spanish also says "No". */
 const SAME_IN_BOTH = new Set<'yes' | 'no' | 'cancel' | 'submit' | 'back'>(['no'])
