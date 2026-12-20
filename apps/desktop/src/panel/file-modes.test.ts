@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceFileView } from '../contract/bindings'
-import { canEditFile, isMarkdownPath, isMediaPath, joinEol, lineNumbers, splitEol } from './file-modes'
+import { canEditFile, isLegacyOfficePath, isMarkdownPath, isMediaPath, isOfficePath, joinEol, lineNumbers, officeKind, splitEol } from './file-modes'
 
 function view(over: Partial<WorkspaceFileView> = {}): WorkspaceFileView {
   return { path: 'note.md', content: 'x', size: 1, truncated: false, binary: false, ...over }
@@ -40,5 +40,25 @@ describe('the gutter labels', () => {
     expect(lineNumbers('one\ntwo\n')).toBe('1\n2\n3')
     expect(lineNumbers('')).toBe('1')
     expect(lineNumbers('only')).toBe('1')
+  })
+})
+
+describe('the office document rules', () => {
+  it('recognises the three OOXML kinds and the legacy formats without preview', () => {
+    expect(officeKind('docs/informe.DOCX')).toBe('docx')
+    expect(officeKind('planilla.xlsx')).toBe('xlsx')
+    expect(officeKind('slides.pptx')).toBe('pptx')
+    expect(officeKind('docs/readme.md')).toBeNull()
+    expect(isOfficePath('planilla.xlsx')).toBe(true)
+    expect(isOfficePath('legacy.xls')).toBe(false)
+    expect(isLegacyOfficePath('legacy.xls')).toBe(true)
+    expect(isLegacyOfficePath('legacy.doc')).toBe(true)
+    expect(isLegacyOfficePath('legacy.ppt')).toBe(true)
+    expect(isLegacyOfficePath('planilla.xlsx')).toBe(false)
+  })
+
+  it('never offers the text editor for an office document', () => {
+    expect(canEditFile('informe.docx', view({ path: 'informe.docx' }))).toBe(false)
+    expect(canEditFile('planilla.xlsx', view({ path: 'planilla.xlsx' }))).toBe(false)
   })
 })

@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import FileDrawer from './FileDrawer.svelte'
 import { clearDrafts, draftOf, draftKey } from './file-drafts'
+import { docxFixture, pptxFixture, xlsxFixture } from '../test-support/office-fixture'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -29,7 +30,10 @@ beforeEach(() => {
   setHandler('workspace_file', () => file())
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('the file preview drawer', () => {
   it('is a lateral drawer headed by the file name, and reads the file through Rust', async () => {
@@ -407,6 +411,124 @@ describe('the file preview drawer', () => {
       expect(container.querySelector('.fd-ed-highlight .tok-fn')?.textContent).toBe('run'),
     )
     expect(container.querySelector('.fd-ed-highlight .tok-kw')?.textContent).toBe('function')
+  })
+
+  it('previews a DOCX through the media URL and offers opening it externally', async () => {
+    setHandler('workspace_file', () =>
+      file({ path: 'docs/informe.docx', content: '', binary: true }),
+    )
+    setHandler('workspace_media', () => ({
+      path: 'docs/informe.docx',
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      url: 'http://gentle-media.localhost/m30',
+      size: 200,
+    }))
+    setHandler('open_path', () => null)
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => docxFixture(),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'docs/informe.docx', onClose: () => {} },
+    })
+
+    await waitFor(() => expect(container.querySelector('.fd-doc .md h1')?.textContent).toBe('Informe'))
+    expect(container.textContent).toContain('Hola')
+    expect(container.querySelector('.fd-doc .md strong')?.textContent).toBe('mundo')
+    expect(container.querySelector('.fd-doc .md table')).toBeTruthy()
+    expect(container.querySelector('.fi-icon text')?.textContent).toBe('DOC')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith('http://gentle-media.localhost/m30')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Open with system app' }))
+    await waitFor(() =>
+      expect(handlerArgs('open_path')[0]).toEqual({ path: 'docs/informe.docx', folder: FOLDER }),
+    )
+  })
+
+  it('previews an XLSX as a table per sheet and a PPTX as slides', async () => {
+    setHandler('workspace_file', (args) =>
+      file({ path: String(args.path), content: '', binary: true }),
+    )
+    setHandler('workspace_media', (args) => ({
+      path: String(args.path),
+      mime: String(args.path).endsWith('.xlsx')
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      url: `http://gentle-media.localhost/${String(args.path).endsWith('.xlsx') ? 'm31' : 'm32'}`,
+      size: 100,
+    }))
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => (String(url).endsWith('m31') ? xlsxFixture() : pptxFixture()),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const sheet = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'planilla.xlsx', onClose: () => {} },
+    })
+    await waitFor(() =>
+      expect(sheet.container.querySelector('.of-sheet-name')?.textContent).toBe('Ventas'),
+    )
+    const cells = Array.from(sheet.container.querySelectorAll('.of-table td'), (cell) => cell.textContent)
+    expect(cells).toEqual(['Producto', 'Total', 'Cafe', '42'])
+    cleanup()
+
+    const deck = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'slides.pptx', onClose: () => {} },
+    })
+    await waitFor(() => expect(deck.container.querySelectorAll('.of-slide')).toHaveLength(2))
+    expect(deck.container.querySelector('.of-slide .of-title')?.textContent).toBe('Hola')
+    expect(deck.container.textContent).toContain('Punto uno')
+    expect(deck.container.querySelector('.of-slide-no')?.textContent).toBe('1')
+  })
+
+  it('shows the legacy office fallback card with the external-open action', async () => {
+    setHandler('workspace_file', () =>
+      file({ path: 'docs/viejo.doc', content: '', binary: true }),
+    )
+    setHandler('open_path', () => null)
+    const { container } = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'docs/viejo.doc', onClose: () => {} },
+    })
+
+    await waitFor(() =>
+      expect(screen.getByText('Preview is not available for this format.')).toBeTruthy(),
+    )
+    expect(container.querySelector('.of-fallback .fi-icon')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Open with system app' }))
+    await waitFor(() =>
+      expect(handlerArgs('open_path')[0]).toEqual({ path: 'docs/viejo.doc', folder: FOLDER }),
+    )
+  })
+
+  it('reports a corrupt office document and still offers opening it externally', async () => {
+    setHandler('workspace_file', () =>
+      file({ path: 'docs/roto.docx', content: '', binary: true }),
+    )
+    setHandler('workspace_media', () => ({
+      path: 'docs/roto.docx',
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      url: 'http://gentle-media.localhost/m33',
+      size: 3,
+    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      })),
+    )
+    render(FileDrawer, { props: { folder: FOLDER, path: 'docs/roto.docx', onClose: () => {} } })
+
+    await waitFor(() =>
+      expect(screen.getByText('Could not preview this document')).toBeTruthy(),
+    )
+    expect(screen.getByRole('button', { name: 'Open with system app' })).toBeTruthy()
   })
 
   it('shows the failure reason when the shell refuses the file', async () => {

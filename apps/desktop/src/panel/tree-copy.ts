@@ -38,6 +38,12 @@ export interface TreeCopy {
   savedFile: string
   unsavedChanges: string
   saveFailed: string
+  officeLoading: string
+  officeFailed: string
+  officeUnsupported: string
+  officeTruncated: string
+  officeEmpty: string
+  openExternally: string
 }
 
 const ENGLISH: TreeCopy = {
@@ -76,6 +82,12 @@ const ENGLISH: TreeCopy = {
   savedFile: 'Saved',
   unsavedChanges: 'Unsaved changes',
   saveFailed: 'Could not save this file',
+  officeLoading: 'Reading document...',
+  officeFailed: 'Could not preview this document',
+  officeUnsupported: 'Preview is not available for this format.',
+  officeTruncated: 'Showing part of this document.',
+  officeEmpty: 'This document has no content.',
+  openExternally: 'Open with system app',
 }
 
 const SPANISH: TreeCopy = {
@@ -114,6 +126,12 @@ const SPANISH: TreeCopy = {
   savedFile: 'Guardado',
   unsavedChanges: 'Cambios sin guardar',
   saveFailed: 'No se pudo guardar este archivo',
+  officeLoading: 'Leyendo documento...',
+  officeFailed: 'No se pudo previsualizar este documento',
+  officeUnsupported: 'Vista previa no disponible para este formato.',
+  officeTruncated: 'Se muestra una parte de este documento.',
+  officeEmpty: 'Este documento no tiene contenido.',
+  openExternally: 'Abrir con la app del sistema',
 }
 
 export function treeCopy(language: LanguageView): TreeCopy {
