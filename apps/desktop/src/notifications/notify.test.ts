@@ -20,7 +20,7 @@ import {
 } from '../test-support/tauri-mock'
 
 const { playTone, sendToast } = vi.hoisted(() => ({
-  playTone: vi.fn(async () => {}),
+  playTone: vi.fn<(kind: string) => Promise<void>>(async () => {}),
   sendToast: vi.fn<(title: string, body: string) => Promise<'sent' | 'denied'>>(
     async () => 'sent',
   ),
@@ -116,15 +116,17 @@ afterEach(() => {
 })
 
 describe('an alert while the window is in front', () => {
-  it('says nothing, whatever the push says (S1)', async () => {
+  it('plays the configured tone but sends no system toast', async () => {
     inFront(true)
     stop = await start()
 
     push(working())
-    push(replied())
+    push(asking())
     await settle()
 
-    expect(playTone).not.toHaveBeenCalled()
+    // The sound is the configured one for each kind; only the OS toast yields
+    // to the window being in front (maintainer follow-up 2026-12-20).
+    expect(playTone.mock.calls.map((call) => call[0])).toEqual(['reply', 'needs-you', 'failure'])
     expect(sendToast).not.toHaveBeenCalled()
   })
 })

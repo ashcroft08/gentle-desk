@@ -104,6 +104,11 @@ pub trait FilePicker: Send + Sync {
     /// The files the human picked, oldest first; empty when they cancelled the
     /// dialog.
     fn pick_files(&self, title: &str) -> Vec<PathBuf>;
+    /// One audio sound file for the shared notification settings; `None` when
+    /// cancelled (fakes default to the first picked file, if any).
+    fn pick_sound(&self, title: &str) -> Option<PathBuf> {
+        self.pick_files(title).into_iter().next()
+    }
 }
 
 /// The real file picker: rfd's Win32 open dialog, several files at a time, owned
@@ -134,6 +139,17 @@ impl Default for NativeFilePicker {
 }
 
 impl FilePicker for NativeFilePicker {
+    fn pick_sound(&self, title: &str) -> Option<PathBuf> {
+        let parent = self.parent.get();
+        let dialog = rfd::FileDialog::new()
+            .set_title(title.to_owned())
+            .add_filter("WAV audio", &["wav"]);
+        match parent {
+            Some(window) => dialog.set_parent(&window).pick_file(),
+            None => dialog.pick_file(),
+        }
+    }
+
     fn pick_files(&self, title: &str) -> Vec<PathBuf> {
         // Same as the folder dialog: the window comes off the lock before the
         // dialog opens, and a cancelled pick is the empty list.

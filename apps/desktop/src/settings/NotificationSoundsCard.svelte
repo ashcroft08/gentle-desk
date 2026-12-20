@@ -13,6 +13,7 @@
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import {
+    chooseNotificationSound,
     notificationSounds,
     setNotificationSoundsEnabled,
     setNotificationSoundsEvent,
@@ -20,13 +21,14 @@
     testNotificationSound,
     type NotificationSoundsResult,
   } from '../notifications/policy-bridge'
-  import { soundCopy, type SoundCopy } from './sound-copy'
+  import { soundAlertLabel, soundCopy, soundOutcomeText } from './sound-copy'
 
   const copy = $derived(soundCopy(language.current))
   let view = $state<NotificationSoundsView | null>(null)
   let loadError = $state<string | null>(null)
   let saveError = $state<string | null>(null)
   let testing = $state<NotificationAlert | null>(null)
+  let choosing = $state<NotificationAlert | null>(null)
   let lastTest = $state<{ alert: NotificationAlert; result: NotificationTestView } | null>(null)
   let seq = 0
 
@@ -51,46 +53,8 @@
 
   const testMessage = $derived.by(() => {
     if (lastTest === null || view === null) return null
-    return `${labelOf(lastTest.alert, copy)}: ${outcomeText(lastTest.result, view.file, copy)}`
+    return `${soundAlertLabel(lastTest.alert, copy)}: ${soundOutcomeText(lastTest.result, view.file, copy)}`
   })
-
-  function labelOf(alert: NotificationAlert, words: SoundCopy): string {
-    return words.alerts[alert]
-  }
-
-  function outcomeText(result: NotificationTestView, file: string, words: SoundCopy): string {
-    const detail = result.detail ?? ''
-    switch (result.outcome) {
-      case 'played':
-        return words.testPlayed
-      case 'file-missing':
-        return words.testFileMissing(file)
-      case 'file-invalid':
-        return words.testFileInvalid(file)
-      case 'file-unreadable':
-        return words.testFileUnreadable(file)
-      case 'sounds-off':
-        return words.testSoundsOff
-      case 'alert-off':
-        return words.testAlertOff
-      case 'busy':
-        return words.testBusy
-      case 'cache-unavailable':
-        return words.testCacheUnavailable
-      case 'cache-write':
-        return words.testCacheWrite(detail)
-      case 'no-player':
-        return words.testNoPlayer
-      case 'start-failed':
-        return words.testStartFailed(detail)
-      case 'exited':
-        return words.testExited(detail)
-      case 'timed-out':
-        return words.testTimedOut
-      default:
-        return words.testWaitFailed(detail)
-    }
-  }
 
   async function apply(run: () => Promise<NotificationSoundsResult>): Promise<void> {
     saveError = null
@@ -113,6 +77,17 @@
   function chooseTone(alert: NotificationAlert, value: string): void {
     if (value !== 'success' && value !== 'error' && value !== 'attention') return
     void apply(() => setNotificationSoundsTone(alert, value as NotificationBuiltInTone))
+  }
+
+  async function chooseFile(alert: NotificationAlert): Promise<void> {
+    if (choosing !== null) return
+    choosing = alert
+    saveError = null
+    lastTest = null
+    const answer = await chooseNotificationSound(alert, copy.chooseFile)
+    choosing = null
+    if (answer.ok) view = answer.view
+    else saveError = copy.chooseFailed(answer.reason)
   }
 
   async function test(alert: NotificationAlert): Promise<void> {
@@ -159,19 +134,19 @@
     <div class="ns-rows">
       {#each view.rows as row (row.alert)}
         <div class="ns-row">
-          <span class="ns-name">{labelOf(row.alert, copy)}</span>
+          <span class="ns-name">{soundAlertLabel(row.alert, copy)}</span>
           <button
             type="button"
             class="ns-switch ns-sm"
             role="switch"
             aria-checked={row.on}
-            aria-label={`${copy.sound}: ${labelOf(row.alert, copy)}`}
+            aria-label={`${copy.sound}: ${soundAlertLabel(row.alert, copy)}`}
             disabled={!view.enabled}
             onclick={() => toggleEvent(row.alert, row.on)}
           ></button>
           <select
             class="ns-select"
-            aria-label={`${copy.tone}: ${labelOf(row.alert, copy)}`}
+            aria-label={`${copy.tone}: ${soundAlertLabel(row.alert, copy)}`}
             disabled={!view.enabled || !row.on}
             value={row.tone}
             onchange={(event) => chooseTone(row.alert, event.currentTarget.value)}
@@ -180,7 +155,7 @@
               <option value="off">{copy.toneOff}</option>
             {/if}
             {#if row.tone === 'custom'}
-              <option value="custom">{copy.toneCustom}</option>
+              <option value="custom">{row.custom ?? copy.toneCustom}</option>
             {/if}
             <option value="success">{copy.toneSuccess}</option>
             <option value="error">{copy.toneError}</option>
@@ -188,8 +163,16 @@
           </select>
           <button
             type="button"
+            class="btn ns-choose"
+            aria-label={`${copy.chooseFile}: ${soundAlertLabel(row.alert, copy)}`}
+            title={copy.chooseFile}
+            disabled={!view.enabled || !row.on || choosing !== null}
+            onclick={() => void chooseFile(row.alert)}
+          >{choosing === row.alert ? '…' : copy.chooseFileShort}</button>
+          <button
+            type="button"
             class="btn ns-test"
-            aria-label={`${copy.test}: ${labelOf(row.alert, copy)}`}
+            aria-label={`${copy.test}: ${soundAlertLabel(row.alert, copy)}`}
             disabled={!view.enabled || testing !== null}
             onclick={() => void test(row.alert)}
           >{testing === row.alert ? copy.testing : copy.test}</button>

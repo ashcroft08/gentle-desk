@@ -1,14 +1,18 @@
-// Clickable file paths in drawn replies (odd/tasks/chat-file-links.md, S1-S3):
-// path-like inline code and local markdown links become links around their code,
-// clicking them forwards the raw path and the chat folder to `open_path`, and
-// commands, code blocks and plain code stay unlinked. Web links keep `open_link`.
+// Clickable file paths in drawn replies (odd/tasks/workspace-file-links.md,
+// S1): path-like inline code and local markdown links become links only when
+// they name an existing file in the open workspace folder and the view can open
+// it in the lateral drawer; otherwise they stay plain code/text. External web
+// links keep `open_link`, and `open_path` is never called for markdown links.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte'
+import type { WorkspaceTreeView } from '../contract/bindings'
+import { deferred, handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
+import { filterWorkspaceFileLinks } from './file-links'
 import { createMarkdownCache } from './markdown'
 import { filePathOf, linkClickHandler } from './links'
 import Markdown from './Markdown.svelte'
-import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
+import { clearWorkspaceFileIndex } from './workspace-files'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -16,19 +20,45 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 const DOCX = 'postulaciones/pucesd/Formato hoja de vida PUCESD - Johan Joseph Gracia Yugcha.docx'
 const FOLDER = 'postulaciones/pucesd/'
 const FOLDER_ON_DISK = 'C:\\dev\\workspace'
+const GUIDE = 'docs/guia.md'
+const REPORT = 'docs/informe.pdf'
+const OUTSIDE = 'C:\\Users\\josep\\Currículum\\Currículum.pdf'
+const FILES = [DOCX, GUIDE, REPORT, 'README.md']
 const cache = createMarkdownCache()
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearWorkspaceFileIndex()
+})
 
 beforeEach(() => {
   resetTauriMock()
+  clearWorkspaceFileIndex()
   setHandler('open_path', () => null)
   setHandler('open_link', () => null)
 })
 
-function draw(text: string, folder: string | null = FOLDER_ON_DISK): HTMLElement {
+function setWorkspaceFiles(files: string[] = FILES): void {
+  setHandler('workspace_tree', (args) => ({
+    folder: String(args.folder),
+    name: 'workspace',
+    files,
+    truncated: false,
+  }))
+}
+
+type DrawOptions = {
+  folder?: string | null
+  onOpenFile?: ((path: string) => void) | null
+}
+
+function draw(text: string, options: DrawOptions = {}): HTMLElement {
   const { container } = render(Markdown, {
-    props: { html: cache.htmlFor(`m-${text}`, text), folder },
+    props: {
+      html: cache.htmlFor(`m-${text}`, text),
+      folder: options.folder === undefined ? FOLDER_ON_DISK : options.folder,
+      onOpenFile: options.onOpenFile === undefined ? () => {} : options.onOpenFile,
+    },
   })
   return container
 }
@@ -61,6 +91,27 @@ describe('the path detector', () => {
     Object.defineProperty(event2, 'target', { value: absolute })
     linkClickHandler(event2, 'C:\\dev\\workspace', (path) => opened.push(path))
     expect(opened).toEqual(['docs/guia.md', 'docs/informe.pdf'])
+    expect(handlerArgs('open_path')).toEqual([])
+  })
+
+  it('never falls back to open_path when the opener is missing or the path escapes the folder', () => {
+    const opened: string[] = []
+    const inside = document.createElement('a')
+    inside.setAttribute('href', 'docs/guia.md')
+    const clickInside = new MouseEvent('click', { bubbles: true, cancelable: true })
+    Object.defineProperty(clickInside, 'target', { value: inside })
+    linkClickHandler(clickInside, 'C:\\dev\\workspace', null)
+    expect(opened).toEqual([])
+    expect(clickInside.defaultPrevented).toBe(true)
+
+    const outside = document.createElement('a')
+    outside.setAttribute('href', OUTSIDE)
+    const clickOutside = new MouseEvent('click', { bubbles: true, cancelable: true })
+    Object.defineProperty(clickOutside, 'target', { value: outside })
+    linkClickHandler(clickOutside, 'C:\\dev\\workspace', (path) => opened.push(path))
+    expect(opened).toEqual([])
+    expect(clickOutside.defaultPrevented).toBe(true)
+    expect(handlerArgs('open_path')).toEqual([])
   })
 
   it('rejects commands, URLs, schemes and plain inline code', () => {
@@ -82,38 +133,163 @@ describe('the path detector', () => {
   })
 })
 
+describe('filtering workspace file links', () => {
+  it('keeps a local file anchor only with a folder, an opener and an indexed file', () => {
+    const html =
+      '<p><a href="docs/guia.md"><code>docs/guia.md</code></a> <a href="https://example.com/x"><code>x</code></a> <a href="#top">top</a></p>'
+    const files = new Set([GUIDE])
+
+    expect(filterWorkspaceFileLinks(html, FOLDER_ON_DISK, files, true)).toBe(html)
+
+    const noFolder = filterWorkspaceFileLinks(html, null, files, true)
+    expect(noFolder).not.toContain('href="docs/guia.md"')
+    expect(noFolder).toContain('<code>docs/guia.md</code>')
+    expect(noFolder).toContain('href="https://example.com/x"')
+    expect(noFolder).toContain('href="#top"')
+
+    const noOpener = filterWorkspaceFileLinks(html, FOLDER_ON_DISK, files, false)
+    expect(noOpener).not.toContain('href="docs/guia.md"')
+
+    const missing = filterWorkspaceFileLinks(html, FOLDER_ON_DISK, new Set(['other.md']), true)
+    expect(missing).not.toContain('href="docs/guia.md"')
+
+    const plain = '<p><code>docs/guia.md</code></p>'
+    expect(filterWorkspaceFileLinks(plain, FOLDER_ON_DISK, files, true)).toBe(plain)
+  })
+})
+
 describe('path links in drawn replies', () => {
-  it('draws a path inline code as a link around its code span', () => {
-    const container = draw(`Corregí \`${DOCX}\` y \`${FOLDER}\`.`)
+  it('draws existing workspace files as links and opens them through onOpenFile', async () => {
+    const opened: string[] = []
+    setWorkspaceFiles()
+    const absolute = `${FOLDER_ON_DISK}\\docs\\informe.pdf`
+    const container = draw(`Corregí \`${DOCX}\`, \`${GUIDE}:42\` y \`${absolute}\`.`, {
+      onOpenFile: (path) => opened.push(path),
+    })
+
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(3))
     const anchors = [...container.querySelectorAll('a')]
-
-    expect(anchors).toHaveLength(2)
-    expect(anchors.map((anchor) => anchor.getAttribute('href'))).toEqual([DOCX, FOLDER])
+    expect(anchors.map((anchor) => anchor.getAttribute('href'))).toEqual([
+      DOCX,
+      `${GUIDE}:42`,
+      absolute,
+    ])
     expect(anchors[0].querySelector('code')?.textContent).toBe(DOCX)
-    expect(anchors[1].querySelector('code')?.textContent).toBe(FOLDER)
+
+    await fireEvent.click(anchors[0].querySelector('code') ?? anchors[0])
+    await fireEvent.click(anchors[1])
+    await fireEvent.click(anchors[2])
+
+    expect(opened).toEqual([DOCX, GUIDE, REPORT])
+    expect(handlerArgs('open_path')).toEqual([])
   })
 
-  it('forwards the raw path and the chat folder to open_path on click', async () => {
-    const container = draw(`Listo: \`${DOCX}\``)
-    const link = container.querySelector('a')
-    if (link === null) throw new Error('the document path was not drawn as a link')
+  it('keeps folders, missing files and paths outside the workspace as plain code', async () => {
+    setWorkspaceFiles()
+    const outsideChild = `${FOLDER_ON_DISK}-other\\docs\\guia.md`
+    const container = draw(
+      `\`${FOLDER}\`, \`docs/missing.md\`, \`../fuera.md\`, \`${OUTSIDE}\`, \`${outsideChild}\` y \`${DOCX}\`.`,
+      { onOpenFile: () => {} },
+    )
 
-    await fireEvent.click(link.querySelector('code') ?? link)
-
-    expect(handlerArgs('open_path')).toEqual([{ path: DOCX, folder: FOLDER_ON_DISK }])
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(1))
+    const anchor = container.querySelector('a')
+    expect(anchor?.getAttribute('href')).toBe(DOCX)
+    expect(anchor?.querySelector('code')?.textContent).toBe(DOCX)
+    expect([...container.querySelectorAll('code')].map((code) => code.textContent)).toEqual([
+      FOLDER,
+      'docs/missing.md',
+      '../fuera.md',
+      OUTSIDE,
+      outsideChild,
+      DOCX,
+    ])
   })
 
-  it('opens a relative markdown link through open_path too, and never navigates', async () => {
-    const container = draw('Ver [el informe](postulaciones/informe.pdf)')
+  it('draws no local file link before the workspace index resolves', async () => {
+    const answer = deferred<WorkspaceTreeView>()
+    setHandler('workspace_tree', () => answer.promise)
+    const container = draw(`Abrí \`${DOCX}\`.`, { onOpenFile: () => {} })
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect(container.querySelector('code')?.textContent).toBe(DOCX)
+
+    answer.resolve({
+      folder: FOLDER_ON_DISK,
+      name: 'workspace',
+      files: [DOCX],
+      truncated: false,
+    })
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(1))
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(DOCX)
+  })
+
+  it('clears the old index when the folder changes and ignores a stale answer', async () => {
+    const stale = deferred<WorkspaceTreeView>()
+    const otherFolder = 'C:\\dev\\other'
+    let calls = 0
+    setHandler('workspace_tree', () => {
+      calls += 1
+      if (calls === 1) return stale.promise
+      return { folder: otherFolder, name: 'other', files: [REPORT], truncated: false }
+    })
+    const html = cache.htmlFor('m-switch', `Ver \`${GUIDE}\` y \`${REPORT}\`.`)
+    const onOpenFile = (): void => {}
+    const { container, rerender } = render(Markdown, {
+      props: { html, folder: FOLDER_ON_DISK, onOpenFile },
+    })
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+
+    await rerender({ html, folder: otherFolder, onOpenFile })
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(1))
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(REPORT)
+
+    stale.resolve({ folder: FOLDER_ON_DISK, name: 'workspace', files: FILES, truncated: false })
+    await Promise.resolve()
+    expect(container.querySelectorAll('a')).toHaveLength(1)
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(REPORT)
+  })
+
+  it('draws path-like code as plain code when no folder or opener exists', () => {
+    const container = draw('Configurá `notifications.json` y `docs/guia.md`.', {
+      folder: null,
+      onOpenFile: null,
+    })
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect([...container.querySelectorAll('code')].map((code) => code.textContent)).toEqual([
+      'notifications.json',
+      'docs/guia.md',
+    ])
+    expect(handlerArgs('workspace_tree')).toEqual([])
+  })
+
+  it('draws a workspace file as plain code when the view cannot open files', async () => {
+    setWorkspaceFiles()
+    const container = draw(`Abrí \`${DOCX}\`.`, { onOpenFile: null })
+
+    await waitFor(() => expect(handlerArgs('workspace_tree')).toHaveLength(1))
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect(container.querySelector('code')?.textContent).toBe(DOCX)
+  })
+
+  it('draws an existing markdown link as a link and unwraps an unknown one', async () => {
+    const opened: string[] = []
+    setWorkspaceFiles()
+    const container = draw('Mirá [el informe](docs/informe.pdf) y [el otro](docs/missing.md).', {
+      onOpenFile: (path) => opened.push(path),
+    })
+
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(1))
     const link = container.querySelector('a')
-    if (link === null) throw new Error('the file link was not drawn')
+    if (link === null) throw new Error('the existing file link was not drawn')
+    expect(link.textContent).toBe('el informe')
 
     await fireEvent.click(link)
 
-    expect(handlerArgs('open_path')).toEqual([
-      { path: 'postulaciones/informe.pdf', folder: FOLDER_ON_DISK },
-    ])
-    expect(handlerArgs('open_link')).toEqual([])
+    expect(opened).toEqual([REPORT])
+    expect(handlerArgs('open_path')).toEqual([])
+    expect(container.textContent).toContain('el otro')
   })
 
   it('leaves commands, plain code and fenced blocks with no link at all', () => {
@@ -133,26 +309,34 @@ describe('path links in drawn replies', () => {
     expect(container.querySelectorAll('pre code')).toHaveLength(1)
   })
 
-  it('keeps web links on open_link and never sends them to open_path', async () => {
-    const container = draw('[web](https://example.com/a/b.md)')
-    const link = container.querySelector('a')
-    if (link === null) throw new Error('the web link was not drawn')
+  it('keeps http and https links on open_link without a folder or opener', async () => {
+    const container = draw('[web](https://example.com/a/b.md) y [plano](http://example.com/c.md)', {
+      folder: null,
+      onOpenFile: null,
+    })
+    const links = [...container.querySelectorAll('a')]
+    expect(links).toHaveLength(2)
 
-    await fireEvent.click(link)
+    await fireEvent.click(links[0])
+    await fireEvent.click(links[1])
 
-    expect(handlerArgs('open_link')).toEqual([{ url: 'https://example.com/a/b.md' }])
+    expect(handlerArgs('open_link')).toEqual([
+      { url: 'https://example.com/a/b.md' },
+      { url: 'http://example.com/c.md' },
+    ])
     expect(handlerArgs('open_path')).toEqual([])
   })
 
-  it('escapes quotes and markup in a path so a code span cannot break out of its href', () => {
+  it('escapes quotes and markup in a path so a code span cannot break out of its href', async () => {
     const hostile = 'x"><img src=x onerror=alert(1)>/c.md'
+    setWorkspaceFiles([...FILES, hostile])
     const container = draw(`\`${hostile}\``)
 
+    await waitFor(() => expect(container.querySelectorAll('a')).toHaveLength(1))
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('[onerror]')).toBeNull()
     const anchors = [...container.querySelectorAll('a')]
-    expect(anchors).toHaveLength(1)
-    expect(anchors[0].getAttribute('href')).toBe('x"><img src=x onerror=alert(1)>/c.md')
+    expect(anchors[0].getAttribute('href')).toBe(hostile)
   })
 
   it('forwards a null folder when the chat has none, and refuses non-path hrefs', () => {

@@ -2,7 +2,7 @@
 // (notification-sounds T3): the master switch, the three gentle-desk alerts,
 // the bundled tone names, Test outcomes and the shared-file notes, in both
 // languages the app speaks. Neutral Spanish, no voseo.
-import type { LanguageView } from '../contract/bindings'
+import type { NotificationAlert, NotificationTestView, LanguageView } from '../contract/bindings'
 
 export interface SoundCopy {
   title: string
@@ -21,6 +21,9 @@ export interface SoundCopy {
   tone: string
   toneOff: string
   toneCustom: string
+  chooseFile: string
+  chooseFileShort: string
+  chooseFailed: (reason: string) => string
   toneSuccess: string
   toneError: string
   toneAttention: string
@@ -59,6 +62,9 @@ const ENGLISH: SoundCopy = {
   tone: 'Tone',
   toneOff: 'Off',
   toneCustom: 'Custom',
+  chooseFile: 'Choose a custom sound file',
+  chooseFileShort: 'File…',
+  chooseFailed: (reason) => `Could not choose the sound: ${reason}`,
   toneSuccess: 'Success',
   toneError: 'Error',
   toneAttention: 'Attention',
@@ -97,6 +103,9 @@ const SPANISH: SoundCopy = {
   tone: 'Tono',
   toneOff: 'Desactivado',
   toneCustom: 'Personalizado',
+  chooseFile: 'Elegir un archivo de sonido personalizado',
+  chooseFileShort: 'Archivo…',
+  chooseFailed: (reason) => `No se pudo elegir el sonido: ${reason}`,
   toneSuccess: 'Éxito',
   toneError: 'Error',
   toneAttention: 'Atención',
@@ -120,4 +129,49 @@ const SPANISH: SoundCopy = {
 
 export function soundCopy(language: LanguageView): SoundCopy {
   return language === 'es' ? SPANISH : ENGLISH
+}
+
+/** The label of one gentle-desk alert in `words`. */
+export function soundAlertLabel(alert: NotificationAlert, words: SoundCopy): string {
+  return words.alerts[alert]
+}
+
+/** The one line a Test outcome draws, in `words`, with `file` named when the
+ * shared file itself is the reason. */
+export function soundOutcomeText(
+  result: NotificationTestView,
+  file: string,
+  words: SoundCopy,
+): string {
+  const detail = result.detail ?? ''
+  switch (result.outcome) {
+    case 'played':
+      return words.testPlayed
+    case 'file-missing':
+      return words.testFileMissing(file)
+    case 'file-invalid':
+      return words.testFileInvalid(file)
+    case 'file-unreadable':
+      return words.testFileUnreadable(file)
+    case 'sounds-off':
+      return words.testSoundsOff
+    case 'alert-off':
+      return words.testAlertOff
+    case 'busy':
+      return words.testBusy
+    case 'cache-unavailable':
+      return words.testCacheUnavailable
+    case 'cache-write':
+      return words.testCacheWrite(detail)
+    case 'no-player':
+      return words.testNoPlayer
+    case 'start-failed':
+      return words.testStartFailed(detail)
+    case 'exited':
+      return words.testExited(detail)
+    case 'timed-out':
+      return words.testTimedOut
+    default:
+      return words.testWaitFailed(detail)
+  }
 }

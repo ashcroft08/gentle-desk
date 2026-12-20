@@ -59,6 +59,14 @@ export function setNotificationSoundsTone(
   return soundsCall(() => commands.setNotificationSoundsTone(alert, tone))
 }
 
+/** Asks the native dialog for a WAV sound file and assigns it to `alert`. */
+export function chooseNotificationSound(
+  alert: NotificationAlert,
+  title: string,
+): Promise<NotificationSoundsResult> {
+  return soundsCall(() => commands.chooseNotificationSound(alert, title))
+}
+
 /** Plays one alert's configured sound under the policy gates and reports how it went. */
 export async function testNotificationSound(alert: NotificationAlert): Promise<NotificationTestResult> {
   try {
