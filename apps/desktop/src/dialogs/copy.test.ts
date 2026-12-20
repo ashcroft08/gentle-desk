@@ -24,13 +24,13 @@ vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then(
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
 
 /** The English dictionary, exactly as iced drew it. */
-const ENGLISH = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit' }
+const ENGLISH = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit', back: 'Back' }
 
 /** The Spanish dictionary: neutral Spanish, no voseo and no regionalisms. */
-const SPANISH = { yes: 'Sí', no: 'No', cancel: 'Cancelar', submit: 'Enviar' }
+const SPANISH = { yes: 'Sí', no: 'No', cancel: 'Cancelar', submit: 'Enviar', back: 'Volver' }
 
 /** The one word both languages spell the same: Spanish also says "No". */
-const SAME_IN_BOTH = new Set<'yes' | 'no' | 'cancel' | 'submit'>(['no'])
+const SAME_IN_BOTH = new Set<'yes' | 'no' | 'cancel' | 'submit' | 'back'>(['no'])
 
 // The testing library only cleans up on its own with vitest globals on.
 afterEach(cleanup)
@@ -54,7 +54,7 @@ describe('the dialog copy', () => {
     const spanish = dialogsCopy('es')
 
     expect(Object.keys(spanish).sort()).toEqual(Object.keys(english).sort())
-    for (const entry of ['yes', 'no', 'cancel', 'submit'] as const) {
+    for (const entry of ['yes', 'no', 'cancel', 'submit', 'back'] as const) {
       if (SAME_IN_BOTH.has(entry)) {
         expect(spanish[entry], entry).toBe(english[entry])
         continue

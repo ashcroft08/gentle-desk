@@ -176,19 +176,15 @@ describe('the select dialog options', () => {
     ])
   })
 
-  it('draws the free-text entry as its own row and still answers its label', async () => {
+  it('draws the free-text entry as its own row and opens the inline field', async () => {
     await open(selectDialog('d1', ['one', 'Type your answer']))
 
     const free = screen.getByRole('button', { name: 'Type your answer' })
     expect(free.classList.contains('opt-free')).toBe(true)
     await fireEvent.click(free)
 
-    expect(intents()).toEqual([
-      {
-        type: 'AnswerDialog',
-        data: { id: 'd1', answer: { type: 'Value', data: { value: 'Type your answer' } } },
-      },
-    ])
+    expect(intents()).toEqual([])
+    expect(screen.getByRole('textbox')).toBeTruthy()
   })
 
   it('treats the Type something. sentinel as the free-text entry too', async () => {
@@ -198,5 +194,57 @@ describe('the select dialog options', () => {
     expect(free.classList.contains('opt-free')).toBe(true)
     expect(free.querySelector('.opt-icon')).not.toBeNull()
     expect(free.querySelector('.opt-num')).toBeNull()
+  })
+})
+
+describe('the select dialog keyboard navigation', () => {
+  it('moves the focus and the active row with the arrow keys', async () => {
+    await open(selectDialog('d1', ['one', 'two', 'three']))
+    const first = screen.getByRole('button', { name: 'one' })
+    const second = screen.getByRole('button', { name: 'two' })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+
+    await fireEvent.keyDown(first, { key: 'ArrowDown' })
+    await waitFor(() => expect(document.activeElement).toBe(second))
+    expect(second.classList.contains('active')).toBe(true)
+
+    await fireEvent.keyDown(second, { key: 'ArrowUp' })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+  })
+})
+
+describe('the free answer row', () => {
+  it('types inline with a way back, then hands the text to the follow-up input', async () => {
+    const { rerender } = render(Dialogs, {
+      props: { dialog: selectDialog('d1', ['one', 'Type something.'], 'Question?') },
+    })
+    await screen.findByRole('dialog')
+    await fireEvent.click(screen.getByRole('button', { name: 'Type something.' }))
+    expect(intents()).toEqual([])
+
+    const field = screen.getByRole('textbox') as HTMLInputElement
+    await fireEvent.input(field, { target: { value: 'my answer' } })
+    await fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'one' })).toBeTruthy()
+    expect(intents()).toEqual([])
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Type something.' }))
+    const again = screen.getByRole('textbox') as HTMLInputElement
+    await fireEvent.input(again, { target: { value: 'my answer' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+
+    expect(intents()).toEqual([
+      {
+        type: 'AnswerDialog',
+        data: { id: 'd1', answer: { type: 'Value', data: { value: 'Type something.' } } },
+      },
+    ])
+
+    await rerender({ dialog: inputDialog('d2', null, 'Question?') })
+    await waitFor(() => expect(intents()).toHaveLength(2))
+    expect(intents()[1]).toEqual({
+      type: 'AnswerDialog',
+      data: { id: 'd2', answer: { type: 'Value', data: { value: 'my answer' } } },
+    })
   })
 })

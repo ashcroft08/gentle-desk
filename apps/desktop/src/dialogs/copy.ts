@@ -19,10 +19,12 @@ export interface DialogsCopy {
   cancel: string
   /** What an input or editor dialog sends its text with. */
   submit: string
+  /** Back from the inline free-answer field to the options. */
+  back: string
 }
 
 /** English: the words iced already drew. */
-const ENGLISH: DialogsCopy = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit' }
+const ENGLISH: DialogsCopy = { yes: 'Yes', no: 'No', cancel: 'Cancel', submit: 'Submit', back: 'Back' }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
 const SPANISH: typeof ENGLISH = {
@@ -31,6 +33,7 @@ const SPANISH: typeof ENGLISH = {
   no: 'No',
   cancel: 'Cancelar',
   submit: 'Enviar',
+  back: 'Volver',
 }
 
 /** The dialog buttons' words in `language`, the whole dictionary at once (D4). */

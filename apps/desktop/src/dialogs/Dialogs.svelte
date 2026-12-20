@@ -18,7 +18,7 @@
   import { tick } from 'svelte'
   import { dispatchIntent } from '../bridge'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
-  import { answerIntent, CANCELLED } from './answer'
+  import { answerIntent, CANCELLED, valueAnswer } from './answer'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EditorDialog from './EditorDialog.svelte'
   import InputDialog from './InputDialog.svelte'
@@ -31,14 +31,45 @@
   /** The dialog this host has already answered, if it still waits for the push. */
   let answered = $state<string | null>(null)
 
+  /** Free text typed inline for a select's custom row: the extension follows the
+   * select answer with its own input dialog, and this host answers that one with
+   * the same text, so the person never types it twice and can still go back. */
+  let pendingInput: { title: string; text: string } | null = null
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null
+
+  function clearPending(): void {
+    pendingInput = null
+    if (pendingTimer !== null) clearTimeout(pendingTimer)
+    pendingTimer = null
+  }
+
+  // A new dialog after a pending inline free answer consumes it once, and only
+  // for the matching input dialog the extension sends next.
+  $effect(() => {
+    const current = dialog
+    if (current === null) return
+    const pending = pendingInput
+    if (pending === null || current.id === answered) return
+    clearPending()
+    if (current.kind === 'Input' && current.title === pending.title && answered !== current.id) {
+      answered = current.id
+      void dispatchIntent(answerIntent(current, valueAnswer(pending.text)))
+    }
+  })
+
   // A slice with no dialog, or another one, proves the last answer landed.
   $effect(() => {
     if (dialog === null || dialog.id !== answered) answered = null
   })
 
-  function send(answer: DialogAnswer): void {
+  function send(answer: DialogAnswer, pending?: string): void {
     if (dialog === null || answered === dialog.id) return
     answered = dialog.id
+    if (pending !== undefined) {
+      clearPending()
+      pendingInput = { title: dialog.title, text: pending }
+      pendingTimer = setTimeout(clearPending, 2000)
+    } else clearPending()
     void dispatchIntent(answerIntent(dialog, answer))
   }
 
