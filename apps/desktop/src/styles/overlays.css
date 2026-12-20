@@ -671,3 +671,184 @@
     animation: none;
   }
 }
+
+/* The command palette and quick open: a top-anchored combobox card over the
+   whole app, above every other dialog layer. */
+.ovl.palette-ovl {
+  z-index: 50;
+}
+
+.dlg.palette {
+  top: 12vh;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 51;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.palette-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.palette-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  flex: none;
+}
+
+.palette-head:focus-within {
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  padding: 2px 0;
+}
+
+.palette-input::placeholder {
+  color: var(--faint);
+}
+
+.palette-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.palette-close:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0 8px;
+}
+
+.palette-group + .palette-group {
+  margin-top: 4px;
+}
+
+.palette-group-title {
+  padding: 8px 16px 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 12px);
+  margin: 1px 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.palette-option .icon {
+  color: var(--muted);
+}
+
+.palette-option.active {
+  background: var(--tint);
+}
+
+.palette-option.active .icon {
+  color: var(--accent);
+}
+
+.palette-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.palette-option-label,
+.palette-option-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-option-label {
+  font-size: 13.5px;
+}
+
+.palette-option-detail {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.palette-state {
+  padding: 22px 18px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.palette-state-title {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.palette-state-hint {
+  color: var(--muted);
+}
+
+.palette-foot {
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

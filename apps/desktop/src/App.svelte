@@ -43,6 +43,7 @@
   import { homeCopy } from './home/copy'
   import WhatsNewDialog from './whats-new/WhatsNewDialog.svelte'
   import { appCopy } from './app-copy'
+  import PaletteHost from './palette/PaletteHost.svelte'
   import { dispatchIntent, renameSession } from './bridge'
   import { language } from './i18n/language.svelte'
   import { startNotifications } from './notifications/notify'
@@ -239,4 +240,5 @@
 <!-- The run's own notes (S4): the slice decides WHETHER it stands, so it is a
      modal of its own, not a notice and not a dialog of any chat. -->
 <WhatsNewDialog whatsNew={chat.whatsNew} />
+<PaletteHost {shell} {surfaces} folder={chat.folder?.path ?? null} hasChat={model.chat !== null} newChatPath={chat.folder?.path ?? chat.welcome?.last?.path ?? null} />
 {/if}
