@@ -90,7 +90,7 @@
         {#if state.doc.workbook.truncated}
           <p class="fd-note" role="status">{copy.officeTruncated}</p>
         {/if}
-        {#each state.doc.workbook.sheets as sheet (sheet.name)}
+        {#each state.doc.workbook.sheets as sheet, sheetIndex (sheetIndex)}
           <section class="of-sheet">
             <h3 class="of-sheet-name">{sheet.name}</h3>
             {#if sheet.rows.length === 0}

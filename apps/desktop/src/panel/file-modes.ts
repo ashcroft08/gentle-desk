@@ -46,7 +46,13 @@ export function isMarkdownPath(path: string): boolean {
 /** A text file can switch to the editor: not binary, not cut at the preview
  * cap (saving a cut preview would drop the rest of the file), not media. */
 export function canEditFile(path: string, file: WorkspaceFileView): boolean {
-  return !file.binary && !file.truncated && !isMediaPath(path) && officeKind(path) === null
+  return (
+    !file.binary &&
+    !file.truncated &&
+    !isMediaPath(path) &&
+    officeKind(path) === null &&
+    !isLegacyOfficePath(path)
+  )
 }
 
 /** Splits the text from its line ending: the editor works on LF and saves back
