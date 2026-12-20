@@ -132,7 +132,7 @@ export type IconName =
   | 'files'
   | 'git-branch'
   | 'panel-arrow'
-  | 'panel-right-arrow'
+  | 'panel-right-arrow' | 'terminal'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -237,7 +237,7 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // Lucide's `chart-pie`: the context window's own mark (gauge stays Usage's).
   pie: [path('M21 12c.552 0 1.005-.449.95-.999a9 9 0 0 0-8.951-8.951C12.449 3.005 12 3.448 12 4v7a1 1 0 0 0 1 1z'), path('M21.21 15.89A10 10 0 1 1 8 2.83')],
   files: [path('M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z'), path('M4 16c-1.1 0-2-.9-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2')],
-  'git-branch': [path('M6 3v12'), circle(18, 6, 3), circle(6, 18, 3), path('M18 9a9 9 0 0 1-9 9')],
+  'git-branch': [path('M6 3v12'), circle(18, 6, 3), circle(6, 18, 3), path('M18 9a9 9 0 0 1-9 9')], terminal: [path('m4 17 6-6-6-6'), path('M12 19h8')],
   'panel-arrow': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M9 3v18'), path('m16 15-3-3 3-3')],
   // The right rail's mirror toggle: the right column and an arrow pointing right
   // when the panel is open (hiding toward its edge); rotation points it left when closed.

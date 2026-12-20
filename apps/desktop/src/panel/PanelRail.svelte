@@ -60,9 +60,9 @@
 
   const views: { view: RailPanelView; icon: IconName; label: string }[] = $derived([
     { view: 'files', icon: 'files', label: copy.files },
-    { view: 'review', icon: 'git-branch', label: copy.review },
+    { view: 'review', icon: 'shield', label: copy.review },
     { view: 'tasks', icon: 'list-checks', label: copy.tasks },
-    { view: 'terminal', icon: 'cog', label: copy.terminal },
+    { view: 'terminal', icon: 'terminal', label: copy.terminal },
   ])
 </script>
 

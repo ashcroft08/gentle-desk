@@ -80,6 +80,8 @@ describe('the right rail', () => {
     const { handlers } = draw({ panelOpen: true, view: 'files' })
 
     const terminal = screen.getByRole('button', { name: 'Terminal' })
+    expect(terminal.querySelector('path[d="m4 17 6-6-6-6"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Review' }).querySelector('path[d^="M20 13c0 5"]')).not.toBeNull()
     expect(terminal.getAttribute('aria-pressed')).toBe('false')
     await fireEvent.click(terminal)
     expect(handlers.onSelectView.mock.calls).toEqual([['terminal']])
