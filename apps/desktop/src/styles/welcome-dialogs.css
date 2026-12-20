@@ -710,41 +710,40 @@
   z-index: 41;
 }
 
-/* Extension questions float above the composer (gentle-shell-gpui placement):
-   the card lives in the dock flow, with no overlay, so the agent's answer stays
-   visible and scrollable. It keeps the dialog inner geometry (.dt, .opts, .field,
-   .acts) and drops the fixed centered modal box. */
+/* Extension questions take the composer's place in its dock (S1 follow-up):
+   the same column, radius, border and surface with no shadow, so a pending
+   question reads as the chat's reply surface instead of a modal card floating
+   over the thread. */
 .dlg.ask-card {
   position: relative;
   top: auto;
   left: auto;
   transform: none;
-  width: min(720px, calc(100% - 48px));
+  width: min(var(--chat-max, 880px), calc(100% - 48px));
   max-height: min(60vh, 520px);
-  margin: 0 auto 8px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  margin: 0 auto 20px;
+  padding: 12px 14px 10px 16px;
+  border-radius: 18px;
+  box-shadow: none;
   z-index: 1;
 }
 
 .dlg.ask-card.wide {
-  width: min(720px, calc(100% - 48px));
+  width: min(var(--chat-max, 880px), calc(100% - 48px));
 }
 
 .dlg.ask-card .dt {
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 2px 0 10px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .dlg.ask-card .opts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: -2px;
-  padding: 2px;
-  max-height: min(42vh, 360px);
+  gap: 2px;
+  max-height: min(38vh, 320px);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -754,19 +753,19 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--surface2);
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  transition: background 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
 }
 
 .dlg.ask-card .opt-num,
@@ -774,17 +773,14 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11px;
+  width: 18px;
+  height: 18px;
+  color: var(--faint);
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  transition: color 0.12s ease;
 }
 
 .dlg.ask-card .opt-num::before {
@@ -797,17 +793,16 @@
   overflow-wrap: anywhere;
 }
 
-.dlg.ask-card .opt:hover,
-.dlg.ask-card .opt.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface2));
+.dlg.ask-card .opt:hover {
+  background: var(--surface2);
 }
 
+.dlg.ask-card .opt.active,
 .dlg.ask-card .opt:focus,
 .dlg.ask-card .opt:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .dlg.ask-card .opt:hover .opt-num,
@@ -816,15 +811,11 @@
 .dlg.ask-card .opt:hover .opt-icon,
 .dlg.ask-card .opt.active .opt-icon,
 .dlg.ask-card .opt:focus .opt-icon {
-  border-color: var(--accent);
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 
 .dlg.ask-card .opt.opt-free {
-  margin-top: 2px;
-  border-style: dashed;
-  background: transparent;
+  margin-top: 4px;
   color: var(--muted);
 }
 
@@ -832,19 +823,28 @@
 .dlg.ask-card .opt.opt-free.active,
 .dlg.ask-card .opt.opt-free:focus {
   color: var(--text);
-  border-style: solid;
 }
 
-.dlg.ask-card .opt:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
+.dlg.ask-card .opt:disabled { cursor: default; opacity: 0.6; }
 
 .dlg.ask-card .acts {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
   justify-content: flex-end;
+}
+
+.dlg.ask-card .acts .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 10px;
+}
+
+.dlg.ask-card .acts .btn.ghost:hover:not(:disabled) {
+  background: var(--surface2);
+  color: var(--text);
+  border-color: transparent;
 }
 
 .dlg.ask-card .field {

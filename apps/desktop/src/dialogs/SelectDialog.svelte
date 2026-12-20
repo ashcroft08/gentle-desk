@@ -13,6 +13,7 @@
    * it is shown with a pencil and translated for the reader, while the answer
    * sent back keeps the label the extension expects. */
   const FREE_LABEL = 'Type your answer'
+  const FREE_PATTERN = /^type\s+(your answer|something)\.?$/i
 
   let {
     dialog,
@@ -32,11 +33,11 @@
   const freeLabel = $derived(language.current === 'es' ? 'Escribe tu respuesta' : FREE_LABEL)
 
   function isFree(option: string): boolean {
-    return option === FREE_LABEL || option === freeLabel
+    return FREE_PATTERN.test(option.trim()) || option === FREE_LABEL || option === freeLabel
   }
 
   function shown(option: string): string {
-    return option === FREE_LABEL ? freeLabel : option
+    return language.current === 'es' && isFree(option) ? freeLabel : option
   }
 
   $effect(() => {
@@ -97,5 +98,5 @@
   {/each}
 </div>
 <div class="acts">
-  <button class="btn" type="button" onclick={() => onAnswer(CANCELLED)}>{copy.cancel}</button>
+  <button class="btn ghost" type="button" onclick={() => onAnswer(CANCELLED)}>{copy.cancel}</button>
 </div>

@@ -190,4 +190,13 @@ describe('the select dialog options', () => {
       },
     ])
   })
+
+  it('treats the Type something. sentinel as the free-text entry too', async () => {
+    await open(selectDialog('d1', ['one', 'Type something.']))
+
+    const free = screen.getByRole('button', { name: 'Type something.' })
+    expect(free.classList.contains('opt-free')).toBe(true)
+    expect(free.querySelector('.opt-icon')).not.toBeNull()
+    expect(free.querySelector('.opt-num')).toBeNull()
+  })
 })

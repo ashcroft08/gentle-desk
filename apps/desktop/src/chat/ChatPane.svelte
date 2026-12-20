@@ -251,9 +251,7 @@
   <!-- The dock is also where the second trigger of a new chat's start lives
        (welcome-screen T4): an `input` event bubbles out of the box, so the first
        key typed in it asks Rust for the child. -->
-  <div class="chat-pane-dock" bind:this={dock} oninput={ensureStarted}>
-    <!-- An extension question lifts above the composer dock, not over the thread. -->
-    <Dialogs dialog={chat.dialog} />
+  <div class="chat-pane-dock" class:is-dialog={chat.dialog !== null} bind:this={dock} oninput={ensureStarted}>
     <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
          clock while the chat works and the session mode control always. It sits
          in the dock above the composer, outside the scrolling thread, so it stays
@@ -270,6 +268,11 @@
         {onOpenActivity}
       />
     </div>
+    <!-- An extension question takes the composer's place in the dock (it is the
+         chat's reply surface while the extension waits), so it reads as part of
+         the chat instead of a modal floating over it. The composer stays mounted
+         underneath so its draft and attachments survive the question. -->
+    <Dialogs dialog={chat.dialog} />
     <Composer
       chat={chat.chat}
       mark={chat.mark}

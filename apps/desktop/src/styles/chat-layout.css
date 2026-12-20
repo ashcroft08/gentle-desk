@@ -146,6 +146,19 @@
   width: 100%;
 }
 
+/* While an extension question waits it replaces the composer in the dock, so
+   the dock holds one reply surface instead of a card floating over a box. The
+   composer stays mounted (display:none) so its draft and focus semantics never
+   reset. */
+.chat-pane-dock.is-dialog > .composer-dock {
+  display: none;
+}
+
+.chat-pane.is-fresh .dlg.ask-card,
+.chat-pane.is-fresh .dlg.ask-card.wide {
+  width: min(var(--fresh-max), 100%);
+}
+
 /* The status row (the turn's clock and the session mode control) sits in the dock
    above the composer, outside the scrolling thread: it stays in place at any
    scroll position, and a new chat draws it too. It takes the composer's own

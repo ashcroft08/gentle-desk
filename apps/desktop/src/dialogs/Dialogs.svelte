@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Where an extension question appears: above the composer dock, as a non-modal
-  // floating card (the gentle-shell-gpui placement). The card sits in the chat's
-  // own dock flow, so the thread and its answer stay readable and scrollable
-  // while the question waits; the composer stays visible below it.
+  // Where an extension question appears: in the composer's own place in the chat
+  // dock, as a non-modal question surface (the gentle-shell-gpui placement, made
+  // coherent with gentle-desk's composer). The card sits in the dock flow, so the
+  // thread and its answer stay readable and scrollable while the question waits;
+  // the composer stays mounted but hidden underneath while the question waits.
   //
   // Three rules live here, because all four kinds share them:
   //
