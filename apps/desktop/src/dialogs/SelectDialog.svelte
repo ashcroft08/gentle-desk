@@ -93,14 +93,7 @@
       bind:this={buttons[index]}
       onkeydown={keyed}
       onclick={() => choose(index)}
-    >
-      {#if isFree(option)}
-        <span class="opt-icon" aria-hidden="true"><Icon name="pencil" size={13} /></span>
-      {:else}
-        <span class="opt-num" aria-hidden="true">{index + 1}</span>
-      {/if}
-      <span class="opt-label">{shown(option)}</span>
-    </button>
+    >{#if isFree(option)}<span class="opt-icon" aria-hidden="true"><Icon name="pencil" size={13} /></span>{:else}<span class="opt-num" aria-hidden="true" data-num={index + 1}></span>{/if}<span class="opt-label">{shown(option)}</span></button>
   {/each}
 </div>
 <div class="acts">

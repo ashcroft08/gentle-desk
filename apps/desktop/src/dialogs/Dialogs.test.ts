@@ -161,8 +161,9 @@ describe('the select dialog options', () => {
 
     const first = screen.getByRole('button', { name: 'one' })
     const badge = first.querySelector('.opt-num')
-    expect(badge?.textContent).toBe('1')
+    expect(badge?.getAttribute('data-num')).toBe('1')
     expect(badge?.getAttribute('aria-hidden')).toBe('true')
+    expect(first.textContent).toBe('one')
   })
 
   it('lets a number key pick that option directly', async () => {

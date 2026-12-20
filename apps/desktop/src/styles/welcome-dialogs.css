@@ -787,6 +787,10 @@
   transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
 
+.dlg.ask-card .opt-num::before {
+  content: attr(data-num);
+}
+
 .dlg.ask-card .opt-label {
   flex: 1;
   min-width: 0;
