@@ -540,4 +540,57 @@ describe('the file preview drawer', () => {
     await waitFor(() => expect(screen.getByText('Could not open this file')).toBeTruthy())
     expect(screen.getByText('path is outside the workspace')).toBeTruthy()
   })
+
+  it('highlights and scrolls to the target line in the plain preview', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    setHandler('workspace_file', () =>
+      file({ path: 'src/app.ts', content: 'one\ntwo\nthree\nfour\n' }),
+    )
+    const { container } = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'src/app.ts', line: 3, onClose: () => {} },
+    })
+
+    await waitFor(() => expect(container.querySelector('.fd-line-target')?.textContent).toBe('three'))
+    expect(container.querySelector('.fd-text')?.textContent).toBe('one\ntwo\nthree\nfour\n')
+    expect(scroll).toHaveBeenCalled()
+    scroll.mockRestore()
+  })
+
+  it('opens a markdown target line in split view with that line selected in the editor', async () => {
+    setHandler('workspace_file', () =>
+      file({ path: 'docs/readme.md', content: '# One\nline two\nline three\n' }),
+    )
+    const { container } = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'docs/readme.md', line: 2, onClose: () => {} },
+    })
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Split' }).getAttribute('aria-pressed')).toBe('true'),
+    )
+    const box = screen.getByLabelText('Editing readme.md') as HTMLTextAreaElement
+    expect(box.value).toBe('# One\nline two\nline three\n')
+    expect(box.selectionStart).toBe(6)
+    expect(box.selectionEnd).toBe(14)
+    expect(container.querySelector('.fd-ed-target')).toBeTruthy()
+  })
+
+  it('selects and scrolls to the target line when the editor opens', async () => {
+    setHandler('workspace_file', () =>
+      file({
+        path: 'src/app.ts',
+        content: Array.from({ length: 60 }, (_, index) => `line ${index + 1}`).join('\n') + '\n',
+      }),
+    )
+    const { container } = render(FileDrawer, {
+      props: { folder: FOLDER, path: 'src/app.ts', line: 40, onClose: () => {} },
+    })
+    await waitFor(() => expect(container.querySelector('.fd-gutter')).toBeTruthy())
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const box = screen.getByLabelText('Editing app.ts') as HTMLTextAreaElement
+    await waitFor(() => expect(box.selectionStart).toBeGreaterThan(0))
+    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe('line 40')
+    expect(box.scrollTop).toBeGreaterThan(0)
+    expect(container.querySelector('.fd-ed-target')).toBeTruthy()
+  })
 })

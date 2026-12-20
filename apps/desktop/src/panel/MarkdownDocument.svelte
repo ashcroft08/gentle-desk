@@ -8,23 +8,38 @@
   import Markdown from '../thread/Markdown.svelte'
   import { renderMarkdownDocument } from '../thread/markdown'
   import { workspaceMedia } from './workspace-bridge'
-  import { resolveDocumentImages } from './markdown-document'
+  import { highlightDocumentFind, resolveDocumentImages } from './markdown-document'
 
   let {
     text,
     folder,
     path,
     onOpenFile = null,
+    findQuery = '',
+    findActive = -1,
   }: {
     text: string
     folder: string
     path: string
-    onOpenFile?: ((path: string) => void) | null
+    onOpenFile?: ((path: string, line?: number) => void) | null
+    findQuery?: string
+    findActive?: number
   } = $props()
 
-  let html = $state('')
+  let baseHtml = $state('')
+  let findHost = $state<HTMLElement | null>(null)
   let seq = 0
   const media = new Map<string, string>()
+  const shownHtml = $derived(highlightDocumentFind(baseHtml, findQuery, findActive))
+
+  $effect(() => {
+    const htmlNow = shownHtml
+    if (findQuery === '' || findActive < 0 || findHost === null || htmlNow === '') return
+    const active = findHost.querySelector('.fd-find-active')
+    if (active !== null && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'center', inline: 'nearest' })
+    }
+  })
 
   $effect(() => {
     const source = text
@@ -39,7 +54,7 @@
     // resolved: before that pass a remote src would be fetched by the webview
     // and a relative one would hit the app origin.
     if (!rendered.includes('<img')) {
-      html = rendered
+      baseHtml = rendered
       return
     }
     const prefix = `${dir}\u0000`
@@ -53,9 +68,11 @@
       media.set(key, answer.media.url)
       return answer.media.url
     }).then((resolved) => {
-      if (token === seq) html = resolved
+      if (token === seq) baseHtml = resolved
     })
   })
 </script>
 
-<Markdown {html} {folder} {onOpenFile} />
+<div class="fd-md-host" bind:this={findHost}>
+  <Markdown html={shownHtml} {folder} {onOpenFile} />
+</div>

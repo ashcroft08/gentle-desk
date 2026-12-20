@@ -671,3 +671,339 @@
     animation: none;
   }
 }
+
+/* The command palette and quick open: a top-anchored combobox card over the
+   whole app, above every other dialog layer. */
+.ovl.palette-ovl {
+  z-index: 50;
+}
+
+.dlg.palette {
+  top: 12vh;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 51;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.palette-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.palette-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  flex: none;
+}
+
+.palette-head:focus-within {
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  padding: 2px 0;
+}
+
+.palette-input::placeholder {
+  color: var(--faint);
+}
+
+.palette-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.palette-close:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0 8px;
+}
+
+.palette-group + .palette-group {
+  margin-top: 4px;
+}
+
+.palette-group-title {
+  padding: 8px 16px 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 12px);
+  margin: 1px 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.palette-option .icon {
+  color: var(--muted);
+}
+
+.palette-option.active {
+  background: var(--tint);
+}
+
+.palette-option.active .icon {
+  color: var(--accent);
+}
+
+.palette-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.palette-option-label,
+.palette-option-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-option-label {
+  font-size: 13.5px;
+}
+
+.palette-option-detail {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.palette-state {
+  padding: 22px 18px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.palette-state-title {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.palette-state-hint {
+  color: var(--muted);
+}
+
+.palette-foot {
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The app's own right-click menu (context-menu): replaces WebView2's native
+   menu (Inspect/Print/browser entries) with the few actions a desktop app
+   needs, drawn in the current theme. */
+.ctx-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctx-item:hover,
+.ctx-item.active {
+  background: var(--surface2);
+}
+
+.ctx-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ctx-key {
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* The sidebar menus: one card shared by the chat row, the workspace row and
+   the New workspace button. Items are rounded rows with an icon and a label;
+   destructive actions sit below a separator with a danger hover fill. */
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 210px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 6px;
+  overflow: hidden;
+  z-index: 15;
+}
+
+/* A chat row's actions menu (design fix, T3): the card above, anchored so it
+   opens fully INSIDE the sidebar - right-aligned to the button, pulled a little
+   further in from the edge - with every label on one readable line. */
+.chat-menu {
+  min-width: 208px;
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
+}
+
+/* A workspace header's menu (S8): the same card and the same ceiling, so its one
+   label cannot be cut by the sidebar's edge either. */
+.ws-menu {
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
+}
+
+.menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu [role='menuitem'] .mi {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.menu [role='menuitem'] .ml {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu [role='menuitem']:hover,
+.menu [role='menuitem'][data-highlighted] {
+  background: var(--surface2);
+}
+
+.menu [role='menuitem']:hover .mi,
+.menu [role='menuitem'][data-highlighted] .mi {
+  color: var(--text);
+}
+
+.menu [role='menuitem']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.menu [role='separator'] {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* The delete item of a chat row's menu, and the workspace removal item: the
+   artboard's danger treatment (01a `.menu button.d`, `.btn.d`), with a filled
+   danger hover instead of a hover line. */
+.menu [role='menuitem'].d {
+  color: var(--danger);
+}
+
+.menu [role='menuitem'].d .mi,
+.menu [role='menuitem'].d:hover .mi,
+.menu [role='menuitem'].d[data-highlighted] .mi {
+  color: var(--danger);
+}
+
+.menu [role='menuitem'].d:hover,
+.menu [role='menuitem'].d[data-highlighted] {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface2));
+  color: var(--danger);
+}
+
+.menu [role='menuitem'] .mi.ok {
+  color: var(--success);
+}
+

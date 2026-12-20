@@ -25,7 +25,10 @@
   import FileDrawer from './panel/FileDrawer.svelte'
   import AgentsDialog from './panel/AgentsDialog.svelte'
   import PanelRail from './panel/PanelRail.svelte'
+  import TerminalPanel from './panel/TerminalPanel.svelte'
+  import { terminals } from './panel/terminal-shell.svelte'
   import { createShellState } from './panel/shell-state.svelte'
+  import { panelTabOf } from './panel/tabs'
   import StatePanel from './panel/StatePanel.svelte'
   import PanelResizer from './layout/PanelResizer.svelte'
   import { panelWidths } from './layout/widths.svelte'
@@ -43,6 +46,7 @@
   import { homeCopy } from './home/copy'
   import WhatsNewDialog from './whats-new/WhatsNewDialog.svelte'
   import { appCopy } from './app-copy'
+  import PaletteHost from './palette/PaletteHost.svelte'
   import { dispatchIntent, renameSession } from './bridge'
   import { language } from './i18n/language.svelte'
   import { startNotifications } from './notifications/notify'
@@ -148,6 +152,9 @@
   // the run, announcing what each push says while the window is not in front. The
   // effect's own teardown stops it and releases the focus listeners.
   $effect(() => startNotifications({ language: () => language.current }))
+
+  // The Terminal panel's typed stream events: one subscription for the app's life.
+  $effect(() => terminals.start())
 </script>
 
 <svelte:window onkeydown={shell.escapeKey} />
@@ -198,7 +205,9 @@
                the resizer lives inside the drawer's own wrapper at its left edge. -->
           <div class="lateral-drawer">
             <PanelResizer kind="thread" label={copy.resizeThread} />
-            <FileDrawer folder={openFile.folder} path={openFile.path} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
+            <FileDrawer folder={openFile.folder} path={openFile.path} line={openFile.line} tabs={shell.tabs}
+              refreshToken={shell.refreshToken} onSelectTab={shell.selectTab} onCloseTab={(next) => void shell.closeTab(next)}
+              onSaved={shell.refreshFiles} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
           </div>
         {/if}
       </div>
@@ -206,9 +215,10 @@
   </main>
   {#if shell.state.panelOpen && model.chat !== null}
     <!-- The right panel (S1): its view is chosen from the rail beside it. -->
-    <StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} onOpenFile={shell.openInPanel} fixed={shell.state.panelView === 'files' ? 'changes' : shell.state.panelView} />
+    {#if shell.state.panelView !== 'terminal'}<StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={panelTabOf(shell.state.panelView)} />{/if}
     <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
+  {#if model.chat !== null}<TerminalPanel {terminals} folder={chat.folder?.path ?? null} hidden={!shell.state.panelOpen || shell.state.panelView !== 'terminal'} />{/if}
   <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->
   <PanelRail
     chatOpen={model.chat !== null} panelOpen={shell.state.panelOpen && model.chat !== null} view={shell.state.panelView}
@@ -239,4 +249,5 @@
 <!-- The run's own notes (S4): the slice decides WHETHER it stands, so it is a
      modal of its own, not a notice and not a dialog of any chat. -->
 <WhatsNewDialog whatsNew={chat.whatsNew} />
+<PaletteHost {shell} {surfaces} folder={chat.folder?.path ?? null} hasChat={model.chat !== null} newChatPath={chat.folder?.path ?? chat.welcome?.last?.path ?? null} />
 {/if}

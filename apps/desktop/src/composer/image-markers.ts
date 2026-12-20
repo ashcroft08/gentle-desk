@@ -12,11 +12,9 @@
 // is affected by the same rules - acceptable, as the markers are plain draft text.
 import { tick, untrack } from 'svelte'
 import { isRekey } from './draft-state.svelte'
+import { markerOf, reconcileEditedMarkers } from './marker-edit'
 
-/** The exact marker token for the 1-based image position `n`. */
-export function markerOf(n: number): string {
-  return `[img#${n}]`
-}
+export { markerOf }
 
 /** A draft after insertion, with the caret place that follows the new text. */
 export type MarkerInsertion = {
@@ -109,6 +107,12 @@ export type ImageMarkerController = {
   sync(chat: string | null, images: { id: string }[]): void
   /** Removes and renumbers markers for one image taken away by `id`. */
   take(chat: string | null, images: { id: string }[], id: string): void
+  /** Repairs a draft after typing: damaged markers lose their images. */
+  edited(
+    chat: string | null,
+    images: { id: string }[],
+    next: string,
+  ): { text: string; removedIds: string[] }
 }
 
 /**
@@ -183,6 +187,15 @@ export function createImageMarkers(
       const before = store.text(open)
       const after = removeMarker(before, index + 1)
       if (after !== before) store.setText(open, after)
+    },
+    edited(open, images, next) {
+      if (open === null || images.length === 0) return { text: next, removedIds: [] }
+      const previous = untrack(() => store.text(open))
+      const result = reconcileEditedMarkers(previous, next, images.length)
+      const removedIds = result.removed
+        .map((n) => images[n - 1]?.id)
+        .filter((id): id is string => id !== undefined)
+      return { text: result.text, removedIds }
     },
   }
 }

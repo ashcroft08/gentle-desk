@@ -17,6 +17,7 @@ vi.mock('@d2lang/d2', () => ({
 }))
 
 import {
+  D2_CACHE_MAX_ENTRIES,
   clearDiagramCache,
   currentDiagramTheme,
   diagramOptions,
@@ -99,5 +100,33 @@ describe('one cached render per source and theme', () => {
       throw new Error('parse error at line 1')
     }
     expect(await renderD2('a ->', 'light')).toEqual({ error: 'parse error at line 1' })
+  })
+
+  it('evicts the least recently used render past the cache bound', async () => {
+    for (let index = 0; index < D2_CACHE_MAX_ENTRIES; index += 1) {
+      await renderD2(`a${index} -> b`, 'light')
+    }
+    expect(calls).toHaveLength(D2_CACHE_MAX_ENTRIES)
+
+    await renderD2('fresh -> b', 'light')
+    expect(calls).toHaveLength(D2_CACHE_MAX_ENTRIES + 1)
+    await renderD2('a0 -> b', 'light')
+    expect(calls).toHaveLength(D2_CACHE_MAX_ENTRIES + 2)
+    const last = `a${D2_CACHE_MAX_ENTRIES - 1} -> b`
+    const before = calls.length
+    await renderD2(last, 'light')
+    expect(calls).toHaveLength(before)
+  })
+
+  it('touches a cached hit so the oldest untouched render is evicted', async () => {
+    for (let index = 0; index <= D2_CACHE_MAX_ENTRIES; index += 1) {
+      await renderD2(`a${index} -> b`, 'light')
+    }
+    await renderD2('a1 -> b', 'light')
+    const touched = calls.length
+    await renderD2('fresh -> b', 'light')
+    expect(calls).toHaveLength(touched + 1)
+    await renderD2('a2 -> b', 'light')
+    expect(calls).toHaveLength(touched + 2)
   })
 })

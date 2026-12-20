@@ -72,7 +72,11 @@
       color 120ms ease;
   }
 
-  .jump-latest:hover,
+  .jump-latest:hover {
+    background: var(--surface2);
+    color: var(--text);
+  }
+
   .jump-latest:focus-visible {
     border-color: var(--accent);
     color: var(--text);

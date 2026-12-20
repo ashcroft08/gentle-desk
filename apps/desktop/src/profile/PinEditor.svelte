@@ -134,7 +134,7 @@
   }
 
   .pvpinbtn:hover:not(:disabled) {
-    border-color: var(--accent);
+    background: var(--surface2);
     color: var(--accent);
   }
 

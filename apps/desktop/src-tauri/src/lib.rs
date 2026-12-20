@@ -48,6 +48,7 @@ pub mod skills;
 pub mod state_view;
 pub mod terminal;
 pub mod terminal_commands;
+pub mod terminal_session;
 pub mod theme;
 pub mod update_run;
 pub mod usage_cache;
@@ -59,6 +60,7 @@ pub mod workspace_commands;
 pub mod workspace_create;
 pub mod workspace_files;
 pub mod workspace_remove;
+pub mod workspace_search;
 
 use std::sync::Arc;
 
@@ -85,6 +87,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             workspace_files::workspace_tree,
             workspace_files::workspace_file,
             workspace_files::workspace_write_file,
+            workspace_search::workspace_search,
             notification_commands::notification_sounds,
             notification_commands::set_notification_sounds_enabled,
             notification_commands::set_notification_sounds_event,
@@ -113,6 +116,12 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             engram_commands::engram_delete_project,
             engram_commands::engram_delete_observation,
             terminal_commands::open_terminal,
+            // The Terminal panel's real PTY sessions (embedded-terminal T1):
+            // one shell per tab, bridged as bytes and resized.
+            terminal_session::terminal_start,
+            terminal_session::terminal_write,
+            terminal_session::terminal_resize,
+            terminal_session::terminal_close,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
             // actions of one dictation, each its own command because the page
             // names exactly one. The status read is the mic's first click and
@@ -126,6 +135,8 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             contract::StateChanged,
             contract::SettingsFilesChanged,
+            contract::TerminalOutput,
+            contract::TerminalExit,
         ])
 }
 
@@ -221,6 +232,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(Bridge::new())
         .manage(workspace_files::MediaFiles::default())
+        .manage(terminal_session::TerminalSessions::default())
         // The thumbnails the composer and the thread draw: the shell's own
         // scheme, served from the files the user dropped. An `<img>` loads it
         // like any URL, so not one byte of an image travels through the
@@ -248,28 +260,50 @@ pub fn run() {
         // arrives once the window is already gone, which is the freeze this slice
         // avoids, and it cannot refuse the close.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                // The close is prevented ONLY when there is a shutdown to finish
-                // it: a window that cannot be closed is worse than one that closes
-                // without the orderly shutdown, so an unarmed run (a request
-                // before the setup step armed it) keeps the default close. So does
-                // a close whose shutdown could not get a thread: the flow runs
-                // nothing then (`CloseFlow::request`), and preventing this one
-                // would leave a window nobody can close. A second request while
-                // shutting down is ignored by the flow's own gate, but its close
-                // is still prevented: the flow's exit step is what ends the
-                // process.
-                if let Some(close) = window.app_handle().state::<Bridge>().close_flow() {
-                    close.request();
-                    if close.shutdown_started() {
-                        api.prevent_close();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    // The Terminal panel's shells stop with the window, before
+                    // the orderly shutdown even starts; each session's own wait
+                    // thread reaps its shell tree.
+                    window
+                        .app_handle()
+                        .state::<terminal_session::TerminalSessions>()
+                        .stop_all();
+                    // The close is prevented ONLY when there is a shutdown to finish
+                    // it: a window that cannot be closed is worse than one that closes
+                    // without the orderly shutdown, so an unarmed run (a request
+                    // before the setup step armed it) keeps the default close. So does
+                    // a close whose shutdown could not get a thread: the flow runs
+                    // nothing then (`CloseFlow::request`), and preventing this one
+                    // would leave a window nobody can close. A second request while
+                    // shutting down is ignored by the flow's own gate, but its close
+                    // is still prevented: the flow's exit step is what ends the
+                    // process.
+                    if let Some(close) = window.app_handle().state::<Bridge>().close_flow() {
+                        close.request();
+                        if close.shutdown_started() {
+                            api.prevent_close();
+                        }
                     }
                 }
+                WindowEvent::Destroyed => {
+                    // The window is already gone: wait briefly so every shell tree
+                    // has been killed before the process exits.
+                    window
+                        .app_handle()
+                        .state::<terminal_session::TerminalSessions>()
+                        .stop_all_and_wait(std::time::Duration::from_millis(1000));
+                }
+                _ => {}
             }
         })
         .setup(move |app| {
             // Typed events need their registry mounted, or emitting panics.
             builder.mount_events(app);
+            // The Terminal panel's typed events get the window handle here, the
+            // one place setup has it.
+            app.state::<terminal_session::TerminalSessions>()
+                .arm_events(app.handle());
             // The bridge's emit step and the pump's need the window handle,
             // which only setup has: this is the one place they are armed, from
             // the one handle. The pump's threads start the first time the
@@ -333,8 +367,15 @@ pub fn run() {
             let _ = app.state::<Bridge>().start_usage_warm();
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the gentle-desk tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building the gentle-desk tauri application")
+        .run(|app, event| {
+            // Last chance to kill every Terminal shell tree on the way out.
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                app.state::<terminal_session::TerminalSessions>()
+                    .stop_all_and_wait(std::time::Duration::from_millis(1000));
+            }
+        });
 }
 
 /// The reply of the preview scheme: the file the id names, with the type the

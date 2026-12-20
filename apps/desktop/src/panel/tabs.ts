@@ -4,9 +4,17 @@
 // Revisión. Plain data, so jsdom can test the walk itself while the component
 // only draws a decision - the rule `chat/tabs.ts` already follows.
 import type { IconName } from '../icons/shapes'
+import type { RailPanelView } from './PanelRail.svelte'
 
 /** The five sections of the panel. */
 export type PanelTab = 'changes' | 'tasks' | 'agents' | 'jobs' | 'review'
+
+/** The status-panel section the rail's Files / Review / Tasks views draw. */
+export function panelTabOf(view: RailPanelView): PanelTab {
+  if (view === 'files') return 'changes'
+  if (view === 'review') return 'review'
+  return 'tasks'
+}
 
 /** The sections in the order the tablist draws them. */
 export const PANEL_TABS: PanelTab[] = ['changes', 'tasks', 'agents', 'jobs', 'review']

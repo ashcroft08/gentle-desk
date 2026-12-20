@@ -381,3 +381,45 @@ export async function voiceCancel(): Promise<void> {
     // The next push carries the child's own state.
   }
 }
+
+/**
+ * Starts one Terminal panel PTY session (embedded-terminal T2): the folder and
+ * tab/session id reach the PTY backend, which streams base64 output and exit
+ * notices as typed events and answers whether the shell started.
+ */
+export async function startTerminal(folder: string, sessionId: string, cols: number, rows: number): Promise<{ ok: true; shell: string } | { ok: false; error: string }> {
+  try {
+    const answer = await commands.terminalStart(folder, sessionId, cols, rows)
+    if (answer.status === 'ok') return { ok: true, shell: answer.data.shell }
+    return { ok: false, error: answer.error }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Sends keystrokes or pasted text to a terminal's PTY. */
+export async function writeTerminal(sessionId: string, data: string): Promise<void> {
+  try {
+    await commands.terminalWrite(sessionId, data)
+  } catch {
+    // The session may have exited already; the exit event is the truth.
+  }
+}
+
+/** Tells the PTY the terminal's new grid size. */
+export async function resizeTerminal(sessionId: string, cols: number, rows: number): Promise<void> {
+  try {
+    await commands.terminalResize(sessionId, cols, rows)
+  } catch {
+    // Already closed: nothing to resize.
+  }
+}
+
+/** Kills one terminal's shell tree; a session already gone is a quiet no-op. */
+export async function closeTerminal(sessionId: string): Promise<void> {
+  try {
+    await commands.terminalClose(sessionId)
+  } catch {
+    // Already exited or gone.
+  }
+}

@@ -89,3 +89,51 @@ export async function resolveDocumentImages(
   }
   return template.innerHTML
 }
+
+/** Wraps every literal case-insensitive occurrence of `query` in the document's
+ * text nodes with a mark, marking the `active` occurrence for scrolling. */
+export function highlightDocumentFind(html: string, query: string, active: number): string {
+  if (query === '') return html
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  while (walker.nextNode()) {
+    if (walker.currentNode instanceof Text) nodes.push(walker.currentNode)
+  }
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(escaped, 'gi')
+  let index = 0
+  let changed = false
+  for (const node of nodes) {
+    const parent = node.parentElement
+    if (parent !== null && parent.closest('script, style, mark') !== null) continue
+    const text = node.data
+    const matches: { index: number; text: string }[] = []
+    pattern.lastIndex = 0
+    let found = pattern.exec(text)
+    while (found !== null) {
+      if (found[0].length === 0) pattern.lastIndex += 1
+      else matches.push({ index: found.index, text: found[0] })
+      found = pattern.exec(text)
+    }
+    if (matches.length === 0) continue
+    const fragment = document.createDocumentFragment()
+    let cursor = 0
+    for (const match of matches) {
+      if (match.index > cursor) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)))
+      }
+      const mark = document.createElement('mark')
+      mark.className = index === active ? 'fd-find-hit fd-find-active' : 'fd-find-hit'
+      mark.textContent = match.text
+      fragment.appendChild(mark)
+      index += 1
+      cursor = match.index + match.text.length
+    }
+    if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)))
+    node.parentNode?.replaceChild(fragment, node)
+    changed = true
+  }
+  return changed ? template.innerHTML : html
+}

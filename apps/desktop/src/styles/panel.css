@@ -128,7 +128,7 @@
   }
 
   .sp-panel .sp-agent:hover {
-    border-color: var(--accent);
+    background: var(--surface2);
   }
 
   .sp-panel .sp-agent[aria-pressed='true'] {
@@ -176,3 +176,488 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
+
+/* The Cambios panel's Files | Code switch and the code-search results
+   (workspace-search T2). The search surface keeps the tree's quiet palette and
+   the same 26px-ish density without a new stylesheet. */
+.ch-mode {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+}
+
+.ch-mode-btn {
+  flex: 1;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.ch-mode-btn.on {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ch-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ws {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--faint);
+}
+
+.ws-search:focus-within {
+  border-color: var(--accent);
+}
+
+.ws-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ws-search input::placeholder {
+  color: var(--faint);
+}
+
+.ws-clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.ws-body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ws-state,
+.ws-note {
+  margin: 0;
+  padding: 4px 2px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ws-state.err {
+  color: var(--danger);
+}
+
+.ws-reason {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ws-summary {
+  flex: none;
+  margin: 0;
+  padding: 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.ws-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ws-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-count {
+  flex: none;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.ws-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-hit:hover {
+  background: var(--surface2);
+}
+
+.ws-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ws-hit.selected {
+  background: var(--tint);
+}
+
+.ws-loc {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-snippet {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 11.5px;
+}
+
+.ws-snippet mark {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--text);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* --- the Terminal panel (embedded-terminal T2) --- */
+.tp-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.tp-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--chrome-row-h);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tp-tab {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 180px;
+  border-radius: 7px;
+}
+
+.tp-tab.active {
+  background: color-mix(in srgb, var(--tint) 70%, transparent);
+}
+
+.tp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tp-tab.active .tp-tab-btn {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tp-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-tab-close,
+.tp-add {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tp-tab-close:hover,
+.tp-add:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.tp-tab-btn:focus-visible,
+.tp-tab-close:focus-visible,
+.tp-add:focus-visible,
+.tp-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.tp-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--faint);
+}
+
+.tp-dot[data-status='starting'] {
+  background: var(--warning);
+}
+
+.tp-dot[data-status='running'] {
+  background: var(--accent);
+}
+
+.tp-dot[data-status='exited'] {
+  background: var(--success);
+}
+
+.tp-dot[data-status='failed'] {
+  background: var(--danger);
+}
+
+.tp-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.tp-body-empty {
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.tp-terminals {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.tp-session {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  gap: 4px;
+}
+
+.tp-term-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.tp-term {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.tp-term .xterm {
+  height: 100%;
+}
+
+.tp-term-overlay {
+  position: absolute;
+  inset: 1px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tp-term-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.tp-meta {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-status {
+  font-weight: 600;
+}
+
+.tp-status[data-status='starting'] {
+  color: var(--warning);
+}
+
+.tp-status[data-status='running'] {
+  color: var(--accent);
+}
+
+.tp-status[data-status='exited'] {
+  color: var(--success);
+}
+
+.tp-status[data-status='failed'] {
+  color: var(--danger);
+}
+
+.tp-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.tp-btn:hover {
+  background: var(--surface2);
+}
+
+.tp-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tp-error {
+  flex: none;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.tp-local-error {
+  margin: 6px 10px 0;
+}
+
+.tp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

@@ -101,6 +101,11 @@ function kindOf(kinds: readonly string[], match: RegExpMatchArray): string {
   return ''
 }
 
+/** Plain escaped overlay for buffers too large for token highlighting. */
+export function plainHtml(text: string): string {
+  return escapeHtml(text)
+}
+
 /** Escaped HTML for the editor's overlay: `tok-*` spans for every token the
  * language knows, plain escaped text for the rest. Never emits raw input. */
 export function highlightToHtml(text: string, language: SyntaxLanguage): string {

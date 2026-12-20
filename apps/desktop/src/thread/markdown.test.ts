@@ -144,6 +144,46 @@ describe('incremental markdown', () => {
   })
 })
 
+describe('fenced code blocks in the thread markdown', () => {
+  it('turns a fence into a code marker that never carries raw html through the sanitizer', () => {
+    const html = createMarkdownCache().htmlFor('m-code', '```ts\nconst x = <b>1</b>\n```')
+
+    expect(html).toMatch(/^<!--gentle-code:[A-Za-z0-9+/=]+-->$/)
+    expect(html).not.toContain('<pre')
+    expect(html).not.toContain('<b>')
+  })
+
+  it('keeps an open fence as a code block while it streams', () => {
+    const cache = createMarkdownCache()
+    const partial = 'Intro\n\n```ts\nconst x = 1'
+    const open = cache.htmlFor('m', partial)
+
+    expect(open).toContain('Intro')
+    expect(open).toContain('<!--gentle-code:')
+
+    const full = 'Intro\n\n```ts\nconst x = 1\n```'
+    expect(cache.htmlFor('m', full)).toBe(createMarkdownCache().htmlFor('fresh', full))
+  })
+
+  it('leaves an indented code block to the existing markdown renderer', () => {
+    const html = createMarkdownCache().htmlFor('m-indent', '    const x = 1')
+
+    expect(html).toContain('<pre><code>')
+    expect(html).toContain('const x = 1')
+  })
+
+  it('drops a code marker comment a model writes as literal markdown', () => {
+    const forged =
+      '<!--gentle-code:' +
+      btoa(JSON.stringify({ lang: 'ts', code: '<img src=x onerror=alert(1)>' })) +
+      '-->'
+    const html = createMarkdownCache().htmlFor('m-forged-code', forged)
+
+    expect(html).not.toContain('<!--gentle-code:')
+    expect(html).not.toContain('<img')
+  })
+})
+
 describe('a markdown file previewed in the drawer', () => {
   it('renders every block through the document sanitizer and keeps d2 fences as markers', () => {
     const html = renderMarkdownDocument(

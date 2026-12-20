@@ -65,6 +65,7 @@ export const commands = {
 	workspaceTree: (folder: string) => typedError<WorkspaceTreeView, string>(__TAURI_INVOKE("workspace_tree", { folder })),
 	workspaceFile: (folder: string, path: string) => typedError<WorkspaceFileView, string>(__TAURI_INVOKE("workspace_file", { folder, path })),
 	workspaceWriteFile: (folder: string, path: string, content: string) => typedError<WorkspaceWriteView, string>(__TAURI_INVOKE("workspace_write_file", { folder, path, content })),
+	workspaceSearch: (folder: string, query: string) => typedError<WorkspaceSearchView, string>(__TAURI_INVOKE("workspace_search", { folder, query })),
 	/**  The shared sound policy, read fresh from notifications.json. */
 	notificationSounds: () => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("notification_sounds")),
 	/**  Sets the shared master sounds switch. */
@@ -239,6 +240,10 @@ export const commands = {
 	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
+	terminalStart: (folder: string, sessionId: string, cols: number, rows: number) => typedError<TerminalStartView, string>(__TAURI_INVOKE("terminal_start", { folder, sessionId, cols, rows })),
+	terminalWrite: (sessionId: string, data: string) => typedError<null, string>(__TAURI_INVOKE("terminal_write", { sessionId, data })),
+	terminalResize: (sessionId: string, cols: number, rows: number) => typedError<null, string>(__TAURI_INVOKE("terminal_resize", { sessionId, cols, rows })),
+	terminalClose: (sessionId: string) => typedError<null, string>(__TAURI_INVOKE("terminal_close", { sessionId })),
 	/**
 	 *  What the composer's mic needs before its first click (voice-dictation T2,
 	 *  S2): the child's own status, asked once, when the button is used and not
@@ -278,6 +283,8 @@ export const commands = {
 export const events = {
 	settingsFilesChanged: makeEvent<SettingsFilesChanged, SettingsFilesChanged>("settings-files-changed"),
 	stateChanged: makeEvent<StateChanged_Serialize, StateChanged_Deserialize>("state-changed"),
+	terminalExit: makeEvent<TerminalExit_Serialize, TerminalExit_Deserialize>("terminal-exit"),
+	terminalOutput: makeEvent<TerminalOutput, TerminalOutput>("terminal-output"),
 };
 
 /* Types */
@@ -4031,6 +4038,59 @@ export type TerminalActionView =
  */
 "InstallUsageSources";
 
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit = TerminalExit_Serialize | TerminalExit_Deserialize;
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView = TerminalExitView_Serialize | TerminalExitView_Deserialize;
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView_Deserialize = {
+	session_id: string,
+	exit_code?: number | null,
+	error?: string | null,
+};
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView_Serialize = {
+	session_id: string,
+	exit_code: number | null,
+	error: string | null,
+};
+
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit_Deserialize = TerminalExitView_Deserialize;
+
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit_Serialize = TerminalExitView_Serialize;
+
+/**  One output chunk from a running PTY (typed tauri-specta event). */
+export type TerminalOutput = TerminalOutputView;
+
+/**
+ *  One chunk of bytes a terminal session wrote, base64-encoded so UTF-8 split
+ *  across reads and arbitrary binary bytes cross the wire unchanged.
+ */
+export type TerminalOutputView = {
+	session_id: string,
+	data: string,
+};
+
+/**  What starting one terminal session answers: its id and the shell it ran. */
+export type TerminalStartView = {
+	session_id: string,
+	shell: string,
+};
+
 /**
  *  The six themes the whole window can be set to (the v1 Appearance setting),
  *  named exactly as `design/system.md` and the artboard's picker name them: one
@@ -7682,6 +7742,38 @@ export type WorkspaceRowView_Serialize = {
 	available: boolean,
 	/**  Why a folder that is not available cannot host a chat. */
 	reason: string | null,
+};
+
+/**
+ *  One literal text match inside a workspace file (workspace-search T1): the
+ *  path relative to the workspace folder, the 1-based line and character column,
+ *  and a trimmed snippet of that line bounded in characters.
+ */
+export type WorkspaceSearchMatchView = {
+	/**  Path relative to the workspace folder, normalized with `/`. */
+	path: string,
+	/**  1-based line number where the match starts. */
+	line: number,
+	/**  1-based Unicode character column of the match on that line. */
+	column: number,
+	/**  Trimmed line snippet around the match, bounded in characters. */
+	snippet: string,
+};
+
+/**
+ *  The bounded `workspace_search` reply (workspace-search T1): literal,
+ *  case-insensitive matches inside the workspace folder, the count returned and
+ *  whether the caps cut the result.
+ */
+export type WorkspaceSearchView = {
+	/**  The workspace folder searched (display path). */
+	folder: string,
+	/**  Matches found, bounded by the search caps. */
+	matches: WorkspaceSearchMatchView[],
+	/**  How many matches `matches` carries. */
+	count: number,
+	/**  The search stopped at a cap before finishing: the list is cut. */
+	truncated: boolean,
 };
 
 /**

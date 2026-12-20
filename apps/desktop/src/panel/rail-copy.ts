@@ -9,6 +9,7 @@ export interface RailCopy {
   files: string
   review: string
   tasks: string
+  terminal: string
   agents: string
   usage: string
   profile: string
@@ -23,6 +24,7 @@ const ENGLISH: RailCopy = {
   files: 'Files and changes',
   review: 'Review',
   tasks: 'Tasks',
+  terminal: 'Terminal',
   agents: 'Agents',
   usage: 'Usage',
   profile: 'Profile',
@@ -37,6 +39,7 @@ const SPANISH: RailCopy = {
   files: 'Archivos y cambios',
   review: 'Revisión',
   tasks: 'Tareas',
+  terminal: 'Terminal',
   agents: 'Agentes',
   usage: 'Uso',
   profile: 'Perfil',

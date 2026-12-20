@@ -141,7 +141,6 @@
 }
 
 .home-alt:hover {
-  border-color: var(--accent);
   background: var(--surface2);
 }
 
@@ -278,7 +277,6 @@
 .home-quiet:hover {
   color: var(--text);
   background: var(--surface2);
-  border-color: var(--border);
 }
 
 .home-quiet:disabled {
@@ -442,16 +440,12 @@
 }
 
 .new:hover {
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
 }
 
 .new[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-.new[aria-disabled='true']:hover {
-  border-color: var(--border);
 }
 
 .why {
@@ -494,7 +488,6 @@
 .ic:hover {
   background: var(--surface2);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .ic[aria-disabled='true'] {
@@ -625,60 +618,6 @@
   right: 5px;
 }
 
-/* The New workspace menu: the artboard's rules for it (01a, `.menu`), except
-   for the placement, which bits-ui's floating layer owns; the trigger and the
-   items keep the artboard's hover look, and `data-highlighted` is the keyboard
-   form of the same highlight. */
-.menu {
-  min-width: 210px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  padding: 6px 0;
-  overflow: hidden;
-  z-index: 15;
-}
-
-/* A chat row's actions menu (design fix, T3): the card above, anchored so it
-   opens fully INSIDE the sidebar - right-aligned to the button, pulled a little
-   further in from the edge - with every label on one readable line. */
-.chat-menu {
-  min-width: 190px;
-  max-width: calc(var(--sidebar-w, 280px) - 24px);
-}
-
-/* A workspace header's menu (S8): the same card and the same ceiling, so its one
-   label cannot be cut by the sidebar's edge either. */
-.ws-menu {
-  max-width: calc(var(--sidebar-w, 280px) - 24px);
-}
-
-.menu [role='menuitem'] {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 7px 12px;
-  font-size: 13px;
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.menu [role='menuitem']:hover,
-.menu [role='menuitem'][data-highlighted] {
-  background: var(--tint);
-}
-
-/* The delete item of a chat row's menu, and the dialog's delete button: the
-   artboard's danger treatment (01a `.menu button.d`, `.btn.d`). */
-.menu [role='menuitem'].d {
-  color: var(--danger);
-}
-
 /* The create-folder dialog: the states board's dialog shape (the `dialog`
    element's geometry and the `.dlg` card), since bits-ui mounts its own node
    instead of a native <dialog>. */
@@ -710,39 +649,42 @@
   z-index: 41;
 }
 
-/* Extension questions float above the composer (gentle-shell-gpui placement):
-   the card lives in the dock flow, with no overlay, so the agent's answer stays
-   visible and scrollable. It keeps the dialog inner geometry (.dt, .opts, .field,
-   .acts) and drops the fixed centered modal box. */
+/* Extension questions take the composer's place in its dock (S1 follow-up):
+   the same column, radius, border and surface with no shadow, so a pending
+   question reads as the chat's reply surface instead of a modal card floating
+   over the thread. */
 .dlg.ask-card {
   position: relative;
   top: auto;
   left: auto;
   transform: none;
-  width: min(720px, calc(100% - 48px));
+  width: min(var(--chat-max, 880px), calc(100% - 48px));
   max-height: min(60vh, 520px);
-  margin: 0 auto 8px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  margin: 0 auto 20px;
+  padding: 12px 14px 10px 16px;
+  border-radius: 18px;
+  box-shadow: none;
   z-index: 1;
 }
 
 .dlg.ask-card.wide {
-  width: min(720px, calc(100% - 48px));
+  width: min(var(--chat-max, 880px), calc(100% - 48px));
 }
 
 .dlg.ask-card .dt {
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 2px 0 10px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .dlg.ask-card .opts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0;
+  gap: 2px;
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .dlg.ask-card .opt {
@@ -750,36 +692,99 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface2);
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
+  transition: background 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
+}
+
+.dlg.ask-card .opt-num,
+.dlg.ask-card .opt-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.12s ease;
+}
+
+.dlg.ask-card .opt-num::before {
+  content: attr(data-num);
+}
+
+.dlg.ask-card .opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .dlg.ask-card .opt:hover {
-  border-color: var(--accent);
+  background: var(--surface2);
 }
 
+.dlg.ask-card .opt.active,
 .dlg.ask-card .opt:focus,
 .dlg.ask-card .opt:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.dlg.ask-card .opt:disabled {
-  cursor: default;
-  opacity: 0.6;
+.dlg.ask-card .opt:hover .opt-num,
+.dlg.ask-card .opt.active .opt-num,
+.dlg.ask-card .opt:focus .opt-num,
+.dlg.ask-card .opt:hover .opt-icon,
+.dlg.ask-card .opt.active .opt-icon,
+.dlg.ask-card .opt:focus .opt-icon {
+  color: var(--accent);
 }
 
+.dlg.ask-card .opt.opt-free {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.dlg.ask-card .opt.opt-free:hover,
+.dlg.ask-card .opt.opt-free.active,
+.dlg.ask-card .opt.opt-free:focus {
+  color: var(--text);
+}
+
+.dlg.ask-card .opt:disabled { cursor: default; opacity: 0.6; }
+
+.dlg.ask-card .ask-free .acts { justify-content: space-between; }
 .dlg.ask-card .acts {
-  margin-top: 14px;
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
   justify-content: flex-end;
+}
+
+.dlg.ask-card .acts .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 10px;
+}
+
+.dlg.ask-card .acts .btn.ghost:hover:not(:disabled) {
+  background: var(--surface2);
+  color: var(--text);
+  border-color: transparent;
 }
 
 .dlg.ask-card .field {

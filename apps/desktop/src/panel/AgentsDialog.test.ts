@@ -4,6 +4,7 @@
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import { panelView } from '../test-support/panel'
 import { helperThread, saidItem, toolItem } from '../test-support/helper-thread'
@@ -254,6 +255,49 @@ describe('the Agents modal', () => {
     expect(dialog.textContent).toContain('Earlier output was truncated.')
   })
 
+  it('stops the selected running agent from the footer and disables Stop otherwise', async () => {
+    resetTauriMock()
+    setHandler('dispatch_intent', () => viewState())
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+
+    const stop = within(dialog).getByRole('button', { name: 'Stop' }) as HTMLButtonElement
+    expect(stop.disabled).toBe(false)
+    await fireEvent.click(stop)
+    expect(handlerArgs('dispatch_intent').map((args) => args.intent)).toEqual([
+      { type: 'StopHelper', data: { helper_id: 'h1' } },
+    ])
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: /verify composer queued redesign/ }))
+    expect((within(dialog).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('filters the agents by status and restores them with All', async () => {
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Filter: All/ }))
+    await fireEvent.click(within(dialog).getByRole('menuitemradio', { name: 'Finished' }))
+    expect(within(dialog).queryByRole('button', { name: /verify changes tree viewer/ })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: /verify composer queued redesign/ })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /Filter: Finished/ })).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Filter: Finished/ }))
+    await fireEvent.click(within(dialog).getByRole('menuitemradio', { name: 'All' }))
+    expect(within(dialog).getByRole('button', { name: /verify changes tree viewer/ })).toBeTruthy()
+  })
+
+  it('returns to the Agents tab from Activity with Back to agents', async () => {
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Activity' }))
+    expect(within(dialog).queryByRole('button', { name: /Back to agents/ })).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Back to agents/ }))
+    expect(within(dialog).getByRole('tab', { name: 'Agents' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).queryByRole('button', { name: /Back to agents/ })).toBeNull()
+  })
+
   it('draws honest empty states and closes from its own control', async () => {
     const onClose = vi.fn()
     render(AgentsDialog, { props: { open: true, helpers: null, panel: null, onClose } })
@@ -265,5 +309,8 @@ describe('the Agents modal', () => {
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalled()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close agents' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
   })
 })

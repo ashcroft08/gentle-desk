@@ -247,6 +247,37 @@ describe('Composer image markers', () => {
     expect(box.value).toBe('plain text')
   })
 
+  it('detaches an image and cleans the marker when part of its text is erased', async () => {
+    const drawn = draw({
+      chat: 'chat-1',
+      images: [image('img-1', 'a.png'), image('img-2', 'b.png')],
+    })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'A[img#1]B[img#2]C' } })
+    await fireEvent.input(box, { target: { value: 'A[img#B[img#2]C' } })
+    await settle()
+
+    expect(handlerArgs('remove_image')).toEqual([{ id: 'img-1' }])
+    expect(box.value).toBe('AB[img#1]C')
+
+    await drawn.rerender({ chat: 'chat-1', images: [image('img-2', 'b.png')] })
+    await settle()
+    expect(box.value).toBe('AB[img#1]C')
+  })
+
+  it('detaches an image when its whole marker text is erased', async () => {
+    draw({ chat: 'chat-1', images: [image('img-1', 'a.png')] })
+    await tick()
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await fireEvent.input(box, { target: { value: 'hola[img#1]' } })
+    await fireEvent.input(box, { target: { value: 'hola' } })
+    await settle()
+
+    expect(handlerArgs('remove_image')).toEqual([{ id: 'img-1' }])
+    expect(box.value).toBe('hola')
+  })
+
   it('makes an image-only message sendable through its marker', async () => {
     setHandler('describe_attachments', () => [
       { path: 'C:\\shots\\a.png', name: 'a.png', kind: { type: 'Image' }, outside: false },

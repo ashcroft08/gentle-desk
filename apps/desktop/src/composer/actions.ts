@@ -121,7 +121,11 @@ export function createComposerActions(host: ComposerActionsHost) {
     // key typed after it says the person read it and moved on.
     host.dictationTyped()
     const value = (event.currentTarget as HTMLTextAreaElement).value
-    host.store.setText(chat, value)
+    // An image marker is atomic: erasing or editing part of `[img#N]` takes the
+    // whole marker and detaches image N (S1 follow-up).
+    const edited = host.markers.edited(chat, host.images(), value)
+    host.store.setText(chat, edited.text)
+    for (const id of edited.removedIds) void removeImage(id)
   }
 
   function keyed(event: KeyboardEvent): void {

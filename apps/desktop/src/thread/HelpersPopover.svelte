@@ -121,7 +121,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .helper-card:hover { border-color: var(--accent); }
+  .helper-card:hover { background: var(--surface2); }
 
   .helper-top {
     display: flex;
@@ -201,7 +201,7 @@
   }
 
   .pop-btn:hover {
-    border-color: var(--accent);
+    background: var(--surface2);
   }
 
   .pop-empty {

@@ -12,13 +12,16 @@
     PanelJobView_Serialize as Job,
     PanelView_Serialize as PanelView,
   } from '../contract/bindings'
+  import { dispatchIntent } from '../bridge'
   import ViewModal from '../dialogs/ViewModal.svelte'
-  import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { agentsCopy } from './agents-copy'
   import AgentsDialogActivity from './AgentsDialogActivity.svelte'
+  import AgentsDialogFooter from './AgentsDialogFooter.svelte'
+  import AgentsDialogHeader from './AgentsDialogHeader.svelte'
   import AgentsDialogJobs from './AgentsDialogJobs.svelte'
   import AgentsDialogTable from './AgentsDialogTable.svelte'
+  import { filterTasks, type AgentsFilter } from './agents-filter'
 
   let {
     open = $bindable(false),
@@ -56,6 +59,9 @@
   let tab = $state<'agents' | 'activity' | 'jobs'>('agents')
   let selectedId = $state<string | null>(null)
   let selectedJobId = $state<string | null>(null)
+  let filter = $state<AgentsFilter>('all')
+  const visibleTasks = $derived(filterTasks(tasks, filter))
+  const selectedTask = $derived(tasks.find((task) => task.id === selectedId) ?? null)
 
   // Each opening starts on the agents list unless a job was clicked from the
   // composer's jobs popover, which opens the Jobs tab with that job selected.
@@ -84,12 +90,12 @@
   // Keep a valid selection: the chosen agent if it is still listed, else the
   // first one (running ones come first from the child).
   $effect(() => {
-    if (tasks.length === 0) {
+    if (visibleTasks.length === 0) {
       selectedId = null
       return
     }
-    if (selectedId === null || !tasks.some((task) => task.id === selectedId)) {
-      selectedId = tasks[0].id
+    if (selectedId === null || !visibleTasks.some((task) => task.id === selectedId)) {
+      selectedId = visibleTasks[0].id
     }
   })
 
@@ -134,6 +140,11 @@
     open = false
     onClose()
   }
+
+  function stopSelected(): void {
+    if (selectedTask === null || selectedTask.status !== 'Running') return
+    void dispatchIntent({ type: 'StopHelper', data: { helper_id: selectedTask.id } })
+  }
 </script>
 
 <ViewModal
@@ -146,50 +157,14 @@
   onClose={close}
 >
   <div class="agents-modal">
-    <header class="ag-head">
-      <span class="ag-head-main">
-        <Icon name="users" size={17} />
-        <div class="ag-title">{copy.title}</div>
-        {#if summary !== ''}<span class="ag-summary">{summary}</span>{/if}
-      </span>
-      <button type="button" class="ic ag-close" aria-label={copy.close} title={copy.close} onclick={close}>
-        <Icon name="x" size={16} />
-      </button>
-    </header>
-
-    <div class="ag-tabs" role="tablist" aria-label={copy.tabsLabel}>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === 'agents'}
-        class:on={tab === 'agents'}
-        onclick={() => (tab = 'agents')}
-      >{copy.tabs.agents}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === 'activity'}
-        class:on={tab === 'activity'}
-        onclick={() => (tab = 'activity')}
-      >{copy.tabs.activity}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === 'jobs'}
-        class:on={tab === 'jobs'}
-        onclick={() => (tab = 'jobs')}
-      >{copy.tabs.jobs}
-      </button>
-    </div>
+    <AgentsDialogHeader {summary} {tab} onTab={(next) => (tab = next)} onClose={close} />
 
     {#if tab === 'agents'}
-      {#if tasks.length === 0}
-        <p class="ag-empty">{copy.emptyAgents}</p>
+      {#if visibleTasks.length === 0}
+        <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
       {:else}
         <AgentsDialogTable
-          {tasks}
+          tasks={visibleTasks}
           {detailItems}
           {selectedId}
           {clocks}
@@ -201,14 +176,18 @@
         />
       {/if}
     {:else if tab === 'activity'}
-      <AgentsDialogActivity
-        {tasks}
-        {detailItems}
-        {selectedId}
-        {clocks}
-        {now}
-        thread={helperThread !== null && helperThread.id === selectedId ? helperThread : null}
-      />
+      {#if visibleTasks.length === 0}
+        <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
+      {:else}
+        <AgentsDialogActivity
+          tasks={visibleTasks}
+          {detailItems}
+          {selectedId}
+          {clocks}
+          {now}
+          thread={helperThread !== null && helperThread.id === selectedId ? helperThread : null}
+        />
+      {/if}
     {:else}
       {#if jobs.length === 0}
         <p class="ag-empty">{copy.emptyJobs}</p>
@@ -222,6 +201,15 @@
         />
       {/if}
     {/if}
+    <AgentsDialogFooter
+      selected={selectedTask}
+      {filter}
+      {tab}
+      onStop={stopSelected}
+      onFilter={(next) => (filter = next)}
+      onBack={() => (tab = 'agents')}
+      onClose={close}
+    />
   </div>
 </ViewModal>
 

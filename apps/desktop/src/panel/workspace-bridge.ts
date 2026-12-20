@@ -2,7 +2,7 @@
 // (changes-tree-viewer T1/T3; file-preview-editor T1/T3): one thin layer over
 // the generated contract, turning a typed refusal into a value the page can
 // word itself.
-import { commands, type WorkspaceFileView, type WorkspaceMediaView, type WorkspaceTreeView, type WorkspaceWriteView } from '../contract/bindings'
+import { commands, type WorkspaceFileView, type WorkspaceMediaView, type WorkspaceSearchView, type WorkspaceTreeView, type WorkspaceWriteView } from '../contract/bindings'
 
 /** One workspace file index: `null` when the folder could not be read, so the
  * tab shows its own words. */
@@ -60,6 +60,21 @@ export async function workspaceWriteFile(
   try {
     const answer = await commands.workspaceWriteFile(folder, path, content)
     return answer.status === 'ok' ? { ok: true, saved: answer.data } : { ok: false, reason: answer.error }
+  } catch (error) {
+    return { ok: false, reason: typeof error === 'string' ? error : error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** What one workspace text search answered: the bounded matches or the reason. */
+export type WorkspaceSearchResult =
+  | { ok: true; view: WorkspaceSearchView }
+  | { ok: false; reason: string }
+
+/** Searches inside one workspace folder for a literal, case-insensitive query. */
+export async function workspaceSearch(folder: string, query: string): Promise<WorkspaceSearchResult> {
+  try {
+    const answer = await commands.workspaceSearch(folder, query)
+    return answer.status === 'ok' ? { ok: true, view: answer.data } : { ok: false, reason: answer.error }
   } catch (error) {
     return { ok: false, reason: typeof error === 'string' ? error : error instanceof Error ? error.message : String(error) }
   }

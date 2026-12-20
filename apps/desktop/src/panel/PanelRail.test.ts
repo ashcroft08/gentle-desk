@@ -76,10 +76,21 @@ describe('the right rail', () => {
     expect(closedButton.querySelector('path[d="m8 15 3-3-3-3"]')).not.toBeNull()
   })
 
+  it('draws the Terminal view and reports it selected', async () => {
+    const { handlers } = draw({ panelOpen: true, view: 'files' })
+
+    const terminal = screen.getByRole('button', { name: 'Terminal' })
+    expect(terminal.querySelector('path[d="m4 17 6-6-6-6"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Review' }).querySelector('path[d^="M20 13c0 5"]')).not.toBeNull()
+    expect(terminal.getAttribute('aria-pressed')).toBe('false')
+    await fireEvent.click(terminal)
+    expect(handlers.onSelectView.mock.calls).toEqual([['terminal']])
+  })
+
   it('with no chat open keeps Engram and Settings and hides chat-only controls', () => {
     draw({ chatOpen: false })
 
-    for (const name of ['Files and changes', 'Review', 'Tasks', 'Agents', 'Usage', 'Profile']) {
+    for (const name of ['Files and changes', 'Review', 'Tasks', 'Terminal', 'Agents', 'Usage', 'Profile']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.getByRole('button', { name: 'Engram' })).toBeTruthy()

@@ -3694,6 +3694,36 @@ pub struct WorkspaceMediaView {
     pub size: u32,
 }
 
+/// One literal text match inside a workspace file (workspace-search T1): the
+/// path relative to the workspace folder, the 1-based line and character column,
+/// and a trimmed snippet of that line bounded in characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceSearchMatchView {
+    /// Path relative to the workspace folder, normalized with `/`.
+    pub path: String,
+    /// 1-based line number where the match starts.
+    pub line: u32,
+    /// 1-based Unicode character column of the match on that line.
+    pub column: u32,
+    /// Trimmed line snippet around the match, bounded in characters.
+    pub snippet: String,
+}
+
+/// The bounded `workspace_search` reply (workspace-search T1): literal,
+/// case-insensitive matches inside the workspace folder, the count returned and
+/// whether the caps cut the result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceSearchView {
+    /// The workspace folder searched (display path).
+    pub folder: String,
+    /// Matches found, bounded by the search caps.
+    pub matches: Vec<WorkspaceSearchMatchView>,
+    /// How many matches `matches` carries.
+    pub count: u32,
+    /// The search stopped at a cap before finishing: the list is cut.
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ViewState {
     /// The chosen appearance of the whole window, as the app config remembers
@@ -4039,6 +4069,52 @@ impl tauri_specta::Event for SettingsFilesChanged {
     const NAME: &'static str = SETTINGS_FILES_CHANGED;
 }
 
+/// One chunk of bytes a terminal session wrote, base64-encoded so UTF-8 split
+/// across reads and arbitrary binary bytes cross the wire unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalOutputView {
+    pub session_id: String,
+    pub data: String,
+}
+
+/// The name of the [`TerminalOutput`] event on the wire.
+pub const TERMINAL_OUTPUT: &str = "terminal-output";
+
+/// One output chunk from a running PTY (typed tauri-specta event).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalOutput(pub TerminalOutputView);
+
+impl tauri_specta::Event for TerminalOutput {
+    const NAME: &'static str = TERMINAL_OUTPUT;
+}
+
+/// What one terminal session ended with: its exit code, or why it could not be
+/// observed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalExitView {
+    pub session_id: String,
+    pub exit_code: Option<i32>,
+    pub error: Option<String>,
+}
+
+/// The name of the [`TerminalExit`] event on the wire.
+pub const TERMINAL_EXIT: &str = "terminal-exit";
+
+/// One terminal session ended (typed tauri-specta event).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalExit(pub TerminalExitView);
+
+impl tauri_specta::Event for TerminalExit {
+    const NAME: &'static str = TERMINAL_EXIT;
+}
+
+/// What starting one terminal session answers: its id and the shell it ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalStartView {
+    pub session_id: String,
+    pub shell: String,
+}
+
 /// One Engram project as the viewer lists it, with its three totals.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct EngramProjectView {
@@ -4159,6 +4235,33 @@ pub fn get_badge(chat_id: String) -> ChatBadge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_terminal_events_keep_their_wire_names_and_payloads() {
+        assert_eq!(TERMINAL_OUTPUT, "terminal-output");
+        assert_eq!(TERMINAL_EXIT, "terminal-exit");
+        let output = TerminalOutput(TerminalOutputView {
+            session_id: "tab-1".to_owned(),
+            data: "aGk=".to_owned(),
+        });
+        assert_eq!(
+            serde_json::to_value(output).expect("the event serializes"),
+            serde_json::json!({ "session_id": "tab-1", "data": "aGk=" })
+        );
+        let exit = TerminalExit(TerminalExitView {
+            session_id: "tab-1".to_owned(),
+            exit_code: Some(7),
+            error: None,
+        });
+        assert_eq!(
+            serde_json::to_value(exit).expect("the event serializes"),
+            serde_json::json!({
+                "session_id": "tab-1",
+                "exit_code": 7,
+                "error": null
+            })
+        );
+    }
 
     /// The event the watcher's batch travels on is pinned by its wire shape: the
     /// name the web side listens on and the two flags it reads, and nothing else

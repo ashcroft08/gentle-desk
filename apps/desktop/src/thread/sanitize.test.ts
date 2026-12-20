@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
 import { createMarkdownCache } from './markdown'
 import Markdown from './Markdown.svelte'
-import { sanitizeHtml } from './sanitize'
+import { sanitizeHtml, sanitizeTokenHtml } from './sanitize'
 
 afterEach(cleanup)
 
@@ -80,5 +80,41 @@ describe('sanitized markdown', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Title')
     expect(container.querySelector('strong')?.textContent).toBe('bold')
     expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/a')
+  })
+})
+
+describe('highlighted code tokens', () => {
+  it('keeps only generated token spans and drops tags, classes and attributes it does not name', () => {
+    const html = sanitizeTokenHtml(
+      '<span class="tok-kw">const</span> <span class="tok-str">"hi"</span>' +
+        '<span class="evil">x</span><span class="tok-kw" onclick="alert(1)" style="color:red">ok</span>' +
+        '<img src=x onerror=alert(1)><script>alert(2)</script>',
+    )
+
+    expect(html).toContain('<span class="tok-kw">const</span>')
+    expect(html).toContain('<span class="tok-str">"hi"</span>')
+    expect(html).toContain('<span class="tok-kw">ok</span>')
+    expect(html).toContain('x')
+    expect(html).not.toContain('evil')
+    expect(html).not.toContain('onclick')
+    expect(html).not.toContain('style=')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('alert')
+  })
+
+  it('unwraps token spans that smuggle another class or tag', () => {
+    expect(sanitizeTokenHtml('<span class="tok-kw tok-str">x</span>')).toBe('x')
+    expect(sanitizeTokenHtml('<span class="tok-kw"><b>x</b></span>')).toBe(
+      '<span class="tok-kw">x</span>',
+    )
+    expect(sanitizeTokenHtml('<span class="tok-unknown">x</span>')).toBe('x')
+  })
+
+  it('keeps escaped code text and ordinary markdown cannot forge token markup', () => {
+    expect(sanitizeTokenHtml('&lt;script&gt;alert(1)&lt;/script&gt;')).toBe(
+      '&lt;script&gt;alert(1)&lt;/script&gt;',
+    )
+    expect(sanitizeHtml('<span class="tok-kw">const</span>')).not.toContain('<span')
   })
 })

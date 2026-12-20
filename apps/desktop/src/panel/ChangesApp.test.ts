@@ -89,4 +89,55 @@ describe('the file preview from Cambios', () => {
     await waitFor(() => expect(document.querySelector('aside.file-drawer')).toBeNull())
     expect((document.activeElement as HTMLElement | null)?.dataset.path).toBe('README.md')
   })
+
+  it('opens a code search hit in the drawer at the target line', async () => {
+    serveSidebar({
+      view: viewState({
+        foreground_chat: 'chat-1',
+        foreground_title: 'Gentle desk',
+        items: [],
+        foreground_folder: FOLDER,
+        foreground_branch: { name: 'chore/release-0.19.0', path: FOLDER.path },
+      }),
+    })
+    setHandler('workspace_tree', () => ({
+      folder: FOLDER.path,
+      name: FOLDER.name,
+      files: ['README.md', 'src/app.ts'],
+      truncated: false,
+    }))
+    setHandler('workspace_file', (args) => ({
+      path: String(args.path),
+      content: 'alpha\nbeta needle\ngamma\n',
+      size: 23,
+      truncated: false,
+      binary: false,
+    }))
+    setHandler('workspace_search', (args) => ({
+      folder: String(args.folder),
+      matches: [{ path: 'src/app.ts', line: 2, column: 6, snippet: 'beta needle' }],
+      count: 1,
+      truncated: false,
+    }))
+
+    render(App)
+    await waitFor(() => expect(document.querySelector('.changes [data-path="README.md"]')).toBeTruthy())
+    await fireEvent.click(screen.getByRole('button', { name: 'Code' }))
+    const box = screen.getByRole('searchbox', { name: 'Search in code...' })
+    await fireEvent.input(box, { target: { value: 'needle' } })
+    const hit = await waitFor(() => {
+      const node = document.querySelector<HTMLElement>('.ws-hit')
+      expect(node).toBeTruthy()
+      return node!
+    }, { timeout: 1500 })
+    await fireEvent.click(hit)
+
+    const drawer = await waitFor(() => {
+      const node = document.querySelector<HTMLElement>('aside.file-drawer')
+      expect(node).toBeTruthy()
+      return node!
+    })
+    await waitFor(() => expect(drawer.querySelector('.fd-line-target')?.textContent).toBe('beta needle'))
+    expect(drawer.textContent).toContain('src/app.ts')
+  })
 })

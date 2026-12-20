@@ -5,6 +5,10 @@ import type { WorkspaceFileView } from '../contract/bindings'
 
 export type Eol = '\n' | '\r\n'
 
+/** The editor's line height in pixels (12.5px font, 1.6 line-height), used to
+ * scroll a target line into view. */
+export const EDITOR_LINE_HEIGHT = 20
+
 const MEDIA_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg']
 /** Basic OOXML documents the drawer previews from their ZIP+XML parts. */
 export type OfficeKind = 'docx' | 'xlsx' | 'pptx'

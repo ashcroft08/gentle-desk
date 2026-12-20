@@ -67,6 +67,10 @@ ring = "0.17"
 # it to a regular dependency adds no package and avoids a home-made encoder next
 # to key material.
 base64 = "0.21"
+# The embedded Terminal panel's PTY (embedded-terminal T1): one real shell per
+# tab bridged byte-for-byte to xterm.js in the window; no terminal emulator
+# lives in Rust and the web side loads no GPU renderer.
+portable-pty = "0.9"
 # The phone bridge's request head (phone-access S3): httparse 1.10.1 is already
 # in Cargo.lock through the hyper the Tauri stack brings, so naming it here adds
 # no package and no second parser. A hand-written request-line/header split
@@ -116,3 +120,9 @@ tauri-specta = { version = "2.0.0-rc.24", features = ["typescript"] }
 # arboard's image feature - or the image-decoding tree under it - into the build.
 [target."cfg(windows)".dependencies]
 clipboard-win = "5"
+
+# Closing a terminal session kills the shell's whole process group on Unix
+# (portable-pty's child.kill reaches only the session leader). libc is already
+# locked through portable-pty, so naming it here adds no package.
+[target."cfg(unix)".dependencies]
+libc = "0.2"

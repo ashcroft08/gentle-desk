@@ -224,12 +224,13 @@ describe('The stylesheet rules that keep the row and its menu readable', () => {
   it('draws the menu as a card with a hit area per item', () => {
     const card = rule('.menu')
     expect(card).toContain('background: var(--surface)')
-    expect(card).toContain('border-radius: 10px')
+    expect(card).toContain('border-radius: 12px')
     expect(card).toContain('box-shadow: var(--shadow)')
     expect(pixels(card, 'padding')).toBeGreaterThanOrEqual(6)
 
     const item = rule(".menu [role='menuitem']")
     expect(item).toContain('width: 100%')
+    expect(item).toContain('border-radius: 8px')
     expect(item).toContain('white-space: nowrap')
     expect(pixels(item, 'padding')).toBeGreaterThanOrEqual(6)
   })

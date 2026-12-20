@@ -18,10 +18,12 @@
   import { workspaceTree } from './workspace-bridge'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
+  import { searchCopy } from './search-copy'
   import { changeRows } from './changes-rows'
   import ChangesFooter from './ChangesFooter.svelte'
   import ChangesHeader from './ChangesHeader.svelte'
   import ChangesTree from './ChangesTree.svelte'
+  import WorkspaceSearch from './WorkspaceSearch.svelte'
   import {
     buildTree,
     normalizeTreePath,
@@ -34,6 +36,7 @@
     folder = null,
     branch = null,
     openPath = null,
+    refreshToken = 0,
     onOpenFile = () => {},
   }: {
     /** The sections the foreground chat's child answered. */
@@ -44,12 +47,17 @@
     branch?: BranchView | null
     /** The file open in the preview drawer, highlighted in the tree. */
     openPath?: string | null
+    /** Bumped by the shell on window focus and after saves to reload the tree. */
+    refreshToken?: number
     /** A file was clicked: the shell opens it in the lateral drawer. */
-    onOpenFile?: (path: string) => void
+    onOpenFile?: (path: string, line?: number) => void
   } = $props()
 
   const panelWords = $derived(panelCopy(language.current))
+  const searchWords = $derived(searchCopy(language.current))
   const changes = $derived(panel?.changes ?? null)
+  /** The small Files | Code switch for the two search surfaces. */
+  let mode = $state<'files' | 'code'>('files')
 
   // The file listing the explorer draws: loaded per folder and kept while the
   // panel stays mounted, refreshed only when the reader asks.
@@ -90,11 +98,15 @@
   let query = $state('')
 
   let lastFolder: string | null | undefined = undefined
+  let lastRefreshSignal: number | null = null
   $effect(() => {
     const path = folder?.path ?? null
     const forced = reload
+    const signal = refreshToken
     const changedFolder = path !== lastFolder
     lastFolder = path
+    const signalChanged = lastRefreshSignal !== null && signal !== lastRefreshSignal
+    lastRefreshSignal = signal
     if (changedFolder) {
       query = ''
       expanded = {}
@@ -104,8 +116,9 @@
       listing = { status: 'idle' }
       return
     }
-    if (forced && !changedFolder) cache.delete(path)
-    void load(path, forced !== 0 && !changedFolder)
+    const forceReload = !changedFolder && (forced !== 0 || signalChanged)
+    if (forceReload) cache.delete(path)
+    void load(path, forceReload)
     return () => {
       requestSeq += 1
     }
@@ -118,8 +131,7 @@
     reload += 1
   }
 
-  const files = $derived(listing.status === 'ready' ? listing.files : [])
-  const truncated = $derived(listing.status === 'ready' ? listing.truncated : false)
+  const files = $derived(listing.status === 'ready' ? listing.files : []); const truncated = $derived(listing.status === 'ready' ? listing.truncated : false)
 
   const changedMap = $derived.by(() => {
     const map = new Map<string, PanelChangeMark>()
@@ -153,44 +165,61 @@
               : 'rows',
   )
 
-  function toggleDir(path: string): void {
-    expanded = { ...expanded, [path]: !expanded[path] }
-  }
-
-  function collapseAll(): void {
-    expanded = {}
-  }
-
-  const totalChanges = $derived(
-    changes === null ? null : { added: changes.added, deleted: changes.deleted },
-  )
+  function toggleDir(path: string): void { expanded = { ...expanded, [path]: !expanded[path] } }
+  function collapseAll(): void { expanded = {} }
+  const totalChanges = $derived(changes === null ? null : { added: changes.added, deleted: changes.deleted })
   const rootName = $derived(folder?.name ?? changes?.roots[0]?.label ?? '')
   const branchName = $derived(branch !== null && branch.name !== '' ? branch.name : null)
 </script>
 
 <div class="changes">
+  <div class="ch-mode" role="group" aria-label={searchWords.modeLabel}>
+    <button
+      type="button"
+      class="ch-mode-btn"
+      class:on={mode === 'files'}
+      aria-pressed={mode === 'files'}
+      onclick={() => (mode = 'files')}
+    >{searchWords.modeFiles}</button>
+    <button
+      type="button"
+      class="ch-mode-btn"
+      class:on={mode === 'code'}
+      aria-pressed={mode === 'code'}
+      onclick={() => (mode = 'code')}
+    >{searchWords.modeCode}</button>
+  </div>
   <ChangesHeader
     {folder}
     {rootName}
     loading={listing.status === 'loading'}
     {query}
-    {canCollapse}
+    canCollapse={mode === 'files' && canCollapse}
+    showSearch={mode === 'files'}
     onQuery={(value) => (query = value)}
     onRefresh={refresh}
     onCollapseAll={collapseAll}
   />
-  <ChangesTree
-    {rows}
-    kind={treeState}
-    {truncated}
-    {query}
-    folderPath={folder?.path ?? null}
-    {openPath}
-    onToggle={toggleDir}
-    onOpen={onOpenFile}
-  />
+  {#if mode === 'files'}
+    <ChangesTree
+      {rows}
+      kind={treeState}
+      {truncated}
+      {query}
+      folderPath={folder?.path ?? null}
+      {openPath}
+      onToggle={toggleDir}
+      onOpen={(path) => onOpenFile(path)}
+    />
+  {:else}
+    <WorkspaceSearch
+      folderPath={folder?.path ?? null}
+      {openPath}
+      {onOpenFile}
+    />
+  {/if}
 
-  {#if changes !== null && (changes.truncated || changes.counts_pending)}
+  {#if mode === 'files' && changes !== null && (changes.truncated || changes.counts_pending)}
     <p class="ch-note">{panelWords.listNote(changes.truncated, changes.counts_pending)}</p>
   {/if}
   {#if changes !== null && changes.roots.length > 1}
