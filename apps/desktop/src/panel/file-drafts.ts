@@ -58,3 +58,8 @@ export function clearDrafts(): void {
   drafts.clear()
   totalChars = 0
 }
+
+/** How many drafts are held, and how many characters they add up to. */
+export function draftStats(): { count: number; chars: number } {
+  return { count: drafts.size, chars: totalChars }
+}

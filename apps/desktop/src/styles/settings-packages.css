@@ -6,7 +6,7 @@
 
 .dlg.settings .settings-body {
   grid-template-columns: 244px minmax(0, 1fr);
-  height: clamp(430px, 66vh, 640px);
+  height: clamp(430px, 70vh, 680px);
 }
 
 .dlg.settings .settings-pane {

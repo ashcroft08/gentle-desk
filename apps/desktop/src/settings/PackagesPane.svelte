@@ -59,6 +59,7 @@
       <button
         class="btn accent pkg-go"
         type="submit"
+        id="settings-control-packages-install"
         disabled={running || busy || line.trim() === ''}
       >{copy.install}</button>
     </div>

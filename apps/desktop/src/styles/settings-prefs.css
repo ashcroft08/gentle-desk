@@ -1,0 +1,243 @@
+/* The Terminal, Files/editor and Data/backup panes (settings-improvements T2):
+   a stack of labelled controls on the pane's surface, the same house rhythm the
+   other sections use. Every hover is a filled background, never an outline line;
+   the keyboard's focus-visible outline stays. */
+.settings-pane .prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.settings-pane .pref {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.settings-pane .pref .pane-label {
+  margin: 0;
+}
+
+.settings-pane .prefs-seg {
+  flex-wrap: wrap;
+  background: var(--surface2);
+}
+
+.settings-pane .prefs-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-pane .prefs-value {
+  min-width: 52px;
+  text-align: center;
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+}
+
+.settings-pane .prefs-select {
+  height: 36px;
+  min-width: 160px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-pane .prefs-select:hover {
+  background: color-mix(in srgb, var(--surface2) 80%, var(--text));
+}
+
+.settings-pane .prefs-select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.settings-pane .prefs-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-pane .prefs-state {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* The house switch, the phone pane's own 36x20 track with a 16px knob. */
+.settings-pane .prefs-switch {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.settings-pane .prefs-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms ease;
+}
+
+.settings-pane .prefs-switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+.settings-pane .prefs-switch[aria-checked='true']::after {
+  transform: translateX(16px);
+  background: var(--bg);
+}
+
+.settings-pane .prefs-switch:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-pane .prefs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  width: 100%;
+  margin-bottom: 2px;
+}
+
+.settings-pane .prefs-bar .prefs-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+}
+
+.settings-pane .prefs-note {
+  margin: 0;
+}
+
+/* One raised block per Data group. */
+.settings-pane .data-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.settings-pane .data-card + .data-card {
+  margin-top: 12px;
+}
+
+.settings-pane .data-card .pane-label {
+  margin: 0;
+}
+
+.settings-pane .data-path {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.settings-pane .data-stats {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.settings-pane .data-warn {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.settings-pane .data-card .acts,
+.settings-pane .data-card .note {
+  margin: 0;
+}
+
+/* The pick a control result leaves: a ring and a tint for a moment, so the eye
+   lands where the search took it. */
+.settings-found {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+  background: var(--tint);
+}
+
+/* The CONTROL results under the rail (settings-improvements S2). */
+.settings-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.settings-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.settings-result span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-result:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-result:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

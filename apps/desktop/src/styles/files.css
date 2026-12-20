@@ -541,8 +541,8 @@
     text-align: right;
     user-select: none;
     font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
-    font-size: 12.5px;
-    line-height: 1.6;
+    font-size: var(--ed-font-size, 12.5px);
+    line-height: var(--ed-line-height, 20px);
     font-variant-numeric: tabular-nums;
     border-right: 1px solid var(--border);
   }
@@ -559,7 +559,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 20px;
+    height: var(--ed-line-height, 20px);
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     pointer-events: none;
   }
@@ -572,11 +572,19 @@
     padding: 10px 16px 20px 12px;
     border: 0;
     font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
-    font-size: 12.5px;
-    line-height: 1.6;
+    font-size: var(--ed-font-size, 12.5px);
+    line-height: var(--ed-line-height, 20px);
     white-space: pre;
     overflow-wrap: normal;
-    tab-size: 2;
+    tab-size: var(--ed-tab-size, 2);
+  }
+
+  /* Word wrap (settings-improvements T2): the overlay and the textarea break at
+     the same place, so the colored text stays under the transparent one. */
+  .fd-ed-highlight.wrap,
+  .fd-ed-input.wrap {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .fd-ed-highlight {

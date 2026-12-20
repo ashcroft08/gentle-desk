@@ -1,7 +1,7 @@
 <script lang="ts">
   import { addWorkspace, dispatchIntent } from '../bridge'
   import { setLanguage } from '../i18n/language.svelte'
-  import { openNotificationsPane, toggleTheme } from './actions'
+  import { openNotificationsPane, openSettingsSection, toggleTheme } from './actions'
   import CommandPalette from './CommandPalette.svelte'
   import type { PaletteActionId } from './model'
 
@@ -45,6 +45,12 @@
         void dispatchIntent({ type: 'NewChatInWorkspace', data: { path: newChatPath } })
     } else if (id === 'add-workspace') void addWorkspace()
     else if (id === 'settings') shell.state.settingsOpen = true
+    else if (id === 'settings-terminal')
+      void openSettingsSection('terminal', () => (shell.state.settingsOpen = true))
+    else if (id === 'settings-files')
+      void openSettingsSection('files', () => (shell.state.settingsOpen = true))
+    else if (id === 'settings-data')
+      void openSettingsSection('data', () => (shell.state.settingsOpen = true))
     else if (id === 'notifications')
       void openNotificationsPane(() => (shell.state.settingsOpen = true))
     else if (id === 'agents') shell.openAgents()

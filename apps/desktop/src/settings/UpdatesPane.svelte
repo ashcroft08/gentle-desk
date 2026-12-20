@@ -231,7 +231,7 @@
     {/if}
     <p class="versions">{checkedLine}</p>
     <div class="acts">
-      <button class="btn" type="button" onclick={() => void check()}>{copy.checkAgain}</button>
+      <button class="btn" type="button" id="settings-control-updates-check" onclick={() => void check()}>{copy.checkAgain}</button>
     </div>
   </div>
 {:else}
@@ -243,7 +243,7 @@
   {/if}
   <p class="versions">{checkedLine}</p>
   <div class="acts">
-    <button class="btn" type="button" onclick={() => void check()}>{copy.checkAgain}</button>
+    <button class="btn" type="button" id="settings-control-updates-check" onclick={() => void check()}>{copy.checkAgain}</button>
   </div>
   {#if blocked}
     <ChatsGate {hint} {hintId} {copy} {workingChats} />

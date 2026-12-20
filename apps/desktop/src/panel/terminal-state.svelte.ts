@@ -2,7 +2,12 @@
 // tab, output delivery with a bounded pre-mount buffer, exit/restart, and the
 // event listener lifecycle.
 import { closeTerminal, startTerminal } from '../bridge'
-import { events, type TerminalExitView, type TerminalOutputView } from '../contract/bindings'
+import {
+  events,
+  type TerminalExitView,
+  type TerminalOutputView,
+  type TerminalShellView,
+} from '../contract/bindings'
 import {
   DEFAULT_COLS,
   DEFAULT_ROWS,
@@ -59,7 +64,7 @@ export function createTerminalState() {
     }
   }
 
-  async function launch(id: string, folder: string): Promise<string | null> {
+  async function launch(id: string, folder: string, shell: TerminalShellView | null): Promise<string | null> {
     const tab = tabById(id)
     if (tab === undefined) return null
     tab.status = 'starting'
@@ -67,7 +72,7 @@ export function createTerminalState() {
     tab.error = null
     tab.generation += 1
     pending.delete(id)
-    const answer = await startTerminal(folder, id, DEFAULT_COLS, DEFAULT_ROWS)
+    const answer = await startTerminal(folder, id, DEFAULT_COLS, DEFAULT_ROWS, shell)
     const current = tabById(id)
     if (current === undefined) return null
     if (!answer.ok) {
@@ -79,22 +84,29 @@ export function createTerminalState() {
     return null
   }
 
-  async function addTab(folder: string | null): Promise<TerminalAddResult> {
+  async function addTab(
+    folder: string | null,
+    shell: TerminalShellView | null = null,
+  ): Promise<TerminalAddResult> {
     if (folder === null || folder === '') return { ok: false, error: 'no-folder' }
     nextTab += 1
     const id = `terminal-${nextTab}`
     state.tabs.push(newTerminalTab(id))
     state.activeId = id
-    const error = await launch(id, folder)
+    const error = await launch(id, folder, shell)
     return error === null ? { ok: true, id } : { ok: false, error }
   }
 
-  async function restartTab(id: string, folder: string | null): Promise<string | null> {
+  async function restartTab(
+    id: string,
+    folder: string | null,
+    shell: TerminalShellView | null = null,
+  ): Promise<string | null> {
     if (folder === null || folder === '') return 'no-folder'
     const tab = tabById(id)
     if (tab === undefined) return null
     if (tab.status === 'running' || tab.status === 'starting') return 'already-running'
-    return launch(id, folder)
+    return launch(id, folder, shell)
   }
 
   function selectTab(id: string): void {

@@ -116,8 +116,8 @@
 {/if}
 
 <div class="acts">
-  <button class="btn accent" type="button" onclick={() => void open('Login')}>{copy.openShell}</button>
-  <button class="btn" type="button" onclick={onRefresh}>{copy.checkAgain}</button>
+  <button class="btn accent" type="button" id="settings-control-account-login" onclick={() => void open('Login')}>{copy.openShell}</button>
+  <button class="btn" type="button" id="settings-control-account-refresh" onclick={onRefresh}>{copy.checkAgain}</button>
 </div>
 <p class="note">{copy.note}</p>
 </div>

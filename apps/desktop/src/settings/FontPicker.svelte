@@ -94,6 +94,7 @@
   <button
     type="button"
     class="fnt-pill"
+    id="settings-control-font"
     bind:this={button}
     aria-haspopup="listbox"
     aria-expanded={open}

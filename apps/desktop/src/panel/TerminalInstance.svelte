@@ -3,10 +3,13 @@
   // FitAddon are loaded lazily here, the PTY streams base64 bytes in, keystrokes
   // go back as UTF-8, the theme follows data-theme, and the native WebView menu
   // is replaced by a local copy-or-paste context action.
+  import { untrack } from 'svelte'
   import type { FitAddon } from '@xterm/addon-fit'
   import type { Terminal } from '@xterm/xterm'
   import { resizeTerminal, writeTerminal } from '../bridge'
+  import type { TerminalPrefsView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
+  import { DEFAULT_TERMINAL_PREFS } from '../settings/prefs'
   import { terminalCopy } from './terminal-copy'
   import { copySelection, pasteInto, shortcutAction } from './terminal-input'
   import { readTerminalTheme, TERMINAL_FONT_FAMILY, watchTerminalTheme } from './terminal-theme'
@@ -14,11 +17,14 @@
 
   let {
     terminals,
+    prefs = DEFAULT_TERMINAL_PREFS,
     sessionId,
     generation,
     active,
   }: {
     terminals: TerminalState
+    /** The live Terminal preferences: font, scrollback, cursor and right click. */
+    prefs?: TerminalPrefsView
     sessionId: string
     generation: number
     active: boolean
@@ -47,13 +53,28 @@
     void pasteInto((data) => void writeTerminal(sessionId, data))
   }
 
+  function copyIfAny(): boolean {
+    const selection = term?.getSelection() ?? ''
+    if (selection === '') return false
+    copySelection(selection)
+    return true
+  }
+
+  /**
+   * The right click (settings-improvements T2): what the preference says. `copy`
+   * copies only when there is a selection; `paste` always pastes; `smart` - the
+   * default a run that chose none keeps - copies a selection and pastes otherwise.
+   */
   function localMenu(event: MouseEvent): void {
     event.preventDefault()
     event.stopPropagation()
     term?.focus()
-    const selection = term?.getSelection() ?? ''
-    if (selection !== '') copySelection(selection)
-    else pasteFromClipboard()
+    const behavior = prefs.right_click
+    if (behavior === 'copy') {
+      copyIfAny()
+      return
+    }
+    if (behavior === 'paste' || !copyIfAny()) pasteFromClipboard()
   }
 
   function cleanup(): void {
@@ -75,6 +96,10 @@
   $effect(() => {
     const element = host
     if (element === null) return
+    // The options the terminal STARTS with: read untracked, so a later change to
+    // the preference updates the open terminal in place instead of remounting it
+    // (and losing its output) - `prefs` is applied by the effect below.
+    const initial = untrack(() => prefs)
     let disposed = false
     void Promise.all([
       import('@xterm/xterm'),
@@ -85,10 +110,11 @@
         if (disposed) return
         const terminal = new xterm.Terminal({
           fontFamily: TERMINAL_FONT_FAMILY,
-          fontSize: 13,
-          cursorBlink: true,
+          fontSize: initial.font_size,
+          cursorBlink: initial.cursor_blink,
+          cursorStyle: initial.cursor_style,
           convertEol: false,
-          scrollback: 1000,
+          scrollback: initial.scrollback,
           theme: readTerminalTheme(),
         })
         const addon = new addonFit.FitAddon()
@@ -130,6 +156,19 @@
   $effect(() => {
     if (!active || !ready) return
     fitAndResize(true)
+  })
+
+  // The live preferences (settings-improvements T2): a change applies to the open
+  // terminal in place - the cells re-fit so the new font size lands in the PTY's
+  // grid - and never to a new instance, so no output is lost.
+  $effect(() => {
+    const current = prefs
+    if (!ready || term === null) return
+    term.options.fontSize = current.font_size
+    term.options.scrollback = current.scrollback
+    term.options.cursorBlink = current.cursor_blink
+    term.options.cursorStyle = current.cursor_style
+    fitAndResize(false)
   })
 
   $effect(() => {

@@ -5,10 +5,12 @@
   // indentation, Ctrl/Cmd+S to save, and a status bar that says whether the
   // buffer is dirty, saving, saved or why a save failed.
   import { tick } from 'svelte'
+  import type { EditorPrefsView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
-  import { EDITOR_LINE_HEIGHT, lineNumbers } from './file-modes'
+  import { DEFAULT_EDITOR_PREFS, highlightLimitBytes } from '../settings/prefs'
+  import { lineNumbers } from './file-modes'
   import { lineOfOffset, type FindMatch } from './file-find'
-  import { MAX_HIGHLIGHT, highlightToHtml, languageForPath, plainHtml } from './syntax'
+  import { highlightToHtml, languageForPath, plainHtml } from './syntax'
   import { treeCopy } from './tree-copy'
 
   let {
@@ -26,6 +28,7 @@
     onSave,
     onDiscard,
     onScrollTop = null,
+    prefs = DEFAULT_EDITOR_PREFS,
   }: {
     name: string
     /** The file's workspace path, which selects the syntax language. */
@@ -46,16 +49,20 @@
     onSave: () => void
     onDiscard: () => void
     onScrollTop?: ((top: number) => void) | null
+    /** The live Files / Editor preferences (settings-improvements T2). */
+    prefs?: EditorPrefsView
   } = $props()
 
   const copy = $derived(treeCopy(language.current))
+  /** The drawn font's line box: the same 1.6 ratio the stylesheet paints. */
+  const lineHeight = $derived(Math.max(1, Math.round(prefs.font_size * 1.6)))
   let input = $state<HTMLTextAreaElement | null>(null)
   let gutter = $state<HTMLPreElement | null>(null)
   let highlight = $state<HTMLPreElement | null>(null)
   let viewTop = $state(0)
 
   const numbers = $derived(lineNumbers(value))
-  const large = $derived(value.length > MAX_HIGHLIGHT)
+  const large = $derived(value.length > highlightLimitBytes(prefs.highlight_limit_kb))
   const highlighted = $derived(
     `${large ? plainHtml(value) : highlightToHtml(value, languageForPath(path))}\n`,
   )
@@ -89,8 +96,8 @@
     if (range === null) return
     box.selectionStart = range.start
     box.selectionEnd = range.end
-    const centre = Math.max(0, box.clientHeight / 2 - EDITOR_LINE_HEIGHT / 2)
-    box.scrollTop = Math.max(0, (target - 1) * EDITOR_LINE_HEIGHT - centre)
+    const centre = Math.max(0, box.clientHeight / 2 - lineHeight / 2)
+    box.scrollTop = Math.max(0, (target - 1) * lineHeight - centre)
     syncScroll()
     box.focus()
   })
@@ -114,7 +121,7 @@
         ? lineOfOffset(value, findMatches[findActive].start)
         : line
     return highlightLine !== null && highlightLine >= 1
-      ? 10 + (highlightLine - 1) * EDITOR_LINE_HEIGHT - viewTop
+      ? 10 + (highlightLine - 1) * lineHeight - viewTop
       : null
   })
 
@@ -126,8 +133,8 @@
     box.selectionStart = range.start
     box.selectionEnd = range.end
     const target = lineOfOffset(value, range.start)
-    const centre = Math.max(0, box.clientHeight / 2 - EDITOR_LINE_HEIGHT / 2)
-    box.scrollTop = Math.max(0, (target - 1) * EDITOR_LINE_HEIGHT - centre)
+    const centre = Math.max(0, box.clientHeight / 2 - lineHeight / 2)
+    box.scrollTop = Math.max(0, (target - 1) * lineHeight - centre)
     syncScroll()
   })
 
@@ -159,13 +166,19 @@
     event.preventDefault()
     const start = box.selectionStart
     const end = box.selectionEnd
-    onInput(`${value.slice(0, start)}  ${value.slice(end)}`)
+    const indent = ' '.repeat(prefs.tab_size)
+    onInput(`${value.slice(0, start)}${indent}${value.slice(end)}`)
     await tick()
-    box.selectionStart = box.selectionEnd = start + 2
+    box.selectionStart = box.selectionEnd = start + indent.length
   }
 </script>
 
-<div class="fd-editor">
+<div
+  class="fd-editor"
+  style:--ed-font-size={`${prefs.font_size}px`}
+  style:--ed-line-height={`${lineHeight}px`}
+  style:--ed-tab-size={prefs.tab_size}
+>
   <div class="fd-ed-scroll">
     <pre class="fd-ed-gutter" bind:this={gutter} aria-hidden="true">{numbers}</pre>
     <div class="fd-ed-surface">
@@ -174,15 +187,16 @@
       {/if}
       <!-- Our own escaped highlighter output, never raw file text. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <pre class="fd-ed-highlight" bind:this={highlight} aria-hidden="true">{@html highlighted}</pre>
+      <pre class="fd-ed-highlight" class:wrap={prefs.word_wrap} bind:this={highlight} aria-hidden="true">{@html highlighted}</pre>
       <textarea
         class="fd-ed-input"
+        class:wrap={prefs.word_wrap}
         bind:this={input}
         aria-label={copy.editingFile(name)}
         spellcheck="false"
         autocomplete="off"
         autocapitalize="off"
-        wrap="off"
+        wrap={prefs.word_wrap ? 'soft' : 'off'}
         value={value}
         oninput={typed}
         onscroll={syncScroll}

@@ -206,6 +206,15 @@ export const commands = {
 	 *  opening Settings never waits on a child and never starts one.
 	 */
 	settingsSnapshot: () => typedError<SettingsSnapshot_Serialize, string>(__TAURI_INVOKE("settings_snapshot")),
+	/**  Opens the app's config folder in the OS file manager. */
+	openConfigFolder: () => typedError<null, string>(__TAURI_INVOKE("open_config_folder")),
+	/**  Exports this run's non-secret preferences as pretty JSON. */
+	exportSettings: () => typedError<string, string>(__TAURI_INVOKE("export_settings")),
+	/**
+	 *  Imports the safe preferences of a settings document, validates it strictly,
+	 *  persists them through the config writer and answers the updated slice.
+	 */
+	importSettings: (json: string) => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("import_settings", { json })),
 	/**
 	 *  The Usage view's dedicated read (usage-fast T1, S1): only the shell's usage
 	 *  sources, answered from the bridge's in-memory cache when fresh and refreshed
@@ -240,7 +249,7 @@ export const commands = {
 	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
-	terminalStart: (folder: string, sessionId: string, cols: number, rows: number) => typedError<TerminalStartView, string>(__TAURI_INVOKE("terminal_start", { folder, sessionId, cols, rows })),
+	terminalStart: (folder: string, sessionId: string, cols: number, rows: number, shell: TerminalShellView | null) => typedError<TerminalStartView, string>(__TAURI_INVOKE("terminal_start", { folder, sessionId, cols, rows, shell })),
 	terminalWrite: (sessionId: string, data: string) => typedError<null, string>(__TAURI_INVOKE("terminal_write", { sessionId, data })),
 	terminalResize: (sessionId: string, cols: number, rows: number) => typedError<null, string>(__TAURI_INVOKE("terminal_resize", { sessionId, cols, rows })),
 	terminalClose: (sessionId: string) => typedError<null, string>(__TAURI_INVOKE("terminal_close", { sessionId })),
@@ -1536,6 +1545,19 @@ export type DialogView_Serialize =
 /**  A multiline box; `prefill` is the text it starts with. */
 { kind: "Editor"; id: string; title: string; prefill: string | null };
 
+/**
+ *  The Files / Editor preferences this run holds (settings-improvements T1), as
+ *  the config remembers them: default markdown view, font size, tab size, word
+ *  wrap and the large-file highlight threshold in kilobytes.
+ */
+export type EditorPrefsView = {
+	markdown_view: MarkdownModeView,
+	font_size: number,
+	tab_size: number,
+	word_wrap: boolean,
+	highlight_limit_kb: number,
+};
+
 /**  What one hard project delete reported back from the CLI. */
 export type EngramDeleteResultView = {
 	observations: number,
@@ -2230,6 +2252,9 @@ export type ListStatusView = { type: "Loading"; data: {
 	done: number,
 	total: number,
 } } | { type: "Complete" };
+
+/**  Which markdown view the file drawer opens in (settings-improvements T1). */
+export type MarkdownModeView = "preview" | "split" | "edit";
 
 /**
  *  Who wrote one message of the thread. The two roles a chat thread displays,
@@ -3845,6 +3870,18 @@ export type SettingsSnapshot_Deserialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
+	/**
+	 *  The Terminal preferences, live like the theme (settings-improvements T1):
+	 *  the defaults for a payload written before the field existed.
+	 */
+	terminal_prefs?: TerminalPrefsView,
+	/**  The Files / Editor preferences, live like the theme, the same way. */
+	editor_prefs?: EditorPrefsView,
+	/**
+	 *  The config folder path, when this run knows it, for the Data & backup
+	 *  section (settings-improvements T1). `None` when no config path resolved.
+	 */
+	config_folder?: string | null,
 	/**  The shell and where installing it stands. Live, like the theme. */
 	shell: ShellView,
 	/**
@@ -3924,6 +3961,18 @@ export type SettingsSnapshot_Serialize = {
 	 *  same reason: the Settings pane draws the mode this run holds.
 	 */
 	notifications: NotificationsMode,
+	/**
+	 *  The Terminal preferences, live like the theme (settings-improvements T1):
+	 *  the defaults for a payload written before the field existed.
+	 */
+	terminal_prefs: TerminalPrefsView,
+	/**  The Files / Editor preferences, live like the theme, the same way. */
+	editor_prefs: EditorPrefsView,
+	/**
+	 *  The config folder path, when this run knows it, for the Data & backup
+	 *  section (settings-improvements T1). `None` when no config path resolved.
+	 */
+	config_folder: string | null,
 	/**  The shell and where installing it stands. Live, like the theme. */
 	shell: ShellView,
 	/**
@@ -4038,6 +4087,9 @@ export type TerminalActionView =
  */
 "InstallUsageSources";
 
+/**  The cursor shape the terminal draws (settings-improvements T1). */
+export type TerminalCursorStyleView = "block" | "underline" | "bar";
+
 /**  One terminal session ended (typed tauri-specta event). */
 export type TerminalExit = TerminalExit_Serialize | TerminalExit_Deserialize;
 
@@ -4084,6 +4136,32 @@ export type TerminalOutputView = {
 	session_id: string,
 	data: string,
 };
+
+/**
+ *  The Terminal preferences this run holds (settings-improvements T1), as the
+ *  config remembers them: default shell, font size, scrollback, cursor blink,
+ *  cursor style and right-click behavior.
+ */
+export type TerminalPrefsView = {
+	shell: TerminalShellView,
+	font_size: number,
+	scrollback: number,
+	cursor_blink: boolean,
+	cursor_style: TerminalCursorStyleView,
+	right_click: TerminalRightClickView,
+};
+
+/**  What a right click inside the terminal does (settings-improvements T1). */
+export type TerminalRightClickView = "smart" | "paste" | "copy";
+
+/**
+ *  Which shell a new terminal tab starts (settings-improvements T1), named
+ *  exactly as the config file stores it: one spelling for the stored value, the
+ *  contract and the Settings pane, so no side translates a shell.
+ */
+export type TerminalShellView = 
+/**  The platform discovery order. */
+"auto" | "pwsh" | "windows-powershell" | "cmd" | "git-bash";
 
 /**  What starting one terminal session answers: its id and the shell it ran. */
 export type TerminalStartView = {
@@ -4523,6 +4601,34 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 { type: "SetNotifications"; data: {
 	mode: NotificationsMode,
 } } | 
+/**
+ *  Choose the Terminal preferences (settings-improvements T1): default shell,
+ *  font size, scrollback, cursor blink and cursor style. The values are
+ *  clamped by the config, remembered in the app config, and re-emitted as the
+ *  slice this call answers with. The same clamped preferences again change
+ *  nothing and save nothing.
+ */
+{ type: "SetTerminalPrefs"; data: {
+	prefs: TerminalPrefsView,
+} } | 
+/**
+ *  Reset the Terminal preferences to their defaults. Already-default
+ *  preferences change nothing and save nothing.
+ */
+{ type: "ResetTerminalPrefs" } | 
+/**
+ *  Choose the Files / Editor preferences (settings-improvements T1): default
+ *  markdown view, font size, tab size, word wrap and the large-file highlight
+ *  threshold. Clamped by the config and re-emitted like the Terminal prefs.
+ */
+{ type: "SetEditorPrefs"; data: {
+	prefs: EditorPrefsView,
+} } | 
+/**
+ *  Reset the Files / Editor preferences to their defaults. Already-default
+ *  preferences change nothing and save nothing.
+ */
+{ type: "ResetEditorPrefs" } | 
 /**
  *  Start the silent repair install of gentle-shell (the missing-shell
  *  screen sends this once on mount, and again on a retry after failure).
@@ -5272,6 +5378,34 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 { type: "SetNotifications"; data: {
 	mode: NotificationsMode,
 } } | 
+/**
+ *  Choose the Terminal preferences (settings-improvements T1): default shell,
+ *  font size, scrollback, cursor blink and cursor style. The values are
+ *  clamped by the config, remembered in the app config, and re-emitted as the
+ *  slice this call answers with. The same clamped preferences again change
+ *  nothing and save nothing.
+ */
+{ type: "SetTerminalPrefs"; data: {
+	prefs: TerminalPrefsView,
+} } | 
+/**
+ *  Reset the Terminal preferences to their defaults. Already-default
+ *  preferences change nothing and save nothing.
+ */
+{ type: "ResetTerminalPrefs" } | 
+/**
+ *  Choose the Files / Editor preferences (settings-improvements T1): default
+ *  markdown view, font size, tab size, word wrap and the large-file highlight
+ *  threshold. Clamped by the config and re-emitted like the Terminal prefs.
+ */
+{ type: "SetEditorPrefs"; data: {
+	prefs: EditorPrefsView,
+} } | 
+/**
+ *  Reset the Files / Editor preferences to their defaults. Already-default
+ *  preferences change nothing and save nothing.
+ */
+{ type: "ResetEditorPrefs" } | 
 /**
  *  Start the silent repair install of gentle-shell (the missing-shell
  *  screen sends this once on mount, and again on a retry after failure).
@@ -6476,6 +6610,18 @@ export type ViewState_Deserialize = {
 	 *  (notifications S4, S1).
 	 */
 	notifications: NotificationsMode,
+	/**
+	 *  The Terminal preferences, as the app config remembers them
+	 *  (settings-improvements T1): the defaults for a payload written before the
+	 *  field existed.
+	 */
+	terminal_prefs?: TerminalPrefsView,
+	/**
+	 *  The Files / Editor preferences, as the app config remembers them
+	 *  (settings-improvements T1): the defaults for a payload written before the
+	 *  field existed.
+	 */
+	editor_prefs?: EditorPrefsView,
 	/**  The shell and home this run sees (shell-choice). */
 	shell: ShellView,
 	foreground_chat?: string | null,
@@ -6847,6 +6993,18 @@ export type ViewState_Serialize = {
 	 *  (notifications S4, S1).
 	 */
 	notifications: NotificationsMode,
+	/**
+	 *  The Terminal preferences, as the app config remembers them
+	 *  (settings-improvements T1): the defaults for a payload written before the
+	 *  field existed.
+	 */
+	terminal_prefs: TerminalPrefsView,
+	/**
+	 *  The Files / Editor preferences, as the app config remembers them
+	 *  (settings-improvements T1): the defaults for a payload written before the
+	 *  field existed.
+	 */
+	editor_prefs: EditorPrefsView,
 	/**  The shell and home this run sees (shell-choice). */
 	shell: ShellView,
 	foreground_chat: string | null,

@@ -11,6 +11,7 @@ import { collapsedOf, overlayOf } from '../sidebar/collapse'
 import type { RailPanelView } from './PanelRail.svelte'
 import { closeFileTab, openFileTab, type TabModel } from './file-tabs'
 import { listenForFileTargetLinks, parseFileTarget } from './file-target'
+import { watchAgentsShortcut, watchSettingsShortcut } from './shortcuts'
 
 export type OpenFile = { folder: string; path: string; line: number | null }
 
@@ -192,21 +193,17 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
   // thread's own link handler sees it; links without a location stay untouched.
   $effect(() => listenForFileTargetLinks(() => chat().folder?.path ?? null, openInPanel))
 
-  // Ctrl+Shift+A opens the Agents modal while a chat is open, the shortcut the
-  // rail card names (shell-rail-pickers-modal T4).
+  // Ctrl/Cmd+, opens Settings from anywhere (settings-improvements S2), and
+  // Ctrl+Shift+A opens the Agents modal while a chat is open (the rail card's
+  // shortcut, shell-rail-pickers-modal T4). Both rules live in `shortcuts.ts`.
+  $effect(() => watchSettingsShortcut(() => (state.settingsOpen = true)))
+
   $effect(() => {
     if (model().chat === null) {
       state.agentsOpen = false
       return
     }
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return
-      if (event.key.toLowerCase() !== 'a') return
-      event.preventDefault()
-      state.agentsOpen = true
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return watchAgentsShortcut(() => (state.agentsOpen = true))
   })
 
   return {

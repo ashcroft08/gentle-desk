@@ -50,7 +50,7 @@
 </script>
 
 <p class="pane-label">{copy.themeGroup}</p>
-<div class="tc-grid" role="group" aria-label={copy.themeGroup}>
+<div class="tc-grid" role="group" aria-label={copy.themeGroup} id="settings-control-theme" tabindex="-1">
   {#each THEMES as option (option)}
     <button
       type="button"

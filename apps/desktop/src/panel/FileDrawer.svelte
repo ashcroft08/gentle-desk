@@ -13,10 +13,12 @@
   import FilePlainBody from './FilePlainBody.svelte'
   import { createFileContent } from './file-content.svelte'
   import { createFileFind } from './file-find-state.svelte'
+  import type { EditorPrefsView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
+  import { DEFAULT_EDITOR_PREFS } from '../settings/prefs'
   import { treeCopy } from './tree-copy'
   import { isLegacyOfficePath, isMarkdownPath, isMediaPath, isOfficePath } from './file-modes'
-  import { evictCachedKey, fileCacheKey, peekCachedFile } from './file-cache'
+  import { evictCachedKey, fileCacheKey, peekCachedFile, type FileMode } from './file-cache'
   import { attachFileLinkListener } from './file-links'
   import type { DrawerTab } from './file-tabs'
 
@@ -31,6 +33,7 @@
     onSaved = null,
     onClose,
     onOpenFile = null,
+    editorPrefs = DEFAULT_EDITOR_PREFS,
   }: {
     /** The workspace folder the file lives in. */
     folder: string
@@ -50,6 +53,8 @@
     onClose: () => void
     /** Opens a workspace file named by a link in the markdown preview. */
     onOpenFile?: ((path: string, line?: number) => void) | null
+    /** The live Files / Editor preferences (settings-improvements T2). */
+    editorPrefs?: EditorPrefsView
   } = $props()
 
   const copy = $derived(treeCopy(language.current))
@@ -68,6 +73,10 @@
     line: () => line,
     refreshToken: () => refreshToken,
     onSaved: () => onSaved?.(),
+    // A markdown file's FIRST load opens in the preference's view; a cached tab
+    // keeps the mode the user left it in (file-cache.ts), so switching back never
+    // overrides a choice (settings-improvements T2).
+    defaultMode: () => editorPrefs.markdown_view as FileMode,
   })
   const find = createFileFind(
     () => content.buffer,
@@ -175,6 +184,7 @@
             {name}
             {path}
             {line}
+            prefs={editorPrefs}
             value={buffer}
             dirty={content.dirty}
             saving={content.saving}

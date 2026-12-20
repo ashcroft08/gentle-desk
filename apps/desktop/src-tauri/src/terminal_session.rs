@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use gentle_runtime::app_config::TerminalShell;
 use portable_pty::{
     native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtyPair, PtySize,
 };
@@ -26,7 +27,8 @@ use tauri::AppHandle;
 use tauri_specta::Event;
 
 use crate::contract::{
-    TerminalExit, TerminalExitView, TerminalOutput, TerminalOutputView, TerminalStartView,
+    TerminalExit, TerminalExitView, TerminalOutput, TerminalOutputView, TerminalShellView,
+    TerminalStartView,
 };
 
 pub const DEFAULT_COLS: u16 = 80;
@@ -53,14 +55,23 @@ pub fn current_platform() -> ShellPlatform {
     }
 }
 
-/// The shells one platform tries, most preferred first.
+/// The shells one platform tries, most preferred first, for the default `Auto`
+/// shell preference.
 pub fn shell_candidates(platform: ShellPlatform, shell_env: Option<&str>) -> Vec<String> {
+    shell_candidates_for(platform, TerminalShell::Auto, shell_env)
+}
+
+/// The shells one platform tries for `shell`, most preferred first. Windows
+/// puts the preferred shell ahead of the standard discovery order as its
+/// fallback; Unix ignores the preference and keeps the environment + `/bin/sh`
+/// order.
+pub fn shell_candidates_for(
+    platform: ShellPlatform,
+    shell: TerminalShell,
+    shell_env: Option<&str>,
+) -> Vec<String> {
     match platform {
-        ShellPlatform::Windows => vec![
-            "pwsh.exe".to_owned(),
-            "powershell.exe".to_owned(),
-            "cmd.exe".to_owned(),
-        ],
+        ShellPlatform::Windows => windows_candidates(shell),
         ShellPlatform::Unix => {
             let mut candidates = Vec::new();
             if let Some(shell) = shell_env.map(str::trim).filter(|shell| !shell.is_empty()) {
@@ -72,13 +83,51 @@ pub fn shell_candidates(platform: ShellPlatform, shell_env: Option<&str>) -> Vec
     }
 }
 
-/// Picks the first candidate `available` accepts, or the platform fallback.
+const WINDOWS_AUTO_CANDIDATES: [&str; 3] = ["pwsh.exe", "powershell.exe", "cmd.exe"];
+
+fn windows_candidates(shell: TerminalShell) -> Vec<String> {
+    let preferred: Vec<&str> = match shell {
+        TerminalShell::Auto => WINDOWS_AUTO_CANDIDATES.to_vec(),
+        TerminalShell::Pwsh => vec!["pwsh.exe"],
+        TerminalShell::WindowsPowerShell => vec!["powershell.exe"],
+        TerminalShell::Cmd => vec!["cmd.exe"],
+        TerminalShell::GitBash => vec![
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\Program Files (x86)\Git\bin\bash.exe",
+            "bash.exe",
+        ],
+    };
+    let mut candidates: Vec<String> = preferred.into_iter().map(str::to_owned).collect();
+    if shell != TerminalShell::Auto {
+        for fallback in WINDOWS_AUTO_CANDIDATES {
+            if !candidates.iter().any(|candidate| candidate == fallback) {
+                candidates.push(fallback.to_owned());
+            }
+        }
+    }
+    candidates
+}
+
+/// Picks the first candidate `available` accepts for the default `Auto` shell
+/// preference, or the platform fallback.
 pub fn choose_shell(
     platform: ShellPlatform,
     shell_env: Option<&str>,
     available: impl Fn(&str) -> bool,
 ) -> String {
-    let candidates = shell_candidates(platform, shell_env);
+    choose_shell_for(platform, TerminalShell::Auto, shell_env, available)
+}
+
+/// Picks the first candidate `available` accepts for the shell preference, or
+/// the platform fallback.
+pub fn choose_shell_for(
+    platform: ShellPlatform,
+    shell: TerminalShell,
+    shell_env: Option<&str>,
+    available: impl Fn(&str) -> bool,
+) -> String {
+    let candidates = shell_candidates_for(platform, shell, shell_env);
     if let Some(found) = candidates
         .iter()
         .find(|candidate| available(candidate.as_str()))
@@ -107,9 +156,14 @@ fn program_exists(program: &str) -> bool {
     })
 }
 
-fn discover_shell() -> String {
+fn discover_shell_for(shell: TerminalShell) -> String {
     let shell_env = std::env::var("SHELL").ok();
-    choose_shell(current_platform(), shell_env.as_deref(), program_exists)
+    choose_shell_for(
+        current_platform(),
+        shell,
+        shell_env.as_deref(),
+        program_exists,
+    )
 }
 
 /// One program to run in a PTY: the shell, its arguments, the workspace cwd and
@@ -279,10 +333,21 @@ impl TerminalSessions {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalStartView, String> {
+        self.start_workspace_with_shell(folder, session_id, cols, rows, TerminalShell::Auto)
+    }
+
+    pub fn start_workspace_with_shell(
+        &self,
+        folder: &str,
+        session_id: &str,
+        cols: u16,
+        rows: u16,
+        shell: TerminalShell,
+    ) -> Result<TerminalStartView, String> {
         validate_session_id(session_id)?;
         let cwd = canonical_dir(folder)?;
-        let shell = discover_shell();
-        let spec = TerminalSpec::shell(shell, cwd);
+        let program = discover_shell_for(shell);
+        let spec = TerminalSpec::shell(program, cwd);
         self.start_with_spec(session_id, &spec, cols, rows)
     }
 
@@ -545,11 +610,13 @@ pub fn terminal_start(
     session_id: String,
     cols: u16,
     rows: u16,
+    shell: Option<TerminalShellView>,
     sessions: tauri::State<'_, TerminalSessions>,
 ) -> Result<TerminalStartView, String> {
+    let shell = shell.map_or(TerminalShell::Auto, crate::bridge::prefs::config_shell);
     sessions
         .inner()
-        .start_workspace(&folder, &session_id, cols, rows)
+        .start_workspace_with_shell(&folder, &session_id, cols, rows, shell)
 }
 
 #[tauri::command]
@@ -706,6 +773,78 @@ mod tests {
                 name == "/usr/bin/fish"
             }),
             "/usr/bin/fish"
+        );
+    }
+
+    #[test]
+    fn shell_preference_maps_to_candidates_with_platform_fallback() {
+        use gentle_runtime::app_config::TerminalShell;
+
+        assert_eq!(
+            shell_candidates_for(ShellPlatform::Windows, TerminalShell::Auto, None),
+            vec!["pwsh.exe", "powershell.exe", "cmd.exe"]
+        );
+        assert_eq!(
+            shell_candidates_for(ShellPlatform::Windows, TerminalShell::Pwsh, None),
+            vec!["pwsh.exe", "powershell.exe", "cmd.exe"]
+        );
+        assert_eq!(
+            shell_candidates_for(
+                ShellPlatform::Windows,
+                TerminalShell::WindowsPowerShell,
+                None
+            ),
+            vec!["powershell.exe", "pwsh.exe", "cmd.exe"]
+        );
+        assert_eq!(
+            shell_candidates_for(ShellPlatform::Windows, TerminalShell::Cmd, None),
+            vec!["cmd.exe", "pwsh.exe", "powershell.exe"]
+        );
+
+        let git_bash = shell_candidates_for(ShellPlatform::Windows, TerminalShell::GitBash, None);
+        assert!(
+            git_bash[0].contains("Git") && git_bash[0].ends_with(r"bash.exe"),
+            "{git_bash:?}"
+        );
+        assert!(git_bash.contains(&"bash.exe".to_owned()), "{git_bash:?}");
+        assert!(git_bash.contains(&"pwsh.exe".to_owned()), "{git_bash:?}");
+        assert!(git_bash.contains(&"cmd.exe".to_owned()), "{git_bash:?}");
+
+        assert_eq!(
+            choose_shell_for(
+                ShellPlatform::Windows,
+                TerminalShell::Pwsh,
+                None,
+                |name| name == "cmd.exe"
+            ),
+            "cmd.exe",
+            "a missing preferred shell falls back to the standard order"
+        );
+        assert_eq!(
+            choose_shell_for(
+                ShellPlatform::Windows,
+                TerminalShell::WindowsPowerShell,
+                None,
+                |name| name == "powershell.exe" || name == "cmd.exe"
+            ),
+            "powershell.exe"
+        );
+
+        // Unix keeps the environment + /bin/sh order whatever the preference says.
+        for preferred in TerminalShell::ALL {
+            assert_eq!(
+                shell_candidates_for(ShellPlatform::Unix, preferred, Some("/bin/zsh")),
+                vec!["/bin/zsh", "/bin/sh"]
+            );
+        }
+        assert_eq!(
+            choose_shell_for(
+                ShellPlatform::Unix,
+                TerminalShell::GitBash,
+                Some("/usr/bin/fish"),
+                |name| name == "/bin/sh"
+            ),
+            "/bin/sh"
         );
     }
 

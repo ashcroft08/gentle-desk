@@ -206,6 +206,7 @@
           <div class="lateral-drawer">
             <PanelResizer kind="thread" label={copy.resizeThread} />
             <FileDrawer folder={openFile.folder} path={openFile.path} line={openFile.line} tabs={shell.tabs}
+              editorPrefs={chat.prefs.editor}
               refreshToken={shell.refreshToken} onSelectTab={shell.selectTab} onCloseTab={(next) => void shell.closeTab(next)}
               onSaved={shell.refreshFiles} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
           </div>
@@ -218,7 +219,7 @@
     {#if shell.state.panelView !== 'terminal'}<StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={panelTabOf(shell.state.panelView)} />{/if}
     <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
-  {#if model.chat !== null}<TerminalPanel {terminals} folder={chat.folder?.path ?? null} hidden={!shell.state.panelOpen || shell.state.panelView !== 'terminal'} />{/if}
+  {#if model.chat !== null}<TerminalPanel {terminals} prefs={chat.prefs.terminal} folder={chat.folder?.path ?? null} hidden={!shell.state.panelOpen || shell.state.panelView !== 'terminal'} />{/if}
   <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->
   <PanelRail
     chatOpen={model.chat !== null} panelOpen={shell.state.panelOpen && model.chat !== null} view={shell.state.panelView}

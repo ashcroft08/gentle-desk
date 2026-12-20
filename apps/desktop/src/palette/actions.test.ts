@@ -28,6 +28,9 @@ describe('the palette actions', () => {
       'new-chat',
       'add-workspace',
       'settings',
+      'settings-terminal',
+      'settings-files',
+      'settings-data',
       'notifications',
       'agents',
       'usage',
@@ -42,6 +45,9 @@ describe('the palette actions', () => {
     expect(byId.get('new-chat')?.label).toBe('New chat')
     expect(byId.get('new-chat')?.detail).toContain('C:\\dev\\one')
     expect(byId.get('settings')?.label).toBe('Open Settings')
+    expect(byId.get('settings-terminal')?.label).toBe('Terminal settings')
+    expect(byId.get('settings-files')?.label).toBe('Files and editor settings')
+    expect(byId.get('settings-data')?.label).toBe('Data and backup settings')
     expect(byId.get('toggle-theme')?.detail).toContain('Dark')
     expect(byId.get('language-en')?.label).toBe('Language: English')
     expect(byId.get('language-es')?.label).toBe('Language: Español')

@@ -62,6 +62,7 @@ import type {
   WhatsNewView,
 } from '../contract/bindings'
 import { createSessionsStore, type SessionsStore } from '../sessions/store'
+import { appPrefsOf, DEFAULT_APP_PREFS, type AppPrefsView } from './prefs'
 import { NO_SHELL, sameImages, sameNotices, samePanel, sameShell, sameSlice, sameVoice, sameWelcome } from './same'
 
 /** What the main area can draw around the thread right now. */
@@ -131,6 +132,8 @@ export type ChatViewState = {
   whatsNew: WhatsNewView | null
   /** What the app found about pi and what was chosen; not about any one chat. */
   shell: ShellView
+  /** The Terminal and Files/Editor preferences the app holds, live. */
+  prefs: AppPrefsView
   /** The updates the shell reports, for the right rail's Settings dot. */
   updates: UpdatesView | null
   /** View A's data (welcome-screen T2): the workspace worked in last, its recent
@@ -183,6 +186,7 @@ const EMPTY_CHROME: ChatViewState = {
   fatal: null,
   whatsNew: null,
   shell: NO_SHELL,
+  prefs: DEFAULT_APP_PREFS,
   updates: null,
   welcome: null,
 }
@@ -198,8 +202,9 @@ export function chatOf(view: ViewState | null): ChatViewState {
   const whatsNew = view?.whats_new ?? null
   // View A's slice travels as it arrives: Rust sends it only while no chat is in
   // the foreground, which is the one state the welcome screen is drawn in.
+  const prefs = appPrefsOf(view)
   if (chat === null) {
-    return { ...EMPTY_CHROME, fatal, whatsNew, shell, welcome: view?.welcome ?? null }
+    return { ...EMPTY_CHROME, fatal, whatsNew, shell, prefs, welcome: view?.welcome ?? null }
   }
   return {
     chat,
@@ -225,6 +230,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
     fatal,
     whatsNew,
     shell,
+    prefs,
     updates: view?.updates ?? null,
     welcome: view?.welcome ?? null,
   }
@@ -297,6 +303,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
       next.fatal === state.fatal &&
       sameSlice(next.whatsNew, state.whatsNew) &&
       sameShell(next.shell, state.shell) &&
+      sameSlice(next.prefs, state.prefs) &&
       sameSlice(next.updates, state.updates) &&
       sameWelcome(next.welcome, state.welcome)
     ) {

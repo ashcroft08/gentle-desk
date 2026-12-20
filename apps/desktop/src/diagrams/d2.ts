@@ -121,3 +121,8 @@ export function renderD2(source: string, theme: DiagramTheme = currentDiagramThe
 export function clearDiagramCache(): void {
   cache.clear()
 }
+
+/** How many renders the cache holds. */
+export function diagramCacheStats(): { entries: number } {
+  return { entries: cache.size }
+}

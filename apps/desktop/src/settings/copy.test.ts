@@ -20,6 +20,7 @@ const ENGLISH = {
   searchLabel: 'Find a setting',
   searchPlaceholder: 'Find a setting…',
   noMatches: 'No settings match.',
+  controlResults: 'Matching settings',
   // The rail's update dot said in words (packages-status S8): the entry's own
   // description, since the entry's NAME must stay the word it has always been.
   updateWaiting: 'An update is available',
@@ -40,6 +41,7 @@ const SPANISH = {
   searchLabel: 'Buscar un ajuste',
   searchPlaceholder: 'Buscar un ajuste…',
   noMatches: 'Ningún ajuste coincide.',
+  controlResults: 'Ajustes coincidentes',
   updateWaiting: 'Hay una actualización disponible',
   themeGroup: 'Tema',
   appName: 'Gentle Shell Desktop',
@@ -54,24 +56,30 @@ const ENGLISH_TITLES: Record<Section, string> = {
   // General opens the rail in 0.9.0 (general S1): the environment check.
   general: 'General',
   appearance: 'Appearance',
+  terminal: 'Terminal',
+  files: 'Files and editor',
   updates: 'Updates',
   packages: 'Packages',
   account: 'Account',
   language: 'Language',
   notifications: 'Notifications',
   phone: 'Phone',
+  data: 'Data and backup',
   about: 'About',
 }
 
 const SPANISH_TITLES: Record<Section, string> = {
   general: 'General',
   appearance: 'Apariencia',
+  terminal: 'Terminal',
+  files: 'Archivos y editor',
   updates: 'Actualizaciones',
   packages: 'Paquetes',
   account: 'Cuenta',
   language: 'Idioma',
   notifications: 'Notificaciones',
   phone: 'Celular',
+  data: 'Datos y respaldo',
   about: 'Acerca de',
 }
 
@@ -79,6 +87,8 @@ const ENGLISH_HINTS: Record<Section, string> = {
   // Verbatim from the approved artboard's G4 table (0.9.0 general S2).
   general: 'What this app needs on the machine, and how to fix what is missing.',
   appearance: 'The look of this window.',
+  terminal: 'The shell new tabs start, and how the terminal looks and behaves.',
+  files: 'How the editor draws files, and which view markdown opens in.',
   updates: 'What this machine runs, and whether something newer is out.',
   packages: 'Install or manage pi packages through gentle-shell, with the bash output live.',
   account: 'Which providers are signed in, and where to sign in or out.',
@@ -86,12 +96,15 @@ const ENGLISH_HINTS: Record<Section, string> = {
   notifications: 'A tone and a system notification while the window is not in front.',
   phone:
     'Watch your chats and agents live from the phone, over your Tailscale network. Only while this app is open.',
+  data: 'Your config folder, an export you can keep, and the local caches.',
   about: 'Which build this is.',
 }
 
 const SPANISH_HINTS: Record<Section, string> = {
   general: 'Lo que esta app necesita en la máquina, y cómo se arregla lo que falta.',
   appearance: 'El aspecto de esta ventana.',
+  terminal: 'El shell con el que abren las pestañas nuevas, y cómo se ve y se comporta la terminal.',
+  files: 'Cómo dibuja el editor los archivos y en qué vista abre el markdown.',
   updates: 'Lo que corre en esta máquina y si hay algo más nuevo.',
   packages: 'Instala o administra paquetes de pi con gentle-shell y su salida bash en vivo.',
   account: 'Qué proveedores tienen sesión abierta y dónde iniciar o cerrar sesión.',
@@ -99,6 +112,7 @@ const SPANISH_HINTS: Record<Section, string> = {
   notifications: 'Un tono y un aviso del sistema cuando la ventana no está al frente.',
   phone:
     'Mira tus chats y agentes en vivo desde el celular, a través de tu red de Tailscale. Solo mientras esta app está abierta.',
+  data: 'Tu carpeta de configuración, una exportación que puedes guardar y las cachés locales.',
   about: 'Qué versión es esta.',
 }
 
@@ -113,7 +127,7 @@ const SAME_IN_BOTH = new Set<keyof typeof ENGLISH>(['appName'])
  * table spells it `General` in the two columns (0.9.0 general S1), and a rail
  * entry the two languages agree on is a name, not a translation that was missed.
  */
-const SAME_TITLE = new Set<Section>(['general'])
+const SAME_TITLE = new Set<Section>(['general', 'terminal'])
 
 /** The words of one language, as a template reads them. */
 function words(language: 'en' | 'es'): Record<string, string> {

@@ -9,6 +9,9 @@ const KEYWORDS: Record<PaletteActionId, string> = {
   'new-chat': 'new chat new session nueva sesión chat nuevo',
   'add-workspace': 'add workspace open folder añadir espacio de trabajo carpeta',
   settings: 'settings preferences ajustes preferencias configuración',
+  'settings-terminal': 'terminal shell console settings preferencias consola shell',
+  'settings-files': 'files editor markdown wrap tab settings archivos editor ajustes',
+  'settings-data': 'data backup export import config cache settings datos respaldo exportar importar caché',
   notifications: 'notifications alerts tone sound notificaciones avisos tono sonido',
   agents: 'agents helpers agentes ayudantes',
   usage: 'usage plan subscription uso plan suscripción',
@@ -47,11 +50,24 @@ export function toggleTheme(): void {
   void dispatchIntent({ type: 'SetTheme', data: { theme: nextTheme(current, prefersDark) } })
 }
 
-export async function openNotificationsPane(openSettings: () => void): Promise<void> {
+/**
+ * Opens Settings on one rail section (settings-improvements S2): the palette's
+ * deep links all take this path, so "Terminal settings", "Files and editor" and
+ * "Notifications settings" open the same way and never one of their own. The tab
+ * click is the dialog's own handler - there is no second way to select a section.
+ */
+export async function openSettingsSection(
+  section: string,
+  openSettings: () => void,
+): Promise<void> {
   openSettings()
   await tick()
-  const tab = document.getElementById('settings-tab-notifications')
+  const tab = document.getElementById(`settings-tab-${section}`)
   if (tab instanceof HTMLElement) tab.click()
+}
+
+export async function openNotificationsPane(openSettings: () => void): Promise<void> {
+  await openSettingsSection('notifications', openSettings)
 }
 
 export function buildPaletteActions(context: PaletteActionContext): PaletteActionSource[] {
@@ -80,6 +96,29 @@ export function buildPaletteActions(context: PaletteActionContext): PaletteActio
       detail: copy.settingsDetail,
       keywords: KEYWORDS.settings,
       icon: 'settings',
+    },
+    // The three section deep links (settings-improvements S2): each opens Settings
+    // on its own rail entry through the shared `openSettingsSection` helper.
+    {
+      id: 'settings-terminal',
+      label: copy.settingsTerminal,
+      detail: copy.settingsTerminalDetail,
+      keywords: KEYWORDS['settings-terminal'],
+      icon: 'terminal',
+    },
+    {
+      id: 'settings-files',
+      label: copy.settingsFiles,
+      detail: copy.settingsFilesDetail,
+      keywords: KEYWORDS['settings-files'],
+      icon: 'files',
+    },
+    {
+      id: 'settings-data',
+      label: copy.settingsData,
+      detail: copy.settingsDataDetail,
+      keywords: KEYWORDS['settings-data'],
+      icon: 'folder',
     },
     {
       id: 'notifications',

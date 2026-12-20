@@ -18,7 +18,7 @@
 //! resolves ([`LauncherProbe`]) and what installs it ([`Installer`]) - are seams
 //! of their own. A test therefore drives the real intent path windowless.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_app::{ChatId, Command};
@@ -108,6 +108,9 @@ pub struct Bridge {
     file_picker: Arc<NativeFilePicker>,
     /// The one writer of the config file: a save never runs on this thread.
     writer: ConfigWriter,
+    /// Where the config file of this run lives, `None` when no settings folder
+    /// resolved: the parent is the Data & backup section's config folder.
+    config_path: Option<PathBuf>,
     /// The close of this run, armed once at startup because only the setup step
     /// has the handle that ends the process (`arm_close`).
     close: Mutex<Option<Arc<CloseFlow>>>,
@@ -172,7 +175,7 @@ impl Bridge {
         let holder = Arc::new(AppStateHolder::with_config(snapshot));
         let pump = Arc::new(EventPump::new(Arc::clone(&holder)));
         let sessions = Arc::new(startup::service(Arc::clone(&holder)));
-        let writer = ConfigWriter::spawn(path);
+        let writer = ConfigWriter::spawn(path.clone());
         holder.arm_config_saves(writer.clone());
         let folders = Arc::new(PendingFolders::default());
         // The phone's new-chat action asks the holder for the folders the executor
@@ -198,6 +201,7 @@ impl Bridge {
             picker,
             file_picker,
             writer,
+            config_path: path,
             close: Mutex::new(None),
             installer: Arc::new(CommandInstaller::npm()),
             // Nothing to push to until the window exists: the setup step
@@ -363,6 +367,19 @@ impl Bridge {
     /// the bridge before the open runs, so no lock is held while it does.
     pub fn opener(&self) -> Arc<dyn LinkOpener> {
         Arc::clone(&self.opener)
+    }
+
+    /// Where this run's config file lives, or `None` when no settings folder
+    /// resolved: the Data & backup commands and the Settings snapshot read it.
+    pub fn config_path(&self) -> Option<PathBuf> {
+        self.config_path.clone()
+    }
+
+    /// Pushes one slice through the bridge's emit seam and answers whether it
+    /// was shown: the path a command that writes the config outside an intent
+    /// (`import_settings`) uses so the page redraws from the same push.
+    pub(crate) fn publish(&self, view: &ViewState) -> Result<(), String> {
+        emit_view(&self.emitter(), view)
     }
 
     /// The folder dialog as the seam the workspace flows take.
@@ -1162,6 +1179,16 @@ impl Bridge {
             open_chats: view.open_chats,
             config_notice: view.config_notice,
         };
+        // The live preferences and the config folder come from the run itself,
+        // not from `SettingsConfig` (kept unchanged for its existing callers):
+        // laid over the gathered snapshot below.
+        let terminal_prefs = view.terminal_prefs;
+        let editor_prefs = view.editor_prefs;
+        let config_folder = self
+            .config_path
+            .as_deref()
+            .and_then(crate::settings_commands::config_folder_of)
+            .map(|folder| folder.display().to_string());
         tauri::async_runtime::spawn_blocking(move || settings_snapshot::gather(config, &reads))
             .await
             .map(|mut snapshot| {
@@ -1173,7 +1200,12 @@ impl Bridge {
                 let held = self.holder.held_packages();
                 snapshot.updates.packages =
                     PackagesView::checked_over(held.as_ref(), snapshot.updates.packages);
-                snapshot
+                settings_snapshot::with_preferences(
+                    snapshot,
+                    terminal_prefs,
+                    editor_prefs,
+                    config_folder,
+                )
             })
             .map_err(|error| format!("the settings snapshot could not run: {error}"))
     }

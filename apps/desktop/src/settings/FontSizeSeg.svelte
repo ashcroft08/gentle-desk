@@ -18,7 +18,7 @@
   const copy = $derived(fontCopy(language.current))
 </script>
 
-<div class="fnt-seg" role="radiogroup" aria-label={copy.sizeGroup}>
+<div class="fnt-seg" role="radiogroup" aria-label={copy.sizeGroup} id="settings-control-font-size" tabindex="-1">
   {#each FONT_SIZES as step (step)}
     <button
       type="button"

@@ -23,6 +23,12 @@ export interface PaletteCopy {
   addWorkspaceDetail: string
   settings: string
   settingsDetail: string
+  settingsTerminal: string
+  settingsTerminalDetail: string
+  settingsFiles: string
+  settingsFilesDetail: string
+  settingsData: string
+  settingsDataDetail: string
   notifications: string
   notificationsDetail: string
   agents: string
@@ -64,6 +70,12 @@ const ENGLISH: PaletteCopy = {
   addWorkspaceDetail: 'Choose an existing folder',
   settings: 'Open Settings',
   settingsDetail: 'Theme, language, notifications, and more',
+  settingsTerminal: 'Terminal settings',
+  settingsTerminalDetail: 'Shell, font, scrollback, cursor, and right-click',
+  settingsFiles: 'Files and editor settings',
+  settingsFilesDetail: 'Markdown view, editor font, wrap, and highlight limit',
+  settingsData: 'Data and backup settings',
+  settingsDataDetail: 'Config folder, export/import, and local caches',
   notifications: 'Notifications settings',
   notificationsDetail: 'Tone and system notification preferences',
   agents: 'Open Agents',
@@ -107,6 +119,12 @@ const SPANISH: typeof ENGLISH = {
   addWorkspaceDetail: 'Elige una carpeta existente',
   settings: 'Abrir Ajustes',
   settingsDetail: 'Tema, idioma, notificaciones y más',
+  settingsTerminal: 'Ajustes de Terminal',
+  settingsTerminalDetail: 'Shell, fuente, desplazamiento, cursor y clic derecho',
+  settingsFiles: 'Ajustes de Archivos y editor',
+  settingsFilesDetail: 'Vista de markdown, fuente del editor, ajuste de línea y umbral de resaltado',
+  settingsData: 'Ajustes de Datos y respaldo',
+  settingsDataDetail: 'Carpeta de configuración, exportar/importar y cachés locales',
   notifications: 'Ajustes de notificaciones',
   notificationsDetail: 'Preferencias de tono y aviso del sistema',
   agents: 'Abrir Agentes',

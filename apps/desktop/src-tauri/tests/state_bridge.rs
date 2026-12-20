@@ -9,9 +9,10 @@
 use gentle_app::{ChatId, Input, Intent};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
-    AuthView, ContextUsageView, FontSizeView, FontView, InstallView, ListStatusView, ModelChipView,
-    ModelListStatusView, NoticeLevel, NotificationsMode, PanelView, PanelWidthsView, PhoneView,
-    ShellView, ThemeView, UiIntent, UpdatesView, UsageView, ViewState, WelcomeView,
+    AuthView, ContextUsageView, EditorPrefsView, FontSizeView, FontView, InstallView,
+    ListStatusView, ModelChipView, ModelListStatusView, NoticeLevel, NotificationsMode, PanelView,
+    PanelWidthsView, PhoneView, ShellView, TerminalPrefsView, ThemeView, UiIntent, UpdatesView,
+    UsageView, ViewState, WelcomeView,
 };
 
 #[test]
@@ -90,6 +91,8 @@ fn the_view_state_slice_has_no_invented_fields() {
             // Nothing was turned off, so a chat that needs the user says so
             // while the window is not in front (notifications S4).
             notifications: NotificationsMode::WhenUnfocused,
+            terminal_prefs: TerminalPrefsView::default(),
+            editor_prefs: EditorPrefsView::default(),
             // The phone's access is off, nothing listens and nothing was read:
             // the state of a run that never turned the switch on (phone-access
             // S2, T1b).

@@ -122,7 +122,7 @@
      own load, so this page owns neither a clock nor a read. -->
 <div class="tcheck">
   <span>{checkedLine}</span>
-  <button class="btn" type="button" disabled={refreshing || general === null} onclick={again}>
+  <button class="btn" type="button" id="settings-control-general-recheck" disabled={refreshing || general === null} onclick={again}>
     {check.checkAgain}
   </button>
 </div>

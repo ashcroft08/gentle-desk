@@ -61,7 +61,7 @@
 
 <div class="npane">
 <div class="ncard">
-<div class="seg" role="radiogroup" aria-label={copy.group}>
+<div class="seg" role="radiogroup" aria-label={copy.group} id="settings-control-notifications-mode" tabindex="-1">
   {#each MODES as mode (mode)}
     <button
       type="button"
@@ -78,6 +78,7 @@
   <button
     class="btn"
     type="button"
+    id="settings-control-notifications-try"
     aria-disabled={notifications === 'off'}
     onclick={() => void attempt()}>{copy.tryIt}</button
   >

@@ -1,4 +1,5 @@
 use super::*;
+use crate::app_config::{MarkdownView, TerminalCursorStyle, TerminalRightClick, TerminalShell};
 
 #[test]
 fn a_default_config_is_version_one_with_no_workspaces() {
@@ -515,4 +516,88 @@ fn choosing_the_same_phone_push_switch_again_changes_nothing() {
     );
     assert!(config.set_phone_push(false));
     assert!(!config.phone_push);
+}
+
+#[test]
+fn the_terminal_prefs_default_to_the_current_terminal_behavior() {
+    let prefs = AppConfig::default().terminal;
+    assert_eq!(prefs, TerminalPrefs::default());
+    assert_eq!(prefs.shell, TerminalShell::Auto);
+    assert_eq!(prefs.font_size, 13);
+    assert_eq!(prefs.scrollback, 1_000);
+    assert!(prefs.cursor_blink);
+    assert_eq!(prefs.cursor_style, TerminalCursorStyle::Block);
+}
+
+#[test]
+fn setting_terminal_prefs_clamps_and_reports_whether_it_changed() {
+    let mut config = AppConfig::default();
+    let wild = TerminalPrefs {
+        shell: TerminalShell::GitBash,
+        font_size: 99,
+        scrollback: 1,
+        cursor_blink: false,
+        cursor_style: TerminalCursorStyle::Bar,
+        right_click: TerminalRightClick::Paste,
+    };
+    assert!(config.set_terminal_prefs(wild));
+    assert_eq!(
+        config.terminal,
+        TerminalPrefs {
+            shell: TerminalShell::GitBash,
+            font_size: 24,
+            scrollback: 100,
+            cursor_blink: false,
+            cursor_style: TerminalCursorStyle::Bar,
+            right_click: TerminalRightClick::Paste,
+        }
+    );
+    assert!(
+        !config.set_terminal_prefs(wild),
+        "the same clamped preferences change nothing"
+    );
+    assert!(config.reset_terminal_prefs());
+    assert_eq!(config.terminal, TerminalPrefs::default());
+    assert!(!config.reset_terminal_prefs(), "already the defaults");
+}
+
+#[test]
+fn the_editor_prefs_default_to_the_current_editor_behavior() {
+    let prefs = AppConfig::default().editor;
+    assert_eq!(prefs, EditorPrefs::default());
+    assert_eq!(prefs.markdown_view, MarkdownView::Preview);
+    assert_eq!(prefs.font_size, 13);
+    assert_eq!(prefs.tab_size, 2);
+    assert!(!prefs.word_wrap);
+    assert_eq!(prefs.highlight_limit_kb, 200);
+}
+
+#[test]
+fn setting_editor_prefs_clamps_and_reports_whether_it_changed() {
+    let mut config = AppConfig::default();
+    let wild = EditorPrefs {
+        markdown_view: MarkdownView::Split,
+        font_size: 99,
+        tab_size: 7,
+        word_wrap: true,
+        highlight_limit_kb: 1,
+    };
+    assert!(config.set_editor_prefs(wild));
+    assert_eq!(
+        config.editor,
+        EditorPrefs {
+            markdown_view: MarkdownView::Split,
+            font_size: 24,
+            tab_size: 8,
+            word_wrap: true,
+            highlight_limit_kb: 32,
+        }
+    );
+    assert!(
+        !config.set_editor_prefs(wild),
+        "the same clamped preferences change nothing"
+    );
+    assert!(config.reset_editor_prefs());
+    assert_eq!(config.editor, EditorPrefs::default());
+    assert!(!config.reset_editor_prefs(), "already the defaults");
 }

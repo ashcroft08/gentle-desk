@@ -28,13 +28,19 @@ import type { IconName } from '../icons/shapes'
 import type { UpdatesView_Serialize as UpdatesView } from '../contract/bindings'
 import { updateWaiting } from '../update/dot'
 
-/** The nine sections, as the dialog names them. */
+/** The twelve sections, as the dialog names them. */
 export type Section =
   // The environment check (0.9.0 general S1): FIRST in the rail, and the section
   // the dialog opens on. It asks what the machine has before anything else is
   // asked, which is why it goes above the pane that changes what it reports.
   | 'general'
   | 'appearance'
+  // The Terminal preferences (settings-improvements T2): right after the window's
+  // own look, because the shell is the surface the window opens into.
+  | 'terminal'
+  // The Files / Editor preferences (settings-improvements T2): the other surface
+  // the app opens into, beside Terminal.
+  | 'files'
   | 'updates'
   | 'packages'
   | 'account'
@@ -44,6 +50,9 @@ export type Section =
   // The phone's access to this app (phone-access T1b, S2): the next section that
   // touches how the app can be reached, right after the one about being told.
   | 'phone'
+  // Data and backup (settings-improvements T2): the config folder, export/import
+  // and the local caches, last before About.
+  | 'data'
   | 'about'
 
 /** One rail entry: the section it draws, its glyph and its search words. */
@@ -78,6 +87,31 @@ export const SECTIONS: SectionEntry[] = [
       // words the pane does not draw, so a search for them lands on Apariencia.
       'typography', 'font', 'size', 'tipografía', 'fuente', 'letra', 'tamaño',
       'ventana',
+    ],
+  },
+  // The Terminal preferences (settings-improvements T2): the default shell, the
+  // font, the scrollback and the two behaviours. Its glyph is the rail's own
+  // `terminal` shape, the prompt the panel draws.
+  {
+    id: 'terminal',
+    icon: 'terminal',
+    keywords: [
+      'terminal', 'shell', 'console', 'pwsh', 'powershell', 'cmd', 'bash', 'git-bash',
+      'scrollback', 'cursor', 'font', 'size', 'right click', 'right-click', 'paste', 'copy',
+      'consola', 'fuente', 'tamaño', 'cursor', 'desplazamiento', 'pegar', 'copiar',
+    ],
+  },
+  // The Files / Editor preferences (settings-improvements T2): the default
+  // markdown view, the editor's font, tabs and wrap, and the large-file threshold.
+  // Its glyph is the rail's `files` shape.
+  {
+    id: 'files',
+    icon: 'files',
+    keywords: [
+      'files', 'file', 'editor', 'markdown', 'preview', 'split', 'edit', 'wrap', 'word wrap',
+      'tab', 'indent', 'highlight', 'large file', 'threshold', 'font', 'size',
+      'archivos', 'archivo', 'editor', 'vista', 'dividida', 'editar', 'ajuste', 'sangría',
+      'resaltado', 'archivo grande', 'umbral', 'fuente', 'tamaño',
     ],
   },
   {
@@ -140,6 +174,19 @@ export const SECTIONS: SectionEntry[] = [
       'secret', 'copiar', 'copy', 'escanear', 'qr', 'puerto', 'port', 'red', 'network',
     ],
   },
+  // Data and backup (settings-improvements T2): the config folder, export and
+  // import of the safe preferences, and the local caches. Its glyph is the
+  // rail's `folder` - the config folder this section opens.
+  {
+    id: 'data',
+    icon: 'folder',
+    keywords: [
+      'data', 'backup', 'export', 'import', 'settings file', 'config', 'folder', 'open folder',
+      'cache', 'drafts', 'reset', 'clear', 'json',
+      'datos', 'respaldo', 'copia', 'exportar', 'importar', 'configuración', 'carpeta', 'abrir',
+      'caché', 'borradores', 'limpiar', 'restablecer',
+    ],
+  },
   {
     id: 'about',
     icon: 'info',
@@ -157,12 +204,15 @@ export const DEFAULT_SECTION: Section = SECTIONS[0].id
 export const TAB_IDS: Record<Section, string> = {
   general: 'settings-tab-general',
   appearance: 'settings-tab-appearance',
+  terminal: 'settings-tab-terminal',
+  files: 'settings-tab-files',
   updates: 'settings-tab-updates',
   packages: 'settings-tab-packages',
   account: 'settings-tab-account',
   language: 'settings-tab-language',
   notifications: 'settings-tab-notifications',
   phone: 'settings-tab-phone',
+  data: 'settings-tab-data',
   about: 'settings-tab-about',
 }
 

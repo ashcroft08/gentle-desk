@@ -28,11 +28,15 @@ vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then
 const RAIL = [
   'General',
   'Appearance',
+  'Terminal',
+  'Files and editor',
   'Updates',
+  'Packages',
   'Account',
   'Language',
   'Notifications',
   'Phone',
+  'Data and backup',
   'About',
 ]
 const UPDATES = 'Updates'

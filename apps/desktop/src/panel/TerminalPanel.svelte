@@ -3,7 +3,9 @@
   // each one its own real shell in the workspace folder. Hidden tabs stay
   // mounted so their xterm and PTY keep running; the shell session outlives a
   // folded panel or a view switch because the store lives at the app level.
+  import type { TerminalPrefsView, TerminalShellView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
+  import { DEFAULT_TERMINAL_PREFS } from '../settings/prefs'
   import TerminalInstance from './TerminalInstance.svelte'
   import TerminalTabStrip from './TerminalTabStrip.svelte'
   import { terminalCopy } from './terminal-copy'
@@ -14,13 +16,22 @@
     terminals,
     folder = null,
     hidden = false,
+    prefs = DEFAULT_TERMINAL_PREFS,
   }: {
     terminals: TerminalState
     /** The foreground workspace folder each new shell opens in. */
     folder?: string | null
     /** Whether the rail shows another view or the panel is folded. */
     hidden?: boolean
+    /** The live Terminal preferences the settings pane changes (T2). */
+    prefs?: TerminalPrefsView
   } = $props()
+
+  /**
+   * The shell a new tab starts, or `null` for Auto: the bridge omits the field
+   * for Auto, so a run that never chose keeps the previous request shape.
+   */
+  const shell = $derived<TerminalShellView | null>(prefs.shell === 'auto' ? null : prefs.shell)
 
   const copy = $derived(terminalCopy(language.current))
   const tabs = $derived(terminals.state.tabs)
@@ -35,13 +46,13 @@
 
   async function add(): Promise<void> {
     localError = ''
-    const outcome = await terminals.addTab(folder)
+    const outcome = await terminals.addTab(folder, shell)
     if (!outcome.ok && outcome.error === 'no-folder') localError = copy.noFolder
   }
 
   async function restart(tab: TerminalTab): Promise<void> {
     localError = ''
-    const error = await terminals.restartTab(tab.id, folder)
+    const error = await terminals.restartTab(tab.id, folder, shell)
     if (error === 'no-folder') localError = copy.noFolder
   }
 </script>
@@ -77,6 +88,7 @@
           {/if}
           <TerminalInstance
             {terminals}
+            {prefs}
             sessionId={tab.id}
             generation={tab.generation}
             active={visible}

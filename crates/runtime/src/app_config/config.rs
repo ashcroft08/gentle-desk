@@ -33,11 +33,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use gentle_core::i18n::Language;
 
+use super::editor::{self, EditorPrefs};
 use super::font::{self, Font, FontSize};
 use super::last_run;
 use super::layout::{self, PanelWidths};
 use super::notifications::{self, Notifications};
 use super::phone;
+use super::terminal::{self, TerminalPrefs};
 use super::theme::{self, Theme};
 use super::window::{self, WindowState};
 
@@ -124,6 +126,17 @@ pub struct AppConfig {
     /// reads as the defaults, never a damaged file.
     #[serde(default, deserialize_with = "layout::or_default")]
     pub panel_widths: PanelWidths,
+    /// The Terminal preferences (settings-improvements T1): default shell, font
+    /// size, scrollback, cursor blink and cursor style. An ADDITIVE field of
+    /// version 1, read leniently with per-member clamping: an absent or mistyped
+    /// value reads as the defaults, never a damaged file.
+    #[serde(default, deserialize_with = "terminal::or_default")]
+    pub terminal: TerminalPrefs,
+    /// The Files / Editor preferences (settings-improvements T1): default
+    /// markdown view, font size, tab size, word wrap and the large-file
+    /// highlight threshold. An ADDITIVE field read the same lenient way.
+    #[serde(default, deserialize_with = "editor::or_default")]
+    pub editor: EditorPrefs,
     /// The version of the app the last run of it was, `None` until a run stores
     /// one: written when the what's-new modal is dismissed, or at startup when
     /// the notes could not be shown. An ADDITIVE field like the window state, read
@@ -165,6 +178,8 @@ impl Default for AppConfig {
             phone_push: false,
             window: None,
             panel_widths: PanelWidths::default(),
+            terminal: TerminalPrefs::default(),
+            editor: EditorPrefs::default(),
             last_run_version: None,
             skipped_update: None,
             workspaces: Vec::new(),
@@ -279,6 +294,42 @@ impl AppConfig {
         }
         self.panel_widths = widths;
         true
+    }
+
+    /// Sets the Terminal preferences. Answers whether they changed: the same
+    /// clamped preferences again change nothing, so nothing is saved and no
+    /// revision moves.
+    pub fn set_terminal_prefs(&mut self, prefs: TerminalPrefs) -> bool {
+        let prefs = prefs.clamped();
+        if self.terminal == prefs {
+            return false;
+        }
+        self.terminal = prefs;
+        true
+    }
+
+    /// Resets the Terminal preferences to their defaults. Answers whether they
+    /// changed: already-default preferences change nothing and save nothing.
+    pub fn reset_terminal_prefs(&mut self) -> bool {
+        self.set_terminal_prefs(TerminalPrefs::default())
+    }
+
+    /// Sets the Files / Editor preferences. Answers whether they changed: the
+    /// same clamped preferences again change nothing, so nothing is saved and no
+    /// revision moves.
+    pub fn set_editor_prefs(&mut self, prefs: EditorPrefs) -> bool {
+        let prefs = prefs.clamped();
+        if self.editor == prefs {
+            return false;
+        }
+        self.editor = prefs;
+        true
+    }
+
+    /// Resets the Files / Editor preferences to their defaults. Answers whether
+    /// they changed: already-default preferences change nothing and save nothing.
+    pub fn reset_editor_prefs(&mut self) -> bool {
+        self.set_editor_prefs(EditorPrefs::default())
     }
 
     /// Sets when the app notifies the user. Answers whether it changed: the same
