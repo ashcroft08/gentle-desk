@@ -58,6 +58,7 @@ export const DOCUMENT_TAGS = [
   'div',
   'span',
   'img',
+  'u',
   'sup',
   'sub',
   'kbd',
