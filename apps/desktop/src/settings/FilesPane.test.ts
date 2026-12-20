@@ -74,7 +74,11 @@ describe('the Files and editor settings pane', () => {
 
   it('asks for the defaults from Reset and draws Spanish', async () => {
     render(FilesPane, { props: { prefs: PREFS } })
-    await fireEvent.click(screen.getByRole('button', { name: 'Reset section' }))
+    const reset = screen.getByRole('button', { name: 'Reset section' })
+    const first = screen.getByRole('radio', { name: 'Edit' })
+    expect(reset.closest('.prefs-bar')).not.toBeNull()
+    expect(reset.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await fireEvent.click(reset)
     expect(intents()).toEqual([{ type: 'ResetEditorPrefs' }])
 
     setLanguage('es')

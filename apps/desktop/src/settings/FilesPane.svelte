@@ -55,6 +55,12 @@
 </script>
 
 <div class="prefs">
+  <div class="prefs-bar">
+    <p class="note prefs-note">{copy.resetNote}</p>
+    <button type="button" class="btn" id="settings-control-files-reset" onclick={() => void dispatchIntent({ type: 'ResetEditorPrefs' })}>
+      {copy.reset}
+    </button>
+  </div>
   <div class="pref">
     <p class="pane-label" id="files-markdown-label">{copy.markdownGroup}</p>
     <div class="seg prefs-seg" role="radiogroup" aria-labelledby="files-markdown-label" id="settings-control-files-markdown" tabindex="-1">
@@ -110,10 +116,4 @@
     <p class="note prefs-note">{copy.highlightNote}</p>
   </div>
 
-  <div class="prefs-foot">
-    <button type="button" class="btn" id="settings-control-files-reset" onclick={() => void dispatchIntent({ type: 'ResetEditorPrefs' })}>
-      {copy.reset}
-    </button>
-    <p class="note prefs-note">{copy.resetNote}</p>
-  </div>
 </div>

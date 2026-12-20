@@ -52,6 +52,12 @@
 </script>
 
 <div class="prefs">
+  <div class="prefs-bar">
+    <p class="note prefs-note">{copy.resetNote}</p>
+    <button type="button" class="btn" id="settings-control-terminal-reset" onclick={() => void dispatchIntent({ type: 'ResetTerminalPrefs' })}>
+      {copy.reset}
+    </button>
+  </div>
   <div class="pref">
     <p class="pane-label" id="terminal-shell-label">{copy.shellGroup}</p>
     <div class="seg prefs-seg" role="radiogroup" aria-labelledby="terminal-shell-label" id="settings-control-terminal-shell" tabindex="-1">
@@ -118,10 +124,4 @@
     </div>
   </div>
 
-  <div class="prefs-foot">
-    <button type="button" class="btn" id="settings-control-terminal-reset" onclick={() => void dispatchIntent({ type: 'ResetTerminalPrefs' })}>
-      {copy.reset}
-    </button>
-    <p class="note prefs-note">{copy.resetNote}</p>
-  </div>
 </div>
