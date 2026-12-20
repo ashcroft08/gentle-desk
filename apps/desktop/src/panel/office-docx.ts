@@ -1,143 +1,94 @@
 import { sanitizeDocumentHtml } from '../thread/sanitize'
+import { listKindOf, listKinds, type ListKind } from './office-docx-lists'
+import { docxImageHtml, loadDocxImages, type DocxImages } from './office-docx-media'
+import {
+  loadStyles,
+  pageBreakBefore,
+  paragraphAlign,
+  paragraphStyleId,
+  runProps,
+  styleChain,
+  type RunProps,
+  type StyleSheet,
+} from './office-docx-styles'
+import { attrOf, childOf, escapeHtml, nameOf, tags } from './office-docx-xml'
 import { parseOfficeXml, type ZipArchive } from './office-zip'
 
-type ListKind = 'ul' | 'ol'
+type DocContext = { kinds: Map<string, ListKind>; sheet: StyleSheet; images: DocxImages }
 const RUN_CONTAINERS = new Set(['hyperlink', 'ins', 'smartTag', 'sdt', 'sdtContent', 'fldSimple', 'customXml'])
+const PAGE_BREAK = '\u0001'
 
-function nameOf(el: Element): string {
-  return el.localName ?? el.nodeName.replace(/^.*:/, '')
-}
-
-function childOf(el: Element, tag: string): Element | null {
-  for (const child of Array.from(el.children)) if (nameOf(child) === tag) return child
-  return null
-}
-
-function attrOf(el: Element, name: string): string | null {
-  return el.getAttribute(`w:${name}`) ?? el.getAttribute(name)
-}
-
-function tags(root: Document | Element, tag: string): Element[] {
-  const out: Element[] = []
-  const stack: Element[] = []
-  const pushChildren = (el: Element): void => {
-    for (let i = el.children.length - 1; i >= 0; i--) stack.push(el.children[i])
-  }
-  if (root.nodeType === 9) {
-    const docEl = (root as Document).documentElement
-    if (docEl) stack.push(docEl)
-  } else pushChildren(root as Element)
-  for (let node = stack.pop(); node; node = stack.pop()) {
-    if (nameOf(node) === tag) out.push(node)
-    pushChildren(node)
-  }
-  return out
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-}
-
-function flagOn(el: Element | null): boolean {
-  if (!el) return false
-  const value = attrOf(el, 'val')
-  if (value === null) return true
-  return !['0', 'false', 'off', 'none'].includes(value.toLowerCase())
-}
-
-function runInlines(run: Element): string {
+function runInlines(run: Element, ctx: DocContext): string {
   let out = ''
   for (const node of Array.from(run.children)) {
     const name = nameOf(node)
     if (name === 't') out += escapeHtml(node.textContent ?? '')
-    else if (name === 'br' || name === 'cr') out += '<br>'
-    else if (name === 'tab') out += ' '
+    else if (name === 'br' || name === 'cr') {
+      out += attrOf(node, 'type') === 'page' ? PAGE_BREAK : '<br>'
+    } else if (name === 'tab') out += ' '
     else if (name === 'noBreakHyphen') out += '-'
+    else if (name === 'drawing' || name === 'pict') out += docxImageHtml(node, ctx.images)
   }
   return out
 }
 
-function formatRun(run: Element, inner: string): string {
-  const rPr = childOf(run, 'rPr')
-  const bold = !!rPr && flagOn(childOf(rPr, 'b'))
-  const italic = !!rPr && flagOn(childOf(rPr, 'i'))
-  if (!bold && !italic) return inner
-  const em = italic ? `<em>${inner}</em>` : inner
-  return bold ? `<strong>${em}</strong>` : em
+function wrapProps(inner: string, props: RunProps): string {
+  let out = inner
+  if (props.vert === 'sup') out = `<sup>${out}</sup>`
+  else if (props.vert === 'sub') out = `<sub>${out}</sub>`
+  if (props.underline) out = `<u>${out}</u>`
+  if (props.italic) out = `<em>${out}</em>`
+  if (props.bold) out = `<strong>${out}</strong>`
+  return out
 }
 
-function paragraphInline(p: Element): string {
+function paragraphInline(p: Element, ctx: DocContext, paragraphStyle: string | null): string {
   let out = ''
   for (const node of Array.from(p.children)) {
     const name = nameOf(node)
     if (name === 'pPr') continue
     if (name === 'r') {
-      const inner = runInlines(node)
-      if (inner) out += formatRun(node, inner)
-    } else if (name === 'br') out += '<br>'
-    else if (RUN_CONTAINERS.has(name)) out += paragraphInline(node)
+      const inner = runInlines(node, ctx)
+      if (inner) out += wrapProps(inner, runProps(node, ctx.sheet, paragraphStyle))
+    } else if (name === 'br') {
+      out += attrOf(node, 'type') === 'page' ? PAGE_BREAK : '<br>'
+    } else if (RUN_CONTAINERS.has(name)) {
+      out += paragraphInline(node, ctx, paragraphStyle)
+    }
   }
   return out
 }
 
-function headingTag(p: Element): string | null {
-  const pPr = childOf(p, 'pPr')
-  const style = pPr ? childOf(pPr, 'pStyle') : null
-  if (!style) return null
-  const value = (attrOf(style, 'val') ?? '').replace(/\s+/g, '').toLowerCase()
-  if (value === 'title') return 'h1'
-  if (value === 'subtitle') return 'h2'
-  const match = /^heading([1-6])$/.exec(value)
-  if (!match) return null
-  return match[1] === '1' ? 'h1' : match[1] === '2' ? 'h2' : 'h3'
+function headingTag(p: Element, sheet: StyleSheet): string | null {
+  const styleId = paragraphStyleId(p)
+  if (styleId === null) return null
+  const chain = styleChain(sheet, styleId)
+  const ids = chain.length > 0 ? chain : [styleId]
+  for (const id of [...ids].reverse()) {
+    const value = id.replace(/\s+/g, '').toLowerCase()
+    if (value === 'title') return 'h1'
+    if (value === 'subtitle') return 'h2'
+    const match = /^heading([1-6])$/.exec(value)
+    if (match) return match[1] === '1' ? 'h1' : match[1] === '2' ? 'h2' : 'h3'
+  }
+  return null
 }
 
-async function listKinds(zip: ZipArchive): Promise<Map<string, ListKind>> {
-  const kinds = new Map<string, ListKind>()
-  const bytes = await zip.read('word/numbering.xml')
-  if (!bytes) return kinds
-  let doc: Document
-  try {
-    doc = parseOfficeXml(bytes)
-  } catch {
-    return kinds
-  }
-  const abstracts = new Map<string, ListKind>()
-  for (const abs of tags(doc, 'abstractNum')) {
-    const id = attrOf(abs, 'abstractNumId') ?? ''
-    const lvl = childOf(abs, 'lvl')
-    const fmtEl = lvl ? childOf(lvl, 'numFmt') : null
-    const fmt = fmtEl ? attrOf(fmtEl, 'val') ?? '' : ''
-    abstracts.set(id, fmt && fmt !== 'bullet' ? 'ol' : 'ul')
-  }
-  for (const num of tags(doc, 'num')) {
-    const id = attrOf(num, 'numId') ?? ''
-    const ref = childOf(num, 'abstractNumId')
-    const absId = ref ? attrOf(ref, 'val') ?? '' : ''
-    kinds.set(id, abstracts.get(absId) ?? 'ul')
-  }
-  return kinds
+function alignAttr(p: Element, ctx: DocContext): string {
+  const align = paragraphAlign(p, ctx.sheet)
+  return align !== null ? ` align="${align}"` : ''
 }
 
-function listKindOf(p: Element, kinds: Map<string, ListKind>): ListKind | null {
-  const pPr = childOf(p, 'pPr')
-  const numPr = pPr ? childOf(pPr, 'numPr') : null
-  if (!numPr) return null
-  const idEl = childOf(numPr, 'numId')
-  const id = idEl ? attrOf(idEl, 'val') ?? '' : ''
-  if (id === '0') return null
-  return kinds.get(id) ?? 'ul'
-}
-
-function renderRow(tr: Element): string {
+function renderRow(tr: Element, ctx: DocContext): string {
   const cells: string[] = []
   for (const tc of Array.from(tr.children)) {
     if (nameOf(tc) !== 'tc') continue
     const parts: string[] = []
     for (const p of Array.from(tc.children)) {
       if (nameOf(p) !== 'p') continue
-      const inline = paragraphInline(p)
-      if (inline) parts.push(`<p>${inline}</p>`)
+      const style = paragraphStyleId(p)
+      const inline = paragraphInline(p, ctx, style)
+      if (inline) parts.push(`<p${alignAttr(p, ctx)}>${inline}</p>`)
     }
     if (!parts.length) {
       const text = (tc.textContent ?? '').trim()
@@ -148,7 +99,7 @@ function renderRow(tr: Element): string {
   return `<tr>${cells.join('')}</tr>`
 }
 
-function renderTable(tbl: Element): string {
+function renderTable(tbl: Element, ctx: DocContext): string {
   const head: string[] = []
   const body: string[] = []
   let beforeBody = true
@@ -156,10 +107,10 @@ function renderTable(tbl: Element): string {
     if (nameOf(tr) !== 'tr') continue
     const trPr = childOf(tr, 'trPr')
     const header = !!trPr && !!childOf(trPr, 'tblHeader')
-    if (header && beforeBody) head.push(renderRow(tr))
+    if (header && beforeBody) head.push(renderRow(tr, ctx))
     else {
       beforeBody = false
-      body.push(renderRow(tr))
+      body.push(renderRow(tr, ctx))
     }
   }
   const thead = head.length ? `<thead>${head.join('')}</thead>` : ''
@@ -167,7 +118,7 @@ function renderTable(tbl: Element): string {
   return `<table>${thead}${tbody}</table>`
 }
 
-function renderBody(body: Element, kinds: Map<string, ListKind>): string {
+function renderBody(body: Element, ctx: DocContext): string {
   const out: string[] = []
   let openList: ListKind | null = null
   const closeList = (): void => {
@@ -179,25 +130,36 @@ function renderBody(body: Element, kinds: Map<string, ListKind>): string {
     const name = nameOf(block)
     if (name === 'tbl') {
       closeList()
-      out.push(renderTable(block))
+      out.push(renderTable(block, ctx))
       continue
     }
     if (name !== 'p') continue
-    const inline = paragraphInline(block)
+    const style = paragraphStyleId(block)
+    const inline = paragraphInline(block, ctx, style)
     if (!inline) continue
-    const kind = listKindOf(block, kinds)
+    const align = alignAttr(block, ctx)
+    if (inline.includes(PAGE_BREAK)) {
+      closeList()
+      if (pageBreakBefore(block)) out.push('<hr>')
+      const parts = inline.split(PAGE_BREAK).filter((part) => part !== '')
+      const tag = headingTag(block, ctx.sheet)
+      out.push(parts.map((part) => (tag ? `<${tag}${align}>${part}</${tag}>` : `<p${align}>${part}</p>`)).join('<hr>'))
+      continue
+    }
+    if (pageBreakBefore(block)) out.push('<hr>')
+    const kind = listKindOf(block, ctx.kinds)
     if (kind) {
       if (openList !== kind) {
         closeList()
         out.push(`<${kind}>`)
         openList = kind
       }
-      out.push(`<li>${inline}</li>`)
+      out.push(`<li${align}>${inline}</li>`)
       continue
     }
     closeList()
-    const tag = headingTag(block)
-    out.push(tag ? `<${tag}>${inline}</${tag}>` : `<p>${inline}</p>`)
+    const tag = headingTag(block, ctx.sheet)
+    out.push(tag ? `<${tag}${align}>${inline}</${tag}>` : `<p${align}>${inline}</p>`)
   }
   closeList()
   return out.join('')
@@ -208,6 +170,10 @@ export async function parseDocx(zip: ZipArchive): Promise<string> {
   if (!bytes) throw new Error('DOCX: word/document.xml is missing')
   const doc = parseOfficeXml(bytes)
   const body = tags(doc, 'body')[0] ?? doc.documentElement
-  const kinds = await listKinds(zip)
-  return sanitizeDocumentHtml(renderBody(body, kinds))
+  const [kinds, sheet, images] = await Promise.all([
+    listKinds(zip),
+    loadStyles(zip),
+    loadDocxImages(zip, doc),
+  ])
+  return sanitizeDocumentHtml(renderBody(body, { kinds, sheet, images }))
 }

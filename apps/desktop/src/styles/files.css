@@ -290,6 +290,12 @@
 
   .fd-doc .md [align='center'] { text-align: center; }
   .fd-doc .md [align='right'] { text-align: right; }
+  .fd-doc .md [align='justify'] { text-align: justify; }
+
+  .fd-doc .md u {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 
   .fd-doc .md kbd {
     background: var(--surface2);
