@@ -12,3 +12,18 @@
   .ag-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .ag-body { flex: 1 1 auto; min-height: 240px; max-height: min(520px, calc(100vh - 200px)); display: flex; border-top: 1px solid var(--border); }
   .ag-empty { margin: 0; padding: 30px 18px; color: var(--muted); font-size: 12.5px; text-align: center; }
+  .ag-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); }
+  .ag-foot-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .ag-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface2); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background 120ms ease, color 120ms ease; }
+  .ag-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
+  .ag-btn.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 16%, var(--surface2)); color: var(--danger); }
+  .ag-btn.primary { border-color: transparent; background: var(--accent); color: var(--bg); font-weight: 600; }
+  .ag-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+  .ag-btn:disabled { opacity: 0.45; cursor: default; }
+  .ag-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ag-filter { position: relative; }
+  .ag-filter-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 164px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+  .ag-filter-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  .ag-filter-item:hover, .ag-filter-item:focus-visible { background: var(--surface2); outline: none; }
+  .ag-filter-item.on { background: var(--tint); color: var(--accent); }
+  .ag-filter-check { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; color: var(--accent); }

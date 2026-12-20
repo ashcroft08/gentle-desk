@@ -2,6 +2,7 @@
 // Agents modal): header summary, the two tabs (Agents and Jobs; no Activity),
 // table headers, detail cards and usage rows, in both languages.
 import type { LanguageView } from '../contract/bindings'
+import type { AgentsFilter } from './agents-filter'
 
 export interface AgentsCopy {
   title: string
@@ -34,6 +35,13 @@ export interface AgentsCopy {
   activitySanitized: string
   activityLoading: string
   backToAgents: string
+  backToAgentsAction: string
+  stop: string
+  closeAgents: string
+  filterPrefix: string
+  filterMenuLabel: string
+  filters: Record<AgentsFilter, string>
+  emptyFiltered: string
   unknown: string
   jobColumns: { label: string; status: string; time: string; exit: string }
   jobDetails: string
@@ -68,6 +76,19 @@ const ENGLISH: AgentsCopy = {
   activitySanitized: 'Raw text',
   activityLoading: 'Loading activity\u2026',
   backToAgents: 'Agents',
+  backToAgentsAction: 'Back to agents',
+  stop: 'Stop',
+  closeAgents: 'Close agents',
+  filterPrefix: 'Filter:',
+  filterMenuLabel: 'Filter agents',
+  filters: {
+    all: 'All',
+    running: 'Running',
+    waiting: 'Waiting',
+    queued: 'Queued',
+    finished: 'Finished',
+  },
+  emptyFiltered: 'No agents match this filter',
   unknown: '\u2014',
   jobColumns: { label: 'Job', status: 'Status', time: 'Time', exit: 'Exit' },
   jobDetails: 'Job details',
@@ -102,6 +123,19 @@ const SPANISH: AgentsCopy = {
   activitySanitized: 'Texto',
   activityLoading: 'Cargando actividad\u2026',
   backToAgents: 'Agentes',
+  backToAgentsAction: 'Volver a los agentes',
+  stop: 'Detener',
+  closeAgents: 'Cerrar agentes',
+  filterPrefix: 'Filtro:',
+  filterMenuLabel: 'Filtrar agentes',
+  filters: {
+    all: 'Todos',
+    running: 'En curso',
+    waiting: 'En espera',
+    queued: 'En cola',
+    finished: 'Terminados',
+  },
+  emptyFiltered: 'No hay agentes con este filtro',
   unknown: '\u2014',
   jobColumns: { label: 'Trabajo', status: 'Estado', time: 'Tiempo', exit: 'Salida' },
   jobDetails: 'Detalles del trabajo',
