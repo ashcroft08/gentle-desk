@@ -899,3 +899,111 @@
   font-size: 11.5px;
   white-space: nowrap;
 }
+
+/* The sidebar menus: one card shared by the chat row, the workspace row and
+   the New workspace button. Items are rounded rows with an icon and a label;
+   destructive actions sit below a separator with a danger hover fill. */
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 210px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 6px;
+  overflow: hidden;
+  z-index: 15;
+}
+
+/* A chat row's actions menu (design fix, T3): the card above, anchored so it
+   opens fully INSIDE the sidebar - right-aligned to the button, pulled a little
+   further in from the edge - with every label on one readable line. */
+.chat-menu {
+  min-width: 208px;
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
+}
+
+/* A workspace header's menu (S8): the same card and the same ceiling, so its one
+   label cannot be cut by the sidebar's edge either. */
+.ws-menu {
+  max-width: calc(var(--sidebar-w, 280px) - 24px);
+}
+
+.menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu [role='menuitem'] .mi {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.menu [role='menuitem'] .ml {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu [role='menuitem']:hover,
+.menu [role='menuitem'][data-highlighted] {
+  background: var(--surface2);
+}
+
+.menu [role='menuitem']:hover .mi,
+.menu [role='menuitem'][data-highlighted] .mi {
+  color: var(--text);
+}
+
+.menu [role='menuitem']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.menu [role='separator'] {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* The delete item of a chat row's menu, and the workspace removal item: the
+   artboard's danger treatment (01a `.menu button.d`, `.btn.d`), with a filled
+   danger hover instead of a hover line. */
+.menu [role='menuitem'].d {
+  color: var(--danger);
+}
+
+.menu [role='menuitem'].d .mi,
+.menu [role='menuitem'].d:hover .mi,
+.menu [role='menuitem'].d[data-highlighted] .mi {
+  color: var(--danger);
+}
+
+.menu [role='menuitem'].d:hover,
+.menu [role='menuitem'].d[data-highlighted] {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface2));
+  color: var(--danger);
+}
+
+.menu [role='menuitem'] .mi.ok {
+  color: var(--success);
+}
+

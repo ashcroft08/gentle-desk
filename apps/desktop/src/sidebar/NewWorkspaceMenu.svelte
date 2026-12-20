@@ -40,8 +40,14 @@
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="menu" aria-label={copy.newWorkspace} side="bottom" align="end" sideOffset={6}>
-      <DropdownMenu.Item onSelect={onChooseFolder}>{copy.menuChoose}</DropdownMenu.Item>
-      <DropdownMenu.Item onSelect={onCreateFolder}>{copy.menuCreate}</DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={onChooseFolder}>
+        <span class="mi" aria-hidden="true"><Icon name="folder-open" size={14} /></span>
+        <span class="ml">{copy.menuChoose}</span>
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={onCreateFolder}>
+        <span class="mi" aria-hidden="true"><Icon name="folder-plus" size={14} /></span>
+        <span class="ml">{copy.menuCreate}</span>
+      </DropdownMenu.Item>
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

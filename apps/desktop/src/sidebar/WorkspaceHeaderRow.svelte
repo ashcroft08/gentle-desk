@@ -108,7 +108,8 @@
         collisionPadding={12}
       >
         <DropdownMenu.Item class="d" onSelect={() => removal?.askRemove(row.path)}>
-          {copy.removeWorkspace}
+          <span class="mi" aria-hidden="true"><Icon name="folder" size={14} /></span>
+          <span class="ml">{copy.removeWorkspace}</span>
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

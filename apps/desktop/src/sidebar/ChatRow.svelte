@@ -226,7 +226,10 @@
         sideOffset={6}
         collisionPadding={12}
       >
-        <DropdownMenu.Item onSelect={startRename}>{copy.rename}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={startRename}>
+          <span class="mi" aria-hidden="true"><Icon name="pencil" size={14} /></span>
+          <span class="ml">{copy.rename}</span>
+        </DropdownMenu.Item>
         <!-- The copy item becomes its own confirmation, in place: the select is
              prevented (the bits-ui way of keeping the menu open) so the word is
              never drawn behind a closed menu, and the menu goes when the word
@@ -238,10 +241,17 @@
             event.preventDefault()
             void copyPath()
           }}>
-          {#if copied}<span aria-hidden="true">✓</span> {words.copied}{:else if failed}{words.failed}{:else}{copy.copyPath}{/if}
+          {#if copied}<span class="mi ok" aria-hidden="true">✓</span>{' '}<span class="ml">{words.copied}</span>{:else}<span class="mi" aria-hidden="true"><Icon name="file" size={14} /></span><span class="ml">{failed ? words.failed : copy.copyPath}</span>{/if}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => onClose(row)}>{copy.closeChat}</DropdownMenu.Item>
-        <DropdownMenu.Item class="d" onSelect={() => onDelete(row)}>{copy.deleteChat}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => onClose(row)}>
+          <span class="mi" aria-hidden="true"><Icon name="x" size={14} /></span>
+          <span class="ml">{copy.closeChat}</span>
+        </DropdownMenu.Item>
+        <DropdownMenu.Separator class="sep" />
+        <DropdownMenu.Item class="d" onSelect={() => onDelete(row)}>
+          <span class="mi" aria-hidden="true"><Icon name="trash" size={14} /></span>
+          <span class="ml">{copy.deleteChat}</span>
+        </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
