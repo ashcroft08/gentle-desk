@@ -220,7 +220,7 @@ const SPANISH: typeof ENGLISH = {
   copyPath: 'Copiar ruta del archivo',
   workspaceActionsTip: 'Acciones del espacio de trabajo',
   workspaceActions: (label) => `Acciones del espacio de trabajo: ${label}`,
-  removeWorkspace: 'Quitar espacio de trabajo...',
+  removeWorkspace: 'Quitar espacio...',
   removeTitle: '¿Quitar este espacio de trabajo?',
   removeKeepLine: {
     before: 'gentle-desk solo ',

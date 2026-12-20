@@ -82,7 +82,7 @@ const SPANISH = {
   newChatTip: 'Chat nuevo',
   copyPath: 'Copiar ruta del archivo',
   workspaceActionsTip: 'Acciones del espacio de trabajo',
-  removeWorkspace: 'Quitar espacio de trabajo...',
+  removeWorkspace: 'Quitar espacio...',
   removeTitle: '¿Quitar este espacio de trabajo?',
   removeKeepConfirm: 'Quitar',
   deleteTitle: '¿Eliminar este chat?',
