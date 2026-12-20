@@ -36,6 +36,11 @@ export const CLOSE_URL = 'api/close'
  *  agent's id, in one POST to the closed allowlist. */
 export const AGENT_STOP_URL = 'api/agent/stop'
 
+/** The chat options sheet's two writes (pwa-parity S2): the desktop sidebar's own
+ *  rename and delete, for the open chat the sheet names. */
+export const CHAT_RENAME_URL = 'api/chat/rename'
+export const CHAT_DELETE_URL = 'api/chat/delete'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'

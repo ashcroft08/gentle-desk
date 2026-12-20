@@ -169,6 +169,14 @@ pub enum Route {
     /// of the chat `chat` names (pwa-parity S1). One helper of that chat's
     /// child and nothing of another chat: the chat keeps running.
     AgentStop,
+    /// `POST /<prefix>/api/chat/rename`: rename the open chat `chat` names to
+    /// `name` (pwa-parity S2) - the desktop sidebar's rename: one `session_info`
+    /// entry in the chat's session file, its title following on the next refresh.
+    ChatRename,
+    /// `POST /<prefix>/api/chat/delete`: delete the open chat `chat` names
+    /// (pwa-parity S2) - the desktop sidebar's delete: its session file is
+    /// removed, the chat leaves the open set and the session list is refreshed.
+    ChatDelete,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
     /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
@@ -226,6 +234,8 @@ impl Route {
             | Self::New
             | Self::Close
             | Self::AgentStop
+            | Self::ChatRename
+            | Self::ChatDelete
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -257,6 +267,8 @@ impl Route {
             Self::New => Some(Kind::New),
             Self::Close => Some(Kind::Close),
             Self::AgentStop => Some(Kind::AgentStop),
+            Self::ChatRename => Some(Kind::ChatRename),
+            Self::ChatDelete => Some(Kind::ChatDelete),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -496,6 +508,8 @@ impl Access {
             | Ok(Route::New)
             | Ok(Route::Close)
             | Ok(Route::AgentStop)
+            | Ok(Route::ChatRename)
+            | Ok(Route::ChatDelete)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -778,6 +792,8 @@ fn action_route(rest: &str) -> Option<Route> {
         "new" => Some(Route::New),
         "close" => Some(Route::Close),
         "agent/stop" => Some(Route::AgentStop),
+        "chat/rename" => Some(Route::ChatRename),
+        "chat/delete" => Some(Route::ChatDelete),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,

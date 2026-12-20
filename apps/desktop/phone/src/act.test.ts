@@ -455,3 +455,49 @@ describe('T1 probe: agentStop refusals (pwa-parity S1)', () => {
     })
   })
 })
+
+describe('rename and delete a chat (pwa-parity S2)', () => {
+  it('posts the chat and the name to chat/rename and the chat alone to chat/delete', async () => {
+    answering(200, '{"ok":true}')
+
+    expect(await perform({ kind: 'chatRename', chat: 'chat-one', name: 'Carta nueva' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/rename')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","name":"Carta nueva"}')
+
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/delete')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one"}')
+  })
+
+  it('reads a 409 as the chat having no session file yet and a 423 as working', async () => {
+    answering(409, 'this chat has no session file yet')
+    expect(await perform({ kind: 'chatRename', chat: 'chat-one', name: 'x' })).toEqual({
+      ok: false,
+      failure: 'noSessionYet',
+      status: 409,
+    })
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: false,
+      failure: 'noSessionYet',
+      status: 409,
+    })
+
+    answering(423, 'the agent is working; try again when the turn ends')
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: false,
+      failure: 'working',
+      status: 423,
+    })
+  })
+})

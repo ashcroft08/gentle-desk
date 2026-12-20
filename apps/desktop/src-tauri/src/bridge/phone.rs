@@ -49,6 +49,7 @@ use crate::phone::{
     SavedFiles, SavedIndex, SavedIndexView, SavedSession, StoreOutcome, Topic, UploadKind,
     WorkspaceIndex,
 };
+use crate::workspace_remove::CloseFirst;
 
 /// The S2 moments one fold detects, computed under the app-state lock while
 /// both the previous and the folded state are in hand (web-push T4).
@@ -286,6 +287,13 @@ enum Plan {
     /// confirm sheet accepted stopping it, so the app's working mark is released
     /// and the desktop close intent then runs.
     ForceClose { chat: ChatId },
+    /// The phone's rename (pwa-parity S2): the desktop sidebar's rename rule
+    /// for the chat the phone names.
+    Rename { chat: ChatId, name: String },
+    /// The phone's delete (pwa-parity S2): the desktop sidebar's delete rule
+    /// for the chat the phone names; the chat is then closed and the session
+    /// list refreshed.
+    Delete { chat: ChatId },
     /// Attach one validated image to the resolved chat's pending images
     /// (phone-attachments S3, S5; T2).
     Upload {
@@ -305,6 +313,24 @@ enum Plan {
     /// Remove one pending attachment from the resolved chat, deleting its file
     /// when it is an owned document (phone-attachments T2, T3).
     RemoveImage { chat: ChatId, id: String },
+}
+
+/// The desktop's Close chat for the holder alone (pwa-parity S2): the rename
+/// rule closes the chat whose child loaded a detached chain when the rename
+/// heals it. The phone has no blocking runner, so the close is folded and its
+/// commands handed to the armed runner - the window is pushed first, in the
+/// order the window's own intent path keeps.
+struct PhoneClose<'a>(&'a AppStateHolder);
+
+impl CloseFirst for PhoneClose<'_> {
+    fn close(&self, session: &str) {
+        let chat = ChatId::of_session(session);
+        let (_view, commands) = self
+            .0
+            .apply(gentle_app::Input::Intent(Intent::CloseChat(chat)));
+        self.0.push_phone();
+        self.0.deliver_chat_commands(commands);
+    }
 }
 
 impl AppStateHolder {
@@ -350,6 +376,8 @@ impl AppStateHolder {
                 attachments,
             } => return self.open_new_chat(&path, &text, attachments),
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
+            Plan::Rename { chat, name } => return self.rename_chat(&chat, &name),
+            Plan::Delete { chat } => return self.delete_chat(&chat),
             Plan::Upload {
                 chat,
                 name,
@@ -551,6 +579,18 @@ impl AppStateHolder {
                     },
                     fallback: Fallback::HelperStopped,
                 })
+            }
+            // The phone's rename and delete (pwa-parity S2): the desktop
+            // sidebar's own commands, for the open chat the phone names. The
+            // rules (a session file that exists, a chat that is not working, a
+            // name that is not blank) are theirs, not a second copy here.
+            Action::ChatRename { chat, name } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Rename { chat, name })
+            }
+            Action::ChatDelete { chat } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Delete { chat })
             }
             Action::Answer {
                 chat,
@@ -952,6 +992,79 @@ impl AppStateHolder {
     /// working mark through the app's expected-close fold so the desktop close
     /// intent's own guard admits the close, then replay that close and deliver
     /// its `CloseProcess` (and any queue release the freed slot earned).
+    /// Renames `chat` through the desktop's own rule (pwa-parity S2).
+    ///
+    /// The chat id the phone holds resolves to its session file the same way
+    /// the desktop's `rename_session` resolves it; a fresh chat whose file does
+    /// not exist yet has nothing to rename and answers [`Complaint::NoSessionFile`].
+    /// A working chat is refused BEFORE the desktop rule runs (the same
+    /// [`Complaint::Working`] a stop answers with), so the phone gets a typed
+    /// code. The desktop rule then does the write itself and, on a file it heals,
+    /// closes the chat through [`PhoneClose`].
+    fn rename_chat(&self, chat: &ChatId, name: &str) -> Result<Outcome, Complaint> {
+        let session = ChatId::session_path_of(chat.as_str()).ok_or(Complaint::NoSessionFile)?;
+        if crate::chat_rename::WorkingChats::is_working(self, session) {
+            return Err(Complaint::Working);
+        }
+        let renamed = crate::chat_rename::rename(
+            self,
+            &gentle_backend::session_rename::DiskFiles,
+            self,
+            &PhoneClose(self),
+            chat.as_str(),
+            name,
+        );
+        if !renamed.written {
+            // The rule refused after its own recheck: a chat that started a turn
+            // in that gap is the honest 423, anything else is the disk's refusal.
+            if crate::chat_rename::WorkingChats::is_working(self, session) {
+                return Err(Complaint::Working);
+            }
+            return Err(Complaint::WriteFailed);
+        }
+        // The title follows the session list: ask for the pass that reads the
+        // name back, exactly as the desktop command does.
+        let _ = self.apply(gentle_app::Input::Intent(Intent::RefreshSessions));
+        self.push_phone();
+        Ok(Outcome::Renamed)
+    }
+
+    /// Deletes `chat` through the desktop's own rule (pwa-parity S2).
+    ///
+    /// The file is the one the chat id resolves to; a fresh chat has none to
+    /// delete and answers [`Complaint::NoSessionFile`], and a working chat is
+    /// refused before anything is touched. Once the file is gone the chat is
+    /// closed through the desktop's own Close chat, so the app (and the phone's
+    /// inbox) keeps no chat open for a session that no longer exists, and the
+    /// session list is refreshed like the desktop command does.
+    fn delete_chat(&self, chat: &ChatId) -> Result<Outcome, Complaint> {
+        let session = ChatId::session_path_of(chat.as_str()).ok_or(Complaint::NoSessionFile)?;
+        if crate::chat_rename::WorkingChats::is_working(self, session) {
+            return Err(Complaint::Working);
+        }
+        let deleted = crate::chat_delete::delete(
+            self,
+            &gentle_backend::session_delete::DiskRemovals,
+            self,
+            session,
+            true,
+        );
+        if !deleted.removed {
+            // Same rule as the rename: a chat that began working in the gap is
+            // the honest 423, anything else is the disk's refusal.
+            if crate::chat_rename::WorkingChats::is_working(self, session) {
+                return Err(Complaint::Working);
+            }
+            return Err(Complaint::WriteFailed);
+        }
+        let (_view, commands) =
+            self.apply(gentle_app::Input::Intent(Intent::CloseChat(chat.clone())));
+        self.deliver_chat_commands(commands);
+        let _ = self.apply(gentle_app::Input::Intent(Intent::RefreshSessions));
+        self.push_phone();
+        Ok(Outcome::Deleted)
+    }
+
     fn force_close_chat(&self, chat: &ChatId) -> Result<Outcome, Complaint> {
         let (_, released) = self.apply(gentle_app::Input::ChatClosed {
             chat: chat.clone(),

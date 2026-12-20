@@ -20,6 +20,8 @@ import type { DialogAnswer } from '../../src/contract/bindings'
 import {
   AGENT_STOP_URL,
   ANSWER_URL,
+  CHAT_DELETE_URL,
+  CHAT_RENAME_URL,
   CLOSE_URL,
   CONTINUE_URL,
   NEW_URL,
@@ -56,6 +58,11 @@ export type ActRequest =
    *  desktop helper thread bar's stop square, spoken about one chat. The chat
    *  keeps running; an agent that is not running is a clear no-op. */
   | { kind: 'agentStop'; chat: string; agent: string }
+  /** Rename one open chat (pwa-parity S2): the desktop sidebar's own rename. */
+  | { kind: 'chatRename'; chat: string; name: string }
+  /** Delete one open chat (pwa-parity S2): its session file is removed and the
+   *  chat is closed, the desktop sidebar's own delete. */
+  | { kind: 'chatDelete'; chat: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
@@ -74,6 +81,9 @@ export type Failure =
   | 'cap'
   | 'noSession'
   | 'noWorkspace'
+  /** The chat has no session file yet (pwa-parity S2): a fresh chat's name
+   *  first reaches a file when its child stores the session. */
+  | 'noSessionYet'
   | 'tooLong'
   | 'tooMany'
   | 'unavailable'
@@ -149,6 +159,10 @@ function urlOf(request: ActRequest): string {
       return CLOSE_URL
     case 'agentStop':
       return AGENT_STOP_URL
+    case 'chatRename':
+      return CHAT_RENAME_URL
+    case 'chatDelete':
+      return CHAT_DELETE_URL
   }
 }
 
@@ -176,6 +190,10 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, force: request.force }
     case 'agentStop':
       return { chat: request.chat, agent: request.agent }
+    case 'chatRename':
+      return { chat: request.chat, name: request.name }
+    case 'chatDelete':
+      return { chat: request.chat }
   }
 }
 
@@ -199,6 +217,7 @@ function failureOf(status: number, kind: ActRequest['kind']): Failure {
       return 'gone'
     case 409:
       if (kind === 'answer') return 'stale'
+      if (kind === 'chatRename' || kind === 'chatDelete') return 'noSessionYet'
       return kind === 'continue' || kind === 'new' ? 'cap' : 'busy'
     case 423:
       return 'working'

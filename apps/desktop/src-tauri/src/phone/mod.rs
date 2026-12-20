@@ -70,6 +70,12 @@
 //! - `POST /<prefix>/api/agent/stop` — stop the running agent (helper) `agent`
 //!   of the chat `chat` names (pwa-parity S1): one helper of that chat's child,
 //!   the desktop helper thread bar's stop square spoken about one chat.
+//! - `POST /<prefix>/api/chat/rename` — rename the open chat `chat` names to
+//!   `name` (pwa-parity S2), the desktop sidebar's rename: one `session_info`
+//!   entry in its session file, its title following on the next refresh;
+//! - `POST /<prefix>/api/chat/delete` — delete the open chat `chat` names
+//!   (pwa-parity S2), the desktop sidebar's delete: the session file is removed
+//!   and the chat is closed, like the desktop's own Close chat.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the

@@ -1885,3 +1885,247 @@ fn t1_agent_stop_spends_the_action_budget() {
     assert_eq!(status_of(&second), 429, "`{second}`");
     assert_eq!(phone.taken().len(), 1);
 }
+
+// --------------------------------------- rename and delete a chat (pwa-parity S2)
+
+#[test]
+fn a_chat_delete_whose_file_is_gone_answers_the_disk_refusal() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "gone");
+    let chat = open_session(&phone, &path);
+    // The file disappears on the computer after the chat was opened: the delete
+    // reaches the disk rule and it refuses, never claiming it removed anything.
+    std::fs::remove_file(&path).expect("the scratch file is removed");
+
+    let answer = phone.post(
+        "/api/chat/delete",
+        &serde_json::json!({"chat": chat}).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 500, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "the chat's session file could not be changed"
+    );
+    assert!(
+        phone.open_ids().contains(&chat),
+        "a refused delete leaves the chat open"
+    );
+}
+
+/// One real session file in a scratch dir, the shape `chat_rename.rs` uses: a
+/// header and one message, so a rename's `session_info` line attaches to it.
+fn scratch_session(dir: &tempfile::TempDir, stem: &str) -> std::path::PathBuf {
+    let path = dir.path().join(format!("{stem}.jsonl"));
+    let text = concat!(
+        r#"{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"C:\dev\p"}"#,
+        "\n",
+        r#"{"type":"message","id":"m","timestamp":"2026-01-01T00:01:00.000Z","message":{"role":"user","content":"first chat"}}"#,
+        "\n"
+    );
+    std::fs::write(&path, text).expect("a scratch session file");
+    path
+}
+
+/// Opens one stored chat at a real path and leaves the window on `A`, the chat
+/// every test already put in front. Answers the chat's phone id.
+fn open_session(phone: &Phone, path: &std::path::Path) -> String {
+    let session = path.to_string_lossy().to_string();
+    let chat = ChatId::of_session(&session);
+    phone
+        .holder
+        .dispatch(UiIntent::OpenChat { chat_id: session });
+    phone
+        .holder
+        .fold_input(Input::ChatOpened { chat: chat.clone() });
+    let chat_id = chat.as_str().to_owned();
+    phone.holder.dispatch(UiIntent::OpenChat {
+        chat_id: A.to_owned(),
+    });
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: ChatId::of_session(A),
+    });
+    chat_id
+}
+
+#[test]
+fn a_chat_rename_writes_the_desktop_rename_entry_into_its_session_file() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "renamed");
+    let chat = open_session(&phone, &path);
+    let body = serde_json::json!({"chat": chat, "name": "  Carta nueva  "}).to_string();
+
+    let answer = phone.post("/api/chat/rename", &body);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    let text = std::fs::read_to_string(&path).expect("the session file is still there");
+    let last = text.lines().last().expect("an appended line");
+    let entry: serde_json::Value = serde_json::from_str(last).expect("one JSON line");
+    assert_eq!(
+        entry.get("type").and_then(|kind| kind.as_str()),
+        Some("session_info"),
+        "the desktop rename's own entry: {entry}"
+    );
+    assert_eq!(
+        entry.get("name").and_then(|name| name.as_str()),
+        Some("Carta nueva"),
+        "the name trimmed, never echoed back to the phone"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_chat_delete_removes_the_session_file_and_closes_the_chat() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "deleted");
+    let chat = open_session(&phone, &path);
+    assert!(path.exists());
+
+    let answer = phone.post(
+        "/api/chat/delete",
+        &serde_json::json!({"chat": chat}).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    assert!(!path.exists(), "the session file is removed");
+    assert!(
+        !phone.open_ids().contains(&chat),
+        "and the chat leaves the open set, like the desktop's own Close chat"
+    );
+    assert!(
+        phone.taken().iter().any(|command| matches!(
+            command,
+            ChatCommand::CloseProcess { chat: named } if named.as_str() == chat
+        )),
+        "the close reached the chat's child through the runner"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_chat_rename_or_delete_refuses_what_the_desktop_refuses_typed() {
+    let phone = Phone::start();
+    // A fresh chat: no session file yet.
+    let fresh = phone
+        .holder
+        .fold_input(Input::Intent(gentle_app::Intent::OpenNewChat))
+        .foreground_chat
+        .expect("a new chat is in front");
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": fresh, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": fresh}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 409, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "this chat has no session file yet");
+    }
+
+    // A stored chat that is mid-turn.
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "working");
+    let session = path.to_string_lossy().to_string();
+    let chat = open_session(&phone, &path);
+    phone.working(&session);
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": chat, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": chat}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 423, "`{tail}`: `{answer}`");
+        assert_eq!(
+            body_of(&answer),
+            "the agent is working; try again when the turn ends"
+        );
+    }
+    assert!(
+        path.exists(),
+        "a refused delete leaves the file where it is"
+    );
+
+    // An unknown chat: the same bare 404 an unknown route is.
+    let missing = Phone::id("C:/dev/gentle/nope.json");
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": missing, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": missing}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+}
+
+#[test]
+fn the_chat_option_paths_take_post_only_with_a_strict_body() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for tail in ["/api/chat/rename", "/api/chat/delete"] {
+        let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
+        assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
+    }
+    let chat = Phone::id(B);
+    for body in [
+        serde_json::json!({"chat": chat, "name": "   "}).to_string(),
+        serde_json::json!({"chat": chat, "name": "x", "extra": 1}).to_string(),
+        serde_json::json!({"chat": chat}).to_string(),
+        serde_json::json!({"chat": chat, "name": "a\u{0007}b"}).to_string(),
+        // A duplicated key is a body this action does not take, never one of the two.
+        format!(r#"{{"chat":"{chat}","chat":"{chat}","name":"x"}}"#,),
+        format!(r#"{{"chat":"{chat}","name":"x","name":"y"}}"#),
+    ] {
+        let answer = phone.post("/api/chat/rename", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    for body in [
+        serde_json::json!({"chat": chat, "extra": 1}).to_string(),
+        serde_json::json!({}).to_string(),
+    ] {
+        let answer = phone.post("/api/chat/delete", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+    }
+    for tail in [
+        "/api/chat/renames",
+        "/api/chat/delete/x",
+        "/api/chats/rename",
+        "/api/chat/rename%2Fx",
+    ] {
+        let answer = phone.post(tail, &serde_json::json!({"chat": chat}).to_string());
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+}

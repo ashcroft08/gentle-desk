@@ -100,6 +100,12 @@ pub enum Kind {
     /// (helper) `agent` of the chat `chat` names. One helper of that chat's
     /// child: the chat keeps running and its other agents are untouched.
     AgentStop,
+    /// `POST /<prefix>/api/chat/rename` (pwa-parity S2): rename the open chat
+    /// `chat` names to `name`, the desktop sidebar's own rename.
+    ChatRename,
+    /// `POST /<prefix>/api/chat/delete` (pwa-parity S2): delete the open chat
+    /// `chat` names, the desktop sidebar's own delete; the chat is then closed.
+    ChatDelete,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -146,6 +152,15 @@ pub enum Action {
     /// about one chat: the same rule the panel's stop follows, with the chat
     /// carried instead of read from the foreground.
     AgentStop { chat: String, agent: String },
+    /// Rename the open chat `chat` names to `name` (pwa-parity S2): the desktop
+    /// sidebar's rename, for the chat the phone's options sheet names. The name
+    /// is trimmed and not blank; the rule that writes it is the desktop's own.
+    ChatRename { chat: String, name: String },
+    /// Delete the open chat `chat` names (pwa-parity S2): the desktop sidebar's
+    /// delete, which removes the chat's session file; the chat is closed after
+    /// it (the desktop's own Close chat) so the app keeps no chat open for a
+    /// file that is gone.
+    ChatDelete { chat: String },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -232,6 +247,12 @@ pub enum Outcome {
     Uploaded { id: String, kind: UploadKind },
     /// One pending image was taken off the chat (phone-attachments T2).
     Removed,
+    /// The chat's name was written to its session file (pwa-parity S2): the
+    /// title follows on the next refresh, like the desktop sidebar's rename.
+    Renamed,
+    /// The chat's session file was removed and the chat left the open set
+    /// (pwa-parity S2).
+    Deleted,
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -307,6 +328,14 @@ pub enum Complaint {
     /// The app-owned attachments folder could not be written (phone-attachments
     /// S4; T3): answered 503.
     StorageUnavailable,
+    /// The chat has no session file yet (pwa-parity S2): a fresh chat's name
+    /// first reaches a file when its child stores the session, so there is
+    /// nothing to rename or delete. Answered 409, which on the rename and delete
+    /// routes is this code and nothing else - the PWA draws its one sentence.
+    NoSessionFile,
+    /// The chat's session file could not be changed (pwa-parity S2): the disk
+    /// refused the write. Answered 500, and no OS text or path reaches the phone.
+    WriteFailed,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -446,6 +475,23 @@ impl Kind {
                     agent: stop.agent,
                 })
             }
+            Self::ChatRename => {
+                let rename: ChatRenameBody = parse(body)?;
+                let name = rename.name;
+                if name.trim().is_empty()
+                    || name.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&name)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatRename {
+                    chat: rename.chat,
+                    name,
+                })
+            }
+            Self::ChatDelete => Ok(Action::ChatDelete {
+                chat: parse::<ChatDeleteBody>(body)?.chat,
+            }),
             Self::Answer => {
                 let body: AnswerBody = parse(body)?;
                 let answer = ui_answer(body.answer);
@@ -582,6 +628,8 @@ impl Outcome {
                 serde_json::json!({ "id": id, "kind": kind.name() }).to_string()
             }
             Self::Removed => r#"{"ok":true}"#.to_owned(),
+            Self::Renamed => r#"{"ok":true}"#.to_owned(),
+            Self::Deleted => r#"{"ok":true}"#.to_owned(),
         }
     }
 }
@@ -606,6 +654,8 @@ impl Complaint {
             Self::NoAttachment => Refusal::Attachment,
             Self::StorageFull => Refusal::StorageFull,
             Self::StorageUnavailable => Refusal::StorageUnavailable,
+            Self::NoSessionFile => Refusal::NoSessionFile,
+            Self::WriteFailed => Refusal::WriteFailed,
         }
     }
 }
@@ -635,6 +685,24 @@ struct StopBody {
 struct AgentStopBody {
     chat: String,
     agent: String,
+}
+
+/// One `api/chat/rename` body (pwa-parity S2): the chat and its new name. The
+/// name's own rule is checked here (trimmed, not blank, no control byte); the
+/// chat's own answers (open, has a session file, not working) are the app's.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatRenameBody {
+    chat: String,
+    name: String,
+}
+
+/// One `api/chat/delete` body (pwa-parity S2): the chat to delete. The phone's
+/// own confirm sheet is the confirmation the desktop's dialog gives.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatDeleteBody {
+    chat: String,
 }
 
 /// One `api/answer` body: the answer is the desktop's own contract shape, so the

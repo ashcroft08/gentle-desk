@@ -45,6 +45,14 @@ pub enum Refusal {
     /// can say why the message cannot go right now and when to try again
     /// (phone-resume-dead S2, T1).
     ChatWorking,
+    /// The chat has no session file yet (pwa-parity S2): a fresh chat's name
+    /// first reaches a file when its child stores the session, so there is
+    /// nothing to rename or delete. Answered 409, which on the rename and delete
+    /// routes is this code and nothing else.
+    NoSessionFile,
+    /// The chat's session file could not be changed (pwa-parity S2): the disk
+    /// refused the write and the file was left as it was. Answered 500.
+    WriteFailed,
     /// A question that chat is not waiting on: answered already, or another chat's
     /// (T4).
     StaleDialog,
@@ -128,7 +136,9 @@ impl Refusal {
             Self::StorageFull => 507,
             Self::StorageUnavailable => 503,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
+            Self::NoSessionFile => 409,
             Self::ChatWorking => 423,
+            Self::WriteFailed => 500,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
             Self::LengthRequired => 411,
@@ -174,6 +184,8 @@ impl Refusal {
             Self::Workspace => "not found",
             Self::ChatBusy => "this chat cannot take a prompt right now",
             Self::ChatWorking => "the agent is working; try again when the turn ends",
+            Self::NoSessionFile => "this chat has no session file yet",
+            Self::WriteFailed => "the chat's session file could not be changed",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
             // One line, and the truth for a phone: from the phone a chat cannot be

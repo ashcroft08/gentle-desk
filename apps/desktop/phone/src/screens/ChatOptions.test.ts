@@ -40,6 +40,8 @@ function recorder(...answers: ActOutcome[]): { act: Act; seen: ActRequest[] } {
 function mount(row: ReturnType<typeof chat>, options: { act?: Act } = {}) {
   const onOpen = vi.fn()
   const onClosed = vi.fn()
+  const onRenamed = vi.fn()
+  const onDeleted = vi.fn()
   const onClose = vi.fn()
   render(ChatOptions, {
     chat: row,
@@ -47,9 +49,11 @@ function mount(row: ReturnType<typeof chat>, options: { act?: Act } = {}) {
     act: options.act ?? recorder().act,
     onOpen,
     onClosed,
+    onRenamed,
+    onDeleted,
     onClose,
   })
-  return { onOpen, onClosed, onClose }
+  return { onOpen, onClosed, onRenamed, onDeleted, onClose }
 }
 
 describe('the chat options sheet (H)', () => {
@@ -172,5 +176,83 @@ describe('closing a working chat or one with a pending question (I)', () => {
 
     expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.busy)
     expect(done.onClosed).not.toHaveBeenCalled()
+  })
+})
+
+describe('rename and delete (pwa-parity S2)', () => {
+  const idle = chat('quiet', {
+    title: 'Curriculum: armar la carta',
+    workspace: 'Curriculum',
+    age_ms: 2 * HOUR,
+    mark: 'Idle',
+  })
+
+  it('draws Renombrar and Borrar chat beside Abrir and Cerrar chat', () => {
+    mount(idle)
+
+    expect(screen.getByRole('button', { name: ES.rename })).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.delete })).toBeTruthy()
+  })
+
+  it('renames with the trimmed name and reports the chat', async () => {
+    const { act, seen } = recorder({ ok: true, queued: false, stopped: false })
+    const mounted = mount(idle, { act })
+    await fireEvent.click(screen.getByRole('button', { name: ES.rename }))
+    const field = screen.getByRole('textbox', { name: ES.renameTitle }) as HTMLInputElement
+    expect(field.value).toBe('Curriculum: armar la carta')
+    await fireEvent.input(field, { target: { value: '  Carta nueva  ' } })
+    await fireEvent.click(screen.getByRole('button', { name: ES.save }))
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'chatRename', chat: idle.id, name: 'Carta nueva' }])
+    expect(mounted.onRenamed).toHaveBeenCalledWith(idle)
+  })
+
+  it('does not send a blank name', async () => {
+    const { act, seen } = recorder()
+    mount(idle, { act })
+    await fireEvent.click(screen.getByRole('button', { name: ES.rename }))
+    const field = screen.getByRole('textbox', { name: ES.renameTitle })
+    await fireEvent.input(field, { target: { value: '   ' } })
+    const save = screen.getByRole('button', { name: ES.save }) as HTMLButtonElement
+
+    expect(save.disabled).toBe(true)
+    await fireEvent.click(save)
+    expect(seen).toEqual([])
+  })
+
+  it('shows the no-session-yet refusal in the rename face', async () => {
+    const { act } = recorder({ ok: false, failure: 'noSessionYet', status: 409 })
+    mount(idle, { act })
+    await fireEvent.click(screen.getByRole('button', { name: ES.rename }))
+    await fireEvent.click(screen.getByRole('button', { name: ES.save }))
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.noSessionYet)
+  })
+
+  it('asks before deleting, then deletes and reports the chat', async () => {
+    const { act, seen } = recorder({ ok: true, queued: false, stopped: false })
+    const mounted = mount(idle, { act })
+    await fireEvent.click(screen.getByRole('button', { name: ES.delete }))
+
+    expect(seen).toEqual([])
+    expect(screen.getByText(ES.deleteBody(idle.title))).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: ES.deleteConfirm }))
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'chatDelete', chat: idle.id }])
+    expect(mounted.onDeleted).toHaveBeenCalledWith(idle)
+  })
+
+  it('keeps the confirm and shows the refusal when the delete is refused', async () => {
+    const { act } = recorder({ ok: false, failure: 'working', status: 423 })
+    const mounted = mount(idle, { act })
+    await fireEvent.click(screen.getByRole('button', { name: ES.delete }))
+    await fireEvent.click(screen.getByRole('button', { name: ES.deleteConfirm }))
+    await settle()
+
+    expect(mounted.onDeleted).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.working)
   })
 })
