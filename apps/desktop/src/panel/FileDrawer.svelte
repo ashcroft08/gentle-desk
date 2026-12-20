@@ -15,7 +15,7 @@
   import FileBinaryBody from './FileBinaryBody.svelte'
   import { language } from '../i18n/language.svelte'
   import { treeCopy } from './tree-copy'
-  import { canEditFile, isMarkdownPath, isMediaPath, joinEol, lineNumbers, splitEol, type Eol } from './file-modes'
+  import { canEditFile, isMarkdownPath, isMediaPath, isOfficePath, joinEol, lineNumbers, splitEol, type Eol } from './file-modes'
   import { draftKey, draftOf, dropDraft, keepDraft } from './file-drafts'
 
   let {
@@ -107,7 +107,7 @@
         base = split.text
         buffer = draftOf(draftKey(dir, filePath)) ?? split.text
       }
-      if (!isMediaPath(filePath)) return
+      if (!isMediaPath(filePath) && !isOfficePath(filePath)) return
       const next = await workspaceMedia(dir, filePath)
       if (token !== seq) return
       if (!next.ok) {
@@ -175,7 +175,7 @@
     {:else if fileState.status === 'error'}
       <p class="fd-fileState err" role="alert">{copy.fileFailed}<span class="fd-reason">{fileState.reason}</span></p>
     {:else if fileState.file.binary || isMediaPath(path)}
-      <FileBinaryBody name={name} {path} {media} {mediaError} />
+      <FileBinaryBody name={name} {path} {folder} {media} {mediaError} />
     {:else}
       {#if fileState.file.truncated}
         <p class="fd-note" role="status">{copy.truncatedFile}</p>

@@ -6,7 +6,7 @@ use std::fs;
 use std::process::Command;
 
 use gentle_desk_lib::workspace_files::{
-    media_url, read_file, serve, tree, write_file, MediaFiles, MAX_BYTES,
+    media_url, read_file, serve, tree, write_file, MediaFiles, MAX_BYTES, MAX_OFFICE_BYTES,
 };
 
 #[test]
@@ -156,6 +156,49 @@ fn a_save_refuses_escapes_folders_missing_binary_and_oversized_text() {
         b"keep"
     );
     assert_eq!(fs::read(dir.path().join("bin.dat")).unwrap(), b"abc\0def");
+}
+
+#[test]
+fn office_documents_stream_with_their_mime_and_respect_their_size_cap() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().to_str().unwrap();
+    let files = MediaFiles::default();
+    let cases = [
+        (
+            "informe.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        (
+            "planilla.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        (
+            "slides.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+    ];
+    for (name, mime) in cases {
+        fs::write(dir.path().join(name), b"PK\x03\x04office").unwrap();
+        let view = media_url(root, name, &files).expect("office media");
+        assert_eq!(view.mime, mime, "{name}");
+        let token = view.url.rsplit('/').next().unwrap().to_owned();
+        let reply = serve(&files, &format!("/{token}"), None);
+        assert_eq!(reply.status(), 200, "{name}");
+        assert_eq!(reply.body(), b"PK\x03\x04office", "{name}");
+    }
+    fs::write(dir.path().join("legacy.doc"), b"old").unwrap();
+    assert!(media_url(root, "legacy.doc", &files).is_err());
+    let big = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(dir.path().join("big.xlsx"))
+        .unwrap();
+    big.set_len(MAX_OFFICE_BYTES + 1).unwrap();
+    assert_eq!(
+        media_url(root, "big.xlsx", &files).unwrap_err(),
+        "file is too large to preview"
+    );
 }
 
 #[test]

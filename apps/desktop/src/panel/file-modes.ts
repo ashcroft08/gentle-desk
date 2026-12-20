@@ -6,6 +6,10 @@ import type { WorkspaceFileView } from '../contract/bindings'
 export type Eol = '\n' | '\r\n'
 
 const MEDIA_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg']
+/** Basic OOXML documents the drawer previews from their ZIP+XML parts. */
+export type OfficeKind = 'docx' | 'xlsx' | 'pptx'
+const OFFICE_EXTENSIONS: Record<string, OfficeKind> = { docx: 'docx', xlsx: 'xlsx', pptx: 'pptx' }
+const LEGACY_OFFICE_EXTENSIONS = ['doc', 'xls', 'ppt', 'odt', 'ods', 'odp']
 
 function extensionOf(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1)
@@ -18,6 +22,21 @@ export function isMediaPath(path: string): boolean {
   return MEDIA_EXTENSIONS.includes(extensionOf(path))
 }
 
+/** The OOXML kind of an office document, or `null` for any other file. */
+export function officeKind(path: string): OfficeKind | null {
+  return OFFICE_EXTENSIONS[extensionOf(path)] ?? null
+}
+
+/** The file is a DOCX/XLSX/PPTX the drawer previews locally. */
+export function isOfficePath(path: string): boolean {
+  return officeKind(path) !== null
+}
+
+/** The file is an office format without a local preview (legacy/ODF). */
+export function isLegacyOfficePath(path: string): boolean {
+  return LEGACY_OFFICE_EXTENSIONS.includes(extensionOf(path))
+}
+
 /** The file renders as formatted markdown instead of raw text. */
 export function isMarkdownPath(path: string): boolean {
   const ext = extensionOf(path)
@@ -27,7 +46,7 @@ export function isMarkdownPath(path: string): boolean {
 /** A text file can switch to the editor: not binary, not cut at the preview
  * cap (saving a cut preview would drop the rest of the file), not media. */
 export function canEditFile(path: string, file: WorkspaceFileView): boolean {
-  return !file.binary && !file.truncated && !isMediaPath(path)
+  return !file.binary && !file.truncated && !isMediaPath(path) && officeKind(path) === null
 }
 
 /** Splits the text from its line ending: the editor works on LF and saves back

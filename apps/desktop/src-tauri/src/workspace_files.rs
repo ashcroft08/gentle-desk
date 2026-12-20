@@ -44,6 +44,8 @@ pub const SCHEME: &str = "gentle-media";
 pub const MAX_MEDIA_BYTES: u64 = 20 * 1024 * 1024;
 /// The most bytes a PDF preview accepts (streamed in bounded Range chunks).
 pub const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
+/// The most bytes an OOXML office document preview accepts (parsed in the page).
+pub const MAX_OFFICE_BYTES: u64 = 32 * 1024 * 1024;
 /// The largest chunk read into memory for one Range reply.
 pub const MAX_CHUNK: u64 = 8 * 1024 * 1024;
 /// How many media URLs stay servable; older tokens are evicted.
@@ -232,6 +234,11 @@ pub fn media_url(
         media_mime(&relative).ok_or_else(|| "preview not supported for this file".to_owned())?;
     let limit = if mime == "application/pdf" {
         MAX_PDF_BYTES
+    } else if mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        || mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        || mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    {
+        MAX_OFFICE_BYTES
     } else {
         MAX_MEDIA_BYTES
     };
@@ -394,6 +401,9 @@ fn media_mime(path: &Path) -> Option<&'static str> {
         "bmp" => Some("image/bmp"),
         "ico" => Some("image/x-icon"),
         "svg" => Some("image/svg+xml"),
+        "docx" => Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "xlsx" => Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        "pptx" => Some("application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         _ => None,
     }
 }
