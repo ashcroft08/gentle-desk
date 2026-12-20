@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The Agents modal's agent table (shell-rail-pickers-modal T4): the list of
-  // the chat's helpers with their clocks and counts, beside the selected
-  // agent's detail pane.
+  // The Agents modal's agent table (shell-rail-pickers-modal T4;
+  // agents-activity-design T1): the chat's helpers as quiet row cards with a
+  // status pill, their clock and counts, beside the selected agent's detail.
   import type {
     HelperRowView_Serialize as HelperRow,
     PanelAgentClockView_Serialize as AgentClock,
@@ -9,7 +9,8 @@
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { agentsCopy } from './agents-copy'
-  import { agentTime, statusTone } from './agents-view'
+  import { agentTime } from './agents-view'
+  import AgentStatus from './AgentStatus.svelte'
   import AgentsDialogDetail from './AgentsDialogDetail.svelte'
 
   let {
@@ -33,6 +34,16 @@
   const detail = $derived(
     selected === null ? undefined : detailItems.find((item) => item.id === selected.id),
   )
+
+  /** The row's one meaningful note: a failure first, else the last real step
+   * when it says something beyond the status pill (never the status again). */
+  function noteOf(task: HelperRow): { text: string; bad: boolean } | null {
+    const error = task.error?.trim() ?? ''
+    if (error !== '') return { text: error, bad: true }
+    const step = task.last_step?.trim() ?? ''
+    if (step === '' || step.toLowerCase() === task.status_label.trim().toLowerCase()) return null
+    return { text: step, bad: false }
+  }
 </script>
 
 <div class="ag-body">
@@ -47,6 +58,7 @@
     <div class="ag-rows">
       {#each tasks as task (task.id)}
         {@const rowDetail = detailItems.find((item) => item.id === task.id)}
+        {@const note = noteOf(task)}
         <button
           type="button"
           class="ag-row"
@@ -59,14 +71,15 @@
             <span class="ag-agent-meta">
               <span class="ag-pill">{task.agent}</span>
               {#if rowDetail?.model}
-                <span class="ag-model">{rowDetail.model}</span>
+                <span class="ag-model" title={rowDetail.model}>{rowDetail.model}</span>
               {/if}
             </span>
-            <span class="ag-note">{task.last_step ?? task.status_label}</span>
+            {#if note !== null}
+              <span class="ag-note" class:bad={note.bad}>{note.text}</span>
+            {/if}
           </span>
-          <span class="ag-cell ag-status" class:done={statusTone(task.status) === 'done'} class:failed={statusTone(task.status) === 'failed'} class:running={statusTone(task.status) === 'running'}>
-            <span class="dot {statusTone(task.status)}" aria-hidden="true"></span>
-            <span>{task.status_label}</span>
+          <span class="ag-status-cell">
+            <AgentStatus status={task.status} label={task.status_label} />
           </span>
           <span class="ag-cell">{agentTime(task, clocks, now, copy.unknown)}</span>
           <span class="ag-cell">{task.turns}</span>
@@ -82,31 +95,22 @@
 </div>
 
 <style>
-  .ag-body { flex: 1 1 0; min-height: 0; display: flex; border-top: 1px solid var(--border); }
-  .ag-list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 16px 18px; }
-  .ag-cols, .ag-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px 72px 58px 72px; align-items: center; gap: 8px; }
-  .ag-cols { flex: none; padding: 0 10px 6px; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
-  .ag-rows { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .ag-row { width: 100%; border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 10px; text-align: left; color: var(--text); font: inherit; cursor: default; }
-  button.ag-row { cursor: pointer; }
-  button.ag-row:hover { background: var(--surface2); }
-  button.ag-row.selected { background: var(--surface2); border-color: var(--border); }
-  button.ag-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .ag-agent { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .ag-agent-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ag-agent-meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 11.5px; }
-  .ag-pill { flex: none; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); font-size: 11px; }
-  .ag-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ag-note { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ag-cell { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ag-status { display: inline-flex; align-items: center; gap: 5px; }
-  .ag-status.done { color: var(--success); }
-  .ag-status.running { color: var(--accent); }
-  .ag-status.failed { color: var(--danger); }
-  .ag-status.waiting { color: var(--warning); }
-  .dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-  .dot.done { color: var(--success); }
-  .dot.running { color: var(--accent); }
-  .dot.failed { color: var(--danger); }
-  .dot.waiting { color: var(--warning); }
+  .ag-body { flex: 1 1 auto; min-height: 240px; max-height: min(520px, calc(100vh - 200px)); display: flex; border-top: 1px solid var(--border); }
+  .ag-list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 14px 14px 18px; }
+  .ag-cols, .ag-row { display: grid; grid-template-columns: minmax(0, 1fr) 124px 74px 56px 82px; align-items: center; gap: 10px; }
+  .ag-cols { flex: none; padding: 0 12px 8px; color: var(--faint); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ag-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+  .ag-row { width: 100%; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 11px 12px; text-align: left; color: var(--text); font: inherit; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+  button.ag-row:hover { background: var(--surface2); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+  button.ag-row.selected { background: var(--surface2); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: inset 3px 0 0 var(--accent); }
+  button.ag-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ag-agent { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .ag-agent-title { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-agent-meta { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: 11.5px; }
+  .ag-pill { flex: none; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 11px; }
+  .ag-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace); font-size: 11px; color: var(--faint); }
+  .ag-note { color: var(--muted); font-size: 11.5px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-note.bad { color: var(--danger); }
+  .ag-status-cell { min-width: 0; display: flex; }
+  .ag-cell { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>

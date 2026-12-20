@@ -50,8 +50,14 @@
   }
 
   .note {
+    margin: 0;
+    padding: 6px 10px;
+    border-left: 2px solid var(--border);
+    border-radius: 0 8px 8px 0;
+    background: var(--surface);
     color: var(--muted);
     font-size: 12px;
+    line-height: 1.5;
     white-space: pre-wrap;
   }
 </style>
