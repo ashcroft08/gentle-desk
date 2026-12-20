@@ -40,6 +40,7 @@ pub mod phone;
 pub mod picker;
 pub mod reaper;
 pub mod release;
+pub mod run_command;
 pub mod sessions;
 pub mod settings;
 pub mod settings_snapshot;
@@ -115,6 +116,11 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             engram_commands::engram_delete_project,
             engram_commands::engram_delete_observation,
             terminal_commands::open_terminal,
+            // The Run panel's non-interactive command sessions (embedded-run-panel
+            // T1): start, stop one, stop every active run.
+            run_command::run_start,
+            run_command::run_stop,
+            run_command::run_stop_all,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
             // actions of one dictation, each its own command because the page
             // names exactly one. The status read is the mic's first click and
@@ -128,6 +134,8 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             contract::StateChanged,
             contract::SettingsFilesChanged,
+            contract::RunOutput,
+            contract::RunFinished,
         ])
 }
 
@@ -223,6 +231,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(Bridge::new())
         .manage(workspace_files::MediaFiles::default())
+        .manage(run_command::RunSessions::default())
         // The thumbnails the composer and the thread draw: the shell's own
         // scheme, served from the files the user dropped. An `<img>` loads it
         // like any URL, so not one byte of an image travels through the
@@ -250,28 +259,50 @@ pub fn run() {
         // arrives once the window is already gone, which is the freeze this slice
         // avoids, and it cannot refuse the close.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                // The close is prevented ONLY when there is a shutdown to finish
-                // it: a window that cannot be closed is worse than one that closes
-                // without the orderly shutdown, so an unarmed run (a request
-                // before the setup step armed it) keeps the default close. So does
-                // a close whose shutdown could not get a thread: the flow runs
-                // nothing then (`CloseFlow::request`), and preventing this one
-                // would leave a window nobody can close. A second request while
-                // shutting down is ignored by the flow's own gate, but its close
-                // is still prevented: the flow's exit step is what ends the
-                // process.
-                if let Some(close) = window.app_handle().state::<Bridge>().close_flow() {
-                    close.request();
-                    if close.shutdown_started() {
-                        api.prevent_close();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    // The Run panel's active commands stop with the window, before
+                    // the orderly shutdown even starts; the process trees are killed
+                    // by each run's own monitor thread.
+                    window
+                        .app_handle()
+                        .state::<run_command::RunSessions>()
+                        .stop_all();
+                    // The close is prevented ONLY when there is a shutdown to finish
+                    // it: a window that cannot be closed is worse than one that closes
+                    // without the orderly shutdown, so an unarmed run (a request
+                    // before the setup step armed it) keeps the default close. So does
+                    // a close whose shutdown could not get a thread: the flow runs
+                    // nothing then (`CloseFlow::request`), and preventing this one
+                    // would leave a window nobody can close. A second request while
+                    // shutting down is ignored by the flow's own gate, but its close
+                    // is still prevented: the flow's exit step is what ends the
+                    // process.
+                    if let Some(close) = window.app_handle().state::<Bridge>().close_flow() {
+                        close.request();
+                        if close.shutdown_started() {
+                            api.prevent_close();
+                        }
                     }
                 }
+                WindowEvent::Destroyed => {
+                    // The window is already gone: wait briefly so every run tree has
+                    // been killed before the process exits.
+                    window
+                        .app_handle()
+                        .state::<run_command::RunSessions>()
+                        .stop_all_and_wait(std::time::Duration::from_millis(1000));
+                }
+                _ => {}
             }
         })
         .setup(move |app| {
             // Typed events need their registry mounted, or emitting panics.
             builder.mount_events(app);
+            // The Run panel's typed events get the window handle here, the one
+            // place setup has it.
+            app.state::<run_command::RunSessions>()
+                .arm_events(app.handle());
             // The bridge's emit step and the pump's need the window handle,
             // which only setup has: this is the one place they are armed, from
             // the one handle. The pump's threads start the first time the
@@ -335,8 +366,15 @@ pub fn run() {
             let _ = app.state::<Bridge>().start_usage_warm();
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the gentle-desk tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building the gentle-desk tauri application")
+        .run(|app, event| {
+            // Last chance to kill every Run panel command tree on the way out.
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                app.state::<run_command::RunSessions>()
+                    .stop_all_and_wait(std::time::Duration::from_millis(1000));
+            }
+        });
 }
 
 /// The reply of the preview scheme: the file the id names, with the type the

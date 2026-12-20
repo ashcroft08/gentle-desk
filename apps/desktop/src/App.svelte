@@ -25,6 +25,8 @@
   import FileDrawer from './panel/FileDrawer.svelte'
   import AgentsDialog from './panel/AgentsDialog.svelte'
   import PanelRail from './panel/PanelRail.svelte'
+  import RunPanel from './panel/RunPanel.svelte'
+  import { panelTabOf, runs } from './panel/run-shell.svelte'
   import { createShellState } from './panel/shell-state.svelte'
   import StatePanel from './panel/StatePanel.svelte'
   import PanelResizer from './layout/PanelResizer.svelte'
@@ -149,6 +151,9 @@
   // the run, announcing what each push says while the window is not in front. The
   // effect's own teardown stops it and releases the focus listeners.
   $effect(() => startNotifications({ language: () => language.current }))
+
+  // The Run panel's typed stream events: one subscription for the app's life.
+  $effect(() => runs.start())
 </script>
 
 <svelte:window onkeydown={shell.escapeKey} />
@@ -209,7 +214,7 @@
   </main>
   {#if shell.state.panelOpen && model.chat !== null}
     <!-- The right panel (S1): its view is chosen from the rail beside it. -->
-    <StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={shell.state.panelView === 'files' ? 'changes' : shell.state.panelView} />
+    {#if shell.state.panelView === 'run'}<RunPanel {runs} folder={chat.folder?.path ?? null} />{:else}<StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={panelTabOf(shell.state.panelView)} />{/if}
     <PanelResizer kind="status" label={copy.resizePanel} />
   {/if}
   <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->

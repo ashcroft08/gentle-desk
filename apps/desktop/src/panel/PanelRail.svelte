@@ -12,7 +12,7 @@
   import { sidebarCopy } from '../sidebar/copy'
   import { settingsCopy } from '../settings/copy'
 
-  export type RailPanelView = 'files' | 'review' | 'tasks'
+  export type RailPanelView = 'files' | 'review' | 'tasks' | 'run'
 
   let {
     chatOpen = false,
@@ -62,6 +62,7 @@
     { view: 'files', icon: 'files', label: copy.files },
     { view: 'review', icon: 'git-branch', label: copy.review },
     { view: 'tasks', icon: 'list-checks', label: copy.tasks },
+    { view: 'run', icon: 'cog', label: copy.run },
   ])
 </script>
 

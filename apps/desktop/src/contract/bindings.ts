@@ -240,6 +240,9 @@ export const commands = {
 	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
+	runStart: (folder: string, command: string, runId: string) => typedError<RunStartView, string>(__TAURI_INVOKE("run_start", { folder, command, runId })),
+	runStop: (runId: string) => typedError<null, string>(__TAURI_INVOKE("run_stop", { runId })),
+	runStopAll: () => typedError<null, string>(__TAURI_INVOKE("run_stop_all")),
 	/**
 	 *  What the composer's mic needs before its first click (voice-dictation T2,
 	 *  S2): the child's own status, asked once, when the button is used and not
@@ -277,6 +280,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	runFinished: makeEvent<RunFinished_Serialize, RunFinished_Deserialize>("run-finished"),
+	runOutput: makeEvent<RunOutput, RunOutput>("run-output"),
 	settingsFilesChanged: makeEvent<SettingsFilesChanged, SettingsFilesChanged>("settings-files-changed"),
 	stateChanged: makeEvent<StateChanged_Serialize, StateChanged_Deserialize>("state-changed"),
 };
@@ -3559,6 +3564,62 @@ export type QueuedPromptView = {
 	/**  The exact prompt text that waits (the file paths it carries included). */
 	text: string,
 };
+
+/**  One run ended (typed tauri-specta event). */
+export type RunFinished = RunFinished_Serialize | RunFinished_Deserialize;
+
+/**  What one run ended with: its exit code, elapsed time and honest outcome. */
+export type RunFinishedView = RunFinishedView_Serialize | RunFinishedView_Deserialize;
+
+/**  What one run ended with: its exit code, elapsed time and honest outcome. */
+export type RunFinishedView_Deserialize = {
+	run_id: string,
+	exit_code?: number | null,
+	stopped: boolean,
+	timed_out: boolean,
+	error?: string | null,
+	/**  How long the run lasted, in milliseconds. */
+	elapsed_ms: number | null,
+};
+
+/**  What one run ended with: its exit code, elapsed time and honest outcome. */
+export type RunFinishedView_Serialize = {
+	run_id: string,
+	exit_code: number | null,
+	stopped: boolean,
+	timed_out: boolean,
+	error: string | null,
+	/**  How long the run lasted, in milliseconds. */
+	elapsed_ms: number | null,
+};
+
+/**  One run ended (typed tauri-specta event). */
+export type RunFinished_Deserialize = RunFinishedView_Deserialize;
+
+/**  One run ended (typed tauri-specta event). */
+export type RunFinished_Serialize = RunFinishedView_Serialize;
+
+/**  One line a running command wrote (typed tauri-specta event). */
+export type RunOutput = RunOutputView;
+
+/**  One streamed line of a run, tagged by the tab/run it belongs to. */
+export type RunOutputView = {
+	run_id: string,
+	stream: RunStreamView,
+	line: string,
+};
+
+/**  What starting one run answers: its id and the epoch milliseconds it began. */
+export type RunStartView = {
+	run_id: string,
+	started_at_ms: number | null,
+};
+
+/**
+ *  Which stream one run output line came from (embedded-run-panel T1): stdout
+ *  and stderr stay apart so the panel can mark the error lines.
+ */
+export type RunStreamView = "stdout" | "stderr";
 
 /**
  *  One mode the page may ask the session to switch to (composer-dock T3b, S1).

@@ -1,0 +1,18 @@
+# Feature: embedded-run-panel
+Approved Top-5 item 3: embedded command panel. Large task; branch `feat/top5`. First delivery: lightweight in-app **Run panel with multiple tabs** (non-interactive command runners, no xterm.js/PTY/wasm), so backend and frontend dev servers can run side by side without the weight of a terminal emulator on basic machines.
+
+## Specs
+- S1 (user, 2026-12-20): "Actualiza las tareas y luego vamos con ese Top 5 que más impacto darían"
+- S2 (accepted proposal): "**Terminal embebida (panel/drawer)** — *impacto alto, esfuerzo alto* Ya existe `crates/term` y el botón abre Windows Terminal; tener una terminal integrada evita salir de la app para correr tests/servidores. Si el esfuerzo es mucho, un primer paso más barato: “Run command” en un panel con output en vivo (como el bloque de packages/updates)."
+- S3 (user, 2026-12-20): "El run panel me gusta pero lo de que no tenga pestañas me deja con dudas porque aveces levanto proyectos que tienen backend y frontend entonces necesito dos pentañas para levantar, ya que tambien quiero ligero y optimo que no pese en maquinas basicas"
+
+## Tasks
+- T1 Rust command runner with sessions: commands to start a run in a workspace (folder, command, optional tab/session id) spawning the user's shell command with stdin closed, streaming stdout/stderr lines tagged by run id via Tauri events, bounded kept tail per run, stop (kills process tree), exit code, timeout guard, cleanup all runs on app close; multiple runs concurrently (backend + frontend); unit tests for concurrency, streaming, stop, bounds, exit codes; register commands, contract + bindings.
+- T2 frontend Run panel with tabs: right-panel view/tab "Comando/Run" with a tab strip (add tab, switch, close tab stops its run, tab title from command/name, running/exited/failed/stopped indicator), each tab has command input, Run/Restart/Stop, live output with stderr marking, exit code/elapsed, bounded output, per-workspace command history, empty/error states; render only active tab output for low DOM/memory (lightweight on basic machines: no xterm.js/PTY/wasm, bounded buffers, no polling); keep chat usable while runs stream; EN/ES copy; styles in existing sheet within budget; tests.
+- T3 validate (check, lint, cargo fmt/clippy/tests, full suite, build), commit, PR.
+
+## Log
+- L1: "Actualiza las tareas y luego vamos con ese Top 5 que más impacto darían"
+- L2 (decision): first slice is a streamed command runner panel (non-interactive shell commands), no full PTY/xterm dependency unless trivially available; terminal remains for interactive shells.
+- L3 (decision): user wants multiple tabs (backend + frontend projects) and low weight on basic machines; Run panel will support several concurrent tabs with bounded buffers and no terminal emulator dependencies. Interactive terminal (xterm.js + PTY) deferred to a separate feature if ever needed; rio-vt evaluated and not chosen (core without renderer, heavier integration).
+- L4 (evidence, 2026-12-20, worker+parent): T1-T3 done. Rust run_command.rs (13 tests) with concurrent run sessions, streamed stdout/stderr tagged by run id, bounded tails, stop tree kill, cleanup, contract/bindings; frontend RunPanel/RunTabStrip/run-model/run-state/run-shell/run-copy + PanelRail "Run/Comando" view with multiple tabs, per-tab command/history/status/output, Stop/Restart/Stop all; lightweight (no xterm/PTY/wasm; bounded buffers; active tab rendered). Rust tests 13, contract_bindings, fmt, clippy, build pass; frontend focused 31 tests pass, full suite 356 files passed, build OK, check/lint clean. Hover fix included for files.css/panel.css; tree-status done separately. App rebuilt and relaunched.

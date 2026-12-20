@@ -76,6 +76,15 @@ describe('the right rail', () => {
     expect(closedButton.querySelector('path[d="m8 15 3-3-3-3"]')).not.toBeNull()
   })
 
+  it('draws the Run view and reports it selected', async () => {
+    const { handlers } = draw({ panelOpen: true, view: 'files' })
+
+    const run = screen.getByRole('button', { name: 'Run' })
+    expect(run.getAttribute('aria-pressed')).toBe('false')
+    await fireEvent.click(run)
+    expect(handlers.onSelectView.mock.calls).toEqual([['run']])
+  })
+
   it('with no chat open keeps Engram and Settings and hides chat-only controls', () => {
     draw({ chatOpen: false })
 

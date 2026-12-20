@@ -381,3 +381,42 @@ export async function voiceCancel(): Promise<void> {
     // The next push carries the child's own state.
   }
 }
+
+/**
+ * Starts one Run panel command (embedded-run-panel T2): the folder, command
+ * and tab/run id reach the runner, which streams stdout/stderr as typed events
+ * and answers whether the start was accepted.
+ */
+export async function startRun(
+  folder: string,
+  command: string,
+  runId: string,
+): Promise<{ ok: true; startedAt: number } | { ok: false; error: string }> {
+  try {
+    const answer = await commands.runStart(folder, command, runId)
+    if (answer.status === 'ok') {
+      return { ok: true, startedAt: answer.data.started_at_ms ?? Date.now() }
+    }
+    return { ok: false, error: answer.error }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Stops one running tab's command tree; a finished run is a quiet no-op. */
+export async function stopRun(runId: string): Promise<void> {
+  try {
+    await commands.runStop(runId)
+  } catch {
+    // Already finished or gone: the run-finished event is the truth.
+  }
+}
+
+/** Stops every active run tree. */
+export async function stopAllRuns(): Promise<void> {
+  try {
+    await commands.runStopAll()
+  } catch {
+    // Nothing active: nothing to report.
+  }
+}
