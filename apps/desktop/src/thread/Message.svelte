@@ -20,6 +20,7 @@
     html = '',
     provisional = false,
     folder = null,
+    onOpenFile = null,
   }: {
     message: MessageView
     html?: string
@@ -27,6 +28,7 @@
     provisional?: boolean
     /** The foreground chat's folder, for opening local paths a reply names. */
     folder?: string | null
+    onOpenFile?: ((path: string) => void) | null
   } = $props()
 
   /** The author line in the language the app holds (0.2.0, S3/D4). */
@@ -47,6 +49,6 @@
   {:else if message.error != null}
     <ModelError error={message.error} />
   {:else}
-    <AssistantMessage text={message.text} {html} copyable={!message.streaming && !provisional} {folder} />
+    <AssistantMessage text={message.text} {html} copyable={!message.streaming && !provisional} {folder} {onOpenFile} />
   {/if}
 </article>

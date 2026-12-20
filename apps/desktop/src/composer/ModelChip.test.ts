@@ -79,7 +79,7 @@ describe('model chip', () => {
     chipProp(READY)
     expect(modelPill().getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('Model One')).toBeTruthy()
-    expect(screen.getByText('high')).toBeTruthy()
+    expect(screen.getByText('High')).toBeTruthy()
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
@@ -146,14 +146,12 @@ describe('model chip', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('choosing a level dispatches SelectThinkingLevel', async () => {
+  it('choosing a level dispatches SelectThinkingLevel from the effort slider', async () => {
     chipProp(READY)
-    await openList(levelPill())
-    const options = screen
-      .getByRole('listbox', { name: 'Thinking level' })
-      .querySelectorAll('[role="option"]')
-    expect(options.length).toBe(3)
-    fireEvent.click(options[1])
+    await fireEvent.click(levelPill())
+    const slider = screen.getByRole('slider', { name: 'Thinking level' }) as HTMLInputElement
+    expect(slider.max).toBe('2')
+    await fireEvent.input(slider, { target: { value: '1' } })
     expect(intents()).toContainEqual({ type: 'SelectThinkingLevel', data: { level: 'medium' } })
   })
 

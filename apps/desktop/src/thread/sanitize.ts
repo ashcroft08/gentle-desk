@@ -47,6 +47,55 @@ export const ALLOWED_ATTR = ['href']
 /** Tags DOMPurify must drop with their content, never unwrap. */
 const FORBID_TAGS = ['script', 'style', 'iframe', 'form', 'img']
 
+/**
+ * The tags a workspace markdown FILE may draw (file-preview-editor T5): the
+ * thread's list plus the harmless block wrappers a README uses. `img` is added
+ * here only because the file preview replaces every image src with a local
+ * `gentle-media` url before drawing; script, style, iframe and form stay out.
+ */
+export const DOCUMENT_TAGS = [
+  ...ALLOWED_TAGS,
+  'div',
+  'span',
+  'img',
+  'sup',
+  'sub',
+  'kbd',
+  'details',
+  'summary',
+  'dl',
+  'dt',
+  'dd',
+] as const
+
+/** What a document tag keeps: links, local media, size and centering hints. */
+export const DOCUMENT_ATTR = [
+  'href',
+  'src',
+  'alt',
+  'title',
+  'align',
+  'width',
+  'height',
+  'colspan',
+  'rowspan',
+] as const
+
+/** Sanitizes one rendered block of a workspace markdown document. */
+export function sanitizeDocumentHtml(html: string): string {
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: [...DOCUMENT_TAGS],
+    ALLOWED_ATTR: [...DOCUMENT_ATTR],
+    // Unlike the thread, a document keeps `img`; its src is replaced by a local
+    // gentle-media url (or the alt text) before drawing.
+    FORBID_TAGS: ['script', 'style', 'iframe', 'form'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    KEEP_CONTENT: true,
+    RETURN_TRUSTED_TYPE: false,
+  }) as string
+}
+
 /** Sanitizes one rendered block of markdown; safe to call with an empty string. */
 export function sanitizeHtml(html: string): string {
   return DOMPurify.sanitize(html, {

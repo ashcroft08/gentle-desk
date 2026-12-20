@@ -24,7 +24,7 @@ export type ComposerState = {
   disabled: boolean
   /** Why Send is disabled, as the visible line Send is described by. */
   reason: string | null
-  /** A prompt of this chat is already waiting for its turn to end (S3). */
+  /** Kept for the callers that read it; false while the queue has room. */
   queued: boolean
 }
 
@@ -39,17 +39,21 @@ export type ComposerState = {
  * no prompt until ready; each says so. A finished reply and a pending dialog
  * change nothing here: both leave the composer ready for the next prompt.
  */
-export function composerStateOf(mark: ChatActivityMark | null, copy: ComposerCopy): ComposerState {
-  switch (mark) {
-    case 'Working':
-      return { mode: 'stop', disabled: false, reason: null, queued: false }
-    case 'Queued':
-      return { mode: 'stop', disabled: false, reason: null, queued: true }
-    case 'Opening':
-      return { mode: 'send', disabled: true, reason: copy.openingReason, queued: false }
-    case 'Ended':
-      return { mode: 'send', disabled: true, reason: copy.endedReason, queued: false }
-    default:
-      return { mode: 'send', disabled: false, reason: null, queued: false }
+export function composerStateOf(
+  mark: ChatActivityMark | null,
+  copy: ComposerCopy,
+  queuedCount = 0,
+): ComposerState {
+  if (mark === 'Opening') {
+    return { mode: 'send', disabled: true, reason: copy.openingReason, queued: false }
   }
+  if (mark === 'Ended') {
+    return { mode: 'send', disabled: true, reason: copy.endedReason, queued: false }
+  }
+  const working = mark === 'Working' || mark === 'Queued'
+  const mode: ComposerMode = working ? 'stop' : 'send'
+  if (queuedCount >= 2) {
+    return { mode, disabled: true, reason: copy.queuedLimitReason, queued: true }
+  }
+  return { mode, disabled: false, reason: null, queued: false }
 }

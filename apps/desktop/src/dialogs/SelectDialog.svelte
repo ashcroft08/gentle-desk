@@ -3,7 +3,6 @@
   // them. The focus opens on the first option and the arrows walk the list, so a
   // keyboard user picks one without touching the mouse; Enter answers the option
   // the focus is on, and a click answers the one clicked.
-  import { Dialog } from 'bits-ui'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { CANCELLED, valueAnswer } from './answer'
@@ -52,7 +51,7 @@
   }
 </script>
 
-<Dialog.Title class="dt">{dialog.title}</Dialog.Title>
+<h2 class="dt">{dialog.title}</h2>
 <div class="opts">
   {#each dialog.options as option, index (index)}
     <button

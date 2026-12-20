@@ -15,7 +15,7 @@ import type {
 
 /** The panel of a chat whose child has answered nothing yet: every tab absent. */
 export function panelView(over: Partial<PanelView> = {}): PanelView {
-  return { todo: null, changes: null, jobs: null, review: null, agents: null, ...over }
+  return { todo: null, changes: null, jobs: null, review: null, agents: null, agent_details: null, ...over }
 }
 
 /** One agent's clock, as `ViewState.panel.agents` carries it (S10). */

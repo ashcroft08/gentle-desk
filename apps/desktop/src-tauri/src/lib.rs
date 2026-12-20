@@ -55,6 +55,7 @@ pub mod workspace;
 pub mod workspace_add;
 pub mod workspace_commands;
 pub mod workspace_create;
+pub mod workspace_files;
 pub mod workspace_remove;
 
 use std::sync::Arc;
@@ -78,6 +79,10 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             path_commands::open_path,
             d2_commands::d2_cli_status,
             workspace_commands::add_workspace,
+            workspace_files::workspace_media,
+            workspace_files::workspace_tree,
+            workspace_files::workspace_file,
+            workspace_files::workspace_write_file,
             workspace_commands::create_workspace,
             chat_rename::rename_session,
             chat_delete::delete_session,
@@ -206,12 +211,24 @@ pub fn run() {
         // (notifications S2, S5).
         .plugin(tauri_plugin_notification::init())
         .manage(Bridge::new())
+        .manage(workspace_files::MediaFiles::default())
         // The thumbnails the composer and the thread draw: the shell's own
         // scheme, served from the files the user dropped. An `<img>` loads it
         // like any URL, so not one byte of an image travels through the
         // contract, and the request names an ID, never a path.
         .register_uri_scheme_protocol(images::SCHEME, |ctx, request| {
             preview(ctx.app_handle(), request.uri().path())
+        })
+        .register_uri_scheme_protocol(workspace_files::SCHEME, |ctx, request| {
+            let range = request
+                .headers()
+                .get(tauri::http::header::RANGE)
+                .and_then(|v| v.to_str().ok());
+            workspace_files::serve(
+                &ctx.app_handle().state::<workspace_files::MediaFiles>(),
+                request.uri().path(),
+                range,
+            )
         })
         .invoke_handler(builder.invoke_handler())
         // The close flow (T8a). The window's own close request - the OS close

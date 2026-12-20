@@ -36,6 +36,7 @@ export type Section =
   | 'general'
   | 'appearance'
   | 'updates'
+  | 'packages'
   | 'account'
   | 'language'
   // The tone and the toast (notifications T4): after Language and before About.
@@ -86,6 +87,14 @@ export const SECTIONS: SectionEntry[] = [
       'update', 'updates', 'upgrade', 'version', 'newer', 'release', 'notes', 'check', 'restart',
       'actualización', 'actualizaciones', 'actualizar', 'versión', 'nueva', 'notas', 'comprobar',
       'reiniciar',
+    ],
+  },
+  {
+    id: 'packages',
+    icon: 'folder-plus',
+    keywords: [
+      'packages', 'package', 'install', 'pi', 'npm', 'extension', 'extensions', 'command', 'bash',
+      'paquetes', 'paquete', 'instalar', 'extensión', 'extensiones', 'comando', 'terminal',
     ],
   },
   {
@@ -149,6 +158,7 @@ export const TAB_IDS: Record<Section, string> = {
   general: 'settings-tab-general',
   appearance: 'settings-tab-appearance',
   updates: 'settings-tab-updates',
+  packages: 'settings-tab-packages',
   account: 'settings-tab-account',
   language: 'settings-tab-language',
   notifications: 'settings-tab-notifications',

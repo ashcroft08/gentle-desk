@@ -129,13 +129,14 @@ p {
 }
 
 .app {
+  --rail-w: 44px;
   flex: 1;
   min-height: 0;
   display: grid;
   /* minmax(0, 1fr), never a bare 1fr: a bare 1fr cannot shrink below its
      content's min-content, so one nowrap title or code line pushed the whole
-     chat past the window's right edge. */
-  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr);
+     chat past the window's right edge. The rail is always the last column. */
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--rail-w);
   position: relative;
   /* The frame's own box: clipped, never scrollable, so no jump and no focus can
      move the grid (thread-navigation T3). */
@@ -146,7 +147,7 @@ p {
    area becomes the grid's first item and the grid is ONE full-width column.
    (A leftover 0-width first column crushed the chat to nothing.) */
 .app.scollapsed {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
 }
 
 .app.scollapsed .side {
@@ -156,7 +157,7 @@ p {
 /* Narrow window with the sidebar opened by hand: it floats over the chat with
    a scrim instead of squeezing it; the main area keeps the whole width. */
 .app.soverlay {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
 }
 
 .app.soverlay .side {
@@ -182,14 +183,14 @@ p {
    chat while the header's icon says so. The chat keeps minmax(0, 1fr) for the
    reason above - the panel takes its 320px and never the conversation's width. */
 .app.panelopen {
-  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--status-w, 320px);
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
 }
 
 /* With the sidebar folded or floating, the panel is still the last column and
    the main area still the one that gives way. */
 .app.panelopen.scollapsed,
 .app.panelopen.soverlay {
-  grid-template-columns: minmax(0, 1fr) var(--status-w, 320px);
+  grid-template-columns: minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
 }
 
 /* The sidebar collapse toggle: the header's first control, quiet until
@@ -216,6 +217,7 @@ p {
    left, and the composer at the bottom (T6). While no chat is open the same
    column holds the placeholder under the header. */
 .main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -266,9 +268,20 @@ p {
 /* The agent thread's lateral drawer (modals-views T1, S2): NOT a modal, so the
    chat and its composer stay usable. Its height is bounded by the app frame and
    its thread body keeps its own scroll. */
+.lateral-drawer {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(var(--thread-w, 360px), 70%);
+  max-width: 70%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
 .thread-drawer {
-  flex: 0 0 var(--thread-w, 360px);
-  max-width: 55%;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -348,6 +361,15 @@ p {
   width: 100%;
 }
 
+/* The status row (the turn's clock and the session mode control) sits in the dock
+   above the composer, outside the scrolling thread: it stays in place at any
+   scroll position, and a new chat draws it too. It takes the composer's own
+   column so the two line up. */
+.chat-pane-status {
+  width: min(var(--chat-max), calc(100% - 48px));
+  margin: 0 auto 6px;
+}
+
 /* View B: the column [hero][composer] centred a little ABOVE the middle - the
    bottom padding is the bigger one - so the box reads as the protagonist and not
    as a box that fell to the floor. `safe` keeps that centre for the ordinary case
@@ -370,6 +392,10 @@ p {
    the effort, the folder's name and the branch fit without being cut to `...`
    (the maintainer, 0.9.0: at 560 the folder read `Kallari_Pagina_...` and the
    branch `mas...`). */
+.chat-pane.is-fresh .chat-pane-status {
+  width: min(var(--fresh-max), 100%);
+}
+
 .chat-pane.is-fresh .composer-dock {
   width: min(var(--fresh-max), 100%);
 }
@@ -1176,6 +1202,7 @@ p {
   gap: 8px;
   /* The shared bar height (above): the status panel's tablist reads the same
      token, so the two bottom borders are the same line. */
+  flex: none;
   height: var(--chrome-row-h);
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
@@ -1227,43 +1254,70 @@ p {
   }
 }
 
-/* The restart notices: the states board's `.notice err` cards, stacked under the
-   header. The strip is one child of the main grid, so two notices never push the
-   thread into the wrong row; its two buttons are icon buttons, as the board draws
-   them, so each carries its own accessible name. */
+/* The restart notices float over the chat, anchored under its header: the stack
+   sits in the main column's own box instead of taking a row, so a notice arriving
+   or leaving never moves the thread, the panel or the composer. Only the cards
+   take pointer events, so the chat under the empty part of the stack stays usable. */
 .notices {
+  position: absolute;
+  top: calc(var(--chrome-row-h) + 10px);
+  right: 20px;
+  left: 20px;
+  z-index: 20;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
-  margin: 10px 20px 0;
+  max-height: calc(100% - var(--chrome-row-h) - 20px);
+  overflow-y: auto;
+  pointer-events: none;
 }
 
 .notice {
+  pointer-events: auto;
+  width: min(560px, 100%);
   display: flex;
   align-items: center;
   gap: 10px;
-  border-radius: 10px;
-  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+  padding: 10px 8px 10px 14px;
   background: var(--surface2);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow);
   font-size: 13px;
+  line-height: 1.45;
+  animation: notice-in 160ms ease-out both;
 }
 
 .notice .m {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .notice.err {
-  box-shadow: inset 3px 0 0 var(--danger);
+  box-shadow: inset 3px 0 0 var(--danger), var(--shadow);
 }
 
 .notice.warn {
-  box-shadow: inset 3px 0 0 var(--warning);
+  box-shadow: inset 3px 0 0 var(--warning), var(--shadow);
 }
 
 .notice.info {
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow);
 }
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 
 /* The fatal launcher bar: the one failure that ends the run instead of one chat
    (crates/ui/src/view/banner.rs draws it above everything on the iced side). The
@@ -1292,6 +1346,60 @@ p {
   margin: 0 auto 20px;
 }
 
+/* The prompts waiting above the composer (composer-queued-redesign S2): compact
+   rows with the text truncated and an Edit action, never sent to the chat yet. */
+.queued {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queued-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.queued-item .qt {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queued-item .qedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--faint);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.queued-item .qedit:hover {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+.queued-item .qedit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .composer {
   display: flex;
   flex-direction: column;
@@ -1307,12 +1415,51 @@ p {
   outline-offset: 2px;
 }
 
+/* The prompt box and its token mirror (composer-queued-redesign T2): the mirror
+   draws the same text with each `[img#N]` marker as a chip, and the textarea on
+   top keeps the caret, selection and input with transparent glyphs. */
+.msg-box {
+  position: relative;
+}
+
+.msg-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 4px 0;
+  min-height: 24px;
+  max-height: 120px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--text);
+}
+
+.msg-mirror .tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 0.92em;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+
 .composer textarea {
+  position: relative;
   flex: none;
   width: 100%;
   min-width: 0;
   border: 0;
   background: transparent;
+  color: transparent;
+  caret-color: var(--text);
   resize: none;
   outline: none;
   min-height: 24px;
@@ -1324,6 +1471,11 @@ p {
 
 .composer textarea::placeholder {
   color: var(--faint);
+}
+
+.composer textarea::selection {
+  background: var(--tint);
+  color: transparent;
 }
 
 .composer .ic {
@@ -1408,42 +1560,33 @@ p {
   white-space: nowrap;
 }
 
+.composer .row .folder-btn {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 3px 5px;
+  margin: -3px -5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composer .row .folder-btn:hover {
+  background: var(--surface2);
+}
+
+.composer .row .folder-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .composer .row .folder .t {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The branch on that folder (design/composer-dock S2, R3, R4): the folder's own
-   anatomy - glyph, then one line of text - in the quiet colour, because the
-   folder's name is the only bold thing in the row. It carries no hairline of its
-   own: the one before the group is the folder's, and a chat with no branch leaves
-   nothing behind it. */
-.composer .row .branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
 
-.composer .row .branch .t {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Its glyph, in the artboard's own four shapes and the composer's stroke: the
-   named-icon registry is not this slice's, so the one branch glyph the composer
-   needs is drawn by the chip itself. */
-.composer .row .branch .g {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 
 /* The two selects' own glyphs (design/composer-dock): the model wears the accent,
    the effort the quiet colour of its pill. Decoration: the caret beside the value
@@ -1509,32 +1652,56 @@ p {
 .popover {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 6px);
   /* Sized to its content: the level list is short, the model list is long
      but capped, so neither shows empty width around the rows. */
   width: max-content;
   max-width: 320px;
-  max-height: 300px;
+  max-height: 320px;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  padding: 4px;
+  padding: 6px;
   z-index: 30;
 }
 
+.popover .filter-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 5px;
+  background: var(--surface);
+  color: var(--faint);
+}
+
+.popover .filter-wrap > :global(svg) {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+
 .popover .filter {
-  width: 200px;
-  margin: 2px;
-  padding: 6px 8px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 208px;
+  margin: 0;
+  padding: 6px 8px 6px 27px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: transparent;
-  color: inherit;
+  background: var(--surface2);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
   outline: none;
+}
+
+.popover .filter::placeholder {
+  color: var(--faint);
 }
 
 .popover .filter:focus {
@@ -1549,14 +1716,13 @@ p {
 
 .option {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
   width: 100%;
   text-align: left;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--text);
   font: inherit;
   font-size: 12px;
   padding: 6px 8px;
@@ -1569,12 +1735,35 @@ p {
 }
 
 .option[aria-selected='true'] {
+  background: var(--tint);
+}
+
+.option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option[aria-selected='true'] .option-label {
   color: var(--accent);
+  font-weight: 600;
 }
 
 .option .hint {
+  flex: none;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 10.5px;
+}
+
+.option-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
 }
 
 .chip .state {
@@ -1587,6 +1776,10 @@ p {
 /* The images a chat holds and the images a sent message carried: the same
    thumbnails in both places, drawn from the URL the shell serves, so not one
    byte of an image travels through the push. */
+/* The images a chat holds and the images a sent message carried: the same
+   thumbnails in both places, drawn from the URL the shell serves, so not one
+   byte of an image travels through the push. In the composer they live INSIDE
+   the box as numbered tiles matching their `[img#N]` marker. */
 .shots {
   list-style: none;
   display: flex;
@@ -1602,14 +1795,28 @@ p {
 
 .thumb {
   display: block;
-  width: 72px;
-  height: 72px;
+  width: 64px;
+  height: 64px;
   /* The whole picture, not a centre crop: a screenshot of text keeps its shape
      and can be recognised before it is sent. */
-  object-fit: contain;
+  object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
+}
+
+.shot .n {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The way out of one attachment: small, inside the corner so it never leans on
@@ -1619,8 +1826,8 @@ p {
   position: absolute;
   top: 3px;
   right: 3px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   display: inline-grid;
   place-items: center;
   border-radius: 999px;
@@ -1824,57 +2031,146 @@ p {
   font-size: 12px;
 }
 
-/* The context rail ABOVE the box and outside its border (design/composer-dock S1,
-   S5): a 2px line narrower than the composer, the percent at its left with a
-   clock and the window at its right. It is a measure, not a chip - no box, no
-   border. Its tone is the reader's own scale, the one the chip already used
-   (`composer/context.ts`): quiet until 75%, the warning token from there - so the
-   percentage is always drawn too and colour never carries the meaning alone. */
-.composer-dock .ctx-rail {
-  /* Clear of the composer's own focus ring: the ring draws 2px outside the
-     dock, so the rail needs more than the old 3px or the ring crosses it
-     (maintainer's test note, 2026-11-19). */
-  margin: 0 10px 10px;
+/* The context control (composer-queued-redesign S1): a minimalist gauge+percent
+   chip in the composer row that opens a small details popover on click. The
+   popover carries the three readings and the same bar the old rail drew. */
+.ctx-wrap {
+  position: relative;
+  display: inline-flex;
 }
 
-.composer-dock .ctx-rail .lab {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 4px;
-  font-size: 10.5px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.composer-dock .ctx-rail .lab .l {
+.ctx-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 3px 6px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
 
-.composer-dock .ctx-rail .rail {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--border);
+.ctx-chip:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.ctx-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ctx-chip.warning {
+  color: var(--warning);
+}
+
+.ctx-chip.danger {
+  color: var(--danger);
+}
+
+.ctx-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 244px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 11px 13px 12px;
+  z-index: 30;
+}
+
+.ctx-pop .cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 9px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ctx-pop .cap-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ctx-pop .cap-p {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-pop.warning .cap-p {
+  color: var(--warning);
+}
+
+.ctx-pop.danger .cap-p {
+  color: var(--danger);
+}
+
+.ctx-pop .rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ctx-pop .rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.ctx-pop dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ctx-pop dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-pop .bar {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  box-shadow: inset 0 0 0 1px var(--border);
   overflow: hidden;
 }
 
-.composer-dock .ctx-rail .rail i {
+.ctx-pop .bar i {
   display: block;
   height: 100%;
-  /* A small share still shows a sliver: at 6% the fill is under a pixel
-     otherwise, and the rail would read as empty. */
   min-width: 4px;
-  border-radius: 1px;
+  border-radius: 999px;
   background: var(--accent);
 }
 
-.composer-dock .ctx-rail.warning .rail i {
+.ctx-pop.warning .bar i {
   background: var(--warning);
 }
 
-.composer-dock .ctx-rail.danger .rail i {
+.ctx-pop.danger .bar i {
   background: var(--danger);
 }
 
@@ -1902,21 +2198,30 @@ p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  /* `safe` keeps the same centre and falls back to the start when the content is
-     taller than the pane, so the top is never unreachable. A browser too old for
-     it keeps the declaration above. */
   justify-content: safe center;
-  text-align: center;
-  padding: 24px 24px clamp(24px, 8vh, 96px);
+  padding: 28px 28px clamp(28px, 7vh, 72px);
 }
 
-/* The rose breathes: more air under it than between the title and its line, so
-   the picture is not glued to the words. Its canvas never outgrows the pane. */
+.home-shell {
+  width: min(960px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 64px);
+}
+
+.home-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
 .home-rose {
   display: flex;
-  justify-content: center;
-  margin: 0 0 30px;
+  justify-content: flex-start;
+  margin: 0 0 22px;
   max-width: 100%;
 }
 
@@ -1924,17 +2229,29 @@ p {
   max-width: 100%;
 }
 
-.home-title {
+.home-eyebrow {
   margin: 0 0 6px;
-  font-size: clamp(18px, 2.2vh + 10px, 24px);
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.home-title {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 2.4vh + 12px, 30px);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 
 .home-where {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  margin: 0 0 18px;
+  margin: 0 0 20px;
   color: var(--text);
 }
 
@@ -1960,19 +2277,30 @@ p {
   margin-top: 10px;
 }
 
-/* The app's accent button idiom, with the muted face a disabled control wears
-   (the states board's rule): a folder that cannot host a chat still shows WHY. */
-.home-go {
-  display: inline-flex;
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--accent);
+}
+
+.home-go,
+.home-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   border-radius: 10px;
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-go {
+  border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--bg);
-  font-weight: 600;
-  padding: 9px 16px;
-  cursor: pointer;
 }
 
 .home-go:hover {
@@ -1987,6 +2315,31 @@ p {
   filter: none;
 }
 
+.home-alt {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.home-alt:hover {
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+
+.home-go:focus-visible,
+.home-alt:focus-visible,
+.home-chat:focus-visible,
+.home-quiet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.home-action-why {
+  margin: 8px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
 .home-why {
   display: grid;
   gap: 2px;
@@ -1998,22 +2351,20 @@ p {
   font-size: 12px;
 }
 
-.home-recents {
-  width: min(400px, 100%);
-  margin-top: 28px;
-  text-align: left;
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
-/* The heading and the rows share ONE left edge: the row's text starts 10 px inside
-   its button, so the heading carries the same inset. */
-.home-kicker {
-  margin: 0 0 6px;
-  padding: 0 10px;
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.home-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 10px 10px;
+  text-align: left;
+  min-width: 0;
 }
 
 .home-recents ul {
@@ -2022,19 +2373,33 @@ p {
   padding: 0;
 }
 
+.home-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0 8px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .home-chat {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font: inherit;
+  font-size: 12.5px;
   text-align: left;
-  padding: 7px 10px;
+  padding: 7px 8px;
   cursor: pointer;
 }
 
@@ -2042,9 +2407,18 @@ p {
   background: var(--surface2);
 }
 
-/* Rust sends the whole title, however long: the cell ellipsizes it and the row
-   keeps one line, so a 120-character title neither grows the row nor pushes the
-   age out of it. */
+.home-chat-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.home-chat:hover .home-chat-dot {
+  background: var(--accent);
+}
+
 .home-chat-title {
   flex: 1;
   min-width: 0;
@@ -2057,41 +2431,63 @@ p {
   flex: none;
   white-space: nowrap;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
-.home-others {
+.home-other-list {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  margin: 26px 0 0;
-  font-size: 12px;
-  color: var(--faint);
+  gap: 4px;
+  padding: 0 4px;
 }
 
 .home-quiet {
-  border: 0;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  padding: 2px 4px;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 7px;
   cursor: pointer;
 }
 
 .home-quiet:hover {
   color: var(--text);
   background: var(--surface2);
+  border-color: var(--border);
 }
 
-/* A link whose folder is gone starts nothing (Rust would not refuse it), so it
-   is a disabled control, visibly muted. */
 .home-quiet:disabled {
   background: transparent;
   color: var(--faint);
   cursor: default;
+}
+
+@media (max-width: 820px) {
+  .home-shell {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 22px;
+  }
+
+  .home-hero {
+    align-items: center;
+    text-align: center;
+  }
+
+  .home-rose {
+    justify-content: center;
+  }
+
+  .home-where,
+  .home-actions {
+    justify-content: center;
+  }
 }
 
 /* A SHORT window does not centre the block: it starts at the top with tighter
@@ -2364,7 +2760,7 @@ p {
 
 /* The Preview chip (README's Preview label, in the app): plain footer text,
    no box - the footer's other controls are border-less and so is this. */
-.preview-chip {
+.version-chip {
   margin-left: auto;
   font-size: 12px;
   line-height: 1;
@@ -2372,7 +2768,7 @@ p {
   cursor: default;
 }
 
-.preview-chip:hover {
+.version-chip:hover {
   color: var(--text);
 }
 
@@ -2495,6 +2891,96 @@ p {
   z-index: 41;
 }
 
+/* Extension questions float above the composer (gentle-shell-gpui placement):
+   the card lives in the dock flow, with no overlay, so the agent's answer stays
+   visible and scrollable. It keeps the dialog inner geometry (.dt, .opts, .field,
+   .acts) and drops the fixed centered modal box. */
+.dlg.ask-card {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  width: min(720px, calc(100% - 48px));
+  max-height: min(60vh, 520px);
+  margin: 0 auto 8px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  z-index: 1;
+}
+
+.dlg.ask-card.wide {
+  width: min(720px, calc(100% - 48px));
+}
+
+.dlg.ask-card .dt {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dlg.ask-card .opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.dlg.ask-card .opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dlg.ask-card .opt:hover {
+  border-color: var(--accent);
+}
+
+.dlg.ask-card .opt:focus,
+.dlg.ask-card .opt:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.dlg.ask-card .opt:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.dlg.ask-card .acts {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+
+.dlg.ask-card .field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.dlg.ask-card .field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 /* The wider card for questions whose body is long text (review consent): a
    readable line length instead of a narrow column squeezed to many lines. */
 .dlg.wide {
@@ -2513,6 +2999,12 @@ p {
    Perfil, so the project bar, memory list and detail have room. */
 .dlg.view-modal.engram-wide {
   width: min(1080px, calc(100vw - 48px));
+}
+
+/* The Agents modal (shell-rail-pickers-modal T4): the gpui two-column table
+   and detail pane, as wide as the window allows. */
+.dlg.view-modal.agents-wide {
+  width: min(1180px, calc(100vw - 48px));
 }
 
 /* The view modals (modals-views T1, S1-S2): Uso and Perfil open over the chat as
@@ -4577,14 +5069,16 @@ p {
   animation-delay: 0.4s;
 }
 
-/* The status row at the end of the thread (design/composer-dock S1, sheet D of
+/* The status row above the composer (design/composer-dock S1, sheet D of
    02-mode-picker): ONE faint row sharing the reasoning row's anatomy - a 9px
    spinner, the working word and the seconds it has been working - never a card,
-   never a second visual language. The row is PERMANENT: its left side is the
+   never a second visual language. The row is PERMANENT and lives in the pane's
+   dock (`.chat-pane-status`), not in the scrolling thread: its left side is the
    clock (drawn only while the turn runs) and its right side is the session mode
-   control (T3c, L7/L8), which is there whether the chat is working or idle, so
-   the row may be empty when nothing answered the read. Reduced motion leaves
-   both rings still, through the shared rule at the end of this file. */
+   control (T3c, L7/L8), which is there whether the chat is working or idle and
+   in a new chat before any turn, so the row may be empty when nothing answered
+   the read. Reduced motion leaves both rings still, through the shared rule at
+   the end of this file. */
 .work {
   display: flex;
   flex-direction: column;
@@ -4619,27 +5113,32 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/* The session mode (design/composer-dock/02-mode-picker.html, sheets A and D): a
-   quiet text button with a caret at the right edge of the row. YOLO and Super
-   YOLO wear the danger tone, a sent change keeps its old text and adds a ring. */
+/* The session mode (composer-queued-redesign S1): an icon-only chip at the right
+   edge of the status row, coloured by mode (quiet Normal, accent Auto, warning
+   YOLO, danger Super YOLO), its name on hover and for readers. The details live
+   in the popover the chip opens. */
+.work-line .work-chips ~ .mode {
+  margin-left: 2px;
+}
+
 .work-line .mode {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font: inherit;
-  font-size: 11px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   color: var(--muted);
   background: none;
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 1px 7px;
   cursor: pointer;
 }
 
 .work-line .mode:hover {
+  background: var(--surface2);
   color: var(--text);
-  border-color: var(--border);
 }
 
 .work-line .mode:focus-visible {
@@ -4647,13 +5146,43 @@ p {
   outline-offset: 2px;
 }
 
-.work-line .mode.hot {
+.work-line .mode.tone-accent {
+  color: var(--accent);
+}
+
+.work-line .mode.tone-warning {
+  color: var(--warning);
+}
+
+.work-line .mode.tone-danger {
   color: var(--danger);
-  border-color: currentColor;
 }
 
 .work-line .mode.wait {
   color: var(--faint);
+}
+
+.work-line .mode[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.work-line .mode[data-tip]:hover::after,
+.work-line .mode[data-tip]:focus-visible::after {
+  opacity: 1;
 }
 
 .work-line .mode .dots {
@@ -4689,8 +5218,9 @@ p {
 
 .mode-opt {
   display: grid;
-  grid-template-columns: 14px 1fr;
+  grid-template-columns: 28px 1fr 14px;
   column-gap: 8px;
+  align-items: start;
   width: 100%;
   text-align: left;
   font: inherit;
@@ -4698,8 +5228,33 @@ p {
   background: none;
   border: 0;
   border-radius: 7px;
-  padding: 6px 8px;
+  padding: 7px 8px;
   cursor: pointer;
+}
+
+.mode-opt .mi {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.mode-opt .mi.tone-accent {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.mode-opt .mi.tone-warning {
+  color: var(--warning);
+}
+
+.mode-opt .mi.tone-danger {
+  color: var(--danger);
 }
 
 .mode-opt:hover,
@@ -4713,12 +5268,17 @@ p {
 }
 
 .mode-opt .ck {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
   color: var(--accent);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .mode-opt .nm {
+  grid-column: 2;
+  grid-row: 1;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -4732,6 +5292,7 @@ p {
 
 .mode-opt .ds {
   grid-column: 2;
+  grid-row: 2;
   font-size: 11px;
   line-height: 1.35;
   color: var(--muted);
@@ -5040,6 +5601,11 @@ p {
   /* The Working mark keeps its glyph and its colour, still (S1): the breath and
      the turn of its arc both stop. */
   .mark.m-working {
+    animation: none;
+  }
+
+  /* A notice is simply there: it keeps its card without sliding in. */
+  .notice {
     animation: none;
   }
 
@@ -5688,3 +6254,665 @@ p {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
+
+/* Settings polish (settings-completeness): more air in the dialog and every
+   pane, and a roomier bash block for the in-app runs (Updates, D2, Packages). */
+.dlg.settings {
+  width: min(960px, calc(100vw - 48px));
+}
+
+.dlg.settings .settings-body {
+  grid-template-columns: 244px minmax(0, 1fr);
+  height: clamp(430px, 66vh, 640px);
+}
+
+.dlg.settings .settings-pane {
+  padding: 24px 30px 30px 26px;
+}
+
+.dlg.settings .settings-pane .hint {
+  margin-bottom: 22px;
+  max-width: 68ch;
+  font-size: 13.5px;
+}
+
+.dlg.settings .settings-pane .pane-body {
+  gap: 2px;
+}
+
+.dlg.settings .settings-pane .ncard,
+.dlg.settings .settings-pane .acard,
+.dlg.settings .settings-pane .d2cl,
+.dlg.settings .settings-pane .tool {
+  padding: 16px 18px;
+  border-radius: 12px;
+  gap: 8px;
+}
+
+.dlg.settings .settings-pane .why,
+.dlg.settings .settings-pane .twhy {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dlg.settings .settings-pane .acts {
+  margin-top: 14px;
+}
+
+.dlg.settings .settings-pane .update-run {
+  margin-top: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dlg.settings .settings-pane .update-run .tc-head {
+  padding: 11px 14px 7px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-detail {
+  padding: 0 12px 4px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-cmd {
+  margin: 2px 0 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.dlg.settings .settings-pane .update-run .tc-out {
+  padding: 12px 14px;
+  margin: 0 0 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.dlg.settings .settings-pane .update-run .tc-foot {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-control {
+  padding: 5px 12px;
+}
+
+/* The Packages section: a command card and the reusable bash run block. */
+.settings-pane .pkg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.settings-pane .pkg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.settings-pane .pkg-card .pane-label {
+  margin: 0;
+}
+
+.settings-pane .pkg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.settings-pane .pkg-prompt {
+  flex: none;
+  color: var(--faint);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+}
+
+.settings-pane .pkg-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.settings-pane .pkg-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.settings-pane .pkg-input::placeholder {
+  color: var(--faint);
+}
+
+.settings-pane .pkg-input:disabled {
+  opacity: 0.65;
+}
+
+.settings-pane .pkg-go {
+  flex: none;
+  padding: 8px 14px;
+}
+
+.settings-pane .pkg-hint,
+.settings-pane .pkg-example {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-pane .pkg-example {
+  color: var(--faint);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.settings-pane .pkg-err {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-pane .pkg-run {
+  width: 100%;
+}
+
+/* The lateral file preview drawer (styles moved from the component to keep it
+   under the file-size cap). */
+
+  .file-drawer {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+  }
+
+  .fd-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--chrome-row-h);
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .fd-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fd-close {
+    flex: none;
+  }
+
+  .fd-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 0 0;
+  }
+
+  .fd-path {
+    flex: none;
+    margin: 0 16px 8px;
+    color: var(--faint);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  }
+
+  .fd-fileState,
+  .fd-note {
+    margin: 8px 16px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .fd-fileState.err {
+    color: var(--danger);
+  }
+
+  .fd-reason {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .fd-note {
+    margin: 0 16px 8px;
+    color: var(--warning);
+    font-size: 11.5px;
+  }
+
+  .pdf-host { flex: 1 1 0; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); overscroll-behavior: contain; }
+  .pdf-pages { display: flex; flex-direction: column; align-items: safe center; gap: 12px; width: max-content; min-width: 100%; }
+  .pdf-page { flex: none; display: flex; align-items: flex-start; justify-content: center; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; color: var(--faint); font-size: 12px; padding: 8px; }
+  .pdf-page:has(canvas) { padding: 0; min-height: 0; }
+  .pdf-canvas { display: block; }
+  .fd-media { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-top: 1px solid var(--border); }
+  .fd-zoom { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .fd-zoom-btn { width: 26px; height: 26px; border-radius: 7px; font-size: 15px; line-height: 1; }
+  .fd-zoom-btn:disabled { opacity: 0.35; cursor: default; }
+  .fd-zoom-pct { min-width: 46px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface2); color: var(--text); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .fd-zoom-pct:hover { border-color: var(--accent); }
+  .fd-img-scroll { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .fd-img-scroll.zoomed { align-items: flex-start; justify-content: flex-start; }
+  .fd-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; user-select: none; }
+  .fd-img.zoomed { max-width: none; max-height: none; height: auto; }
+  .fd-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    border-top: 1px solid var(--border);
+  }
+
+  .fd-code {
+    display: flex;
+    min-width: max-content;
+    font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+    font-size: 12px;
+    line-height: 1.55;
+    tab-size: 2;
+  }
+
+  .fd-gutter {
+    position: sticky;
+    left: 0;
+    flex: none;
+    margin: 0;
+    padding: 10px 8px 20px 14px;
+    background: var(--surface);
+    color: var(--faint);
+    text-align: right;
+    user-select: none;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    border-right: 1px solid var(--border);
+  }
+
+  .fd-text {
+    flex: 1;
+    margin: 0;
+    padding: 10px 16px 20px 12px;
+    color: var(--text);
+    font: inherit;
+    white-space: pre;
+  }
+
+  .fd-mode {
+    flex: none;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+  }
+
+  .fd-mode button {
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 2px 9px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .fd-mode button.on {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .fd-mode button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .fd-doc {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 28px 32px 56px;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  .fd-doc .md {
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  .fd-doc .md > :first-child { margin-top: 0; }
+  .fd-doc .md > :last-child { margin-bottom: 0; }
+
+  .fd-doc .md p,
+  .fd-doc .md ul,
+  .fd-doc .md ol,
+  .fd-doc .md pre,
+  .fd-doc .md blockquote,
+  .fd-doc .md table {
+    margin: 0 0 14px;
+  }
+
+  .fd-doc .md h1,
+  .fd-doc .md h2,
+  .fd-doc .md h3,
+  .fd-doc .md h4,
+  .fd-doc .md h5,
+  .fd-doc .md h6 {
+    margin: 26px 0 10px;
+    line-height: 1.3;
+  }
+
+  .fd-doc .md h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+  .fd-doc .md h2 { font-size: 22px; font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .fd-doc .md h3 { font-size: 17px; font-weight: 600; }
+  .fd-doc .md h4,
+  .fd-doc .md h5,
+  .fd-doc .md h6 { font-size: 14.5px; font-weight: 600; }
+
+  .fd-doc .md ul,
+  .fd-doc .md ol { padding-left: 26px; }
+  .fd-doc .md li { margin: 4px 0; }
+
+  .fd-doc .md code {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 12.5px;
+  }
+
+  .fd-doc .md pre {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 0 0 16px;
+  }
+
+  .fd-doc .md pre code {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  .fd-doc .md blockquote {
+    margin: 0 0 16px;
+    padding: 4px 14px;
+    border-left: 3px solid var(--border);
+    color: var(--muted);
+  }
+
+  .fd-doc .md a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .fd-doc .md table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 0 0 16px;
+  }
+
+  .fd-doc .md th,
+  .fd-doc .md td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+  }
+
+  .fd-doc .md th {
+    background: var(--surface2);
+    font-weight: 600;
+  }
+
+  .fd-doc .md hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 24px 0;
+  }
+
+  .fd-doc .md img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin: 6px 0;
+  }
+
+  .fd-doc .md [align='center'] { text-align: center; }
+  .fd-doc .md [align='right'] { text-align: right; }
+
+  .fd-doc .md kbd {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 11.5px;
+  }
+
+  .fd-edit-pane {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fd-split {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .fd-split > .fd-editor {
+    min-width: 0;
+    border-right: 1px solid var(--border);
+  }
+
+  .fd-preview-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+  }
+
+  .fd-preview-pane .fd-scroll {
+    border-top: 0;
+  }
+
+  .fd-editor {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+  }
+
+  .fd-ed-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .fd-ed-gutter {
+    flex: none;
+    margin: 0;
+    padding: 10px 8px 20px 14px;
+    overflow: hidden;
+    background: var(--surface);
+    color: var(--faint);
+    text-align: right;
+    user-select: none;
+    font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+    font-size: 12.5px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    border-right: 1px solid var(--border);
+  }
+
+  .fd-ed-surface {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .fd-ed-highlight,
+  .fd-ed-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 10px 16px 20px 12px;
+    border: 0;
+    font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre;
+    overflow-wrap: normal;
+    tab-size: 2;
+  }
+
+  .fd-ed-highlight {
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--text);
+  }
+
+  .fd-ed-input {
+    width: 100%;
+    height: 100%;
+    resize: none;
+    outline: none;
+    background: transparent;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--text);
+    overflow: auto;
+  }
+
+  .fd-ed-input::selection {
+    background: var(--tint);
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  .fd-ed-highlight .tok-com { color: var(--syn-com); font-style: italic; }
+  .fd-ed-highlight .tok-em { color: var(--syn-var); font-style: italic; }
+  .fd-ed-highlight .tok-str,
+  .fd-ed-highlight .tok-code { color: var(--syn-str); }
+  .fd-ed-highlight .tok-num { color: var(--syn-num); }
+  .fd-ed-highlight .tok-kw,
+  .fd-ed-highlight .tok-op { color: var(--syn-kw); }
+  .fd-ed-highlight .tok-fn { color: var(--syn-fn); }
+  .fd-ed-highlight .tok-type { color: var(--syn-type); }
+  .fd-ed-highlight .tok-var { color: var(--syn-var); }
+  .fd-ed-highlight .tok-prop { color: var(--syn-prop); }
+  .fd-ed-highlight .tok-tag { color: var(--syn-tag); }
+  .fd-ed-highlight .tok-attr { color: var(--syn-attr); }
+  .fd-ed-highlight .tok-head { color: var(--syn-head); font-weight: 600; }
+  .fd-ed-highlight .tok-link { color: var(--syn-link); text-decoration: underline; }
+
+  .fd-ed-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px 6px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .fd-ed-status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+
+  .fd-ed-status.dirty { color: var(--warning); }
+  .fd-ed-status.err { color: var(--danger); }
+  .fd-ed-status.ok { color: var(--success); }
+
+  .fd-ed-btn {
+    flex: none;
+    padding: 4px 12px;
+    font: inherit;
+    font-size: 11.5px;
+    border-radius: 7px;
+  }
+
+  .fd-ed-btn.primary:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+/* The Agents modal styles (moved from the component to keep it under the cap). */
+
+  .agents-modal { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; background: var(--bg); }
+  .ag-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px 18px; }
+  .ag-head-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .ag-title { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .ag-summary { min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-close { flex: none; }
+  .ag-tabs { flex: none; display: inline-flex; align-self: flex-start; gap: 2px; margin: 0 18px 10px; padding: 2px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); }
+  .ag-tabs button { border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .ag-tabs button.on { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+  .ag-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ag-empty { margin: 0; padding: 24px 18px; color: var(--faint); font-size: 12.5px; }
+

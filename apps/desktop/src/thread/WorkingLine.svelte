@@ -1,6 +1,8 @@
 <script lang="ts">
   // The status row's CLOCK (design/composer-dock S1; sheet D of
-  // 02-mode-picker): the last line of the thread, above the composer. It shares
+  // 02-mode-picker): the row lives in the pane's dock, fixed above the composer
+  // and outside the scrolling thread, so it never scrolls away and a new chat
+  // draws it too. It shares
   // the reasoning row's anatomy instead of growing a third visual language - a
   // thin spinner, the word, the seconds - faint, 11.5px, no card, no glyph soup.
   //
@@ -18,22 +20,39 @@
   // business (`./Activity`).
   import type {
     ChatActivityMark,
+    HelpersView_Serialize as Helpers,
+    PanelJobView_Serialize as Job,
     SessionModeView_Serialize as SessionModeView,
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import SessionModeControl from './SessionModeControl.svelte'
+  import StatusChips from './StatusChips.svelte'
   import { threadCopy } from './copy'
 
   let {
     mark = null,
     chatId = null,
     sessionMode = null,
+    helpers = null,
+    jobs = null,
+    onOpenAgents = () => {},
+    onOpenJob = () => {},
+    onOpenActivity = () => {},
   }: {
     mark?: ChatActivityMark | null
     /** The foreground chat the write names, or `null` while none is open. */
     chatId?: string | null
     /** What that chat's child reported (T3b), or `null` when nothing answered. */
     sessionMode?: SessionModeView | null
+    /** The chat's helpers for the status row popover. */
+    helpers?: Helpers | null
+    /** The chat's background jobs for the status row popover. */
+    jobs?: Job[] | null
+    /** Opens the Agents modal from the helpers popover. */
+    onOpenAgents?: () => void
+    /** Opens one background job's detail from the jobs popover. */
+    onOpenJob?: (id: string) => void
+    onOpenActivity?: (id: string) => void
   } = $props()
 
   /** The line's own word in the language the app holds (0.2.0, S3/D4). */
@@ -68,4 +87,5 @@
     <span class="t">{copy.working}</span>
     <span class="n" aria-hidden="true">{seconds}s</span>
   {/if}
+  <StatusChips {helpers} {jobs} {onOpenAgents} {onOpenJob} {onOpenActivity} />
 </SessionModeControl>

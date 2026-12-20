@@ -5,7 +5,7 @@
 // delta plus one per block, never one per delta times blocks.
 
 import { describe, expect, it } from 'vitest'
-import { createMarkdownCache, type BlockRender } from './markdown'
+import { createMarkdownCache, renderMarkdownDocument, type BlockRender } from './markdown'
 
 const LONG_A = Array.from({ length: 40 }, (_, i) => `alpha${i}`).join(' ')
 const LONG_B = Array.from({ length: 40 }, (_, i) => `beta${i}`).join(' ')
@@ -141,5 +141,32 @@ describe('incremental markdown', () => {
     cache.retain(['kept'])
     expect(cache.htmlFor('kept', 'a paragraph')).toBe(first)
     expect(rendersOf('a paragraph')).toBe(1)
+  })
+})
+
+describe('a markdown file previewed in the drawer', () => {
+  it('renders every block through the document sanitizer and keeps d2 fences as markers', () => {
+    const html = renderMarkdownDocument(
+      '# Title\n\n<script>alert(1)</script>\n\n- one\n- two\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```d2\na -> b\n```\n',
+    )
+    expect(html).toContain('<h1>Title</h1>')
+    expect(html).toContain('<li>one</li>')
+    expect(html).toContain('<table>')
+    expect(html).not.toContain('<script')
+    expect(html).toMatch(/<!--gentle-d2:[A-Za-z0-9+/=]+-->$/)
+    expect(html).not.toContain('<pre><code')
+  })
+
+  it('keeps a README centered hero and image tags but drops scripts and event handlers', () => {
+    const html = renderMarkdownDocument(
+      '<div align="center">\n<img src="icons/rose.png" alt="Rose" width="96">\n</div>\n\n![Local](docs/logo.png)\n\n<img src="x" onerror="alert(1)" style="color:red">\n',
+    )
+    expect(html).toContain('align="center"')
+    expect(html).toContain('src="icons/rose.png"')
+    expect(html).toContain('alt="Rose"')
+    expect(html).toContain('width="96"')
+    expect(html).toContain('src="docs/logo.png"')
+    expect(html).not.toContain('onerror')
+    expect(html).not.toContain('style=')
   })
 })

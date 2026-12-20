@@ -77,7 +77,7 @@ fn texts(state: &AppState, chat: &ChatId) -> Vec<String> {
 }
 
 #[test]
-fn a_prompt_for_a_working_chat_is_queued_and_written_to_its_thread() {
+fn a_prompt_for_a_working_chat_waits_out_of_its_thread() {
     let state = working(open(AppState::default(), &chat("a")), &chat("a"));
 
     let (state, effects) = send(state, &chat("a"), "seguí con esto");
@@ -87,7 +87,11 @@ fn a_prompt_for_a_working_chat_is_queued_and_written_to_its_thread() {
         Vec::new(),
         "nothing is written to the child yet"
     );
-    assert_eq!(texts(&state, &chat("a")), vec!["seguí con esto".to_owned()]);
+    assert_eq!(
+        texts(&state, &chat("a")),
+        Vec::<String>::new(),
+        "the waiting prompt stays above the composer, never in the transcript"
+    );
     assert!(state.chats.is_queued(&chat("a")));
     assert_eq!(
         state.chats.activity(&chat("a")),
@@ -107,6 +111,11 @@ fn the_queued_prompt_goes_out_when_that_chats_turn_ends() {
         sends(&effects),
         vec![(&chat("a"), "en espera")],
         "the queued prompt is dispatched when the current turn ends"
+    );
+    assert_eq!(
+        texts(&state, &chat("a")),
+        vec!["en espera".to_owned()],
+        "the user row lands in the thread at release, not while it waits"
     );
     assert!(!state.chats.is_queued(&chat("a")));
     assert_eq!(
@@ -140,14 +149,53 @@ fn a_queued_prompt_of_a_still_working_chat_is_skipped_for_an_eligible_older_one(
 }
 
 #[test]
-fn a_queued_chat_refuses_a_second_prompt_until_the_first_dispatches() {
+fn a_queued_chat_takes_two_waiting_prompts_and_refuses_a_third() {
     let state = working(open(AppState::default(), &chat("a")), &chat("a"));
     let (state, _) = send(state, &chat("a"), "primero");
 
     let (state, effects) = send(state, &chat("a"), "segundo");
-
     assert_eq!(sends(&effects), Vec::new());
+    assert_eq!(state.chats.queued_count(&chat("a")), 2);
+    assert_eq!(texts(&state, &chat("a")), Vec::<String>::new());
+
+    let (state, effects) = send(state, &chat("a"), "tercero");
+    assert_eq!(sends(&effects), Vec::new());
+    assert_eq!(
+        state.chats.queued_count(&chat("a")),
+        2,
+        "a third prompt is refused while two wait"
+    );
+
+    let (state, effects) = agent_end(state, &chat("a"));
+    assert_eq!(sends(&effects), vec![(&chat("a"), "primero")]);
     assert_eq!(texts(&state, &chat("a")), vec!["primero".to_owned()]);
+    assert_eq!(state.chats.queued_count(&chat("a")), 1);
+}
+
+#[test]
+fn taking_a_waiting_prompt_back_leaves_the_queue_without_sending() {
+    let state = working(open(AppState::default(), &chat("a")), &chat("a"));
+    let (state, _) = send(state, &chat("a"), "primero");
+    let (state, _) = send(state, &chat("a"), "segundo");
+    let (first_id, _) = state.chats.queued_prompts(&chat("a"))[0].clone();
+
+    let (state, effects) = update_chats(
+        state,
+        Input::Intent(Intent::TakeQueuedPrompt {
+            chat: chat("a"),
+            id: first_id,
+        }),
+    );
+
+    assert_eq!(effects.chat_commands, Vec::new(), "nothing is sent");
+    let left: Vec<String> = state
+        .chats
+        .queued_prompts(&chat("a"))
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(left, vec!["segundo".to_owned()]);
+    assert!(state.chats.is_queued(&chat("a")));
 }
 
 #[test]

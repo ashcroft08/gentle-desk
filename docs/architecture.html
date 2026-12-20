@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>gentle-desk — arquitectura</title>
+<style>
+  :root {
+    --bg: #120f18;
+    --panel: #1a1524;
+    --line: #342c43;
+    --text: #efe7f5;
+    --muted: #a99cb8;
+    --rose: #f095c8;
+    --teal: #74d7c4;
+    --amber: #f0b060;
+    --danger: #ff6b81;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.45;
+  }
+  main { max-width: 1440px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 13.5px; }
+  svg { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-top: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; color: var(--rose); letter-spacing: 0.02em; }
+  ol, ul { margin: 0; padding-left: 20px; font-size: 13px; }
+  li { margin: 4px 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #241d31; padding: 1px 5px; border-radius: 4px; }
+  .debt li::marker { color: var(--amber); }
+  .ok li::marker { color: var(--teal); }
+  small { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>gentle-desk — arquitectura</h1>
+  <p class="sub">Tauri 2 + Svelte sobre <code>gentle-shell --mode rpc</code> (un proceso hijo por chat). Dependencias en un solo sentido: la intención baja, el estado sube.</p>
+
+  <svg viewBox="0 0 1400 880" role="img" aria-label="Diagrama de arquitectura de gentle-desk">
+    <defs>
+      <marker id="aRose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f095c8"/></marker>
+      <marker id="aMuted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8f82a0"/></marker>
+      <marker id="aTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#74d7c4"/></marker>
+      <style>
+        .band { fill: #1a1524; stroke: #342c43; stroke-width: 1.2; }
+        .band-core { fill: #14232a; stroke: #2c4a52; }
+        .bhead { fill: #f6eef9; font-size: 13px; font-weight: 700; }
+        .bstat { fill: #a99cb8; font-size: 10px; }
+        .box { fill: #241d31; stroke: #463c5a; stroke-width: 1; }
+        .box-amber { fill: #2a2218; stroke: #f0b060; stroke-width: 1.2; }
+        .box-dashed { fill: #14232a; stroke: #74d7c4; stroke-width: 1.4; stroke-dasharray: 5 4; }
+        .bt { fill: #efe7f5; font-size: 11.5px; font-weight: 650; }
+        .bs { fill: #a99cb8; font-size: 10px; }
+        .lbl { fill: #f095c8; font-size: 9.5px; }
+        .lbl-muted { fill: #a99cb8; font-size: 9.5px; }
+        .lbl-amber { fill: #f0b060; font-size: 9.5px; }
+        .lbl-teal { fill: #74d7c4; font-size: 9.5px; }
+        .arrow-rose { stroke: #f095c8; stroke-width: 1.6; fill: none; marker-end: url(#aRose); }
+        .arrow-dashed { stroke: #f095c8; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; marker-end: url(#aRose); }
+        .arrow-muted { stroke: #8f82a0; stroke-width: 1.4; fill: none; marker-end: url(#aMuted); }
+        .arrow-teal { stroke: #74d7c4; stroke-width: 1.6; fill: none; marker-start: url(#aTeal); marker-end: url(#aTeal); }
+        .arrow-amber { stroke: #f0b060; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; marker-start: url(#aTeal); marker-end: url(#aTeal); }
+        .foot { fill: #f0b060; font-size: 9.5px; }
+        .foot-muted { fill: #a99cb8; font-size: 9.5px; }
+      </style>
+    </defs>
+
+    <!-- Title -->
+    <text x="40" y="38" fill="#f6eef9" font-size="20" font-weight="700">gentle-desk — capas y flujos</text>
+    <text x="40" y="60" fill="#a99cb8" font-size="11.5">apps/desktop (vista) → src-tauri (Tauri + features) → runtime → {app, backend} → core · cruzan dos flechas: intención y estado</text>
+
+    <!-- ============ BAND 1: Vista Svelte ============ -->
+    <rect class="band" x="40" y="90" width="1040" height="110" rx="12" />
+    <text class="bhead" x="60" y="112">apps/desktop/src — vista Svelte (sin lógica de negocio)</text>
+    <text class="bstat" x="1060" y="112" text-anchor="end">280 archivos · 39k src · 39k tests</text>
+
+    <rect class="box" x="60" y="128" width="320" height="56" rx="8" />
+    <text class="bt" x="72" y="150">Componentes .svelte</text>
+    <text class="bs" x="72" y="168">sidebar · chat · thread · composer · settings</text>
+
+    <rect class="box" x="400" y="128" width="220" height="56" rx="8" />
+    <text class="bt" x="412" y="150">bridge.ts</text>
+    <text class="bs" x="412" y="168">dispatchIntent · listen</text>
+
+    <rect class="box" x="640" y="128" width="420" height="56" rx="8" />
+    <text class="bt" x="652" y="150">bindings.ts · eventos tipados</text>
+    <text class="bs" x="652" y="168">contrato generado por specta (7.2k líneas)</text>
+
+    <!-- ============ BAND 2: Tauri ============ -->
+    <rect class="band" x="40" y="220" width="1040" height="210" rx="12" />
+    <text class="bhead" x="170" y="240">apps/desktop/src-tauri — gentle-desk-app (cableado Tauri + features)</text>
+    <text class="bstat" x="1060" y="240" text-anchor="end">40.8k src · 50.6k tests</text>
+
+    <!-- Row A -->
+    <rect class="box" x="60" y="258" width="190" height="58" rx="8" />
+    <text class="bt" x="72" y="280">commands.rs · 2.5k</text>
+    <text class="bs" x="72" y="298">dispatch_intent + ~35 comandos</text>
+
+    <rect class="box" x="270" y="258" width="230" height="58" rx="8" />
+    <circle cx="286" cy="276" r="4" fill="#ff6b81" />
+    <text class="bt" x="296" y="280">bridge.rs · AppStateHolder · 2.1k</text>
+    <text class="bs" x="282" y="298">~40 Mutex · estado + servicios</text>
+
+    <rect class="box" x="520" y="258" width="200" height="58" rx="8" />
+    <text class="bt" x="532" y="280">events.rs · EventPump</text>
+    <text class="bs" x="532" y="298">ProcessEvent → reducer · gate 16 ms</text>
+
+    <rect class="box" x="740" y="258" width="320" height="58" rx="8" />
+    <text class="bt" x="752" y="280">state_view.rs 1.4k + contract.rs 3.8k</text>
+    <text class="bs" x="752" y="298">AppState → ViewState → state-changed</text>
+
+    <!-- Row B -->
+    <rect class="box" x="60" y="332" width="340" height="58" rx="8" />
+    <text class="bt" x="72" y="354">effects/runtime.rs · RuntimeExecutor</text>
+    <text class="bs" x="72" y="372">ChatCommand off-thread → ChatHost + ChatRuntime</text>
+
+    <rect class="box" x="420" y="332" width="300" height="58" rx="8" />
+    <text class="bt" x="432" y="354">settings · sessions · terminal · updates</text>
+    <text class="bs" x="432" y="372">watchers de archivo · updater · cierre</text>
+
+    <rect class="box-amber" x="740" y="332" width="320" height="58" rx="8" />
+    <text class="bt" x="752" y="354">phone/* · server · access · push · projection</text>
+    <text class="bs" x="752" y="372">HTTP+SSE :47480 · seguridad · persistencia</text>
+
+    <text class="foot" x="420" y="412">▲ phone/* y settings/* viven en el crate Tauri: servidor, seguridad y persistencia fuera de runtime</text>
+
+    <!-- ============ BAND 3: Runtime ============ -->
+    <rect class="band" x="40" y="450" width="1040" height="100" rx="12" />
+    <text class="bhead" x="60" y="472">crates/runtime — gentle-runtime (composición, sin framework de ventana)</text>
+    <text class="bstat" x="1060" y="472" text-anchor="end">9.2k src · 12.3k tests</text>
+
+    <rect class="box" x="60" y="486" width="360" height="52" rx="8" />
+    <text class="bt" x="72" y="508">chat_runtime · execute · events · profile (2.2k)</text>
+    <text class="bs" x="72" y="526">ciclo de vida de los hijos de chat</text>
+
+    <rect class="box" x="440" y="486" width="300" height="52" rx="8" />
+    <text class="bt" x="452" y="508">session_refresh · startup</text>
+    <text class="bs" x="452" y="526">app_config · profiles · workspaces</text>
+
+    <rect class="box" x="760" y="486" width="300" height="52" rx="8" />
+    <text class="bt" x="772" y="508">seams: ChatExecutor · Spawner · Clock</text>
+    <text class="bs" x="772" y="526">dependencias: core · app · backend</text>
+
+    <!-- ============ BAND 4a: app ============ -->
+    <rect class="band" x="40" y="590" width="510" height="130" rx="12" />
+    <text class="bhead" x="60" y="612">crates/app — gentle-app (reducer puro)</text>
+    <text class="bstat" x="530" y="612" text-anchor="end">3.6k / 7.1k</text>
+    <rect class="box" x="60" y="628" width="470" height="56" rx="8" />
+    <text class="bt" x="72" y="650">update(AppState, Input) → (AppState, Effects)</text>
+    <text class="bs" x="72" y="668">sin I/O · sin UI · sin procesos — testeable sin ventana</text>
+
+    <!-- ============ BAND 4b: backend ============ -->
+    <rect class="band" x="570" y="590" width="510" height="130" rx="12" />
+    <text class="bhead" x="590" y="612">crates/backend — gentle-backend (I/O de proceso y sesiones)</text>
+    <text class="bstat" x="1060" y="612" text-anchor="end">6.9k / 6.6k</text>
+    <rect class="box" x="590" y="628" width="230" height="56" rx="8" />
+    <text class="bt" x="602" y="650">chat_host · spawner · fallback</text>
+    <text class="bs" x="602" y="668">process.rs · launcher.rs</text>
+    <rect class="box" x="840" y="628" width="220" height="56" rx="8" />
+    <text class="bt" x="852" y="650">session_index · watch · cache</text>
+    <text class="bs" x="852" y="668">delete · rename (notify · trash)</text>
+    <text class="foot-muted" x="590" y="706">I/O únicamente acá: procesos, archivos de sesión, papelera</text>
+
+    <!-- ============ BAND 5: core ============ -->
+    <rect class="band-core" x="40" y="740" width="700" height="120" rx="12" />
+    <text class="bhead" x="60" y="762">crates/gentle-core — protocolo puro (solo serde)</text>
+    <text class="bstat" x="720" y="762" text-anchor="end">10.6k / 11.3k</text>
+    <rect class="box" x="60" y="778" width="330" height="54" rx="8" />
+    <text class="bt" x="72" y="800">rpc · codec · desktop · panel</text>
+    <text class="bs" x="72" y="818">protocolo pi, JSONL, config_store (1.6k)</text>
+    <rect class="box" x="410" y="778" width="310" height="54" rx="8" />
+    <text class="bt" x="422" y="800">chat state · i18n/messages (1.2k)</text>
+    <text class="bs" x="422" y="818">sin I/O · única dependencia: serde</text>
+
+    <!-- ============ External: gentle-shell ============ -->
+    <rect class="box-dashed" x="780" y="750" width="580" height="100" rx="12" />
+    <text class="bt" x="800" y="780" style="font-size:13px">gentle-shell --mode rpc</text>
+    <text class="bs" x="800" y="800">un proceso hijo por chat · JSONL RPC por stdin/stdout</text>
+    <text class="bs" x="800" y="818">resuelto por launcher.rs: GENTLE_SHELL_BIN → PATH → npm global</text>
+    <text class="bs" x="800" y="836">home aislado en ~/.gentle-shell/agent · el agente no se reimplementa</text>
+
+    <!-- ============ Legend ============ -->
+    <rect class="band" x="1120" y="90" width="240" height="110" rx="12" />
+    <text class="bhead" x="1134" y="112" style="font-size:12px">Referencias</text>
+    <line x1="1134" y1="130" x2="1166" y2="130" stroke="#8f82a0" stroke-width="1.4" marker-end="url(#aMuted)" />
+    <text class="lbl-muted" x="1176" y="134">dependencia / intención</text>
+    <line x1="1134" y1="148" x2="1166" y2="148" stroke="#f095c8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#aRose)" />
+    <text class="lbl" x="1176" y="152">evento / estado que sube</text>
+    <rect x="1134" y="162" width="12" height="12" rx="3" fill="#2a2218" stroke="#f0b060" stroke-width="1.2" />
+    <text class="lbl-amber" x="1154" y="172">deuda: lógica de negocio en Tauri</text>
+    <circle cx="1140" cy="186" r="4" fill="#ff6b81" />
+    <text class="lbl-muted" x="1154" y="190">archivo &gt;1k · god object</text>
+
+    <!-- ============ Phone PWA ============ -->
+    <rect class="band" x="1130" y="220" width="230" height="210" rx="12" />
+    <text class="bhead" x="1146" y="242" style="font-size:12px">apps/desktop/phone — PWA</text>
+    <rect class="box" x="1144" y="254" width="202" height="56" rx="8" />
+    <text class="bt" x="1156" y="276">api.ts · live.ts</text>
+    <text class="bs" x="1156" y="294">contract.ts (generado)</text>
+    <rect class="box" x="1144" y="322" width="202" height="56" rx="8" />
+    <text class="bt" x="1156" y="344">Vite aparte · sin Tauri</text>
+    <text class="bs" x="1156" y="362">8.4k src · 10.8k tests</text>
+    <text class="bs" x="1245" y="404" text-anchor="middle">HTTP + SSE → phone/*</text>
+    <text class="bs" x="1245" y="420" text-anchor="middle" style="font-size:9.5px">solo loopback :47480 · detrás de tailscale serve</text>
+
+    <!-- ============ Arrows ============ -->
+    <!-- 1. Svelte -> Tauri (intent) -->
+    <line class="arrow-rose" x1="120" y1="200" x2="120" y2="256" />
+    <text class="lbl" x="128" y="214">invoke(dispatch_intent)</text>
+
+    <!-- 2. Tauri -> Svelte (state-changed) -->
+    <line class="arrow-dashed" x1="900" y1="258" x2="900" y2="202" />
+    <text class="lbl" x="908" y="214">state-changed (ViewState)</text>
+
+    <!-- internal row A chain -->
+    <line class="arrow-muted" x1="250" y1="287" x2="268" y2="287" />
+    <line class="arrow-muted" x1="500" y1="287" x2="518" y2="287" />
+    <line class="arrow-muted" x1="720" y1="287" x2="738" y2="287" />
+
+    <!-- 4. Tauri executor -> runtime -->
+    <line class="arrow-rose" x1="230" y1="390" x2="230" y2="448" />
+    <text class="lbl" x="238" y="444">ChatCommand · ejecución off-thread</text>
+
+    <!-- 5. runtime -> app / backend -->
+    <line class="arrow-muted" x1="200" y1="550" x2="200" y2="588" />
+    <text class="lbl-muted" x="208" y="572">fold Input</text>
+    <line class="arrow-muted" x1="820" y1="550" x2="820" y2="588" />
+    <text class="lbl-muted" x="828" y="572">chat children · refresh</text>
+
+    <!-- 6/7. app, backend -> core -->
+    <line class="arrow-muted" x1="300" y1="720" x2="300" y2="738" />
+    <text class="lbl-muted" x="308" y="732">tipos</text>
+    <line class="arrow-muted" x1="650" y1="720" x2="650" y2="738" />
+    <text class="lbl-muted" x="658" y="732">tipos</text>
+
+    <!-- 8. backend <-> gentle-shell -->
+    <line class="arrow-teal" x1="1000" y1="720" x2="1000" y2="748" />
+    <text class="lbl-teal" x="1008" y="738">spawn · JSONL RPC</text>
+
+    <!-- 9. PWA <-> phone/* -->
+    <line class="arrow-amber" x1="1130" y1="396" x2="1062" y2="396" />
+    <text class="lbl-amber" x="1096" y="386" text-anchor="middle">HTTP+SSE</text>
+  </svg>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Recorrido de una intención</h2>
+      <ol>
+        <li><b>Vista:</b> Svelte llama <code>dispatchIntent(intent)</code> → comando Tauri <code>dispatch_intent</code>.</li>
+        <li><b>Reducer puro:</b> <code>AppStateHolder::dispatch</code> pliega <code>gentle-app</code> y proyecta <code>ViewState</code>, que sube como evento <code>state-changed</code>.</li>
+        <li><b>Efectos:</b> los <code>ChatCommand</code> salen del hilo de UI vía <code>RuntimeExecutor</code> → <code>ChatRuntime</code> → <code>ChatHost</code> → <code>RpcProcess::spawn</code>.</li>
+        <li><b>Vuelta:</b> cada <code>ProcessEvent</code> del hijo entra a un canal único; el <code>EventPump</code> lo traduce y pliega con coalescencia de 16 ms.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Lo que sostiene la arquitectura</h2>
+      <ul class="ok">
+        <li><code>core</code> solo depende de <code>serde</code>; <code>app</code> es un reducer sin I/O ni UI; <code>backend</code> aísla procesos y archivos; <code>runtime</code> compone. Sin ciclos.</li>
+        <li>Seams explícitos: <code>ChatExecutor</code>, <code>Spawner</code>, <code>Clock</code>, <code>Tailnet</code>. Frontend solo consume contrato generado.</li>
+        <li>Teléfono: admisión como cadena de funciones puras, POST con allowlist cerrada mapeada a intents existentes, SSE con snapshot completo al reconectar.</li>
+        <li>~71k líneas de Rust fuente contra ~89k de tests; ~39k/39k en Svelte; fake shell + fixtures JSONL grabados del RPC real.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Deuda concentrada</h2>
+      <ul class="debt">
+        <li><code>bridge.rs</code> (2.1k líneas, ~40 <code>Mutex</code>) es un god object; la capa Tauri tiene ~41k líneas de fuente.</li>
+        <li>Archivos muy por encima de la regla 150–200 del README: <code>contract.rs</code> 3.8k, <code>commands.rs</code> 2.5k, <code>chat_runtime/profile.rs</code> 2.2k, <code>bridge/chat_profile.rs</code> 2.0k, <code>core/rpc/config_store.rs</code> 1.6k, <code>bridge/phone.rs</code> 1.6k, <code>state_view.rs</code> 1.4k.</li>
+        <li>Dos sistemas de proyección/contrato en paralelo: <code>state_view.rs</code> (escritorio) y phone <code>projection.rs</code> + <code>contract.ts</code>.</li>
+        <li><code>gentle-term</code> esquiva <code>runtime</code> y reimplementa su propio loop de dispatch; i18n duplicado entre <code>core/i18n/messages.rs</code> y <code>copy.ts</code> por feature; comentarios de <code>runtime</code> todavía mencionan <code>crates/ui</code> (iced), que ya no existe.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Próximo paso estructural</h2>
+      <p style="font-size:13px;margin:0 0 8px">Mover <code>phone/*</code>, <code>settings/*</code> y el armado de <code>AppStateHolder</code> a <code>gentle-runtime</code>, y unificar la proyección de escritorio y teléfono en un solo lugar.</p>
+      <p style="font-size:13px;color:var(--muted);margin:0">Así el crate Tauri vuelve a ser cableado puro y el diagrama se parece a lo que la arquitectura promete.</p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

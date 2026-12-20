@@ -2,7 +2,6 @@
   // A confirm dialog: the extension's title, its question, and iced's three
   // answers (Yes, No, Cancel). The focus opens on Yes, the answer a user
   // confirms a prompt with, and the whole modal traps it from there.
-  import { Dialog } from 'bits-ui'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { CANCELLED, confirmedAnswer } from './answer'
@@ -26,8 +25,8 @@
   })
 </script>
 
-<Dialog.Title class="dt">{dialog.title}</Dialog.Title>
-<Dialog.Description class="msg">{dialog.message}</Dialog.Description>
+<h2 class="dt">{dialog.title}</h2>
+<p class="msg">{dialog.message}</p>
 <div class="acts">
   <button class="btn primary" type="button" bind:this={primary} onclick={() => onAnswer(confirmedAnswer(true))}>
     {copy.yes}

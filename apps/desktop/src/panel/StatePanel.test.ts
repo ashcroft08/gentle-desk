@@ -5,11 +5,12 @@
 // each with the line it draws when its answer is absent.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import StatePanel from './StatePanel.svelte'
 import AgentsSource from './AgentsTab.svelte?raw'
 import type { PanelView_Serialize } from '../contract/bindings'
 import { DOT, panelCopy } from './copy'
+import { treeCopy } from './tree-copy'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import {
   agentClock,
@@ -532,23 +533,30 @@ describe('the Tareas tab (S4)', () => {
 })
 
 describe('the Cambios tab (S5)', () => {
-  it('draws the file count, the totals, the worktree and one row per file', async () => {
-    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
+  it('draws the workspace explorer with the branch footer and change totals', async () => {
+    const folder = { name: 'gentle-desk', path: 'C:\\Users\\josep\\dev\\gentle-desk' }
+    setHandler('workspace_tree', () => ({
+      folder: folder.path,
+      name: folder.name,
+      files: ['apps/desktop/src/App.svelte', 'README.md'],
+      truncated: false,
+    }))
+    render(StatePanel, {
+      props: {
+        panel: filled(),
+        helpers: threeAgents(),
+        folder,
+        branch: { name: 'chore/release-0.19.0', path: folder.path },
+      },
+    })
 
     await open(/^Changes/)
 
-    expect(within(body()).getByText(copy.fileCount(2))).toBeTruthy()
-    expect(within(body()).getByText('+31')).toBeTruthy()
-    expect(within(body()).getByText('-4')).toBeTruthy()
-    expect(within(body()).getByText(copy.worktrees(['gentle-desk']))).toBeTruthy()
-
-    const rows = within(body()).getAllByRole('listitem')
-    expect(rows).toHaveLength(2)
-    expect(rows[0].textContent).toContain('M')
-    expect(rows[0].textContent).toContain('apps/desktop/src/App.svelte')
-    expect(rows[0].textContent).toContain('+20')
-    expect(rows[0].textContent).toContain('-3')
-    expect(rows[1].textContent).toContain('A')
+    expect(within(body()).getByText('gentle-desk')).toBeTruthy()
+    expect(within(body()).getByPlaceholderText('Search files...')).toBeTruthy()
+    expect(within(body()).getByText('chore/release-0.19.0')).toBeTruthy()
+    expect(within(body()).getByText('±35')).toBeTruthy()
+    await waitFor(() => expect(body().querySelector('[data-path="apps"]')).toBeTruthy())
   })
 
   it('says when the child cut the list it sent', async () => {
@@ -564,12 +572,12 @@ describe('the Cambios tab (S5)', () => {
     expect(within(body()).getByText(copy.listNote(true, false))).toBeTruthy()
   })
 
-  it('says a worktree with no changes has none', async () => {
+  it('says a chat with no folder has none to explore', async () => {
     render(StatePanel, { props: { panel: panelView(), helpers: null } })
 
     await open(/^Changes/)
 
-    expect(within(body()).getByText(copy.empty.changes)).toBeTruthy()
+    expect(within(body()).getByText(treeCopy('en').noFolder)).toBeTruthy()
   })
 })
 

@@ -52,7 +52,9 @@ import type {
   ModelChipView_Serialize as ModelChipView,
   NoticeView,
   PanelView_Serialize as PanelView,
+  QueuedPromptView,
   SessionModeView_Serialize as SessionModeView,
+  UpdatesView_Serialize as UpdatesView,
   ShellView,
   ViewState_Serialize as ViewState,
   VoiceView_Serialize as VoiceView,
@@ -92,6 +94,8 @@ export type ChatViewState = {
   images: ImageView[]
   /** Why the last drop was refused, or `null`. */
   imagesNotice: string | null
+  /** The foreground chat's waiting prompts above the composer, FIFO. */
+  queued: QueuedPromptView[]
   /** What the composer's model chip shows (0.1.11): the child's truth, never
    * the page's guess. */
   modelChip: ModelChipView | null
@@ -127,6 +131,8 @@ export type ChatViewState = {
   whatsNew: WhatsNewView | null
   /** What the app found about pi and what was chosen; not about any one chat. */
   shell: ShellView
+  /** The updates the shell reports, for the right rail's Settings dot. */
+  updates: UpdatesView | null
   /** View A's data (welcome-screen T2): the workspace worked in last, its recent
    * chats and the other workspaces, or `null` before the first push and while a
    * chat is in the foreground (Rust sends it only when none is). */
@@ -149,6 +155,38 @@ const NO_NOTICES: NoticeView[] = []
 /** The one empty image list, for the same reason. */
 const NO_IMAGES: ImageView[] = []
 
+/** The one empty queued list, for the same reason. */
+const NO_QUEUED: QueuedPromptView[] = []
+
+/** Every slice of a chat view with no chat in the foreground. */
+const EMPTY_CHROME: ChatViewState = {
+  chat: null,
+  fresh: false,
+  title: null,
+  mark: null,
+  notices: NO_NOTICES,
+  helpers: null,
+  selectedHelper: null,
+  helperThread: null,
+  panel: null,
+  dialog: null,
+  images: NO_IMAGES,
+  imagesNotice: null,
+  queued: NO_QUEUED,
+  modelChip: null,
+  contextUsage: null,
+  folder: null,
+  branch: null,
+  chatProfile: null,
+  sessionMode: null,
+  voice: null,
+  fatal: null,
+  whatsNew: null,
+  shell: NO_SHELL,
+  updates: null,
+  welcome: null,
+}
+
 /** The slice of `view` the main area's chrome draws. */
 export function chatOf(view: ViewState | null): ChatViewState {
   const chat = view?.foreground_chat ?? null
@@ -161,31 +199,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
   // View A's slice travels as it arrives: Rust sends it only while no chat is in
   // the foreground, which is the one state the welcome screen is drawn in.
   if (chat === null) {
-    return {
-      chat: null,
-      fresh: false,
-      title: null,
-      mark: null,
-      notices: NO_NOTICES,
-      helpers: null,
-      selectedHelper: null,
-      helperThread: null,
-      panel: null,
-      dialog: null,
-      images: NO_IMAGES,
-      imagesNotice: null,
-      modelChip: null,
-      contextUsage: null,
-      folder: null,
-      branch: null,
-      chatProfile: null,
-      sessionMode: null,
-      voice: null,
-      fatal,
-      whatsNew,
-      shell,
-      welcome: view?.welcome ?? null,
-    }
+    return { ...EMPTY_CHROME, fatal, whatsNew, shell, welcome: view?.welcome ?? null }
   }
   return {
     chat,
@@ -200,6 +214,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
     dialog: view?.dialog ?? null,
     images: view?.images ?? NO_IMAGES,
     imagesNotice: view?.images_notice ?? null,
+    queued: view?.queued_prompts ?? NO_QUEUED,
     modelChip: view?.model_chip ?? null,
     contextUsage: view?.context_usage ?? null,
     folder: view?.foreground_folder ?? null,
@@ -210,6 +225,7 @@ export function chatOf(view: ViewState | null): ChatViewState {
     fatal,
     whatsNew,
     shell,
+    updates: view?.updates ?? null,
     welcome: view?.welcome ?? null,
   }
 }
@@ -219,6 +235,11 @@ export function chatOf(view: ViewState | null): ChatViewState {
  * shell builds the slice afresh on every push and it is three plain fields
  * (composer-dock T3c).
  */
+function sameQueued(a: QueuedPromptView[], b: QueuedPromptView[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((item, index) => item.id === b[index].id && item.text === b[index].text)
+}
+
 function sameSessionMode(a: SessionModeView | null, b: SessionModeView | null): boolean {
   if (a === null || b === null) return a === b
   return a.mode === b.mode && a.refusal === b.refusal && a.attempt === b.attempt
@@ -239,31 +260,7 @@ function markOf(view: ViewState | null, chat: string): ChatActivityMark | null {
  */
 export function createChatView(deps: ChatViewDeps = {}): ChatView {
   const store = deps.store ?? createSessionsStore()
-  let state: ChatViewState = {
-    chat: null,
-    fresh: false,
-    title: null,
-    mark: null,
-    notices: [],
-    helpers: null,
-    selectedHelper: null,
-    helperThread: null,
-    panel: null,
-    dialog: null,
-    images: [],
-    imagesNotice: null,
-    modelChip: null,
-    contextUsage: null,
-    folder: null,
-    branch: null,
-    chatProfile: null,
-    sessionMode: null,
-    voice: null,
-    fatal: null,
-    whatsNew: null,
-    shell: NO_SHELL,
-    welcome: null,
-  }
+  let state: ChatViewState = { ...EMPTY_CHROME, notices: [], images: [] }
   const listeners = new Set<(state: ChatViewState) => void>()
 
   function emit(next: ChatViewState): void {
@@ -289,6 +286,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
       sameSlice(next.dialog, state.dialog) &&
       sameImages(next.images, state.images) &&
       next.imagesNotice === state.imagesNotice &&
+      sameQueued(next.queued, state.queued) &&
       sameSlice(next.modelChip, state.modelChip) &&
       sameSlice(next.contextUsage, state.contextUsage) &&
       sameSlice(next.folder, state.folder) &&
@@ -299,6 +297,7 @@ export function createChatView(deps: ChatViewDeps = {}): ChatView {
       next.fatal === state.fatal &&
       sameSlice(next.whatsNew, state.whatsNew) &&
       sameShell(next.shell, state.shell) &&
+      sameSlice(next.updates, state.updates) &&
       sameWelcome(next.welcome, state.welcome)
     ) {
       return

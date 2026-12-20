@@ -43,14 +43,13 @@ describe('the row’s two selects', () => {
     expect(model.querySelector('[data-glyph="effort"]')).toBeNull()
   })
 
-  it('draws a caret on both, so both read as selects', () => {
+  it('marks each control as a picker: a select for the model and a dialog for the effort', () => {
     draw()
 
-    for (const name of ['Model', 'Thinking level']) {
-      const pill = screen.getByRole('button', { name })
-      // The caret is the app's own icon; the glyph is the select's own mark.
-      expect(pill.querySelector('svg.icon')).toBeTruthy()
-      expect(pill.getAttribute('aria-haspopup')).toBe('listbox')
-    }
+    const model = screen.getByRole('button', { name: 'Model' })
+    const effort = screen.getByRole('button', { name: 'Thinking level' })
+    expect(model.querySelector('svg.icon')).toBeTruthy()
+    expect(model.getAttribute('aria-haspopup')).toBe('listbox')
+    expect(effort.getAttribute('aria-haspopup')).toBe('dialog')
   })
 })

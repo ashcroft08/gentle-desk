@@ -20,9 +20,12 @@ use crate::state::ModelChoice;
 pub struct Chats {
     pub(crate) entries: BTreeMap<ChatId, Entry>,
     pub(crate) foreground: Option<ChatId>,
-    /// Prompts waiting for a working slot, oldest first, across every chat (S7).
-    /// Its state and methods live in `queue`, together with the cap.
-    pub(crate) queue: Vec<(ChatId, String)>,
+    /// Prompts waiting for a working slot or their own turn end, oldest first,
+    /// across every chat (S7; composer-queued-redesign). Its state and methods
+    /// live in `queue`, together with the cap.
+    pub(crate) queue: Vec<queue::QueuedPrompt>,
+    /// The id the next queued prompt takes; never reused within a run.
+    pub(crate) next_queue_id: u32,
     /// The working cap; `0` means no cap is enforced (S7).
     pub(crate) max_working: usize,
     /// The chats this run CLOSED (`Close chat`, 0.1.14). They are gone from
@@ -156,6 +159,7 @@ impl Default for Chats {
             entries: Default::default(),
             foreground: None,
             queue: Default::default(),
+            next_queue_id: 0,
             max_working: queue::DEFAULT_MAX_WORKING,
             closed: BTreeSet::new(),
         }

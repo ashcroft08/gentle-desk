@@ -131,33 +131,44 @@ fn at_the_cap_a_prompt_is_queued_and_sends_nothing() {
 }
 
 #[test]
-fn the_thread_of_a_queued_chat_already_shows_its_message() {
+fn the_thread_of_a_queued_chat_stays_empty_until_the_slot_frees() {
     let (state, _) = update_chats(working_chats(&["a"]), Input::SetWorkingCap(1));
     let (state, _) = open(state, &chat("b"));
 
     let (state, _) = prompt(state, "hola");
 
     let thread = &state.chats.state(&chat("b")).expect("chat b").messages();
-    assert_eq!(thread.len(), 1);
-    assert_eq!(thread[0].text, "hola");
-    assert_eq!(thread[0].id, "msg-0");
+    assert!(
+        thread.is_empty(),
+        "the prompt waits above the composer, not in the thread"
+    );
+    assert_eq!(state.chats.queued_count(&chat("b")), 1);
 }
 
 #[test]
-fn a_chat_with_a_queued_prompt_takes_no_second_prompt() {
+fn a_chat_with_two_queued_prompts_takes_no_third_prompt() {
     let (state, _) = update_chats(working_chats(&["a"]), Input::SetWorkingCap(1));
     let (state, _) = open(state, &chat("b"));
     let (state, _) = prompt(state, "primero");
-
     let (state, effects) = prompt(state, "segundo");
 
+    assert_eq!(sends(&effects), Vec::new());
+    assert_eq!(state.chats.queued_count(&chat("b")), 2, "up to two wait");
+
+    let (state, effects) = prompt(state, "tercero");
+
+    assert_eq!(sends(&effects), Vec::new());
     assert_eq!(
-        sends(&effects),
-        Vec::new(),
-        "one turn at a time, and a queued prompt counts as one"
+        state.chats.queued_count(&chat("b")),
+        2,
+        "a third prompt is refused while two wait"
     );
     let thread = &state.chats.state(&chat("b")).expect("chat b").messages();
-    assert_eq!(thread.len(), 1, "the second prompt is not in the thread");
+    assert_eq!(
+        thread.len(),
+        0,
+        "nothing of the waiting prompts is in the thread yet"
+    );
 }
 
 #[test]

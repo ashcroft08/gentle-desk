@@ -140,10 +140,11 @@ describe('App', () => {
     // The last segment only, with the whole path in the hover (S2, R4).
     expect(chip.textContent?.trim()).toBe('gentle-desk')
     expect(chip.textContent).not.toContain('Users')
-    expect(chip.getAttribute('title')).toBe(path)
+    expect(chip.tagName).toBe('BUTTON')
+    expect(chip.getAttribute('title')).toBe(`${path} — Add workspace…`)
   })
 
-  it('draws the composer’s branch chip for the branch Rust pushed, after the folder', async () => {
+  it('moves the branch out of the composer into the Cambios panel footer', async () => {
     const path = 'C:\\Users\\josep\\dev\\gentle-desk'
     serveSidebar({
       view: viewState({
@@ -154,44 +155,20 @@ describe('App', () => {
         foreground_branch: { name: 'feat/0.7.0-transcript', path },
       }),
     })
-    const { container } = render(App)
+    render(App)
 
-    const chip = (await waitFor(() => {
-      const found = container.querySelector('.composer .row .branch')
-      expect(found).toBeTruthy()
-      return found as HTMLElement
-    })) as HTMLElement
+    await waitFor(() => expect(document.querySelector('.composer .row .folder')).toBeTruthy())
+    // The composer no longer carries the branch chip (changes-tree-viewer S1).
+    expect(document.querySelector('.composer .row .branch')).toBeNull()
 
-    // The branch name only, with the directory it was read from in the hover.
-    expect(chip.textContent?.trim()).toBe('feat/0.7.0-transcript')
-    expect(chip.getAttribute('title')).toBe(path)
-    // It sits AFTER the folder, inside the group the one hairline opens.
-    expect(chip.previousElementSibling?.className).toBe('folder')
-  })
-
-  it('draws no branch chip for a folder no repository holds, and no gap either', async () => {
-    const path = 'C:\\Users\\josep\\dev\\gentle-desk'
-    serveSidebar({
-      view: viewState({
-        foreground_chat: 'chat-1',
-        foreground_title: 'Gentle desk',
-        items: [{ kind: 'Message', data: MESSAGE }],
-        foreground_folder: { name: 'gentle-desk', path },
-        foreground_branch: null,
-      }),
+    // It belongs to the Cambios panel's footer now, with the whole direction in
+    // the hover.
+    const chip = await waitFor(() => {
+      const found = document.querySelector('.changes .ch-branch') as HTMLElement | null
+      expect(found?.textContent).toContain('feat/0.7.0-transcript')
+      return found
     })
-    const { container } = render(App)
-
-    const folder = (await waitFor(() => {
-      const found = container.querySelector('.composer .row .folder')
-      expect(found).toBeTruthy()
-      return found as HTMLElement
-    })) as HTMLElement
-
-    // R3: the folder is drawn and the branch is simply not there - the row
-    // moves on to its flexible space, with nothing standing in the gap.
-    expect(container.querySelector('.composer .row .branch')).toBeNull()
-    expect(folder.closest('.grp')!.nextElementSibling?.className).toBe('grow')
+    expect(chip?.getAttribute('title')).toBe(path)
   })
 
   it('draws no folder chip for a chat whose folder Rust did not name', async () => {
@@ -409,7 +386,7 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('blocks the composer with a pending dialog while the thread keeps updating', async () => {
+  it('lifts a pending dialog above the composer while the thread keeps updating', async () => {
     const fixture = serveSidebar({
       view: viewState({
         foreground_chat: 'chat-1',
@@ -420,10 +397,17 @@ describe('App', () => {
     })
     render(App)
 
-    const modal = await screen.findByRole('dialog')
-    expect(modal.getAttribute('aria-modal')).toBe('true')
-    // The focus opens inside the modal, never in the composer behind it.
-    await waitFor(() => expect(document.activeElement?.closest('[role="dialog"]')).toBe(modal))
+    const card = await screen.findByRole('dialog')
+    // Non-modal, inside the composer dock above the box: no overlay covers the
+    // agent's answer, and the composer stays visible below it.
+    expect(card.getAttribute('aria-modal')).toBe('false')
+    expect(document.querySelector('.ovl')).toBeNull()
+    expect(card.closest('.chat-pane-dock')).not.toBeNull()
+    expect(card.compareDocumentPosition(screen.getByRole('textbox', { name: 'Message' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    // The focus opens inside the card, never in the composer below it.
+    await waitFor(() => expect(document.activeElement?.closest('[role="dialog"]')).toBe(card))
 
     // The state keeps arriving behind it: the answer waits, the thread does not.
     fixture.view = viewState({

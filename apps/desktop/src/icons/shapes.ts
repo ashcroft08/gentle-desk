@@ -119,6 +119,20 @@ export type IconName =
   | 'brain'
   // The Engram viewer's delete actions: Lucide's `trash-2`.
   | 'trash'
+  // The composer's minimalist marks (composer-queued-redesign): Lucide's `zap`
+  // and `flame` for the two danger modes, `image` for an image marker token,
+  // and `pencil` for editing a queued prompt.
+  | 'zap'
+  | 'flame'
+  | 'image'
+  | 'pencil'
+  | 'pie'
+  // The right rail's icons (shell-rail-pickers-modal T5): files, git branch
+  // and the arrow panel toggle; plus the sidebar's arrow.
+  | 'files'
+  | 'git-branch'
+  | 'panel-arrow'
+  | 'panel-right-arrow'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -127,24 +141,15 @@ const FOLDER_OPEN =
 export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   plus: [path('M5 12h14'), path('M12 5v14')],
   search: [path('m21 21-4.34-4.34'), circle(11, 11, 8)],
-  'message-square': [
-    path('M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'),
-  ],
+  'message-square': [path('M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z')],
   folder: [path(FOLDER)],
   // The header row's two states: closed and open folder, no chevron (D6).
   'folder-open': [path(FOLDER_OPEN)],
   'folder-plus': [path('M12 10v6'), path('M9 13h6'), path(FOLDER)],
-  'collapse-all': [
-    path('M8 4h11a2 2 0 0 1 2 2v9'),
-    path('M6 8h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z'),
-    path('M9 14.5h6'),
-  ],
+  'collapse-all': [path('M8 4h11a2 2 0 0 1 2 2v9'), path('M6 8h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z'), path('M9 14.5h6')],
   'circle-plus': [circle(12, 12, 10), path('M8 12h8'), path('M12 8v8')],
   // Lucide's `trash-2`: the lid, the bin and its two lines.
-  trash: [
-    path('M3 6h18'), path('M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'),
-    path('M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'), path('M10 11v6'), path('M14 11v6'),
-  ],
+  trash: [path('M3 6h18'), path('M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'), path('M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'), path('M10 11v6'), path('M14 11v6')],
   // The row's "..." menu (T2): the artboard's `i-more` symbol, three dots.
   more: [circle(12, 12, 1), circle(19, 12, 1), circle(5, 12, 1)],
   // The composer's two actions and the restart notice's: the artboard's own
@@ -158,17 +163,10 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // The sidebar collapse toggle (responsive-sidebar S1): Lucide's `panel-left`,
   // the rounded window as one outline path (the `rect` kind is the FILLED one) and
   // the line that marks the column.
-  'panel-left': [
-    path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'),
-    path('M9 3v18'),
-  ],
+  'panel-left': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M9 3v18')],
   // The open state: the same outline and divider, with the column itself painted
   // (the `rect` kind is the filled one, as Stop's square is).
-  'panel-left-filled': [
-    path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'),
-    path('M9 3v18'),
-    rect(3, 3, 6, 18, 2),
-  ],
+  'panel-left-filled': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M9 3v18'), rect(3, 3, 6, 18, 2)],
   // The helper thread's Back, 01b's `i-back` symbol.
   back: [path('m12 19-7-7 7-7'), path('M19 12H5')],
   // The footer theme control, 01a's `i-theme` symbol: a half-filled circle.
@@ -226,10 +224,24 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // Its Trabajos tab: the artboard's spoked hub, scaled from its 16 grid to the
   // house's 24 grid (every coordinate times 1.5).
   cog: [path('M4.5 9.75 7.5 6.75'), path('M16.5 17.25 19.5 14.25'), path('M1.5 12h3'), path('M19.5 12h3'), path('M12 1.5v3'), path('M12 19.5v3'), circle(12, 12, 3.75)],
+  // (The composer's zap, flame, image and pencil sit at the end of the table.)
   // Its Revisión tab: Lucide's `shield`, the one outline the artboard draws.
   shield: [path('M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z')],
   // The check a finished agent's card wears: Lucide's `check`.
   check: [path('M20 6 9 17l-5-5')],
+  // The composer's minimalist marks: Lucide's `zap`, `flame`, `image`, `pencil`.
+  zap: [path('M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z')],
+  flame: [path('M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z')],
+  image: [rect(3, 3, 18, 18, 2), circle(9, 9, 2), path('m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21')],
+  pencil: [path('M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'), path('m15 5 4 4')],
+  // Lucide's `chart-pie`: the context window's own mark (gauge stays Usage's).
+  pie: [path('M21 12c.552 0 1.005-.449.95-.999a9 9 0 0 0-8.951-8.951C12.449 3.005 12 3.448 12 4v7a1 1 0 0 0 1 1z'), path('M21.21 15.89A10 10 0 1 1 8 2.83')],
+  files: [path('M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z'), path('M4 16c-1.1 0-2-.9-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2')],
+  'git-branch': [path('M6 3v12'), circle(18, 6, 3), circle(6, 18, 3), path('M18 9a9 9 0 0 1-9 9')],
+  'panel-arrow': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M9 3v18'), path('m16 15-3-3 3-3')],
+  // The right rail's mirror toggle: the right column and an arrow pointing right
+  // when the panel is open (hiding toward its edge); rotation points it left when closed.
+  'panel-right-arrow': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18'), path('m8 15 3-3-3-3')],
   // The status panel's toggle (S3): `panel-left` mirrored, the window and its
   // RIGHT column, outlined while the panel is closed and painted while it is open.
   'panel-right': [path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'), path('M15 3v18')],

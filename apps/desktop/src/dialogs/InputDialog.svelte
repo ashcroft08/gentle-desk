@@ -3,7 +3,6 @@
   // Enter to submit and Cancel. What is typed lives HERE and nowhere else (S2):
   // it is never pushed, and the host remounts this component when the dialog id
   // changes, which is what empties the field for the next question.
-  import { Dialog } from 'bits-ui'
   import type { DialogAnswer, DialogView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { CANCELLED, valueAnswer } from './answer'
@@ -38,7 +37,7 @@
   }
 </script>
 
-<Dialog.Title class="dt">{dialog.title}</Dialog.Title>
+<h2 class="dt">{dialog.title}</h2>
 <input
   class="field"
   type="text"

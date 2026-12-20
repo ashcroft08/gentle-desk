@@ -759,6 +759,13 @@ export type PhoneChatDetailView_Deserialize = {
 	dialogs: number,
 	agents: PhoneAgentsView_Deserialize,
 	/**
+	 *  How many prompts of this chat wait above its composer, up to two
+	 *  (composer-queued-redesign S2): the phone's dock allows a second send and
+	 *  waits at the cap. Optional so a snapshot written before it existed reads
+	 *  as `0`.
+	 */
+	queued_prompts?: number,
+	/**
 	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
 	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes
 	 *  ([`PanelTodoView`]): the phone and the window show one list, never a
@@ -820,6 +827,13 @@ export type PhoneChatDetailView_Serialize = {
 	 */
 	dialogs: number,
 	agents: PhoneAgentsView_Serialize,
+	/**
+	 *  How many prompts of this chat wait above its composer, up to two
+	 *  (composer-queued-redesign S2): the phone's dock allows a second send and
+	 *  waits at the cap. Optional so a snapshot written before it existed reads
+	 *  as `0`.
+	 */
+	queued_prompts?: number,
 	/**
 	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
 	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes

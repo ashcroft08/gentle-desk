@@ -26,6 +26,13 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         UiIntent::EnsureStarted { chat_id } => {
             gentle_app::Intent::EnsureStarted(chat_for(state, chat_id))
         }
+        // Taking a waiting prompt back into the composer removes it from the
+        // chat's queue (composer-queued-redesign S2); the shell restores its
+        // images before the slice is taken.
+        UiIntent::TakeQueuedPrompt { chat_id, id } => gentle_app::Intent::TakeQueuedPrompt {
+            chat: chat_for(state, chat_id),
+            id: *id,
+        },
         // The folder is not the reducer's business: `crates/app` carries no
         // folder at all (S2), so it travels beside the command in the bridge's
         // pending-folder table (`pending`), keyed by the chat allocated here.
@@ -67,7 +74,8 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         | UiIntent::CheckShellAgain
         | UiIntent::RunUpdateAction { .. }
         | UiIntent::StopUpdateRun
-        | UiIntent::ClearUpdateRun => return None,
+        | UiIntent::ClearUpdateRun
+        | UiIntent::RunPackageInstall { .. } => return None,
         UiIntent::RestartChat { chat_id } => {
             gentle_app::Intent::RestartChat(chat_for(state, chat_id))
         }
@@ -92,6 +100,7 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         // The helper id belongs to the foreground chat's helpers, which the
         // reducer checks, so an id that names no task selects nothing.
         UiIntent::SelectHelper { helper_id } => gentle_app::Intent::SelectHelper(helper_id.clone()),
+        UiIntent::ReadJobOutput { job_id } => gentle_app::Intent::ReadJobOutput(job_id.clone()),
         // The stop names one helper of the foreground chat, which the reducer
         // checks (running, this chat's own) before it asks anything of a child.
         UiIntent::StopHelper { helper_id } => gentle_app::Intent::StopHelper(helper_id.clone()),

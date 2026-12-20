@@ -1,0 +1,181 @@
+// The Agents modal (shell-rail-pickers-modal T4; gentle-shell-gpui's modal):
+// header summary, Agentes and Trabajos tabs (no Actividad), the agent table,
+// selected detail cards with model/cost/tokens/reasoning/last step, and jobs.
+import '../test-support/dom-env'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { helperRow, helpersPanel } from '../test-support/helpers'
+import { panelView } from '../test-support/panel'
+import { helperThread, saidItem, toolItem } from '../test-support/helper-thread'
+import AgentsDialog from './AgentsDialog.svelte'
+
+vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
+vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
+
+const NOW = Date.now()
+const HELPERS = helpersPanel([
+  helperRow('h1', {
+    title: 'verify changes tree viewer',
+    agent: 'gentle-ai-verify',
+    status: 'Running',
+    status_label: 'running',
+    turns: 4,
+    tool_calls: 7,
+    last_step: 'bash · cargo test',
+  }),
+  helperRow('h2', {
+    title: 'verify composer queued redesign',
+    agent: 'gentle-ai-verify',
+    status: 'Done',
+    status_label: 'completed',
+    turns: 17,
+    tool_calls: 16,
+    last_step: 'completed',
+  }),
+], { running: 1, finished: 1 })
+
+const PANEL = panelView({
+  agents: [{ id: 'h1', started_at: NOW - 60_000, ended_at: null }],
+  agent_details: {
+    items: [
+      {
+        id: 'h1',
+        name: 'gentle-ai-verify',
+        state: 'running',
+        step: 'running',
+        model: 'acp/cmdcode/deepseek/deepseek-v4.1-flash',
+        thinking: 'high',
+        tokens: 348_900,
+        cost: 0,
+      },
+      {
+        id: 'h2',
+        name: 'gentle-ai-verify',
+        state: 'completed',
+        step: 'completed',
+        model: 'acp/cmdcode/deepseek/deepseek-v4.1-flash',
+        thinking: 'high',
+        tokens: 1200,
+        cost: 0.0421,
+      },
+    ],
+    active: 1,
+    runs: 2,
+    tokens: 350_100,
+    cost: 0.0421,
+  },
+  jobs: {
+    jobs: [
+      {
+        id: 'j1',
+        label: 'Tauri dev app with composer redesign',
+        status: 'exited',
+        started_at: NOW - 1_420_000,
+        ended_at: NOW - 1_000,
+        exit_code: 0,
+      },
+    ],
+  },
+})
+
+afterEach(cleanup)
+
+describe('the Agents modal', () => {
+  it('draws the gpui header summary, the two tabs and the agents table', async () => {
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    expect(within(dialog).getByRole('heading', { name: 'Agents' })).toBeTruthy()
+    expect(dialog.textContent).toContain('1 running')
+    expect(dialog.textContent).toContain('1 finished')
+    expect(dialog.textContent).toContain('21 turns')
+    expect(dialog.textContent).toContain('23 tools')
+    const tabs = within(dialog).getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Agents', 'Activity', 'Jobs'])
+    expect(within(dialog).getByRole('tab', { name: 'Activity' })).toBeTruthy()
+    expect(dialog.textContent).toContain('verify changes tree viewer')
+    expect(dialog.textContent).toContain('verify composer queued redesign')
+  })
+
+  it('shows the selected agent details from the rich agents section', async () => {
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+
+    expect(dialog.textContent).toContain('acp/cmdcode/deepseek/deepseek-v4.1-flash')
+    expect(dialog.textContent).toContain('$0.0000')
+    expect(dialog.textContent).toContain('348.9k')
+    expect(dialog.textContent).toContain('High')
+
+    const second = within(dialog).getByRole('button', { name: /verify composer queued redesign/ })
+    await fireEvent.click(second)
+    expect(dialog.textContent).toContain('$0.0421')
+    expect(dialog.textContent).toContain('17')
+  })
+
+  it('opens the agent activity view on row click and goes back to the list', async () => {
+    const onSelectHelper = vi.fn()
+    const thread = helperThread({
+      id: 'h1',
+      title: 'verify changes tree viewer',
+      agent: 'gentle-ai-verify',
+      items: [
+        toolItem('c1', 'shell', { args: { command: 'pwd' } }),
+        saidItem('The workspace root is ready.'),
+      ],
+    })
+    render(AgentsDialog, {
+      props: { open: true, helpers: HELPERS, panel: PANEL, helperThread: thread, onSelectHelper },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    expect(onSelectHelper).toHaveBeenCalledWith('h1')
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: /verify changes tree viewer/ }))
+    expect(within(dialog).getByRole('region', { name: 'Activity' })).toBeTruthy()
+    expect(dialog.textContent).toContain('The workspace root is ready.')
+    expect(dialog.textContent).toContain('shell')
+    expect(within(dialog).queryByRole('button', { name: /verify composer queued redesign/ })).toBeNull()
+
+    expect(within(dialog).getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true')
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Agents' }))
+    expect(within(dialog).getByRole('button', { name: /verify composer queued redesign/ })).toBeTruthy()
+  })
+
+
+
+  it('switches to the Jobs tab, lists the background jobs and shows the selected job output', async () => {
+    const withOutput = panelView({
+      ...PANEL,
+      job_output: {
+        job: PANEL.jobs!.jobs[0],
+        output: '✓ lint\n\n✓ typecheck',
+        truncated: true,
+      },
+    })
+    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: withOutput } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
+    // The Trabajos tab is a full-width job detail like gentle-gpui: label,
+    // status, time, exit code and the selected job's output tail.
+    expect(dialog.textContent).toContain('Tauri dev app with composer redesign')
+    expect(dialog.textContent).toContain('exited')
+    expect(dialog.textContent).toContain('23m 39s')
+    expect(dialog.textContent).toContain('0')
+    expect(dialog.textContent).toContain('✓ lint')
+    expect(dialog.textContent).toContain('✓ typecheck')
+    expect(dialog.textContent).toContain('Earlier output was truncated.')
+  })
+
+  it('draws honest empty states and closes from its own control', async () => {
+    const onClose = vi.fn()
+    render(AgentsDialog, { props: { open: true, helpers: null, panel: null, onClose } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    expect(within(dialog).getByText('No agents in this chat')).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
+    expect(within(dialog).getByText('No background jobs in this chat')).toBeTruthy()
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+})

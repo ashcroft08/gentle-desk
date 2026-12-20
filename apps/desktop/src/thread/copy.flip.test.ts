@@ -17,6 +17,7 @@ import type {
 import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { setLanguage } from '../i18n/language.svelte'
 import Thread from './Thread.svelte'
+import WorkingLine from './WorkingLine.svelte'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -85,6 +86,9 @@ describe('a drawn thread', () => {
         mark: 'Working',
       },
     })
+    // The turn's own clock and word live in the composer dock since the status row
+    // moved there; the thread keeps the activity line under the last message.
+    render(WorkingLine, { props: { mark: 'Working' } })
 
     expect(screen.getByText('Model error')).toBeTruthy()
     expect(screen.getByText('Assistant is replying')).toBeTruthy()

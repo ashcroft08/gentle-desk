@@ -42,6 +42,12 @@ export interface HomeCopy {
   othersTitle: string
   /** What to do instead, under a folder that is gone (sheet A2). */
   pickAnother: string
+  /** The workspace picker action: choose a folder, add it and start a chat there. */
+  addWorkspace: string
+  /** Its small explanation under the action. */
+  addWorkspaceWhy: string
+  /** The empty screen's title before any workspace is configured. */
+  emptyTitle: string
 }
 
 /** English: the words sheets A and A2 draw. */
@@ -56,6 +62,9 @@ const ENGLISH: HomeCopy = {
   recentsTitle: (label) => `Recent chats in ${label}`,
   othersTitle: 'Other workspaces:',
   pickAnother: 'Pick another workspace in the sidebar.',
+  addWorkspace: 'Add workspace',
+  addWorkspaceWhy: 'Pick a folder and start a new chat there.',
+  emptyTitle: 'Start with a workspace',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, nothing left in English. */
@@ -70,6 +79,9 @@ const SPANISH: typeof ENGLISH = {
   recentsTitle: (label) => `Chats recientes de ${label}`,
   othersTitle: 'Otros espacios:',
   pickAnother: 'Elige otro espacio en la barra lateral.',
+  addWorkspace: 'Agregar workspace',
+  addWorkspaceWhy: 'Elige una carpeta y empieza un chat ahí.',
+  emptyTitle: 'Empieza con un workspace',
 }
 
 /** The welcome's own words in `language`, the whole dictionary at once. */

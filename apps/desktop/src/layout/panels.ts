@@ -20,11 +20,11 @@ export interface PanelRange {
   default: number
 }
 
-/** The user's limits: sidebar 220-420, status 280-560; thread 260-560 (default 360). */
+/** The user's limits: sidebar 220-420, status 280-560; thread 260-900 (default 360). */
 export const PANEL_RANGES: Record<PanelKey, PanelRange> = {
   sidebar: { min: 220, max: 420, default: 280 },
   status: { min: 280, max: 560, default: 320 },
-  thread: { min: 260, max: 560, default: 360 },
+  thread: { min: 260, max: 900, default: 360 },
 }
 
 export const DEFAULT_PANEL_WIDTHS: PanelWidths = {

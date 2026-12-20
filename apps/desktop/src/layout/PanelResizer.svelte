@@ -79,6 +79,6 @@
   .resizer:hover::after, .resizer.dragging::after, .resizer:focus-visible::after { background: var(--accent); }
   .resizer:focus-visible { outline: none; }
   .resizer.sidebar { left: calc(var(--sidebar-w, 280px) - 4px); }
-  .resizer.status { right: calc(var(--status-w, 320px) - 4px); }
-  .resizer.thread { right: calc(min(var(--thread-w, 360px), 55%) - 4px); }
+  .resizer.status { right: calc(var(--status-w, 320px) + var(--rail-w, 44px) - 4px); }
+  .resizer.thread { right: auto; left: -4px; }
 </style>

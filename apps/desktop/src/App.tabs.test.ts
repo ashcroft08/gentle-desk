@@ -13,11 +13,11 @@ import { helperRow, helpersPanel } from './test-support/helpers'
 import { helperThread, saidItem } from './test-support/helper-thread'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from './test-support/tauri-mock'
 import { chatProfile } from './test-support/chat-profile'
-import { agentClock, changesView, panelView } from './test-support/panel'
+import { changesView, jobView, jobsView, panelView } from './test-support/panel'
 import { chatCopy } from './chat/copy'
-import { helpersCopy, threadHeading } from './helpers/copy'
 import { panelCopy } from './panel/copy'
 import { profileCopy } from './profile/copy'
+import { agentsCopy } from './panel/agents-copy'
 import App from './App.svelte'
 
 vi.mock('@tauri-apps/api/core', () => import('./test-support/tauri-mock').then((m) => m.coreModule()))
@@ -26,11 +26,9 @@ vi.mock('@tauri-apps/api/event', () => import('./test-support/tauri-mock').then(
 /** The header's own words (S11). */
 const headerWords = chatCopy('en')
 
-/** The agent thread's own words: its Back control says where it goes (S11). */
-const threadWords = helpersCopy('en')
-
 /** The status panel's own words. */
 const panelWords = panelCopy('en')
+const agentsWords = agentsCopy('en')
 
 /** A state with the foreground chat open and its helpers panel filled. */
 function open(over: Parameters<typeof viewState>[0] = {}) {
@@ -67,12 +65,33 @@ function usageButton(): HTMLElement {
   return screen.getByRole('button', { name: headerWords.usageToggle })
 }
 
-/** The status panel's toggle: its name carries how many agents run (S11). */
+/** The right rail's panel toggle (the arrow, shell-rail-pickers-modal T5). */
 function panelToggle(): HTMLElement {
-  return screen.getByRole('button', { name: new RegExp(`^${panelWords.label}`) })
+  const el = document.querySelector('[data-rail="panel"]')
+  if (!(el instanceof HTMLElement)) throw new Error('no panel rail button')
+  return el
 }
 
-/** The status panel the header's icon draws beside the chat (S1). */
+/** The right rail's Agents button: it opens the Agents modal. */
+function agentsRail(): HTMLElement {
+  const el = document.querySelector('[data-rail="agents"]')
+  if (!(el instanceof HTMLElement)) throw new Error('no Agents rail button')
+  return el
+}
+
+/** The Agents modal over the chat. */
+function agentsDialog(): HTMLElement {
+  return screen.getByRole('dialog', { name: agentsWords.title })
+}
+
+/** Opens the Agents modal from the rail and clicks an agent to its activity tab. */
+async function openActivityFromModal(agent = 'explore'): Promise<void> {
+  await fireEvent.click(agentsRail())
+  const dialog = await waitFor(() => agentsDialog())
+  await fireEvent.click(within(dialog).getByRole('button', { name: new RegExp(agent) }))
+}
+
+/** The status panel beside the chat, holding the view the rail picked. */
 function panelAside(): HTMLElement {
   return screen.getByRole('complementary', { name: panelWords.label })
 }
@@ -90,11 +109,6 @@ function usageDialog(): HTMLElement {
 /** The Profile modal over the chat (modals-views T1). */
 function profileDialog(): HTMLElement {
   return screen.getByRole('dialog', { name: headerWords.profileToggle })
-}
-
-/** The agent thread's lateral drawer beside the chat (modals-views T1). */
-function threadDrawer(): HTMLElement {
-  return screen.getByRole('complementary', { name: threadWords.threadLabel })
 }
 
 afterEach(cleanup)
@@ -117,18 +131,21 @@ describe('the chat, the profile and an agent thread (S11)', () => {
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeTruthy()
   })
 
-  it('holds icon buttons only in the header of an open chat', async () => {
+  it('keeps the chat header minimal and moves the view buttons to the right rail', async () => {
     serveSidebar({ view: open() })
 
     render(App)
 
     await waitFor(() => expect(profileButton()).toBeTruthy())
-    const header = profileButton().closest('header')
-    if (header === null) throw new Error('the view buttons are not in the chat header')
-    // The header keeps icon buttons: the panel draws its own tabs.
+    const header = screen.getByRole('button', { name: 'Toggle sidebar' }).closest('header')
+    if (header === null) throw new Error('the sidebar toggle is not in the chat header')
     expect(within(header).queryByRole('tablist')).toBeNull()
-    expect(within(header).queryByRole('tab')).toBeNull()
-    // The chat is the view: its thread and its composer.
+    expect(within(header).queryByRole('button', { name: headerWords.profileToggle })).toBeNull()
+    expect(within(header).queryByRole('button', { name: headerWords.usageToggle })).toBeNull()
+    const rail = profileButton().closest('nav')
+    if (rail === null) throw new Error('the view buttons are not in the right rail')
+    expect(within(rail).getByRole('button', { name: headerWords.profileToggle })).toBe(profileButton())
+    expect(within(rail).getByRole('button', { name: headerWords.usageToggle })).toBe(usageButton())
     expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
     expect(composer()).toBeTruthy()
     expect(profileButton().getAttribute('aria-pressed')).toBe('false')
@@ -374,80 +391,23 @@ describe('the header Usage modal (header-usage S1)', () => {
 })
 
 describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
-  it('keeps the chat and an open profile modal when an agent drawer opens (S1-S2)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    await fireEvent.click(profileButton())
-    expect(profileDialog()).toBeTruthy()
-    expect(panelAside()).toBeTruthy()
 
-    await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
 
-    fixture.view = withPanel({
-      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-      selected_helper: 'h1',
-      helper_thread: helperThread({ id: 'h1' }),
-    })
-    fixture.push()
-
-    // Each surface keeps its own state: the drawer joins the chat and the modal.
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-    expect(profileDialog()).toBeTruthy()
-    expect(profileButton().getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
-    expect(composer()).toBeTruthy()
-  })
-
-  it('offers resize handles for the sidebar, the status panel and an open agent thread', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
-    })
-    render(App)
-    await waitFor(() => panelAside())
-
-    expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeTruthy()
-    expect(screen.getByRole('separator', { name: 'Resize status panel' })).toBeTruthy()
-    expect(screen.queryByRole('separator', { name: 'Resize agent thread' })).toBeNull()
-
-    fixture.view = withPanel({
-      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-      selected_helper: 'h1',
-      helper_thread: helperThread({ id: 'h1' }),
-    })
-    fixture.push()
-    expect(await screen.findByRole('separator', { name: 'Resize agent thread' })).toBeTruthy()
-
-    await fireEvent.click(panelToggle())
-    await waitFor(() =>
-      expect(screen.queryByRole('separator', { name: 'Resize status panel' })).toBeNull(),
-    )
-    fixture.view = withPanel({
-      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-      selected_helper: null,
-      helper_thread: null,
-    })
-    fixture.push()
-    await waitFor(() =>
-      expect(screen.queryByRole('separator', { name: 'Resize agent thread' })).toBeNull(),
-    )
-  })
-
-  it('starts open on the Agents tab while a chat is in the foreground, and folds and reopens (S3)', async () => {
+  it('starts open on the Files view (Cambios), switches views from the rail, and folds and reopens (S3)', async () => {
     serveSidebar({ view: withPanel() })
     render(App)
     const toggle = await waitFor(() => panelToggle())
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
     const aside = panelAside()
     expect(aside.getAttribute('aria-label')).toBe(panelWords.label)
-    const list = within(aside).getByRole('tablist', { name: panelWords.tabsLabel })
-    expect(within(list).getAllByRole('tab')).toHaveLength(5)
-    expect(within(list).getByRole('tab', { name: /^Changes 2/ })).toBeTruthy()
-    expect(
-      within(list).getByRole('tab', { name: new RegExp(`^${panelWords.tabs.agents}`) }).getAttribute('aria-selected'),
-    ).toBe('true')
+    // The rail owns the tab choice, so the aside draws no tablist.
+    expect(within(aside).queryByRole('tablist')).toBeNull()
+    expect(aside.querySelector('.changes')).not.toBeNull()
+    expect(document.querySelector('[data-rail="files"]')?.getAttribute('aria-pressed')).toBe('true')
+
+    await fireEvent.click(document.querySelector('[data-rail="review"]') as HTMLElement)
+    expect(document.querySelector('[data-rail="review"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(panelAside().querySelector('.sp-body:not([hidden]) .changes')).toBeNull()
 
     await fireEvent.click(toggle)
 
@@ -457,309 +417,116 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     await fireEvent.click(toggle)
 
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(within(panelAside()).getByRole('tablist', { name: panelWords.tabsLabel })).toBeTruthy()
+    expect(panelAside().querySelector('.sp-body:not([hidden]) .changes')).toBeNull()
   })
 
-  it('moves the running agents count onto the panel icon, drawn open or closed (S11)', async () => {
+  it('shows the running helpers in the status row chip and opens the Agents modal from the rail', async () => {
     const fixture = serveSidebar({ view: open() })
     render(App)
 
-    const toggle = await waitFor(() =>
-      screen.getByRole('button', { name: headerWords.panelToggle + ', 1 agent working' }),
-    )
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(panelAside()).toBeTruthy()
-    expect(toggle.querySelector('.sp-count')?.textContent).toBe('1')
+    await waitFor(() => expect(screen.getByRole('button', { name: /Helpers/ })).toBeTruthy())
+    expect(document.querySelector('.work-chips')?.textContent).toContain('1/1')
+    expect(agentsRail().getAttribute('aria-haspopup')).toBe('dialog')
+    expect(agentsRail().getAttribute('aria-expanded')).toBe('false')
 
-    // Open or folded, the badge is there: it reports the chat, not the aside.
-    await fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
-    expect(toggle.querySelector('.sp-count')?.textContent).toBe('1')
+    await fireEvent.click(agentsRail())
+    expect(agentsRail().getAttribute('aria-expanded')).toBe('true')
+    expect(agentsDialog()).toBeTruthy()
+    expect(within(agentsDialog()).getByRole('button', { name: /explore/ })).toBeTruthy()
 
-    // Nothing runs any more: the badge goes and the name loses the count.
+    // Nothing runs any more: the chip drops its running tally.
     fixture.view = open({ helpers: helpersPanel([helperRow('h1')], { running: 0 }) })
     fixture.push()
-
-    await waitFor(() => expect(panelToggle().querySelector('.sp-count')).toBeNull())
+    await waitFor(() => expect(document.querySelector('.work-chips')?.textContent).toContain('0/1'))
   })
 
-  it('opens an agent thread in a lateral drawer while the chat stays visible and usable (S1-S2)', async () => {
+
+
+
+
+
+
+
+
+
+
+
+  it('opens an agent\'s activity inside the Agents modal with no lateral drawer, from the row and the helpers chip', async () => {
     const fixture = serveSidebar({
-      view: withPanel({ helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }) }),
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore', title: 'Inventory of sidebar modules' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1', items: [saidItem('Reading the crate.')] }),
+      }),
     })
     render(App)
-    await waitFor(() => profileButton())
+    await waitFor(() => agentsRail())
 
-    await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
+    await openActivityFromModal('explore')
+    const dialog = agentsDialog()
+    expect(within(dialog).getByRole('tab', { name: agentsWords.tabs.activity }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByRole('region', { name: agentsWords.activity })).toBeTruthy()
+    expect(within(dialog).getByText('Reading the crate.')).toBeTruthy()
+    expect(fixture.intents()).toContainEqual({ type: 'SelectHelper', data: { helper_id: 'h1' } })
+    expect(document.querySelector('.thread-drawer')).toBeNull()
+    expect(screen.queryByRole('complementary', { name: 'Agent thread' })).toBeNull()
+  })
 
-    // The panel card's own selection path, and nothing new is invented.
+  it('opens the Actividad tab from a helper in the composer helpers popover', async () => {
+    const fixture = serveSidebar({
+      view: withPanel({
+        helpers: helpersPanel([helperRow('h1', { agent: 'explore', title: 'Inventory of sidebar modules' })], { running: 1 }),
+        selected_helper: 'h1',
+        helper_thread: helperThread({ id: 'h1', items: [saidItem('Reading the crate.')] }),
+      }),
+    })
+    render(App)
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: /Helpers/ })))
+    const pop = await screen.findByRole('dialog', { name: 'Helpers' })
+    await fireEvent.click(within(pop).getByRole('button', { name: /Inventory of sidebar modules/ }))
+    const dialog = await waitFor(() => agentsDialog())
+    expect(within(dialog).getByRole('tab', { name: agentsWords.tabs.activity }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByText('Reading the crate.')).toBeTruthy()
+    expect(document.querySelector('.thread-drawer')).toBeNull()
+    expect(fixture.intents()).toContainEqual({ type: 'SelectHelper', data: { helper_id: 'h1' } })
+  })
+
+  it('opens a clicked job from the jobs popover, asks its output and shows the tail (S1)', async () => {
+    const job = jobView('j1', {
+      label: 'prueba job 5 segundos',
+      status: 'exited',
+      started_at: 1_000,
+      ended_at: 6_000,
+      exit_code: 0,
+    })
+    const fixture = serveSidebar({
+      view: open({ panel: panelView({ jobs: jobsView([job]) }) }),
+    })
+    render(App)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Background jobs/ })).toBeTruthy())
+
+    await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
+    await fireEvent.click(screen.getByRole('button', { name: /prueba job 5 segundos/ }))
+
+    // The existing Agents modal opens on its Trabajos tab, like gentle-gpui.
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Agents' }))
+    expect(within(dialog).getByRole('tab', { name: 'Jobs' }).getAttribute('aria-selected')).toBe('true')
+    expect(dialog.textContent).toContain('prueba job 5 segundos')
+    expect(dialog.textContent).toContain('Reading job output')
     expect(fixture.intents()).toContainEqual({
-      type: 'SelectHelper',
-      data: { helper_id: 'h1' },
+      type: 'ReadJobOutput',
+      data: { job_id: 'j1' },
     })
 
-    fixture.view = withPanel({
-      helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-      selected_helper: 'h1',
-      helper_thread: helperThread({ id: 'h1', items: [saidItem('Reading the crate.')] }),
+    fixture.view = open({
+      panel: panelView({
+        jobs: jobsView([job]),
+        job_output: { job, output: '✓ lint\n✓ tests', truncated: false },
+      }),
     })
     fixture.push()
-
-    // The thread draws in its own side drawer, not as a modal and not in place
-    // of the chat: the chat, its composer and the panel all stay there.
-    const drawer = await waitFor(() => threadDrawer())
-    expect(drawer.getAttribute('aria-modal')).toBeNull()
-    expect(within(drawer).getByRole('heading', { name: threadWords.threadLabel })).toBeTruthy()
-    expect(within(drawer).getByRole('button', { name: threadWords.closeThread })).toBeTruthy()
-    expect(within(drawer).getByRole('region', { name: threadWords.threadLabel })).toBeTruthy()
-    expect(screen.getByText('Reading the crate.')).toBeTruthy()
-    expect(panelAside()).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Chat thread' })).toBeTruthy()
-    const box = composer() as HTMLTextAreaElement
-    await fireEvent.input(box, { target: { value: 'still typing while the agent works' } })
-    expect(box.value).toBe('still typing while the agent works')
-  })
-
-  it('closes the drawer from its close control and leaves the focus on its card (S2)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    const drawer = await waitFor(() => threadDrawer())
-
-    await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
-
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-    expect(document.activeElement).toBe(
-      within(panelAside()).getByRole('button', { name: /explore/ }),
-    )
-  })
-
-  it('returns focus to the header panel toggle when the drawer closes with its panel folded (S2)', async () => {
-    const helpers = helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 })
-    const fixture = serveSidebar({ view: withPanel({ helpers }) })
-    render(App)
-    await waitFor(() => profileButton())
-    // Fold the panel first; a drawer opened afterwards has no card to land on.
-    await fireEvent.click(panelToggle())
-    expect(screen.queryByRole('complementary', { name: panelWords.label })).toBeNull()
-
-    fixture.view = withPanel({
-      helpers,
-      selected_helper: 'h1',
-      helper_thread: helperThread({ id: 'h1' }),
-    })
-    fixture.push()
-    const drawer = await waitFor(() => threadDrawer())
-
-    await fireEvent.click(within(drawer).getByRole('button', { name: threadWords.closeThread }))
-
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-    expect(document.activeElement).toBe(panelToggle())
-  })
-
-  it('lets an open view modal own Escape before the drawer (S1-S2)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-    await fireEvent.click(usageButton())
-    expect(usageDialog()).toBeTruthy()
-
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(threadDrawer()).toBeTruthy()
-    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
-
-    // The drawer's own Escape comes next, once the modal is gone.
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-  })
-
-  it('toggles the thread with its own card, and goes back on a second click (S12)', async () => {
-    const helpers = helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 })
-    const fixture = serveSidebar({ view: withPanel({ helpers }) })
-    render(App)
-    await waitFor(() => profileButton())
-
-    const card = within(panelAside()).getByRole('button', { name: /explore/ })
-    expect(card.getAttribute('aria-pressed')).toBe('false')
-
-    await fireEvent.click(card)
-    fixture.view = withPanel({
-      helpers,
-      selected_helper: 'h1',
-      helper_thread: helperThread({ id: 'h1' }),
-    })
-    fixture.push()
-
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-    // The card of the open agent is pressed while its thread is the view.
-    expect(within(panelAside()).getByRole('button', { name: /explore/ }).getAttribute('aria-pressed')).toBe('true')
-
-    await fireEvent.click(within(panelAside()).getByRole('button', { name: /explore/ }))
-
-    // One selection, then iced's CloseHelper: the same card opens and closes.
-    expect(intentTypes(fixture.intents()).filter((type) => type === 'SelectHelper')).toHaveLength(1)
-    expect(fixture.intents().at(-1)).toEqual({ type: 'CloseHelper' })
-
-    fixture.view = withPanel({ helpers })
-    fixture.push()
-
-    await waitFor(() => expect(composer()).toBeTruthy())
-    expect(screen.queryByRole('region', { name: threadWords.threadLabel })).toBeNull()
-  })
-
-  it('draws no back arrow in the thread: the card is the switch (S12)', async () => {
-    serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-
-    const region = await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-
-    expect(within(region).queryByRole('button', { name: /back to chat|volver al chat/i })).toBeNull()
-    expect(region.querySelector('.back')).toBeNull()
-  })
-
-  it('closes the thread on Escape, and leaves the focus on its card (S12)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
-
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-    // The pressed card is the landing spot: no focus is left on <body>.
-    expect(document.activeElement).toBe(within(panelAside()).getByRole('button', { name: /explore/ }))
-  })
-
-  it('yields Escape to an open dialog and to a text field (S12)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-
-    // A dialog owns Escape: the thread stays where it is (the header's guard).
-    const dialog = document.createElement('div')
-    dialog.setAttribute('role', 'dialog')
-    document.body.append(dialog)
-    await fireEvent.keyDown(dialog, { key: 'Escape' })
-    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
-    dialog.remove()
-
-    // A text field keeps its own Escape: typing is never thrown away by this.
-    const field = document.createElement('input')
-    document.body.append(field)
-    await fireEvent.keyDown(field, { key: 'Escape' })
-    expect(intentTypes(fixture.intents())).not.toContain('CloseHelper')
-    field.remove()
-
-    // With neither in the way the thread closes.
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-  })
-
-  it('draws the agent own total in the thread, the very number its card shows (S12)', async () => {
-    // One frozen clock for both: the card and the thread read the child's own
-    // startedAt, so they can only ever say one number.
-    const now = Date.now()
-    const spy = vi.spyOn(Date, 'now').mockReturnValue(now)
-    try {
-      serveSidebar({
-        view: withPanel({
-          helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-          selected_helper: 'h1',
-          helper_thread: helperThread({ id: 'h1' }),
-          panel: panelView({ agents: [agentClock('h1', { started_at: now - 88_000 })] }),
-        }),
-      })
-      render(App)
-      await waitFor(() => profileButton())
-      const region = await waitFor(() =>
-        screen.getByRole('region', { name: threadWords.threadLabel }),
-      )
-
-      const card = within(panelAside()).getByRole('button', { name: /explore/ })
-      expect(card.textContent).toContain('1m 28s')
-      const line = region.querySelector('.ht-work') as HTMLElement
-      expect(line).toBeTruthy()
-      expect(line.textContent).toContain('1m 28s')
-    } finally {
-      spy.mockRestore()
-    }
-  })
-
-  it('closes the thread when the panel is hidden (S12)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    await waitFor(() => profileButton())
-    await waitFor(() => screen.getByRole('region', { name: threadWords.threadLabel }))
-
-    // The panel's own icon: hiding the aside takes its open thread with it.
-    await fireEvent.click(panelToggle())
-
-    expect(fixture.intents()).toContainEqual({ type: 'CloseHelper' })
-    expect(panelToggle().getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it('still stops the agent whose thread is open, and no other (helper-stop S2)', async () => {
-    const fixture = serveSidebar({
-      view: withPanel({
-        helpers: helpersPanel([helperRow('h1', { agent: 'explore' })], { running: 1 }),
-        selected_helper: 'h1',
-        helper_thread: helperThread({ id: 'h1' }),
-      }),
-    })
-    render(App)
-    const stop = await waitFor(() =>
-      screen.getByRole('button', {
-        name: threadWords.stopNamed(threadHeading('explore', 'Inventory of sidebar modules')),
-      }),
-    )
-
-    await fireEvent.click(stop)
-
-    expect(fixture.intents()).toContainEqual({
-      type: 'StopHelper',
-      data: { helper_id: 'h1' },
-    })
+    await waitFor(() => expect(dialog.textContent).toContain('✓ tests'))
+    expect(screen.queryByRole('dialog', { name: 'Background jobs' })).toBeNull()
   })
 
   it('keeps the panel open across a push that moves no panel slice (S8)', async () => {
@@ -772,6 +539,6 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     fixture.view = withPanel()
     fixture.push()
 
-    await waitFor(() => expect(within(panelAside()).getByRole('tab', { name: /^Changes 2/ })).toBeTruthy())
+    await waitFor(() => expect(panelAside().querySelector('.changes')).not.toBeNull())
   })
 })

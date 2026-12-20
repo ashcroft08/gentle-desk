@@ -543,6 +543,13 @@ pub struct PhoneChatDetailView {
     /// case and `0` means nothing waits.
     pub dialogs: u32,
     pub agents: PhoneAgentsView,
+    /// How many prompts of this chat wait above its composer, up to two
+    /// (composer-queued-redesign S2): the phone's dock allows a second send and
+    /// waits at the cap. Optional so a snapshot written before it existed reads
+    /// as `0`.
+    #[serde(default)]
+    #[specta(optional)]
+    pub queued_prompts: u32,
     /// The chat's own Tareas tab (phone-todo T1/S1), projected from the same
     /// `panel.todo` the desktop panel draws and in the desktop's own shapes
     /// ([`PanelTodoView`]): the phone and the window show one list, never a
@@ -782,6 +789,13 @@ pub enum UiIntent {
     EnsureStarted {
         chat_id: String,
     },
+    /// Take one waiting prompt back into the composer (composer-queued-redesign
+    /// S2): it leaves that chat's queue and the shell restores its attached
+    /// images and marker references into the draft. Nothing is sent.
+    TakeQueuedPrompt {
+        chat_id: String,
+        id: u32,
+    },
     /// Start a NEW chat in the workspace at `path`: what the header's New
     /// session button (D2) and a workspace's own new-chat icon (D3) send. The
     /// web side decides which workspace is the current one and names it; the
@@ -866,6 +880,11 @@ pub enum UiIntent {
     StopUpdateRun,
     /// Clear the finished update run's block from the pane.
     ClearUpdateRun,
+    /// Install or manage packages with a user-typed pi command line, rewritten
+    /// to gentle-shell and streamed into the update-run bash block.
+    RunPackageInstall {
+        line: String,
+    },
     /// Start the child of a chat that died again and reopen it (S3).
     RestartChat {
         chat_id: String,
@@ -911,6 +930,11 @@ pub enum UiIntent {
     /// Back from a helper's thread to the helpers list: the same intent the
     /// iced panel's Back sends (`crates/ui/src/app.rs`).
     CloseHelper,
+    /// Read one background job's bounded output tail for the foreground chat;
+    /// the answer travels back on [`PanelView::job_output`].
+    ReadJobOutput {
+        job_id: String,
+    },
     /// Stop the RUNNING helper whose thread is open (helper-stop S2): one helper,
     /// never the chat. The id is the one [`HelperRowView::id`] carried, and the
     /// reducer only stops a helper of the foreground chat that is running and is
@@ -1960,6 +1984,9 @@ pub enum UpdateRunActionView {
     /// in-app with captured output into the same `update_run` slice, so Settings
     /// draws it as a bash block instead of opening a terminal window.
     InstallD2,
+    /// A package install line the user typed in the Packages section: the pi
+    /// command is rewritten to gentle-shell and streamed into the same run block.
+    InstallPackage,
 }
 
 /// How one provider's `auth check` stands: the four states the shell reports.
@@ -3003,6 +3030,14 @@ pub struct PanelJobsView {
     pub jobs: Vec<PanelJobView>,
 }
 
+/// One job's bounded output tail from `get_job_output`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelJobOutputView {
+    pub job: PanelJobView,
+    pub output: String,
+    pub truncated: bool,
+}
+
 /// The receipt-driven-development mode in effect (S7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "kebab-case")]
@@ -3079,11 +3114,39 @@ pub struct PanelAgentClockView {
 /// the chat on screen and never a row of the one the user left. An absent tab is
 /// a tab that draws nothing (or its dash), which is exactly how a child that does
 /// not serve the panel degrades.
+/// One subagent of the panel's live `agents` section (shell-rail-pickers-modal
+/// T1): the safe projection the Agents modal draws beside the helpers rows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelAgentDetailView {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub step: String,
+    pub model: String,
+    pub thinking: Option<String>,
+    pub tokens: f64,
+    pub cost: f64,
+}
+
+/// The panel's live subagents section: the items plus the session spend.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PanelAgentsView {
+    pub items: Vec<PanelAgentDetailView>,
+    pub active: u32,
+    pub runs: u32,
+    pub tokens: f64,
+    pub cost: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
 pub struct PanelView {
     pub todo: Option<PanelTodoView>,
     pub changes: Option<PanelChangesView>,
     pub jobs: Option<PanelJobsView>,
+    /// The last job output tail the desk asked for, when a job was opened.
+    #[serde(default)]
+    #[specta(optional)]
+    pub job_output: Option<PanelJobOutputView>,
     pub review: Option<PanelReviewView>,
     /// One clock per agent the Agentes tab draws (status-panel S10), keyed by the
     /// id of the helpers row that draws the card. The cards themselves stay the
@@ -3098,6 +3161,9 @@ pub struct PanelView {
     #[serde(default)]
     #[specta(optional)]
     pub agents: Option<Vec<PanelAgentClockView>>,
+    /// The live subagents with model, thinking and spend from the child's
+    /// snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
+    pub agent_details: Option<PanelAgentsView>,
 }
 
 /// The failure the child's voice slice reported (voice-dictation S2), as its own
@@ -3471,6 +3537,69 @@ pub struct ThreadWindowView {
 /// A chat's stderr reason lines are not a slice of their own: the app keeps them
 /// in a bounded ring but exposes them only as the reason of the death notice, so
 /// they reach the web side inside [`NoticeView::text`] and nowhere else.
+/// One prompt waiting above the composer (composer-queued-redesign S2): the id
+/// the page edits it by, and the exact text it will send when its turn comes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct QueuedPromptView {
+    /// The id the edit takes it back by; unique within a run.
+    pub id: u32,
+    /// The exact prompt text that waits (the file paths it carries included).
+    pub text: String,
+}
+
+/// The workspace's files as the Cambios explorer lists them
+/// (changes-tree-viewer T1): paths relative to the chat's folder, normalized
+/// with `/`, sorted, capped, ignore-aware when the folder is a git worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceTreeView {
+    /// The workspace folder the list belongs to (display path).
+    pub folder: String,
+    /// The folder's display name (its last segment).
+    pub name: String,
+    /// Every file under the folder, relative and normalized with `/`.
+    pub files: Vec<String>,
+    /// The folder held more files than the contract's cap: the list is cut.
+    pub truncated: bool,
+}
+
+/// One workspace file read for the preview drawer (changes-tree-viewer T1):
+/// bounded, UTF-8 lossy text, with binary and truncation flagged instead of
+/// invented content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceFileView {
+    /// The path requested, normalized with `/`.
+    pub path: String,
+    /// The file's text; empty when the file is binary.
+    pub content: String,
+    /// The file's real size in bytes, saturated to `u32`.
+    pub size: u32,
+    /// The file was larger than the preview cap: only the first bytes are read.
+    pub truncated: bool,
+    /// The file holds NUL bytes in its first probe and is not shown as text.
+    pub binary: bool,
+}
+
+/// One workspace text file saved from the editor drawer (file-preview-editor
+/// T1): the normalized path and the bytes written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceWriteView {
+    /// The path written, normalized with `/`.
+    pub path: String,
+    /// The bytes written to disk.
+    pub size: u32,
+}
+
+/// One previewable document (PDF, image) inside a workspace folder, served
+/// through the tokenized gentle-media protocol with HTTP Range support.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct WorkspaceMediaView {
+    pub path: String,
+    pub mime: String,
+    /// Opaque `gentle-media` URL served from disk with HTTP Range support.
+    pub url: String,
+    pub size: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ViewState {
     /// The chosen appearance of the whole window, as the app config remembers
@@ -3644,6 +3773,10 @@ pub struct ViewState {
     /// refused. A shell-owned line like [`ViewState::workspace_notice`]: the
     /// shell reads the files, so the shell is what says no.
     pub images_notice: Option<String>,
+    /// The prompts of the FOREGROUND chat waiting above the composer, in FIFO
+    /// order (composer-queued-redesign S2): up to two, editable, never in the
+    /// thread until their turn comes. Empty with no foreground chat.
+    pub queued_prompts: Vec<QueuedPromptView>,
     /// What the composer's model chip shows, for the foreground chat's child
     /// (0.1.11). A no-foreground-chat run shows nothing, so the chip is part of
     /// the chat panel, not the window.

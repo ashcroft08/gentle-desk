@@ -25,19 +25,17 @@
     ChatActivityMark,
     ChatItemView_Serialize as ChatItem,
     MessageView,
-    SessionModeView_Serialize as SessionModeView,
     ThreadWindowView,
     UserIndexView,
   } from '../contract/bindings'
-  import { dispatchIntent } from '../bridge'
   import { language } from '../i18n/language.svelte'
   import Activity from './Activity.svelte'
   import Message from './Message.svelte'
   import ReasoningRow from './ReasoningRow.svelte'
   import ThreadLane from './ThreadLane.svelte'
   import ToolCard from './ToolCard.svelte'
-  import WorkingLine from './WorkingLine.svelte'
   import { threadCopy } from './copy'
+  import { thinkingVisible } from './thinking.svelte'
   import { createMarkdownCache } from './markdown'
   import { createRowMemo, type Row } from './rows'
   import { nearBottom, nextScrollTop } from './scroll'
@@ -48,9 +46,8 @@
     visible = true,
     scrollTop = $bindable(0),
     mark = null,
-    sessionMode = null,
     provisional = false,
-    userIndex = null, threadWindow = null, folder = null,
+    userIndex = null, threadWindow = null, folder = null, onOpenFile = null,
   }: {
     /** The same chat's whole transcript: text, reasoning and tool rows. */
     items?: ChatItem[]
@@ -67,9 +64,6 @@
     scrollTop?: number
     /** What the chat is doing: the activity line under the last message follows it. */
     mark?: ChatActivityMark | null
-    /** That chat's session permission mode, or `null` when nothing answered
-     * (composer-dock T3c): the status line draws no control for a `null`. */
-    sessionMode?: SessionModeView | null
     /** Whether the rows above came from the session file rather than from the
      * child (chat-open-latency T1): drawn, and never acted on. */
     provisional?: boolean
@@ -82,6 +76,8 @@
     threadWindow?: ThreadWindowView | null
     /** The foreground chat's folder, for opening local paths a reply names. */
     folder?: string | null
+    /** Opens a workspace document in the app's preview drawer. */
+    onOpenFile?: ((path: string) => void) | null
   } = $props()
 
   /** The thread's own words in the language the app holds (0.2.0, S3/D4). */
@@ -89,20 +85,6 @@
 
   /** The one cache of this thread: per message id, only the growing tail renders. */
   const cache = createMarkdownCache()
-
-  // The chats whose mode this thread already asked for (composer-dock T3c). The
-  // read belongs to a chat, not to a push: the thread asks ONCE, the first time
-  // that chat's mark is live (`Opening` is not live yet), and no later render
-  // asks again. A chat that comes back is still the chat it was.
-  const askedForMode = new Set<string>()
-
-  $effect(() => {
-    const chat = foregroundChat
-    const live = mark !== null && mark !== 'Opening'
-    if (!live || chat === null || askedForMode.has(chat)) return
-    askedForMode.add(chat)
-    void dispatchIntent({ type: 'ReadSessionMode', data: { chat_id: chat } })
-  })
 
   /** The scroll container. */
   let box: HTMLElement | null = $state(null)
@@ -241,19 +223,16 @@
     <div class="thread-in">
       {#each rows as row (row.id)}
         {#if row.kind === 'message'}
-          <Message message={row.message} html={row.html} {provisional} {folder} />
+          <Message message={row.message} html={row.html} {provisional} {folder} {onOpenFile} />
         {:else if row.kind === 'thinking'}
-          <ReasoningRow item={row.thinking} />
+          {#if thinkingVisible.current}
+            <ReasoningRow item={row.thinking} />
+          {/if}
         {:else}
           <ToolCard tool={row.tool} />
         {/if}
       {/each}
       <Activity {mark} />
-      <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
-           reasoning row's anatomy and the web's own clock on its left while the
-           chat works, the session mode control on its right (T3c) always - the row
-           is PERMANENT, so the mode is reachable while the chat is idle too. -->
-      <WorkingLine {mark} chatId={foregroundChat} {sessionMode} />
     </div>
     {#if streaming}
       <!-- The only live region of the thread: the reply bodies stay out of it, so

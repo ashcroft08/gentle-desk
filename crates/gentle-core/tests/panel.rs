@@ -9,11 +9,12 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
+use gentle_core::chat::fold_panel;
 use gentle_core::rpc::panel::{
-    read_changes, read_jobs, read_review_mode, read_snapshot, ChangeMark, PanelMethod,
-    PanelOutcome, PanelSnapshot, ReviewEffective, ReviewSource, TodoMark, GET_CHANGES,
-    GET_REVIEW_MODE, GET_SNAPSHOT, JOBS_UPDATE_EVENT, LIST_JOBS, PANEL_SECTIONS,
-    REVIEW_MODE_CHANGED_EVENT, SESSION_SNAPSHOT_EVENT,
+    is_job_output_request_id, job_output_request, read_changes, read_jobs, read_review_mode,
+    read_snapshot, ChangeMark, PanelMethod, PanelOutcome, PanelSnapshot, ReviewEffective,
+    ReviewSource, TodoMark, GET_CHANGES, GET_REVIEW_MODE, GET_SNAPSHOT, JOBS_UPDATE_EVENT,
+    LIST_JOBS, PANEL_SECTIONS, REVIEW_MODE_CHANGED_EVENT, SESSION_SNAPSHOT_EVENT,
 };
 use gentle_core::rpc::{
     ChannelReply, DesktopChannel, DesktopClient, DesktopRequest, NoAnswer, SCHEMA,
@@ -77,15 +78,18 @@ fn client(channel: &Arc<FakeChannel>) -> DesktopClient<Arc<FakeChannel>> {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn the_snapshot_request_names_the_four_sections_the_panel_draws() {
-    assert_eq!(PANEL_SECTIONS, ["todo", "changes", "jobs", "review"]);
+fn the_snapshot_request_names_the_five_sections_the_panel_draws() {
+    assert_eq!(
+        PANEL_SECTIONS,
+        ["todo", "changes", "jobs", "review", "agents"]
+    );
     let request = PanelMethod::Snapshot
         .request(1)
         .expect("the desk's own request");
     assert_eq!(request.method(), GET_SNAPSHOT);
     assert_eq!(
         *request.params(),
-        json!({"sections": ["todo", "changes", "jobs", "review"]}),
+        json!({"sections": ["todo", "changes", "jobs", "review", "agents"]}),
         "a snapshot read names exactly the sections the panel projects"
     );
 }
@@ -571,4 +575,42 @@ fn a_null_review_member_clears_the_sidebar_status_and_keeps_the_mode() {
         .answer(PanelMethod::Snapshot, &json!({"review": null}))
         .expect("an explicit null review is a valid clear");
     assert!(panel.review_status.is_none());
+}
+
+#[test]
+fn a_job_output_read_carries_the_id_and_its_response_folds_into_the_panel() {
+    let request = job_output_request("job-9").expect("a valid request");
+    assert_eq!(request.method(), "get_job_output");
+    assert_eq!(request.params(), &json!({ "id": "job-9" }));
+    assert!(is_job_output_request_id(request.request_id()));
+    assert!(!is_job_output_request_id("desk-panel-get_job_output-1"));
+
+    let payload = json!({
+        "schema": SCHEMA,
+        "kind": "response",
+        "requestId": request.request_id(),
+        "ok": true,
+        "data": {
+            "job": {
+                "id": "job-9",
+                "label": "prueba job 5 segundos",
+                "status": "exited",
+                "startedAt": 1000,
+                "endedAt": 6000,
+                "exitCode": 0
+            },
+            "output": "hola\nmundo",
+            "truncated": true
+        }
+    });
+    let raw = json!({
+        "widgetKey": "gentle-desktop-rpc",
+        "widgetLines": [payload.to_string()]
+    });
+    let folded = fold_panel(PanelSnapshot::default(), &raw);
+    let output = folded.job_output.expect("the job output answer");
+    assert_eq!(output.job.id, "job-9");
+    assert_eq!(output.job.label, "prueba job 5 segundos");
+    assert_eq!(output.output, "hola\nmundo");
+    assert!(output.truncated);
 }

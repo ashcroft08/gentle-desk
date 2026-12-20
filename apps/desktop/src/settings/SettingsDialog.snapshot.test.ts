@@ -6,7 +6,8 @@
 // the user presses "Check again".
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
+import Sidebar from '../sidebar/Sidebar.svelte'
 import type { SettingsSnapshot_Serialize as SettingsSnapshot } from '../contract/bindings'
 import { intents, openSettings, pane, pick, snapshotOf } from '../test-support/settings'
 import {
@@ -82,7 +83,8 @@ describe('the Settings dialog and its one read', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: CLOSE }))
     await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
 
-    await fireEvent.click(await within(document.body).findByRole('button', { name: 'Settings' }))
+    cleanup()
+    render(Sidebar, { props: { settingsOpen: true } })
     await within(document.body).findByRole('dialog')
 
     await vi.waitFor(() => expect(loads()).toBe(2))

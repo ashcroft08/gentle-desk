@@ -141,17 +141,30 @@ describe('view A, the resume screen', () => {
     expect(described).not.toBeNull()
     expect(described?.textContent).toContain('This folder no longer exists.')
     expect(described?.textContent).toContain('Pick another workspace in the sidebar.')
-    // No other action is invented for a folder that cannot host a chat.
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    // The primary action is disabled for that gone folder; adding another
+    // workspace stays available as the way out.
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Add workspace' })).toBeTruthy()
   })
 
-  it('keeps the old empty-state line when no workspace is configured', () => {
+  it('offers the folder picker when no workspace is configured', async () => {
+    setHandler('add_workspace', () => viewState())
     render(Home, { props: { welcome: welcomeView({ last: null }) } })
 
     expect(screen.getByRole('img', { name: 'The gentle-shell rose' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Start with a workspace' })).toBeTruthy()
     expect(screen.getByText(HINT)).toBeTruthy()
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add workspace' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: 'Add workspace' }))
+    expect(handlerArgs('add_workspace')).toHaveLength(1)
+  })
+
+  it('opens the folder picker from the dashboard to add a workspace and start a chat', async () => {
+    setHandler('add_workspace', () => viewState())
+    render(Home, { props: { welcome: welcomeView() } })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add workspace' }))
+    expect(handlerArgs('add_workspace')).toHaveLength(1)
   })
 
   it('draws nothing at all when a chat is open, which is what a null slice means', () => {

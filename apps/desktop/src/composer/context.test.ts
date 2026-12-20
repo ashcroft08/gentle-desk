@@ -54,6 +54,10 @@ describe('the context chip', () => {
 
   it('keeps the tokens and the window as the chip hover, not in the way', () => {
     expect(chipOf(READING, EN)).toMatchObject({ title: '70k / 200k tokens' })
+    // A million is an uppercase M, never the lowercase m that reads as minutes.
+    expect(chipOf({ tokens: 58_000, percent: 6, window: 1_000_000 }, EN)).toMatchObject({
+      title: '58k / 1M tokens',
+    })
     // A known token count without a window still says what it can.
     expect(chipOf(usage({ tokens: 950 }), EN)).toMatchObject({ title: '950 tokens' })
     // A compaction leaves nothing to describe, so there is no hover text.

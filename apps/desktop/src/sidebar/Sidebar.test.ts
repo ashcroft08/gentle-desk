@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { handlerArgs, resetTauriMock, viewState, workspaceRow, chatRow } from '../test-support/tauri-mock'
 import { serveSidebar, type SidebarFixture } from '../test-support/sidebar'
 import Sidebar from './Sidebar.svelte'
@@ -108,55 +108,48 @@ describe('Sidebar', () => {
     await vi.waitFor(() => expect(handlerArgs('add_workspace').length).toBe(1))
   })
 
-  it('marks the run Preview in the footer, with the promise in its tooltip', async () => {
-    fixture = serveSidebar({ view: viewState({ total_sessions: 0 }) })
+  it('writes the running app version in the footer, not Preview', async () => {
+    fixture = serveSidebar({ view: viewState({ total_sessions: 0, app_version: '0.19.0' }) })
     render(Sidebar)
 
-    const chip = await screen.findByText('Preview')
-    expect(chip.getAttribute('title')).toBe(
-      'Preview: under active development - fixes ship fast',
-    )
+    const chip = await waitFor(() => {
+      const found = document.querySelector('.foot .version-chip') as HTMLElement | null
+      expect(found?.textContent).toContain('v0.19.0')
+      return found!
+    })
+    expect(chip).toBeTruthy()
+    expect(screen.queryByText('Preview')).toBeNull()
   })
 
-  it('keeps the footer to the Preview chip, the Engram brain and the Settings gear', async () => {
+  it('leaves Settings and Engram out of the sidebar footer: the right rail owns them', async () => {
+    fixture = serveSidebar({
+      view: viewState({
+        total_sessions: 0,
+        shell: { launcher_found: true, install: { type: 'Idle' } },
+      }),
+      appVersion: '0.19.0',
+    } as never)
+    render(Sidebar)
+
+    await vi.waitFor(() => expect(document.querySelector('.foot .version-chip')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Engram memory' })).toBeNull()
+  })
+
+  it('opens the Engram viewer when the rail asks it to and closes it from the modal', async () => {
     fixture = serveSidebar({
       view: viewState({
         total_sessions: 0,
         shell: { launcher_found: true, install: { type: 'Idle' } },
       }),
     })
-    const { container } = render(Sidebar)
-
-    const gear = await screen.findByRole('button', { name: 'Settings' })
-    const brain = screen.getByRole('button', { name: 'Engram memory' })
-    const chip = screen.getByText('Preview')
-    const foot = container.querySelector('.foot')
-    expect(foot).not.toBeNull()
-    expect(foot?.contains(chip)).toBe(true)
-    expect(foot?.contains(brain)).toBe(true)
-    expect(foot?.contains(gear)).toBe(true)
-    // The two controls that live in the Settings dialog now are not drawn until
-    // the user opens it.
-    expect(screen.queryByRole('button', { name: /^Theme: / })).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Home' })).toBeNull()
-  })
-
-  it('opens the Engram viewer from the footer brain and returns focus on close', async () => {
-    fixture = serveSidebar({
-      view: viewState({
-        total_sessions: 0,
-        shell: { launcher_found: true, install: { type: 'Idle' } },
-      }),
-    })
-    render(Sidebar)
-
-    const brain = await screen.findByRole('button', { name: 'Engram memory' })
-    await fireEvent.click(brain)
+    render(Sidebar, { props: { engramOpen: true } })
     const dialog = await screen.findByRole('dialog', { name: 'Engram' })
     expect(dialog.querySelector('.vm-head.title-large')).not.toBeNull()
     expect(within(dialog).getByRole('combobox', { name: 'Projects' })).toBeTruthy()
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-    await vi.waitFor(() => expect(document.activeElement).toBe(brain))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Engram' })).toBeNull())
   })
+
 })

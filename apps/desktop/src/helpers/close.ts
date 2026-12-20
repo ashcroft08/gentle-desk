@@ -35,7 +35,7 @@ export function closesThread(event: KeyboardEvent): boolean {
  */
 export function focusAgentCard(id: string): void {
   const card = Array.from(document.querySelectorAll<HTMLElement>('[data-agent-id]')).find(
-    (element) => element.dataset.agentId === id,
+    (element) => element.dataset.agentId === id && element.closest('[hidden]') === null,
   )
   if (card !== undefined) {
     card.focus()
@@ -43,7 +43,7 @@ export function focusAgentCard(id: string): void {
   }
   // No card on screen (the panel is folded): the header's panel toggle is the
   // control that brings the agents back.
-  document.querySelector<HTMLElement>('[data-panel-toggle]')?.focus()
+  document.querySelector<HTMLElement>('[data-rail="agents"]')?.focus()
 }
 
 /**

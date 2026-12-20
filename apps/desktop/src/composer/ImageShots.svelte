@@ -1,6 +1,9 @@
 <script lang="ts">
   // The thumbnails of the images the chat holds before the send, each with its
   // own way to take it away (the composer's own anatomy, unchanged by T4).
+  // composer-queued-redesign S1: the tiles live INSIDE the composer box, as
+  // gentle-shell-gpui draws them - a numbered `#N` badge matching the `[img#N]`
+  // chip in the text, and the name on the hover.
   import type { ImageView } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
 
@@ -19,9 +22,10 @@
 </script>
 
 <ul class="shots">
-  {#each images as image (image.id)}
+  {#each images as image, index (image.id)}
     <li class="shot">
       <img class="thumb" src={image.preview_url} alt={image.name} title={image.name} />
+      <span class="n" aria-hidden="true">#{index + 1}</span>
       <button
         class="take"
         type="button"

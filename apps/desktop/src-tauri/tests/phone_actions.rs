@@ -423,7 +423,11 @@ fn a_send_that_waits_for_a_working_slot_says_so() {
         Vec::new(),
         "the slot is taken, so nothing goes out yet"
     );
-    assert_eq!(phone.said(B), vec!["esperá tu turno".to_owned()]);
+    assert_eq!(
+        phone.said(B),
+        Vec::<String>::new(),
+        "the waiting prompt stays above the composer, not in the thread"
+    );
 }
 
 #[test]
@@ -445,8 +449,8 @@ fn a_send_to_a_chat_that_is_working_is_queued_and_dispatched_when_the_turn_ends(
     );
     assert_eq!(
         phone.said(B),
-        vec!["otra cosa".to_owned()],
-        "the message is accepted into that chat's thread as waiting"
+        Vec::<String>::new(),
+        "the waiting message stays out of that chat's thread until release"
     );
 
     let (_, released) = phone.holder.fold_event(Input::ChatEvent {
@@ -463,10 +467,15 @@ fn a_send_to_a_chat_that_is_working_is_queued_and_dispatched_when_the_turn_ends(
         }),
         "the queued message goes out when the turn ends: {released:?}"
     );
+    assert_eq!(
+        phone.said(B),
+        vec!["otra cosa".to_owned()],
+        "the user row lands in the thread at release"
+    );
 }
 
 #[test]
-fn a_send_while_a_prompt_waits_for_a_slot_is_refused_as_working() {
+fn a_send_while_two_prompts_wait_for_a_slot_is_refused_as_working() {
     let phone = Phone::start();
     phone.holder.fold_input(Input::SetWorkingCap(1));
     phone.working(A);
@@ -476,19 +485,28 @@ fn a_send_while_a_prompt_waits_for_a_slot_is_refused_as_working() {
     );
     assert_eq!(body_of(&first), r#"{"ok":true,"queued":true}"#);
     phone.taken();
-
     let second = phone.post(
         "/api/send",
         &format!(r#"{{"chat":"{}","text":"segundo"}}"#, Phone::id(B)),
     );
-
-    assert_eq!(status_of(&second), 423, "`{second}`");
     assert_eq!(
         body_of(&second),
+        r#"{"ok":true,"queued":true}"#,
+        "up to two prompts wait per chat"
+    );
+
+    let third = phone.post(
+        "/api/send",
+        &format!(r#"{{"chat":"{}","text":"tercero"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&third), 423, "`{third}`");
+    assert_eq!(
+        body_of(&third),
         "the agent is working; try again when the turn ends"
     );
     assert_eq!(phone.taken(), Vec::new());
-    assert_eq!(phone.said(B), vec!["primero".to_owned()]);
+    assert_eq!(phone.said(B), Vec::<String>::new());
 }
 
 #[test]

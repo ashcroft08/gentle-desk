@@ -1,150 +1,206 @@
 <script lang="ts">
-  // The panel's Cambios section (status-panel S5): how many files the worktree
-  // changed and by how many lines, the worktree labels the child sent (never a
-  // path), and one row per file with its status letter and its two counts.
-  import type { PanelView_Serialize as PanelView } from '../contract/bindings'
+  // The panel's Cambios section (status-panel S5; changes-tree-viewer S1/S2): a
+  // workspace file explorer - the folder's name, a search box, a virtualized tree
+  // of files with change dots, and a footer with the git branch and the change
+  // totals. The branch left the composer: it belongs to change review, not to
+  // writing a message.
+  //
+  // The tree is a flat index from Rust (bounded, ignore-aware) and only expanded
+  // folders are flattened and rendered (fixed 26px rows, virtualized window), so
+  // a 20k-file workspace stays smooth. Search filters the same flat index without
+  // another read.
+  import type {
+    BranchView,
+    FolderView,
+    PanelChangeMark,
+    PanelView,
+  } from '../contract/bindings'
+  import { workspaceTree } from './workspace-bridge'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
-  import { CHANGE_LETTERS } from './format'
+  import { changeRows } from './changes-rows'
+  import ChangesFooter from './ChangesFooter.svelte'
+  import ChangesHeader from './ChangesHeader.svelte'
+  import ChangesTree from './ChangesTree.svelte'
+  import {
+    buildTree,
+    normalizeTreePath,
+    searchFiles,
+    visibleRows,
+  } from './file-tree'
 
-  let { panel = null }: { panel?: PanelView | null } = $props()
+  let {
+    panel = null,
+    folder = null,
+    branch = null,
+    openPath = null,
+    onOpenFile = () => {},
+  }: {
+    /** The sections the foreground chat's child answered. */
+    panel?: PanelView | null
+    /** The workspace folder the explorer lists; `null` before one exists. */
+    folder?: FolderView | null
+    /** The branch of that folder, drawn in the footer; `null` outside a repo. */
+    branch?: BranchView | null
+    /** The file open in the preview drawer, highlighted in the tree. */
+    openPath?: string | null
+    /** A file was clicked: the shell opens it in the lateral drawer. */
+    onOpenFile?: (path: string) => void
+  } = $props()
 
-  const copy = $derived(panelCopy(language.current))
+  const panelWords = $derived(panelCopy(language.current))
   const changes = $derived(panel?.changes ?? null)
+
+  // The file listing the explorer draws: loaded per folder and kept while the
+  // panel stays mounted, refreshed only when the reader asks.
+  type Listing =
+    | { status: 'idle' }
+    | { status: 'loading'; folder: string }
+    | { status: 'ready'; folder: string; files: string[]; truncated: boolean }
+    | { status: 'failed'; folder: string }
+  let listing = $state<Listing>({ status: 'idle' })
+  const cache = new Map<string, { files: string[]; truncated: boolean }>()
+  let reload = $state(0)
+  let requestSeq = 0
+
+  async function load(path: string, force: boolean): Promise<void> {
+    if (!force) {
+      const cached = cache.get(path)
+      if (cached !== undefined) {
+        listing = { status: 'ready', folder: path, ...cached }
+        return
+      }
+    }
+    const token = ++requestSeq
+    listing = { status: 'loading', folder: path }
+    const view = await workspaceTree(path)
+    if (token !== requestSeq) return
+    if (view === null) {
+      listing = { status: 'failed', folder: path }
+      return
+    }
+    const next = { files: view.files, truncated: view.truncated }
+    cache.set(path, next)
+    listing = { status: 'ready', folder: path, ...next }
+  }
+
+  /** Open folders, by path. A plain record keeps Svelte's reactivity simple. */
+  let expanded = $state<Record<string, boolean>>({})
+  /** Search box; filters the flat index without another read. */
+  let query = $state('')
+
+  let lastFolder: string | null | undefined = undefined
+  $effect(() => {
+    const path = folder?.path ?? null
+    const forced = reload
+    const changedFolder = path !== lastFolder
+    lastFolder = path
+    if (changedFolder) {
+      query = ''
+      expanded = {}
+    }
+    if (path === null) {
+      requestSeq += 1
+      listing = { status: 'idle' }
+      return
+    }
+    if (forced && !changedFolder) cache.delete(path)
+    void load(path, forced !== 0 && !changedFolder)
+    return () => {
+      requestSeq += 1
+    }
+  })
+
+  function refresh(): void {
+    const path = folder?.path ?? null
+    if (path === null) return
+    cache.delete(path)
+    reload += 1
+  }
+
+  const files = $derived(listing.status === 'ready' ? listing.files : [])
+  const truncated = $derived(listing.status === 'ready' ? listing.truncated : false)
+
+  const changedMap = $derived.by(() => {
+    const map = new Map<string, PanelChangeMark>()
+    for (const file of changes?.files ?? []) {
+      map.set(normalizeTreePath(file.path), file.mark)
+    }
+    return map
+  })
+  const allPaths = $derived(
+    Array.from(new Set([...files, ...changedMap.keys()])).sort((a, b) => a.localeCompare(b)),
+  )
+  const nodes = $derived(buildTree(files, changedMap))
+  const expandedSet = $derived(new Set(Object.keys(expanded).filter((key) => expanded[key])))
+  const treeRows = $derived(visibleRows(nodes, expandedSet))
+  const canCollapse = $derived(Object.values(expanded).some(Boolean))
+
+  const searching = $derived(query.trim() !== '')
+  const hits = $derived(searching ? searchFiles(allPaths, query, 300) : [])
+  const rows = $derived(changeRows(searching, hits, treeRows, changedMap))
+  const treeState = $derived(
+    folder === null
+      ? 'no-folder'
+      : listing.status === 'loading' || listing.status === 'idle'
+        ? 'loading'
+        : listing.status === 'failed'
+          ? 'failed'
+          : searching && rows.length === 0
+            ? 'no-matches'
+            : !searching && rows.length === 0
+              ? 'no-files'
+              : 'rows',
+  )
+
+  function toggleDir(path: string): void {
+    expanded = { ...expanded, [path]: !expanded[path] }
+  }
+
+  function collapseAll(): void {
+    expanded = {}
+  }
+
+  const totalChanges = $derived(
+    changes === null ? null : { added: changes.added, deleted: changes.deleted },
+  )
+  const rootName = $derived(folder?.name ?? changes?.roots[0]?.label ?? '')
+  const branchName = $derived(branch !== null && branch.name !== '' ? branch.name : null)
 </script>
 
-{#if changes === null}
-  <p class="sp-empty">{copy.empty.changes}</p>
-{:else}
-  <p class="sp-sum">
-    <span class="sp-sum-n">{copy.fileCount(changes.count)}</span>
-    <span class="sp-add">+{changes.added}</span>
-    <span class="sp-del">-{changes.deleted}</span>
-  </p>
-  {#if changes.roots.length > 0}
-    <p class="sp-worktree">{copy.worktrees(changes.roots.map((root) => root.label))}</p>
+<div class="changes">
+  <ChangesHeader
+    {folder}
+    {rootName}
+    loading={listing.status === 'loading'}
+    {query}
+    {canCollapse}
+    onQuery={(value) => (query = value)}
+    onRefresh={refresh}
+    onCollapseAll={collapseAll}
+  />
+  <ChangesTree
+    {rows}
+    kind={treeState}
+    {truncated}
+    {query}
+    folderPath={folder?.path ?? null}
+    {openPath}
+    onToggle={toggleDir}
+    onOpen={onOpenFile}
+  />
+
+  {#if changes !== null && (changes.truncated || changes.counts_pending)}
+    <p class="ch-note">{panelWords.listNote(changes.truncated, changes.counts_pending)}</p>
   {/if}
-  {#if changes.files.length === 0}
-    <p class="sp-empty">{copy.empty.changes}</p>
-  {:else}
-    <ul class="sp-list">
-      {#each changes.files as file (file.path)}
-        <li class="sp-file" data-mark={file.mark}>
-          <span class="sp-file-mark" aria-hidden="true">{CHANGE_LETTERS[file.mark]}</span>
-          <span class="sp-file-path">{file.path}</span>
-          <span class="sp-add">+{file.added}</span>
-          <span class="sp-del">-{file.deleted}</span>
-        </li>
-      {/each}
-    </ul>
+  {#if changes !== null && changes.roots.length > 1}
+    <p class="ch-note">{panelWords.worktrees(changes.roots.map((root) => root.label))}</p>
   {/if}
-  {#if changes.truncated || changes.counts_pending}
-    <p class="sp-note">{copy.listNote(changes.truncated, changes.counts_pending)}</p>
-  {/if}
-{/if}
+
+  <ChangesFooter {branch} {branchName} {changes} {totalChanges} />
+</div>
 
 <style>
-  /* 01-panel.html's `.sum`, on the Cambios column: the count, then the two
-     column totals the shell has always drawn green and red. */
-  .sp-sum {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 2px 0 6px;
-  }
-
-  .sp-sum-n {
-    color: var(--text);
-    font-size: 15px;
-    font-weight: 700;
-  }
-
-  .sp-add,
-  .sp-del {
-    padding: 1px 7px;
-    border-radius: 999px;
-    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .sp-add {
-    color: var(--success);
-    background: color-mix(in srgb, var(--success) 14%, transparent);
-  }
-
-  .sp-del {
-    color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 14%, transparent);
-  }
-
-  .sp-worktree {
-    display: inline-block;
-    max-width: 100%;
-    margin: 0 0 10px;
-    padding: 2px 8px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--muted);
-    font-size: 11.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sp-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .sp-file {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface2);
-    font-size: 12px;
-  }
-
-  .sp-file:hover {
-    border-color: var(--muted);
-  }
-
-  .sp-file-mark {
-    flex: none;
-    width: 12px;
-    color: var(--warning);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .sp-file[data-mark='added'] .sp-file-mark,
-  .sp-file[data-mark='untracked'] .sp-file-mark {
-    color: var(--success);
-  }
-
-  .sp-file[data-mark='deleted'] .sp-file-mark {
-    color: var(--danger);
-  }
-
-  .sp-file-path {
-    flex: 1;
-    min-width: 0;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sp-empty,
-  .sp-note {
-    color: var(--faint);
-    font-size: 12px;
-    padding: 10px 4px;
-  }
+  .changes { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 8px; }
+  .ch-note { margin: 0; padding: 4px 2px; color: var(--faint); font-size: 11.5px; line-height: 1.45; flex: none; }
 </style>

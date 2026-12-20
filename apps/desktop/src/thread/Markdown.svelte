@@ -11,10 +11,12 @@
   let {
     html = '',
     folder = null,
+    onOpenFile = null,
   }: {
     html?: string
     /** The foreground chat's folder, against which relative paths resolve. */
     folder?: string | null
+    onOpenFile?: ((path: string) => void) | null
   } = $props()
 
   const parts = $derived(splitMarkdown(html))
@@ -25,8 +27,8 @@
      navigates the view. -->
 <div
   class="md"
-  onclick={(event) => linkClickHandler(event, folder)}
-  onauxclick={(event) => linkClickHandler(event, folder)}
+  onclick={(event) => linkClickHandler(event, folder, onOpenFile)}
+  onauxclick={(event) => linkClickHandler(event, folder, onOpenFile)}
   role="presentation"
 >
   {#each parts as part (part.key)}

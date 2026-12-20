@@ -40,7 +40,6 @@ const READY: ModelChipView = {
 }
 
 const FOLDER = { name: 'gentle-desk', path: 'C:\\Users\\josep\\dev\\gentle-desk' }
-const BRANCH = { name: 'feat/0.7.0-transcript', path: FOLDER.path }
 const USAGE = { tokens: 70_000, percent: 35, window: 200_000 }
 const { keysHint: KEYS } = composerCopy('en')
 
@@ -56,17 +55,16 @@ function draw() {
   return render(Composer, { props: { chat: 'c1', chip: READY, contextUsage: USAGE, folder: FOLDER } })
 }
 describe('the dock', () => {
-  it('puts the context rail above the box, outside its border', () => {
+  it('puts the context chip in the composer row, inside the box, with no rail above it', () => {
     const { container } = draw()
 
-    const rail = container.querySelector('.composer-dock > .ctx-rail')
-    expect(rail).toBeTruthy()
-    // The stage wraps the box so the recording pill can float over it.
-    const stage = rail?.nextElementSibling
-    expect(stage?.className).toBe('composer-stage')
-    expect(stage?.querySelector('form.composer')).toBeTruthy()
-    // Outside the border: the box holds the input and the row, nothing else.
-    expect(container.querySelector('.composer .ctx-rail')).toBeNull()
+    // No context rail above the box any more: the gauge+percent chip sits in the
+    // row and its details live in the popover it opens.
+    expect(container.querySelector('.ctx-rail')).toBeNull()
+    const row = container.querySelector('.composer .row') as HTMLElement
+    const chip = row.querySelector('.ctx-wrap .ctx-chip')
+    expect(chip).toBeTruthy()
+    expect(chip?.textContent).toContain('35%')
   })
 
   it('keeps the key hint below the box, outside the form', () => {
@@ -88,7 +86,7 @@ describe('the dock', () => {
     // what the message runs ON, the hairline, where it runs, and Send.
     // The microphone sits between the flexible space and Send (voice-dictation
     // T2, sheet A): its own quiet button, in the row's normal shape.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     const clip = row.querySelector('.grp .att')
     expect(clip).not.toBeNull()
     expect(row.querySelector('.grp .chip')).not.toBeNull()
@@ -106,40 +104,7 @@ describe('the dock', () => {
     expect(row.querySelector('[data-glyph="branch"]')).toBeNull()
   })
 
-  it('draws the branch after the folder, inside the one group that names the place', () => {
-    const { container } = render(Composer, {
-      props: { chat: 'c1', chip: READY, folder: FOLDER, branch: BRANCH },
-    })
-    const row = container.querySelector('.composer .row') as HTMLElement
-    const parts = Array.from(row.children).map((child) => child.className)
 
-    // What the message runs ON, then where it runs - the folder and the branch
-    // on it, in that order, inside ONE group - and Send.
-    // The microphone sits between the flexible space and Send (voice-dictation
-    // T2, sheet A): its own quiet button, in the row's normal shape.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
-    const place = row.querySelectorAll('.grp')[2] as HTMLElement
-    expect(place.querySelector('.folder')).not.toBeNull()
-    expect(place.querySelector('.branch')).not.toBeNull()
-    expect(row.querySelectorAll('.vsep')).toHaveLength(1)
-    expect((place.querySelector('.branch') as HTMLElement).textContent?.trim()).toBe(BRANCH.name)
-  })
-
-  it('leaves the branch out for a folder no repository holds, with no gap either', () => {
-    // R3: no repo means no chip at all, so the row keeps its folder and its
-    // flexible space and nothing stands where the branch would have been.
-    const { container } = render(Composer, {
-      props: { chat: 'c1', chip: READY, folder: FOLDER, branch: null },
-    })
-    const row = container.querySelector('.composer .row') as HTMLElement
-    const parts = Array.from(row.children).map((child) => child.className)
-
-    // The microphone sits between the flexible space and Send (voice-dictation
-    // T2, sheet A): its own quiet button, in the row's normal shape.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
-    expect(row.querySelector('.grp .branch')).toBeNull()
-    expect(row.querySelectorAll('.vsep')).toHaveLength(1)
-  })
 
   // The maintainer's screenshot (L11): the row read as one big rectangle, so each
   // of its three acts is a quiet chip with its own border. jsdom lays nothing
@@ -148,7 +113,7 @@ describe('the dock', () => {
     const { container } = draw()
     const groups = container.querySelectorAll('.composer .row > .grp')
 
-    expect(groups).toHaveLength(3)
+    expect(groups).toHaveLength(4)
     expect(rule('.composer .row .grp')).not.toContain('background')
     expect(rule('.composer .row .grp')).not.toContain('border-radius')
     expect(rule('.composer .row .grp')).not.toContain('padding')
@@ -170,11 +135,11 @@ describe('the dock', () => {
     expect(reset).toContain('border-radius: 0')
   })
 
-  it('draws no context chip in the row any more: the rail is the only reading', () => {
+  it('draws the context control in the row, not the old rail above the box', () => {
     const { container } = draw()
 
-    expect(container.querySelector('.ctx')).toBeNull()
-    expect(container.querySelector('.bar')).toBeNull()
+    expect(container.querySelector('.composer .row .ctx-chip')).toBeTruthy()
+    expect(container.querySelector('.ctx-rail')).toBeNull()
   })
 
   it('keeps the row together when a chat has no folder to name', () => {
@@ -184,7 +149,7 @@ describe('the dock', () => {
 
     // The microphone sits between the flexible space and Send (voice-dictation
     // T2, sheet A): its own quiet button, in the row's normal shape.
-    expect(parts).toEqual(['grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
+    expect(parts).toEqual(['grp', 'grp', 'grp', 'grp', 'grow', 'ib mic', 'ic fill tip-r'])
     expect(container.querySelector('.grp .folder')).toBeNull()
   })
 })

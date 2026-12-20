@@ -616,8 +616,8 @@ mod tests {
         );
         assert_eq!(
             holder.images().pending(chat.as_str()).len(),
-            1,
-            "the pending image waits for the released user prompt"
+            0,
+            "the queued prompt parks its image until the release takes it"
         );
         let ChatCommand::Send {
             rpc: control_rpc, ..

@@ -151,14 +151,16 @@ export function createImageMarkers(
         }
       }
       const known = new Set(knownIds)
+      // A restored draft (an edited queued prompt) already carries its markers;
+      // an image whose marker is already there must not be inserted twice.
+      const base = open === null ? '' : untrack(() => store.text(open))
       const fresh = images
         .map((view, index) => ({ id: view.id, n: index + 1 }))
-        .filter((entry) => !known.has(entry.id))
+        .filter((entry) => !known.has(entry.id) && !base.includes(markerOf(entry.n)))
       knownIds = current
       if (fresh.length === 0 || open === null) return
       const caret = captured
       captured = undefined
-      const base = untrack(() => store.text(open))
       const inserted = insertMarkers(
         base,
         caret?.start ?? null,

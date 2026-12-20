@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('a drawn sidebar', () => {
   it('flips its own words in the same tick, with no push and no restart', async () => {
     setLanguage('en')
-    serveSidebar({ view: viewState({ list_status: { type: 'Complete' }, total_sessions: 0 }) })
+    serveSidebar({ view: viewState({ list_status: { type: 'Complete' }, total_sessions: 0, app_version: '0.19.0' }) })
     render(Sidebar)
 
     expect(await screen.findByText('No workspaces yet')).toBeTruthy()
@@ -40,12 +40,8 @@ describe('a drawn sidebar', () => {
     // The empty state's own way forward and the header's own icon: one word,
     // drawn twice.
     expect(screen.getAllByRole('button', { name: 'New workspace' })).toHaveLength(2)
-    expect(screen.getByText('Preview').getAttribute('title')).toBe(
-      'Preview: under active development - fixes ship fast',
-    )
-    // The gear's own name is the Settings dialog's word, read in this language:
-    // the seam T6 recorded is closed here, so the gear is never half Spanish.
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
+    // The footer carries the running app version, not Preview (shell-rail T5).
+    expect(document.querySelector('.foot .version-chip')?.textContent).toContain('v0.19.0')
 
     setLanguage('es')
     await tick()
@@ -54,10 +50,7 @@ describe('a drawn sidebar', () => {
     expect(screen.getByRole('complementary', { name: 'Espacios de trabajo' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Nueva sesión' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'Nuevo espacio de trabajo' })).toHaveLength(2)
-    expect(screen.getByText('Vista previa').getAttribute('title')).toBe(
-      'Vista previa: en desarrollo activo; las correcciones llegan rápido',
-    )
-    expect(screen.getByRole('button', { name: 'Ajustes' })).toBeTruthy()
+    expect(document.querySelector('.foot .version-chip')?.textContent).toContain('v0.19.0')
 
     setLanguage('en')
   })
@@ -98,39 +91,6 @@ describe('a drawn sidebar', () => {
     setLanguage('en')
   })
 
-  it('flips the gear name while an update waits, dot and news and all', async () => {
-    setLanguage('en')
-    serveSidebar({
-      view: viewState({
-        total_sessions: 2,
-        updates: {
-          status: 'Ready',
-          desk: { current: '0.1.14', latest: '0.1.14', update_available: false },
-          pi: { current: '1.5.2', latest: '1.5.2', update_available: false },
-          shell: { current: '4.7.0', latest: '4.8.0', update_available: true },
-          packages: { available: false, behind: [], unknown: false, truncated: false, unchecked: false, checked: null },
-        },
-      }),
-      rows: [workspaceRow('one'), chatRow('a', { title: TITLE })],
-      total: 2,
-    })
-    render(Sidebar)
-
-    // The Settings word is the dialog's (settings/copy.ts) and the news is the
-    // sidebar's: one word, one owner, and the two flip together.
-    expect(
-      await screen.findByRole('button', { name: 'Settings - an update is available' }),
-    ).toBeTruthy()
-
-    setLanguage('es')
-    await tick()
-
-    expect(
-      screen.getByRole('button', { name: 'Ajustes - hay una actualización disponible' }),
-    ).toBeTruthy()
-
-    setLanguage('en')
-  })
 
   it('flips the inline rename input and the confirm dialog it offers', async () => {
     setLanguage('en')

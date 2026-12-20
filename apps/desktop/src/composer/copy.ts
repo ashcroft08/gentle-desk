@@ -20,10 +20,11 @@
 // dash the context chip draws and the token detail (`tokens` is the same word in
 // both languages, so it is a format, not copy).
 import type { AttachmentRejectView, LanguageView } from '../contract/bindings'
+import { EFFORT_EN, EFFORT_ES, type EffortCopy } from './effort-copy'
 import { VOICE_EN, VOICE_ES, type VoiceCopy } from './voice-copy'
 
 /** The composer's own words for one language. */
-export interface ComposerCopy {
+export interface ComposerCopy extends EffortCopy {
   /** The prompt box's accessible name and its placeholder (the artboard's). */
   messageLabel: string
   messagePlaceholder: string
@@ -55,6 +56,7 @@ export interface ComposerCopy {
    * covers both. The rest are functions because each carries a name or a count.
    */
   attachFiles: string
+  folderAddWorkspace: string
   attachedFiles: string
   removeFile: string
   outsideWorkspace: string
@@ -81,6 +83,16 @@ export interface ComposerCopy {
   contextLabel: (percent: number) => string
   /** The chip's name when there is no percentage to read (the dash state). */
   contextHidden: string
+  /** The context popover: its title and the three rows it draws. */
+  contextTitle: string
+  contextUsedTokens: string
+  contextWindow: string
+  contextUsage: string
+  /** The queued prompts above the composer: the list's name, the edit action
+   * and the reason Send waits when two are already waiting. */
+  queuedListLabel: string
+  editQueued: string
+  queuedLimitReason: string
   /** The microphone's own words (voice-dictation T2), in `./voice-copy`. */
   voice: VoiceCopy
 }
@@ -101,6 +113,7 @@ const ENGLISH: ComposerCopy = {
   dropHint: 'Drop to attach',
   removeImage: 'Remove',
   attachFiles: 'Attach files',
+  folderAddWorkspace: 'Add workspace…',
   attachedFiles: 'Attached files',
   removeFile: 'Remove',
   outsideWorkspace: 'outside the workspace',
@@ -123,11 +136,19 @@ const ENGLISH: ComposerCopy = {
   sidebarToggle: 'Toggle sidebar',
   modelLabel: 'Model',
   levelLabel: 'Thinking level',
+  ...EFFORT_EN,
   modelsLoading: 'Loading models...',
   modelsEmpty: 'No models are available for this chat.',
   modelsUnavailable: 'Models unavailable:',
   contextLabel: (percent) => `Context used: ${percent} percent of the model's window`,
   contextHidden: 'Context usage is not known right now',
+  contextTitle: 'Context',
+  contextUsedTokens: 'Used tokens',
+  contextWindow: 'Context window',
+  contextUsage: 'Usage',
+  queuedListLabel: 'Queued messages',
+  editQueued: 'Edit',
+  queuedLimitReason: 'Two messages are already queued. Edit one to make room.',
   voice: VOICE_EN,
 }
 
@@ -148,6 +169,7 @@ const SPANISH: typeof ENGLISH = {
   dropHint: 'Suelta para adjuntar',
   removeImage: 'Quitar',
   attachFiles: 'Adjuntar archivos',
+  folderAddWorkspace: 'Agregar workspace…',
   attachedFiles: 'Archivos adjuntos',
   removeFile: 'Quitar',
   outsideWorkspace: 'fuera del workspace',
@@ -170,11 +192,19 @@ const SPANISH: typeof ENGLISH = {
   sidebarToggle: 'Mostrar u ocultar la barra lateral',
   modelLabel: 'Modelo',
   levelLabel: 'Nivel de pensamiento',
+  ...EFFORT_ES,
   modelsLoading: 'Cargando modelos...',
   modelsEmpty: 'No hay modelos disponibles para este chat.',
   modelsUnavailable: 'Modelos no disponibles:',
   contextLabel: (percent) => `Contexto usado: ${percent} por ciento de la ventana del modelo`,
   contextHidden: 'El uso del contexto no se conoce ahora mismo',
+  contextTitle: 'Contexto',
+  contextUsedTokens: 'Tokens usados',
+  contextWindow: 'Ventana de contexto',
+  contextUsage: 'Uso',
+  queuedListLabel: 'Mensajes en cola',
+  editQueued: 'Editar',
+  queuedLimitReason: 'Ya hay dos mensajes en cola. Edita uno para liberar un lugar.',
   voice: VOICE_ES,
 }
 
@@ -197,7 +227,7 @@ export const CONTEXT_DASH = '\u2013'
  * the detail is a context, not a measurement.
  */
 export function formatTokens(count: number): string {
-  if (count >= 1_000_000) return `${Math.round(count / 100_000) / 10}m`
+  if (count >= 1_000_000) return `${Math.round(count / 100_000) / 10}M`
   if (count >= 1_000) return `${Math.round(count / 1_000)}k`
   return String(count)
 }

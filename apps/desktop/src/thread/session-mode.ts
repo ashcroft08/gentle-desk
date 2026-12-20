@@ -14,6 +14,7 @@
 // (`02-mode-picker.html`, sheet B), which is why it is a rule here instead of a
 // field of the contract's enum.
 import type { SessionModeChoice } from '../contract/bindings'
+import type { IconName } from '../icons/shapes'
 
 /** The four modes the page may ask for, in the order the menu lists them. */
 export const MODE_CHOICES: SessionModeChoice[] = ['normal', 'auto', 'yolo', 'super-yolo']
@@ -37,4 +38,35 @@ export function modeLabel(mode: string): string {
 /** Whether a mode is one of the two the row draws in the danger tone. */
 export function modeIsDanger(mode: string): boolean {
   return mode === 'yolo' || mode === 'super-yolo'
+}
+
+/** The minimalist icon of each mode, as gentle-shell-gpui draws it. */
+export function modeIcon(mode: string): IconName {
+  switch (mode) {
+    case 'auto':
+      return 'model'
+    case 'yolo':
+      return 'zap'
+    case 'super-yolo':
+      return 'flame'
+    default:
+      return 'shield'
+  }
+}
+
+/** The colour role of each mode: quiet for Normal, accent for Auto, warning for
+ * YOLO and danger for Super YOLO. */
+export type ModeTone = 'quiet' | 'accent' | 'warning' | 'danger'
+
+export function modeTone(mode: string): ModeTone {
+  switch (mode) {
+    case 'auto':
+      return 'accent'
+    case 'yolo':
+      return 'warning'
+    case 'super-yolo':
+      return 'danger'
+    default:
+      return 'quiet'
+  }
 }

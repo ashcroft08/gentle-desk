@@ -1,0 +1,80 @@
+<script lang="ts">
+  // The selected agent's live activity inside the Agents modal (gentle-shell-gpui
+  // style): the same reasoning rows, tool calls and replies the agent thread draws,
+  // rendered as a full-height reading column in the modal's main area.
+  import type {
+    HelperThreadItemView_Serialize as Item,
+    HelperThreadView,
+  } from '../contract/bindings'
+  import HelperPrompt from '../helpers/HelperPrompt.svelte'
+  import HelperThreadItem from '../helpers/HelperThreadItem.svelte'
+  import HelperWorkingLine from '../helpers/HelperWorkingLine.svelte'
+  import { language } from '../i18n/language.svelte'
+  import { createMarkdownCache } from '../thread/markdown'
+  import { agentsCopy } from './agents-copy'
+  import { helpersCopy } from '../helpers/copy'
+
+  let {
+    thread = null,
+    startedAt = null,
+  }: {
+    thread?: HelperThreadView | null
+    startedAt?: number | null
+  } = $props()
+
+  const copy = $derived(agentsCopy(language.current))
+  const helperWords = $derived(helpersCopy(language.current))
+  const cache = createMarkdownCache()
+  const items = $derived(thread === null ? [] : (thread.items as Item[]))
+  const rows = $derived.by(() =>
+    items.map((item, index) => ({
+      item,
+      html:
+        item.kind === 'Said' && thread !== null
+          ? cache.htmlFor(`${thread.id}:${index}`, item.text)
+          : '',
+    })),
+  )
+  $effect(() => {
+    if (thread === null) return
+    cache.retain(rows.map((_, index) => `${thread.id}:${index}`))
+  })
+</script>
+
+<section class="ag-activity full">
+  {#if thread === null}
+    <div class="ag-activity-empty">
+      <span class="ag-spin" aria-hidden="true"></span>
+      <span>{copy.activityLoading}</span>
+    </div>
+  {:else}
+    <div class="ag-activity-feed">
+      {#key thread.id}
+        <HelperPrompt prompt={thread.prompt} id={thread.id} cut={thread.prompt_cut} />
+      {/key}
+      {#if thread.dropped > 0}
+        <p class="ag-dropped">{helperWords.droppedLine(thread.dropped)}</p>
+      {/if}
+      {#if rows.length === 0}
+        <p class="ag-act-empty">{copy.activityEmpty}</p>
+      {/if}
+      {#each rows as row, index (index)}
+        <HelperThreadItem item={row.item} html={row.html} />
+      {/each}
+      {#if thread.status === 'Running'}
+        <HelperWorkingLine {startedAt} />
+      {/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .ag-activity.full { display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; }
+  .ag-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 4px 14px 0; display: flex; flex-direction: column; gap: 8px; }
+  .ag-activity-empty { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; padding: 8px 2px; }
+  .ag-spin { width: 12px; height: 12px; border-radius: 999px; border: 2px solid var(--border); border-top-color: var(--accent); animation: ag-spin 0.9s linear infinite; }
+  @keyframes ag-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ag-spin { animation: none; } }
+  .ag-dropped { margin: 0; color: var(--faint); font-size: 11.5px; }
+  .ag-act-empty { margin: 0; color: var(--faint); font-size: 12px; }
+</style>

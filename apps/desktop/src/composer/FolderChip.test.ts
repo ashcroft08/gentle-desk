@@ -1,49 +1,35 @@
-// The folder chip (design/composer-dock S2, R4): the LAST SEGMENT of the chat's
-// working directory - the same name its sidebar row draws - with the whole path
-// only on hover. No box of its own: it is text inside the row's third group, and
-// since the groups wear their own borders (L11) the 1px hairline this component
-// used to lead with is gone - it would only double the group's border.
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/svelte'
+// The composer folder chip is the workspace picker entry: clicking it runs the
+// existing add_workspace flow (folder dialog, add workspace, open a new chat).
+import '../test-support/dom-env'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import FolderChip from './FolderChip.svelte'
+
+vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
+vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
+
+const FOLDER = { name: 'gentle-desk', path: 'C:\\dev\\gentle-desk' }
+
+beforeEach(() => {
+  resetTauriMock()
+})
 
 afterEach(cleanup)
 
-const FOLDER = { name: 'Kallari_Pagina_web', path: '/dev/proyectos/Kallari_Pagina_web' }
-
-describe('the folder chip', () => {
-  it('draws the last segment only, and keeps the whole path on hover', () => {
-    const { container } = render(FolderChip, { props: { folder: FOLDER } })
-    const chip = container.querySelector('.folder') as HTMLElement
-
-    expect(chip.textContent?.trim()).toBe(FOLDER.name)
-    expect(chip.textContent).not.toContain('/dev/proyectos')
-    expect(chip.getAttribute('title')).toBe(FOLDER.path)
+describe('the composer folder chip', () => {
+  it('opens the folder picker to add a workspace and start a chat there', async () => {
+    setHandler('add_workspace', () => viewState())
+    render(FolderChip, { props: { folder: FOLDER } })
+    const button = screen.getByRole('button', { name: 'gentle-desk: Add workspace…' })
+    expect(button.getAttribute('title')).toBe('C:\\dev\\gentle-desk — Add workspace…')
+    await fireEvent.click(button)
+    expect(handlerArgs('add_workspace')).toHaveLength(1)
   })
 
-  it('is text, not a control: nothing to click and nothing to focus', () => {
-    const { container } = render(FolderChip, { props: { folder: FOLDER } })
-
-    expect(container.querySelector('button')).toBeNull()
-    expect(container.querySelector('[tabindex]')).toBeNull()
-  })
-
-  it('draws the folder and its leading hairline, the only separator again', () => {
-    const { container } = render(FolderChip, { props: { folder: FOLDER } })
-    const parts = Array.from(container.children).map((child) => child.className)
-
-    expect(parts).toEqual(['vsep', 'folder'])
-  })
-
-  it('draws nothing at all when there is no folder', () => {
+  it('draws nothing without a folder to name', () => {
     const { container } = render(FolderChip, { props: { folder: null } })
-
-    expect(container.children).toHaveLength(0)
-  })
-
-  it('treats a folder with no name as no folder', () => {
-    const { container } = render(FolderChip, { props: { folder: { name: '', path: '/' } } })
-
-    expect(container.children).toHaveLength(0)
+    expect(container.querySelector('.folder')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

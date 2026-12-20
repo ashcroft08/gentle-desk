@@ -54,13 +54,13 @@ fn a_send_queued_while_working_keeps_its_images_until_dispatch_and_then_carries_
     );
     assert_eq!(
         view.images.len(),
-        1,
-        "the pending image is not cleared before the queued message dispatches"
+        0,
+        "the waiting prompt takes its image out of the composer"
     );
     assert_eq!(
         holder.images().pending(chat.as_str()).len(),
-        1,
-        "and the pending-images store still holds it"
+        0,
+        "the image is parked with its queued prompt, not left in pending"
     );
 
     let (_, released) = holder.fold_event(Input::ChatEvent {
@@ -99,6 +99,81 @@ fn a_send_queued_while_working_keeps_its_images_until_dispatch_and_then_carries_
         holder.images().pending(chat.as_str()).is_empty(),
         "only dispatch clears the pending-images store"
     );
+
+    // composer-queued-redesign S2: editing a waiting prompt restores its image
+    // into the composer so the composer sees it again, matching the marker.
+    let dir2 = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path2 = scratch_png(dir2.path(), "edit.png");
+    let (holder, chat) = opened();
+    holder.attach_images(std::slice::from_ref(&path2));
+    holder.fold_input(Input::ChatEvent {
+        chat: chat.clone(),
+        event: RpcEvent::AgentStart,
+    });
+    let (view, _) = holder.dispatch_commands(UiIntent::SendPrompt {
+        text: "con [img#1]".into(),
+    });
+    let id = view
+        .queued_prompts
+        .first()
+        .map(|prompt| prompt.id)
+        .expect("the prompt waits with an id");
+    assert!(view.images.is_empty(), "the composer let go of its image");
+
+    let (edited, _) = holder.dispatch_commands(UiIntent::TakeQueuedPrompt {
+        chat_id: chat.as_str().to_owned(),
+        id,
+    });
+
+    assert_eq!(
+        edited.queued_prompts.len(),
+        0,
+        "the prompt leaves the queue"
+    );
+    assert_eq!(
+        edited.images.len(),
+        1,
+        "the edited prompt's image is back in the composer"
+    );
+    assert_eq!(
+        edited.images[0].name, "edit.png",
+        "and it is the same image, so the restored [img#1] marker still names it"
+    );
+}
+
+#[test]
+fn parked_images_follow_their_own_queued_prompt_in_fifo_order() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let first = scratch_png(dir.path(), "first.png");
+    let second = scratch_png(dir.path(), "second.png");
+    let images = Images::default();
+    images.attach(Language::En, CHAT, std::slice::from_ref(&first));
+    images.park(CHAT, 1);
+    images.attach(Language::En, CHAT, std::slice::from_ref(&second));
+    images.park(CHAT, 2);
+    assert!(images.pending(CHAT).is_empty());
+
+    let one = images.take(CHAT);
+    let two = images.take(CHAT);
+    assert_eq!(one.len(), 1);
+    assert_eq!(two.len(), 1);
+    assert_eq!(one[0].name, "first.png");
+    assert_eq!(two[0].name, "second.png");
+}
+
+#[test]
+fn unparking_returns_a_waiting_prompts_images_to_the_composer_front() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_png(dir.path(), "edit.png");
+    let images = Images::default();
+    images.attach(Language::En, CHAT, std::slice::from_ref(&path));
+    images.park(CHAT, 9);
+    assert!(images.pending(CHAT).is_empty());
+
+    assert!(images.unpark(CHAT, 9));
+    assert_eq!(images.pending(CHAT).len(), 1);
+    assert_eq!(images.pending(CHAT)[0].name, "edit.png");
+    assert!(!images.unpark(CHAT, 9), "an id taken once is gone");
 }
 
 #[test]

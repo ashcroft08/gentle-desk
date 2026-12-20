@@ -13,72 +13,38 @@
   // sends as the row's own rename intent. The house has no pencil glyph in
   // `icons/shapes.ts`, so the artboard's Lucide outline is inlined here.
   //
-  // S11 drew the rest of the row: the sidebar toggle, the title, the Perfil button
-  // (the person glyph that replaces the tablist's third tab), a hairline, and the
-  // status panel's toggle. The Perfil button is `aria-pressed` while that view
-  // opens that chat's profile modal and a second press closes it (the modal owns
-  // Escape and returns focus here); the panel's icon paints its column while the
-  // panel is drawn and carries the running
-  // agents' count as its badge, in its name too, so the number is never read off a
-  // picture. No shortcut and no footer hint anywhere (S9).
+  // S11 drew the rest of the row; the view buttons moved to the right rail
+  // (shell-rail-pickers-modal T5), leaving the sidebar toggle, the title and the
+  // pencil. No shortcut and no footer hint anywhere (S9).
   //
   // The pencil needs a chat to rename: drawn before the foreground chat reached
   // the shell, there is none. It is then `aria-disabled` and described by the line
   // that says why, so it stays reachable by the keyboard and NOTHING is silently
   // dropped - the field never opens, so no typed name is committed into a void.
   import SidebarToggle from './SidebarToggle.svelte'
-  import HeaderViewToggles from './HeaderViewToggles.svelte'
-  import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
-  import { RENAME_WHY_ID, chatCopy, panelToggleName } from './copy'
+  import { RENAME_WHY_ID, chatCopy } from './copy'
 
   let {
     title,
-    running = 0,
     collapsed = false,
     canRename = true,
-    panelOpen = false,
-    profileOpen = false,
-    usageOpen = false,
     onToggleSidebar = () => {},
     onRename = () => {},
-    onTogglePanel = () => {},
-    onToggleProfile = () => {},
-    onToggleUsage = () => {},
   }: {
     title: string
-    /** How many helpers run right now, for the panel toggle's badge (S11). */
-    running?: number
     /** Whether the sidebar is collapsed, for the toggle's `aria-expanded`. */
     collapsed?: boolean
     /** Whether there is a chat the pencil can rename (a header drawn before the
      * foreground chat arrives has none). */
     canRename?: boolean
-    /** Whether the status panel is drawn beside the chat, for the toggle's
-     * `aria-pressed` and its two glyphs (status-panel S3). */
-    panelOpen?: boolean
-    /** Whether the profile modal is open, for the Perfil button's
-     * `aria-pressed` and the way-back tip it draws (status-panel S11). */
-    profileOpen?: boolean
-    /** Whether the usage modal is open, for the Usage button's
-     * `aria-pressed` and the way-back tip it draws (header-usage S1). */
-    usageOpen?: boolean
     onToggleSidebar?: () => void
     /** The name the user typed for this chat, once the field commits. */
     onRename?: (name: string) => void
-    /** The user asked for the status panel to open or close (S3). */
-    onTogglePanel?: () => void
-    /** The user asked for the profile modal to open or close (S11). */
-    onToggleProfile?: () => void
-    /** The user asked for the usage modal to open or close (S1). */
-    onToggleUsage?: () => void
   } = $props()
 
   /** The header's own words in the language the app holds (S5). */
   const copy = $derived(chatCopy(language.current))
-
-  /** The panel toggle's name and tip: the panel's word, then the count (S11). */
-  const panelName = $derived(panelToggleName(copy, running))
 
   /** Whether the title is a field right now. */
   let renaming = $state(false)
@@ -170,22 +136,6 @@
     {/if}
   {/if}
   <span class="sp"></span>
-  <HeaderViewToggles {usageOpen} {profileOpen} {onToggleUsage} {onToggleProfile} />
-  <span class="mh-sep" aria-hidden="true"></span>
-  <button
-    type="button"
-    class="ic tip-r"
-    data-panel-toggle
-    aria-label={panelName}
-    aria-pressed={panelOpen}
-    data-tip={panelName}
-    onclick={onTogglePanel}
-  >
-    <Icon name={panelOpen ? 'panel-right-filled' : 'panel-right'} size={18} />
-    {#if running > 0}
-      <span class="sp-count" aria-hidden="true">{running}</span>
-    {/if}
-  </button>
 </header>
 
 <style>
@@ -206,30 +156,9 @@
     opacity: 1;
   }
 
-  /* The artboard's hairline between the Perfil button and the panel's (S11). */
-  .mh-sep {
-    flex: none;
-    width: 1px;
-    height: 18px;
-    background: var(--border);
-  }
 
-  /* The running agents' badge (S11): the accent pill over the panel icon. */
-  .sp-count {
-    position: absolute;
-    top: -4px;
-    right: -5px;
-    display: grid;
-    place-items: center;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--bg);
-    font-size: 10px;
-    font-weight: 700;
-  }
+
+
 
   .pencil {
     display: block;

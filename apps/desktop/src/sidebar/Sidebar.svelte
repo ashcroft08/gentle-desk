@@ -17,13 +17,12 @@
   import NewSessionButton from './NewSessionButton.svelte'
   import SidebarHeader from './SidebarHeader.svelte'
   import SidebarNotices from './SidebarNotices.svelte'
-  import SidebarEngram from './SidebarEngram.svelte'
   import WorkspaceTree from './WorkspaceTree.svelte'
-  import Icon from '../icons/Icon.svelte'
+  import ViewModal from '../dialogs/ViewModal.svelte'
+  import EngramView from '../engram/EngramView.svelte'
+  import { engramCopy } from '../engram/copy'
   import SettingsDialog from '../settings/SettingsDialog.svelte'
-  import { settingsCopy } from '../settings/copy'
   import { appearanceFor } from '../settings/appearance'
-  import { updateWaiting } from '../update/dot'
   import { language } from '../i18n/language.svelte'
   import { EMPTY_WHY_ID, sidebarCopy } from './copy'
   import { workingChats } from '../settings/working'
@@ -46,8 +45,16 @@
   /** Whether the removal dialog is open, and the workspace it is about (S8). */
   let removeOpen = $state(false)
   let removingPath = $state<string | null>(null)
-  /** Whether the Settings dialog is open (settings-dialog S1-S6). */
-  let settingsOpen = $state(false)
+  let {
+    settingsOpen = $bindable(false),
+    engramOpen = $bindable(false),
+  }: {
+    /** Whether the Settings dialog is open (owned by the shell's right rail). */
+    settingsOpen?: boolean
+    /** Whether the Engram viewer is open (owned by the shell's right rail). */
+    engramOpen?: boolean
+  } = $props()
+  const engramWords = $derived(engramCopy(language.current))
   /** The chat row that dialog is about: the one whose Delete the user picked. */
   let deleting = $state<ChatRow | null>(null)
 
@@ -85,11 +92,7 @@
   // The gear's dot (0.1.14): an update is waiting for one of the rows a terminal
   // updates. The dot is decoration; the gear's own name carries the same news in
   // words, so the promise is never the colour alone. The Settings word itself is
-  // the dialog's own (settings/copy.ts), read in the language this run holds, so
   // the gear's name and the dialog's title are one word and flip together.
-  const settings = $derived(settingsCopy(language.current).settings)
-  const updateDot = $derived(updateWaiting(model.view?.updates ?? null))
-  const gearLabel = $derived(updateDot ? copy.updateWaiting(settings) : settings)
 
   // One view, one store: closing the sidebar ends the event listener and drops
   // every cached page.
@@ -262,23 +265,20 @@
     openChats={model.view?.open_chats ?? 0}
     workingChats={workingChats(model.view?.activity)}
   />
-  <!-- The footer keeps the Preview chip and the gear that opens Settings (S1),
-       plus the brain that opens the Engram viewer (engram-view, S1). -->
+  <!-- The footer carries the app version (shell-rail-pickers-modal T5): Engram
+       and Settings moved to the right rail. -->
   <footer class="foot">
-    <span class="preview-chip" title={copy.previewTitle}>{copy.preview}</span>
-    <SidebarEngram label={copy.engram} folder={currentPath} />
-    <button
-      class="ic"
-      type="button"
-      aria-label={gearLabel}
-      title={gearLabel}
-      onclick={() => (settingsOpen = true)}
-    >
-      <Icon name="settings" />
-      {#if updateDot}
-        <!-- A dot, never a number: the gear's name above says it in words. -->
-        <span class="dot" aria-hidden="true"></span>
-      {/if}
-    </button>
+    <span class="version-chip" title={model.view?.app_version ?? ''}>
+      {model.view?.app_version ? `v${model.view.app_version}` : ''}
+    </span>
   </footer>
+  <ViewModal
+    bind:open={engramOpen}
+    title={engramWords.title}
+    closeLabel={engramWords.close}
+    titleLarge
+    engramWide
+  >
+    <EngramView active={engramOpen} folder={currentPath} />
+  </ViewModal>
 </aside>

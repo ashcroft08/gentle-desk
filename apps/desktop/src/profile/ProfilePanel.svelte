@@ -22,11 +22,7 @@
   // panes' (`settings/files-changed.ts`): one read at a time, one queued, and
   // nothing at all once the tab closes. A chat with no id asks for nothing.
   import { dispatchIntent } from '../bridge'
-  import type {
-    ChatProfileApplyConfirmationView as Confirmation,
-    ChatProfileView_Serialize as ChatProfile,
-    ModelChoiceView as Model,
-  } from '../contract/bindings'
+  import type { ChatProfileApplyConfirmationView as Confirmation, ChatProfileView_Serialize as ChatProfile, ModelChoiceView as Model } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { coalesced, type CoalescedRead } from '../settings/files-changed'
   import Icon from '../icons/Icon.svelte'
@@ -43,14 +39,7 @@
     type ProfileWrite,
   } from './write-intents'
 
-  let {
-    chatId = null,
-    view = null,
-    models = [],
-    active = false,
-    closeLabel = '',
-    onClose = undefined,
-  }: {
+  let { chatId = null, view = null, models = [], active = false, closeLabel = '', onClose = undefined }: {
     /** The foreground chat this view belongs to, or `null` while none is open. */
     chatId?: string | null
     /** The profile view Rust pushed for that chat, or `null`. */
@@ -107,10 +96,7 @@
 
   /** Whether the apply of that sequence did not happen: the card's foot says it. */
   const applyAfterSaveFailed = $derived(
-    afterSave !== null &&
-      afterSave.chat === chat &&
-      view !== null &&
-      view.apply_notice !== null,
+    afterSave !== null && afterSave.chat === chat && view !== null && view.apply_notice !== null,
   )
 
   /** One ask for this chat's view, or nothing when there is no chat to ask about. */
@@ -147,9 +133,7 @@
   }
 
   /** A card's menu asked for an apply of its own: the earlier sequence's line goes. */
-  function forgetApplied(): void {
-    afterSave = null
-  }
+  function forgetApplied(): void { afterSave = null }
 
   /**
    * Sends ONE card's bundle (T6b, L20): the writes in the order the card built
@@ -223,9 +207,12 @@
         {/if}
         {#if view.apply_answer !== null && view.apply_answer.notes.length > 0}
           <div class="pvanswers pvbanner" role="status">
-            {#each view.apply_answer.notes as note}
-              <p class="pvanswer">{note}</p>
-            {/each}
+            <span class="pvanswermark" aria-hidden="true"><Icon name="check" size={14} /></span>
+            <div class="pvnotebody">
+              {#each view.apply_answer.notes as note}
+                <p class="pvanswer">{note}</p>
+              {/each}
+            </div>
           </div>
         {/if}
         <ProfileBody
@@ -260,11 +247,47 @@
   .pvready { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
   .pvsimple { position: relative; flex: 1 1 auto; min-height: 0; padding: 22px 24px 26px; overflow: auto; }
   .pvnotice { max-width: var(--chat-max); margin: 0 auto; }
-  .pvready .pvbanner { margin: 10px 18px 0; }
+  .pvready .pvbanner { margin: 12px 18px 0; }
   .pvquiet { max-width: var(--chat-max); margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.5; }
-  .pvfail { margin: 10px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
-  .pvanswers { margin-top: 10px; color: var(--text); font-size: 13px; line-height: 1.55; }
-  .pvanswer { margin: 0; white-space: pre-wrap; }
+  .pvfail {
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface2);
+    box-shadow: inset 3px 0 0 var(--danger);
+    color: var(--danger);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .pvanswers {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface2);
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.55;
+    max-height: 132px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pvanswermark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--tint);
+    color: var(--accent);
+  }
+  .pvnotebody { flex: 1; min-width: 0; }
+  .pvanswer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pvanswer + .pvanswer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .pvclose { position: absolute; top: 12px; right: 14px; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
   .pvclose:hover { background: var(--surface2); color: var(--text); }
   .pvclose:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }

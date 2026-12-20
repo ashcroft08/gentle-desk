@@ -40,6 +40,7 @@
     chat,
     working,
     queued = false,
+    queuedCount = 0,
     language,
     act = perform,
     upload,
@@ -53,6 +54,8 @@
     working: boolean
     /** Whether that chat already holds a queued prompt (S3). */
     queued?: boolean
+    /** How many prompts wait for this chat (composer-queued-redesign S2): up to two. */
+    queuedCount?: number
     language: LanguageView
     act?: Act
     /** The upload client; tests inject their own. */
@@ -106,7 +109,7 @@
 
   const filled = $derived(entry.draft.trim() !== '')
   const canSend = $derived(
-    !disabled && filled && !queued && busy === null && attachments.ready,
+    !disabled && filled && queuedCount < 2 && busy === null && attachments.ready,
   )
 
   /** Sends the trimmed draft to this chat, and clears it only if it landed. */
