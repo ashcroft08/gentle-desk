@@ -10,7 +10,7 @@
 // nothing overlaps at the minimum size, that a real rose at 136 px breathes. Those
 // need a real window, and they are reported as unverified.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** The body of the first rule whose selector is exactly `selector`. */
 function rule(selector: string): string {

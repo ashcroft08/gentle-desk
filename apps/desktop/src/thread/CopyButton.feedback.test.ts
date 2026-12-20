@@ -5,7 +5,7 @@
 // `Thread.test.ts` pins; this file pins what the button itself draws and copies.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { setLanguage } from '../i18n/language.svelte'
 import { installClipboard, type ClipboardStub } from '../test-support/clipboard'
 import CopyButton from './CopyButton.svelte'

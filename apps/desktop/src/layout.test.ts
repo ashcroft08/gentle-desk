@@ -3,7 +3,7 @@
 // middle with empty sides, and the box lines up with the messages. The
 // stylesheet comes in as `?raw` text (vitest.config.ts lists it).
 import { describe, expect, it } from 'vitest'
-import APP_CSS_RAW from './app.css?raw'
+import { APP_CSS as APP_CSS_RAW } from './styles/sheet'
 
 // The file is checked out with the platform's line endings; a selector that
 // spans two lines (the window's own rule) reads as one shape here.

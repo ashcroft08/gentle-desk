@@ -11,7 +11,7 @@
 // What a stylesheet read cannot prove is how the rows LOOK in a real window: that
 // is reported as unverified and judged on the running app.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** The sheet without its comments: prose never satisfies a selector. */
 const SHEET = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '')

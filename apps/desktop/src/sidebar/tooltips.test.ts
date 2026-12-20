@@ -18,7 +18,7 @@
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import THEME_CSS from '../theme.css?raw'
 import { setLanguage } from '../i18n/language.svelte'
 import { chatRow, resetTauriMock, viewState, workspaceRow } from '../test-support/tauri-mock'

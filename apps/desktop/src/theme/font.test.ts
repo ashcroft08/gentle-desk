@@ -11,7 +11,7 @@ import '../test-support/dom-env'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pushEvent, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import type { FontSizeView, FontView } from '../contract/bindings'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { FONT_SIZES, FONT_SIZE_PX, FONTS, FONT_STACKS, paintFont, startFont } from './font'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))

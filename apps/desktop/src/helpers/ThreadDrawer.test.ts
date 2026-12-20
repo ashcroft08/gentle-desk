@@ -4,7 +4,7 @@
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { helperThread, saidItem } from '../test-support/helper-thread'
 import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import ThreadDrawer from './ThreadDrawer.svelte'

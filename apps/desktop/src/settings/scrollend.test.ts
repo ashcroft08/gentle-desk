@@ -14,7 +14,7 @@
 // looks in a real WebView2 window, and whether its scrollbar thumb fading there
 // bothers the eye - is reported as unverified.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** The sheet without its comments: prose never satisfies a selector. */
 const SHEET = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '')

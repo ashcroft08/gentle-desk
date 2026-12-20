@@ -1,0 +1,13 @@
+/* The Agents modal styles (moved from the component to keep it under the cap). */
+
+  .agents-modal { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; background: var(--bg); }
+  .ag-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px 18px; }
+  .ag-head-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .ag-title { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .ag-summary { min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag-close { flex: none; }
+  .ag-tabs { flex: none; display: inline-flex; align-self: flex-start; gap: 2px; margin: 0 18px 10px; padding: 2px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); }
+  .ag-tabs button { border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .ag-tabs button.on { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+  .ag-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ag-empty { margin: 0; padding: 24px 18px; color: var(--faint); font-size: 12.5px; }

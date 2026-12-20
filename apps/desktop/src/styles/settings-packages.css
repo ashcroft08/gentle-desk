@@ -1,0 +1,183 @@
+/* Settings polish (settings-completeness): more air in the dialog and every
+   pane, and a roomier bash block for the in-app runs (Updates, D2, Packages). */
+.dlg.settings {
+  width: min(960px, calc(100vw - 48px));
+}
+
+.dlg.settings .settings-body {
+  grid-template-columns: 244px minmax(0, 1fr);
+  height: clamp(430px, 66vh, 640px);
+}
+
+.dlg.settings .settings-pane {
+  padding: 24px 30px 30px 26px;
+}
+
+.dlg.settings .settings-pane .hint {
+  margin-bottom: 22px;
+  max-width: 68ch;
+  font-size: 13.5px;
+}
+
+.dlg.settings .settings-pane .pane-body {
+  gap: 2px;
+}
+
+.dlg.settings .settings-pane .ncard,
+.dlg.settings .settings-pane .acard,
+.dlg.settings .settings-pane .d2cl,
+.dlg.settings .settings-pane .tool {
+  padding: 16px 18px;
+  border-radius: 12px;
+  gap: 8px;
+}
+
+.dlg.settings .settings-pane .why,
+.dlg.settings .settings-pane .twhy {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dlg.settings .settings-pane .acts {
+  margin-top: 14px;
+}
+
+.dlg.settings .settings-pane .update-run {
+  margin-top: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dlg.settings .settings-pane .update-run .tc-head {
+  padding: 11px 14px 7px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-detail {
+  padding: 0 12px 4px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-cmd {
+  margin: 2px 0 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.dlg.settings .settings-pane .update-run .tc-out {
+  padding: 12px 14px;
+  margin: 0 0 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.dlg.settings .settings-pane .update-run .tc-foot {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.dlg.settings .settings-pane .update-run .tc-control {
+  padding: 5px 12px;
+}
+
+/* The Packages section: a command card and the reusable bash run block. */
+.settings-pane .pkg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.settings-pane .pkg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.settings-pane .pkg-card .pane-label {
+  margin: 0;
+}
+
+.settings-pane .pkg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.settings-pane .pkg-prompt {
+  flex: none;
+  color: var(--faint);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+}
+
+.settings-pane .pkg-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.settings-pane .pkg-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.settings-pane .pkg-input::placeholder {
+  color: var(--faint);
+}
+
+.settings-pane .pkg-input:disabled {
+  opacity: 0.65;
+}
+
+.settings-pane .pkg-go {
+  flex: none;
+  padding: 8px 14px;
+}
+
+.settings-pane .pkg-hint,
+.settings-pane .pkg-example {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-pane .pkg-example {
+  color: var(--faint);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.settings-pane .pkg-err {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-pane .pkg-run {
+  width: 100%;
+}

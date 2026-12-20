@@ -17,7 +17,7 @@ import { intents, openSettings, pane, pick, snapshotOf } from '../test-support/s
 import { resetTauriMock, viewState } from '../test-support/tauri-mock'
 import { setLanguage } from '../i18n/language.svelte'
 import { FONT_SIZES, FONT_SIZE_PX, FONTS, FONT_STACKS } from '../theme/font'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { fontCopy } from './font-copy'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))

@@ -1,0 +1,673 @@
+/* Scrollbars: thin, themed and quiet. The track is invisible, the thumb is a
+   rounded bar in the border colour that brightens on hover and the arrow buttons
+   are gone, so a scroll area reads as part of the surface instead of the
+   system's grey slab. Only the webkit rules are used: setting `scrollbar-width`
+   or `scrollbar-color` would make Chromium ignore them. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--faint);
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* The missing-shell screen: one centred card over the whole window. */
+.welcome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.welcome-card {
+  width: min(820px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 32px 36px;
+}
+
+.welcome-card h1 {
+  margin: 0 0 12px;
+  font-size: 26px;
+}
+
+.welcome-card h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.welcome-intro {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.welcome-found {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.welcome-path {
+  margin: 0;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.welcome-go {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.welcome-go.welcome-quiet {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.welcome-go:hover {
+  filter: brightness(1.08);
+}
+
+.welcome-skip,
+.welcome-applying {
+  margin: 18px 0 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+
+.welcome-applying {
+  color: var(--muted);
+}
+
+/* The wait while npm works: a bar that travels its track, because npm reports
+   nothing and a percentage would be a guess. Reduced motion stops the travel
+   (the rule at the end of this file) and leaves a still, full track. */
+.install-progress {
+  position: relative;
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.install-progress-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 32%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: install-progress-travel 1.6s ease-in-out infinite;
+}
+
+@keyframes install-progress-travel {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.welcome-elapsed {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.install-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.install-failed {
+  margin-top: 16px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.install-failed pre {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.install-hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.welcome-go:disabled {
+  opacity: 0.6;
+  cursor: default;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  /* The Working mark keeps its glyph and its colour, still (S1): the breath and
+     the turn of its arc both stop. */
+  .mark.m-working {
+    animation: none;
+  }
+
+  /* A notice is simply there: it keeps its card without sliding in. */
+  .notice {
+    animation: none;
+  }
+
+  /* The install bar keeps its meaning without moving: a still bar across the
+     whole track, so the row still reads as a wait in progress. */
+  .install-progress-bar {
+    width: 100%;
+    transform: none;
+    opacity: 0.6;
+  }
+}
+
+/* The what's-new modal: release notes as a document (design/whats-new-modal,
+   artboard A). Theme variables only, so it follows whichever theme is active. */
+.dlg.whatsnew {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 48px));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dlg.whatsnew header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dlg.whatsnew .dt {
+  margin: 0;
+  font-size: 16px;
+}
+
+.dlg.whatsnew .ver {
+  margin-left: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font: 600 12px/1 ui-monospace, Consolas, monospace;
+}
+
+.dlg.whatsnew .since {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* The language tabs (design/whats-new-modal, artboard D): a folder tab. The row
+   keeps its separator line, and the ACTIVE tab is a surface-coloured block with
+   the border on its top and sides, its bottom open and sitting 1px lower, so it
+   covers that line under itself and opens into the notes panel: one component,
+   the selected reading told apart by its accent text alone. */
+.dlg.whatsnew .tabs {
+  display: flex;
+  gap: 2px;
+  padding: 10px 24px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.dlg.whatsnew .tabs [role='tab'] {
+  position: relative;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  padding: 5px 13px;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dlg.whatsnew .tabs [role='tab']:hover {
+  color: var(--text);
+}
+
+.dlg.whatsnew .tabs [role='tab'][aria-selected='true'] {
+  border-color: var(--border);
+  border-bottom: 0;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dlg.whatsnew .tabs [role='tab']:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dlg.whatsnew .notes {
+  padding: 16px 24px;
+  overflow: auto;
+  min-height: 0;
+  color: var(--muted);
+}
+
+.dlg.whatsnew .notes h1,
+.dlg.whatsnew .notes h2,
+.dlg.whatsnew .notes h3 {
+  margin: 0 0 12px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dlg.whatsnew .notes ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dlg.whatsnew .notes li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.dlg.whatsnew .notes li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.dlg.whatsnew .notes strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dlg.whatsnew .notes em {
+  color: var(--faint);
+}
+
+.dlg.whatsnew .notes hr {
+  margin: 18px 0 14px;
+  border: 0;
+  border-top: 1px dashed var(--border);
+}
+
+.dlg.whatsnew .acts {
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.dlg.whatsnew .hint {
+  margin-right: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.dlg.whatsnew .btn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+/* The composer's microphone (voice-dictation T2, S1, S4): the artboard's quiet
+   32px round button beside Send (design/voice-dictation/01-composer-voice.html,
+   sheet A), red while it records (sheet D) and tinted while its install card is
+   open (sheet B). The mark is the artboard's own #mic symbol. */
+.composer .mic {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.composer .mic:hover:not([aria-disabled='true']) {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.composer .mic[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.composer .mic svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* The card is open: the button says so, in the accent the row already uses. */
+.composer .mic.chosen {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+/* Recording (design/voice-recording-minimal/03-floating-pill.html): the composer
+   stays as a dimmed, inert ghost that still shows the draft and its context, and
+   ONE floating pill is the thing that is active. The stage is what centres it. */
+.composer-stage {
+  position: relative;
+}
+
+.composer.ghost {
+  opacity: 0.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+.composer.ghost:focus-within {
+  outline: none;
+}
+
+/* The floating pill: dot, time, decorative wave, cancel (×) and the stop square.
+   It names itself with the elapsed time for a screen reader. */
+.composer-stage .rec {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 92%);
+  height: 52px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  box-shadow: var(--shadow);
+}
+
+.composer-stage .rec .dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.composer-stage .rec .time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 14px;
+  min-width: 36px;
+}
+
+.composer-stage .rec .wave {
+  flex: 1;
+  min-width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.composer-stage .rec .wave i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--danger);
+  opacity: 0.75;
+}
+
+.composer-stage .rec .rec-x {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.composer-stage .rec .rec-x:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.composer-stage .rec .rec-x svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.composer-stage .rec .rec-stop {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.composer-stage .rec .rec-stop:hover {
+  filter: brightness(1.1);
+}
+
+.composer-stage .rec .rec-stop span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.composer-stage .rec .rec-x:focus-visible,
+.composer-stage .rec .rec-stop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-stage .rec .dot {
+    animation: none;
+  }
+}
+
+/* The card a dictation draws above the box (sheets B, C, G, H): its own surface,
+   never a modal, so the composer under it keeps working. */
+.voice-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.voice-card h4 {
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.voice-card p {
+  color: var(--muted);
+  margin: 4px 0 0;
+  line-height: 1.5;
+  font-size: 12.5px;
+}
+
+.voice-card .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.voice-card .btn {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.voice-card .btn:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.voice-card .btn.pri {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.voice-card .prog {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+.voice-card .prog i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.voice-card .meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 12px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The one failure card (sheet G): the warning edge, and nothing else changed. */
+.voice-card.warn {
+  border-color: rgba(231, 180, 85, 0.55);
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.voice-card.warn h4 {
+  color: var(--warning);
+}
+
+/* Sheet E's spinner, in the row, until the transcript arrives. */
+.composer .spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  border-top-color: transparent;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The row's own quiet notes (sheets D, E, F): the recording's hint and what the
+   dictation did. Muted, never a status colour: nothing failed and nothing is
+   reserved. */
+.composer .note {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer .spin {
+    animation: none;
+  }
+}

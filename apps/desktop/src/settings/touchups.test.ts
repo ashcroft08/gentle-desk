@@ -15,7 +15,7 @@
 // the parent builds the app and the maintainer judges it there, so it is reported
 // as unverified rather than pinned here.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** The sheet without its comments: a selector list is never prose. */
 const SHEET = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '')

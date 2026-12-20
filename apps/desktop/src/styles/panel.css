@@ -1,0 +1,178 @@
+/* THE STATUS PANEL'S TAB COUNTS (status-panel S13; the approved artboard
+   design/status-panel/04-tab-counts.html). The row's own geometry stays with the
+   tablist that draws it; what the count wears, and the folded row it becomes when
+   its labels no longer fit, are here. Every colour and size is the artboard's, and
+   every one of them comes from theme.css - no new tone is introduced. */
+
+/* The count beside its word: smaller than the label, tabular so the digits do not
+   dance when the value changes, and filled with the surface it sits on, so it
+   groups the digits without giving them the label's weight. Muted, never faint:
+   faint on surface2 is 4.30:1 in the dark theme and 3.92:1 in the light one, under
+   AA - and the pill is the only place a count is drawn. */
+.sp-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition:
+    color 120ms ease,
+    background 120ms ease;
+}
+
+/* The open tab's pill takes the accent, as the app's own badges do. */
+.sp-tab-count-on {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+/* The label's bubble, drawn only while the row is folded: a courtesy for the eye,
+   which opens on hover AND on keyboard focus (never a `title`), while the name the
+   tab answers to already carries its word. */
+.sp-tab-tip {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: none;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 320px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* THE FOLDED ROW: icon and count on one line, the label clipped to a pixel - never
+   removed, so the tab keeps its word for its name and for the bubble. What decides
+   the fold is the browser's own measurement of the row (`panel/fold.ts`), never a
+   width written here. */
+.sp-tabs.sp-folded button[role='tab'] {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.sp-tabs.sp-folded .sp-tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sp-tabs.sp-folded button:hover .sp-tab-tip,
+.sp-tabs.sp-folded button:focus-visible .sp-tab-tip {
+  display: block;
+}
+
+/* --- the status panel bodies' cards and section headings (status-panel) --- */
+  .sp-panel .sp-summary,
+  .sp-panel .sp-empty {
+    margin: 2px 0 4px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .sp-panel .sp-empty {
+    padding: 10px 4px;
+  }
+
+  .sp-panel .sp-group {
+    margin-top: 16px;
+  }
+
+  .sp-panel .sp-group-title {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .sp-panel .sp-agent {
+    display: block;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface2);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .sp-panel .sp-agent:hover {
+    border-color: var(--accent);
+  }
+
+  .sp-panel .sp-agent[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--tint);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .sp-panel .sp-agent-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sp-panel .sp-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+  }
+
+  .sp-panel .sp-agent-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sp-panel .sp-agent-meta,
+  .sp-panel .sp-agent-snip {
+    display: block;
+    color: var(--faint);
+    font-size: 11.5px;
+    margin-top: 4px;
+  }
+
+  .sp-panel .sp-agent-snip {
+    display: -webkit-box;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }

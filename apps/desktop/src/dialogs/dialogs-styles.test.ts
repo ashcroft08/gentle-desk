@@ -8,7 +8,7 @@
 // jsdom lays nothing out, so the rules the sheet states are read as TEXT.
 
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** The body of the first rule whose selector is exactly `selector`. */
 function ruleIn(sheet: string, selector: string): string {

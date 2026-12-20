@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { plainNotice, resetTauriMock, restartNotice, setHandler, viewState } from '../test-support/tauri-mock'
 import type { NoticeView_Serialize } from '../contract/bindings'
 import Notices from './Notices.svelte'

@@ -1,0 +1,242 @@
+/* The main area: the chat's header, its notices, the thread that takes what is
+   left, and the composer at the bottom (T6). While no chat is open the same
+   column holds the placeholder under the header. */
+.main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg);
+  /* The chat's column is not a scroll box: what does not fit is clipped (the
+     thread has its own, and the panel has its own), and nothing scrolls the
+     frame (thread-navigation T3). */
+  overflow: clip;
+}
+
+/* The thread takes what the header, the notices (drawn only when there is a
+   restart notice) and the composer leave. A column rather than a grid with a
+   fixed row count: the number of children changes with the notices, and a
+   missing row shifted the composer up under the last message. */
+
+/* The chat and the agent drawer beside it (modals-views T1): the chat is always
+   drawn - its draft and thread stay mounted - while an open agent thread becomes
+   a lateral column beside it rather than replacing it. Uso and Perfil are modals
+   over this same box. */
+.views {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.views.has-thread {
+  flex-direction: row;
+  position: relative;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.view.chat {
+  min-width: 0;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+/* The agent thread's lateral drawer (modals-views T1, S2): NOT a modal, so the
+   chat and its composer stay usable. Its height is bounded by the app frame and
+   its thread body keeps its own scroll. */
+.lateral-drawer {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(var(--thread-w, 360px), 70%);
+  max-width: 70%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.thread-drawer {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.td-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--chrome-row-h);
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.td-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.td-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.td-body > .ht {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+/* The thread's box takes what the composer leaves inside the pane's body. The
+   thread itself keeps its element one level down, in the lane that holds its
+   rail and its arrow (thread-navigation T3), so the flexible child is the lane. */
+.chat-pane-body > .thread-lane {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The chat pane (welcome-screen T3, S1, S3): ONE tree with two faces. With rows it
+   is the thread and the composer at the bottom, exactly as before; in a chat that
+   holds no row yet, view B centres the composer with the hero in the thread's
+   place. Only the class on this element changes - the composer inside it is the
+   same element before and after, so its draft, its focus and its chips survive
+   the move. The rows below are the geometry ChatPane.test.ts pins as text. */
+.chat-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* What holds the thread: it takes what the composer leaves, as the view did
+   before the pane existed. */
+.chat-pane-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The composer's own row in the tree: it spans the pane and the dock inside it
+   decides its width (the thread's max, 560 px in view B). This is the element the
+   move is applied to, so the whole dock travels as one piece. */
+.chat-pane-dock {
+  width: 100%;
+}
+
+/* The status row (the turn's clock and the session mode control) sits in the dock
+   above the composer, outside the scrolling thread: it stays in place at any
+   scroll position, and a new chat draws it too. It takes the composer's own
+   column so the two line up. */
+.chat-pane-status {
+  width: min(var(--chat-max), calc(100% - 48px));
+  margin: 0 auto 6px;
+}
+
+/* View B: the column [hero][composer] centred a little ABOVE the middle - the
+   bottom padding is the bigger one - so the box reads as the protagonist and not
+   as a box that fell to the floor. `safe` keeps that centre for the ordinary case
+   and falls back to the start when the content is taller than the pane. */
+.chat-pane.is-fresh {
+  align-items: center;
+  justify-content: safe center;
+  padding: 24px 24px clamp(24px, 8vh, 96px);
+  overflow-y: auto;
+}
+
+/* The thread's place is the hero's while the chat has no rows: the thread keeps
+   its element - its mount, its reader's place - and simply draws nothing there. */
+.chat-pane.is-fresh .chat-pane-body {
+  display: none;
+}
+
+/* The composer is the protagonist in view B, so it is narrower than the column it
+   lines up with once there are rows - but wide enough for its own row: the model,
+   the effort, the folder's name and the branch fit without being cut to `...`
+   (the maintainer, 0.9.0: at 560 the folder read `Kallari_Pagina_...` and the
+   branch `mas...`). */
+.chat-pane.is-fresh .chat-pane-status {
+  width: min(var(--fresh-max), 100%);
+}
+
+.chat-pane.is-fresh .composer-dock {
+  width: min(var(--fresh-max), 100%);
+}
+
+/* The hero itself: the rose, the title and the one line that names the folder,
+   over the same column the box under it takes (sheet B, `--fresh-max`). */
+.new-session {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(var(--fresh-max), 100%);
+  text-align: center;
+}
+
+.new-session-rose {
+  margin: 0 0 18px;
+}
+
+.new-session-rose canvas {
+  max-width: 100%;
+}
+
+.new-session-title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.new-session-where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* View B's two window rules - a short window starts at the top and a narrow one
+   keeps 16 px at the sides - sit in the shared `@media` blocks further down, so
+   each of those queries stays in ONE place for both views. */
+
+/* The widest the conversation gets: the messages and the box under them share
+   it, so the box lines up with the thread. The number is a readability one, not
+   a taste one: at this size and font a line holds about 75 characters, which is
+   the comfortable band (60-80). Wider lines make the eye lose its place on the
+   way back, and the empty sides on a big screen cost less than that. */
+:root {
+  --chat-max: 880px;
+  /* View B's column (the new-session hero and the box under it): between the
+     old 560, which cut the folder and the branch, and the thread's 880, so the
+     box is still the protagonist and not a copy of the conversation. */
+  --fresh-max: 720px;
+  /* The ONE height of the two bars at the top of the window: the chat's header
+     and the status panel's tablist. Both are border-box rows whose last pixel is
+     their own 1px border, so one shared height puts their bottom lines on the
+     same y - the maintainer: «podemos cuadrar la linea del header del chat con la
+     linea del panel». A bar reads this token; none states a height of its own. */
+  --chrome-row-h: 52px;
+}
