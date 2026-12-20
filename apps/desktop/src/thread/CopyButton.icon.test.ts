@@ -4,7 +4,7 @@
 // and the control is invisible until the message is hovered or it takes focus.
 import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import CopyButton from './CopyButton.svelte'
 
 /** One rule's declarations, by its exact selector, comments removed. */

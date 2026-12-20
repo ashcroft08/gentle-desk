@@ -10,7 +10,7 @@
 // and the row's height is now ONE token the status panel reads too.
 
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import PANEL_TABS from '../panel/PanelTabs.svelte?raw'
 
 /** The body of the first rule whose selector is exactly `selector`, in `sheet`. */

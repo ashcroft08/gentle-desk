@@ -14,7 +14,7 @@
 // `Composer.attachments.test.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import type { ModelChipView } from '../contract/bindings'
 import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Composer from './Composer.svelte'

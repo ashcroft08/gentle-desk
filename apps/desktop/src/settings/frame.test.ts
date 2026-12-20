@@ -7,7 +7,7 @@
 // What a stylesheet read cannot prove: that the result LOOKS like the artboard in
 // a real window. That is reported as unverified.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** One rule's DECLARATIONS, by its exact selector: comments removed. */
 function declarations(selector: string): string {

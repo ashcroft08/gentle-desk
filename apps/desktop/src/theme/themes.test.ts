@@ -9,7 +9,7 @@
 // checkout has no `@types/node` for it.
 import { describe, expect, it } from 'vitest'
 import THEME_CSS from '../theme.css?raw'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import type { ThemeView } from '../contract/bindings'
 import { THEMES, themeLabelsCopy } from './themes'
 

@@ -17,7 +17,7 @@
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import RailDot from './RailDot.svelte'
 
 /** The sheet without its comments: prose never satisfies a selector. */

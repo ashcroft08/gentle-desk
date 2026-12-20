@@ -12,7 +12,7 @@ import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-m
 import { profileCopy } from './copy'
 import ProfileMenu from './ProfileMenu.svelte'
 import RAW from './ProfileMenu.svelte?raw'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))

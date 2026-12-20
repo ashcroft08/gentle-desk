@@ -19,7 +19,7 @@
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { COPY_FEEDBACK_MS } from '../copy-feedback/copy'
 import { setLanguage } from '../i18n/language.svelte'
 import { installClipboard } from '../test-support/clipboard'

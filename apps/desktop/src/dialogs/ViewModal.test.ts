@@ -6,7 +6,7 @@ import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { createRawSnippet } from 'svelte'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import ViewModal from './ViewModal.svelte'
 import ViewModalHost from '../test-support/ViewModalHost.svelte'
 

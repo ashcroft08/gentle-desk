@@ -1,0 +1,213 @@
+/* The app shell and the sidebar tree, drawn with the tokens of theme.css. The
+   geometry is the design artboard's (design/gentle-desk-v2/01a-tree-chat.html):
+   the sidebar's own rules are copied from it, plus the states board's lines for
+   a disabled control and the empty first run. */
+
+
+[hidden] {
+  display: none !important;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  /* The window is the frame's, so it never scrolls - and `clip`, not `hidden`:
+     a `hidden` box is still a scroll container the browser will scroll for a
+     `scrollIntoView` or a focus, which is how a rail jump carried the whole
+     window up (thread-navigation T3). A clipped box has no scroll position to
+     move and no scrollbar to draw. */
+  overflow: clip;
+}
+
+/* The update line: one row above everything, quiet until there is something to
+   say, with its action and its progress. */
+.update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.update-m {
+  flex: 1;
+}
+
+.update-bar {
+  width: 160px;
+  height: 6px;
+}
+
+.update-go,
+.update-quiet {
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.update-go {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.update-quiet {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+/* The mount point is the body's only child and the parent of the fatal bar and
+   of `.app`: a column, so the two split the window between them instead of the
+   bar pushing the composer out of it. The flex column has to be HERE, on the
+   element that actually holds them: on `body` it did nothing, because `#app`
+   sat in between and took the height of its content. */
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* One of the frame's containers: clipped, never scrollable (the comment on
+     `html, body` above says why). */
+  overflow: clip;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.5 -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  padding: 6px 10px;
+  border-radius: 6px;
+  z-index: 30;
+}
+
+.skip:focus {
+  left: 8px;
+}
+
+.app {
+  --rail-w: 44px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* minmax(0, 1fr), never a bare 1fr: a bare 1fr cannot shrink below its
+     content's min-content, so one nowrap title or code line pushed the whole
+     chat past the window's right edge. The rail is always the last column. */
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--rail-w);
+  position: relative;
+  /* The frame's own box: clipped, never scrollable, so no jump and no focus can
+     move the grid (thread-navigation T3). */
+  overflow: clip;
+}
+
+/* Collapsed (responsive-sidebar S4): the sidebar leaves the layout, so the main
+   area becomes the grid's first item and the grid is ONE full-width column.
+   (A leftover 0-width first column crushed the chat to nothing.) */
+.app.scollapsed {
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+}
+
+.app.scollapsed .side {
+  display: none;
+}
+
+/* Narrow window with the sidebar opened by hand: it floats over the chat with
+   a scrim instead of squeezing it; the main area keeps the whole width. */
+.app.soverlay {
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+}
+
+.app.soverlay .side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(var(--sidebar-w, 280px), 85vw);
+  z-index: 40;
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.app.soverlay .scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+/* The status panel's column (status-panel S1): a fixed third column beside the
+   chat while the header's icon says so. The chat keeps minmax(0, 1fr) for the
+   reason above - the panel takes its 320px and never the conversation's width. */
+.app.panelopen {
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
+}
+
+/* With the sidebar folded or floating, the panel is still the last column and
+   the main area still the one that gives way. */
+.app.panelopen.scollapsed,
+.app.panelopen.soverlay {
+  grid-template-columns: minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
+}
+
+/* The sidebar collapse toggle: the header's first control, quiet until
+   hovered, the same circle the other icon buttons draw. */
+.side-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted, inherit);
+  cursor: pointer;
+  flex: none;
+}
+
+.side-toggle:hover {
+  background: var(--surface2);
+}

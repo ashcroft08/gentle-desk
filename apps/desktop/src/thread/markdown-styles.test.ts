@@ -8,7 +8,7 @@
 // reply DRAWS is pinned next door (`markdown.test.ts`).
 
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import { createMarkdownCache } from './markdown'
 
 /** The sheet with every comment gone: a rule's body is declarations alone. */

@@ -13,7 +13,7 @@
 // with the declaration gone (native review R3-002), and would pass any `100vh`
 // even one that leaves the dialog chrome outside the bound (R3-001).
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** One rule's DECLARATIONS, by its exact selector: comments and braces removed. */
 function declarations(selector: string): string {

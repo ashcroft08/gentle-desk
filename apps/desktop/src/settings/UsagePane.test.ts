@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/svelte'
 import type { UsageView_Serialize as UsageView } from '../contract/bindings'
 import { setLanguage } from '../i18n/language.svelte'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import UsagePane from './UsagePane.svelte'
 import { usageCopy } from './usage-copy'
 

@@ -1,0 +1,839 @@
+/* The composer: the artboard's rules for `.composer`, `.composer textarea` and
+   `.composer .ic`, with the dock that also holds the disabled reason line. */
+.composer-dock {
+  width: min(var(--chat-max), calc(100% - 48px));
+  margin: 0 auto 20px;
+}
+
+/* The prompts waiting above the composer (composer-queued-redesign S2): compact
+   rows with the text truncated and an Edit action, never sent to the chat yet. */
+.queued {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queued-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.queued-item .qt {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queued-item .qedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--faint);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.queued-item .qedit:hover {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+.queued-item .qedit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 10px 12px 8px 16px;
+}
+
+.composer:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The prompt box and its token mirror (composer-queued-redesign T2): the mirror
+   draws the same text with each `[img#N]` marker as a chip, and the textarea on
+   top keeps the caret, selection and input with transparent glyphs. */
+.msg-box {
+  position: relative;
+}
+
+.msg-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 4px 0;
+  min-height: 24px;
+  max-height: 120px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--text);
+}
+
+.msg-mirror .tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 0.92em;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+
+.composer textarea {
+  position: relative;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  resize: none;
+  outline: none;
+  min-height: 24px;
+  max-height: 120px;
+  line-height: 1.5;
+  padding: 4px 0;
+  overflow-y: auto;
+}
+
+.composer textarea::placeholder {
+  color: var(--faint);
+}
+
+.composer textarea::selection {
+  background: var(--tint);
+  color: transparent;
+}
+
+.composer .ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.ic.fill {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.ic.fill:hover {
+  background: var(--accent);
+  color: var(--bg);
+  filter: brightness(1.1);
+}
+
+.ic.danger {
+  color: var(--danger);
+}
+
+/* The composer's one row, under the input (design/composer-dock): what the
+   message runs ON (the two selects), then where it runs (the folder and the
+   branch it is on), the flexible space and Send.
+
+   The class `row` is ALSO the sidebar's (`.row` below: fixed height, padding, a
+   radius and a hover that paints a background and an outline), and it reaches
+   this element too. That inherited hover is the one big rectangle the maintainer
+   kept pointing at (L16): the composer's row is not a list row, so it resets
+   everything the sidebar rule gives it and keeps only its own layout. The
+   individual controls inside it keep their own hover. */
+.composer .row,
+.composer .row:hover {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* The row's groups: each group keeps its own tight 6px rhythm, and wears its own
+   text again, not boxes: a border inside the dock's border read as a card
+   inside a card (the maintainer's screenshot, L14). The groups separate by the
+   row's 12px gap and the 1px hairline between runs-on and runs-in; the
+   individual controls keep their own hover, no group hover (L15). */
+.composer .row .grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.composer .row .vsep {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  background: var(--border);
+}
+
+.composer .row .grow {
+  flex: 1;
+  min-width: 6px;
+}
+
+/* The folder name is the only bold thing in the row, the way the artboard draws
+   it; the whole path lives in the hover and is never the text (R4). */
+.composer .row .folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.composer .row .folder-btn {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 3px 5px;
+  margin: -3px -5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composer .row .folder-btn:hover {
+  background: var(--surface2);
+}
+
+.composer .row .folder-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.composer .row .folder .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+
+/* The two selects' own glyphs (design/composer-dock): the model wears the accent,
+   the effort the quiet colour of its pill. Decoration: the caret beside the value
+   is what says "select", and the accessible name says which one. */
+.pill .g {
+  display: inline-flex;
+  flex: none;
+}
+
+.pill .g-model {
+  color: var(--accent);
+}
+
+/* The reason line under the box: the states board's `.why`, offset to the box
+   the way the `New session` reason is offset from its button. */
+.composer-dock .why {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+/* The model chip (0.1.11, S7): the two pill dropdowns now sit IN the composer's
+   row, after what surrounds them (design/composer-dock), and open the themed
+   popover listbox upward (the row is at the window's bottom edge). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pill-select {
+  position: relative;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 3px 6px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: var(--surface2);
+}
+
+.pill-select:not(.faint) .pill-value {
+  color: inherit;
+  font-weight: 600;
+}
+
+.pill .ic {
+  flex: none;
+}
+
+.popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  /* Sized to its content: the level list is short, the model list is long
+     but capped, so neither shows empty width around the rows. */
+  width: max-content;
+  max-width: 320px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 6px;
+  z-index: 30;
+}
+
+.popover .filter-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 5px;
+  background: var(--surface);
+  color: var(--faint);
+}
+
+.popover .filter-wrap > :global(svg) {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+
+.popover .filter {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 208px;
+  margin: 0;
+  padding: 6px 8px 6px 27px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.popover .filter::placeholder {
+  color: var(--faint);
+}
+
+.popover .filter:focus {
+  border-color: var(--accent);
+}
+
+.options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.option.active {
+  background: var(--surface2);
+}
+
+.option[aria-selected='true'] {
+  background: var(--tint);
+}
+
+.option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option[aria-selected='true'] .option-label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.option .hint {
+  flex: none;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.option-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+
+.chip .state {
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+/* The images a chat holds and the images a sent message carried: the same
+   thumbnails in both places, drawn from the URL the shell serves, so not one
+   byte of an image travels through the push. */
+/* The images a chat holds and the images a sent message carried: the same
+   thumbnails in both places, drawn from the URL the shell serves, so not one
+   byte of an image travels through the push. In the composer they live INSIDE
+   the box as numbered tiles matching their `[img#N]` marker. */
+.shots {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.shot {
+  position: relative;
+}
+
+.thumb {
+  display: block;
+  width: 64px;
+  height: 64px;
+  /* The whole picture, not a centre crop: a screenshot of text keeps its shape
+     and can be recognised before it is sent. */
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.shot .n {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The way out of one attachment: small, inside the corner so it never leans on
+   the thumbnail beside it, on a translucent backing so it reads over a bright
+   picture as well as a dark one, and named for a reader. */
+.shot .take {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+}
+
+.shot .take:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* The composer takes a drag: the box says so while the files are in the air.
+   The accent tints it, the way the artboard draws the drop (sheet B). */
+.composer.over {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+/* The clip (design/composer-dock/03-attachments.html, sheet A): the artboard's
+   26px quiet button, the row's first part, mute until it is reached. */
+.composer .att {
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.composer .att:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+.composer .att:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer .att svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The attached FILES are content, not chrome (sheet A): their own row above the
+   text, the name drawn and the whole path only in the hover. */
+.composer .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+}
+
+.composer .chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 260px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 4px 2px 6px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.composer .chips .chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.composer .chips .chip .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* A file outside the chat's folder is amber and says so (R5, sheet B). It is
+   never refused: the message carries its path like any other. */
+.composer .chips .chip.out {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  color: var(--warning);
+}
+
+.composer .chips .chip.out .t,
+.composer .chips .chip.out .why {
+  color: var(--warning);
+}
+
+.composer .chips .chip.out .why {
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.composer .chips .chip .x {
+  background: none;
+  border: 0;
+  padding: 0 3px;
+  border-radius: 4px;
+  color: var(--faint);
+  cursor: pointer;
+  line-height: 1;
+  font: inherit;
+}
+
+.composer .chips .chip .x:hover {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+/* The collapsed row's "+N more" (sheet D): quiet, dashed, and a control, not a
+   chip of its own. */
+.composer .chips .more {
+  background: none;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.composer .chips .more:hover {
+  color: var(--text);
+}
+
+.composer .att:focus-visible,
+.composer .chips .chip .x:focus-visible,
+.composer .chips .more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ONE line under the chips while any file is outside the chat's folder (R5),
+   and ONE line in place of a refused path's chip (sheet D). */
+.composer .warn {
+  margin: 0 0 2px;
+  font-size: 11px;
+  color: var(--warning);
+}
+
+.composer .attach-failed {
+  margin: 0 0 2px;
+  font-size: 11px;
+  color: var(--danger);
+}
+
+.composer-dock .drop {
+  margin: 0 0 8px;
+  padding-left: 16px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* Why the last drop attached nothing. */
+.composer-dock .refused {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+/* The key hints under the box: quiet, left-aligned with the box's text, BELOW the
+   composer's border and never competing with it (design/composer-dock). */
+.composer-dock .keys {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  text-align: left;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* The one quiet key hint under the recording pill (design/voice-recording-minimal). */
+.composer-dock .esc {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* The context control (composer-queued-redesign S1): a minimalist gauge+percent
+   chip in the composer row that opens a small details popover on click. The
+   popover carries the three readings and the same bar the old rail drew. */
+.ctx-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 3px 6px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-chip:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.ctx-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ctx-chip.warning {
+  color: var(--warning);
+}
+
+.ctx-chip.danger {
+  color: var(--danger);
+}
+
+.ctx-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 244px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 11px 13px 12px;
+  z-index: 30;
+}
+
+.ctx-pop .cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 9px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ctx-pop .cap-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ctx-pop .cap-p {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-pop.warning .cap-p {
+  color: var(--warning);
+}
+
+.ctx-pop.danger .cap-p {
+  color: var(--danger);
+}
+
+.ctx-pop .rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ctx-pop .rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.ctx-pop dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ctx-pop dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-pop .bar {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+
+.ctx-pop .bar i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.ctx-pop.warning .bar i {
+  background: var(--warning);
+}
+
+.ctx-pop.danger .bar i {
+  background: var(--danger);
+}
+
+.placeholder {
+  color: var(--muted);
+  padding: 28px 24px;
+}

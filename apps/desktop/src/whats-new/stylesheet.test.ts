@@ -3,7 +3,7 @@
 // language tabs' folder-tab shape is a rule-block pin here (design/whats-new-modal
 // 04); what the view DRAWS is pinned in `language-tabs.test.ts`.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 
 /** Every rule whose selector mentions `.whatsnew`, as `selector { body }`. */
 function whatsNewRules(): string[] {

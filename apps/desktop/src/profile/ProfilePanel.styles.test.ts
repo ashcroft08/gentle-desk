@@ -7,7 +7,7 @@
 // the rules are read as TEXT from each component's own `<style>` block, the way
 // `ProfileTip.test.ts` reads its own.
 import { describe, expect, it } from 'vitest'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import EDITOR from './ProfileEditor.svelte?raw'
 import EDITOR_HEAD from './ProfileEditorHead.svelte?raw'
 import FOOT from './ProfileFoot.svelte?raw'

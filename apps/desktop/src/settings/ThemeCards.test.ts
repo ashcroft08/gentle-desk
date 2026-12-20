@@ -23,7 +23,7 @@ import { intents, openSettings, pane, pick } from '../test-support/settings'
 import { resetTauriMock } from '../test-support/tauri-mock'
 import { setLanguage } from '../i18n/language.svelte'
 import { THEMES, themeLabelsCopy } from '../theme/themes'
-import APP_CSS from '../app.css?raw'
+import { APP_CSS } from '../styles/sheet'
 import THEME_CSS from '../theme.css?raw'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
