@@ -134,7 +134,7 @@ describe('the resize handle', () => {
   })
 
   it('resets the panel to its default on double-click', async () => {
-    adoptPanelWidths({ sidebar: 400, status: 500, thread: 500 })
+    adoptPanelWidths({ sidebar: 400, status: 420, thread: 500 })
     const bar = handle('sidebar')
 
     await fireEvent.dblClick(bar)
@@ -142,7 +142,7 @@ describe('the resize handle', () => {
 
     expect(panelWidths.sidebar).toBe(280)
     await waitFor(() =>
-      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 500, thread: 500 }]),
+      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 420, thread: 500 }]),
     )
   })
 })

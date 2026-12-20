@@ -182,14 +182,14 @@ p {
    chat while the header's icon says so. The chat keeps minmax(0, 1fr) for the
    reason above - the panel takes its 320px and never the conversation's width. */
 .app.panelopen {
-  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
+  grid-template-columns: var(--sidebar-w, 280px) minmax(0, 1fr) clamp(280px, var(--status-w, 320px), min(420px, 42vw)) var(--rail-w);
 }
 
 /* With the sidebar folded or floating, the panel is still the last column and
    the main area still the one that gives way. */
 .app.panelopen.scollapsed,
 .app.panelopen.soverlay {
-  grid-template-columns: minmax(0, 1fr) var(--status-w, 320px) var(--rail-w);
+  grid-template-columns: minmax(0, 1fr) clamp(280px, var(--status-w, 320px), min(420px, 42vw)) var(--rail-w);
 }
 
 /* The sidebar collapse toggle: the header's first control, quiet until

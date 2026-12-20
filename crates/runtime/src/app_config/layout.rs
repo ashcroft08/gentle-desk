@@ -17,10 +17,10 @@ pub const SIDEBAR_MIN: u32 = 220;
 pub const SIDEBAR_DEFAULT: u32 = 280;
 pub const SIDEBAR_MAX: u32 = 420;
 
-/// The right status panel: 280px minimum, 320px default, 560px maximum.
+/// The right status panel: 280px minimum, 320px default, 420px maximum.
 pub const STATUS_MIN: u32 = 280;
 pub const STATUS_DEFAULT: u32 = 320;
-pub const STATUS_MAX: u32 = 560;
+pub const STATUS_MAX: u32 = 420;
 
 /// The agent/subagent thread drawer: 260px minimum, 360px default, 900px maximum.
 pub const THREAD_MIN: u32 = 260;
