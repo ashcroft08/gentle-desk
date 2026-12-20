@@ -34,7 +34,7 @@ pub use chats::{close_working, ChatActivity, ChatId, Chats, WORKING_CHAT};
 pub use context::ContextUsage;
 pub use input::{ChatCommand, Command, Effects, Input, Intent};
 pub use list_status::ListStatus;
-pub use session_prepare::{prepare_sessions, PreparedSessions};
+pub use session_prepare::{folded_key, matches_query, prepare_sessions, PreparedSessions};
 pub use state::{
     AppState, ModelChoice, ModelsStatus, Notice, NoticeAction, NoticeLevel, SessionItem,
 };

@@ -795,3 +795,158 @@ fn a_workspace_chip_is_a_bounded_row_of_the_contract() {
     assert_eq!(rows[0].count, 1);
     assert_eq!(rows[0].id.len(), workspace::WORKSPACE_ID_HEX);
 }
+
+// ------------------------------------------- paging and search (pwa-parity S3)
+
+#[test]
+fn the_next_page_picks_up_where_the_first_one_stopped() {
+    let phone = Phone::start();
+    let sessions: Vec<SessionItem> = (0..60)
+        .map(|index| {
+            let path = phone.write("p", &format!("s{index}.jsonl"), &line("hola"));
+            session(
+                &path,
+                &format!("Sesion {index}"),
+                "/home/me/gentle-desk",
+                1_000 + index,
+            )
+        })
+        .collect();
+    phone.listed(sessions);
+
+    let first = phone.saved("/api/saved");
+    let second = phone.saved("/api/saved?offset=50");
+
+    assert_eq!(first.rows.len(), MAX_SAVED);
+    assert_eq!(second.rows.len(), 10);
+    assert_eq!(second.total, 60, "the real total travels with every page");
+    assert_eq!(
+        second.rows[0].title, "Sesion 9",
+        "the page after the first 50"
+    );
+    assert_eq!(second.rows[9].title, "Sesion 0");
+    let ids: std::collections::HashSet<&str> =
+        first.rows.iter().map(|row| row.id.as_str()).collect();
+    assert!(
+        second.rows.iter().all(|row| !ids.contains(row.id.as_str())),
+        "no row is drawn twice across the two pages"
+    );
+}
+
+#[test]
+fn an_offset_past_the_end_answers_no_rows_and_the_real_total() {
+    let phone = Phone::start();
+    let sessions: Vec<SessionItem> = (0..3)
+        .map(|index| {
+            let path = phone.write("p", &format!("s{index}.jsonl"), &line("hola"));
+            session(
+                &path,
+                &format!("Sesion {index}"),
+                "/home/me/gentle-desk",
+                1_000 + index,
+            )
+        })
+        .collect();
+    phone.listed(sessions);
+
+    let past = phone.saved("/api/saved?offset=50");
+    assert!(past.rows.is_empty());
+    assert_eq!(past.total, 3);
+}
+
+#[test]
+fn the_search_matches_every_stored_session_across_case_accents_and_workspaces() {
+    let phone = Phone::start();
+    // 50 newer sessions the search must NOT be limited to, then three older ones.
+    let mut sessions: Vec<SessionItem> = (0..50)
+        .map(|index| {
+            let path = phone.write("p", &format!("s{index}.jsonl"), &line("hola"));
+            session(
+                &path,
+                &format!("Reciente {index}"),
+                "/home/me/gentle-desk",
+                2_000 + index,
+            )
+        })
+        .collect();
+    let wallpaper = phone.write("p", "wallpaper.jsonl", &line("vieja"));
+    sessions.push(session(
+        &wallpaper,
+        "Wallpaper Scarlet",
+        "/home/me/gentle-desk",
+        1_001,
+    ));
+    let job = phone.write("q", "job.jsonl", &line("vieja"));
+    sessions.push(session(
+        &job,
+        "Postulaciones trabajo",
+        "/home/me/curriculum",
+        1_002,
+    ));
+    let deleg = phone.write("q", "deleg.jsonl", &line("vieja"));
+    sessions.push(session(
+        &deleg,
+        "Deleg\u{e1} la tarea",
+        "/home/me/curriculum",
+        1_003,
+    ));
+    phone.listed(sessions);
+
+    // Past the first 50 rows in recency, and case-insensitive.
+    let found = phone.saved("/api/saved?q=WALLPAPER");
+    assert_eq!(found.total, 1);
+    assert_eq!(found.rows[0].title, "Wallpaper Scarlet");
+
+    // Accent-insensitive: "delega" finds "Deleg\u{e1}".
+    let accent = phone.saved("/api/saved?q=delega");
+    assert_eq!(accent.total, 1);
+    assert_eq!(accent.rows[0].title, "Deleg\u{e1} la tarea");
+
+    // Every word must match: the title and the workspace label are the key.
+    let both = phone.saved("/api/saved?q=wallpaper%20gentle-desk");
+    assert_eq!(both.total, 1, "title word and workspace word together");
+
+    // The search and the workspace filter narrow together.
+    let chips = phone.saved("/api/saved").workspaces;
+    let curriculum = chips
+        .iter()
+        .find(|chip| chip.label == "curriculum")
+        .expect("the curriculum chip");
+    let scoped = phone.saved(&format!("/api/saved?workspace={}&q=delega", curriculum.id));
+    assert_eq!(scoped.total, 1);
+    let none = phone.saved(&format!(
+        "/api/saved?workspace={}&q=wallpaper",
+        curriculum.id
+    ));
+    assert_eq!(none.total, 0);
+    assert!(none.rows.is_empty());
+}
+
+#[test]
+fn a_malformed_saved_query_is_the_bare_404() {
+    let phone = Phone::start();
+    let path = phone.write("p", "s0.jsonl", &line("hola"));
+    phone.listed(vec![session(
+        &path,
+        "Sesion 0",
+        "/home/me/gentle-desk",
+        1_000,
+    )]);
+    let long = "a".repeat(201);
+    for tail in [
+        "/api/saved?offset=-1".to_owned(),
+        "/api/saved?offset=abc".to_owned(),
+        "/api/saved?offset=".to_owned(),
+        "/api/saved?offset=50&offset=60".to_owned(),
+        "/api/saved?offset=99999999999999999999".to_owned(),
+        "/api/saved?q=".to_owned(),
+        "/api/saved?q=%20%20".to_owned(),
+        "/api/saved?q=a%00b".to_owned(),
+        format!("/api/saved?q={long}"),
+        "/api/saved?workspace=".to_owned(),
+    ] {
+        let (status, body) = phone.get(&tail);
+        assert_eq!(status, 404, "`{tail}`: `{body}`");
+        assert_eq!(body, "not found");
+    }
+}

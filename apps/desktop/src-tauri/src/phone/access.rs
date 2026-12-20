@@ -123,6 +123,15 @@ pub const RE_READ: Duration = Duration::from_secs(60);
 /// longest id this bridge takes, and no path is a kilobyte.
 pub const MAX_QUERY_VALUE_BYTES: usize = 1024;
 
+/// How many characters a saved-list search may carry (pwa-parity S3). It is a
+/// title's worth of words, not a document: the bound keeps one request from
+/// being a scan written by hand.
+pub const MAX_SEARCH_CHARS: usize = 200;
+
+/// The furthest page of the saved list a client may ask for (pwa-parity S3):
+/// ten thousand pages of 50, an offset no list this app holds reaches.
+pub const MAX_SAVED_OFFSET: usize = 500_000;
+
 /// What one admitted request is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
@@ -137,9 +146,14 @@ pub enum Route {
     /// (S4).
     Agent { chat: String, agent: String },
     /// `GET /<prefix>/api/saved`: the stored sessions the app does not hold open
-    /// (phone-sessions S1), or - with the optional `workspace` filter - only the
-    /// ones of one workspace (S8).
-    Saved(Option<String>),
+    /// (phone-sessions S1), optionally filtered to one workspace by `workspace`
+    /// (S8), searched by `q` over every stored session and paged by `offset`
+    /// (pwa-parity S3).
+    Saved {
+        workspace: Option<String>,
+        offset: usize,
+        query: Option<String>,
+    },
     /// `GET /<prefix>/api/session?id=<opaque>`: the READ-ONLY transcript of one
     /// saved session (phone-sessions S2), by the opaque id the list carries.
     Session(String),
@@ -221,7 +235,7 @@ impl Route {
                 agent: agent.clone(),
             }),
             Self::Ping
-            | Self::Saved(_)
+            | Self::Saved { .. }
             | Self::Session(_)
             | Self::Workspaces
             | Self::Asset(_)
@@ -482,7 +496,14 @@ impl Access {
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
-            Ok(Route::Saved(workspace)) => json(self.saved.list(workspace.as_deref())),
+            Ok(Route::Saved {
+                workspace,
+                offset,
+                query,
+            }) => json(
+                self.saved
+                    .list(workspace.as_deref(), query.as_deref(), offset),
+            ),
             Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
             Ok(Route::Workspaces) => json(self.workspaces.list()),
             Ok(Route::Asset(path)) => page(&path),
@@ -759,26 +780,84 @@ fn push_write_route(rest: &str) -> Option<Route> {
     }
 }
 
-/// The saved list's route, with its optional workspace filter (phone-sessions
-/// S8).
+/// The saved list's route: the optional workspace filter (phone-sessions S8),
+/// the search text and the page offset (pwa-parity S3).
 ///
-/// No filter lists everything. A filter that is present must be shaped like a
-/// workspace id this app issues, and [`workspace::id_shaped`] is the whole of
-/// what is accepted: a raw path, a `..`, a value of another shape and an empty
-/// `workspace=` are all the same bare 404 an unknown route is - an empty filter
-/// is never read as "no filter", because a client that sent something is told it
-/// was not understood rather than shown the wrong list.
+/// No filter lists everything. Every value that IS present must be understood
+/// whole: the workspace filter shaped like an id this app issues
+/// ([`workspace::id_shaped`] - a raw path, a `..` or another shape and an empty
+/// `workspace=` are all the same bare 404 an unknown route is), an `offset` of
+/// digits only and at most [`MAX_SAVED_OFFSET`], a `q` of at most
+/// [`MAX_SEARCH_CHARS`] characters with no control byte. A value that is present
+/// and empty, repeated or of another shape is never read as "no filter": a
+/// client that sent something is told it was not understood rather than shown
+/// the wrong list.
 fn saved_route(query: &str) -> Route {
+    let workspace = match param(query, "workspace") {
+        Param::Absent => None,
+        Param::Value(id) if workspace::id_shaped(&id) => Some(id),
+        Param::Value(_) | Param::Malformed => return Route::NotFound,
+    };
+    let offset = match param(query, "offset") {
+        Param::Absent => 0,
+        Param::Value(raw) => match parse_offset(&raw) {
+            Some(offset) => offset,
+            None => return Route::NotFound,
+        },
+        Param::Malformed => return Route::NotFound,
+    };
+    let query = match param(query, "q") {
+        Param::Absent => None,
+        Param::Value(text) if search_shaped(&text) => Some(text),
+        Param::Value(_) | Param::Malformed => return Route::NotFound,
+    };
+    Route::Saved {
+        workspace,
+        offset,
+        query,
+    }
+}
+
+/// One named query parameter as the router reads it: absent from the target,
+/// one understood value, or the name present in a form this router refuses
+/// (repeated, empty, over the value bound, undecodable).
+enum Param {
+    Absent,
+    Value(String),
+    Malformed,
+}
+
+/// Reads `name` from `query`, telling "the name is not there" apart from "the
+/// name is there and its value was refused": only the first is "no filter".
+fn param(query: &str, name: &str) -> Param {
     let present = query
         .split('&')
-        .any(|pair| pair.split_once('=').map_or(pair, |(key, _value)| key) == "workspace");
+        .any(|pair| pair.split_once('=').map_or(pair, |(key, _value)| key) == name);
     if !present {
-        return Route::Saved(None);
+        return Param::Absent;
     }
-    match query_value(query, "workspace") {
-        Some(id) if workspace::id_shaped(&id) => Route::Saved(Some(id)),
-        _ => Route::NotFound,
+    match query_value(query, name) {
+        Some(value) => Param::Value(value),
+        None => Param::Malformed,
     }
+}
+
+/// The page offset, or `None` for anything that is not a plain number of digits
+/// inside [`MAX_SAVED_OFFSET`]: `+1`, `-1`, `1e3`, a space and an empty value are
+/// all refused, never read as zero.
+fn parse_offset(raw: &str) -> Option<usize> {
+    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let value: usize = raw.parse().ok()?;
+    (value <= MAX_SAVED_OFFSET).then_some(value)
+}
+
+/// Whether a search text is one this route serves: at most [`MAX_SEARCH_CHARS`]
+/// characters and no control byte. A blank search is not a search and the router
+/// refuses it before this runs (`query_value` trims and rejects emptiness).
+fn search_shaped(text: &str) -> bool {
+    text.chars().count() <= MAX_SEARCH_CHARS && !text.chars().any(char::is_control)
 }
 
 /// The four action paths, spelled once: this is the whole allowlist of what a

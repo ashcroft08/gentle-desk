@@ -1,17 +1,23 @@
 // The phone's two one-shot reads, as the shell drives them (phone-sessions S1, S2,
-// S6): the saved list, for the chip that is on, and one stored session's
-// transcript, by the opaque id the address carries.
+// S6; pwa-parity S3): the saved list, for the chip and the search that are on, and
+// one stored session's transcript, by the opaque id the address carries.
 //
 // Neither is a stream, so neither reconnects itself: the two moments the answer
 // most changed are watched here instead - a phone that walked out of its tailnet
 // and came back, and a page that came to the front (`live.ts`'s own rule, applied
-// to the reads). The list is asked by the ROUTE and the FILTER and never by a
-// chat's snapshot, which is what keeps it off the SSE pushes (S6).
+// to the reads). The list is asked by the ROUTE, the FILTER and the SEARCH and
+// never by a chat's snapshot, which is what keeps it off the SSE pushes (S6).
+//
+// The search box is read here, debounced: the list is asked once the typing
+// settles (250 ms) and the server matches over every stored session, so no
+// client-side narrowing of the loaded page exists. `loadMore` asks the next page
+// with the offset the rows on screen add up to, dropping what an already-known id
+// covers so a list that moved under the offset cannot draw a row twice.
 //
 // A read that comes back refused keeps what the page already holds and raises the
 // band: what last arrived is still shown, the rule every screen of this build
-// follows. A late answer for a chip or a screen the reader already left is
-// dropped instead of drawn, so a number can never belong to another filter.
+// follows. A late answer for a chip, a search or a screen the reader already left
+// is dropped instead of drawn, so a number can never belong to another filter.
 //
 // It is a rune module (the same shape as `composer/voice.svelte.ts`), called once
 // during the component's init.
@@ -23,6 +29,9 @@ import type {
 import { savedUrl, sessionUrl } from './api'
 import { get, savedThreadOf, savedViewOf } from './read'
 import type { Route } from './routes'
+
+/** How long the search box may keep typing before the list is asked again. */
+export const SEARCH_SETTLE_MS = 250
 
 /** What the reads watch, and what they ask with: the shell's and the chips'. */
 export type ReadsHost = {
@@ -46,6 +55,14 @@ export function createReads(host: ReadsHost) {
   let failed = $state(false)
   /** How many times the reads have been asked for again (a retry, or a return). */
   let asks = $state(0)
+  /** What the search pill holds, as typed. */
+  let query = $state('')
+  /** The search the list on screen was asked with: the debounced value. */
+  let settled = $state('')
+  /** A load-more page is on the wire. */
+  let loadingMore = $state(false)
+  /** The last page added no row the screen did not hold: more would repeat. */
+  let moreBlocked = $state(false)
 
   // The two moments the answer most likely changed, and the only ones that ask
   // again on their own: a phone that walked out of its tailnet and came back, and
@@ -63,35 +80,86 @@ export function createReads(host: ReadsHost) {
     }
   })
 
-  // One read per screen, one per explicit retry. The saved LIST is read by the
-  // three screens that draw anything of it: the inbox (its one row and the
-  // chips), the history (the list) and one stored session (the chrome, the row
-  // that names it, and the chips behind the arrow). A page opened straight at
-  // `#/history/<id>` has no other snapshot to take the desktop's look from.
+  // The search box: asked once the typing settles, and forgotten the moment the
+  // history is left, so the inbox counts the whole history again.
+  $effect(() => {
+    if (host.route().kind !== 'history') {
+      if (query !== '' || settled !== '') {
+        query = ''
+        settled = ''
+      }
+      return
+    }
+    const text = query.trim()
+    if (text === settled) return
+    const timer = setTimeout(() => {
+      settled = text
+    }, SEARCH_SETTLE_MS)
+    return () => clearTimeout(timer)
+  })
+
+  // One read per screen, one per explicit retry, one per search that settled. The
+  // saved LIST is read by the three screens that draw anything of it: the inbox
+  // (its one row and the chips), the history (the list) and one stored session
+  // (the chrome, the row that names it, and the chips behind the arrow). A page
+  // opened straight at `#/history/<id>` has no other snapshot to take the
+  // desktop's look from.
   $effect(() => {
     const here = host.route()
     const chip = host.filter()
     const ask = asks
+    const text = settled
     // The address is read once on mount, and only then is there a screen to read
     // for: without this, a page opened straight at `#/chat/…` asked for the saved
     // list on its way through the inbox it is not showing (S6).
     if (!host.ready()) return
     if (here.kind === 'inbox' || here.kind === 'history' || here.kind === 'saved') {
-      void loadSaved(chip)
+      void loadSaved(chip, text)
     }
     if (here.kind === 'saved') void loadThread(here.session, ask)
   })
 
-  /** The saved list, for the chip that is on (or for all of them). */
-  async function loadSaved(workspace: string | null): Promise<void> {
-    const answer = await get(savedUrl(workspace))
-    if (host.filter() !== workspace) return
+  /** The saved list, for the chip and the search that are on (or for all of them). */
+  async function loadSaved(workspace: string | null, text: string): Promise<void> {
+    const answer = await get(savedUrl(workspace, { query: text }))
+    if (host.filter() !== workspace || settled !== text) return
     const view = answer.ok ? savedViewOf(answer.data) : null
     if (view === null) {
       failed = true
       return
     }
     saved = view
+    moreBlocked = false
+    failed = false
+  }
+
+  /** Asks the next page of the list on screen: the offset is what it already holds. */
+  async function loadMore(): Promise<void> {
+    if (loadingMore || moreBlocked || saved === null) return
+    if (saved.rows.length >= saved.total) return
+    const chip = host.filter()
+    const text = settled
+    const shown = saved
+    loadingMore = true
+    const answer = await get(savedUrl(chip, { offset: shown.rows.length, query: text }))
+    loadingMore = false
+    if (host.filter() !== chip || settled !== text || saved === null) return
+    const view = answer.ok ? savedViewOf(answer.data) : null
+    if (view === null) {
+      failed = true
+      return
+    }
+    const known = new Set(shown.rows.map((row) => row.id))
+    const fresh = view.rows.filter((row) => !known.has(row.id))
+    // The list moved under the offset and the page brought nothing new: stop
+    // asking instead of asking the same rows for ever.
+    if (fresh.length === 0 && view.rows.length > 0) moreBlocked = true
+    saved = {
+      ...shown,
+      rows: [...shown.rows, ...fresh],
+      total: view.total,
+      workspaces: view.workspaces,
+    }
     failed = false
   }
 
@@ -125,6 +193,11 @@ export function createReads(host: ReadsHost) {
     failed = false
   }
 
+  /** Types in the search pill: the effect above asks for the list once it settles. */
+  function setQuery(text: string): void {
+    query = text
+  }
+
   return {
     get saved() {
       return saved
@@ -138,10 +211,23 @@ export function createReads(host: ReadsHost) {
     get failed() {
       return failed
     },
-    /** How many saved sessions the chip that is on matches: the inbox row's number. */
+    /** How many saved sessions the chip and the search match: the inbox row's number. */
     get total() {
       return saved?.total ?? 0
     },
+    /** The search pill's text, as typed. */
+    get query() {
+      return query
+    },
+    /** Whether more rows are left to ask for. */
+    get hasMore() {
+      return saved !== null && !moreBlocked && saved.rows.length < saved.total
+    },
+    get loadingMore() {
+      return loadingMore
+    },
+    setQuery,
+    loadMore,
     drop,
   }
 }

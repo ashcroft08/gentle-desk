@@ -122,7 +122,7 @@ impl Cell {
     }
 
     fn list(&self) -> PhoneSavedView {
-        let body = self.saved.list(None).expect("the list answers");
+        let body = self.saved.list(None, None, 0).expect("the list answers");
         serde_json::from_str(&body).expect("the list is the contract's shape")
     }
 

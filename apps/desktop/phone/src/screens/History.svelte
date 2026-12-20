@@ -1,23 +1,25 @@
 <script lang="ts">
   // The history, on its own screen (phone-sessions S1, S8; phone-redesign T4,
-  // artboard historial.html): its own header with the ghost arrow, the title and
-  // the live count, the search pill, the workspace filter pills and the stored
-  // sessions the computer is not holding open, most recent first.
+  // artboard historial.html; pwa-parity S3): its own header with the ghost arrow,
+  // the title and the live count, the search pill, the workspace filter pills and
+  // the stored sessions the computer is not holding open, most recent first.
   //
-  // Four rules, and every one of them is the artboard's:
+  // Five rules, and every one of them is the artboard's:
   //
-  // - the list is BOUNDED by the server (50 rows) and the real total travels
-  //   beside it, so the foot says `50 de 187, las más recientes` - and, filtered,
-  //   `50 de 64, las más recientes de gentle-desk`, because a filter that narrowed
-  //   187 to 64 never says 187 (S8);
+  // - the rows arrive filtered, SEARCHED and PAGED by the server (S8; pwa-parity
+  //   S3) and the real total of what matched travels beside them, so the foot
+  //   says `50 de 187, las más recientes` - and, filtered, `50 de 64, las más
+  //   recientes de gentle-desk`; under it, **Ver más** asks the next page;
   // - a row says the title the sidebar cut, the message count, the workspace's
   //   LABEL and its age: never a path;
-  // - the search pill narrows what the server sent by title or workspace label,
-  //   without asking again, and its count reaches the header as it is typed - the
-  //   element the artboard's script expected but its HTML never drew (S6);
+  // - the search pill is the shell's own state (`reads.query`): what is typed is
+  //   handed up as it is typed, and the list on screen is the answer the server
+  //   gave for the search that settled;
   // - the list is drawn from ONE read (`read.ts`), keeps its shape while the
   //   first read is on its way, and a reader who comes BACK finds the same chip,
-  //   scroll position and focus on the row they opened (S8).
+  //   scroll position and focus on the row they opened (S8);
+  // - appending a page never sends the reader back to the top: the scroll box is
+  //   only restored once per mount.
   import { tick } from 'svelte'
   import type {
     LanguageView,
@@ -30,19 +32,24 @@
   import HistoryGlyph from '../chrome/HistoryGlyph.svelte'
   import type { PhoneCopy } from '../copy'
   import { agoIn } from '../format'
-  import { historySubtitle, limitLine, searchRows, type Chip } from '../history'
+  import { historySubtitle, limitLine, type Chip } from '../history'
 
   let {
     saved,
     label = null,
     chips = [],
     filter = null,
+    query = '',
+    more = false,
+    loadingMore = false,
     language,
     copy,
     scrollTop = 0,
     focusRow = null,
     onScroll = () => {},
     onFilter = () => {},
+    onQuery = () => {},
+    onMore = () => {},
     onBack = null,
     onOpen,
   }: {
@@ -54,6 +61,12 @@
     chips?: Chip[]
     /** The workspace chip that is on, `null` for all of them. */
     filter?: string | null
+    /** The search pill's text, owned by the shell (`reads.query`). */
+    query?: string
+    /** Whether the list holds a page the screen has not asked for yet. */
+    more?: boolean
+    /** Whether that page is on its way. */
+    loadingMore?: boolean
     language: LanguageView
     copy: PhoneCopy
     /** Where the reader was, from the last visit to this screen. */
@@ -62,6 +75,8 @@
     focusRow?: string | null
     onScroll?: (top: number) => void
     onFilter?: (id: string | null) => void
+    onQuery?: (text: string) => void
+    onMore?: () => void
     /** One level up: the inbox. */
     onBack?: (() => void) | null
     onOpen: (row: Saved) => void
@@ -71,21 +86,15 @@
   let scroller = $state<HTMLElement | null>(null)
   /** Whether the position and the focus have been applied: they are applied once. */
   let restored = false
-  /** The search pill's text: it narrows the rows on screen, never the request (S6). */
-  let query = $state('')
 
-  const rows = $derived(saved === null ? [] : searchRows(saved.rows, query))
+  const rows = $derived(saved === null ? [] : saved.rows)
   const searching = $derived(query.trim() !== '')
-  /** The subtitle: the real total of the filter, or what the search left. */
-  const subtitle = $derived(
-    saved === null
-      ? null
-      : historySubtitle(searching ? rows.length : saved.total, label, copy),
-  )
+  /** The subtitle: the real total of the filter and the search that are on. */
+  const subtitle = $derived(saved === null ? null : historySubtitle(saved.total, label, copy))
   const empty = $derived(
     saved === null || rows.length > 0
       ? null
-      : saved.rows.length === 0 && label === null && !searching
+      : label === null && !searching
         ? copy.emptyHistory
         : copy.noHistoryMatches,
   )
@@ -133,7 +142,8 @@
       <Icon name="search" size={18} />
       <input
         type="search"
-        bind:value={query}
+        value={query}
+        oninput={(event) => onQuery(event.currentTarget.value)}
         aria-label={copy.searchHistory}
         placeholder={copy.searchHistory}
       />
@@ -182,6 +192,11 @@
         {/each}
         {#if foot !== null}
           <div class="pwa-foot">{foot}</div>
+        {/if}
+        {#if more}
+          <button class="pwa-loadmore" type="button" disabled={loadingMore} onclick={onMore}>
+            {loadingMore ? copy.loadingMore : copy.loadMore}
+          </button>
         {/if}
       </section>
     {/if}

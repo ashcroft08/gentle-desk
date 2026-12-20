@@ -1901,12 +1901,32 @@ body {
 }
 
 /* The foot of a bounded list: it says there are more, and that what is drawn are
-   the most recent - never a "load 50 more", because there is no second page. */
+   the most recent - and under it, the load-more button that asks the next page
+   (pwa-parity S3). Its own name: `.pwa-more` is the row's three dots. */
 .pwa-foot {
   padding: 10px 16px 12px;
   border-top: 1px solid var(--border);
   color: var(--faint);
   font-size: 12px;
+}
+
+.pwa-loadmore {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pwa-loadmore:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ------------------------------------------------ the read-only transcript

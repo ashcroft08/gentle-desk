@@ -85,6 +85,15 @@ describe("the phone's endpoints", () => {
     expect(savedUrl('a b&c')).toBe(`api/saved?workspace=${encodeURIComponent('a b&c')}`)
   })
 
+  it('names the next page and the search text in a fixed order (pwa-parity S3)', () => {
+    expect(savedUrl(null, { offset: 50 })).toBe('api/saved?offset=50')
+    expect(savedUrl(null, { query: '  wallpaper  ' })).toBe('api/saved?q=wallpaper')
+    expect(savedUrl('id-a', { offset: 50, query: 'a b' })).toBe(
+      `api/saved?workspace=id-a&offset=50&q=${encodeURIComponent('a b')}`,
+    )
+    expect(savedUrl(null, { offset: 0, query: '   ' })).toBe('api/saved')
+  })
+
   it("names one stored session's transcript by its opaque id", () => {
     expect(sessionUrl('4f2a')).toBe('api/session?id=4f2a')
     expect(sessionUrl('a b#1')).toBe(`api/session?id=${encodeURIComponent('a b#1')}`)

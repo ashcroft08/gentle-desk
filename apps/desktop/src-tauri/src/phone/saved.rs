@@ -311,11 +311,13 @@ impl Saved {
         *lock(&self.spawn) = Some(spawn);
     }
 
-    /// The JSON body of the saved-session list (phone-sessions S1, S8).
+    /// The JSON body of the saved-session list (phone-sessions S1, S8;
+    /// pwa-parity S3).
     ///
     /// Most recent first, the open chats already excluded by the index the bridge
-    /// answers with, [`MAX_SAVED`] rows and the real `total` beside them. Every
-    /// row carries a name this run issued for that session.
+    /// answers with, up to [`MAX_SAVED`] rows from `offset` on, and the real
+    /// `total` of what the filter and the search matched. Every row carries a
+    /// name this run issued for that session.
     ///
     /// `workspace` is the optional filter: the opaque id of one workspace. A
     /// workspace this list does not hold answers an EMPTY list (with the chips it
@@ -323,12 +325,22 @@ impl Saved {
     /// sessions draws nothing, which is the truth - and nothing is read to say
     /// it. An id that is not shaped like one is refused by the router before this
     /// function runs.
-    pub fn list(&self, filter: Option<&str>) -> Result<String, Refusal> {
+    ///
+    /// `query` is the search box, matched on the server over EVERY stored
+    /// session (the app's own rule: `gentle_app::matches_query` over the folded
+    /// title and workspace label - case and accent insensitive, every word
+    /// present). An offset past the end answers no rows and the real total.
+    pub fn list(
+        &self,
+        filter: Option<&str>,
+        query: Option<&str>,
+        offset: usize,
+    ) -> Result<String, Refusal> {
         let view = self.index_view()?;
         let now = now_ms();
         let all = recent_first(view.sessions);
         let chips = workspaces(&all);
-        let sessions: Vec<&SavedSession> = match filter {
+        let in_workspace: Vec<&SavedSession> = match filter {
             None => all.iter().collect(),
             Some(id) => {
                 let Some(chip) = chips.iter().find(|chip| chip.id == id) else {
@@ -347,21 +359,31 @@ impl Saved {
                     .collect()
             }
         };
+        let sessions: Vec<&SavedSession> = match query {
+            Some(needle) if !needle.trim().is_empty() => in_workspace
+                .into_iter()
+                .filter(|session| matches_search(session, needle))
+                .collect(),
+            _ => in_workspace,
+        };
+        let page: Vec<&SavedSession> = sessions
+            .iter()
+            .skip(offset)
+            .take(MAX_SAVED)
+            .copied()
+            .collect();
         let names = {
             let mut ids = lock(&self.ids);
             ids.keep(&all);
-            sessions
-                .iter()
-                .take(MAX_SAVED)
+            page.iter()
                 .map(|session| ids.name(&session.path))
                 .collect::<Option<Vec<String>>>()
         };
         // A run whose CSPRNG cannot answer names nothing, and a list whose rows
         // cannot be named is not served rather than served unusable.
         let names = names.ok_or(Refusal::SavedUnavailable)?;
-        let rows: Vec<PhoneSavedChatView> = sessions
+        let rows: Vec<PhoneSavedChatView> = page
             .iter()
-            .take(MAX_SAVED)
             .zip(names)
             .map(|(session, id)| row(session, id, now))
             .collect();
@@ -666,6 +688,18 @@ pub fn confined(store: &Path, path: &Path) -> bool {
         (Ok(root), Ok(real)) => real.starts_with(root),
         _ => true,
     }
+}
+
+/// Whether one stored session matches the search box (pwa-parity S3): the app's
+/// own search rule over the two things a phone row shows - its title and the
+/// workspace label. The title is already the sidebar's own cut, so what the row
+/// draws is what the search matches.
+fn matches_search(session: &SavedSession, query: &str) -> bool {
+    let key = gentle_app::folded_key(&[
+        session.title.as_str(),
+        session.workspace.as_deref().unwrap_or(""),
+    ]);
+    gentle_app::matches_query(&key, query)
 }
 
 /// The sessions, most recent first. The index's own order is not this module's

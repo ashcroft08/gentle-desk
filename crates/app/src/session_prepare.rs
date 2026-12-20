@@ -42,13 +42,33 @@ pub fn prepare_sessions(items: Vec<SessionItem>) -> PreparedSessions {
 
 /// What a query word is looked for in: the title and the project, folded.
 fn search_key(session: &SessionItem) -> String {
-    format!("{} {}", fold(&session.title), fold(session.project()))
+    folded_key(&[&session.title, session.project()])
+}
+
+/// The folded search key of one session made of `parts`: each part folded and
+/// joined by one space. The phone's saved list builds the same shape from the
+/// title and the workspace label it shows (pwa-parity S3).
+pub fn folded_key(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .map(|part| fold(part))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether a folded key contains every word of `query`: the sidebar search's own
+/// rule (`AppState::refilter`), shared with the phone's `api/saved` search. Case
+/// and accent insensitive, words in any order; an empty query matches all.
+pub fn matches_query(key: &str, query: &str) -> bool {
+    let folded = fold(query);
+    let words: Vec<&str> = folded.split_whitespace().collect();
+    words.iter().all(|word| key.contains(word))
 }
 
 /// Lowercase with the common Latin accents removed, so "Delegá" and "delega"
 /// (and "ñ" and "n") meet. Combining marks are dropped, so a decomposed accent
 /// folds like a composed one; other scripts pass through unchanged.
-pub(crate) fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .filter(|c| !matches!(*c as u32, 0x300..=0x36f))

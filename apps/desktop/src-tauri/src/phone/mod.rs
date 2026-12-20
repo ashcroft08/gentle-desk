@@ -44,7 +44,10 @@
 //! (phone-sessions S1, S2, S3), each a `GET` answered in one piece:
 //!
 //! - `GET /<prefix>/api/saved` — the saved sessions that are not open on the
-//!   computer, most recent first, bounded, each behind an opaque id;
+//!   computer, most recent first, each behind an opaque id; one page of
+//!   `MAX_SAVED` rows from the optional `offset`, the optional `workspace`
+//!   filter and the optional `q` search text (pwa-parity S3) over every stored
+//!   session, with the real `total` so the phone can ask for the next page;
 //! - `GET /<prefix>/api/session?id=<opaque>` — the READ-ONLY transcript of one of
 //!   them, read off the request thread and never starting a child.
 //!

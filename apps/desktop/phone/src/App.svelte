@@ -195,7 +195,7 @@
     />
   {:else if route.kind === 'history'}
     <History
-      {saved} label={chips.label} chips={chips.list} {filter} onFilter={chips.choose} onBack={shell.goBack} {language} {copy} scrollTop={chips.scroll} focusRow={chips.focus} onScroll={chips.scrolled} onOpen={chips.open}
+      {saved} label={chips.label} chips={chips.list} {filter} query={reads.query} more={reads.hasMore} loadingMore={reads.loadingMore} onQuery={reads.setQuery} onMore={() => void reads.loadMore()} onFilter={chips.choose} onBack={shell.goBack} {language} {copy} scrollTop={chips.scroll} focusRow={chips.focus} onScroll={chips.scrolled} onOpen={chips.open}
     />
   {:else if route.kind === 'saved'}
     <Saved

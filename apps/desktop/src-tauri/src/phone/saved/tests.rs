@@ -106,12 +106,12 @@ impl Cell {
 
     /// The name this run issued for `path`, issuing the ids with a list first.
     fn id_of(&self, path: &str) -> String {
-        let _ = self.saved.list(None).expect("the list answers");
+        let _ = self.saved.list(None, None, 0).expect("the list answers");
         id_named(&self.saved, path)
     }
 
     fn list(&self) -> PhoneSavedView {
-        let body = self.saved.list(None).expect("the list answers");
+        let body = self.saved.list(None, None, 0).expect("the list answers");
         serde_json::from_str(&body).expect("the list is the contract's own shape")
     }
 
@@ -709,7 +709,10 @@ fn symlink(target: &Path, link: &Path) -> bool {
 #[test]
 fn an_unarmed_cell_answers_unavailable_instead_of_empty() {
     let saved = Arc::new(Saved::new());
-    assert_eq!(saved.list(None).unwrap_err(), Refusal::SavedUnavailable);
+    assert_eq!(
+        saved.list(None, None, 0).unwrap_err(),
+        Refusal::SavedUnavailable
+    );
     assert_eq!(
         Arc::clone(&saved)
             .transcript(&"0".repeat(ID_HEX_LEN))

@@ -68,11 +68,22 @@ export function agentUrl(chat: string, agent: string): string {
  * The saved list, for every workspace or for the one `workspace` names.
  *
  * The filter is the OPAQUE workspace id (S8) and never a path: the server filters
- * its own index by it and answers the real total FOR THAT FILTER, which is why the
- * phone must not filter the 50 rows it was given.
+ * its own index by it and answers the real total FOR THAT FILTER. The optional
+ * `offset` asks the next page of 50 (`pwa-parity S3`) and `query` is the search
+ * text the server matches over every stored session - the two keep their order in
+ * the query string so a test can name the exact URL.
  */
-export function savedUrl(workspace: string | null): string {
-  return workspace === null ? SAVED_URL : `${SAVED_URL}?workspace=${encodeURIComponent(workspace)}`
+export function savedUrl(
+  workspace: string | null,
+  options: { offset?: number; query?: string } = {},
+): string {
+  const params: string[] = []
+  if (workspace !== null) params.push(`workspace=${encodeURIComponent(workspace)}`)
+  const offset = options.offset ?? 0
+  if (offset > 0) params.push(`offset=${offset}`)
+  const text = options.query?.trim() ?? ''
+  if (text !== '') params.push(`q=${encodeURIComponent(text)}`)
+  return params.length === 0 ? SAVED_URL : `${SAVED_URL}?${params.join('&')}`
 }
 
 /** One stored session's READ-ONLY transcript (phone-sessions S2), by its opaque id. */

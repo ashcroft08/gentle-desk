@@ -12,9 +12,10 @@
 //   chat or a saved session, the dot on the one whose chat needs the reader, and
 //   an order that never moves under a thumb.
 //
-// The rows themselves arrive filtered by the SERVER (S8): filtering the 50 most
-// recent rows on the phone would hide the older sessions of the very workspace
-// being looked for. Nothing here filters a list.
+// The rows themselves arrive filtered and searched by the SERVER (S8; pwa-parity
+// S3): filtering the loaded rows on the phone would hide the older sessions of the
+// very workspace - or the very words - being looked for. Nothing here filters a
+// list.
 
 import type { PhoneChatView_Serialize as Chat, PhoneWorkspaceView } from '../../src/phone/contract'
 import type { PhoneSavedChatView_Serialize as Saved } from '../../src/phone/contract'
@@ -34,22 +35,6 @@ export function savedLine(row: Saved, copy: PhoneCopy): string {
   const count = copy.savedMessages(row.message_count)
   const label = row.workspace?.trim()
   return label === undefined || label === '' ? count : `${label} ${SEP} ${count}`
-}
-
-/**
- * The rows the search pill keeps: the ones whose title or workspace label
- * contains the query, ignoring case and the spaces around it. The artboard's
- * search narrows the list the server already filtered by workspace; it never
- * asks again.
- */
-export function searchRows(rows: readonly Saved[], query: string): Saved[] {
-  const needle = query.trim().toLowerCase()
-  if (needle === '') return [...rows]
-  return rows.filter((row) => {
-    const title = row.title.toLowerCase()
-    const workspace = (row.workspace ?? '').trim().toLowerCase()
-    return title.includes(needle) || workspace.includes(needle)
-  })
 }
 
 /**
