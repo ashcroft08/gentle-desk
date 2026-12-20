@@ -124,14 +124,10 @@
   const totalTurns = $derived(tasks.reduce((sum, task) => sum + task.turns, 0))
   const totalTools = $derived(tasks.reduce((sum, task) => sum + task.tool_calls, 0))
   const summary = $derived(
-    copy.summary(
-      helpers?.running ?? 0,
-      helpers?.waiting ?? 0,
-      helpers?.queued ?? 0,
-      helpers?.finished ?? 0,
-      totalTurns,
-      totalTools,
-    ),
+    copy.summary(helpers?.running ?? 0, helpers?.waiting ?? 0, helpers?.queued ?? 0, helpers?.finished ?? 0, totalTurns, totalTools)
+      .split(' \u00b7 ')
+      .filter((part) => !part.startsWith('0 '))
+      .join(' \u00b7 '),
   )
 
   function close(): void {
@@ -154,7 +150,7 @@
       <span class="ag-head-main">
         <Icon name="users" size={17} />
         <div class="ag-title">{copy.title}</div>
-        <span class="ag-summary">{summary}</span>
+        {#if summary !== ''}<span class="ag-summary">{summary}</span>{/if}
       </span>
       <button type="button" class="ic ag-close" aria-label={copy.close} title={copy.close} onclick={close}>
         <Icon name="x" size={16} />

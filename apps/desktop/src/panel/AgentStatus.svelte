@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The Agents modal's shared status mark (agents-activity-design T2): a tinted
-  // pill with a spinner while running and a quiet dot otherwise, used by the
-  // table rows, the detail pane and the Activity header.
+  // The Agents modal's shared status mark (agents-activity-design T2): a small
+  // spinner while running and a quiet dot otherwise, beside the status word.
+  // One shape for the table rows and the detail pane; no pill, no extra fill.
   import { statusTone } from './agents-view'
 
   let { status, label }: { status: string; label: string } = $props()
@@ -10,7 +10,7 @@
   const running = $derived(status === 'Running' || status === 'running')
 </script>
 
-<span class="ag-status-pill {tone}">
+<span class="ag-status {tone}">
   {#if running}
     <span class="ag-st-spin" aria-hidden="true"></span>
   {:else}
@@ -20,50 +20,27 @@
 </span>
 
 <style>
-  .ag-status-pill {
+  .ag-status {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     max-width: 100%;
-    padding: 2px 9px 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface2);
     color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 500;
     line-height: 1.5;
     white-space: nowrap;
   }
 
-  .ag-status-pill > span:last-child {
+  .ag-status > span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .ag-status-pill.running {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
-  }
-
-  .ag-status-pill.done {
-    color: var(--success);
-    border-color: color-mix(in srgb, var(--success) 30%, var(--border));
-    background: color-mix(in srgb, var(--success) 10%, var(--surface2));
-  }
-
-  .ag-status-pill.failed {
-    color: var(--danger);
-    border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
-    background: color-mix(in srgb, var(--danger) 10%, var(--surface2));
-  }
-
-  .ag-status-pill.waiting {
-    color: var(--warning);
-    border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
-    background: color-mix(in srgb, var(--warning) 10%, var(--surface2));
-  }
+  .ag-status.running { color: var(--accent); }
+  .ag-status.done { color: var(--success); }
+  .ag-status.failed { color: var(--danger); }
+  .ag-status.waiting { color: var(--warning); }
 
   .ag-st-dot {
     flex: none;

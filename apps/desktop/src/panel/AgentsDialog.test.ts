@@ -177,20 +177,57 @@ describe('the Agents modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
     const buttons = Array.from(dialog.querySelectorAll<HTMLElement>('.ag-row'))
     expect(buttons).toHaveLength(3)
-    expect(buttons[0].querySelector('.ag-status-pill.running .ag-st-spin')).toBeTruthy()
+    expect(buttons[0].querySelector('.ag-status.running .ag-st-spin')).toBeTruthy()
     expect(buttons[0].querySelector('.ag-note')).toBeNull()
     expect(buttons[1].querySelector('.ag-note')).toBeNull()
     expect(buttons[2].querySelector('.ag-note.bad')?.textContent).toBe('boom: provider refused')
   })
 
-  it('names the selected agent on the Activity tab header', async () => {
+  it('hides a translated step that only repeats the status word from the details', async () => {
+    const rows = helpersPanel([
+      helperRow('h4', {
+        title: 'localized duplicate',
+        agent: 'gentle-ai-verify',
+        status: 'Done',
+        status_label: 'terminado',
+        turns: 1,
+        tool_calls: 1,
+        last_step: 'completed',
+      }),
+    ])
+    const panel = panelView({
+      agent_details: {
+        items: [
+          {
+            id: 'h4',
+            name: 'gentle-ai-verify',
+            state: 'completed',
+            step: 'completed',
+            model: 'acp/cmdcode/deepseek/deepseek-v4.1-flash',
+            thinking: 'high',
+            tokens: 10,
+            cost: 0,
+          },
+        ],
+        active: 0,
+        runs: 1,
+        tokens: 10,
+        cost: 0,
+      },
+    })
+    render(AgentsDialog, { props: { open: true, helpers: rows, panel } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    expect(dialog.querySelector('.ag-row .ag-note')).toBeNull()
+  })
+
+  it('names the selected agent once, in the detail column, on the Activity tab', async () => {
     render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Activity' }))
-    const head = dialog.querySelector('.ag-act-head')
-    expect(head?.querySelector('.ag-act-title')?.textContent).toBe('verify changes tree viewer')
-    expect(head?.querySelector('.ag-status-pill.running')).toBeTruthy()
-    expect(head?.querySelector('.ag-act-agent')?.textContent).toBe('gentle-ai-verify')
+    expect(dialog.querySelector('.ag-act-head')).toBeNull()
+    const titles = Array.from(dialog.querySelectorAll('.ag-detail h3'), (node) => node.textContent)
+    expect(titles).toEqual(['verify changes tree viewer'])
+    expect(dialog.querySelector('.ag-detail .ag-agent-name')?.textContent).toBe('gentle-ai-verify')
   })
 
   it('switches to the Jobs tab, lists the background jobs and shows the selected job output', async () => {
