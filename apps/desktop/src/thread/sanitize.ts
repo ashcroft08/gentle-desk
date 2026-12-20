@@ -111,3 +111,40 @@ export function sanitizeHtml(html: string): string {
     RETURN_TRUSTED_TYPE: false,
   }) as string
 }
+
+/** The token classes the editor highlighter emits (panel/syntax.ts). */
+const TOKEN_CLASS =
+  /^tok-(?:com|str|num|kw|fn|type|var|prop|tag|attr|head|link|code|em|op)$/
+
+/** Unwraps a span that is not exactly one generated `tok-*` token. */
+function unwrapNonTokenSpan(node: Element): void {
+  if (node.tagName !== 'SPAN') return
+  if (TOKEN_CLASS.test(node.getAttribute('class') ?? '')) return
+  const parent = node.parentNode
+  if (parent === null) return
+  while (node.firstChild !== null) parent.insertBefore(node.firstChild, node)
+  parent.removeChild(node)
+}
+
+/**
+ * Sanitizes one highlighted code block: only the generated `span.tok-*` token
+ * markup survives. Every other tag is stripped (keeping its text), every other
+ * attribute is dropped, and a span carrying any other class is unwrapped.
+ */
+export function sanitizeTokenHtml(html: string): string {
+  const hook = (node: Element): void => unwrapNonTokenSpan(node)
+  DOMPurify.addHook('afterSanitizeAttributes', hook)
+  try {
+    return DOMPurify.sanitize(html, {
+      ALLOWED_TAGS: ['span'],
+      ALLOWED_ATTR: ['class'],
+      FORBID_TAGS: ['script', 'style', 'iframe', 'form', 'img'],
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
+      KEEP_CONTENT: true,
+      RETURN_TRUSTED_TYPE: false,
+    }) as string
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes', hook)
+  }
+}

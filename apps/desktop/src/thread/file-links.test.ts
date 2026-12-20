@@ -7,6 +7,7 @@ import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte'
 import type { WorkspaceTreeView } from '../contract/bindings'
+import { installClipboard } from '../test-support/clipboard'
 import { deferred, handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import { filterWorkspaceFileLinks } from './file-links'
 import { createMarkdownCache } from './markdown'
@@ -307,6 +308,22 @@ describe('path links in drawn replies', () => {
 
     expect(container.querySelectorAll('a')).toHaveLength(0)
     expect(container.querySelectorAll('pre code')).toHaveLength(1)
+  })
+
+  it('draws a fenced block with its chip and raw copy, never a file link', async () => {
+    const clipboard = installClipboard()
+    setWorkspaceFiles()
+    const container = draw(['```bash', 'echo "docs/guia.md"', '```'].join('\n'), {
+      onOpenFile: () => {},
+    })
+
+    expect(container.querySelectorAll('a')).toHaveLength(0)
+    expect(container.querySelector('.cb-lang')?.textContent).toBe('bash')
+    expect(container.querySelector('pre code .tok-kw')?.textContent).toBe('echo')
+    const button = container.querySelector('button[aria-label="Copy code"]')
+    if (button === null) throw new Error('the code block drew no copy control')
+    await fireEvent.click(button)
+    expect(clipboard.written).toEqual(['echo "docs/guia.md"'])
   })
 
   it('keeps http and https links on open_link without a folder or opener', async () => {

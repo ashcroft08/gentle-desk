@@ -6,7 +6,8 @@
   // drawn by DiagramBlock (odd/tasks/diagram-tool.md, T2).
   import { untrack } from 'svelte'
   import DiagramBlock from '../diagrams/DiagramBlock.svelte'
-  import { splitMarkdown } from '../diagrams/marker'
+  import CodeBlock from './CodeBlock.svelte'
+  import { splitReply } from './code-block'
   import { filterWorkspaceFileLinks } from './file-links'
   import { linkClickHandler } from './links'
   import { workspaceFileIndex } from './workspace-files'
@@ -43,7 +44,7 @@
   })
 
   const parts = $derived(
-    splitMarkdown(html).map((part) =>
+    splitReply(html).map((part) =>
       part.kind === 'html'
         ? {
             ...part,
@@ -69,8 +70,10 @@
            script, style, iframe, form, img and every attribute but a link's href. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html part.html}
-    {:else}
+    {:else if part.kind === 'd2'}
       <DiagramBlock source={part.source} />
+    {:else}
+      <CodeBlock code={part.code} lang={part.lang} />
     {/if}
   {/each}
 </div>

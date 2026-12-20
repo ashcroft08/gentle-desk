@@ -40,6 +40,8 @@ export interface ThreadCopy {
   assistantSaid: string
   /** The one message action this slice draws. */
   copy: string
+  /** The per-block copy action of a fenced code block. */
+  copyCode: string
   /** The only live region of the thread, present while a message streams. */
   replying: string
   /** The title of the danger box a failed turn draws. */
@@ -105,6 +107,7 @@ const ENGLISH: ThreadCopy = {
   youSaid: 'You said',
   assistantSaid: 'Assistant said',
   copy: 'Copy',
+  copyCode: 'Copy code',
   replying: 'Assistant is replying',
   modelErrorTitle: 'Model error',
   opening: 'Opening chat',
@@ -149,6 +152,7 @@ const SPANISH: typeof ENGLISH = {
   youSaid: 'Tú dijiste',
   assistantSaid: 'El asistente dijo',
   copy: 'Copiar',
+  copyCode: 'Copiar código',
   replying: 'El asistente está respondiendo',
   modelErrorTitle: 'Error del modelo',
   opening: 'Abriendo el chat',

@@ -22,6 +22,7 @@
 
 import { Marked } from 'marked'
 import { d2FenceSource, diagramMarker } from '../diagrams/marker'
+import { codeMarker } from './code-block'
 import { filePathOf, safeMarkdownHref } from './links'
 import { sanitizeDocumentHtml, sanitizeHtml } from './sanitize'
 
@@ -91,10 +92,26 @@ const parser = new Marked({
   },
 })
 
+/** A top-level markdown block that starts with a fenced code line. */
+const FENCE_START = /^ {0,3}(?:`{3,}|~{3,})/
+
+/** The code and info string of one top-level fence, or `null` for any other block. */
+function codeFenceOf(raw: string): { code: string; lang: string } | null {
+  if (!FENCE_START.test(raw)) return null
+  const tokens = parser.lexer(raw)
+  const token = tokens[0]
+  if (tokens.length !== 1 || token?.type !== 'code' || token.codeBlockStyle === 'indented') {
+    return null
+  }
+  return { code: token.text, lang: token.lang ?? '' }
+}
+
 /** The default renderer: one block of markdown, sanitized (a d2 fence becomes a marker). */
 function renderBlock(raw: string): string {
   const d2 = d2FenceSource(raw)
   if (d2 !== null) return diagramMarker(d2)
+  const fence = codeFenceOf(raw)
+  if (fence !== null) return codeMarker(fence.code, fence.lang)
   return sanitizeHtml(parser.parse(raw, { async: false }))
 }
 
