@@ -22,7 +22,7 @@
 
 import { Marked } from 'marked'
 import { d2FenceSource, diagramMarker } from '../diagrams/marker'
-import { filePathOf } from './links'
+import { filePathOf, safeMarkdownHref } from './links'
 import { sanitizeDocumentHtml, sanitizeHtml } from './sanitize'
 
 /** Turns one top-level block's raw markdown into html. Injected by the tests. */
@@ -63,6 +63,13 @@ function escaped(text: string): string {
     .replace(/"/g, '&quot;')
 }
 
+/** One generated anchor, with the href made safe for the sanitizer. */
+function anchorHtml(href: string, title: string | null | undefined, content: string): string {
+  const safe = escaped(safeMarkdownHref(href))
+  const extra = title ? ` title="${escaped(title)}"` : ''
+  return `<a href="${safe}"${extra}>${content}</a>`
+}
+
 /** The lexer and parser of this cache: one instance, never the global singleton. */
 const parser = new Marked({
   gfm: true,
@@ -70,12 +77,16 @@ const parser = new Marked({
     // Privacy: an image never reaches the document. Its alt text is drawn as
     // plain text instead, so a remote url is not even requested.
     image: ({ text }) => text ?? '',
+    link({ href, title, text, tokens, autolink }) {
+      const content = autolink ? escaped(text) : this.parser.parseInline(tokens)
+      return anchorHtml(href ?? '', title, content)
+    },
     // A path a reply names in inline code becomes a link around its code span,
     // so the document it created opens on click; any other code stays plain.
     codespan({ text }) {
       const path = filePathOf(text)
       if (path === null) return `<code>${escaped(text)}</code>`
-      return `<a href="${escaped(path)}"><code>${escaped(text)}</code></a>`
+      return anchorHtml(path, null, `<code>${escaped(text)}</code>`)
     },
   },
 })
@@ -129,6 +140,10 @@ function extend(entry: Entry, text: string, render: (raw: string) => string): En
 const documentParser = new Marked({
   gfm: true,
   renderer: {
+    link({ href, title, text, tokens, autolink }) {
+      const content = autolink ? escaped(text) : this.parser.parseInline(tokens)
+      return anchorHtml(href ?? '', title, content)
+    },
     image: ({ href, title, text }) =>
       `<img src="${escaped(href ?? '')}" alt="${escaped(text ?? '')}"${title ? ` title="${escaped(title)}"` : ''}>`,
   },

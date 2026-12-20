@@ -67,6 +67,14 @@ describe('the what’s-new modal', () => {
     expect(dialog.textContent).not.toContain('##')
   })
 
+  it('draws a path-like file name in the notes as plain code, never as a link', async () => {
+    draw(notes({ notes: 'Settings live in `notifications.json` now.' }))
+    const dialog = await modal()
+
+    expect(dialog.querySelector('.notes a')).toBeNull()
+    expect(dialog.querySelector('.notes code')?.textContent).toBe('notifications.json')
+  })
+
   it('keeps a leading heading, drawn as a small section label', async () => {
     draw(notes({ notes: `## Highlights
 
