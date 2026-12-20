@@ -852,3 +852,50 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The app's own right-click menu (context-menu): replaces WebView2's native
+   menu (Inspect/Print/browser entries) with the few actions a desktop app
+   needs, drawn in the current theme. */
+.ctx-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctx-item:hover,
+.ctx-item.active {
+  background: var(--surface2);
+}
+
+.ctx-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ctx-key {
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+}

@@ -1,6 +1,7 @@
 import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
+import ContextMenuHost from './context-menu/ContextMenuHost.svelte'
 import { startFont } from './theme/font'
 import { startPanelWidths } from './layout/widths.svelte'
 import { startTheme } from './theme/paint'
@@ -15,4 +16,8 @@ import { startTheme } from './theme/paint'
 // cannot answer leaves those defaults.
 void Promise.all([startTheme(), startFont(), startPanelWidths()]).then(() => {
   mount(App, { target: document.getElementById('app')! })
+  const menuRoot = document.createElement('div')
+  menuRoot.id = 'context-menu-root'
+  document.body.appendChild(menuRoot)
+  mount(ContextMenuHost, { target: menuRoot })
 })
