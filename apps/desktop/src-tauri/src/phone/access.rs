@@ -165,6 +165,10 @@ pub enum Route {
     /// `POST /<prefix>/api/close`: close one open chat (phone-new-chat S5,
     /// T2b), with `force` refusing to close a busy one.
     Close,
+    /// `POST /<prefix>/api/agent/stop`: stop the RUNNING agent (helper) `agent`
+    /// of the chat `chat` names (pwa-parity S1). One helper of that chat's
+    /// child and nothing of another chat: the chat keeps running.
+    AgentStop,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
     /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
@@ -221,6 +225,7 @@ impl Route {
             | Self::Continue
             | Self::New
             | Self::Close
+            | Self::AgentStop
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -251,6 +256,7 @@ impl Route {
             Self::Continue => Some(Kind::Continue),
             Self::New => Some(Kind::New),
             Self::Close => Some(Kind::Close),
+            Self::AgentStop => Some(Kind::AgentStop),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -489,6 +495,7 @@ impl Access {
             | Ok(Route::Continue)
             | Ok(Route::New)
             | Ok(Route::Close)
+            | Ok(Route::AgentStop)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -770,6 +777,7 @@ fn action_route(rest: &str) -> Option<Route> {
         "continue" => Some(Route::Continue),
         "new" => Some(Route::New),
         "close" => Some(Route::Close),
+        "agent/stop" => Some(Route::AgentStop),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,

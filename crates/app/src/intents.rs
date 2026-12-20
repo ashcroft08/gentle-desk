@@ -157,6 +157,7 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
         | Intent::SendPromptTo { .. }
         | Intent::AbortChat(_)
         | Intent::AnswerDialogOf { .. }
+        | Intent::StopHelperOf { .. }
         | Intent::ReadJobOutput(_) => (state, Vec::new()),
     }
 }

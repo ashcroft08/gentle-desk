@@ -36,6 +36,15 @@ pub enum Intent {
     /// task changes nothing - the rule `SelectHelper` already follows - so the
     /// intent answers one command for the chat's own child or nothing at all.
     StopHelper(String),
+    /// Stop the RUNNING helper of ONE NAMED chat, the rule `StopHelper` follows
+    /// with the chat carried in the intent instead of read from the foreground
+    /// (pwa-parity S1): the phone stops an agent of the chat it is looking at,
+    /// and the window never moves to that chat. One helper of that chat's child
+    /// and nothing of another chat.
+    StopHelperOf {
+        chat: ChatId,
+        helper_id: String,
+    },
     /// Back from a helper's thread to the helpers list.
     CloseHelper,
     /// Ask the child for the models it offers (the chip's dropdown).

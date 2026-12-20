@@ -96,6 +96,10 @@ pub enum Kind {
     New,
     /// `POST /<prefix>/api/close` (phone-new-chat S5, T2b).
     Close,
+    /// `POST /<prefix>/api/agent/stop` (pwa-parity S1): stop the RUNNING agent
+    /// (helper) `agent` of the chat `chat` names. One helper of that chat's
+    /// child: the chat keeps running and its other agents are untouched.
+    AgentStop,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -137,6 +141,11 @@ pub enum Action {
     /// confirmation that a working chat (or one with a pending question) may be
     /// stopped and closed.
     Close { chat: String, force: bool },
+    /// Stop the RUNNING agent (helper) `agent` of the chat `chat` names
+    /// (pwa-parity S1), the desktop helper thread bar's stop square, spoken
+    /// about one chat: the same rule the panel's stop follows, with the chat
+    /// carried instead of read from the foreground.
+    AgentStop { chat: String, agent: String },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -430,6 +439,13 @@ impl Kind {
             Self::Stop => Ok(Action::Stop {
                 chat: parse::<StopBody>(body)?.chat,
             }),
+            Self::AgentStop => {
+                let stop: AgentStopBody = parse(body)?;
+                Ok(Action::AgentStop {
+                    chat: stop.chat,
+                    agent: stop.agent,
+                })
+            }
             Self::Answer => {
                 let body: AnswerBody = parse(body)?;
                 let answer = ui_answer(body.answer);
@@ -608,6 +624,17 @@ struct SendBody {
 #[serde(deny_unknown_fields)]
 struct StopBody {
     chat: String,
+}
+
+/// One `api/agent/stop` body (pwa-parity S1): the chat and the agent (helper)
+/// the phone's stop names. Neither is validated here: whether the chat is open
+/// and whether that agent of it is running is the app's answer, read before the
+/// fold (an agent that is not running is a clear no-op, like `stop`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentStopBody {
+    chat: String,
+    agent: String,
 }
 
 /// One `api/answer` body: the answer is the desktop's own contract shape, so the

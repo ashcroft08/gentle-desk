@@ -213,7 +213,7 @@
   {:else if agent === null}
     <p class="pwa-empty">{copy.agentGone}</p>
   {:else}
-    <AgentScreen thread={agent} {copy} />
+    <AgentScreen thread={agent} {copy} {language} />
   {/if}
 
   {#if optionsFor !== null}

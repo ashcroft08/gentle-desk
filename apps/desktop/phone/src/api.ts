@@ -32,6 +32,10 @@ export const WORKSPACES_URL = 'api/workspaces'
 export const NEW_URL = 'api/new'
 export const CLOSE_URL = 'api/close'
 
+/** The phone's stop of one agent (pwa-parity S1): the chat and the running
+ *  agent's id, in one POST to the closed allowlist. */
+export const AGENT_STOP_URL = 'api/agent/stop'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'

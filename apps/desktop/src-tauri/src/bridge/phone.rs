@@ -232,6 +232,11 @@ enum Fallback {
     Queued,
     /// The chat had something to stop, and stopping it is the whole effect.
     Stopped,
+    /// The phone's agent stop (pwa-parity S1): the fold answers one
+    /// `StopHelper` command for that chat when the helper is running, and
+    /// nothing at all otherwise - the desktop rule that a helper which is not
+    /// running cannot be stopped. `Stopped` or `Idle`, read from that command.
+    HelperStopped,
     /// There was nothing to stop.
     Idle,
     /// The answer should have produced a command: if it did not, the question
@@ -529,6 +534,22 @@ impl AppStateHolder {
                     chat: chat.clone(),
                     intent: Intent::AbortChat(chat),
                     fallback: stopping,
+                })
+            }
+            // The phone's stop of one agent (pwa-parity S1): the desktop helper
+            // thread bar's stop square, for the chat the phone names. The chat
+            // travels in the intent, so the window never moves to it, and the
+            // reducer's own rule decides the answer: a running helper of THAT
+            // chat is one `StopHelper` command, anything else changes nothing.
+            Action::AgentStop { chat, agent } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::StopHelperOf {
+                        chat,
+                        helper_id: agent,
+                    },
+                    fallback: Fallback::HelperStopped,
                 })
             }
             Action::Answer {
@@ -1163,6 +1184,22 @@ impl AppStateHolder {
                 }
             }
             Fallback::Stopped => Ok(Outcome::Stopped),
+            // The agent stop answers `Stopped` only when the fold really asked
+            // that chat's child to cancel one helper (pwa-parity S1): the rule
+            // is the reducer's, read off its own command.
+            Fallback::HelperStopped => {
+                let stopped = commands.iter().any(|command| {
+                    matches!(
+                        command,
+                        gentle_app::ChatCommand::StopHelper { chat: named, .. } if named == chat
+                    )
+                });
+                if stopped {
+                    Ok(Outcome::Stopped)
+                } else {
+                    Ok(Outcome::Idle)
+                }
+            }
             Fallback::Idle => Ok(Outcome::Idle),
             Fallback::Stale => Err(Complaint::StaleDialog),
             // A continue IS its open command (phone-sessions S4): the fold answers

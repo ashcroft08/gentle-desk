@@ -18,7 +18,9 @@ mod phone_seam;
 use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input};
-use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent, UiRequest};
+use gentle_core::rpc::{
+    base64, decode_line, Decoded, ImageContent, RpcCommand, RpcEvent, UiRequest,
+};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::UiIntent;
@@ -29,6 +31,7 @@ use gentle_desk_lib::phone::{
 use phone_seam::{
     ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
 };
+use serde_json::json;
 
 /// The session files of the two chats every test has open. `A` is the one the
 /// desktop is on; `B` is the one the phone acts on, and never the other way round.
@@ -38,6 +41,30 @@ const B: &str = "C:/dev/gentle/b.json";
 /// Every wait of these tests: a fold, a recorder, a socket read.
 use std::time::Duration;
 const READ: Duration = Duration::from_secs(5);
+
+/// The `gentle-agents` widget frame a child publishes: one task per pair, the
+/// same frame `chat_helper_stop.rs` opens its helpers with.
+fn widget(tasks: &[(&str, &str)]) -> RpcEvent {
+    let tasks: Vec<serde_json::Value> = tasks
+        .iter()
+        .map(|(id, status)| {
+            json!({"summary": {"id": id, "status": status, "createdAt": "2026-09-22T10:00:00.000Z"}})
+        })
+        .collect();
+    let lines = json!({
+        "schema": "gentle-agents.activity/v1",
+        "summary": {"running": tasks.len(), "queued": 0, "waiting": 0, "finished": 0},
+        "tasks": tasks,
+    });
+    let raw = json!({
+        "type": "extension_ui_request", "id": "w", "method": "setWidget",
+        "widgetKey": "gentle-agents", "widgetLines": [lines.to_string()],
+    });
+    match decode_line(&raw.to_string()) {
+        Decoded::Event(event) => event,
+        Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+    }
+}
 
 /// One running phone bridge over an app that really folds: the holder, the server
 /// the switch would start, the secret, and what the per-chat commands answered.
@@ -119,6 +146,15 @@ impl Phone {
         self.holder.fold_input(Input::ChatEvent {
             chat: ChatId::of_session(path),
             event: RpcEvent::AgentStart,
+        });
+    }
+
+    /// `path`'s chat publishes `tasks` as its helper panel, as its child's
+    /// `gentle-agents` widget frame would.
+    fn helpers(&self, path: &str, tasks: &[(&str, &str)]) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: widget(tasks),
         });
     }
 
@@ -676,6 +712,59 @@ fn a_stop_of_a_chat_that_is_not_working_is_a_clear_no_op() {
     assert_eq!(phone.taken(), Vec::new());
 }
 
+// --------------------------------------- stopping one agent (pwa-parity S1)
+
+#[test]
+fn an_agent_stop_reaches_the_named_agent_of_the_named_chat() {
+    let phone = Phone::start();
+    phone.helpers(B, &[("a1", "running"), ("a2", "running")]);
+
+    let answer = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::StopHelper {
+            chat: ChatId::of_session(B),
+            helper_id: "a1".to_owned(),
+        }],
+        "one stop, for that chat's own child and that one agent"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn an_agent_stop_that_stops_nothing_is_a_clear_no_op() {
+    let phone = Phone::start();
+    phone.helpers(B, &[("a1", "done"), ("b1", "running")]);
+
+    // A helper that is not running cannot be stopped (the desktop's own rule).
+    let idle = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&idle), 200, "`{idle}`");
+    assert_eq!(body_of(&idle), r#"{"ok":true,"stopped":false}"#);
+
+    // Another chat's helper is not this chat's to stop.
+    let other = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"b1"}}"#, Phone::id(A)),
+    );
+    assert_eq!(status_of(&other), 200, "`{other}`");
+    assert_eq!(body_of(&other), r#"{"ok":true,"stopped":false}"#);
+
+    assert_eq!(phone.taken(), Vec::new());
+}
+
 // ------------------------------------------------------------------ answering
 
 #[test]
@@ -797,6 +886,10 @@ fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
         ),
         ("/api/stop", format!(r#"{{"chat":"{missing}"}}"#)),
         (
+            "/api/agent/stop",
+            format!(r#"{{"chat":"{missing}","agent":"a1"}}"#),
+        ),
+        (
             "/api/answer",
             format!(r#"{{"chat":"{missing}","dialog":"ask-1","answer":{{"type":"Cancelled"}}}}"#),
         ),
@@ -827,7 +920,7 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
 
-    for tail in ["/api/send", "/api/stop", "/api/answer"] {
+    for tail in ["/api/send", "/api/stop", "/api/answer", "/api/agent/stop"] {
         let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
         assert_eq!(body_of(&answer), "this path does not take that method");
@@ -953,6 +1046,11 @@ fn the_body_is_read_strictly() {
             "/api/stop",
             format!(r#"{{"chat":"{chat}","text":"sobra"}}"#),
         ),
+        (
+            "/api/agent/stop",
+            format!(r#"{{"chat":"{chat}","agent":"a1","extra":1}}"#),
+        ),
+        ("/api/agent/stop", format!(r#"{{"chat":"{chat}"}}"#)),
         (
             "/api/answer",
             format!(r#"{{"chat":"{chat}","dialog":"ask-1"}}"#),
@@ -1681,4 +1779,109 @@ fn a_stop_of_a_chat_that_is_gone_when_the_fold_answers_is_a_404() {
         Some(Phone::id(A).as_str()),
         "and the window is still on the chat it was on"
     );
+}
+
+// ------------------------------------------------- T1 probes (independent verify)
+
+#[test]
+fn t1_the_agent_stop_path_takes_post_only_and_no_near_miss_is_a_route() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for method in ["GET", "HEAD"] {
+        let answer = phone.ask(&request(method, &phone.path("/api/agent/stop"), &pairs));
+        assert_eq!(status_of(&answer), 405, "{method}: `{answer}`");
+    }
+    let body = format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B));
+    for tail in [
+        "/api/agent/stops",
+        "/api/agent/stop/",
+        "/api/agent/stop/x",
+        "/api/agents/stop",
+        "/api/agent/stop%2Fx",
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(status_of(&phone.post("/api/agent", &body)), 405);
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn t1_agent_stop_body_refuses_duplicate_keys_and_missing_fields() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    phone.helpers(B, &[("a1", "running")]);
+    let cases = [
+        format!(r#"{{"chat":"{chat}","chat":"{chat}","agent":"a1"}}"#),
+        format!(r#"{{"chat":"{chat}","agent":"a1","agent":"a1"}}"#),
+        r#"{"agent":"a1"}"#.to_owned(),
+        format!(r#"{{"chat":"{chat}","agent":1}}"#),
+        format!(r#"{{"chat":"{chat}","agent":"a1"}} x"#),
+    ];
+    for body in cases {
+        let answer = phone.post("/api/agent/stop", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn t1_agent_stop_is_scoped_to_the_named_chat_and_the_running_helper() {
+    let phone = Phone::start();
+    phone.helpers(A, &[("a1", "running"), ("aq", "queued")]);
+    phone.helpers(B, &[("b1", "running")]);
+    for (chat_path, agent) in [(A, "b1"), (B, "a1"), (A, "aq"), (A, "ghost")] {
+        let answer = phone.post(
+            "/api/agent/stop",
+            &format!(r#"{{"chat":"{}","agent":"{agent}"}}"#, Phone::id(chat_path)),
+        );
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+        assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":false}"#);
+    }
+    assert_eq!(phone.taken(), Vec::new());
+
+    let answer = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"b1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::StopHelper {
+            chat: ChatId::of_session(B),
+            helper_id: "b1".to_owned(),
+        }]
+    );
+    assert_eq!(phone.foreground().as_deref(), Some(Phone::id(A).as_str()));
+}
+
+#[test]
+fn t1_agent_stop_spends_the_action_budget() {
+    let phone = Phone::with(Limits {
+        action_burst: 1,
+        action_refill: Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    phone.helpers(B, &[("a1", "running"), ("a2", "running")]);
+    let first = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&first), 200, "`{first}`");
+    let second = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a2"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&second), 429, "`{second}`");
+    assert_eq!(phone.taken().len(), 1);
 }

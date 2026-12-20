@@ -45,7 +45,7 @@ You are done when:
 | **Chats** (the inbox) | Every chat the app has open, in four cards: **Needs you**, **Working**, **New reply**, **Open**. A chat with nothing happening is marked **Quiet**. The list ends with one row, **History · 187**, that opens the history. |
 | A chat | Its live thread, the context line (workspace · model) under the title, a **↓ N new** pill when rows arrived below the fold, and the **Chat \| Agents** selector. |
 | A chat's agents | Its agents under **Running** and **Finished**. |
-| An agent's thread | **What it was asked**, then that agent's own rows. |
+| An agent's thread | **What it was asked**, then that agent's own rows, and the stop square while it runs. |
 | **History** | The sessions stored on this computer that are **not** open, most recent first, 50 rows plus the real total — **50 of 187, the most recent**. Each row carries the title, the workspace's **label** and never a path, the message count and the age. Above the rows, one chip per workspace and **All** to clear it: the filter narrows the open cards and the history together, and a workspace with a chat that needs you carries a dot. |
 | A stored session (read-only) | Its recent turns under **From history · read-only**. A bounded tail: **Earlier turns are not shown** when the file holds more. Nothing starts — no chat, no process, no model call. |
 
@@ -57,6 +57,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 | --- | --- |
 | **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. To send images or documents with it, pick them with the clip first — see **Attach** below. |
 | **Stop** | The button asks first — **Stop the run?** with **Stop**, **Keep working** and **Cancel**. Stopping ends what the agent is doing; what it already did stays. |
+| **Stop an agent** | On an agent's thread, the stop square stops that agent only — the desktop thread bar's own stop, for the agent this screen names. The chat keeps running and its other agents are untouched. An agent that already finished is not stopped: the tap is a no-op. |
 | **Answer** | When the agent asks, the question takes the composer's place: one question at a time, in the shape it came in (confirm, choose, type or edit). Answer, or **Edit** a free-text one first. |
 | **New chat** | Press **+** beside the bell in **Chats**, pick one of the folders the app already knows, write the first message and press **Start the chat**. The chat opens on the computer with that message sent, just as the desktop's own **+** opens one, and the phone lands on it. |
 | **Close chat** | Open a chat's options with the three dots or by long-pressing its row, then **Close chat**. A working chat or one with a pending question asks first — **Stop and close** — because closing stops the agent. The conversation stays in **History**. |

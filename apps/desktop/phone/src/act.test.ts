@@ -397,3 +397,61 @@ describe('close chat', () => {
     })
   })
 })
+
+describe("the phone's stop of one agent (pwa-parity S1)", () => {
+  it('posts the chat and the agent to the agent/stop route', async () => {
+    answering(200, '{"ok":true,"stopped":true}')
+
+    const outcome = await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })
+
+    expect(outcome).toEqual({ ok: true, queued: false, stopped: true })
+    expect(calls[0].url).toBe('api/agent/stop')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","agent":"h1"}')
+  })
+
+  it('reads stopped:false as a no-op and a 404 as the chat being gone', async () => {
+    answering(200, '{"ok":true,"stopped":false}')
+    expect(await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+
+    answering(404, 'not found')
+    expect(await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })).toEqual({
+      ok: false,
+      failure: 'gone',
+      status: 404,
+    })
+  })
+})
+
+describe('T1 probe: agentStop refusals (pwa-parity S1)', () => {
+  it('maps each refusal status and keeps the exact POST body', async () => {
+    for (const [status, failure] of [
+      [400, 'refused'],
+      [405, 'refused'],
+      [415, 'refused'],
+      [429, 'tooMany'],
+      [503, 'unavailable'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'agentStop', chat: 'c', agent: 'a' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+      expect(calls[0].url).toBe('api/agent/stop')
+      expect(calls[0].init.method).toBe('POST')
+      expect(calls[0].init.body).toBe('{"chat":"c","agent":"a"}')
+    }
+    unreachable()
+    expect(await perform({ kind: 'agentStop', chat: 'c', agent: 'a' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})

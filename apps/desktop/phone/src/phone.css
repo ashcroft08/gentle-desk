@@ -1642,6 +1642,13 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The agent screen's stop square (pwa-parity S1): the desktop helper thread
+   bar's own control, at the thread's top edge and on the thumb's side. */
+.pwa-agentbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* --------------------------------------------------------- the workspace chips
    S8: one row under the header, on the inbox AND on the history, drawn like the
    view switch's pill so the phone has one shape for "a choice that narrows what

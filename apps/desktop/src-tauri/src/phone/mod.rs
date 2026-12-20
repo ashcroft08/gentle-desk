@@ -67,6 +67,9 @@
 //!   with `MAX_UPLOAD_BODY_BYTES`.
 //! - `POST /<prefix>/api/upload/remove` — take one pending image or document
 //!   back off that chat (S3, S4; T2, T3).
+//! - `POST /<prefix>/api/agent/stop` — stop the running agent (helper) `agent`
+//!   of the chat `chat` names (pwa-parity S1): one helper of that chat's child,
+//!   the desktop helper thread bar's stop square spoken about one chat.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the

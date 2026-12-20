@@ -69,6 +69,10 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         Intent::SelectHelper(id) => select_helper(state, id),
         Intent::ReadJobOutput(id) => read_job_output(state, id),
         Intent::StopHelper(id) => stop_helper(state, id),
+        // The same stop, for the chat the phone names (pwa-parity S1): the chat is
+        // carried in the intent so a chat the window is not on is reachable
+        // without moving the window.
+        Intent::StopHelperOf { chat, helper_id } => stop_helper_of(state, chat, helper_id),
         // The chip's three asks go to the foreground chat's child, like any
         // other prompt (0.1.11): the one-child send the fallthrough would
         // produce is dropped by the chats shell.
@@ -145,7 +149,15 @@ fn close_helper(state: &mut AppState) -> Option<Effects> {
 /// marks that helper; a stop that did not happen sends nothing (S7).
 fn stop_helper(state: &mut AppState, id: &str) -> Option<Effects> {
     let chat = state.chats.foreground()?.clone();
-    let running = state.chats.state(&chat).is_some_and(|chat| {
+    stop_helper_of(state, &chat, id)
+}
+
+/// Stops the RUNNING helper `id` of the chat `chat`, named instead of taken from
+/// the foreground (`stop_helper` is this same rule for the chat on screen): the
+/// phone's stop of an agent (pwa-parity S1). Only a running helper can be
+/// stopped, and an id that names no task changes nothing.
+fn stop_helper_of(state: &mut AppState, chat: &ChatId, id: &str) -> Option<Effects> {
+    let running = state.chats.state(chat).is_some_and(|chat| {
         chat.helpers
             .tasks
             .iter()
@@ -155,7 +167,7 @@ fn stop_helper(state: &mut AppState, id: &str) -> Option<Effects> {
         return Some(for_chat(Vec::new()));
     }
     Some(for_chat(vec![ChatCommand::StopHelper {
-        chat,
+        chat: chat.clone(),
         helper_id: id.to_owned(),
     }]))
 }

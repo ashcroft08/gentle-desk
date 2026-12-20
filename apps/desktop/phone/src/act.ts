@@ -17,7 +17,15 @@
 //   caller has one shape to handle and the typed text is never lost to a reject.
 
 import type { DialogAnswer } from '../../src/contract/bindings'
-import { ANSWER_URL, CLOSE_URL, CONTINUE_URL, NEW_URL, SEND_URL, STOP_URL } from './api'
+import {
+  AGENT_STOP_URL,
+  ANSWER_URL,
+  CLOSE_URL,
+  CONTINUE_URL,
+  NEW_URL,
+  SEND_URL,
+  STOP_URL,
+} from './api'
 
 /** One validated attachment on the new-chat request. */
 export interface NewAttachmentPayload {
@@ -44,6 +52,10 @@ export type ActRequest =
     }
   /** Close one open chat (phone-new-chat S5, T3): `force` is the confirm's yes. */
   | { kind: 'close'; chat: string; force: boolean }
+  /** Stop the RUNNING agent `agent` of the chat `chat` (pwa-parity S1): the
+   *  desktop helper thread bar's stop square, spoken about one chat. The chat
+   *  keeps running; an agent that is not running is a clear no-op. */
+  | { kind: 'agentStop'; chat: string; agent: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
@@ -135,6 +147,8 @@ function urlOf(request: ActRequest): string {
       return NEW_URL
     case 'close':
       return CLOSE_URL
+    case 'agentStop':
+      return AGENT_STOP_URL
   }
 }
 
@@ -160,6 +174,8 @@ function bodyOf(request: ActRequest): Record<string, unknown> {
       }
     case 'close':
       return { chat: request.chat, force: request.force }
+    case 'agentStop':
+      return { chat: request.chat, agent: request.agent }
   }
 }
 
