@@ -14,6 +14,6 @@ import { playTone } from './tone'
 /** Plays the tone and sends the one test toast, in `language`. */
 export async function tryNotification(language: LanguageView): Promise<ToastResult> {
   const copy = notifyCopy(language)
-  await playTone()
+  await playTone('reply')
   return sendToast(copy.testTitle, copy.testBody)
 }

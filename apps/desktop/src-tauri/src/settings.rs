@@ -16,8 +16,9 @@
 //! paths this module resolves still name those files, because the config watcher
 //! watches their folder (`watch::Dirs`).
 //!
-//! Nothing here writes anything: gentle-desk reads gentle-pi's files and never
-//! edits them, which is the standing decision of the settings roadmap.
+//! Nothing here writes gentle-pi's files: gentle-desk reads them and never
+//! edits them (the shared notification sound settings are written by the
+//! notification commands through `gentle_runtime::notifications`).
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
@@ -47,6 +48,12 @@ pub use updates::{
 };
 pub use usage::view as usage_view;
 pub use watch::{Changed, Dirs, SettingsWatch};
+
+/// The shared Gentle Shell notification policy file (`notifications.json`) in
+/// the config home this run resolves, or `None` when no home resolves.
+pub fn notifications_path() -> Option<std::path::PathBuf> {
+    paths::resolve().notifications
+}
 
 /// Reads one file of the machine. `Ok(None)` is a file that is not there - an
 /// auth store nobody has written yet is not a failure - and `Err` is a file that
