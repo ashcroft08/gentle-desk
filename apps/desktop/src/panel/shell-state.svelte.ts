@@ -10,7 +10,7 @@ import { closesThread, focusAgentCard, startedAtOf } from '../helpers/close'
 import { collapsedOf, overlayOf } from '../sidebar/collapse'
 import type { RailPanelView } from './PanelRail.svelte'
 
-export type OpenFile = { folder: string; path: string }
+export type OpenFile = { folder: string; path: string; line: number | null }
 
 export function createShellState(model: () => ThreadViewState, chat: () => ChatViewState) {
   const state = $state({
@@ -39,12 +39,12 @@ export function createShellState(model: () => ThreadViewState, chat: () => ChatV
     focusAgentCard(id)
   }
 
-  /** Opens one workspace file picked in the Cambios explorer. */
-  function openInPanel(path: string): void {
+  /** Opens one workspace file picked in the Cambios explorer or code search. */
+  function openInPanel(path: string, line: number | null = null): void {
     const folder = chat().folder?.path ?? null
     if (folder === null) return
     if (openThreadOf() !== null) backToChat()
-    state.openFile = { folder, path }
+    state.openFile = { folder, path, line }
   }
 
   /** Closes the preview and, when asked, puts the focus back on its tree row. */

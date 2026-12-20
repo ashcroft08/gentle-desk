@@ -137,6 +137,11 @@
     white-space: pre;
   }
 
+  .fd-line-target {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-radius: 3px;
+  }
+
   .fd-mode {
     flex: none;
     display: inline-flex;
@@ -374,6 +379,15 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .fd-ed-target {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 20px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    pointer-events: none;
   }
 
   .fd-ed-highlight,

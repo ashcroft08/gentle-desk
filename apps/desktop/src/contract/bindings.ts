@@ -65,6 +65,7 @@ export const commands = {
 	workspaceTree: (folder: string) => typedError<WorkspaceTreeView, string>(__TAURI_INVOKE("workspace_tree", { folder })),
 	workspaceFile: (folder: string, path: string) => typedError<WorkspaceFileView, string>(__TAURI_INVOKE("workspace_file", { folder, path })),
 	workspaceWriteFile: (folder: string, path: string, content: string) => typedError<WorkspaceWriteView, string>(__TAURI_INVOKE("workspace_write_file", { folder, path, content })),
+	workspaceSearch: (folder: string, query: string) => typedError<WorkspaceSearchView, string>(__TAURI_INVOKE("workspace_search", { folder, query })),
 	/**  The shared sound policy, read fresh from notifications.json. */
 	notificationSounds: () => typedError<NotificationSoundsView_Serialize, string>(__TAURI_INVOKE("notification_sounds")),
 	/**  Sets the shared master sounds switch. */
@@ -7682,6 +7683,38 @@ export type WorkspaceRowView_Serialize = {
 	available: boolean,
 	/**  Why a folder that is not available cannot host a chat. */
 	reason: string | null,
+};
+
+/**
+ *  One literal text match inside a workspace file (workspace-search T1): the
+ *  path relative to the workspace folder, the 1-based line and character column,
+ *  and a trimmed snippet of that line bounded in characters.
+ */
+export type WorkspaceSearchMatchView = {
+	/**  Path relative to the workspace folder, normalized with `/`. */
+	path: string,
+	/**  1-based line number where the match starts. */
+	line: number,
+	/**  1-based Unicode character column of the match on that line. */
+	column: number,
+	/**  Trimmed line snippet around the match, bounded in characters. */
+	snippet: string,
+};
+
+/**
+ *  The bounded `workspace_search` reply (workspace-search T1): literal,
+ *  case-insensitive matches inside the workspace folder, the count returned and
+ *  whether the caps cut the result.
+ */
+export type WorkspaceSearchView = {
+	/**  The workspace folder searched (display path). */
+	folder: string,
+	/**  Matches found, bounded by the search caps. */
+	matches: WorkspaceSearchMatchView[],
+	/**  How many matches `matches` carries. */
+	count: number,
+	/**  The search stopped at a cap before finishing: the list is cut. */
+	truncated: boolean,
 };
 
 /**

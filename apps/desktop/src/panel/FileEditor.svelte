@@ -6,7 +6,7 @@
   // buffer is dirty, saving, saved or why a save failed.
   import { tick } from 'svelte'
   import { language } from '../i18n/language.svelte'
-  import { lineNumbers } from './file-modes'
+  import { EDITOR_LINE_HEIGHT, lineNumbers } from './file-modes'
   import { highlightToHtml, languageForPath } from './syntax'
   import { treeCopy } from './tree-copy'
 
@@ -17,6 +17,7 @@
     dirty,
     saving,
     status,
+    line = null,
     onInput,
     onSave,
     onDiscard,
@@ -29,6 +30,8 @@
     saving: boolean
     /** What the last save said: idle, saved, or the reason it failed. */
     status: { kind: 'idle' | 'saved' | 'error'; reason?: string }
+    /** The 1-based target line to select and scroll to, or `null`. */
+    line?: number | null
     onInput: (text: string) => void
     onSave: () => void
     onDiscard: () => void
@@ -38,6 +41,7 @@
   let input = $state<HTMLTextAreaElement | null>(null)
   let gutter = $state<HTMLPreElement | null>(null)
   let highlight = $state<HTMLPreElement | null>(null)
+  let scrollTop = $state(0)
 
   const numbers = $derived(lineNumbers(value))
   const highlighted = $derived(`${highlightToHtml(value, languageForPath(path))}\n`)
@@ -54,8 +58,38 @@
     input?.focus()
   })
 
+  function lineRange(text: string, lineNumber: number): { start: number; end: number } | null {
+    if (!Number.isInteger(lineNumber) || lineNumber < 1) return null
+    const lines = text.split('\n')
+    if (lineNumber > lines.length) return null
+    let start = 0
+    for (let index = 0; index < lineNumber - 1; index += 1) start += lines[index].length + 1
+    return { start, end: start + lines[lineNumber - 1].length }
+  }
+
+  $effect(() => {
+    const target = line
+    const box = input
+    if (box === null || target === null) return
+    const range = lineRange(box.value, target)
+    if (range === null) return
+    box.selectionStart = range.start
+    box.selectionEnd = range.end
+    const centre = Math.max(0, box.clientHeight / 2 - EDITOR_LINE_HEIGHT / 2)
+    box.scrollTop = Math.max(0, (target - 1) * EDITOR_LINE_HEIGHT - centre)
+    syncScroll()
+    box.focus()
+  })
+
+  const targetTop = $derived(
+    line !== null && line >= 1
+      ? 10 + (line - 1) * EDITOR_LINE_HEIGHT - scrollTop
+      : null,
+  )
+
   function syncScroll(): void {
     if (input === null) return
+    scrollTop = input.scrollTop
     if (gutter !== null) gutter.scrollTop = input.scrollTop
     if (highlight !== null) {
       highlight.scrollTop = input.scrollTop
@@ -90,6 +124,9 @@
   <div class="fd-ed-scroll">
     <pre class="fd-ed-gutter" bind:this={gutter} aria-hidden="true">{numbers}</pre>
     <div class="fd-ed-surface">
+      {#if targetTop !== null}
+        <div class="fd-ed-target" aria-hidden="true" style:top={`${targetTop}px`}></div>
+      {/if}
       <!-- Our own escaped highlighter output, never raw file text. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       <pre class="fd-ed-highlight" bind:this={highlight} aria-hidden="true">{@html highlighted}</pre>

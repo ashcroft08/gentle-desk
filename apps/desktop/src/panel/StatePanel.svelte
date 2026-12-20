@@ -46,7 +46,7 @@
     /** The shell's switch to the chat, where a thread is drawn (S2, S12). */
     onShowChat?: () => void
     /** A workspace file was picked in Cambios: the shell opens its preview. */
-    onOpenFile?: (path: string) => void
+    onOpenFile?: (path: string, line?: number) => void
     /** When the right rail owns the navigation, the one section to draw (with no
      * tablist); absent keeps the panel's own tabs for the legacy layout. */
     fixed?: PanelTab

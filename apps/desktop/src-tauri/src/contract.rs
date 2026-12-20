@@ -3694,6 +3694,36 @@ pub struct WorkspaceMediaView {
     pub size: u32,
 }
 
+/// One literal text match inside a workspace file (workspace-search T1): the
+/// path relative to the workspace folder, the 1-based line and character column,
+/// and a trimmed snippet of that line bounded in characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceSearchMatchView {
+    /// Path relative to the workspace folder, normalized with `/`.
+    pub path: String,
+    /// 1-based line number where the match starts.
+    pub line: u32,
+    /// 1-based Unicode character column of the match on that line.
+    pub column: u32,
+    /// Trimmed line snippet around the match, bounded in characters.
+    pub snippet: String,
+}
+
+/// The bounded `workspace_search` reply (workspace-search T1): literal,
+/// case-insensitive matches inside the workspace folder, the count returned and
+/// whether the caps cut the result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WorkspaceSearchView {
+    /// The workspace folder searched (display path).
+    pub folder: String,
+    /// Matches found, bounded by the search caps.
+    pub matches: Vec<WorkspaceSearchMatchView>,
+    /// How many matches `matches` carries.
+    pub count: u32,
+    /// The search stopped at a cap before finishing: the list is cut.
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ViewState {
     /// The chosen appearance of the whole window, as the app config remembers

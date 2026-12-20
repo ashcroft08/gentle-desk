@@ -18,10 +18,12 @@
   import { workspaceTree } from './workspace-bridge'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
+  import { searchCopy } from './search-copy'
   import { changeRows } from './changes-rows'
   import ChangesFooter from './ChangesFooter.svelte'
   import ChangesHeader from './ChangesHeader.svelte'
   import ChangesTree from './ChangesTree.svelte'
+  import WorkspaceSearch from './WorkspaceSearch.svelte'
   import {
     buildTree,
     normalizeTreePath,
@@ -45,11 +47,14 @@
     /** The file open in the preview drawer, highlighted in the tree. */
     openPath?: string | null
     /** A file was clicked: the shell opens it in the lateral drawer. */
-    onOpenFile?: (path: string) => void
+    onOpenFile?: (path: string, line?: number) => void
   } = $props()
 
   const panelWords = $derived(panelCopy(language.current))
+  const searchWords = $derived(searchCopy(language.current))
   const changes = $derived(panel?.changes ?? null)
+  /** The small Files | Code switch for the two search surfaces. */
+  let mode = $state<'files' | 'code'>('files')
 
   // The file listing the explorer draws: loaded per folder and kept while the
   // panel stays mounted, refreshed only when the reader asks.
@@ -169,28 +174,53 @@
 </script>
 
 <div class="changes">
+  <div class="ch-mode" role="group" aria-label={searchWords.modeLabel}>
+    <button
+      type="button"
+      class="ch-mode-btn"
+      class:on={mode === 'files'}
+      aria-pressed={mode === 'files'}
+      onclick={() => (mode = 'files')}
+    >{searchWords.modeFiles}</button>
+    <button
+      type="button"
+      class="ch-mode-btn"
+      class:on={mode === 'code'}
+      aria-pressed={mode === 'code'}
+      onclick={() => (mode = 'code')}
+    >{searchWords.modeCode}</button>
+  </div>
   <ChangesHeader
     {folder}
     {rootName}
     loading={listing.status === 'loading'}
     {query}
-    {canCollapse}
+    canCollapse={mode === 'files' && canCollapse}
+    showSearch={mode === 'files'}
     onQuery={(value) => (query = value)}
     onRefresh={refresh}
     onCollapseAll={collapseAll}
   />
-  <ChangesTree
-    {rows}
-    kind={treeState}
-    {truncated}
-    {query}
-    folderPath={folder?.path ?? null}
-    {openPath}
-    onToggle={toggleDir}
-    onOpen={onOpenFile}
-  />
+  {#if mode === 'files'}
+    <ChangesTree
+      {rows}
+      kind={treeState}
+      {truncated}
+      {query}
+      folderPath={folder?.path ?? null}
+      {openPath}
+      onToggle={toggleDir}
+      onOpen={(path) => onOpenFile(path)}
+    />
+  {:else}
+    <WorkspaceSearch
+      folderPath={folder?.path ?? null}
+      {openPath}
+      {onOpenFile}
+    />
+  {/if}
 
-  {#if changes !== null && (changes.truncated || changes.counts_pending)}
+  {#if mode === 'files' && changes !== null && (changes.truncated || changes.counts_pending)}
     <p class="ch-note">{panelWords.listNote(changes.truncated, changes.counts_pending)}</p>
   {/if}
   {#if changes !== null && changes.roots.length > 1}

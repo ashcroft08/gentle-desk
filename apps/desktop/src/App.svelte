@@ -199,7 +199,7 @@
                the resizer lives inside the drawer's own wrapper at its left edge. -->
           <div class="lateral-drawer">
             <PanelResizer kind="thread" label={copy.resizeThread} />
-            <FileDrawer folder={openFile.folder} path={openFile.path} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
+            <FileDrawer folder={openFile.folder} path={openFile.path} line={openFile.line} onClose={() => void shell.closeFile()} onOpenFile={shell.openInPanel} />
           </div>
         {/if}
       </div>

@@ -13,14 +13,16 @@
   import FileEditor from './FileEditor.svelte'
   import FileModeToggle from './FileModeToggle.svelte'
   import FileBinaryBody from './FileBinaryBody.svelte'
+  import FilePlainBody from './FilePlainBody.svelte'
   import { language } from '../i18n/language.svelte'
   import { treeCopy } from './tree-copy'
-  import { canEditFile, isLegacyOfficePath, isMarkdownPath, isMediaPath, isOfficePath, joinEol, lineNumbers, splitEol, type Eol } from './file-modes'
+  import { canEditFile, isLegacyOfficePath, isMarkdownPath, isMediaPath, isOfficePath, joinEol, splitEol, type Eol } from './file-modes'
   import { draftKey, draftOf, dropDraft, keepDraft } from './file-drafts'
 
   let {
     folder,
     path,
+    line = null,
     onClose,
     onOpenFile = null,
   }: {
@@ -28,6 +30,8 @@
     folder: string
     /** The file's relative path, normalized with `/`. */
     path: string
+    /** The 1-based line to reveal when the file opens, or `null`. */
+    line?: number | null
     /** Closes the drawer; the shell restores the focus to the tree row. */
     onClose: () => void
     /** Opens a workspace file named by a link in the markdown preview. */
@@ -83,6 +87,7 @@
   $effect(() => {
     const dir = folder
     const filePath = path
+    const targetLine = untrack(() => line)
     const token = untrack(() => {
       seq += 1
       fileState = { status: 'loading' }
@@ -106,6 +111,9 @@
         eol = split.eol
         base = split.text
         buffer = draftOf(draftKey(dir, filePath)) ?? split.text
+        if (targetLine !== null && isMarkdownPath(filePath) && canEditFile(filePath, result.file)) {
+          mode = 'split'
+        }
       }
       if (!isMediaPath(filePath) && !isOfficePath(filePath)) return
       const next = await workspaceMedia(dir, filePath)
@@ -122,12 +130,6 @@
       })
     }
   })
-
-  const lines = $derived(
-    fileState.status === 'ready' && !fileState.file.binary && mode !== 'edit'
-      ? lineNumbers(buffer)
-      : '',
-  )
 
   function input(text: string): void {
     buffer = text
@@ -185,6 +187,7 @@
           <FileEditor
             {name}
             {path}
+            {line}
             value={buffer}
             {dirty}
             saving={save.kind === 'saving'}
@@ -210,12 +213,7 @@
           </div>
         </div>
       {:else}
-        <div class="fd-scroll">
-          <div class="fd-code">
-            <pre class="fd-gutter" aria-hidden="true">{lines}</pre>
-            <pre class="fd-text">{buffer}</pre>
-          </div>
-        </div>
+        <FilePlainBody {buffer} {line} />
       {/if}
     {/if}
   </div>

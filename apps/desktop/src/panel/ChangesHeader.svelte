@@ -12,6 +12,7 @@
     loading = false,
     query,
     canCollapse = false,
+    showSearch = true,
     onQuery = () => {},
     onRefresh = () => {},
     onCollapseAll = () => {},
@@ -22,6 +23,8 @@
     query: string
     /** Whether any folder is open, so collapsing all has something to do. */
     canCollapse?: boolean
+    /** Whether the file-name search box is drawn; Code search has its own. */
+    showSearch?: boolean
     onQuery?: (value: string) => void
     onRefresh?: () => void
     onCollapseAll?: () => void
@@ -56,18 +59,20 @@
   </button>
 </header>
 
-<div class="ch-search">
-  <Icon name="search" size={13} />
-  <input
-    type="search"
-    aria-label={copy.searchPlaceholder}
-    placeholder={copy.searchPlaceholder}
-    value={query}
-    oninput={(event) => onQuery((event.currentTarget as HTMLInputElement).value)}
-    spellcheck="false"
-    autocomplete="off"
-  />
-</div>
+{#if showSearch}
+  <div class="ch-search">
+    <Icon name="search" size={13} />
+    <input
+      type="search"
+      aria-label={copy.searchPlaceholder}
+      placeholder={copy.searchPlaceholder}
+      value={query}
+      oninput={(event) => onQuery((event.currentTarget as HTMLInputElement).value)}
+      spellcheck="false"
+      autocomplete="off"
+    />
+  </div>
+{/if}
 
 <style>
   .ch-head { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; }

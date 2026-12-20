@@ -59,6 +59,7 @@ pub mod workspace_commands;
 pub mod workspace_create;
 pub mod workspace_files;
 pub mod workspace_remove;
+pub mod workspace_search;
 
 use std::sync::Arc;
 
@@ -85,6 +86,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             workspace_files::workspace_tree,
             workspace_files::workspace_file,
             workspace_files::workspace_write_file,
+            workspace_search::workspace_search,
             notification_commands::notification_sounds,
             notification_commands::set_notification_sounds_enabled,
             notification_commands::set_notification_sounds_event,
