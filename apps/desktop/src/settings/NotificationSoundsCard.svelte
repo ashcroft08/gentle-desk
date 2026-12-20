@@ -189,6 +189,7 @@
           <button
             type="button"
             class="btn ns-test"
+            aria-label={`${copy.test}: ${labelOf(row.alert, copy)}`}
             disabled={!view.enabled || testing !== null}
             onclick={() => void test(row.alert)}
           >{testing === row.alert ? copy.testing : copy.test}</button>

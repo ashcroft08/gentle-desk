@@ -16,8 +16,9 @@
 //! paths this module resolves still name those files, because the config watcher
 //! watches their folder (`watch::Dirs`).
 //!
-//! Nothing here writes anything: gentle-desk reads gentle-pi's files and never
-//! edits them, which is the standing decision of the settings roadmap.
+//! Nothing here writes gentle-pi's files: gentle-desk reads them and never
+//! edits them (the shared notification sound settings are written by the
+//! notification commands through `gentle_runtime::notifications`).
 
 use std::ffi::OsString;
 use std::io::ErrorKind;

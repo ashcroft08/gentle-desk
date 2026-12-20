@@ -113,14 +113,14 @@ describe('the shared notification sounds card', () => {
   it('tests one alert and words the played or blocked outcome', async () => {
     const container = await renderCard()
     setHandler('test_notification_sound', () => ({ played: true, outcome: 'played', detail: null }))
-    await fireEvent.click(within(container).getAllByRole('button', { name: 'Test' })[0])
+    await fireEvent.click(within(container).getByRole('button', { name: 'Test: Reply finished' }))
     await waitFor(() =>
       expect(container.querySelector('[role="status"]')?.textContent).toContain('Reply finished: Sound played.'),
     )
     expect(handlerArgs('test_notification_sound')).toEqual([{ alert: 'reply' }])
 
     setHandler('test_notification_sound', () => ({ played: false, outcome: 'sounds-off', detail: null }))
-    await fireEvent.click(within(container).getAllByRole('button', { name: 'Test' })[1])
+    await fireEvent.click(within(container).getByRole('button', { name: 'Test: Needs you' }))
     await waitFor(() =>
       expect(container.querySelector('[role="status"]')?.textContent).toContain(
         'Needs you: No sound: the Sounds master switch is off.',
@@ -134,6 +134,22 @@ describe('the shared notification sounds card', () => {
     cleanup()
     const missing = await renderCard(view({ state: 'missing', enabled: false }))
     expect(missing.textContent).toContain('does not exist yet')
+  })
+
+  it('warns when the shared file is unreadable and reports a save failure', async () => {
+    const unreadable = await renderCard(view({ state: 'unreadable', enabled: false }))
+    expect(unreadable.textContent).toContain('cannot be read')
+    cleanup()
+    const container = await renderCard()
+    setHandler('set_notification_sounds_enabled', () => {
+      throw new Error('disk full')
+    })
+    await fireEvent.click(within(container).getByRole('switch', { name: 'Play notification sounds' }))
+    await waitFor(() =>
+      expect(within(container).getByRole('alert').textContent).toContain(
+        'Could not save the sound setting: disk full',
+      ),
+    )
   })
 
   it('reports a load failure without hiding the rest of the pane', async () => {
