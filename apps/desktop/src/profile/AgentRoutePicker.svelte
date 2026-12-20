@@ -264,7 +264,7 @@
      this component sits at the eslint 200-code-line budget the house keeps. */
   .cell { position: relative; min-width: 0; flex: 1 1 auto; }
   .field { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font-size: 13.5px; cursor: pointer; text-align: left; }
-  .field:hover:not(:disabled) { border-color: var(--border); background: var(--surface2); }
+  .field:hover:not(:disabled) { background: var(--surface2); }
   .field:disabled { color: var(--muted); cursor: default; }
   .v { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v.none { color: var(--faint); }

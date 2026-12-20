@@ -93,11 +93,11 @@
   .pvfa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
   .pvfail { flex: 1 1 100%; margin: 0; color: var(--danger); font-size: 12.5px; line-height: 1.5; }
   .pvcmp { padding: 5px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); font-size: 13px; cursor: pointer; white-space: nowrap; }
-  .pvcmp:hover:not(:disabled) { border-color: var(--accent); }
+  .pvcmp:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
   .pvcmp.quiet { background: transparent; color: var(--muted); }
-  .pvcmp.quiet:hover:not(:disabled) { border-color: var(--border); background: var(--surface2); color: var(--text); }
+  .pvcmp.quiet:hover:not(:disabled) { background: var(--surface2); color: var(--text); }
   .pvcmp.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
-  .pvcmp.primary:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.08); }
+  .pvcmp.primary:hover:not(:disabled) { filter: brightness(1.08); }
   .pvcmp:disabled { opacity: 0.55; cursor: not-allowed; }
   .pvcmp:focus-visible { outline: 1px solid var(--text); outline-offset: -2px; }
 </style>

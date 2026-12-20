@@ -169,7 +169,7 @@
   }
 
   .pvmini { padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; }
-  .pvmini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .pvmini:hover:not(:disabled) { background: var(--surface2); color: var(--accent); }
   .pvmini:disabled { color: var(--faint); cursor: default; }
 
   .pvbadv, .pvquiet { margin: 4px 0 0; color: var(--danger); font-size: 12.5px; line-height: 1.4; }

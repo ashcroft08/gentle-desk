@@ -499,7 +499,7 @@
 
 .shot .take:hover {
   color: var(--danger);
-  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 20%, var(--bg));
 }
 
 /* The composer takes a drag: the box says so while the files are in the air.

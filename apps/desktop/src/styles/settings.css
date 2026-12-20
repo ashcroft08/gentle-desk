@@ -516,7 +516,6 @@
 }
 
 .dlg.settings .btn:hover:not(:disabled) {
-  border-color: var(--border);
   background: color-mix(in srgb, var(--surface2) 78%, var(--text));
 }
 

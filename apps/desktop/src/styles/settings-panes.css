@@ -548,7 +548,7 @@
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
 }
 
 .btn:disabled {

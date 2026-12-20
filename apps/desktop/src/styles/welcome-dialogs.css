@@ -141,7 +141,6 @@
 }
 
 .home-alt:hover {
-  border-color: var(--accent);
   background: var(--surface2);
 }
 
@@ -278,7 +277,6 @@
 .home-quiet:hover {
   color: var(--text);
   background: var(--surface2);
-  border-color: var(--border);
 }
 
 .home-quiet:disabled {
@@ -442,16 +440,12 @@
 }
 
 .new:hover {
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
 }
 
 .new[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-.new[aria-disabled='true']:hover {
-  border-color: var(--border);
 }
 
 .why {
@@ -494,7 +488,6 @@
 .ic:hover {
   background: var(--surface2);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .ic[aria-disabled='true'] {

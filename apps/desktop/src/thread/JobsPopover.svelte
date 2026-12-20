@@ -111,7 +111,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .job-card:hover { border-color: var(--accent); }
+  .job-card:hover { background: var(--surface2); }
   .job-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   .helper-top {
