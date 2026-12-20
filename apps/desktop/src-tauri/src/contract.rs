@@ -4069,62 +4069,50 @@ impl tauri_specta::Event for SettingsFilesChanged {
     const NAME: &'static str = SETTINGS_FILES_CHANGED;
 }
 
-/// Which stream one run output line came from (embedded-run-panel T1): stdout
-/// and stderr stay apart so the panel can mark the error lines.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "kebab-case")]
-pub enum RunStreamView {
-    Stdout,
-    Stderr,
-}
-
-/// One streamed line of a run, tagged by the tab/run it belongs to.
+/// One chunk of bytes a terminal session wrote, base64-encoded so UTF-8 split
+/// across reads and arbitrary binary bytes cross the wire unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct RunOutputView {
-    pub run_id: String,
-    pub stream: RunStreamView,
-    pub line: String,
+pub struct TerminalOutputView {
+    pub session_id: String,
+    pub data: String,
 }
 
-/// The name of the [`RunOutput`] event on the wire.
-pub const RUN_OUTPUT: &str = "run-output";
+/// The name of the [`TerminalOutput`] event on the wire.
+pub const TERMINAL_OUTPUT: &str = "terminal-output";
 
-/// One line a running command wrote (typed tauri-specta event).
+/// One output chunk from a running PTY (typed tauri-specta event).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-pub struct RunOutput(pub RunOutputView);
+pub struct TerminalOutput(pub TerminalOutputView);
 
-impl tauri_specta::Event for RunOutput {
-    const NAME: &'static str = RUN_OUTPUT;
+impl tauri_specta::Event for TerminalOutput {
+    const NAME: &'static str = TERMINAL_OUTPUT;
 }
 
-/// What one run ended with: its exit code, elapsed time and honest outcome.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-pub struct RunFinishedView {
-    pub run_id: String,
+/// What one terminal session ended with: its exit code, or why it could not be
+/// observed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalExitView {
+    pub session_id: String,
     pub exit_code: Option<i32>,
-    pub stopped: bool,
-    pub timed_out: bool,
     pub error: Option<String>,
-    /// How long the run lasted, in milliseconds.
-    pub elapsed_ms: f64,
 }
 
-/// The name of the [`RunFinished`] event on the wire.
-pub const RUN_FINISHED: &str = "run-finished";
+/// The name of the [`TerminalExit`] event on the wire.
+pub const TERMINAL_EXIT: &str = "terminal-exit";
 
-/// One run ended (typed tauri-specta event).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-pub struct RunFinished(pub RunFinishedView);
+/// One terminal session ended (typed tauri-specta event).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalExit(pub TerminalExitView);
 
-impl tauri_specta::Event for RunFinished {
-    const NAME: &'static str = RUN_FINISHED;
+impl tauri_specta::Event for TerminalExit {
+    const NAME: &'static str = TERMINAL_EXIT;
 }
 
-/// What starting one run answers: its id and the epoch milliseconds it began.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-pub struct RunStartView {
-    pub run_id: String,
-    pub started_at_ms: f64,
+/// What starting one terminal session answers: its id and the shell it ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TerminalStartView {
+    pub session_id: String,
+    pub shell: String,
 }
 
 /// One Engram project as the viewer lists it, with its three totals.
@@ -4249,35 +4237,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_run_events_keep_their_wire_names_and_stream_tag() {
-        assert_eq!(RUN_OUTPUT, "run-output");
-        assert_eq!(RUN_FINISHED, "run-finished");
-        let output = RunOutput(RunOutputView {
-            run_id: "tab-1".to_owned(),
-            stream: RunStreamView::Stderr,
-            line: "boom".to_owned(),
+    fn the_terminal_events_keep_their_wire_names_and_payloads() {
+        assert_eq!(TERMINAL_OUTPUT, "terminal-output");
+        assert_eq!(TERMINAL_EXIT, "terminal-exit");
+        let output = TerminalOutput(TerminalOutputView {
+            session_id: "tab-1".to_owned(),
+            data: "aGk=".to_owned(),
         });
         assert_eq!(
             serde_json::to_value(output).expect("the event serializes"),
-            serde_json::json!({ "run_id": "tab-1", "stream": "stderr", "line": "boom" })
+            serde_json::json!({ "session_id": "tab-1", "data": "aGk=" })
         );
-        let finished = RunFinished(RunFinishedView {
-            run_id: "tab-1".to_owned(),
-            exit_code: Some(2),
-            stopped: false,
-            timed_out: false,
+        let exit = TerminalExit(TerminalExitView {
+            session_id: "tab-1".to_owned(),
+            exit_code: Some(7),
             error: None,
-            elapsed_ms: 12.5,
         });
         assert_eq!(
-            serde_json::to_value(finished).expect("the event serializes"),
+            serde_json::to_value(exit).expect("the event serializes"),
             serde_json::json!({
-                "run_id": "tab-1",
-                "exit_code": 2,
-                "stopped": false,
-                "timed_out": false,
-                "error": null,
-                "elapsed_ms": 12.5
+                "session_id": "tab-1",
+                "exit_code": 7,
+                "error": null
             })
         );
     }

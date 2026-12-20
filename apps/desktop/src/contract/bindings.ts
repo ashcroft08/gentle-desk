@@ -240,9 +240,10 @@ export const commands = {
 	 *  holding a lock meanwhile.
 	 */
 	openTerminal: (action: TerminalActionView) => typedError<null, string>(__TAURI_INVOKE("open_terminal", { action })),
-	runStart: (folder: string, command: string, runId: string) => typedError<RunStartView, string>(__TAURI_INVOKE("run_start", { folder, command, runId })),
-	runStop: (runId: string) => typedError<null, string>(__TAURI_INVOKE("run_stop", { runId })),
-	runStopAll: () => typedError<null, string>(__TAURI_INVOKE("run_stop_all")),
+	terminalStart: (folder: string, sessionId: string, cols: number, rows: number) => typedError<TerminalStartView, string>(__TAURI_INVOKE("terminal_start", { folder, sessionId, cols, rows })),
+	terminalWrite: (sessionId: string, data: string) => typedError<null, string>(__TAURI_INVOKE("terminal_write", { sessionId, data })),
+	terminalResize: (sessionId: string, cols: number, rows: number) => typedError<null, string>(__TAURI_INVOKE("terminal_resize", { sessionId, cols, rows })),
+	terminalClose: (sessionId: string) => typedError<null, string>(__TAURI_INVOKE("terminal_close", { sessionId })),
 	/**
 	 *  What the composer's mic needs before its first click (voice-dictation T2,
 	 *  S2): the child's own status, asked once, when the button is used and not
@@ -280,10 +281,10 @@ export const commands = {
 
 /** Events */
 export const events = {
-	runFinished: makeEvent<RunFinished_Serialize, RunFinished_Deserialize>("run-finished"),
-	runOutput: makeEvent<RunOutput, RunOutput>("run-output"),
 	settingsFilesChanged: makeEvent<SettingsFilesChanged, SettingsFilesChanged>("settings-files-changed"),
 	stateChanged: makeEvent<StateChanged_Serialize, StateChanged_Deserialize>("state-changed"),
+	terminalExit: makeEvent<TerminalExit_Serialize, TerminalExit_Deserialize>("terminal-exit"),
+	terminalOutput: makeEvent<TerminalOutput, TerminalOutput>("terminal-output"),
 };
 
 /* Types */
@@ -3565,62 +3566,6 @@ export type QueuedPromptView = {
 	text: string,
 };
 
-/**  One run ended (typed tauri-specta event). */
-export type RunFinished = RunFinished_Serialize | RunFinished_Deserialize;
-
-/**  What one run ended with: its exit code, elapsed time and honest outcome. */
-export type RunFinishedView = RunFinishedView_Serialize | RunFinishedView_Deserialize;
-
-/**  What one run ended with: its exit code, elapsed time and honest outcome. */
-export type RunFinishedView_Deserialize = {
-	run_id: string,
-	exit_code?: number | null,
-	stopped: boolean,
-	timed_out: boolean,
-	error?: string | null,
-	/**  How long the run lasted, in milliseconds. */
-	elapsed_ms: number | null,
-};
-
-/**  What one run ended with: its exit code, elapsed time and honest outcome. */
-export type RunFinishedView_Serialize = {
-	run_id: string,
-	exit_code: number | null,
-	stopped: boolean,
-	timed_out: boolean,
-	error: string | null,
-	/**  How long the run lasted, in milliseconds. */
-	elapsed_ms: number | null,
-};
-
-/**  One run ended (typed tauri-specta event). */
-export type RunFinished_Deserialize = RunFinishedView_Deserialize;
-
-/**  One run ended (typed tauri-specta event). */
-export type RunFinished_Serialize = RunFinishedView_Serialize;
-
-/**  One line a running command wrote (typed tauri-specta event). */
-export type RunOutput = RunOutputView;
-
-/**  One streamed line of a run, tagged by the tab/run it belongs to. */
-export type RunOutputView = {
-	run_id: string,
-	stream: RunStreamView,
-	line: string,
-};
-
-/**  What starting one run answers: its id and the epoch milliseconds it began. */
-export type RunStartView = {
-	run_id: string,
-	started_at_ms: number | null,
-};
-
-/**
- *  Which stream one run output line came from (embedded-run-panel T1): stdout
- *  and stderr stay apart so the panel can mark the error lines.
- */
-export type RunStreamView = "stdout" | "stderr";
-
 /**
  *  One mode the page may ask the session to switch to (composer-dock T3b, S1).
  * 
@@ -4092,6 +4037,59 @@ export type TerminalActionView =
  *  user reads - never a silent install from the desk.
  */
 "InstallUsageSources";
+
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit = TerminalExit_Serialize | TerminalExit_Deserialize;
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView = TerminalExitView_Serialize | TerminalExitView_Deserialize;
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView_Deserialize = {
+	session_id: string,
+	exit_code?: number | null,
+	error?: string | null,
+};
+
+/**
+ *  What one terminal session ended with: its exit code, or why it could not be
+ *  observed.
+ */
+export type TerminalExitView_Serialize = {
+	session_id: string,
+	exit_code: number | null,
+	error: string | null,
+};
+
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit_Deserialize = TerminalExitView_Deserialize;
+
+/**  One terminal session ended (typed tauri-specta event). */
+export type TerminalExit_Serialize = TerminalExitView_Serialize;
+
+/**  One output chunk from a running PTY (typed tauri-specta event). */
+export type TerminalOutput = TerminalOutputView;
+
+/**
+ *  One chunk of bytes a terminal session wrote, base64-encoded so UTF-8 split
+ *  across reads and arbitrary binary bytes cross the wire unchanged.
+ */
+export type TerminalOutputView = {
+	session_id: string,
+	data: string,
+};
+
+/**  What starting one terminal session answers: its id and the shell it ran. */
+export type TerminalStartView = {
+	session_id: string,
+	shell: string,
+};
 
 /**
  *  The six themes the whole window can be set to (the v1 Appearance setting),

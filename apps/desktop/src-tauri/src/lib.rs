@@ -40,7 +40,6 @@ pub mod phone;
 pub mod picker;
 pub mod reaper;
 pub mod release;
-pub mod run_command;
 pub mod sessions;
 pub mod settings;
 pub mod settings_snapshot;
@@ -49,6 +48,7 @@ pub mod skills;
 pub mod state_view;
 pub mod terminal;
 pub mod terminal_commands;
+pub mod terminal_session;
 pub mod theme;
 pub mod update_run;
 pub mod usage_cache;
@@ -116,11 +116,12 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             engram_commands::engram_delete_project,
             engram_commands::engram_delete_observation,
             terminal_commands::open_terminal,
-            // The Run panel's non-interactive command sessions (embedded-run-panel
-            // T1): start, stop one, stop every active run.
-            run_command::run_start,
-            run_command::run_stop,
-            run_command::run_stop_all,
+            // The Terminal panel's real PTY sessions (embedded-terminal T1):
+            // one shell per tab, bridged as bytes and resized.
+            terminal_session::terminal_start,
+            terminal_session::terminal_write,
+            terminal_session::terminal_resize,
+            terminal_session::terminal_close,
             // The composer's microphone (voice-dictation T2, S1, S3): the five
             // actions of one dictation, each its own command because the page
             // names exactly one. The status read is the mic's first click and
@@ -134,8 +135,8 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             contract::StateChanged,
             contract::SettingsFilesChanged,
-            contract::RunOutput,
-            contract::RunFinished,
+            contract::TerminalOutput,
+            contract::TerminalExit,
         ])
 }
 
@@ -231,7 +232,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(Bridge::new())
         .manage(workspace_files::MediaFiles::default())
-        .manage(run_command::RunSessions::default())
+        .manage(terminal_session::TerminalSessions::default())
         // The thumbnails the composer and the thread draw: the shell's own
         // scheme, served from the files the user dropped. An `<img>` loads it
         // like any URL, so not one byte of an image travels through the
@@ -261,12 +262,12 @@ pub fn run() {
         .on_window_event(|window, event| {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
-                    // The Run panel's active commands stop with the window, before
-                    // the orderly shutdown even starts; the process trees are killed
-                    // by each run's own monitor thread.
+                    // The Terminal panel's shells stop with the window, before
+                    // the orderly shutdown even starts; each session's own wait
+                    // thread reaps its shell tree.
                     window
                         .app_handle()
-                        .state::<run_command::RunSessions>()
+                        .state::<terminal_session::TerminalSessions>()
                         .stop_all();
                     // The close is prevented ONLY when there is a shutdown to finish
                     // it: a window that cannot be closed is worse than one that closes
@@ -286,11 +287,11 @@ pub fn run() {
                     }
                 }
                 WindowEvent::Destroyed => {
-                    // The window is already gone: wait briefly so every run tree has
-                    // been killed before the process exits.
+                    // The window is already gone: wait briefly so every shell tree
+                    // has been killed before the process exits.
                     window
                         .app_handle()
-                        .state::<run_command::RunSessions>()
+                        .state::<terminal_session::TerminalSessions>()
                         .stop_all_and_wait(std::time::Duration::from_millis(1000));
                 }
                 _ => {}
@@ -299,9 +300,9 @@ pub fn run() {
         .setup(move |app| {
             // Typed events need their registry mounted, or emitting panics.
             builder.mount_events(app);
-            // The Run panel's typed events get the window handle here, the one
-            // place setup has it.
-            app.state::<run_command::RunSessions>()
+            // The Terminal panel's typed events get the window handle here, the
+            // one place setup has it.
+            app.state::<terminal_session::TerminalSessions>()
                 .arm_events(app.handle());
             // The bridge's emit step and the pump's need the window handle,
             // which only setup has: this is the one place they are armed, from
@@ -369,9 +370,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the gentle-desk tauri application")
         .run(|app, event| {
-            // Last chance to kill every Run panel command tree on the way out.
+            // Last chance to kill every Terminal shell tree on the way out.
             if let tauri::RunEvent::ExitRequested { .. } = event {
-                app.state::<run_command::RunSessions>()
+                app.state::<terminal_session::TerminalSessions>()
                     .stop_all_and_wait(std::time::Duration::from_millis(1000));
             }
         });
