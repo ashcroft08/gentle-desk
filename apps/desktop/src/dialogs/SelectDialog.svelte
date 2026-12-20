@@ -4,9 +4,15 @@
   // keyboard user picks one without touching the mouse; Enter answers the option
   // the focus is on, and a click answers the one clicked.
   import type { DialogAnswer, DialogView } from '../contract/bindings'
+  import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
   import { CANCELLED, valueAnswer } from './answer'
   import { dialogsCopy } from './copy'
+
+  /** The RPC select fallback appends this fixed English label for a free answer;
+   * it is shown with a pencil and translated for the reader, while the answer
+   * sent back keeps the label the extension expects. */
+  const FREE_LABEL = 'Type your answer'
 
   let {
     dialog,
@@ -23,18 +29,42 @@
   let buttons = $state<HTMLButtonElement[]>([])
   /** Which option the keys act on. */
   let active = $state(0)
+  const freeLabel = $derived(language.current === 'es' ? 'Escribe tu respuesta' : FREE_LABEL)
+
+  function isFree(option: string): boolean {
+    return option === FREE_LABEL || option === freeLabel
+  }
+
+  function shown(option: string): string {
+    return option === FREE_LABEL ? freeLabel : option
+  }
 
   $effect(() => {
     buttons[active]?.focus()
   })
 
   function keyed(event: KeyboardEvent): void {
+    const count = dialog.options.length
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const count = dialog.options.length
       if (count === 0) return
       const step = event.key === 'ArrowDown' ? 1 : count - 1
       active = (active + step) % count
+      return
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      if (count === 0) return
+      active = event.key === 'Home' ? 0 : count - 1
+      return
+    }
+    // A number key picks the option carrying that badge directly.
+    if (/^[1-9]$/.test(event.key)) {
+      const index = Number(event.key) - 1
+      if (index < count) {
+        event.preventDefault()
+        choose(index)
+      }
       return
     }
     // Enter answers the highlighted option here, because a key that arrives at
@@ -56,13 +86,20 @@
   {#each dialog.options as option, index (index)}
     <button
       class="btn opt"
+      class:active={index === active}
+      class:opt-free={isFree(option)}
       type="button"
       tabindex={index === active ? 0 : -1}
       bind:this={buttons[index]}
       onkeydown={keyed}
       onclick={() => choose(index)}
     >
-      {option}
+      {#if isFree(option)}
+        <span class="opt-icon" aria-hidden="true"><Icon name="pencil" size={13} /></span>
+      {:else}
+        <span class="opt-num" aria-hidden="true">{index + 1}</span>
+      {/if}
+      <span class="opt-label">{shown(option)}</span>
     </button>
   {/each}
 </div>

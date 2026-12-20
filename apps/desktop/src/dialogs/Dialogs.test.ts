@@ -154,3 +154,39 @@ describe('the focus', () => {
     composer.remove()
   })
 })
+
+describe('the select dialog options', () => {
+  it('shows a numbered badge for each option without changing its name', async () => {
+    await open(selectDialog('d1', ['one', 'two']))
+
+    const first = screen.getByRole('button', { name: 'one' })
+    const badge = first.querySelector('.opt-num')
+    expect(badge?.textContent).toBe('1')
+    expect(badge?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('lets a number key pick that option directly', async () => {
+    await open(selectDialog('d1', ['one', 'two', 'three']))
+
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'three' }), { key: '2' })
+
+    expect(intents()).toEqual([
+      { type: 'AnswerDialog', data: { id: 'd1', answer: { type: 'Value', data: { value: 'two' } } } },
+    ])
+  })
+
+  it('draws the free-text entry as its own row and still answers its label', async () => {
+    await open(selectDialog('d1', ['one', 'Type your answer']))
+
+    const free = screen.getByRole('button', { name: 'Type your answer' })
+    expect(free.classList.contains('opt-free')).toBe(true)
+    await fireEvent.click(free)
+
+    expect(intents()).toEqual([
+      {
+        type: 'AnswerDialog',
+        data: { id: 'd1', answer: { type: 'Value', data: { value: 'Type your answer' } } },
+      },
+    ])
+  })
+})

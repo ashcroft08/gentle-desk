@@ -742,7 +742,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
+  margin: -2px;
+  padding: 2px;
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .dlg.ask-card .opt {
@@ -750,26 +754,81 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  gap: 12px;
+  min-height: 44px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--surface2);
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
 }
 
-.dlg.ask-card .opt:hover {
+.dlg.ask-card .opt-num,
+.dlg.ask-card .opt-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.dlg.ask-card .opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dlg.ask-card .opt:hover,
+.dlg.ask-card .opt.active {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface2));
 }
 
 .dlg.ask-card .opt:focus,
 .dlg.ask-card .opt:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.dlg.ask-card .opt:hover .opt-num,
+.dlg.ask-card .opt.active .opt-num,
+.dlg.ask-card .opt:focus .opt-num,
+.dlg.ask-card .opt:hover .opt-icon,
+.dlg.ask-card .opt.active .opt-icon,
+.dlg.ask-card .opt:focus .opt-icon {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.dlg.ask-card .opt.opt-free {
+  margin-top: 2px;
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.dlg.ask-card .opt.opt-free:hover,
+.dlg.ask-card .opt.opt-free.active,
+.dlg.ask-card .opt.opt-free:focus {
+  color: var(--text);
+  border-style: solid;
 }
 
 .dlg.ask-card .opt:disabled {
@@ -779,6 +838,8 @@
 
 .dlg.ask-card .acts {
   margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
   justify-content: flex-end;
 }
 
