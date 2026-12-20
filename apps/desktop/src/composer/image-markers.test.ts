@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { insertMarker, insertMarkers, removeMarker } from './image-markers'
+import { reconcileEditedMarkers } from './marker-edit'
 
 describe('insertMarker', () => {
   it('inserts [img#N] at the caret without adding spaces', () => {
@@ -68,5 +69,64 @@ describe('removeMarker', () => {
   it('still renumbers later markers when the removed marker is absent', () => {
     expect(removeMarker('x[img#2]y[img#3]z', 1)).toBe('x[img#1]y[img#2]z')
     expect(removeMarker('plain text', 1)).toBe('plain text')
+  })
+})
+
+describe('reconcileEditedMarkers', () => {
+  it('removes the damaged marker and renumbers later markers when part is erased', () => {
+    expect(reconcileEditedMarkers('A[img#1]B[img#2]C', 'A[img#B[img#2]C', 2)).toEqual({
+      text: 'AB[img#1]C',
+      removed: [1],
+    })
+    expect(reconcileEditedMarkers('A[img#1]B[img#2]C', 'A[img#1B[img#2]C', 2)).toEqual({
+      text: 'AB[img#1]C',
+      removed: [1],
+    })
+  })
+
+  it('removes the whole marker when the entire token is deleted', () => {
+    expect(reconcileEditedMarkers('hola[img#2]mundo', 'holamundo', 2)).toEqual({
+      text: 'holamundo',
+      removed: [2],
+    })
+  })
+
+  it('drops a marker when text is typed inside it', () => {
+    expect(reconcileEditedMarkers('A[img#1]B', 'A[imgx#1]B', 1)).toEqual({
+      text: 'AB',
+      removed: [1],
+    })
+  })
+
+  it('strips only the surviving marker remnant when a selection spans it', () => {
+    expect(reconcileEditedMarkers('x[img#1]y', 'Z#1]y', 1)).toEqual({
+      text: 'Zy',
+      removed: [1],
+    })
+    expect(reconcileEditedMarkers('x[img#1]y', 'x[img#Z', 1)).toEqual({
+      text: 'xZ',
+      removed: [1],
+    })
+  })
+
+  it('keeps images whose marker was already absent before the edit', () => {
+    expect(reconcileEditedMarkers('plain text', 'plain more', 2)).toEqual({
+      text: 'plain more',
+      removed: [],
+    })
+  })
+
+  it('leaves edits outside a marker untouched', () => {
+    expect(reconcileEditedMarkers('A[img#1]B', 'A[img#1]B!', 1)).toEqual({
+      text: 'A[img#1]B!',
+      removed: [],
+    })
+  })
+
+  it('detaches several images when one deletion covers several markers', () => {
+    expect(reconcileEditedMarkers('A[img#1]B[img#2]C', 'AC', 2)).toEqual({
+      text: 'AC',
+      removed: [1, 2],
+    })
   })
 })
