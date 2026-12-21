@@ -154,6 +154,10 @@
   display: none;
 }
 
+.chat-pane-dock.is-dialog > .queued-dock {
+  display: none;
+}
+
 .chat-pane.is-fresh .dlg.ask-card,
 .chat-pane.is-fresh .dlg.ask-card.wide {
   width: min(var(--fresh-max), 100%);

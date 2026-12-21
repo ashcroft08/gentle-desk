@@ -100,7 +100,7 @@
    */
   const sendable = $derived(chat !== null && !rule.disabled && !rule.queued && !busy && (text.trim() !== '' || draft.attached.length > 0))
 
-  const { attach, pasted, remove, editQueued, take, typed, keyed, submitted } =
+  const { attach, pasted, remove, editQueued: takeQueued, take, typed, keyed, submitted } =
     createComposerActions({
       chat: () => chat,
       text: () => text,
@@ -115,6 +115,13 @@
       store: draftStore,
       markers,
     })
+
+  /** Takes one waiting prompt back into the draft (ui-polish S7): the queued
+   * rows now live in the chat dock above the status row, so the pane calls this
+   * on the composer that owns the draft store and its textarea. */
+  export function editQueued(item: { id: number; text: string }): void {
+    takeQueued(item)
+  }
 
   // A new chat's rekey from `new-N` to its stored session id moves its text and
   // chips instead of orphaning them under the old id (S5). Another chat starts
@@ -181,23 +188,6 @@
 </script>
 
 <div class="composer-dock">
-  {#if queued.length > 0 && !recording}
-    <ul class="queued" aria-label={copy.queuedListLabel}>
-      {#each queued as item (item.id)}
-        <li class="queued-item">
-          <span class="qt" title={item.text}>{item.text}</span>
-          <button
-            type="button"
-            class="qedit"
-            aria-label={`${copy.editQueued}: ${item.text}`}
-            onclick={() => editQueued(item)}
-          >
-            <Icon name="pencil" size={12} /><span>{copy.editQueued}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
   {#if dropping}
     <p class="drop">{copy.dropHint}</p>
   {/if}

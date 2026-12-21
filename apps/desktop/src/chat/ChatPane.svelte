@@ -22,7 +22,9 @@
   // come up are spent when the box is in front of the user, never while the app
   // opens.
   import { dispatchIntent } from '../bridge'
+  import type { QueuedPromptView } from '../contract/bindings'
   import Composer from '../composer/Composer.svelte'
+  import QueuedList from '../composer/QueuedList.svelte'
   import Thread from '../thread/Thread.svelte'
   import type { ThreadViewState } from '../thread/view'
   import WorkingLine from '../thread/WorkingLine.svelte'
@@ -161,6 +163,9 @@
     return () => clearInterval(timer)
   })
 
+  /** The composer, so the queued rows in the dock can edit through its draft. */
+  let composer = $state<{ editQueued: (item: QueuedPromptView) => void } | null>(null)
+
   /** The dock that travels, and the frame it is waiting for. */
   let dock = $state<HTMLElement | null>(null)
   let waiting = 0
@@ -252,6 +257,11 @@
        (welcome-screen T4): an `input` event bubbles out of the box, so the first
        key typed in it asks Rust for the child. -->
   <div class="chat-pane-dock" class:is-dialog={chat.dialog !== null} bind:this={dock} oninput={ensureStarted}>
+    <!-- The queued prompts sit at the very top of the dock, above the status
+         row (ui-polish S7), so the icons stay glued to the composer box. -->
+    {#if chat.queued.length > 0}
+      <QueuedList queued={chat.queued} onEdit={(item) => composer?.editQueued(item)} />
+    {/if}
     <!-- The status row (design/composer-dock S1; sheet D of 02-mode-picker): the
          clock while the chat works and the session mode control always. It sits
          in the dock above the composer, outside the scrolling thread, so it stays
@@ -275,6 +285,7 @@
          underneath so its draft and attachments survive the question. -->
     <Dialogs dialog={chat.dialog} />
     <Composer
+      bind:this={composer}
       chat={chat.chat}
       mark={chat.mark}
       images={chat.images}

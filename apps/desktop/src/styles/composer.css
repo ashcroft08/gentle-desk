@@ -5,6 +5,13 @@
   margin: 0 auto 20px;
 }
 
+/* The prompts waiting above the status row (ui-polish S7): the wrapper takes the
+   composer's own column, so the rows line up with the box and the icons below. */
+.queued-dock {
+  width: min(var(--chat-max), calc(100% - 48px));
+  margin: 0 auto;
+}
+
 /* The prompts waiting above the composer (composer-queued-redesign S2): compact
    rows with the text truncated and an Edit action, never sent to the chat yet. */
 .queued {
