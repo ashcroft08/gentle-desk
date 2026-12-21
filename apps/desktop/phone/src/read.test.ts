@@ -108,10 +108,13 @@ describe('what a snapshot has to be', () => {
     expect(savedThreadOf(null)).toBeNull()
   })
 
-  it('keeps the three states the server words, and no fourth', () => {
-    for (const state of ['Ready', 'TooLong', 'Unreadable'] as const) {
+  it('keeps the two states the server words, and no third', () => {
+    for (const state of ['Ready', 'Unreadable'] as const) {
       const thread = savedThread(savedRow('a'), { state })
       expect(savedThreadOf(thread)?.state).toBe(state)
     }
+    // pwa-parity S4: the transcript is read backwards in pages, so no file is
+    // "too long" any more and the retired state is not accepted.
+    expect(savedThreadOf(savedThread(savedRow('a'), { state: 'TooLong' as never }))).toBeNull()
   })
 })

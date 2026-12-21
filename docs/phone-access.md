@@ -47,7 +47,7 @@ You are done when:
 | A chat's agents | Its agents under **Running** and **Finished**. |
 | An agent's thread | **What it was asked**, then that agent's own rows, and the stop square while it runs. |
 | **History** | The sessions stored on this computer that are **not** open, most recent first, 50 rows per page plus the real total — **50 of 187, the most recent** — and **Ver más** (Show more) under them asks the next page. Each row carries the title, the workspace's **label** and never a path, the message count and the age. Above the rows, one chip per workspace and **All** to clear it: the filter narrows the open cards and the history together, and a workspace with a chat that needs you carries a dot. The search pill searches every stored session on the computer (title and workspace, ignoring case and accents). |
-| A stored session (read-only) | Its recent turns under **From history · read-only**. A bounded tail: **Earlier turns are not shown** when the file holds more. Nothing starts — no chat, no process, no model call. |
+| A stored session (read-only) | One page of its turns (the newest 50) under **Quick view · Latest turns**, oldest first; **Cargar anteriores** (Load earlier) on the strip asks the page older than the rows already on screen and adds it above them, so a long session is read in parts on the phone. Nothing starts — no chat, no process, no model call. |
 
 The arrow at the top goes up one level: agent's thread, its chat's agents, that chat, the inbox; or a stored session, the history, the inbox.
 
@@ -118,7 +118,7 @@ To turn them off:
 | Continuing counts against the live-chat limit | Opening a stored session takes one of the computer's 6 live chats, the same limit the desktop has. When all 6 are busy the phone refuses and says why — **Your computer has 6 busy chats. Try again when one finishes.** — and the text you typed stays in the composer. (Behind that sentence the app answers the one line it always answers for the cap, *your computer has no room for another chat right now*; the phone words its own refusal from it, in your language, and never shows a server line.) |
 | A session already open | If the app already holds that session open, continuing starts nothing: the phone goes to the chat that is already there. A session the app has open is never listed twice — it is a card in the inbox. |
 | A session that is gone | A session you deleted on the computer answers **That session is no longer on your computer**, with **Back to the history** as the way out. |
-| A very long session | Over 8 MiB it is not read at all: **This session cannot be shown · It is over 8 MiB, more than the phone can read**, never a partial guess. |
+| A very long session | Read backwards in pages from the end of its file, so there is no size cap: a session of any length is read in parts on the phone. Only a file the app cannot read at all draws **This cannot be previewed here** with **Load full chat**, which opens the session on the computer. |
 
 ## Security model
 

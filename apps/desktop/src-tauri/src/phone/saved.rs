@@ -24,13 +24,15 @@
 //!    goes back in that branch: an app out of threads is unable to read, which is
 //!    not a fact about the file. What one read found is kept for the file it was
 //!    read from - keyed by path, mtime and size - so a phone that taps the same row
-//!    twice parses it once; what is kept is the CUT tail the phone draws
-//!    ([`Tail`]), so [`MAX_CACHED`] cached files cost [`MAX_CACHED`] screens and
+//!    twice parses it once; what is kept is the CUT page the phone draws
+//!    ([`Page`]), so [`MAX_CACHED`] cached files cost [`MAX_CACHED`] screens and
 //!    never [`MAX_CACHED`] whole sessions.
-//! 3. **Nothing is guessed.** A file past [`SESSION_FILE_MAX_BYTES`] answers
-//!    [`Read::TooLong`], a file that is missing or unreadable answers
-//!    [`Read::Unreadable`], and neither draws a partial thread: what a file holds
-//!    past its cap is never shown as if it were all of it.
+//! 3. **Nothing is guessed, and no file is too large to read.** The transcript is
+//!    read BACKWARDS from the end of the file, one page of [`THREAD_ITEMS`]
+//!    messages at a time (`pwa-parity S4`), whichever page `before` asks for, so a
+//!    session of any size is read in parts on the phone. A file that is missing
+//!    or unreadable answers [`Read::Unreadable`] rather than an empty thread that
+//!    would read as "this session said nothing".
 //!
 //! What confinement can and cannot say. It is decided by the path's SPELLING and
 //! then by its RESOLUTION, both before the file is opened, and the handle that
@@ -65,9 +67,7 @@ use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
 
-use gentle_core::chat::{
-    messages_from_session_file, ChatItem, ChatMessage, SESSION_FILE_MAX_BYTES,
-};
+use gentle_core::chat::{message_from_session_line, ChatItem, ChatMessage, PROVISIONAL_PREFIX};
 use gentle_core::i18n::Language;
 use gentle_runtime::clock::now_ms;
 use gentle_runtime::text::truncate;
@@ -200,12 +200,11 @@ struct Ids {
 /// What one read of a session file answered, before it becomes a state.
 #[derive(Debug)]
 enum Read {
-    /// The tail of the thread, and how many older rows were left out.
+    /// One page of the thread, and whether older messages exist before it.
     Ready {
         items: Vec<ChatItemView>,
-        dropped: u32,
+        more: bool,
     },
-    TooLong,
     Unreadable,
     /// The path is not a session file of this run's store: refused, unread.
     Refused,
@@ -214,24 +213,24 @@ enum Read {
     Busy,
 }
 
-/// What one read of a session file DRAWS: the tail window the open chat's thread
-/// would draw, and how many older rows it left out.
+/// What one read of a session file DRAWS: one page of the window the open chat's
+/// thread would draw, and whether older messages exist before it (pwa-parity S4).
 ///
 /// Bounded by construction - [`THREAD_ITEMS`] rows, each cut to
 /// [`MAX_ITEM_CHARS`] - which is why it is also what the cache keeps: a stored
 /// session's line has no bound of its own, so caching parsed rows would hold up to
 /// [`MAX_CACHED`] whole files in memory for a screen of [`THREAD_ITEMS`] rows.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Tail {
+struct Page {
     items: Vec<ChatItemView>,
-    dropped: u32,
+    more: bool,
 }
 
 /// One cached read: the file it was read from (path, mtime, size) and the ready
-/// tail its text drew.
+/// page its newest read drew (`before == 0`).
 #[derive(Default)]
 struct Cache {
-    entries: Vec<(Key, Tail)>,
+    entries: Vec<(Key, Page)>,
 }
 
 type Key = (PathBuf, u64, u64);
@@ -397,14 +396,19 @@ impl Saved {
     }
 
     /// The JSON body of one saved session's READ-ONLY transcript (phone-sessions
-    /// S2).
+    /// S2; pwa-parity S4), one page at a time.
     ///
     /// The id is resolved through the index the app just answered with, and only
     /// then is the file named, confined and read - on a worker of its own, never
     /// here. An id this run never issued, one whose session left the index, and
     /// one that is not shaped like a name at all are the same bare 404, so a
     /// scanner learns nothing about which sessions exist.
-    pub fn transcript(self: &Arc<Self>, id: &str) -> Result<String, Refusal> {
+    ///
+    /// `before` is how many of the newest messages the page skips: `0` answers the
+    /// newest [`THREAD_ITEMS`] rows, and the phone asks the next earlier page with
+    /// `before = items already loaded`. The read walks the file backwards from its
+    /// end and holds only one page, so a session past any size is read in parts.
+    pub fn transcript(self: &Arc<Self>, id: &str, before: u32) -> Result<String, Refusal> {
         // The router already refused an id of the wrong shape; this is the same
         // rule where the id is USED, so no caller can bypass it.
         if !id_shaped(id) {
@@ -425,11 +429,10 @@ impl Saved {
         // NOTHING of the filesystem is touched on this thread: the worker confines
         // the path, opens it once, measures and reads that handle and parses what it
         // read. This thread only waits.
-        let read = self.read_on_worker(PathBuf::from(&path), files, permit);
-        let (state, items, dropped) = match read {
-            Read::Ready { items, dropped } => (PhoneTranscriptStateView::Ready, items, dropped),
-            Read::TooLong => (PhoneTranscriptStateView::TooLong, Vec::new(), 0),
-            Read::Unreadable => (PhoneTranscriptStateView::Unreadable, Vec::new(), 0),
+        let read = self.read_on_worker(PathBuf::from(&path), files, permit, before);
+        let (state, items, more) = match read {
+            Read::Ready { items, more } => (PhoneTranscriptStateView::Ready, items, more),
+            Read::Unreadable => (PhoneTranscriptStateView::Unreadable, Vec::new(), false),
             // A path the sessions store does not own is not a session of it: the
             // same bare 404 an unknown id is.
             Read::Refused => return Err(Refusal::Chat),
@@ -440,7 +443,7 @@ impl Saved {
             chat: row(session, id.to_owned(), now),
             state,
             items,
-            dropped,
+            more,
             chrome: appearance::chrome(view.language),
         })
     }
@@ -497,7 +500,13 @@ impl Saved {
     /// not hand the slot back while the file is still being read - and a worker
     /// that never starts gives the slot back in that branch, answering the bound's
     /// own refusal instead of a state about a file.
-    fn read_on_worker(self: &Arc<Self>, path: PathBuf, files: Files, permit: Permit) -> Read {
+    fn read_on_worker(
+        self: &Arc<Self>,
+        path: PathBuf,
+        files: Files,
+        permit: Permit,
+        before: u32,
+    ) -> Read {
         let (tx, rx) = sync_channel(1);
         let this = Arc::clone(self);
         // The permit travels as a shared guard: the request thread keeps its own
@@ -507,7 +516,7 @@ impl Saved {
         let held = Arc::clone(&permit);
         let work: Box<dyn FnOnce() + Send> = Box::new(move || {
             let _permit = held;
-            let _ = tx.send(this.read(&path, &files));
+            let _ = tx.send(this.read(&path, &files, before));
         });
         let spawned = match lock(&self.spawn).clone() {
             Some(spawn) => spawn(work),
@@ -534,67 +543,54 @@ impl Saved {
         }
     }
 
-    /// One file, opened ONCE, read under the transcript cap and off the request
-    /// thread.
+    /// One file, opened ONCE and read backwards from its end, off the request
+    /// thread (pwa-parity S4).
     ///
     /// The confinement comes first and it is the worker's too: a path outside this
     /// run's store (or one that climbs out of it, or a link that leaves it) is
     /// refused before the file is opened at all. Then ONE open, and the handle it
-    /// answers is both what the cap is measured against - the metadata of that very
-    /// handle - and what is read, so the bytes that become the transcript are the
-    /// bytes of the file that was measured and never a second resolution of the same
-    /// path. What the text draws (the cut tail, never the file) is kept by (path,
-    /// modified, size) of that handle, so a second tap on a row that did not move
-    /// costs no parse.
-    fn read(&self, path: &Path, files: &Files) -> Read {
+    /// answers is what is measured and read, so the bytes that become the
+    /// transcript are the bytes of the file that was measured and never a second
+    /// resolution of the same path. The newest page (`before == 0`) is kept for the
+    /// file it was read from (path, modified, size), so a second tap on a row that
+    /// did not move costs no scan.
+    fn read(&self, path: &Path, files: &Files, before: u32) -> Read {
         if !confined(&files.store, path) {
             return Read::Refused;
         }
         // The seam answers `Ok(None)` for a path that is not there and its own
         // message for one that cannot be opened: with no handle there is nothing to
         // measure and nothing to read, which is the state this is.
-        let Ok(Some(file)) = (files.open)(path) else {
+        let Ok(Some(mut file)) = (files.open)(path) else {
             return Read::Unreadable;
         };
         let Ok(meta) = file.metadata() else {
             return Read::Unreadable;
         };
-        if meta.len() > SESSION_FILE_MAX_BYTES as u64 {
-            return Read::TooLong;
-        }
         let key: Key = (path.to_path_buf(), modified_ms(&meta), meta.len());
-        if let Some(tail) = self.cached(&key) {
-            return Read::Ready {
-                items: tail.items,
-                dropped: tail.dropped,
-            };
+        if before == 0 {
+            if let Some(page) = self.cached(&key) {
+                return Read::Ready {
+                    items: page.items,
+                    more: page.more,
+                };
+            }
         }
-        // The bytes come from the SAME handle the cap was measured on, and never
-        // more than one past the cap: a file that grew after the metadata was read
-        // is answered as past it, not read whole.
-        let mut bytes: Vec<u8> = Vec::new();
-        let mut bounded = std::io::Read::take(&file, SESSION_FILE_MAX_BYTES as u64 + 1);
-        if std::io::Read::read_to_end(&mut bounded, &mut bytes).is_err() {
-            return Read::Unreadable;
-        }
-        if bytes.len() > SESSION_FILE_MAX_BYTES {
-            return Read::TooLong;
-        }
-        let Ok(text) = String::from_utf8(bytes) else {
+        let Ok(page) = page_backwards(&mut file, meta.len(), before as usize) else {
             return Read::Unreadable;
         };
-        let rows = messages_from_session_file(&text);
-        let tail = tail_of(&rows);
-        self.remember(key, &tail);
+        if before == 0 {
+            self.remember(key, &page);
+        }
         Read::Ready {
-            items: tail.items,
-            dropped: tail.dropped,
+            items: page.items,
+            more: page.more,
         }
     }
 
     /// The tail one read of `key` already drew, if it is still the file it was read
     /// from.
-    fn cached(&self, key: &Key) -> Option<Tail> {
+    fn cached(&self, key: &Key) -> Option<Page> {
         let cache = lock(&self.cache);
         cache
             .entries
@@ -605,10 +601,10 @@ impl Saved {
 
     /// Keeps one read's tail, newest first, dropping the oldest past
     /// [`MAX_CACHED`].
-    fn remember(&self, key: Key, tail: &Tail) {
+    fn remember(&self, key: Key, page: &Page) {
         let mut cache = lock(&self.cache);
         cache.entries.retain(|(cached, _)| cached != &key);
-        cache.entries.insert(0, (key, tail.clone()));
+        cache.entries.insert(0, (key, page.clone()));
         cache.entries.truncate(MAX_CACHED);
     }
 }
@@ -794,23 +790,172 @@ fn row(session: &SavedSession, id: String, now: u64) -> PhoneSavedChatView {
     }
 }
 
-/// What the text of one file draws: the tail the open chat's thread draws, cut to
-/// [`THREAD_ITEMS`], with every text row bounded by [`MAX_ITEM_CHARS`].
+/// How large one backwards step of the transcript scan is: the window doubles
+/// from it when an incomplete line starts before the window's edge, so an
+/// ordinary file of messages is read with one small read.
+const SCAN_STEP: u64 = 64 * 1024;
+
+/// The longest session-file line one page read parses (pwa-parity S4). A line
+/// past it is skipped rather than held whole: the row's text is capped at
+/// [`MAX_ITEM_CHARS`] anyway, and a single giant line would cost the phone's
+/// worker a body it never draws.
+const MAX_LINE_BYTES: usize = 1024 * 1024;
+
+/// One page of the stored session's thread, read BACKWARDS from the end of the
+/// file (pwa-parity S4).
 ///
-/// Cut HERE and not on the way out, because this is what the cache keeps: the rows
-/// a phone will not be shown are never held either.
-fn tail_of(rows: &[ChatMessage]) -> Tail {
-    let skip = rows.len().saturating_sub(THREAD_ITEMS);
-    let tail: Vec<ChatItem> = rows[skip..]
-        .iter()
-        .map(|message| ChatItem::Text(cut(message)))
-        .collect();
-    // The window's OWN builder, with no images: a stored session the app does not
-    // hold has none of this run's attachments in memory.
-    let items = view::window_rows("", &tail, &Images::default());
-    Tail {
-        items,
-        dropped: narrow(skip),
+/// `before` is how many of the newest PROJECTED messages (the ones
+/// [`message_from_session_line`] keeps) the page skips. The scan walks complete
+/// lines from the last one to the first, keeps the [`THREAD_ITEMS`] messages of
+/// the page (ids `prov-r<n>` naming the message's place from the newest, so a row
+/// keeps its id across pages), and stops as soon as one older message proves that
+/// `more` is true - never reading the whole file for one page.
+fn page_backwards(file: &mut std::fs::File, len: u64, before: usize) -> std::io::Result<Page> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut collector = Collector::new(before);
+    let mut pos = len;
+    let mut step = SCAN_STEP;
+    // The right part of a line whose start lies before the current window's edge.
+    let mut carry: Vec<u8> = Vec::new();
+    // A line already past MAX_LINE_BYTES and dropped: the pieces to its left
+    // belong to the same line until a newline boundary is crossed, and must
+    // never be fed as a line of their own.
+    let mut oversized = false;
+    while pos > 0 && !collector.done {
+        let size = step.min(pos);
+        let start = pos - size;
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = vec![0u8; size as usize];
+        file.read_exact(&mut bytes)?;
+        pos = start;
+        let pieces: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
+        for index in (0..pieces.len()).rev() {
+            let piece = pieces[index];
+            let left_open = index == 0 && start > 0;
+            if oversized {
+                // The rightmost piece continues the dropped line; it ends at the
+                // newline before it (a newline inside this chunk, or the file's
+                // start). Nothing of it is fed.
+                if index == pieces.len() - 1 && !left_open {
+                    oversized = false;
+                }
+                continue;
+            }
+            if index == pieces.len() - 1 {
+                if carry.is_empty() && !left_open {
+                    collector.feed(piece);
+                    continue;
+                }
+                if carry.len().saturating_add(piece.len()) > MAX_LINE_BYTES {
+                    // The line is past the bound: it is dropped whole, and its
+                    // left part (still in earlier chunks, when this window opened
+                    // inside it) is skipped until a newline boundary.
+                    carry.clear();
+                    oversized = left_open;
+                    continue;
+                }
+                let mut joined = Vec::with_capacity(piece.len() + carry.len());
+                joined.extend_from_slice(piece);
+                joined.extend_from_slice(&carry);
+                if left_open {
+                    if joined.len() >= MAX_LINE_BYTES {
+                        carry.clear();
+                        oversized = true;
+                    } else {
+                        carry = joined;
+                    }
+                } else {
+                    collector.feed(&joined);
+                    carry.clear();
+                }
+            } else if left_open {
+                carry = piece.to_vec();
+            } else {
+                collector.feed(piece);
+            }
+        }
+        // A window that closed at a newline boundary needs no growth: the next
+        // step starts at a line end. One that did not is one long line - grow.
+        step = if carry.is_empty() && !oversized {
+            SCAN_STEP
+        } else {
+            step.saturating_mul(2).min(MAX_LINE_BYTES as u64)
+        };
+    }
+    Ok(collector.finish())
+}
+
+/// Walks one page's lines from the newest to the oldest (pwa-parity S4): the
+/// collector counts projected messages from the end, skips `before` of them, and
+/// keeps the next [`THREAD_ITEMS`].
+struct Collector {
+    before: usize,
+    seen: usize,
+    messages: Vec<ChatMessage>,
+    more: bool,
+    done: bool,
+}
+
+impl Collector {
+    fn new(before: usize) -> Self {
+        Self {
+            before,
+            seen: 0,
+            messages: Vec::new(),
+            more: false,
+            done: false,
+        }
+    }
+
+    /// One complete line of the file, fed from the newest to the oldest.
+    fn feed(&mut self, line: &[u8]) {
+        if self.done || line.is_empty() {
+            return;
+        }
+        let Ok(text) = std::str::from_utf8(line) else {
+            return;
+        };
+        let text = text.trim_end_matches('\r');
+        if text.trim().is_empty() {
+            return;
+        }
+        // The id names the message's place from the NEWEST projected message, so
+        // the same row keeps the same id across pages and reloads.
+        let reverse = self.seen;
+        let Some(message) = message_from_session_line(text, String::new()) else {
+            return;
+        };
+        self.seen += 1;
+        if reverse < self.before {
+            return;
+        }
+        if self.messages.len() < THREAD_ITEMS {
+            self.messages.push(ChatMessage {
+                id: format!("{PROVISIONAL_PREFIX}r{reverse}"),
+                ..message
+            });
+            return;
+        }
+        // One older message beyond the page: older turns exist to ask for.
+        self.more = true;
+        self.done = true;
+    }
+
+    /// The page in the thread's own order (oldest first), each text row cut to
+    /// [`MAX_ITEM_CHARS`] and drawn by the window's own builder with no images: a
+    /// stored session the app does not hold has none of this run's attachments in
+    /// memory.
+    fn finish(self) -> Page {
+        let mut messages = self.messages;
+        messages.reverse();
+        let rows: Vec<ChatItem> = messages
+            .iter()
+            .map(|message| ChatItem::Text(cut(message)))
+            .collect();
+        Page {
+            items: view::window_rows("", &rows, &Images::default()),
+            more: self.more,
+        }
     }
 }
 

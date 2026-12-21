@@ -225,12 +225,34 @@ describe("the history's reads", () => {
     // The line under the title: the label and the last time it moved.
     expect(screen.getByText('gentle-desk \u00b7 última vez hace 3 d')).toBeTruthy()
     expect(screen.getByText('Vista rápida \u00b7 Últimos turnos')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Cargar todo' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cargar anteriores' })).toBeNull()
     expect(screen.getByText('hola')).toBeTruthy()
   })
 
-  it('says a too-long session cannot be previewed here, with the full-chat action', async () => {
-    wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { state: 'TooLong' }))
+  it('asks an older page of the transcript with the rows already loaded and prepends it (S4)', async () => {
+    wire.answers.set(
+      'api/session?id=4f2a',
+      savedThread(ROWS[0], { items: [message('m2', 'Assistant', 'dos')], more: true }),
+    )
+    wire.answers.set(
+      'api/session?id=4f2a&before=1',
+      savedThread(ROWS[0], { items: [message('m1', 'User', 'uno')], more: false }),
+    )
+    window.location.hash = '#/history/4f2a'
+    render(App)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar anteriores' }))
+    await settle()
+
+    expect(wire.asked).toContain('api/session?id=4f2a&before=1')
+    expect(screen.getByText('uno')).toBeTruthy()
+    expect(screen.getByText('dos')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cargar anteriores' })).toBeNull()
+  })
+
+  it('says an unreadable session cannot be previewed here, with the full-chat action', async () => {
+    wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { state: 'Unreadable' }))
     window.location.hash = '#/history/4f2a'
     render(App)
     await settle()

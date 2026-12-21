@@ -887,29 +887,29 @@ pub struct PhoneWorkspacesView {
 /// What a saved session's transcript answers (phone-sessions S2): the state the
 /// screen words, and the bounded rows when there are any.
 ///
-/// Three states, never a partial guess: a file past the whole-file cap the only
-/// transcript reader already applies is [`TooLong`](Self::TooLong) rather than
-/// the rows its head happened to hold, and a file this run cannot read is
+/// Two states, never a partial guess: a page is [`Ready`](Self::Ready) with the
+/// rows it read, and a file this run cannot read is
 /// [`Unreadable`](Self::Unreadable) rather than an empty thread that would read
-/// as "this session said nothing".
+/// as "this session said nothing". No file is too long to read: the transcript
+/// is read backwards in pages (pwa-parity S4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum PhoneTranscriptStateView {
-    /// The tail is here, in [`PhoneSavedThreadView::items`].
+    /// The page's rows are here, in [`PhoneSavedThreadView::items`].
     Ready,
-    /// The file is past the cap to show it whole: nothing of it is drawn.
-    TooLong,
     /// The file is gone, unreadable, or outside this run's sessions store.
     Unreadable,
 }
 
-/// One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
-/// drew for the same session, the bounded tail of what its file holds, and why
-/// there is nothing when there is nothing.
+/// One page of one saved session's thread, READ-ONLY (phone-sessions S2;
+/// pwa-parity S4): the row the list drew for the same session, the page of what
+/// its file holds, whether older turns exist before it, and why there is nothing
+/// when there is nothing.
 ///
-/// [`items`](Self::items) is the SAME window the open chat's thread draws
-/// (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+/// [`items`](Self::items) is the SAME window the open chat's thread draws (up to
+/// `THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
 /// and every text row is capped, so one stored session can never cost this
-/// server a body that grows with the length of its file.
+/// server a body that grows with the length of its file. The phone reads a long
+/// session in parts: `before` asks the page older than the rows it already holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct PhoneSavedThreadView {
     /// When this snapshot was built, by the server's clock.
@@ -919,10 +919,12 @@ pub struct PhoneSavedThreadView {
     pub chat: PhoneSavedChatView,
     /// What the file answered (S2).
     pub state: PhoneTranscriptStateView,
-    /// The thread's tail, oldest row first: empty unless the state is `Ready`.
+    /// The page's rows, oldest row first: empty unless the state is `Ready`.
     pub items: Vec<ChatItemView>,
-    /// How many older rows the window left out, `0` when the tail is empty.
-    pub dropped: u32,
+    /// Whether older messages exist before this page (pwa-parity S4): the phone
+    /// asks the next earlier page with `before = items already loaded`, and the
+    /// newest page of a session with `before = 0`.
+    pub more: bool,
     /// The look and the words the phone's chrome draws with (S5).
     pub chrome: PhoneChromeView,
 }

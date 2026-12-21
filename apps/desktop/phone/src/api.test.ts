@@ -96,6 +96,8 @@ describe("the phone's endpoints", () => {
 
   it("names one stored session's transcript by its opaque id", () => {
     expect(sessionUrl('4f2a')).toBe('api/session?id=4f2a')
+    expect(sessionUrl('4f2a', 0)).toBe('api/session?id=4f2a')
+    expect(sessionUrl('4f2a', 50)).toBe('api/session?id=4f2a&before=50')
     expect(sessionUrl('a b#1')).toBe(`api/session?id=${encodeURIComponent('a b#1')}`)
     expect(sessionUrl('a b#1')).not.toContain('#')
   })

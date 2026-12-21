@@ -84,12 +84,10 @@ export interface PhoneCopy extends PushCopy, HistoryCopy {
 
   // ---------------------------------------------- one stored session (S2, S4)
   /** The read-only preview strip: what this view is, and the action that opens the full chat (phone-chat-states S4). */
-  savedStrip: { label: string; loadAll: string; loadingAll: string }
+  savedStrip: { label: string; earlier: string; loadingEarlier: string; loadAll: string; loadingAll: string }
   /** The rows the tail window left out, said instead of silently cut. */
-  savedDropped: string
   /** The centered card a transcript that cannot be previewed says instead (S5). */
   savedNoPreviewTitle: string
-  savedTooLongBody: string
   savedUnreadableBody: string
   /** The card's one primary action (and its busy label) plus the composer hint below. */
   savedCard: { open: string; opening: string; hint: string }
@@ -150,10 +148,14 @@ const ENGLISH: BaseCopy = {
   moreChats: (count) => `${count} more ${count === 1 ? 'chat' : 'chats'} are not shown`,
   moreAgents: (count) => `${count} more ${count === 1 ? 'agent is' : 'agents are'} not shown`,
 
-  savedStrip: { label: 'Quick view \u00b7 Latest turns', loadAll: 'Load all', loadingAll: 'Loading all\u2026' },
-  savedDropped: 'Earlier turns are not shown',
+  savedStrip: {
+    label: 'Quick view \u00b7 Latest turns',
+    earlier: 'Load earlier',
+    loadingEarlier: 'Loading earlier\u2026',
+    loadAll: 'Load all',
+    loadingAll: 'Loading all\u2026',
+  },
   savedNoPreviewTitle: 'This cannot be previewed here',
-  savedTooLongBody: 'This session is over 8 MiB. Load it in full to see it and keep writing.',
   savedUnreadableBody: 'The session file could not be read on your computer.',
   savedCard: { open: 'Load full chat', opening: 'Loading full chat\u2026', hint: 'Or write a message to resume it.' },
   savedGone: 'That session is no longer on your computer',
@@ -205,10 +207,14 @@ const SPANISH: typeof ENGLISH = {
   moreChats: (count) => `${count} ${count === 1 ? 'chat más no se muestra' : 'chats más no se muestran'}`,
   moreAgents: (count) => `${count} ${count === 1 ? 'agente más no se muestra' : 'agentes más no se muestran'}`,
 
-  savedStrip: { label: 'Vista rápida \u00b7 Últimos turnos', loadAll: 'Cargar todo', loadingAll: 'Cargando todo\u2026' },
-  savedDropped: 'No se muestran los turnos anteriores',
+  savedStrip: {
+    label: 'Vista rápida \u00b7 Últimos turnos',
+    earlier: 'Cargar anteriores',
+    loadingEarlier: 'Cargando anteriores\u2026',
+    loadAll: 'Cargar todo',
+    loadingAll: 'Cargando todo\u2026',
+  },
   savedNoPreviewTitle: 'No se puede previsualizar aquí',
-  savedTooLongBody: 'Esta sesión supera los 8 MiB. Cargala completa para verla y seguir escribiendo.',
   savedUnreadableBody: 'No se pudo leer el archivo de la sesión en tu computadora.',
   savedCard: { open: 'Cargar chat completo', opening: 'Cargando chat completo\u2026', hint: 'O escribí un mensaje para retomarlo.' },
   savedGone: 'Esa sesión ya no está en tu computadora',

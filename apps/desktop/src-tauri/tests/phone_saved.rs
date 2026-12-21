@@ -144,9 +144,19 @@ impl Phone {
         serde_json::from_str(&body).expect("the list is the contract's own shape")
     }
 
-    /// The transcript of one row, into the contract's own shape.
+    /// The newest page of one row's transcript, into the contract's own shape.
     fn transcript(&self, id: &str) -> PhoneSavedThreadView {
-        let (status, body) = self.get(&format!("/api/session?id={id}"));
+        self.transcript_from(id, 0)
+    }
+
+    /// One page of the transcript, `before` messages older than the newest.
+    fn transcript_from(&self, id: &str, before: u32) -> PhoneSavedThreadView {
+        let tail = if before == 0 {
+            format!("/api/session?id={id}")
+        } else {
+            format!("/api/session?id={id}&before={before}")
+        };
+        let (status, body) = self.get(&tail);
         assert_eq!(status, 200, "the transcript answers: {body}");
         serde_json::from_str(&body).expect("the transcript is the contract's own shape")
     }
@@ -338,7 +348,7 @@ fn a_saved_session_reads_its_tail_without_starting_anything() {
         50,
         "the same window the open thread draws"
     );
-    assert_eq!(view.dropped, 5, "the rows the window left out");
+    assert!(view.more, "five older messages exist before this page");
     assert_eq!(view.chat.id, id);
     assert_eq!(view.chat.title, "Hilo guardado");
     // Nothing was started: the app still holds no chat for that session.
@@ -346,9 +356,56 @@ fn a_saved_session_reads_its_tail_without_starting_anything() {
 }
 
 #[test]
-fn a_file_past_the_cap_and_a_missing_file_each_say_why() {
+fn an_older_page_continues_the_transcript_and_the_last_page_says_no_more() {
+    // pwa-parity S4: a saved session is read in parts - the newest page first,
+    // then older pages with `before = items already loaded`.
     let phone = Phone::start();
-    let huge = phone.write("p", "huge.jsonl", &"x".repeat(SESSION_FILE_MAX_BYTES + 1));
+    let mut text = String::new();
+    for index in 0..55 {
+        text.push_str(&line(&format!("mensaje {index}")));
+    }
+    let path = phone.write("p", "thread.jsonl", &text);
+    phone.listed(vec![session(
+        &path,
+        "Hilo guardado",
+        "/home/me/gentle-desk",
+        1_000,
+    )]);
+    let id = phone.saved("/api/saved").rows[0].id.clone();
+
+    let newest = phone.transcript(&id);
+    assert_eq!(newest.items.len(), 50);
+    assert!(newest.more);
+
+    let older = phone.transcript_from(&id, 50);
+    assert_eq!(older.items.len(), 5, "the rest of the file");
+    assert!(!older.more, "the oldest page has nothing before it");
+    let first = match older.items.first().expect("the oldest row") {
+        gentle_desk_lib::contract::ChatItemView::Message(message) => message,
+        other => panic!("a file row is a message: {other:?}"),
+    };
+    assert_eq!(first.text, "mensaje 0", "the page is oldest first");
+
+    let past = phone.transcript_from(&id, 55);
+    assert!(
+        past.items.is_empty(),
+        "an offset past the end draws nothing"
+    );
+    assert!(!past.more);
+}
+
+#[test]
+fn a_file_past_the_cap_reads_its_pages_and_a_missing_file_says_unreadable() {
+    // pwa-parity S4: past the whole-file cap the session is no dead end - its
+    // newest page is read from the end of the file and older pages follow.
+    let phone = Phone::start();
+    let mut text = String::new();
+    let mut count = 0u64;
+    while text.len() <= SESSION_FILE_MAX_BYTES {
+        text.push_str(&line(&format!("{}-{count}", "x".repeat(2000))));
+        count += 1;
+    }
+    let huge = phone.write("p", "huge.jsonl", &text);
     let gone = phone.store().join("p").join("gone.jsonl");
     phone.listed(vec![
         session(&huge, "Enorme", "/home/me/gentle-desk", 2_000),
@@ -356,12 +413,34 @@ fn a_file_past_the_cap_and_a_missing_file_each_say_why() {
     ]);
     let list = phone.saved("/api/saved");
 
-    let too_long = phone.transcript(&list.rows[0].id);
-    assert_eq!(too_long.state, PhoneTranscriptStateView::TooLong);
-    assert!(too_long.items.is_empty(), "no partial guess is drawn");
+    let long = phone.transcript(&list.rows[0].id);
+    assert_eq!(long.state, PhoneTranscriptStateView::Ready);
+    assert_eq!(long.items.len(), MAX_SAVED, "one bounded page");
+    assert!(long.more, "older pages are still there to ask for");
+
     let unreadable = phone.transcript(&list.rows[1].id);
     assert_eq!(unreadable.state, PhoneTranscriptStateView::Unreadable);
     assert!(unreadable.items.is_empty());
+}
+
+#[test]
+fn a_malformed_before_is_the_bare_404() {
+    let phone = Phone::start();
+    let path = phone.write("p", "thread.jsonl", &line("hola"));
+    phone.listed(vec![session(&path, "Hilo", "/home/me/gentle-desk", 1_000)]);
+    let id = phone.saved("/api/saved").rows[0].id.clone();
+
+    for tail in [
+        format!("/api/session?id={id}&before=abc"),
+        format!("/api/session?id={id}&before=-1"),
+        format!("/api/session?id={id}&before="),
+        format!("/api/session?id={id}&before=%2050"),
+        format!("/api/session?id={id}&before=50&before=60"),
+    ] {
+        let (status, body) = phone.get(&tail);
+        assert_eq!(status, 404, "`{tail}`: `{body}`");
+        assert_eq!(body, "not found");
+    }
 }
 
 #[test]
@@ -1011,4 +1090,223 @@ fn the_saved_query_boundaries_are_accepted_and_a_refusal_touches_nothing() {
     assert_eq!(status, 404);
     assert_eq!(body, "not found");
     assert_eq!(std::fs::read(&path).expect("the session file"), before);
+}
+
+// --------------------------------------------- paged transcript probes (S4)
+
+fn t4_rows(view: &PhoneSavedThreadView) -> Vec<(String, String)> {
+    view.items
+        .iter()
+        .map(|item| match item {
+            gentle_desk_lib::contract::ChatItemView::Message(message) => {
+                (message.id.clone(), message.text.clone())
+            }
+            other => panic!("not a message: {other:?}"),
+        })
+        .collect()
+}
+
+fn t4_texts(view: &PhoneSavedThreadView) -> Vec<String> {
+    t4_rows(view).into_iter().map(|(_, text)| text).collect()
+}
+
+fn t4_one(phone: &Phone, name: &str, bytes: &[u8]) -> String {
+    let folder = phone.store().join("p");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let path = folder.join(name);
+    std::fs::write(&path, bytes).expect("the session file");
+    phone.listed(vec![session(&path, "T4", "/home/me/gentle-desk", 1_000)]);
+    phone.saved("/api/saved").rows[0].id.clone()
+}
+
+#[test]
+fn t4_saved_page_boundaries_and_stable_ids() {
+    let phone = Phone::start();
+    for count in [0usize, 1, 50, 51, 100] {
+        let mut text = String::from("{\"type\":\"session\",\"version\":1}\n");
+        for index in 0..count {
+            text.push_str(&line(&format!("m{index}")));
+        }
+        let id = t4_one(&phone, &format!("c{count}.jsonl"), text.as_bytes());
+        let base = phone.transcript_from(&id, 0);
+        let newest: Vec<String> = if count > 50 {
+            (count - 50..count).map(|i| format!("m{i}")).collect()
+        } else {
+            (0..count).map(|i| format!("m{i}")).collect()
+        };
+        assert_eq!(t4_texts(&base), newest, "count {count}");
+        assert_eq!(base.more, count > 50, "count {count}");
+        let older = phone.transcript_from(&id, 50);
+        if count > 50 {
+            assert_eq!(
+                t4_texts(&older),
+                (0..count - 50).map(|i| format!("m{i}")).collect::<Vec<_>>()
+            );
+            assert!(!older.more);
+        } else {
+            assert!(older.items.is_empty() && !older.more);
+        }
+        assert!(!phone.transcript_from(&id, count as u32).more);
+        assert!(t4_texts(&phone.transcript_from(&id, (count + 5) as u32)).is_empty());
+    }
+    let mut text = String::new();
+    for index in 0..100 {
+        text.push_str(&line(&format!("m{index}")));
+    }
+    let id = t4_one(&phone, "hundred.jsonl", text.as_bytes());
+    let a = t4_rows(&phone.transcript_from(&id, 0));
+    let b = t4_rows(&phone.transcript_from(&id, 50));
+    assert_eq!(a, t4_rows(&phone.transcript_from(&id, 0)));
+    let mut ids: Vec<_> = a.iter().chain(b.iter()).map(|(id, _)| id.clone()).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 100);
+    assert!(a
+        .iter()
+        .chain(b.iter())
+        .all(|(id, _)| id.starts_with("prov-r")));
+}
+
+#[test]
+fn t4_saved_shapes_crossing_crlf_skips_and_over_cap() {
+    let phone = Phone::start();
+    // A line crossing the 64 KiB window boundary; CRLF; invalid/blank/non-UTF-8;
+    // no trailing newline.
+    let header = "{\"type\":\"session\",\"version\":1}\r\n";
+    let m0 = line("m0").trim_end_matches('\n').to_owned() + "\r\n";
+    let target = line("boundary-target");
+    let invalid = "not json at all\n";
+    let blank = "\n";
+    let non_utf8: &[u8] = b"\xff\xfe\n";
+    let last = "{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":\"last\"}}";
+    let fixed = invalid.len() + blank.len() + non_utf8.len() + last.len();
+    let filler = format!("{}\n", "x".repeat(65531 - fixed - 1));
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(header.as_bytes());
+    bytes.extend_from_slice(m0.as_bytes());
+    bytes.extend_from_slice(target.as_bytes());
+    bytes.extend_from_slice(filler.as_bytes());
+    bytes.extend_from_slice(invalid.as_bytes());
+    bytes.extend_from_slice(blank.as_bytes());
+    bytes.extend_from_slice(non_utf8);
+    bytes.extend_from_slice(last.as_bytes());
+    let id = t4_one(&phone, "shapes.jsonl", &bytes);
+    let view = phone.transcript_from(&id, 0);
+    assert_eq!(t4_texts(&view), ["m0", "boundary-target", "last"]);
+    assert_eq!(
+        t4_rows(&view)
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["prov-r2", "prov-r1", "prov-r0"]
+    );
+    assert!(!view.more);
+
+    // A >1 MiB line is skipped whole - and so is a padded one whose leftover
+    // prefix would parse as a message on its own (the whole line goes, not just
+    // the bytes past the bound).
+    let mut text = line("m0");
+    text.push_str(&line(&format!("GIANT-{}", "G".repeat(1_200_000))));
+    text.push_str(&line("m1"));
+    let id = t4_one(&phone, "giant.jsonl", text.as_bytes());
+    assert_eq!(t4_texts(&phone.transcript_from(&id, 0)), ["m0", "m1"]);
+    let mut padded = line("m0");
+    padded.push_str("{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"GHOST\"}}");
+    padded.push_str(&" ".repeat(2_500_000));
+    padded.push('\n');
+    padded.push_str(&line("m1"));
+    let id = t4_one(&phone, "padded.jsonl", padded.as_bytes());
+    assert_eq!(t4_texts(&phone.transcript_from(&id, 0)), ["m0", "m1"]);
+
+    // Past 8 MiB: newest and older pages answer.
+    let mut text = String::new();
+    let mut count = 0usize;
+    while text.len() <= SESSION_FILE_MAX_BYTES {
+        text.push_str(&line(&format!("m{count}-{}", "x".repeat(1900))));
+        count += 1;
+    }
+    let id = t4_one(&phone, "huge.jsonl", text.as_bytes());
+    let newest = phone.transcript_from(&id, 0);
+    assert_eq!(newest.items.len(), 50);
+    assert!(newest.more);
+    let texts = t4_texts(&newest);
+    assert!(texts[0].starts_with(&format!("m{}-", count - 50)));
+    let older = phone.transcript_from(&id, 50);
+    let texts = t4_texts(&older);
+    assert!(texts[0].starts_with(&format!("m{}-", count - 100)));
+    assert!(older.more);
+    let last = phone.transcript_from(&id, (count - 50) as u32);
+    assert!(!last.more && t4_texts(&last)[0].starts_with("m0-"));
+}
+
+#[test]
+fn t4_before_is_strict_and_refused_requests_open_nothing() {
+    let phone = Phone::start();
+    let path = phone.write("p", "one.jsonl", &line("hola"));
+    let path_text = path.to_string_lossy().into_owned();
+    let opens = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&opens);
+    let store = phone.store();
+    phone
+        .service
+        .saved()
+        .arm_index(Arc::new(move || SavedIndexView {
+            sessions: vec![SavedSession {
+                path: path_text.clone(),
+                title: "C".into(),
+                workspace: Some("gentle-desk".into()),
+                workspace_key: Some("home/me/gentle-desk".into()),
+                modified_ms: 1_000,
+                message_count: 1,
+            }],
+            language: gentle_core::i18n::Language::En,
+        }));
+    phone.service.saved().arm_files(Arc::new(move || {
+        let counter = Arc::clone(&counter);
+        let store = store.clone();
+        Some(Files {
+            store,
+            open: Arc::new(move |path: &Path| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                std::fs::File::open(path)
+                    .map(Some)
+                    .map_err(|e| e.to_string())
+            }),
+        })
+    }));
+    let id = phone.saved("/api/saved").rows[0].id.clone();
+    assert_eq!(opens.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        phone.transcript_from(&id, 0).state,
+        PhoneTranscriptStateView::Ready
+    );
+    assert_eq!(opens.load(Ordering::SeqCst), 1);
+    assert!(!phone.transcript_from(&id, 500_000).more);
+    let opened = opens.load(Ordering::SeqCst);
+    for value in [
+        "abc", "-1", "+1", "", "1e3", "50.0", "%2050", "%0950", "50%20", "50%0A", "500001",
+    ] {
+        let (status, body) = phone.get(&format!("/api/session?id={id}&before={value}"));
+        assert_eq!(
+            (status, body.as_str()),
+            (404, "not found"),
+            "before={value}"
+        );
+    }
+    for tail in [
+        format!("/api/session?id={id}&before=50&before=60"),
+        format!("/api/session?id={}&before=0", "0".repeat(ID_HEX_LEN)),
+    ] {
+        let (status, body) = phone.get(&tail);
+        assert_eq!((status, body.as_str()), (404, "not found"));
+    }
+    assert_eq!(
+        opens.load(Ordering::SeqCst),
+        opened,
+        "refused requests open nothing"
+    );
+    assert_eq!(
+        status_of(&phone.post(&format!("/api/session?id={id}&before=0"), "{}")),
+        405
+    );
 }

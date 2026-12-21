@@ -18,7 +18,8 @@ pub use fallback::{
     notice, split_model, ErrorCategory, Failure, CHAT_AGENT,
 };
 pub use history::{
-    messages_from_history, messages_from_session_file, PROVISIONAL_PREFIX, SESSION_FILE_MAX_BYTES,
+    message_from_session_line, messages_from_history, messages_from_session_file,
+    PROVISIONAL_PREFIX, SESSION_FILE_MAX_BYTES,
 };
 pub use panel::fold_panel;
 pub use reducer::{reduce_chat, reduce_chat_at};

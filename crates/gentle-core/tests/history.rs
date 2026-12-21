@@ -286,3 +286,42 @@ fn a_file_and_the_childs_own_answer_project_the_same_roles_and_texts() {
     assert_eq!(from_file, from_child);
     assert_eq!(from_file.len(), 3, "two turns and one failure");
 }
+
+#[test]
+fn the_line_projector_matches_the_session_file_reader() {
+    // pwa-parity S4: the phone walks a file line by line with this projector, so
+    // it must draw exactly what the whole-file reader draws.
+    use gentle_core::chat::message_from_session_line;
+    let text = concat!(
+        "{\"type\":\"session\",\"version\":3}\r\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"uno\"}}\r\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"do\"},{\"type\":\"text\",\"text\":\"s\"}]}}\r\n",
+        "not json\r\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":[],\"stopReason\":\"error\",\"errorMessage\":\"quota\"}}\r\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"tres\"}}\r\n",
+    );
+    let got = messages_from_session_file(text);
+    assert_eq!(
+        got.iter()
+            .map(|m| (m.id.as_str(), m.role, m.text.as_str(), m.error.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("prov-0", ChatRole::User, "uno", None),
+            ("prov-1", ChatRole::Assistant, "dos", None),
+            ("prov-2", ChatRole::Assistant, "", Some("quota")),
+            ("prov-3", ChatRole::User, "tres", None),
+        ]
+    );
+    let one = message_from_session_line(
+        r#"{"type":"message","message":{"role":"user","content":"x"}}"#,
+        "id".into(),
+    )
+    .expect("one line");
+    assert_eq!((one.id.as_str(), one.text.as_str()), ("id", "x"));
+    let mut over = text.to_owned();
+    over.push_str(&"x".repeat(SESSION_FILE_MAX_BYTES));
+    assert!(
+        messages_from_session_file(&over).is_empty(),
+        "the whole-file reader still refuses a text past its cap"
+    );
+}

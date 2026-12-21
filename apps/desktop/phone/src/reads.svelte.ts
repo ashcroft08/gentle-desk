@@ -61,6 +61,8 @@ export function createReads(host: ReadsHost) {
   let settled = $state('')
   /** A load-more page is on the wire. */
   let loadingMore = $state(false)
+  /** An earlier transcript page is on the wire (pwa-parity S4). */
+  let loadingEarlier = $state(false)
   /** The last page added no row the screen did not hold: more would repeat. */
   let moreBlocked = $state(false)
 
@@ -163,6 +165,28 @@ export function createReads(host: ReadsHost) {
     failed = false
   }
 
+  /** Asks the page older than the rows the transcript already holds
+   *  (pwa-parity S4): the cursor is how many rows are loaded, and the answer's
+   *  rows are prepended so the reader keeps their place. */
+  async function loadEarlier(): Promise<void> {
+    const here = host.route()
+    if (here.kind !== 'saved' || loadingEarlier || thread === null) return
+    if (thread.state !== 'Ready' || !thread.more) return
+    const ask = asks
+    const shown = thread
+    loadingEarlier = true
+    const answer = await get(sessionUrl(here.session, shown.items.length))
+    loadingEarlier = false
+    if (asks !== ask || thread !== shown) return
+    const view = answer.ok ? savedThreadOf(answer.data) : null
+    if (view === null) {
+      failed = true
+      return
+    }
+    thread = { ...shown, items: [...view.items, ...shown.items], more: view.more }
+    failed = false
+  }
+
   /** One stored session's transcript, by the opaque id the address carries. */
   async function loadThread(session: string, ask: number): Promise<void> {
     const answer = await get(sessionUrl(session))
@@ -226,8 +250,12 @@ export function createReads(host: ReadsHost) {
     get loadingMore() {
       return loadingMore
     },
+    get loadingEarlier() {
+      return loadingEarlier
+    },
     setQuery,
     loadMore,
+    loadEarlier,
     drop,
   }
 }

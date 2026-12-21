@@ -86,9 +86,12 @@ export function savedUrl(
   return params.length === 0 ? SAVED_URL : `${SAVED_URL}?${params.join('&')}`
 }
 
-/** One stored session's READ-ONLY transcript (phone-sessions S2), by its opaque id. */
-export function sessionUrl(session: string): string {
-  return `api/session?id=${encodeURIComponent(session)}`
+/** One page of a stored session's READ-ONLY transcript (phone-sessions S2;
+ *  pwa-parity S4), by its opaque id. `before` skips that many of the newest
+ *  messages: 0 asks the newest page, `items already loaded` the earlier one. */
+export function sessionUrl(session: string, before = 0): string {
+  const base = `api/session?id=${encodeURIComponent(session)}`
+  return before > 0 ? `${base}&before=${before}` : base
 }
 
 /** The one stream the screen `route` names. The history's two screens do not

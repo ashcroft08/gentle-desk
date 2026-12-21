@@ -46,7 +46,7 @@ describe('a stored session, read only', () => {
   it('draws the read-only preview strip instead of the old notice', () => {
     render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { items: ITEMS }),
+      thread: savedThread(ROW, { items: ITEMS, more: true }),
       copy: ES,
       language: 'es',
       onBack: () => {},
@@ -54,46 +54,41 @@ describe('a stored session, read only', () => {
     })
 
     expect(screen.getByText('Vista rápida \u00b7 Últimos turnos')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cargar anteriores' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cargar todo' })).toBeTruthy()
     expect(screen.queryByText('Este chat está en tu computadora')).toBeNull()
     expect(screen.queryByText('Aquí lo ves en solo lectura.')).toBeNull()
   })
 
-  it('opens the full chat from the strip, and disables it while that runs', async () => {
-    const seen: ActRequest[] = []
-    let release: (outcome: ActOutcome) => void = () => {}
-    const act: Act = (request) => {
-      seen.push(request)
-      return new Promise<ActOutcome>((resolve) => {
-        release = resolve
-      })
-    }
-    const onDone = vi.fn()
-    render(Saved, {
+  it('asks the earlier page from the strip, and disables the button while it runs', async () => {
+    const onEarlier = vi.fn()
+    const view = render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { items: ITEMS }),
+      thread: savedThread(ROW, { items: ITEMS, more: true }),
+      onEarlier,
       copy: ES,
       language: 'es',
-      act,
       onBack: () => {},
-      onDone,
+      onDone: () => {},
     })
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Cargar todo' }))
-    expect(screen.getByRole('button', { name: 'Cargando todo…' }).hasAttribute('disabled')).toBe(
-      true,
-    )
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar anteriores' }))
+    expect(onEarlier).toHaveBeenCalledTimes(1)
+    view.unmount()
 
-    release({ ok: true, queued: false, stopped: false, chat: 'session:a1b2c3', state: 'opened' })
-    await settle()
-
-    expect(seen).toEqual([{ kind: 'continue', session: 'a1b2c3' }])
-    expect(onDone).toHaveBeenCalledWith({
-      ok: true,
-      chat: 'session:a1b2c3',
-      state: 'opened',
-      sent: false,
+    render(Saved, {
+      session: 'a1b2c3',
+      thread: savedThread(ROW, { items: ITEMS, more: true }),
+      loadingEarlier: true,
+      copy: ES,
+      language: 'es',
+      onBack: () => {},
+      onDone: () => {},
     })
+
+    expect(
+      screen.getByRole('button', { name: 'Cargando anteriores…' }).hasAttribute('disabled'),
+    ).toBe(true)
   })
 
   it("draws the tail with the window's own rows, the tool card included", () => {
@@ -112,23 +107,24 @@ describe('a stored session, read only', () => {
     expect(screen.getByText('463').tagName).toBe('STRONG')
   })
 
-  it('says which earlier turns the tail left out', () => {
+  it('offers no earlier page when the session has nothing older to load', () => {
     render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { items: ITEMS, dropped: 120 }),
+      thread: savedThread(ROW, { items: ITEMS, more: false }),
       copy: ES,
       language: 'es',
       onBack: () => {},
       onDone: () => {},
     })
 
-    expect(screen.getByText('No se muestran los turnos anteriores')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /anteriores/ })).toBeNull()
+    expect(screen.queryByText('No se muestran los turnos anteriores')).toBeNull()
   })
 
-  it('says a session too long to preview, with the card and one clear open action', () => {
+  it('says a session it could not read, with the card and one clear open action', () => {
     render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
+      thread: savedThread(ROW, { state: 'Unreadable', items: ITEMS }),
       copy: ES,
       language: 'es',
       onBack: () => {},
@@ -137,9 +133,7 @@ describe('a stored session, read only', () => {
 
     expect(screen.getByText('No se puede previsualizar aquí')).toBeTruthy()
     expect(
-      screen.getByText(
-        'Esta sesión supera los 8 MiB. Cargala completa para verla y seguir escribiendo.',
-      ),
+      screen.getByText('No se pudo leer el archivo de la sesión en tu computadora.'),
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cargar chat completo' })).toBeTruthy()
     // One clear primary: no preview strip duplicating the open action.
@@ -153,7 +147,7 @@ describe('a stored session, read only', () => {
     expect(screen.getByText('O escribí un mensaje para retomarlo.')).toBeTruthy()
   })
 
-  it('opens the full chat from the too-long card, and disables it while that runs', async () => {
+  it('opens the full chat from the unreadable card, and disables it while that runs', async () => {
     const seen: ActRequest[] = []
     let release: (outcome: ActOutcome) => void = () => {}
     const act: Act = (request) => {
@@ -165,7 +159,7 @@ describe('a stored session, read only', () => {
     const onDone = vi.fn()
     render(Saved, {
       session: 'a1b2c3',
-      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
+      thread: savedThread(ROW, { state: 'Unreadable', items: ITEMS }),
       copy: ES,
       language: 'es',
       act,
@@ -282,6 +276,7 @@ describe('a stored session, read only', () => {
 
     expect(screen.getByText('Quick view \u00b7 Latest turns')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Load all' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Load earlier' })).toBeNull()
     expect(screen.queryByText('This chat is on your computer')).toBeNull()
     expect(screen.queryByText('Shown here read-only.')).toBeNull()
     expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
@@ -290,28 +285,7 @@ describe('a stored session, read only', () => {
     expect(screen.queryByRole('button', { name: 'Just open' })).toBeNull()
   })
 
-  it('writes the too-long and unreadable cards in English', () => {
-    render(Saved, {
-      session: 'a1b2c3',
-      thread: savedThread(ROW, { state: 'TooLong', items: ITEMS }),
-      copy: EN,
-      language: 'en',
-      onBack: () => {},
-      onDone: () => {},
-    })
-
-    expect(screen.getByText('This cannot be previewed here')).toBeTruthy()
-    expect(
-      screen.getByText(
-        'This session is over 8 MiB. Load it in full to see it and keep writing.',
-      ),
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Load full chat' })).toBeTruthy()
-    expect(screen.queryByText('Quick view \u00b7 Latest turns')).toBeNull()
-    expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
-    expect(screen.getByText('Or write a message to resume it.')).toBeTruthy()
-
-    cleanup()
+  it('writes the unreadable card in English', () => {
     render(Saved, {
       session: 'a1b2c3',
       thread: savedThread(ROW, { state: 'Unreadable' }),
@@ -325,8 +299,10 @@ describe('a stored session, read only', () => {
     expect(
       screen.getByText('The session file could not be read on your computer.'),
     ).toBeTruthy()
-    expect(screen.queryByText(/8 MiB/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Load full chat' })).toBeTruthy()
+    expect(screen.queryByText('Quick view \u00b7 Latest turns')).toBeNull()
+    expect(screen.getByPlaceholderText('Write a message…')).toBeTruthy()
+    expect(screen.getByText('Or write a message to resume it.')).toBeTruthy()
   })
 })
 

@@ -202,6 +202,8 @@
       session={route.session}
       {thread}
       gone={reads.gone}
+      loadingEarlier={reads.loadingEarlier}
+      onEarlier={() => void reads.loadEarlier()}
       {copy}
       {language}
       onBack={shell.goBack}

@@ -154,9 +154,11 @@ pub enum Route {
         offset: usize,
         query: Option<String>,
     },
-    /// `GET /<prefix>/api/session?id=<opaque>`: the READ-ONLY transcript of one
-    /// saved session (phone-sessions S2), by the opaque id the list carries.
-    Session(String),
+    /// `GET /<prefix>/api/session?id=<opaque>&before=<n>`: the READ-ONLY
+    /// transcript of one saved session (phone-sessions S2), one page at a time
+    /// (pwa-parity S4): the opaque id the list carries, and `before` = how many
+    /// of the newest messages the page skips (absent = 0, the newest page).
+    Session { id: String, before: u32 },
     /// `GET /<prefix>/api/workspaces`: every workspace the app knows
     /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
     /// already names, with no path in the answer.
@@ -236,7 +238,7 @@ impl Route {
             }),
             Self::Ping
             | Self::Saved { .. }
-            | Self::Session(_)
+            | Self::Session { .. }
             | Self::Workspaces
             | Self::Asset(_)
             | Self::NotFound
@@ -504,7 +506,7 @@ impl Access {
                 self.saved
                     .list(workspace.as_deref(), query.as_deref(), offset),
             ),
-            Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
+            Ok(Route::Session { id, before }) => json(self.saved.transcript(&id, before)),
             Ok(Route::Workspaces) => json(self.workspaces.list()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
@@ -758,7 +760,17 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         // One of them, by an id shaped like the names this app issues (S2, S3): a
         // raw path, a `..`, or any other shape never reaches the app's index.
         "session" => match query_value(query, "id") {
-            Some(id) if saved::id_shaped(&id) => Route::Session(id),
+            Some(id) if saved::id_shaped(&id) => match raw_param(query, "before") {
+                Param::Absent => Route::Session { id, before: 0 },
+                Param::Value(raw) => match parse_offset(&raw) {
+                    Some(before) => Route::Session {
+                        id,
+                        before: before as u32,
+                    },
+                    None => Route::NotFound,
+                },
+                Param::Malformed => Route::NotFound,
+            },
             _ => Route::NotFound,
         },
         // Every workspace the app knows (phone-new-chat S2, T2): bounded and

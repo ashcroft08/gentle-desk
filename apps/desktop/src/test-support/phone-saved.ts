@@ -65,7 +65,7 @@ export function savedThread(
     chat: row,
     state: 'Ready' satisfies PhoneTranscriptStateView,
     items: [],
-    dropped: 0,
+    more: false,
     chrome: chrome(),
     ...over,
   }
