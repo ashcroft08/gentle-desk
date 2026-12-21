@@ -177,16 +177,33 @@ describe('loading the workspace tree', () => {
 describe('the file list and its search', () => {
   const FILES = ['README.md', 'src/App.svelte', 'src/panel/Cambios.tsx', 'docs/año.txt']
 
-  it('lists the relative paths flat, notes the cut and filters by case and accents', async () => {
+  it('shows the folder tree collapsed, expands folders, notes the cut and filters flat', async () => {
     serving(() => ok({ files: FILES, truncated: true }))
     page()
     await settle()
 
-    for (const path of FILES) {
-      expect(screen.getByRole('button', { name: path })).toBeTruthy()
-    }
+    const tree = (path: string): HTMLElement =>
+      screen.getByRole('button', { name: path }) as HTMLElement
+    expect(tree('README.md')).toBeTruthy()
+    expect(tree('src').getAttribute('aria-expanded')).toBe('false')
+    expect(tree('docs').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'src/App.svelte' })).toBeNull()
     expect(screen.getByText(ES.truncated)).toBeTruthy()
     expect(screen.getByText(ES.count(4, 4))).toBeTruthy()
+
+    await fireEvent.click(tree('src'))
+    await settle()
+    expect(tree('src').getAttribute('aria-expanded')).toBe('true')
+    expect(tree('src/App.svelte')).toBeTruthy()
+    expect(tree('src/panel').getAttribute('aria-expanded')).toBe('false')
+    await fireEvent.click(tree('src/panel'))
+    await settle()
+    expect(tree('src/panel/Cambios.tsx')).toBeTruthy()
+
+    await fireEvent.click(tree('src'))
+    await settle()
+    expect(tree('src').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'src/App.svelte' })).toBeNull()
 
     const search = screen.getByRole('searchbox', { name: ES.searchLabel })
     await fireEvent.input(search, { target: { value: 'PANEL' } })
@@ -264,6 +281,8 @@ describe('the read-only file viewer', () => {
     )
     page()
     await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'docs' }))
+    await settle()
     await fireEvent.click(screen.getByRole('button', { name: 'docs/guide.md' }))
     await settle()
 
@@ -286,6 +305,8 @@ describe('the read-only file viewer', () => {
           ),
     )
     page()
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'docs' }))
     await settle()
     await fireEvent.click(screen.getByRole('button', { name: 'docs/raw.md' }))
     await settle()

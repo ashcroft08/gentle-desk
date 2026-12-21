@@ -3269,6 +3269,39 @@ body {
   cursor: pointer;
 }
 
+.pwa-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.pwa-tree-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 10px;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.pwa-tree-chev.open {
+  transform: rotate(90deg);
+}
+
+.pwa-tree-row .icon {
+  color: var(--muted);
+}
+
+.pwa-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pwa-file-head {
   display: flex;
   align-items: center;
