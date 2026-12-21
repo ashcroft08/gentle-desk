@@ -18,6 +18,7 @@ import type { ViewState_Serialize } from '../contract/bindings'
 import { APP_CSS } from '../styles/sheet'
 import { setLanguage } from '../i18n/language.svelte'
 import { mediaWindow } from '../test-support/media'
+import { panelView } from '../test-support/panel'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { threadOf } from '../thread/view'
 import ChatPane from './ChatPane.svelte'
@@ -233,6 +234,38 @@ describe('the session mode in the dock', () => {
   it('lines the status row up with the composer column, fresh chat included', () => {
     expect(rule('.chat-pane-status')).toContain('width: min(var(--chat-max), calc(100% - 48px))')
     expect(rule('.chat-pane.is-fresh .chat-pane-status')).toContain('width: min(var(--fresh-max), 100%)')
+  })
+})
+
+describe('the review-mode slice in the status row (ui-polish S2)', () => {
+  it('passes the chat panel review data down to the shield chip card', async () => {
+    render(ChatPane, {
+      props: slices({
+        foreground_chat: STORED,
+        items: ITEMS,
+        panel: panelView({
+          review: { effective: 'enabled', source: 'global', global: 'enabled', clone: 'disabled' },
+        }),
+      }),
+    })
+
+    const chip = screen.getByRole('button', { name: 'Review mode: On' })
+    await fireEvent.click(chip)
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    expect(pop.textContent).toContain('On for this repository.')
+    expect(pop.textContent).toContain('All repositories')
+  })
+
+  it('draws no review chip when the panel has no review, helpers or jobs', () => {
+    render(ChatPane, {
+      props: slices({
+        foreground_chat: STORED,
+        items: ITEMS,
+        panel: panelView({ review: null }),
+      }),
+    })
+
+    expect(screen.queryByRole('button', { name: /Review mode/ })).toBeNull()
   })
 })
 

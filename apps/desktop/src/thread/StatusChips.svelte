@@ -8,9 +8,11 @@
     HelperRowView_Serialize as HelperRow,
     HelpersView_Serialize as Helpers,
     PanelJobView_Serialize as Job,
+    PanelReviewView as Review,
   } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
+  import ReviewChip from './ReviewChip.svelte'
   import HelpersPopover from './HelpersPopover.svelte'
   import JobsPopover from './JobsPopover.svelte'
   import { chipsCopy } from './chips-copy'
@@ -18,6 +20,7 @@
   let {
     helpers = null,
     jobs = null,
+    review = null,
     onOpenAgents = () => {},
     onOpenJob = () => {},
     onOpenActivity = () => {},
@@ -26,6 +29,8 @@
     helpers?: Helpers | null
     /** The chat's background jobs, or `null` when none were reported. */
     jobs?: Job[] | null
+    /** The chat's review-mode slice, or `null` when none was reported. */
+    review?: Review | null
     /** Opens the Agents modal from the helpers card's button. */
     onOpenAgents?: () => void
     /** Opens one job's detail from the jobs card. */
@@ -83,7 +88,7 @@
   })
 </script>
 
-{#if helpers !== null || jobs !== null}
+{#if helpers !== null || jobs !== null || review !== null}
   <span class="work-chips" bind:this={root}>
     {#if helpers !== null}
       <span class="chip-wrap">
@@ -133,6 +138,8 @@
         {/if}
       </span>
     {/if}
+
+    <ReviewChip {review} />
   </span>
 {/if}
 

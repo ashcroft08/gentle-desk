@@ -263,6 +263,7 @@
         sessionMode={chat.sessionMode}
         helpers={chat.helpers}
         jobs={chat.panel?.jobs?.jobs ?? null}
+        review={chat.panel?.review ?? null}
         {onOpenAgents}
         {onOpenJob}
         {onOpenActivity}

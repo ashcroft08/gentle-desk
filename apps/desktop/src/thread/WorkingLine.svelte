@@ -22,6 +22,7 @@
     ChatActivityMark,
     HelpersView_Serialize as Helpers,
     PanelJobView_Serialize as Job,
+    PanelReviewView as Review,
     SessionModeView_Serialize as SessionModeView,
   } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
@@ -35,6 +36,7 @@
     sessionMode = null,
     helpers = null,
     jobs = null,
+    review = null,
     onOpenAgents = () => {},
     onOpenJob = () => {},
     onOpenActivity = () => {},
@@ -48,6 +50,8 @@
     helpers?: Helpers | null
     /** The chat's background jobs for the status row popover. */
     jobs?: Job[] | null
+    /** The chat's review-mode slice for the status row popover. */
+    review?: Review | null
     /** Opens the Agents modal from the helpers popover. */
     onOpenAgents?: () => void
     /** Opens one background job's detail from the jobs popover. */
@@ -87,5 +91,5 @@
     <span class="t">{copy.working}</span>
     <span class="n" aria-hidden="true">{seconds}s</span>
   {/if}
-  <StatusChips {helpers} {jobs} {onOpenAgents} {onOpenJob} {onOpenActivity} />
+  <StatusChips {helpers} {jobs} {review} {onOpenAgents} {onOpenJob} {onOpenActivity} />
 </SessionModeControl>
