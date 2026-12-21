@@ -101,6 +101,20 @@ fn the_phone_contract_carries_the_file_views() {
     }
 }
 
+/// The workspace code search (pwa-parity S10, T11): the path-free result and the
+/// match row it reuses from the desktop search are named in the phone contract.
+#[test]
+fn the_phone_contract_carries_the_search_view() {
+    let _ = generated();
+    let committed = std::fs::read_to_string(COMMITTED).unwrap_or_default();
+    for name in ["PhoneSearchView", "WorkspaceSearchMatchView"] {
+        assert!(
+            committed.contains(&format!("export type {name}")),
+            "the phone's contract states {name}"
+        );
+    }
+}
+
 #[test]
 fn the_phone_contract_carries_the_five_snapshots() {
     // The generation above runs first, so a regenerating run is judged on the file

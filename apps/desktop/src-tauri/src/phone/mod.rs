@@ -172,6 +172,7 @@ mod push;
 mod refusal;
 mod response;
 mod saved;
+mod search;
 mod serve;
 mod server;
 mod service;
@@ -226,6 +227,7 @@ pub use saved::{
     confined, id_shaped, Files, Saved, SavedFiles, SavedIndex, SavedIndexView, SavedSession,
     ID_HEX_LEN, MAX_CACHED, MAX_IN_FLIGHT, MAX_ITEM_CHARS, READ_DEADLINE,
 };
+pub use search::{Search, MAX_IN_FLIGHT as MAX_SEARCHES_IN_FLIGHT, SEARCH_DEADLINE};
 pub use serve::{parse_serve_status, CliServe, ServeEntry, ServeRead, ServeStatus};
 pub use server::{
     Config, Limits, Server, BODY_DEADLINE, HEAD_DEADLINE, KEEP_ALIVE, MAX_BODY_BYTES,

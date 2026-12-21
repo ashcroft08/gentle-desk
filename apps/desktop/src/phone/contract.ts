@@ -1766,6 +1766,20 @@ export type PhoneSavedView_Serialize = {
 };
 
 /**
+ *  One workspace's code search result as the phone reads it (pwa-parity S10,
+ *  T11): the desktop search's own matches and caps, with NO display folder - the
+ *  phone names the workspace by its opaque id and every match path is relative.
+ */
+export type PhoneSearchView = {
+	/**  Matches found, bounded by the desktop search caps. */
+	matches: WorkspaceSearchMatchView[],
+	/**  How many matches `matches` carries. */
+	count: number,
+	/**  The search stopped at a cap before finishing: the list is cut. */
+	truncated: boolean,
+};
+
+/**
  *  What a saved session's transcript answers (phone-sessions S2): the state the
  *  screen words, and the bounded rows when there are any.
  * 
@@ -2019,5 +2033,21 @@ export type WorkspaceFileView = {
 	truncated: boolean,
 	/**  The file holds NUL bytes in its first probe and is not shown as text. */
 	binary: boolean,
+};
+
+/**
+ *  One literal text match inside a workspace file (workspace-search T1): the
+ *  path relative to the workspace folder, the 1-based line and character column,
+ *  and a trimmed snippet of that line bounded in characters.
+ */
+export type WorkspaceSearchMatchView = {
+	/**  Path relative to the workspace folder, normalized with `/`. */
+	path: string,
+	/**  1-based line number where the match starts. */
+	line: number,
+	/**  1-based Unicode character column of the match on that line. */
+	column: number,
+	/**  Trimmed line snippet around the match, bounded in characters. */
+	snippet: string,
 };
 

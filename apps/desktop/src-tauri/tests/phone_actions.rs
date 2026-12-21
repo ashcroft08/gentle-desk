@@ -2733,7 +2733,7 @@ fn review_bodies_are_strict_and_control_bytes_are_refused() {
 fn t10_file_routes_are_get_only_and_adopt_is_post_only() {
     let phone = Phone::start();
     let get_headers = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
-    for tail in ["/api/tree", "/api/file", "/api/folders"] {
+    for tail in ["/api/tree", "/api/file", "/api/folders", "/api/search"] {
         let post = phone.post(tail, "{}");
         assert_eq!(status_of(&post), 405, "POST `{tail}`: `{post}`");
     }
@@ -2753,6 +2753,9 @@ fn t10_file_routes_are_get_only_and_adopt_is_post_only() {
         "/api/tree/",
         "/api/filex",
         "/api/folders/",
+        "/api/searc",
+        "/api/search/",
+        "/api/search/x",
         "/api/workspace/adopt/",
         "/api/workspace/adoptx",
     ] {

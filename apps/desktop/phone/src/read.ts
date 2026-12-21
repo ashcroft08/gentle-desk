@@ -22,6 +22,7 @@ import type {
   PhoneFoldersView_Serialize as FoldersView,
   PhoneSavedThreadView_Serialize as SavedThread,
   PhoneSavedView_Serialize as SavedView,
+  PhoneSearchView,
   PhoneTreeView,
   WorkspaceFileView,
 } from '../../src/phone/contract'
@@ -36,7 +37,9 @@ export type ReadFailure =
   | 'refused'
 
 /** What one read answered. */
-export type ReadResult<T> = { ok: true; data: T } | { ok: false; failure: ReadFailure }
+export type ReadResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; failure: ReadFailure; status?: number }
 
 /** What runs one read: the real client, or a test's stand-in. */
 export type Read<T> = (url: string) => Promise<ReadResult<T>>
@@ -59,7 +62,7 @@ export const get: Read<unknown> = async (url) => {
   // hold is the same bare 404 an unknown route is (S3), and it is the only 404
   // either of these routes can answer.
   if (response.status === 404) return { ok: false, failure: 'missing' }
-  if (!response.ok) return { ok: false, failure: 'refused' }
+  if (!response.ok) return { ok: false, failure: 'refused', status: response.status }
   let parsed: unknown
   try {
     parsed = await response.json()
@@ -75,6 +78,8 @@ export const get: Read<unknown> = async (url) => {
 const MAX_PATH_CHARS = 1024
 /** The most characters one preview body can carry: the server's 512 KiB cap. */
 const MAX_CONTENT_CHARS = 512 * 1024
+/** The longest snippet one search match can carry (the desktop's own cap). */
+const MAX_SNIPPET_CHARS = 160
 
 function objectOf(value: unknown): Record<string, unknown> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -83,6 +88,14 @@ function objectOf(value: unknown): Record<string, unknown> | null {
 
 function boundedString(value: unknown, min: number, max: number): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max
+}
+
+/** The server caps a search snippet in Unicode code points (Rust `chars()`),
+ *  so an astral character counts once even though it is two UTF-16 units. */
+function boundedSnippet(value: unknown, min: number, max: number): value is string {
+  if (typeof value !== 'string') return false
+  const points = Array.from(value).length
+  return points >= min && points <= max
 }
 
 /** Whether `value` is one workspace's bounded, relative file listing (S10). */
@@ -119,10 +132,34 @@ export function foldersViewOf(value: unknown): FoldersView | null {
   return value as FoldersView
 }
 
+/** Whether `value` is one bounded workspace code search answer (S10, T11). */
+export function searchViewOf(value: unknown): PhoneSearchView | null {
+  const view = objectOf(value)
+  if (view === null || !Array.isArray(view.matches)) return null
+  if (typeof view.count !== 'number' || !Number.isInteger(view.count) || view.count < 0) {
+    return null
+  }
+  if (typeof view.truncated !== 'boolean') return null
+  const matches = view.matches.every((entry) => {
+    const match = objectOf(entry)
+    if (match === null) return false
+    if (!boundedString(match.path, 1, MAX_PATH_CHARS)) return false
+    if (typeof match.line !== 'number' || !Number.isInteger(match.line) || match.line < 1) {
+      return false
+    }
+    if (typeof match.column !== 'number' || !Number.isInteger(match.column) || match.column < 1) {
+      return false
+    }
+    return boundedSnippet(match.snippet, 0, MAX_SNIPPET_CHARS)
+  })
+  return matches ? (value as PhoneSearchView) : null
+}
+
 /** One typed read result per new files GET (S10). */
 export type TreeRead = ReadResult<PhoneTreeView>
 export type FileRead = ReadResult<WorkspaceFileView>
 export type FoldersRead = ReadResult<FoldersView>
+export type SearchRead = ReadResult<PhoneSearchView>
 
 /** Folds one tree read into its typed result, refusing an unreadable shape. */
 export function asTree(answer: ReadResult<unknown>): TreeRead {
@@ -142,6 +179,13 @@ export function asFile(answer: ReadResult<unknown>): FileRead {
 export function asFolders(answer: ReadResult<unknown>): FoldersRead {
   if (!answer.ok) return answer
   const view = foldersViewOf(answer.data)
+  return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
+}
+
+/** Folds one search read into its typed result, refusing an unreadable shape. */
+export function asSearch(answer: ReadResult<unknown>): SearchRead {
+  if (!answer.ok) return answer
+  const view = searchViewOf(answer.data)
   return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
 }
 

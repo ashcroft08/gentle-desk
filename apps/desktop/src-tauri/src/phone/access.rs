@@ -29,6 +29,9 @@
 //! - `GET /<prefix>/api/folders[?workspace=<opaque>&path=<relative>]` - the
 //!   bounded child-folder names of the home folder or one workspace plus a
 //!   relative subpath (pwa-parity S10, T10).
+//! - `GET /<prefix>/api/search?workspace=<opaque>&q=<text>` - the desktop
+//!   workspace-search rule over one known workspace's text files (pwa-parity
+//!   S10, T11), run off the request thread and answered without an absolute path.
 //!
 //! The last two are admitted by the very same layers as the first four - they
 //! are reached only after [`Access::check`] has passed in full - and neither of
@@ -135,6 +138,7 @@ use super::push::{PushError, PushStore};
 use super::refusal::Refusal;
 use super::response::Response;
 use super::saved::{self, Saved};
+use super::search::Search;
 use super::server::{Limits, MAX_NEW_BODY_BYTES, MAX_UPLOAD_BODY_BYTES};
 use super::tailnet::{Tailnet, TailnetFacts};
 use super::workspace;
@@ -207,6 +211,10 @@ pub enum Route {
         workspace: Option<String>,
         path: String,
     },
+    /// `GET /<prefix>/api/search?workspace=<opaque>&q=<text>`: literal,
+    /// case-insensitive code search of one known workspace (pwa-parity S10,
+    /// T11), the desktop rule's matches without the display folder.
+    Search { workspace: String, query: String },
     /// `POST /<prefix>/api/send`: send a prompt to one open chat (S6 P2, T4).
     Send,
     /// `POST /<prefix>/api/stop`: stop one chat's turn (S6 P2, T4).
@@ -323,6 +331,7 @@ impl Route {
             | Self::Tree { .. }
             | Self::File { .. }
             | Self::Folders { .. }
+            | Self::Search { .. }
             | Self::Composer
             | Self::Asset(_)
             | Self::NotFound
@@ -430,6 +439,9 @@ pub struct Access {
     workspaces: Arc<Workspaces>,
     /// The app's composer catalog for a new chat (pwa-parity S6).
     composer: Arc<ComposerCatalog>,
+    /// The workspace code search cell (pwa-parity S10, T11): the bound on
+    /// searches in flight, the deadline and the off-thread worker.
+    search: Arc<Search>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -475,6 +487,7 @@ impl Access {
             saved: Arc::new(Saved::new()),
             workspaces: Arc::new(Workspaces::new()),
             composer: Arc::new(ComposerCatalog::new()),
+            search: Arc::new(Search::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
@@ -574,6 +587,12 @@ impl Access {
         &self.workspaces
     }
 
+    /// The cell that runs workspace code searches, shared across the servers
+    /// this admission serves.
+    pub fn search(&self) -> &Arc<Search> {
+        &self.search
+    }
+
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
     /// (which the `Host` allowlist and the owner check both come from), then
     /// `Host`, then the owner, then the secret, then the same-site rule, then the
@@ -624,6 +643,7 @@ impl Access {
             Ok(Route::Folders { workspace, path }) => {
                 self.folders_answer(workspace.as_deref(), &path)
             }
+            Ok(Route::Search { workspace, query }) => self.search_answer(&workspace, &query),
             Ok(Route::Composer) => json(self.composer.read()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
@@ -744,6 +764,17 @@ impl Access {
             Some(body) => Response::json(body),
             None => Response::not_found(),
         }
+    }
+
+    /// `GET api/search`: the desktop search rule over one known workspace's
+    /// canonical folder, on a bounded worker, answered without any absolute path.
+    /// An unknown workspace is the bare 404; a busy or over-deadline search is
+    /// the typed 503 refusal.
+    fn search_answer(&self, workspace: &str, query: &str) -> Response {
+        let Some(path) = self.workspaces.path(workspace) else {
+            return Response::not_found();
+        };
+        json(self.search.search(&path, query))
     }
 
     /// `GET api/push/key`: the VAPID public key as JSON, or the OFF/unavailable
@@ -912,7 +943,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
             "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces" | "tree"
-            | "file" | "folders" | "composer" | "push/key" => Route::Method,
+            | "file" | "folders" | "search" | "composer" | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -951,6 +982,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         "tree" => tree_route(query),
         "file" => file_route(query),
         "folders" => folders_route(query),
+        "search" => search_route(query),
         "composer" => Route::Composer,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
@@ -1080,6 +1112,32 @@ fn folders_route(query: &str) -> Route {
         },
     };
     Route::Folders { workspace, path }
+}
+
+/// `GET api/search?workspace=<32-hex>&q=<text>`: both parameters required and
+/// closed to any other, the workspace shaped like an id this app issues and the
+/// query the same bounded search text the history's search takes (control bytes
+/// anywhere refused, at most [`MAX_SEARCH_CHARS`] characters, trimmed non-empty).
+fn search_route(query: &str) -> Route {
+    let Some(params) = closed_query(query, &["workspace", "q"]) else {
+        return Route::NotFound;
+    };
+    let Some(workspace) = query_param(&params, "workspace") else {
+        return Route::NotFound;
+    };
+    if !workspace::id_shaped(workspace) {
+        return Route::NotFound;
+    }
+    let Some(raw) = query_param(&params, "q") else {
+        return Route::NotFound;
+    };
+    let Some(query) = search_text(raw) else {
+        return Route::NotFound;
+    };
+    Route::Search {
+        workspace: workspace.to_owned(),
+        query,
+    }
 }
 
 fn saved_route(query: &str) -> Route {

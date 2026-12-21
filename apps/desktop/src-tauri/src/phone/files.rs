@@ -144,7 +144,7 @@ fn is_drive_prefixed(value: &str) -> bool {
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
-fn canonical_dir(path: &str) -> Option<PathBuf> {
+pub(super) fn canonical_dir(path: &str) -> Option<PathBuf> {
     let root = fs::canonicalize(path).ok()?;
     root.is_dir().then_some(root)
 }

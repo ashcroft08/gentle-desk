@@ -58,10 +58,38 @@ impl Default for Limits {
     }
 }
 
+/// The matches of one search on an already-canonical workspace root, without the
+/// display folder: what the phone's path-free projection reuses (pwa-parity S10,
+/// T11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceSearchResult {
+    /// Matches found, bounded by the search caps.
+    pub matches: Vec<WorkspaceSearchMatchView>,
+    /// How many matches `matches` carries.
+    pub count: u32,
+    /// The search stopped at a cap before finishing: the list is cut.
+    pub truncated: bool,
+}
+
 /// Searches `folder` for the literal `query`, case-insensitively.
 pub fn search(folder: &str, query: &str) -> Result<WorkspaceSearchView, String> {
     let root = canonical_root(folder)?;
-    search_in(&root, query, Limits::default())
+    let folder = display_path(&root);
+    let result = search_canonical(&root, query);
+    Ok(WorkspaceSearchView {
+        folder,
+        matches: result.matches,
+        count: result.count,
+        truncated: result.truncated,
+    })
+}
+
+/// Searches an ALREADY-CANONICAL workspace root for the literal `query`,
+/// case-insensitively, returning the matches without the desktop's display
+/// folder. Callers that hold only an opaque workspace id (the phone) use this so
+/// the same desktop rule and caps do the work and no absolute path leaves here.
+pub fn search_canonical(root: &Path, query: &str) -> WorkspaceSearchResult {
+    search_in(root, query, Limits::default())
 }
 
 fn canonical_root(folder: &str) -> Result<PathBuf, String> {
@@ -85,16 +113,14 @@ fn canonical_root(folder: &str) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn search_in(root: &Path, query: &str, limits: Limits) -> Result<WorkspaceSearchView, String> {
-    let folder = display_path(root);
+fn search_in(root: &Path, query: &str, limits: Limits) -> WorkspaceSearchResult {
     let needle = fold_text(query.trim());
     if needle.is_empty() {
-        return Ok(WorkspaceSearchView {
-            folder,
+        return WorkspaceSearchResult {
             matches: Vec::new(),
             count: 0,
             truncated: false,
-        });
+        };
     }
     let (mut candidates, mut truncated) = collect_files(root, limits.max_scanned_files);
     candidates.sort_by(|a, b| a.0.cmp(&b.0));
@@ -172,12 +198,11 @@ fn search_in(root: &Path, query: &str, limits: Limits) -> Result<WorkspaceSearch
     }
 
     let count = u32::try_from(matches.len()).unwrap_or(u32::MAX);
-    Ok(WorkspaceSearchView {
-        folder,
+    WorkspaceSearchResult {
         matches,
         count,
         truncated,
-    })
+    }
 }
 
 fn collect_files(root: &Path, limit: usize) -> (Vec<(String, PathBuf)>, bool) {
@@ -381,7 +406,13 @@ mod tests {
 
     fn run(dir: &Path, query: &str, limits: Limits) -> WorkspaceSearchView {
         let root = canonical_root(dir.to_str().expect("utf8 root")).expect("root");
-        search_in(&root, query, limits).expect("search should run")
+        let result = search_in(&root, query, limits);
+        WorkspaceSearchView {
+            folder: display_path(&root),
+            matches: result.matches,
+            count: result.count,
+            truncated: result.truncated,
+        }
     }
 
     #[test]

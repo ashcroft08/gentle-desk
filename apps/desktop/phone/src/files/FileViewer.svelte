@@ -15,12 +15,14 @@
   let {
     workspace,
     path,
+    line = null,
     copy,
     read,
     onBack,
   }: {
     workspace: string
     path: string
+    line?: number | null
     copy: FilesCopy
     read: Read<unknown>
     onBack: () => void
@@ -97,10 +99,10 @@
       </div>
     {:else}
       <div class="pwa-code" role="region" aria-label={path}>
-        {#each lines as line, index (index)}
-          <div class="pwa-code-row">
+        {#each lines as text, index (index)}
+          <div class="pwa-code-row" class:pwa-code-row-hit={line === index + 1}>
             <span class="pwa-code-n" aria-hidden="true">{index + 1}</span>
-            <span class="pwa-code-l">{line}</span>
+            <span class="pwa-code-l">{text}</span>
           </div>
         {/each}
       </div>

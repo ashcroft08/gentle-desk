@@ -54,6 +54,10 @@ export const FILE_URL = 'api/file'
 export const FOLDERS_URL = 'api/folders'
 export const WORKSPACE_ADOPT_URL = 'api/workspace/adopt'
 
+/** One workspace's code search (pwa-parity S10, T11): the opaque workspace id
+ *  and the literal query, answered without any absolute path. */
+export const SEARCH_URL = 'api/search'
+
 /** The composer's options (pwa-parity S6): the app's catalog for a NEW chat
  *  (one GET), and the three writes of an OPEN chat - ask its child for its
  *  options, make a model its model, set its thinking level. */
@@ -135,6 +139,13 @@ export function treeUrl(workspace: string): string {
  *  relative path, both escaped so a space or `#` in a name reaches the server whole. */
 export function fileUrl(workspace: string, path: string): string {
   return `${FILE_URL}?workspace=${encodeURIComponent(workspace)}&path=${encodeURIComponent(path)}`
+}
+
+/** One workspace's code search (pwa-parity S10, T11): the opaque workspace id and
+ *  the query in a fixed order, both escaped so a space, `#` or unicode reaches
+ *  the server whole. */
+export function searchUrl(workspace: string, query: string): string {
+  return `${SEARCH_URL}?workspace=${encodeURIComponent(workspace)}&q=${encodeURIComponent(query)}`
 }
 
 /** The child folders of a base folder (pwa-parity S10): `workspace` omitted or

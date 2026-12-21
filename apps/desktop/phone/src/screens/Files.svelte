@@ -6,6 +6,7 @@
   import { onDestroy } from 'svelte'
   import type { PhoneChatDetailView_Serialize as Detail } from '../../../src/phone/contract'
   import { treeUrl } from '../api'
+  import CodeSearch from '../files/CodeSearch.svelte'
   import FileViewer from '../files/FileViewer.svelte'
   import type { FilesCopy } from '../files/copy'
   import { filterFiles } from '../files/logic'
@@ -29,6 +30,8 @@
   let loading = $state(false)
   let query = $state('')
   let selected = $state<string | null>(null)
+  let viewerLine = $state<number | null>(null)
+  let mode = $state<'files' | 'code'>('files')
   let loadedKey = ''
   let seq = 0
 
@@ -61,6 +64,7 @@
     const mine = ++seq
     query = ''
     selected = null
+    viewerLine = null
     tree = null
     failure = null
     loading = false
@@ -83,6 +87,16 @@
 
   const files = $derived(tree?.files ?? [])
   const shown = $derived(filterFiles(files, query))
+
+  function openResult(path: string, line: number): void {
+    selected = path
+    viewerLine = line
+  }
+
+  function closeViewer(): void {
+    selected = null
+    viewerLine = null
+  }
 </script>
 
 <div class="pwa-files">
@@ -92,45 +106,82 @@
     <FileViewer
       workspace={workspace}
       path={selected}
+      line={viewerLine}
       {copy}
       {read}
-      onBack={() => (selected = null)}
+      onBack={closeViewer}
     />
-  {:else if loading}
-    <p class="pwa-load-status" role="status">
-      <span class="pwa-spin" aria-hidden="true"></span>
-      <span>{copy.loading}</span>
-    </p>
-  {:else if failure !== null}
-    <p class="pwa-note-warn" role="alert">{copy.treeErrors[failure]}</p>
-    <button class="pwa-act pwa-ghost" type="button" onclick={retry}>{copy.retry}</button>
-  {:else if tree !== null}
-    {#if files.length === 0}
-      <p class="pwa-empty">{copy.empty}</p>
-    {:else}
-      <input
-        class="pwa-files-search"
-        type="search"
-        placeholder={copy.searchLabel}
-        aria-label={copy.searchLabel}
-        bind:value={query}
+  {:else}
+    <div class="pwa-search-modes" role="group" aria-label={copy.modeLabel}>
+      <button
+        class="pwa-search-mode"
+        type="button"
+        aria-pressed={mode === 'files'}
+        onclick={() => (mode = 'files')}
+      >
+        {copy.modeFiles}
+      </button>
+      <button
+        class="pwa-search-mode"
+        type="button"
+        aria-pressed={mode === 'code'}
+        onclick={() => (mode = 'code')}
+      >
+        {copy.modeCode}
+      </button>
+    </div>
+    {#if mode === 'code'}
+      <CodeSearch
+        chat={detail.chat.id}
+        {workspace}
+        {copy}
+        {read}
+        {active}
+        onOpen={openResult}
       />
-      {#if tree.truncated}
-        <p class="pwa-files-note">{copy.truncated}</p>
-      {/if}
-      <p class="pwa-files-count">{copy.count(shown.length, files.length)}</p>
-      {#if shown.length === 0}
-        <p class="pwa-empty">{copy.noMatches}</p>
+    {:else if loading}
+      <p class="pwa-load-status" role="status">
+        <span class="pwa-spin" aria-hidden="true"></span>
+        <span>{copy.loading}</span>
+      </p>
+    {:else if failure !== null}
+      <p class="pwa-note-warn" role="alert">{copy.treeErrors[failure]}</p>
+      <button class="pwa-act pwa-ghost" type="button" onclick={retry}>{copy.retry}</button>
+    {:else if tree !== null}
+      {#if files.length === 0}
+        <p class="pwa-empty">{copy.empty}</p>
       {:else}
-        <ul class="pwa-files-list" aria-label={copy.files}>
-          {#each shown as path (path)}
-            <li>
-              <button class="pwa-file-row" type="button" onclick={() => (selected = path)}>
-                {path}
-              </button>
-            </li>
-          {/each}
-        </ul>
+        <input
+          class="pwa-files-search"
+          type="search"
+          placeholder={copy.searchLabel}
+          aria-label={copy.searchLabel}
+          bind:value={query}
+        />
+        {#if tree.truncated}
+          <p class="pwa-files-note">{copy.truncated}</p>
+        {/if}
+        <p class="pwa-files-count">{copy.count(shown.length, files.length)}</p>
+        {#if shown.length === 0}
+          <p class="pwa-empty">{copy.noMatches}</p>
+        {:else}
+          <ul class="pwa-files-list" aria-label={copy.files}>
+            {#each shown as path (path)}
+              <li>
+                <button
+                  class="pwa-file-row"
+                  type="button"
+                  onclick={() => {
+                    selected = path
+                    viewerLine = null
+                  }}
+                >
+                  {path}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {/if}
     {/if}
   {/if}

@@ -420,3 +420,391 @@ describe('the tree read is keyed to one chat and workspace', () => {
     expect(screen.queryByRole('button', { name: 'first.ts' })).toBeNull()
   })
 })
+
+async function settleSearch(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 230))
+  await settle()
+}
+
+async function openCode(): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name: ES.modeCode }))
+  await tick()
+}
+
+function searchBody(over: Record<string, unknown> = {}) {
+  return {
+    matches: [{ path: 'src/a.ts', line: 3, column: 5, snippet: 'const alpha = 1' }],
+    count: 1,
+    truncated: false,
+    ...over,
+  }
+}
+
+function searchCalls(): Call[] {
+  return calls.filter((call) => call.url.startsWith('api/search'))
+}
+
+describe('the Files/Code mode switch', () => {
+  it('keeps the file list and asks no extra tree when switching back', async () => {
+    serving(() => ok({ files: ['a.ts'], truncated: false }))
+    page()
+    await settle()
+    expect(calls).toHaveLength(1)
+
+    await openCode()
+    expect(
+      screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }),
+    ).toBeTruthy()
+    expect(screen.getByText(ES.codeSearchIdle)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'a.ts' })).toBeNull()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.modeFiles }))
+    await tick()
+    expect(screen.getByRole('button', { name: 'a.ts' })).toBeTruthy()
+    expect(calls).toHaveLength(1)
+  })
+})
+
+describe('workspace code search', () => {
+  it('shows a valid snippet containing an astral character', async () => {
+    const snippet = `😀${'a'.repeat(153)}needle`
+    serving((url) =>
+      url.startsWith('api/search')
+        ? ok(searchBody({ matches: [{ path: 'emoji.txt', line: 1, column: 156, snippet }], count: 1 }))
+        : ok({ files: ['emoji.txt'], truncated: false }),
+    )
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'needle' },
+    })
+    await settleSearch()
+    expect(screen.getByText('L1:156')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('debounces typing, encodes the query and sends GET api/search', async () => {
+    serving((url) =>
+      url.startsWith('api/tree')
+        ? ok({ files: ['a.ts'], truncated: false })
+        : ok(searchBody()),
+    )
+    page()
+    await settle()
+    await openCode()
+    const input = screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder })
+
+    await fireEvent.input(input, { target: { value: 'first' } })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await fireEvent.input(input, { target: { value: 'a b#ñ' } })
+    await tick()
+    expect(searchCalls()).toHaveLength(0)
+    expect(screen.getByText(ES.codeSearching)).toBeTruthy()
+
+    await settleSearch()
+    const searches = searchCalls()
+    expect(searches).toHaveLength(1)
+    expect(searches[0].url).toBe(`api/search?workspace=${WS}&q=${encodeURIComponent('a b#ñ')}`)
+    expect(searches[0].url).not.toContain(' ')
+    expect(searches[0].url).not.toContain('#')
+    expect(searches[0].init?.method ?? 'GET').toBe('GET')
+  })
+
+  it('sends nothing for a blank query and keeps the idle prompt', async () => {
+    serving(() => ok({ files: ['a.ts'], truncated: false }))
+    page()
+    await settle()
+    await openCode()
+    const input = screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder })
+
+    await fireEvent.input(input, { target: { value: '   ' } })
+    await settleSearch()
+
+    expect(searchCalls()).toHaveLength(0)
+    expect(screen.getByText(ES.codeSearchIdle)).toBeTruthy()
+  })
+
+  it('draws results grouped by file with path, line:column, highlighted snippet, count and cut note', async () => {
+    const body = searchBody({
+      matches: [
+        { path: 'src/a.ts', line: 3, column: 5, snippet: 'const Alpha = 1' },
+        { path: 'src/a.ts', line: 9, column: 2, snippet: 'alpha()' },
+        { path: 'docs/b.md', line: 2, column: 4, snippet: 'see alpha' },
+      ],
+      count: 3,
+      truncated: true,
+    })
+    serving((url) => (url.startsWith('api/search') ? ok(body) : ok({ files: ['a.ts'], truncated: false })))
+    page()
+    await settle()
+    await openCode()
+    const input = screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder })
+    await fireEvent.input(input, { target: { value: 'alpha' } })
+    await settleSearch()
+
+    expect(
+      [...document.querySelectorAll('.pwa-search-group .pwa-search-path')].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(['src/a.ts', 'docs/b.md'])
+    expect(screen.getByText('L3:5')).toBeTruthy()
+    expect(screen.getByText('L9:2')).toBeTruthy()
+    expect(screen.getByText(ES.codeCount(3))).toBeTruthy()
+    expect(screen.getByText(ES.codeTruncated(3))).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: ES.codeOpenResult('src/a.ts', 3) }),
+    ).toBeTruthy()
+    expect(
+      [...document.querySelectorAll('.pwa-search-snippet mark')].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(['Alpha', 'alpha', 'alpha'])
+    expect(document.querySelector('.pwa-search-snippet')?.textContent).toContain('const')
+  })
+
+  it('says when there are no matches', async () => {
+    serving((url) =>
+      url.startsWith('api/search')
+        ? ok(searchBody({ matches: [], count: 0, truncated: false }))
+        : ok({ files: ['a.ts'], truncated: false }),
+    )
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'absent' },
+    })
+    await settleSearch()
+
+    expect(screen.getByText(ES.codeNoResults)).toBeTruthy()
+    expect(document.querySelector('.pwa-search-hit')).toBeNull()
+  })
+
+  it('shows the failure with a retry that asks the same query again', async () => {
+    let tries = 0
+    serving((url) => {
+      if (!url.startsWith('api/search')) return ok({ files: ['a.ts'], truncated: false })
+      tries += 1
+      return tries === 1 ? new TypeError('Failed to fetch') : ok(searchBody())
+    })
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'alpha' },
+    })
+    await settleSearch()
+
+    expect(screen.getByRole('alert').textContent).toBe(ES.codeFailed)
+    await fireEvent.click(screen.getByRole('button', { name: ES.retry }))
+    await settle()
+    expect(tries).toBe(2)
+    expect(searchCalls()).toHaveLength(2)
+    expect(searchCalls()[1].url).toBe(searchCalls()[0].url)
+    expect(screen.getByText('L3:5')).toBeTruthy()
+  })
+
+  it('words a 503 busy answer as its own sentence and retries it', async () => {
+    let tries = 0
+    serving((url) => {
+      if (!url.startsWith('api/search')) return ok({ files: ['a.ts'], truncated: false })
+      tries += 1
+      return tries === 1 ? { status: 503, body: null } : ok(searchBody())
+    })
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'alpha' },
+    })
+    await settleSearch()
+
+    expect(screen.getByRole('alert').textContent).toBe(ES.codeBusy)
+    await fireEvent.click(screen.getByRole('button', { name: ES.retry }))
+    await settle()
+    expect(tries).toBe(2)
+    expect(screen.getByText('L3:5')).toBeTruthy()
+  })
+
+  it('ignores a stale answer for an older query', async () => {
+    const pending = new Map<string, (body: unknown) => void>()
+    calls = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (url.startsWith('api/tree')) {
+        return { ok: true, status: 200, json: async () => ({ files: ['a.ts'], truncated: false }) } as Response
+      }
+      return new Promise<Response>((resolve) => {
+        pending.set(url, (body: unknown) => {
+          resolve({ ok: true, status: 200, json: async () => body } as Response)
+        })
+      })
+    })
+    const resolveSearch = (url: string, body: unknown): void => {
+      const done = pending.get(url)
+      if (done === undefined) throw new Error(`no pending search for ${url}`)
+      done(body)
+    }
+    page()
+    await settle()
+    await openCode()
+    const input = screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder })
+
+    await fireEvent.input(input, { target: { value: 'first' } })
+    await settleSearch()
+    await fireEvent.input(input, { target: { value: 'second' } })
+    await settleSearch()
+    const searches = searchCalls()
+    expect(searches).toHaveLength(2)
+    const first = searches[0].url
+    const second = searches[1].url
+    expect(first).toContain('q=first')
+    expect(second).toContain('q=second')
+
+    resolveSearch(first, searchBody({ matches: [{ path: 'old.ts', line: 1, column: 1, snippet: 'first old' }], count: 1 }))
+    await settle()
+    expect(screen.queryByText('L1:1')).toBeNull()
+    expect(screen.getByText(ES.codeSearching)).toBeTruthy()
+
+    resolveSearch(second, searchBody({ matches: [{ path: 'new.ts', line: 4, column: 2, snippet: 'second new' }], count: 1 }))
+    await settle()
+    expect(screen.getByText('L4:2')).toBeTruthy()
+    expect(document.querySelector('.pwa-search-path')?.textContent).toBe('new.ts')
+  })
+
+  it('drops an in-flight answer after switching chat or workspace', async () => {
+    const pending: { resolve?: (response: Response) => void } = {}
+    calls = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (url.startsWith('api/tree')) {
+        return { ok: true, status: 200, json: async () => ({ files: ['a.ts'], truncated: false }) } as Response
+      }
+      return new Promise<Response>((resolve) => {
+        pending.resolve = resolve
+      })
+    })
+    const first = chat('chat-one', { workspace_id: '11111111111111111111111111111111' })
+    const second = chat('chat-two', { workspace_id: '22222222222222222222222222222222' })
+    const view = render(Files, {
+      detail: detail(first, { items: [message('m1', 'User', 'hola')] }),
+      copy: ES,
+      active: true,
+    })
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'alpha' },
+    })
+    await settleSearch()
+    expect(searchCalls()).toHaveLength(1)
+
+    await view.rerender({
+      detail: detail(second, { items: [message('m1', 'User', 'hola')] }),
+      copy: ES,
+      active: true,
+    })
+    await settle()
+    expect(screen.getByText(ES.codeSearchIdle)).toBeTruthy()
+    expect(
+      (screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }) as HTMLInputElement).value,
+    ).toBe('')
+
+    pending.resolve?.({
+      ok: true,
+      status: 200,
+      json: async () =>
+        searchBody({ matches: [{ path: 'old.ts', line: 1, column: 1, snippet: 'old' }], count: 1 }),
+    } as Response)
+    await settle()
+    expect(screen.queryByText('L1:1')).toBeNull()
+    expect(screen.getByText(ES.codeSearchIdle)).toBeTruthy()
+  })
+
+  it('drops an in-flight answer after switching back to Files mode', async () => {
+    const pending: { resolve?: (response: Response) => void } = {}
+    serving((url) => {
+      if (url.startsWith('api/search')) {
+        return ok(searchBody())
+      }
+      return ok({ files: ['a.ts'], truncated: false })
+    })
+    calls = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (url.startsWith('api/tree')) {
+        return { ok: true, status: 200, json: async () => ({ files: ['a.ts'], truncated: false }) } as Response
+      }
+      return new Promise<Response>((resolve) => {
+        pending.resolve = resolve
+      })
+    })
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'alpha' },
+    })
+    await settleSearch()
+    expect(searchCalls()).toHaveLength(1)
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.modeFiles }))
+    await tick()
+    pending.resolve?.({
+      ok: true,
+      status: 200,
+      json: async () =>
+        searchBody({ matches: [{ path: 'old.ts', line: 1, column: 1, snippet: 'old' }], count: 1 }),
+    } as Response)
+    await settle()
+
+    await openCode()
+    expect(screen.getByText(ES.codeSearchIdle)).toBeTruthy()
+    expect(screen.queryByText('L1:1')).toBeNull()
+  })
+
+  it('opens the viewer at the result path and marks the matched line', async () => {
+    serving((url) => {
+      if (url.startsWith('api/tree')) return ok({ files: ['src/a.ts'], truncated: false })
+      if (url.startsWith('api/search')) {
+        return ok(
+          searchBody({
+            matches: [{ path: 'src/a.ts', line: 2, column: 3, snippet: 'matched line' }],
+            count: 1,
+          }),
+        )
+      }
+      return ok(
+        file({
+          path: 'src/a.ts',
+          content: 'one\nmatched line\nthree',
+          size: 25,
+        }),
+      )
+    })
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'matched' },
+    })
+    await settleSearch()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.codeOpenResult('src/a.ts', 2) }))
+    await settle()
+
+    expect(calls.at(-1)?.url).toBe(`api/file?workspace=${WS}&path=src%2Fa.ts`)
+    expect(screen.getByRole('heading', { name: 'src/a.ts' })).toBeTruthy()
+    const hit = document.querySelector('.pwa-code-row-hit')
+    expect(hit).toBeTruthy()
+    expect(hit?.textContent).toContain('matched line')
+    expect(document.querySelectorAll('.pwa-code-row-hit')).toHaveLength(1)
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.backToFiles }))
+    await settle()
+    expect(
+      screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }),
+    ).toBeTruthy()
+  })
+})

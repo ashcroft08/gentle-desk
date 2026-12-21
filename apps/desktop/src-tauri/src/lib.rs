@@ -184,6 +184,10 @@ pub fn phone_contract_builder() -> Builder<tauri::Wry> {
         .typ::<contract::PhoneTreeView>()
         .typ::<contract::PhoneFoldersView>()
         .typ::<contract::WorkspaceFileView>()
+        // The workspace code search (pwa-parity S10, T11): the phone's path-free
+        // result and the match rows it reuses from the desktop search.
+        .typ::<contract::PhoneSearchView>()
+        .typ::<contract::WorkspaceSearchMatchView>()
 }
 
 /// The exporter the phone's contract is written with, shared by the dev-time
