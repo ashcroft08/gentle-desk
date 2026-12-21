@@ -375,6 +375,6 @@ mod tests {
             .unwrap_err();
         assert_eq!(error, Refusal::Workspace);
         assert_eq!(error.status(), 404);
-        assert_eq!(search.in_flight(), 0);
+        until("the slot comes back", || search.in_flight() == 0);
     }
 }
