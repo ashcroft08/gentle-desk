@@ -3,3 +3,4 @@
 // Node 24 (which does not expand a directory argument on its own).
 import './check.test.mjs'
 import './gen.test.mjs'
+import './workflow.test.mjs'
