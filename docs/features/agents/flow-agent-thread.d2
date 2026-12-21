@@ -1,0 +1,20 @@
+shape: sequence_diagram
+
+web: Agents UI
+bridge: Tauri bridge
+app: gentle-app intents
+child: gentle-shell child
+ext: gentle-agents owner
+
+web -> bridge: dispatch_intent SelectHelper
+bridge -> app: Intent::SelectHelper
+app -> bridge: selection = helper id
+bridge -> web: ViewState helper_thread
+web -> bridge: dispatch_intent StopHelper
+bridge -> app: Intent::StopHelper / StopHelperOf
+app -> bridge: cancel_subagent request (gentle-desktop-rpc)
+bridge -> child: cancel_subagent with helper id
+child -> ext: cancel
+ext -> child: async status change
+child -> bridge: agents_update event
+bridge -> web: ViewState helpers updated

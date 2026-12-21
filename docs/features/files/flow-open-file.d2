@@ -1,0 +1,23 @@
+shape: sequence_diagram
+
+user: Desktop user
+ui: Explorer / Search / Link
+shell: shell-state.svelte.ts
+content: file-content.svelte.ts
+bridge: Tauri bridge
+rust: workspace_files.rs
+
+user -> ui: click file, match or path line link
+ui -> shell: openInPanel(path, line)
+shell -> content: open tab (file-tabs.ts)
+content -> bridge: workspace_file(folder, path)
+bridge -> rust: read_in (canonical, cap 512 KiB)
+alt text read ok
+  rust -> bridge: WorkspaceFileView
+  bridge -> content: file ready (applyLoadedText)
+else binary or media
+  content -> bridge: workspace_media(folder, path)
+  bridge -> rust: media_url token
+  rust -> bridge: WorkspaceMediaView (gentle-media url)
+end
+content -> ui: preview at mode and target line

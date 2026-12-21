@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+web: Settings pane control
+bridge: Tauri bridge
+config: AppConfig (gentle-runtime)
+disk: config.json
+store: AppState and push
+
+web -> bridge: dispatch_intent SetTheme / SetFont / SetTerminalPrefs / ...
+bridge -> config: clamp and compare with current
+alt changed
+  config -> disk: save (temp file then rename)
+  bridge -> store: update_config and push_view
+  store -> web: ViewState push (live slice)
+else same value
+  bridge -> web: ViewState unchanged (no save)
+end

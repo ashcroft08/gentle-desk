@@ -1,0 +1,26 @@
+direction: right
+
+user: Desktop user
+explorer: ChangesTab + ChangesTree
+search: WorkspaceSearch.svelte
+drawer: FileDrawer.svelte {
+  tabs: FileTabs.svelte
+  header: FileHeader.svelte
+  content: MarkdownDocument / FilePlainBody / FileMedia / FileEditor
+  find: FindBar.svelte
+}
+state: file-content + file-cache + file-drafts
+bridge: Tauri bridge
+rust: workspace_files.rs / workspace_search.rs
+disk: workspace folder
+
+user -> explorer
+user -> drawer
+explorer -> search: Files / Code switch
+explorer -> bridge: workspace_tree
+search -> bridge: workspace_search
+drawer -> state: load, mode, drafts
+state -> bridge: workspace_file / workspace_write_file / workspace_media
+bridge -> rust: bounded read/write/tree/search
+rust -> disk: canonicalized read or write
+bridge -> drawer: views or typed refusal

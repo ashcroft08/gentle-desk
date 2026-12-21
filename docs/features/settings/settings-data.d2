@@ -1,0 +1,38 @@
+direction: right
+
+config: AppConfig {
+  version: 1
+  theme: Theme
+  font_family: Font
+  font_size: FontSize
+  language: Language?
+  notifications: Notifications
+  phone_access: bool
+  phone_push: bool
+  window: WindowState?
+  panel_widths: PanelWidths
+  terminal: TerminalPrefs
+  editor: EditorPrefs
+  last_run_version: string?
+  skipped_update: string?
+  workspaces: WorkspaceEntry[]
+}
+
+snapshot: SettingsSnapshot {
+  live slices: theme / font / language / notifications / prefs
+  config_folder: string?
+  shell: ShellView
+  auth: AuthView
+  updates: UpdatesView
+  general: GeneralView
+}
+
+exported: SettingsFile {
+  kind: gentle-desk-settings
+  schema: 1
+  safe preferences only
+}
+
+config -> snapshot: live slices loaded
+config -> exported: export_settings (safe subset)
+exported -> config: import_settings (strict validate, safe apply)

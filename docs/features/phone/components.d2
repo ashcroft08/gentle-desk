@@ -1,0 +1,25 @@
+direction: right
+
+phone: Phone PWA {
+  app: App.svelte + screens
+  live: live.ts EventSource
+  api: api.ts + contract
+}
+tailscale: Tailscale Serve {
+  serve: serve proxy
+}
+bridge: Tauri bridge (bridge/phone.rs)
+service: Phone Service {
+  server: server.rs loopback
+  access: admission + routes
+  livehub: live.rs hub
+  actions: action.rs budget
+  projection: projection.rs snapshots
+  stores: prefix / attachments / push
+}
+
+phone -> tailscale: HTTPS tailnet root
+tailscale -> service: loopback with secret prefix
+service -> bridge: actions and reads via app state
+bridge -> service: arm live/actions, config flags
+service -> phone: SSE snapshots and JSON answers

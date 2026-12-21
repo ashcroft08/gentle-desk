@@ -1,0 +1,16 @@
+shape: sequence_diagram
+
+user: Desktop user
+ui: Settings / Profile / Updates action
+bridge: Tauri bridge
+terminal: terminal.rs
+shell: resolved launcher
+
+user -> ui: click action (profiles, login, logout, update, upgrade, update extensions, install usage sources)
+ui -> bridge: open_terminal(action)
+bridge -> terminal: open(language, action, home_args)
+terminal -> terminal: resolve launcher, build command with home flags
+terminal -> shell: visible terminal window (wrapper keeps it open)
+alt launcher missing or spawn refused
+  terminal -> ui: one refusal line, no window
+end

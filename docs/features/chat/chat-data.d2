@@ -1,0 +1,53 @@
+direction: right
+
+chats: Chats {
+  entries: entries map
+  foreground: foreground ChatId
+  queue: queued prompts
+  closed: closed ids
+}
+
+entry: Entry {
+  state: ChatState
+  unread: bool
+  activity: ChatActivity
+  context: ContextUsage
+  fresh: bool
+  opening: bool
+  ended: bool
+  queued: bool
+}
+
+state: ChatState {
+  items: ChatItem[]
+  pending_dialogs: Dialog[]
+  helpers: HelpersActivity
+  panel: PanelSnapshot
+  voice: VoiceState
+}
+
+item: ChatItem {
+  text: ChatMessage
+  thinking: Thinking row
+  tool: Tool row
+}
+
+prompt: QueuedPrompt {
+  id: u32
+  chat: ChatId
+  message: string
+}
+
+session: SessionItem {
+  path: string
+  title: string
+  cwd: string
+  modified_ms: u64
+  message_count: u32
+}
+
+chats -> entry: has
+entry -> state: owns
+state -> item: holds
+chats -> prompt: holds
+chats -> session: references

@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+web: Webview composer
+app: gentle-app
+queue: Chat queue
+child: gentle-shell child
+
+web -> app: Intent SendPrompt / SendPromptTo
+app -> app: check empty, ended, opening, queue full
+app -> app: working or cap full?
+app -> queue: enqueue prompt when busy
+app -> child: Prompt RPC when slot free
+child -> app: agent_start, message events, agent_end
+app -> queue: release eligible prompts on agent_end
+queue -> app: append user rows, mark working
+app -> child: Prompt RPC for released prompts
+app -> web: ViewState push

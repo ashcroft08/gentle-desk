@@ -1,0 +1,20 @@
+shape: sequence_diagram
+
+web: DataPane
+bridge: Tauri bridge
+commands: settings_commands.rs
+config: AppConfig
+disk: config.json
+
+web -> bridge: export_settings
+bridge -> commands: export_settings_from(config)
+commands -> web: pretty JSON (kind gentle-desk-settings, schema 1)
+web -> bridge: import_settings(json)
+bridge -> commands: parse_import (strict: unique keys, kind, schema, types, ranges)
+alt valid
+  commands -> bridge: apply_import in one edit
+  bridge -> config: update_config and save
+  bridge -> web: updated ViewState
+else refused
+  commands -> web: reason string, config untouched
+end

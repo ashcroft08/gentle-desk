@@ -1,0 +1,38 @@
+direction: right
+
+config: AppConfig switches {
+  access: phone_access bool
+  push: phone_push bool
+}
+
+prefix: Secret prefix {
+  file: phone/prefix
+  value: 64 hex chars
+}
+
+attachments: Uploaded documents {
+  dir: phone/attachments
+  name: UUID + extension
+  caps: 32 files / 200 MiB
+  retention: 7 days
+}
+
+push: Push store {
+  key: vapid-key
+  subs: push-subscriptions.json
+  devices: max 8
+}
+
+views: Phone views {
+  phone: PhoneView
+  inbox: PhoneInboxView
+  chat: PhoneChatDetailView
+  agent: PhoneAgentThreadView
+  saved: PhoneSavedView
+  settings: PhoneSettingsView
+}
+
+config -> prefix: switch on opens
+config -> push: switch on enables
+push -> views: device list
+views -> attachments: upload refs

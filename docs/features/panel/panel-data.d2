@@ -1,0 +1,42 @@
+direction: right
+
+snapshot: PanelSnapshot {
+  todo: TodoPanel
+  changes: ChangesPanel
+  jobs: JobsPanel
+  job_output: JobOutputPanel
+  agents: AgentsPanel
+  review: ReviewPanel
+  review_status: ReviewStatus
+  review_change: ReviewChangeOutcome
+}
+
+todo: TodoPanel {
+  items: TodoItem[]
+  current: string
+  progress: done / total / open
+  truncated: bool
+}
+
+changes: ChangesPanel {
+  roots: ChangeRoot[]
+  files: ChangedFile[]
+  truncated: bool
+  counts_pending: bool
+}
+
+jobs: JobsPanel {
+  jobs: JobRow[]
+}
+
+review: ReviewPanel {
+  effective: ReviewEffective
+  source: ReviewSource
+  global: ReviewScopeState
+  clone: ReviewScopeState
+}
+
+snapshot -> todo: has
+snapshot -> changes: has
+snapshot -> jobs: has
+snapshot -> review: has

@@ -1,0 +1,19 @@
+shape: sequence_diagram
+
+web: Webview (ChatPane, Thread)
+bridge: Tauri bridge
+app: gentle-app
+host: Chat host
+child: gentle-shell child
+file: Session file
+
+web -> bridge: dispatch_intent OpenChat / OpenChatInBackground
+bridge -> app: Intent::OpenChat
+app -> bridge: Spawn child with --session
+bridge -> host: start process
+host -> child: spawn
+bridge -> web: ViewState (Opening, provisional rows from file)
+child -> bridge: RPC events (get_messages response)
+bridge -> app: ChatEvent Response get_messages
+app -> app: replace_messages(history), history_loaded = true
+bridge -> web: ViewState (rows, history_loaded)

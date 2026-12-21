@@ -1,0 +1,14 @@
+shape: sequence_diagram
+
+child: gentle-shell child
+agents: gentle-agents extension
+core: gentle-core helpers fold
+bridge: Tauri bridge
+web: Agents UI
+
+agents -> child: activity state
+child -> bridge: setWidget frame (widgetKey gentle-agents)
+bridge -> core: fold_widget + parse + merge
+core -> bridge: HelpersActivity (tasks, summary)
+bridge -> bridge: helpers.rs view_of(chat)
+bridge -> web: ViewState helpers slice

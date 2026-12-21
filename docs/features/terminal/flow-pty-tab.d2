@@ -1,0 +1,26 @@
+shape: sequence_diagram
+
+user: Desktop user
+panel: TerminalPanel
+store: terminal-state
+bridge: Tauri bridge
+pty: terminal_session.rs
+shell: shell process
+
+user -> panel: add tab
+panel -> store: addTab(folder, shell)
+store -> bridge: terminal_start(folder, session_id, cols, rows, shell)
+bridge -> pty: start_workspace_with_shell
+pty -> pty: validate id and canonical cwd, choose shell
+pty -> shell: spawn in PTY (xterm-256color)
+pty -> bridge: TerminalStartView
+bridge -> store: ok -> status running
+shell -> pty: output bytes
+pty -> bridge: terminal-output event (base64)
+bridge -> store: decode and deliver (or buffer pre-mount)
+user -> panel: keys
+panel -> bridge: terminal_write(session_id, data)
+pty -> shell: write bytes
+shell -> pty: exit
+pty -> bridge: terminal-exit event
+bridge -> store: status exited or failed

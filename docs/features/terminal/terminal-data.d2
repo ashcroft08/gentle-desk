@@ -1,0 +1,39 @@
+direction: right
+
+tab: TerminalTab {
+  id: string
+  status: TerminalStatus
+  exitCode: number
+  error: string
+  generation: number
+}
+
+start: TerminalStartView {
+  session_id: string
+  shell: string
+}
+
+output: TerminalOutputView {
+  session_id: string
+  data: base64
+}
+
+exit: TerminalExitView {
+  session_id: string
+  exit_code: number
+  error: string
+}
+
+prefs: TerminalPrefs {
+  shell: TerminalShell
+  font_size: u32
+  scrollback: u32
+  cursor_blink: bool
+  cursor_style: TerminalCursorStyle
+  right_click: TerminalRightClick
+}
+
+tab -> start: launch asks
+start -> output: session streams
+output -> exit: session ends
+prefs -> tab: font, scrollback, cursor, click, shell
