@@ -983,6 +983,19 @@ pub struct PhoneTreeView {
     pub truncated: bool,
 }
 
+/// One workspace's code search result as the phone reads it (pwa-parity S10,
+/// T11): the desktop search's own matches and caps, with NO display folder - the
+/// phone names the workspace by its opaque id and every match path is relative.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneSearchView {
+    /// Matches found, bounded by the desktop search caps.
+    pub matches: Vec<WorkspaceSearchMatchView>,
+    /// How many matches `matches` carries.
+    pub count: u32,
+    /// The search stopped at a cap before finishing: the list is cut.
+    pub truncated: bool,
+}
+
 /// The candidate child folders of one base folder, for adopting an existing
 /// folder from the phone (pwa-parity S10, T10). Every path here is RELATIVE to
 /// the base: `path` is `""` at the base and `a/b` under it, `parent` is the

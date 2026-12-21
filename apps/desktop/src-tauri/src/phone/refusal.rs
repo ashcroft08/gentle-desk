@@ -121,6 +121,10 @@ pub enum Refusal {
     /// The phone is reading as many saved sessions as it allows (phone-sessions
     /// S2): the request was not queued behind them.
     ReadBusy,
+    /// The phone is running as many workspace searches as it allows, or the one
+    /// it asked for passed the deadline (pwa-parity S10, T11): the request was
+    /// not queued behind them and no partial result is served. Answered 503.
+    SearchBusy,
     /// A body that states no length this server reads.
     LengthRequired,
     /// A body larger than the bound.
@@ -176,7 +180,8 @@ impl Refusal {
             Self::SavedUnavailable
             | Self::WorkspacesUnavailable
             | Self::ComposerUnavailable
-            | Self::ReadBusy => 503,
+            | Self::ReadBusy
+            | Self::SearchBusy => 503,
             Self::PushOff => 403,
             Self::PushUnavailable => 503,
         }
@@ -237,6 +242,7 @@ impl Refusal {
             Self::PushOff => "web push is off on this computer",
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
+            Self::SearchBusy => "the phone cannot run another search right now",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,
         }
