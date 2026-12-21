@@ -153,9 +153,14 @@ impl Phone {
     }
 
     fn has_config_workspace(&self, path: &Path) -> bool {
+        // The server stores the canonical folder: on a Windows runner whose
+        // TEMP lives under an 8.3 short name (RUNNER~1), the temp path the test
+        // holds and the canonical path the server saved are one folder spelled
+        // two ways. Canonicalizing here compares the same folder, not a spelling.
+        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         self.holder
             .config_value()
-            .workspace(&path.to_string_lossy())
+            .workspace(&canonical.to_string_lossy())
             .is_some()
     }
 }
