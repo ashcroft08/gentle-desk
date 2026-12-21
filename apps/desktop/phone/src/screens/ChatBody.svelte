@@ -10,10 +10,12 @@
   } from '../../../src/phone/contract'
   import { rekeyDraft } from '../composer/draftStore.svelte'
   import type { PhoneCopy } from '../copy'
+  import { filesCopy } from '../files/copy'
   import type { ChatView } from '../views'
   import Agents from './Agents.svelte'
   import ChatLoading from './ChatLoading.svelte'
   import ChatScreen from './Chat.svelte'
+  import Files from './Files.svelte'
   import Panel from './Panel.svelte'
   import Tasks from './Tasks.svelte'
 
@@ -82,5 +84,8 @@
   </div>
   <div class="pwa-view" hidden={view !== 'panel'}>
     <Panel detail={chat} {language} {now} />
+  </div>
+  <div class="pwa-view" hidden={view !== 'files'}>
+    <Files detail={chat} copy={filesCopy(language)} active={view === 'files'} />
   </div>
 {/if}

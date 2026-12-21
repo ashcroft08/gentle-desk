@@ -21,7 +21,14 @@
 //! - `GET /<prefix>/api/saved` - the STORED sessions the app does not hold open
 //!   (phone-sessions S1), one JSON body;
 //! - `GET /<prefix>/api/session?id=<opaque>` - the READ-ONLY transcript of one of
-//!   them (phone-sessions S2), one JSON body.
+//!   them (phone-sessions S2), one JSON body;
+//! - `GET /<prefix>/api/tree?workspace=<opaque>` - one known workspace's bounded
+//!   relative file listing (pwa-parity S10, T10);
+//! - `GET /<prefix>/api/file?workspace=<opaque>&path=<relative>` - one bounded,
+//!   read-only file of that workspace (pwa-parity S10, T10);
+//! - `GET /<prefix>/api/folders[?workspace=<opaque>&path=<relative>]` - the
+//!   bounded child-folder names of the home folder or one workspace plus a
+//!   relative subpath (pwa-parity S10, T10).
 //!
 //! The last two are admitted by the very same layers as the first four - they
 //! are reached only after [`Access::check`] has passed in full - and neither of
@@ -57,6 +64,14 @@
 //! - `POST /<prefix>/api/upload/remove` with `{"chat":"…","id":"…"}`, which
 //!   keeps the small [`MAX_BODY_BYTES`](super::server::MAX_BODY_BYTES) bound.
 //!
+//! The workspace adoption (pwa-parity S10, T10) is one more `POST` through the
+//! same admission and action budget:
+//!
+//! - `POST /<prefix>/api/workspace/adopt` with
+//!   `{"workspace"?: "…" | null, "path"?: "…"}`: add an existing folder under a
+//!   known workspace (or the home folder) to the app's workspaces, answering its
+//!   opaque id and label and opening no chat.
+//!
 //! Web Push's own routes (web-push S3, T3) go through the very same admission
 //! and the very same closed method/path allowlist, and refuse while the
 //! `phone_push` config flag is OFF:
@@ -76,7 +91,7 @@
 //! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
 //! that names no route at all is the same bare `404` whatever the method. There is
 //! no generic intent route, no command name in any body, and no route that reads a
-//! body except the four actions and Web Push's two writes: the mapping from a path
+//! body except the actions and Web Push's two writes: the mapping from a path
 //! to an intent is the closed match in [`route`], never a lookup a client can
 //! reach.
 //!
@@ -112,6 +127,7 @@ use super::action::{Actions, Budget, Kind};
 use super::admission::{self, Hosts};
 use super::assets::page;
 use super::composer::ComposerCatalog;
+use super::files;
 use super::head::Head;
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
@@ -177,6 +193,20 @@ pub enum Route {
     /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
     /// already names, with no path in the answer.
     Workspaces,
+    /// `GET /<prefix>/api/tree?workspace=<opaque>`: the bounded, relative file
+    /// listing of one known workspace (pwa-parity S10, T10), never its absolute
+    /// path.
+    Tree { workspace: String },
+    /// `GET /<prefix>/api/file?workspace=<opaque>&path=<relative>`: one bounded,
+    /// read-only file inside that workspace (pwa-parity S10, T10).
+    File { workspace: String, path: String },
+    /// `GET /<prefix>/api/folders?workspace=<opaque>&path=<relative>`: the
+    /// bounded child-folder listing of a base folder (the home folder when no
+    /// workspace id is named) plus a relative subpath (pwa-parity S10, T10).
+    Folders {
+        workspace: Option<String>,
+        path: String,
+    },
     /// `POST /<prefix>/api/send`: send a prompt to one open chat (S6 P2, T4).
     Send,
     /// `POST /<prefix>/api/stop`: stop one chat's turn (S6 P2, T4).
@@ -238,6 +268,11 @@ pub enum Route {
     /// without its dialog, for the phone. Answers the new workspace's opaque id
     /// and label, never its path.
     WorkspaceCreate,
+    /// `POST /<prefix>/api/workspace/adopt`: add an EXISTING folder, named by an
+    /// opaque workspace id (or the home folder) and a relative subpath, to the
+    /// app's workspaces (pwa-parity S10, T10). Answers its opaque id and label,
+    /// never a path, and opens no chat or moves the foreground.
+    WorkspaceAdopt,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
     /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
@@ -285,6 +320,9 @@ impl Route {
             | Self::Saved { .. }
             | Self::Session { .. }
             | Self::Workspaces
+            | Self::Tree { .. }
+            | Self::File { .. }
+            | Self::Folders { .. }
             | Self::Composer
             | Self::Asset(_)
             | Self::NotFound
@@ -299,6 +337,7 @@ impl Route {
             | Self::ChatRename
             | Self::ChatDelete
             | Self::WorkspaceCreate
+            | Self::WorkspaceAdopt
             | Self::ChatComposer
             | Self::ChatModel
             | Self::ChatEffort
@@ -340,6 +379,7 @@ impl Route {
             Self::ChatRename => Some(Kind::ChatRename),
             Self::ChatDelete => Some(Kind::ChatDelete),
             Self::WorkspaceCreate => Some(Kind::WorkspaceCreate),
+            Self::WorkspaceAdopt => Some(Kind::WorkspaceAdopt),
             Self::ChatComposer => Some(Kind::ChatComposer),
             Self::ChatModel => Some(Kind::ChatModel),
             Self::ChatEffort => Some(Kind::ChatEffort),
@@ -579,6 +619,11 @@ impl Access {
             ),
             Ok(Route::Session { id, before }) => json(self.saved.transcript(&id, before)),
             Ok(Route::Workspaces) => json(self.workspaces.list()),
+            Ok(Route::Tree { workspace }) => self.tree_answer(&workspace),
+            Ok(Route::File { workspace, path }) => self.file_answer(&workspace, &path),
+            Ok(Route::Folders { workspace, path }) => {
+                self.folders_answer(workspace.as_deref(), &path)
+            }
             Ok(Route::Composer) => json(self.composer.read()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
@@ -606,6 +651,7 @@ impl Access {
             | Ok(Route::ChatRename)
             | Ok(Route::ChatDelete)
             | Ok(Route::WorkspaceCreate)
+            | Ok(Route::WorkspaceAdopt)
             | Ok(Route::ChatComposer)
             | Ok(Route::ChatModel)
             | Ok(Route::ChatEffort)
@@ -653,6 +699,50 @@ impl Access {
         match self.actions.run(action) {
             Ok(outcome) => Response::action(outcome.json()),
             Err(complaint) => Response::refusal(&complaint.refusal()),
+        }
+    }
+
+    /// `GET api/tree`: the workspace's bounded relative file listing, or the bare
+    /// 404 for an unknown workspace or a folder that disappeared.
+    fn tree_answer(&self, workspace: &str) -> Response {
+        let Some(path) = self.workspaces.path(workspace) else {
+            return Response::not_found();
+        };
+        match files::tree(&path) {
+            Some(body) => Response::json(body),
+            None => Response::not_found(),
+        }
+    }
+
+    /// `GET api/file`: one bounded file inside the workspace, or the bare 404
+    /// for an unknown workspace or a target the desktop reader refuses.
+    fn file_answer(&self, workspace: &str, relative: &str) -> Response {
+        let Some(path) = self.workspaces.path(workspace) else {
+            return Response::not_found();
+        };
+        match files::read(&path, relative) {
+            Some(body) => Response::json(body),
+            None => Response::not_found(),
+        }
+    }
+
+    /// `GET api/folders`: the bounded child-folder listing of the home folder or
+    /// one known workspace, plus a relative subpath. An unknown workspace or a
+    /// target outside/missing from the base is the same bare 404.
+    fn folders_answer(&self, workspace: Option<&str>, relative: &str) -> Response {
+        let base = match workspace {
+            Some(id) => match self.workspaces.path(id) {
+                Some(path) => path,
+                None => return Response::not_found(),
+            },
+            None => match files::home() {
+                Some(path) => path,
+                None => return Response::not_found(),
+            },
+        };
+        match files::folders(&base, relative) {
+            Some(body) => Response::json(body),
+            None => Response::not_found(),
         }
     }
 
@@ -821,8 +911,8 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     // Every other API route READS, and a reading route is a `GET` (or its `HEAD`).
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
-            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces"
-            | "composer" | "push/key" => Route::Method,
+            "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces" | "tree"
+            | "file" | "folders" | "composer" | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -856,6 +946,11 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         // Every workspace the app knows (phone-new-chat S2, T2): bounded and
         // path-free, the opaque id is what the new-chat action takes back.
         "workspaces" => Route::Workspaces,
+        // Read-only files and folders (pwa-parity S10, T10): opaque workspace ids
+        // and relative names only, never an absolute path.
+        "tree" => tree_route(query),
+        "file" => file_route(query),
+        "folders" => folders_route(query),
         "composer" => Route::Composer,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
@@ -890,6 +985,103 @@ fn push_write_route(rest: &str) -> Option<Route> {
 /// (`raw_param`): a tab or a newline at the edge of a value is a control byte
 /// this route refuses, and trimming first would have swallowed it and accepted
 /// the request.
+/// The closed query parser of the T10 file routes: only the named parameters,
+/// each at most once, percent-decoded and NEVER trimmed, and at most
+/// [`MAX_QUERY_VALUE_BYTES`]. An unknown key, a repeated key, a valueless pair,
+/// a malformed escape or an overlong value is refused whole.
+fn closed_query(query: &str, allowed: &[&str]) -> Option<Vec<(String, String)>> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    if query.is_empty() {
+        return Some(out);
+    }
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=')?;
+        if !allowed.contains(&key) || out.iter().any(|(known, _)| known == key) {
+            return None;
+        }
+        let decoded = percent_decode(value)?;
+        if decoded.len() > MAX_QUERY_VALUE_BYTES {
+            return None;
+        }
+        out.push((key.to_owned(), decoded));
+    }
+    Some(out)
+}
+
+fn query_param<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    params
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+/// `GET api/tree?workspace=<32-hex>`: the workspace id is required and must be
+/// shaped like one this app issues; nothing else is accepted.
+fn tree_route(query: &str) -> Route {
+    let Some(params) = closed_query(query, &["workspace"]) else {
+        return Route::NotFound;
+    };
+    let Some(workspace) = query_param(&params, "workspace") else {
+        return Route::NotFound;
+    };
+    if !workspace::id_shaped(workspace) {
+        return Route::NotFound;
+    }
+    Route::Tree {
+        workspace: workspace.to_owned(),
+    }
+}
+
+/// `GET api/file?workspace=<32-hex>&path=<relative>`: both required, the path a
+/// strict relative path ([`files::relative_path`]).
+fn file_route(query: &str) -> Route {
+    let Some(params) = closed_query(query, &["workspace", "path"]) else {
+        return Route::NotFound;
+    };
+    let Some(workspace) = query_param(&params, "workspace") else {
+        return Route::NotFound;
+    };
+    if !workspace::id_shaped(workspace) {
+        return Route::NotFound;
+    }
+    let Some(raw) = query_param(&params, "path") else {
+        return Route::NotFound;
+    };
+    let Some(path) = files::relative_path(raw, false) else {
+        return Route::NotFound;
+    };
+    Route::File {
+        workspace: workspace.to_owned(),
+        path,
+    }
+}
+
+/// `GET api/folders[?workspace=<32-hex>&path=<relative>]`: the workspace id is
+/// optional (absent = the user's home folder) and the relative path is optional
+/// (absent or empty = the base folder).
+fn folders_route(query: &str) -> Route {
+    let Some(params) = closed_query(query, &["workspace", "path"]) else {
+        return Route::NotFound;
+    };
+    let workspace = match query_param(&params, "workspace") {
+        None => None,
+        Some(id) => {
+            if !workspace::id_shaped(id) {
+                return Route::NotFound;
+            }
+            Some(id.to_owned())
+        }
+    };
+    let path = match query_param(&params, "path") {
+        None => String::new(),
+        Some(raw) => match files::relative_path(raw, true) {
+            Some(normalized) => normalized,
+            None => return Route::NotFound,
+        },
+    };
+    Route::Folders { workspace, path }
+}
+
 fn saved_route(query: &str) -> Route {
     let workspace = match raw_param(query, "workspace") {
         Param::Absent => None,
@@ -1001,6 +1193,7 @@ fn action_route(rest: &str) -> Option<Route> {
         "chat/rename" => Some(Route::ChatRename),
         "chat/delete" => Some(Route::ChatDelete),
         "workspace/create" => Some(Route::WorkspaceCreate),
+        "workspace/adopt" => Some(Route::WorkspaceAdopt),
         "chat/composer" => Some(Route::ChatComposer),
         "chat/model" => Some(Route::ChatModel),
         "chat/effort" => Some(Route::ChatEffort),

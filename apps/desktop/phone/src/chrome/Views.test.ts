@@ -1,7 +1,7 @@
-// The Chat | Tareas | Agentes | Panel selector of a chat (phone-access S5,
-// phone-redesign T3, pwa-parity S9): one tablist, the selected view marked for a
-// screen reader, the task and agent counts beside their words, and the keyboard
-// walking the four tabs - which is what `role=tab` promises.
+// The Chat | Tareas | Agentes | Panel | Archivos selector of a chat (phone-access
+// S5, phone-redesign T3, pwa-parity S9, S10): one tablist, the selected view
+// marked for a screen reader, the task and agent counts beside their words, and
+// the keyboard walking the five tabs - which is what `role=tab` promises.
 
 import '../../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
@@ -18,11 +18,11 @@ const TASKS = agents([], { total: 7, finished: 2 })
 afterEach(cleanup)
 
 describe('the view of a chat', () => {
-  it('draws Chat, Tareas, Agentes and Panel with their counts, and marks the one that is drawn', () => {
+  it('draws Chat, Tareas, Agentes, Panel and Archivos with their counts, and marks the one that is drawn', () => {
     render(Views, { view: 'chat', agents: 6, tasks: TASKS, copy: ES, onSelect: () => {} })
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/7', 'Agentes 6', 'Panel'])
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/7', 'Agentes 6', 'Panel', 'Archivos'])
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
     expect(tabs[1].getAttribute('aria-selected')).toBe('false')
     expect(screen.getByRole('tablist', { name: 'Vista del chat' })).toBeTruthy()
@@ -42,10 +42,11 @@ describe('the view of a chat', () => {
       'Tareas',
       'Agentes',
       'Panel',
+      'Archivos',
     ])
   })
 
-  it('speaks English for the four tabs', () => {
+  it('speaks English for the five tabs', () => {
     render(Views, { view: 'tasks', agents: 6, tasks: TASKS, copy: EN, onSelect: () => {} })
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
@@ -53,6 +54,7 @@ describe('the view of a chat', () => {
       'Tasks 2/7',
       'Agents 6',
       'Panel',
+      'Files',
     ])
     expect(screen.getByRole('tab', { name: 'Tasks 2/7' }).getAttribute('aria-selected')).toBe(
       'true',
@@ -71,12 +73,15 @@ describe('the view of a chat', () => {
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Panel' }))
     expect(onSelect).toHaveBeenLastCalledWith('panel')
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Archivos' }))
+    expect(onSelect).toHaveBeenLastCalledWith('files')
   })
 
-  it('walks the four tabs with the arrow keys, Home and End', async () => {
+  it('walks the five tabs with the arrow keys, Home and End', async () => {
     const onSelect = vi.fn()
     render(Views, { view: 'chat', agents: 0, tasks: TASKS, copy: ES, onSelect })
-    const [chat, tasks, agentsTab, panel] = screen.getAllByRole('tab')
+    const [chat, tasks, agentsTab, panel, files] = screen.getAllByRole('tab')
 
     await fireEvent.keyDown(chat, { key: 'ArrowRight' })
     expect(onSelect).toHaveBeenLastCalledWith('tasks')
@@ -88,15 +93,18 @@ describe('the view of a chat', () => {
     expect(onSelect).toHaveBeenLastCalledWith('panel')
 
     await fireEvent.keyDown(panel, { key: 'ArrowRight' })
+    expect(onSelect).toHaveBeenLastCalledWith('files')
+
+    await fireEvent.keyDown(files, { key: 'ArrowRight' })
     expect(onSelect).toHaveBeenLastCalledWith('chat')
 
     await fireEvent.keyDown(tasks, { key: 'ArrowLeft' })
     expect(onSelect).toHaveBeenLastCalledWith('chat')
 
     await fireEvent.keyDown(chat, { key: 'End' })
-    expect(onSelect).toHaveBeenLastCalledWith('panel')
+    expect(onSelect).toHaveBeenLastCalledWith('files')
 
-    await fireEvent.keyDown(panel, { key: 'Home' })
+    await fireEvent.keyDown(files, { key: 'Home' })
     expect(onSelect).toHaveBeenLastCalledWith('chat')
 
     // A key the tablist does not use leaves the view alone.

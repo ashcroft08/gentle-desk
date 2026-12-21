@@ -114,13 +114,13 @@ async function switchTab(name: string): Promise<void> {
 }
 
 describe('the conversation screen (T3)', () => {
-  it('draws the header chip, the four tabs and their badges', async () => {
+  it('draws the header chip, the five tabs and their badges', async () => {
     await mountChat()
 
     expect(screen.getByRole('heading', { name: 'Postulaciones trabajo' })).toBeTruthy()
     expect(screen.getByText('En línea')).toBeTruthy()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/5', 'Agentes 7', 'Panel'])
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/5', 'Agentes 7', 'Panel', 'Archivos'])
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
   })
 

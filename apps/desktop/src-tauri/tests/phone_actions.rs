@@ -2730,6 +2730,69 @@ fn review_bodies_are_strict_and_control_bytes_are_refused() {
 }
 
 #[test]
+fn t10_file_routes_are_get_only_and_adopt_is_post_only() {
+    let phone = Phone::start();
+    let get_headers = [("Host", DNS), ("Tailscale-User-Login", OWNER)];
+    for tail in ["/api/tree", "/api/file", "/api/folders"] {
+        let post = phone.post(tail, "{}");
+        assert_eq!(status_of(&post), 405, "POST `{tail}`: `{post}`");
+    }
+    let get_adopt = phone.ask(&request(
+        "GET",
+        &phone.path("/api/workspace/adopt"),
+        &get_headers,
+    ));
+    assert_eq!(status_of(&get_adopt), 405, "`{get_adopt}`");
+    let head_adopt = phone.ask(&request(
+        "HEAD",
+        &phone.path("/api/workspace/adopt"),
+        &get_headers,
+    ));
+    assert_eq!(status_of(&head_adopt), 405, "`{head_adopt}`");
+    for tail in [
+        "/api/tree/",
+        "/api/filex",
+        "/api/folders/",
+        "/api/workspace/adopt/",
+        "/api/workspace/adoptx",
+    ] {
+        let answer = phone.ask(&request("GET", &phone.path(tail), &get_headers));
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found", "`{tail}`");
+    }
+    let missing = phone.ask(&request("GET", &phone.path("/api/tree"), &get_headers));
+    assert_eq!(status_of(&missing), 404, "`{missing}`");
+    assert_eq!(body_of(&missing), "not found");
+
+    let body = r#"{"path":"x"}"#;
+    let no_site = phone.post_with("/api/workspace/adopt", body, &[], &["Sec-Fetch-Site"]);
+    assert_eq!(status_of(&no_site), 403, "`{no_site}`");
+    let wrong_type = phone.post_with(
+        "/api/workspace/adopt",
+        body,
+        &[("Content-Type", "text/plain")],
+        &[],
+    );
+    assert_eq!(status_of(&wrong_type), 415, "`{wrong_type}`");
+    let length = body.len().to_string();
+    let no_secret = phone.ask(&format!(
+        "{}{body}",
+        request(
+            "POST",
+            "/api/workspace/adopt",
+            &[
+                ("Host", DNS),
+                ("Tailscale-User-Login", OWNER),
+                ("Sec-Fetch-Site", "same-origin"),
+                ("Content-Type", "application/json"),
+                ("Content-Length", &length),
+            ]
+        )
+    ));
+    assert_eq!(status_of(&no_secret), 404, "`{no_secret}`");
+}
+
+#[test]
 fn review_routes_answer_a_bare_404_for_an_unknown_chat() {
     let phone = Phone::with(Limits {
         action_burst: 0,

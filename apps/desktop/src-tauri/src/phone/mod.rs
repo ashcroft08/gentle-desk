@@ -55,6 +55,17 @@
 //! resolved through the app's own session index, and an id that index does not
 //! hold is the same bare 404 an unknown route is ([`saved`]).
 //!
+//! The file browser (pwa-parity S10, T10) adds three read-only `GET` routes over
+//! an opaque workspace id and relative names only - never an absolute path:
+//!
+//! - `GET /<prefix>/api/tree?workspace=<id>` — the workspace's bounded relative
+//!   file listing through the desktop explorer's own rule;
+//! - `GET /<prefix>/api/file?workspace=<id>&path=<relative>` — one bounded,
+//!   read-only file (`truncated`/`binary` flagged, never refused for size);
+//! - `GET /<prefix>/api/folders[?workspace=<id>&path=<relative>]` — the bounded
+//!   child-folder names of the home folder or a known workspace plus a relative
+//!   subpath.
+//!
 //! Phase 2's actions (S6 P2, T4) and the history's own (phone-sessions S4) are the
 //! CLOSED allowlist of everything that can change, and each one is a `POST` that
 //! maps to one intent the desktop already has ([`Action`], [`Actions`]):
@@ -82,6 +93,10 @@
 //! - `POST /<prefix>/api/workspace/create` — make `<parent>/<name>` inside a
 //!   known workspace (or the home folder) and add it to the app's workspaces
 //!   (pwa-parity S5), answering its opaque id and label, never its path.
+//! - `POST /<prefix>/api/workspace/adopt` — add an EXISTING folder, named by an
+//!   opaque workspace id (or the home folder) and a relative subpath, to the
+//!   app's workspaces (pwa-parity S10, T10), without opening a chat or moving
+//!   the foreground; answers its opaque id and label, never a path.
 //! - `POST /<prefix>/api/chat/composer` — ask one chat's child for its state,
 //!   its models and their thinking levels (pwa-parity S6); the answers arrive
 //!   in that chat's snapshot;
@@ -97,11 +112,12 @@
 //! - `POST /<prefix>/api/queue/drop` — drop one queued prompt of a chat.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
-//! route that touches the config, a profile, a credential, a file, a terminal, the
-//! switch or the prefix. Each body is bounded, strict JSON, and read inside the
-//! connection's own budget; each action names the chat it acts on, so the desktop
-//! never switches chats because the phone acted; and the answer says what happened,
-//! never what was sent.
+//! route that touches a profile, a credential, a terminal, the switch or the
+//! prefix. The config only changes through the two workspace actions (create,
+//! adopt), files are read-only inside a known workspace, each body is bounded,
+//! strict JSON, and read inside the connection's own budget; each action names the
+//! chat it acts on, so the desktop never switches chats because the phone acted;
+//! and the answer says what happened, never what was sent.
 //!
 //! Web Push (web-push S3, T3) adds its own closed pair of writes and one read,
 //! admitted by the same pipeline and refused while the `phone_push` flag is OFF
@@ -147,6 +163,7 @@ mod appearance;
 mod assets;
 mod attachments;
 mod composer;
+mod files;
 mod head;
 mod live;
 mod prefix;
@@ -183,6 +200,7 @@ pub use attachments::{
     MAX_ATTACHMENT_TOTAL,
 };
 pub use composer::{ComposerCatalog, ComposerIndex};
+pub use files::{folders, home, read, relative_path, resolve_in, tree, Resolved, MAX_PATH_BYTES};
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{

@@ -13,11 +13,12 @@
 import { panelCopy } from '../../src/panel/copy'
 import type { LanguageView, PanelTodoMark } from '../../src/phone/contract'
 import type { GroupKey } from './inbox'
+import { filesCopy, type FilesCopy } from './files/copy'
 import { historyCopy, type HistoryCopy } from './history/copy'
 import { pushCopy, type PushCopy } from './push/copy'
 
 /** The phone's words for one language. */
-export interface PhoneCopy extends PushCopy, HistoryCopy {
+export interface PhoneCopy extends PushCopy, HistoryCopy, FilesCopy {
   /** The inbox's own title, and the page's one `h1` there. */
   chats: string
   /** The inbox's four card headings, in the artboard's order. */
@@ -110,8 +111,8 @@ export interface PhoneCopy extends PushCopy, HistoryCopy {
   needsYouHere: (label: string) => string
 }
 
-/** The phone's words without the push block composed by `pushCopy`. */
-type BaseCopy = Omit<PhoneCopy, keyof PushCopy | keyof HistoryCopy>
+/** The phone's words without the blocks composed by their own modules. */
+type BaseCopy = Omit<PhoneCopy, keyof PushCopy | keyof HistoryCopy | keyof FilesCopy>
 
 /** English: the artboard's words, in the app's own voice. */
 const ENGLISH: BaseCopy = {
@@ -235,5 +236,6 @@ export function phoneCopy(language: LanguageView): PhoneCopy {
     ...(language === 'es' ? SPANISH : ENGLISH),
     ...pushCopy(language),
     ...historyCopy(language),
+    ...filesCopy(language),
   }
 }

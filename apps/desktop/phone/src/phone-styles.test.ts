@@ -170,6 +170,21 @@ describe('the panel sections (pwa-parity S9)', () => {
   })
 })
 
+describe('the files tab and adopt face (pwa-parity S10)', () => {
+  it('lets the five-tab switch scroll instead of squeezing its labels', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-seg')).toContain('overflow-x: auto')
+    expect(ruleIn(PHONE_CSS, '.pwa-sg')).toContain('white-space: nowrap')
+  })
+
+  it('draws the file rows and search as 44px targets and the viewer as read-only lines', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-file-row')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-files-search')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-code-n')).toContain('user-select: none')
+    expect(ruleIn(PHONE_CSS, '.pwa-file-md .md')).toContain('overflow-wrap: anywhere')
+    expect(ruleIn(PHONE_CSS, '.pwa-adopt-path')).toContain('overflow-wrap: anywhere')
+  })
+})
+
 describe('the tuning sheet (pwa-parity S9 design)', () => {
   it('layers the sheet and its scrim over the dock instead of under it', () => {
     for (const selector of ['.pwa-scrim', '.pwa-sheet']) {

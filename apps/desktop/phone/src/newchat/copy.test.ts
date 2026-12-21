@@ -79,6 +79,16 @@ describe('the new-chat copy', () => {
       'create',
       'creating',
       'cancel',
+      'adoptExisting',
+      'adoptTitle',
+      'adoptCurrent',
+      'adoptUp',
+      'adoptUse',
+      'adoptUsing',
+      'adoptEmpty',
+      'adoptTruncated',
+      'adoptLoadFailed',
+      'adoptList',
     ] as const
 
     for (const word of words) {
@@ -86,5 +96,19 @@ describe('the new-chat copy', () => {
       expect(es[word].trim(), word).not.toBe('')
       expect(en[word].trim(), word).not.toBe('')
     }
+  })
+
+  it('words the adopt-existing-folder face in both languages', () => {
+    const es = newChatCopy('es')
+    const en = newChatCopy('en')
+
+    expect(es.adoptExisting).toBe('Usar una carpeta existente')
+    expect(en.adoptExisting).toBe('Use an existing folder')
+    expect(es.adoptUse).toBe('Usar esta carpeta')
+    expect(en.adoptUse).toBe('Use this folder')
+    expect(es.adoptUp).toBe('Subir')
+    expect(en.adoptUp).toBe('Up')
+    expect(es.adoptEmpty).toBe('No hay subcarpetas aquí')
+    expect(en.adoptEmpty).toBe('No subfolders here')
   })
 })

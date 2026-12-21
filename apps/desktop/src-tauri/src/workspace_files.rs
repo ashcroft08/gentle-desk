@@ -51,6 +51,19 @@ pub const MAX_CHUNK: u64 = 8 * 1024 * 1024;
 /// How many media URLs stay servable; older tokens are evicted.
 const MAX_SERVED: usize = 256;
 
+/// The files under an already canonicalized `root`, as a bounded, normalized,
+/// sorted tree listing and whether it was cut. Shared by the desktop command
+/// and the phone's read-only tree route (pwa-parity T10), so there is one rule.
+pub(crate) fn tree_of(root: &Path) -> (Vec<String>, bool) {
+    let (mut files, truncated) = match git_files(root, MAX_FILES) {
+        Some(listed) => listed,
+        None => walk_files(root, MAX_FILES),
+    };
+    files.sort_unstable();
+    files.dedup();
+    (files, truncated)
+}
+
 /// The files under `folder`, as a bounded, normalized, sorted tree listing.
 pub fn tree(folder: &str) -> Result<WorkspaceTreeView, String> {
     let root = canonical_dir(folder)?;
@@ -60,12 +73,7 @@ pub fn tree(folder: &str) -> Result<WorkspaceTreeView, String> {
         .filter(|segment| !segment.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| display_path(&root));
-    let (mut files, truncated) = match git_files(&root, MAX_FILES) {
-        Some(listed) => listed,
-        None => walk_files(&root, MAX_FILES),
-    };
-    files.sort_unstable();
-    files.dedup();
+    let (files, truncated) = tree_of(&root);
     Ok(WorkspaceTreeView {
         folder: display_path(&root),
         name,
@@ -74,14 +82,14 @@ pub fn tree(folder: &str) -> Result<WorkspaceTreeView, String> {
     })
 }
 
-/// One file inside `folder`, bounded and safe: errors instead of reading outside
-/// the folder or inventing binary text.
-pub fn read_file(folder: &str, relative: &str) -> Result<WorkspaceFileView, String> {
-    let root = canonical_dir(folder)?;
+/// One file inside an already canonicalized `root`, bounded and safe: errors
+/// instead of reading outside the folder or inventing binary text. Shared by the
+/// desktop command and the phone's read-only file route (pwa-parity T10).
+pub(crate) fn read_in(root: &Path, relative: &str) -> Result<WorkspaceFileView, String> {
     let relative = normalized_relative(relative)?;
     let joined = root.join(&relative);
     let canonical = fs::canonicalize(&joined).map_err(|error| format!("not found: {error}"))?;
-    if !canonical.starts_with(&root) {
+    if !canonical.starts_with(root) {
         return Err("path is outside the workspace".to_owned());
     }
     let metadata = fs::metadata(&canonical).map_err(|error| format!("not readable: {error}"))?;
@@ -113,6 +121,13 @@ pub fn read_file(folder: &str, relative: &str) -> Result<WorkspaceFileView, Stri
         truncated,
         binary,
     })
+}
+
+/// One file inside `folder`, bounded and safe: errors instead of reading outside
+/// the folder or inventing binary text.
+pub fn read_file(folder: &str, relative: &str) -> Result<WorkspaceFileView, String> {
+    let root = canonical_dir(folder)?;
+    read_in(&root, relative)
 }
 
 /// Writes `content` over one existing text file inside `folder`: the same

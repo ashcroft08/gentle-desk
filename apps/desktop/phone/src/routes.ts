@@ -1,4 +1,4 @@
-// The phone's four screens, as one hash route (phone-access S5).
+// The phone's screens and chat views, as one hash route (phone-access S5).
 //
 // A HASH route and not a history one, for three reasons that belong to this
 // build: the shell is one document served under a secret prefix that may change,
@@ -51,6 +51,7 @@ export function parseRoute(hash: string): Route {
   const chat = parts[1]
   if (parts[2] === 'tasks') return { kind: 'chat', chat, view: 'tasks' }
   if (parts[2] === 'panel') return { kind: 'chat', chat, view: 'panel' }
+  if (parts[2] === 'files') return { kind: 'chat', chat, view: 'files' }
   if (parts[2] !== 'agents') return { kind: 'chat', chat, view: 'chat' }
   const agent = parts[3]
   if (agent === undefined) return { kind: 'chat', chat, view: 'agents' }

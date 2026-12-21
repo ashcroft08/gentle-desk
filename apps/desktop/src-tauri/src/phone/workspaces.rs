@@ -60,6 +60,20 @@ impl Workspaces {
         *lock(&self.index) = Some(index);
     }
 
+    /// The canonical folder path behind one opaque workspace id, or `None` when
+    /// the id is malformed, names no workspace, or nothing is armed. Used by the
+    /// file/folder routes and never serialized.
+    pub fn path(&self, id: &str) -> Option<String> {
+        if !super::workspace::id_shaped(id) {
+            return None;
+        }
+        let index = lock(&self.index).clone()?;
+        index()
+            .into_iter()
+            .find(|workspace| workspace.id == id)
+            .map(|workspace| workspace.path)
+    }
+
     /// The JSON body of `GET api/workspaces`: bounded, most recent first in the
     /// sidebar's own order, each row carrying only its opaque id and label.
     pub fn list(&self) -> Result<String, Refusal> {

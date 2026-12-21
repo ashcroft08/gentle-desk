@@ -1398,6 +1398,57 @@ export type PhoneContextView_Serialize = {
 };
 
 /**
+ *  The candidate child folders of one base folder, for adopting an existing
+ *  folder from the phone (pwa-parity S10, T10). Every path here is RELATIVE to
+ *  the base: `path` is `""` at the base and `a/b` under it, `parent` is the
+ *  relative parent (`None` at the base), and `folders` are child directory names
+ *  only. No absolute path ever travels.
+ */
+export type PhoneFoldersView = PhoneFoldersView_Serialize | PhoneFoldersView_Deserialize;
+
+/**
+ *  The candidate child folders of one base folder, for adopting an existing
+ *  folder from the phone (pwa-parity S10, T10). Every path here is RELATIVE to
+ *  the base: `path` is `""` at the base and `a/b` under it, `parent` is the
+ *  relative parent (`None` at the base), and `folders` are child directory names
+ *  only. No absolute path ever travels.
+ */
+export type PhoneFoldersView_Deserialize = {
+	/**  The relative path of the folder being listed (`""` at the base). */
+	path: string,
+	/**  The relative parent of `path`, `None` when `path` is the base itself. */
+	parent?: string | null,
+	/**
+	 *  Child directory names only, sorted, no files, no symlinked folders, and
+	 *  bounded by [`MAX_PHONE_FOLDERS`].
+	 */
+	folders: string[],
+	/**  The folder held more subfolders than the bound: the list is cut. */
+	truncated: boolean,
+};
+
+/**
+ *  The candidate child folders of one base folder, for adopting an existing
+ *  folder from the phone (pwa-parity S10, T10). Every path here is RELATIVE to
+ *  the base: `path` is `""` at the base and `a/b` under it, `parent` is the
+ *  relative parent (`None` at the base), and `folders` are child directory names
+ *  only. No absolute path ever travels.
+ */
+export type PhoneFoldersView_Serialize = {
+	/**  The relative path of the folder being listed (`""` at the base). */
+	path: string,
+	/**  The relative parent of `path`, `None` when `path` is the base itself. */
+	parent: string | null,
+	/**
+	 *  Child directory names only, sorted, no files, no symlinked folders, and
+	 *  bounded by [`MAX_PHONE_FOLDERS`].
+	 */
+	folders: string[],
+	/**  The folder held more subfolders than the bound: the list is cut. */
+	truncated: boolean,
+};
+
+/**
  *  The inbox as one snapshot carries it (phone-access S4, T2): every chat this
  *  app has open, and when the snapshot was built.
  * 
@@ -1731,6 +1782,18 @@ export type PhoneTranscriptStateView =
 "Unreadable";
 
 /**
+ *  One workspace's files as the phone's read-only file browser lists them
+ *  (pwa-parity S10, T10): relative normalized paths only, never the workspace's
+ *  own absolute path or display name.
+ */
+export type PhoneTreeView = {
+	/**  Every file under the workspace, relative and normalized with `/`. */
+	files: string[],
+	/**  The workspace held more files than the desktop's cap: the list is cut. */
+	truncated: boolean,
+};
+
+/**
  *  One workspace chip of the saved list (phone-sessions S8): the OPAQUE id the
  *  `workspace` query takes, the label the phone draws, and how many saved
  *  sessions it holds.
@@ -1938,5 +2001,23 @@ export type ToolCallItemView_Serialize = {
 	 *  cannot say: the card words the two losses differently.
 	 */
 	dropped: boolean,
+};
+
+/**
+ *  One workspace file read for the preview drawer (changes-tree-viewer T1):
+ *  bounded, UTF-8 lossy text, with binary and truncation flagged instead of
+ *  invented content.
+ */
+export type WorkspaceFileView = {
+	/**  The path requested, normalized with `/`. */
+	path: string,
+	/**  The file's text; empty when the file is binary. */
+	content: string,
+	/**  The file's real size in bytes, saturated to `u32`. */
+	size: number,
+	/**  The file was larger than the preview cap: only the first bytes are read. */
+	truncated: boolean,
+	/**  The file holds NUL bytes in its first probe and is not shown as text. */
+	binary: boolean,
 };
 

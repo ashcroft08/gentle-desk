@@ -13,6 +13,7 @@ import { downscaleImage } from '../attachments/downscale'
 import { composerCopy } from '../composer/copy'
 import type { Read } from '../read'
 import { newChatCopy } from './copy'
+import type { ReadFailure } from '../read'
 import NewChatSheet from './NewChatSheet.svelte'
 import { rememberWorkspace } from './workspaces'
 
@@ -564,5 +565,207 @@ describe('model and effort for a new chat (S6)', () => {
 
     expect(screen.queryByLabelText('Modelo')).toBeNull()
     expect(screen.queryByLabelText('Esfuerzo')).toBeNull()
+  })
+})
+
+function foldersView(
+  path: string,
+  parent: string | null,
+  folders: string[],
+  truncated = false,
+) {
+  return { path, parent, folders, truncated }
+}
+
+const EMPTY_CATALOG = { model: null, thinking_level: null, thinking_levels: [], models: [] }
+
+/** A read that answers the workspaces and the folders URLs the adopt face asks. */
+function folderReader(
+  answers: Record<string, unknown>,
+  workspaces: unknown = LIST,
+  onAsk?: (url: string) => void,
+): Read<unknown> {
+  return async (url: string) => {
+    onAsk?.(url)
+    if (url === 'api/workspaces') return { ok: true, data: workspaces }
+    if (url === 'api/composer') return { ok: true, data: EMPTY_CATALOG }
+    if (url.startsWith('api/folders')) {
+      const found = answers[url]
+      if (found === undefined) return { ok: false, failure: 'missing' as ReadFailure }
+      if (typeof found === 'string') return { ok: false, failure: found as ReadFailure }
+      return { ok: true, data: found }
+    }
+    return { ok: false, failure: 'network' as ReadFailure }
+  }
+}
+
+describe('adopting an existing folder (S10)', () => {
+  const ADOPTED: ActOutcome = {
+    ok: true,
+    queued: false,
+    stopped: false,
+    workspace: { id: 'd1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Docs' },
+  }
+
+  it('browses the chosen workspace, navigates into subfolders and up with the relative path', async () => {
+    const routes: Record<string, unknown> = {
+      [`api/folders?workspace=${A.id}`]: foldersView('', null, ['docs', 'src']),
+      [`api/folders?workspace=${A.id}&path=docs`]: foldersView('docs', '', ['sub'], true),
+      [`api/folders?workspace=${A.id}&path=docs%2Fsub`]: foldersView('docs/sub', 'docs', []),
+    }
+    const asked: string[] = []
+    mount({ read: folderReader(routes, LIST, (url) => asked.push(url)) })
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await settle()
+
+    expect(screen.getByRole('dialog', { name: ES.adoptTitle })).toBeTruthy()
+    expect(asked).toContain(`api/folders?workspace=${A.id}`)
+    expect(screen.getByText(A.label)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: ES.adoptUp })).toBeNull()
+    expect(screen.getByText(ES.adoptCurrent)).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'docs' }))
+    await settle()
+    expect(asked).toContain(`api/folders?workspace=${A.id}&path=docs`)
+    expect(screen.getByText(`${A.label}/docs`)).toBeTruthy()
+    expect(screen.getByText(ES.adoptTruncated)).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.adoptUp })).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'sub' }))
+    await settle()
+    expect(asked).toContain(`api/folders?workspace=${A.id}&path=docs%2Fsub`)
+    expect(screen.getByText(`${A.label}/docs/sub`)).toBeTruthy()
+    expect(screen.getByText(ES.adoptEmpty)).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptUp }))
+    await settle()
+    expect(screen.getByText(`${A.label}/docs`)).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptUp }))
+    await settle()
+    expect(screen.getByText(A.label)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: ES.adoptUp })).toBeNull()
+  })
+
+  it('shows the loading state while the folder list is on its way', async () => {
+    let release: () => void = () => {}
+    const read: Read<unknown> = async (url) => {
+      if (url === 'api/workspaces') return { ok: true, data: LIST }
+      if (url === 'api/composer') return { ok: true, data: EMPTY_CATALOG }
+      if (url.startsWith('api/folders')) {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return { ok: true, data: foldersView('', null, []) }
+      }
+      return { ok: false, failure: 'network' as ReadFailure }
+    }
+    mount({ read })
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await tick()
+    expect(screen.getByText(ES.loading)).toBeTruthy()
+
+    release()
+    await settle()
+    expect(screen.getByText(ES.adoptEmpty)).toBeTruthy()
+  })
+
+  it('shows one error sentence and retries the folder read', async () => {
+    let attempts = 0
+    const read: Read<unknown> = async (url) => {
+      if (url === 'api/workspaces') return { ok: true, data: LIST }
+      if (url === 'api/composer') return { ok: true, data: EMPTY_CATALOG }
+      if (url.startsWith('api/folders')) {
+        attempts += 1
+        if (attempts === 1) return { ok: false, failure: 'network' as ReadFailure }
+        return { ok: true, data: foldersView('', null, ['docs']) }
+      }
+      return { ok: false, failure: 'network' as ReadFailure }
+    }
+    mount({ read })
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toBe(ES.adoptLoadFailed)
+    expect(attempts).toBe(1)
+    await fireEvent.click(screen.getByRole('button', { name: ES.retry }))
+    await settle()
+    expect(attempts).toBe(2)
+    expect(screen.getByRole('button', { name: 'docs' })).toBeTruthy()
+  })
+
+  it('adopts the current subfolder under the chosen workspace and selects it', async () => {
+    const routes: Record<string, unknown> = {
+      [`api/folders?workspace=${A.id}`]: foldersView('', null, ['docs']),
+      [`api/folders?workspace=${A.id}&path=docs`]: foldersView('docs', '', []),
+    }
+    const { act, seen } = recorder(ADOPTED)
+    mount({ act, read: folderReader(routes) })
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'docs' }))
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptUse }))
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'workspaceAdopt', workspace: A.id, path: 'docs' }])
+    expect(screen.getByRole('dialog', { name: ES.title })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Workspace: Docs' })).toBeTruthy()
+  })
+
+  it('adopts a home subfolder with no workspace and no subpath when there are no folders yet', async () => {
+    const routes: Record<string, unknown> = { 'api/folders': foldersView('', null, ['projects']) }
+    const asked: string[] = []
+    const HOME: ActOutcome = {
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: 'e1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Inbox' },
+    }
+    const { act, seen } = recorder(HOME)
+    mount({
+      act,
+      read: folderReader(routes, { total: 0, workspaces: [] }, (url) => asked.push(url)),
+    })
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await settle()
+
+    expect(asked).toContain('api/folders')
+    expect(screen.getByText(ES.parentHome)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'projects' })).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptUse }))
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'workspaceAdopt', workspace: null, path: '' }])
+    expect(screen.getByRole('dialog', { name: ES.title })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Workspace: Inbox' })).toBeTruthy()
+  })
+
+  it('shows one refusal sentence and keeps the adopt face open', async () => {
+    const routes: Record<string, unknown> = {
+      [`api/folders?workspace=${A.id}`]: foldersView('', null, ['docs']),
+    }
+    const { act, seen } = recorder({ ok: false, failure: 'noWorkspace', status: 404 })
+    mount({ act, read: folderReader(routes) })
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptExisting }))
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.adoptUse }))
+    await settle()
+
+    expect(seen).toHaveLength(1)
+    expect(screen.getByRole('alert').textContent).toBe(ES.refusals.noWorkspace)
+    expect(screen.getByRole('dialog', { name: ES.adoptTitle })).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.adoptUse })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'docs' })).toBeTruthy()
   })
 })
