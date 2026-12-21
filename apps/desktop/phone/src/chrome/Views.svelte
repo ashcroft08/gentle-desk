@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The conversation screen's three tabs, Chat | Tareas | Agentes (phone-redesign
-  // T3, S1): one tablist, the selected view marked for a screen reader, the task
+  // The conversation screen's four tabs, Chat | Tareas | Agentes | Panel
+  // (phone-redesign T3, S1; pwa-parity S9): one tablist, the selected view marked
+  // for a screen reader, the task
   // fraction and the agent count beside their words, and the keyboard walking the
   // tabs as `role=tab` promises.
   import type {
@@ -42,7 +43,13 @@
   }
 
   function labelOf(tab: ChatView): string {
-    return tab === 'chat' ? copy.chat : tab === 'tasks' ? copy.tasks : copy.agents
+    return tab === 'chat'
+      ? copy.chat
+      : tab === 'tasks'
+        ? copy.tasks
+        : tab === 'agents'
+          ? copy.agents
+          : copy.panel
   }
 
   /** Walks the tablist with the keyboard, which is what `role=tab` promises. */

@@ -53,10 +53,14 @@ export function createShell() {
   /** What the owner of the snapshots this shell does not hold clears on a move. */
   let leaving: () => void = () => {}
 
-  // One tick a second while a running agent can be seen: the agent screen or a
-  // chat's Agentes tab. The hidden views of a chat stay mounted without ticking.
+  // One tick a second while a running agent or job can be seen: the agent
+  // screen, a chat's Agentes tab or its Panel tab. The hidden views of a chat
+  // stay mounted without ticking.
   $effect(() => {
-    if (route.kind !== 'agent' && !(route.kind === 'chat' && route.view === 'agents')) return
+    const ticking =
+      route.kind === 'agent' ||
+      (route.kind === 'chat' && (route.view === 'agents' || route.view === 'panel'))
+    if (!ticking) return
     now = Date.now()
     const ticker = setInterval(() => (now = Date.now()), 1000)
     return () => clearInterval(ticker)

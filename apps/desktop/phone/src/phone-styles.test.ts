@@ -160,6 +160,16 @@ describe('the Tareas sections and cards', () => {
   })
 })
 
+describe('the panel sections (pwa-parity S9)', () => {
+  it('draws the panel cards on the surface with 44px review targets', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-file')).toContain('var(--surface2)')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-job')).toContain('border-radius: 12px')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-btn')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-confirm')).toContain('var(--warning)')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-refused')).toContain('var(--danger)')
+  })
+})
+
 describe('the tuning sheet (pwa-parity S9 design)', () => {
   it('layers the sheet and its scrim over the dock instead of under it', () => {
     for (const selector of ['.pwa-scrim', '.pwa-sheet']) {

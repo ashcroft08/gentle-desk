@@ -635,3 +635,81 @@ describe('queued prompts (pwa-parity S7)', () => {
     })
   })
 })
+
+describe('the review-mode switch (pwa-parity S9)', () => {
+  it('posts the chat, enabled and scope to review/mode, and reads ok:true', async () => {
+    answering(200, '{"ok":true}')
+
+    const outcome = await perform({ kind: 'reviewMode', chat: 'chat-one', enabled: false, scope: 'global' })
+
+    expect(outcome).toEqual({ ok: true, queued: false, stopped: false })
+    expect(calls[0].url).toBe('api/review/mode')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","enabled":false,"scope":"global"}')
+
+    answering(200, '{"ok":true}')
+    await perform({ kind: 'reviewMode', chat: 'c', enabled: true, scope: 'clone' })
+    expect(calls[0].init.body).toBe('{"chat":"c","enabled":true,"scope":"clone"}')
+  })
+
+  it('posts the chat alone to review/confirm, with no token on this side', async () => {
+    answering(200, '{"ok":true}')
+
+    expect(await perform({ kind: 'reviewConfirm', chat: 'chat-one' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/review/confirm')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one"}')
+    expect(calls[0].init.body).not.toContain('token')
+  })
+
+  it('accepts a 200 only with ok:true, refusing every other body', async () => {
+    for (const body of ['{"ok":false}', '{}', '{"ok":"true"}', 'not json']) {
+      answering(200, body)
+      expect(await perform({ kind: 'reviewMode', chat: 'c', enabled: true, scope: 'clone' })).toEqual({
+        ok: false,
+        failure: 'refused',
+        status: 200,
+      })
+      answering(200, body)
+      expect(await perform({ kind: 'reviewConfirm', chat: 'c' })).toEqual({
+        ok: false,
+        failure: 'refused',
+        status: 200,
+      })
+    }
+  })
+
+  it('maps the review routes refusals and a dropped connection', async () => {
+    for (const [status, failure] of [
+      [400, 'refused'],
+      [404, 'gone'],
+      [409, 'busy'],
+      [429, 'tooMany'],
+      [503, 'unavailable'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'reviewMode', chat: 'c', enabled: true, scope: 'clone' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+      answering(status, 'nope')
+      expect(await perform({ kind: 'reviewConfirm', chat: 'c' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+    }
+    unreachable()
+    expect(await perform({ kind: 'reviewMode', chat: 'c', enabled: true, scope: 'clone' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})

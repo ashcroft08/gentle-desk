@@ -59,6 +59,12 @@ export const CHAT_EFFORT_URL = 'api/chat/effort'
 export const QUEUE_TAKE_URL = 'api/queue/take'
 export const QUEUE_DROP_URL = 'api/queue/drop'
 
+/** The panel's review-mode switch (pwa-parity S9): the two writes of the
+ *  Revisión tab, both answering `{"ok":true}` while the child's own answer
+ *  arrives in the next chat snapshot. */
+export const REVIEW_MODE_URL = 'api/review/mode'
+export const REVIEW_CONFIRM_URL = 'api/review/confirm'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'

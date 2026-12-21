@@ -24,11 +24,12 @@ export interface PhoneCopy extends PushCopy, HistoryCopy {
   groups: Record<GroupKey, string>
   /** The quiet mark's name: the one state the window's badge list never draws. */
   idle: string
-  /** The tablist that chooses a chat's view (Chat | Tareas | Agentes). */
+  /** The tablist that chooses a chat's view (Chat | Tareas | Agentes | Panel). */
   views: string
   chat: string
   tasks: string
   agents: string
+  panel: string
   /** The Tareas tab's four section labels, keyed by their group. */
   tasksSections: Record<'in-progress' | 'pending' | 'done' | 'dropped', string>
   /** The muted counts line under the fraction: in progress, pending, completed. */
@@ -118,7 +119,7 @@ const ENGLISH: BaseCopy = {
   groups: { need: 'Needs you', working: 'Working', new: 'New reply', open: 'Open' },
   idle: 'Quiet',
   views: 'Chat view',
-  chat: 'Chat', tasks: 'Tasks', agents: 'Agents',
+  chat: 'Chat', tasks: 'Tasks', agents: 'Agents', panel: 'Panel',
   tasksSections: { 'in-progress': 'In progress', pending: 'Pending', done: 'Completed', dropped: 'Dropped' },
   tasksSummary: (inProgress, pending, done) => `${inProgress} in progress \u00b7 ${pending} pending \u00b7 ${done} completed`,
   emptyTasks: 'No tasks in this chat',
@@ -175,7 +176,7 @@ const SPANISH: typeof ENGLISH = {
   groups: { need: 'Te necesitan', working: 'Trabajando', new: 'Respuesta nueva', open: 'Abiertos' },
   idle: 'Sin actividad',
   views: 'Vista del chat',
-  chat: 'Chat', tasks: 'Tareas', agents: 'Agentes',
+  chat: 'Chat', tasks: 'Tareas', agents: 'Agentes', panel: 'Panel',
   tasksSections: { 'in-progress': 'En curso', pending: 'Pendientes', done: 'Completadas', dropped: 'Descartadas' },
   tasksSummary: (inProgress, pending, done) => `${inProgress} en curso \u00b7 ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} \u00b7 ${done} ${done === 1 ? 'completada' : 'completadas'}`,
   emptyTasks: 'Sin tareas en este chat',

@@ -1,6 +1,7 @@
-// The conversation screen's three tabs on the phone (phone-redesign T3, S1-S4):
-// the header's online chip, the segmented Chat | Tareas | Agentes control, the
-// Tareas card, and the composer footer that only the Chat tab draws.
+// The conversation screen's tabs on the phone (phone-redesign T3, S1-S4;
+// pwa-parity S9): the header's online chip, the segmented Chat | Tareas |
+// Agentes | Panel control, the Tareas card, and the composer footer that only the
+// Chat tab draws.
 
 import '../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
@@ -113,13 +114,13 @@ async function switchTab(name: string): Promise<void> {
 }
 
 describe('the conversation screen (T3)', () => {
-  it('draws the header chip, the three tabs and their badges', async () => {
+  it('draws the header chip, the four tabs and their badges', async () => {
     await mountChat()
 
     expect(screen.getByRole('heading', { name: 'Postulaciones trabajo' })).toBeTruthy()
     expect(screen.getByText('En línea')).toBeTruthy()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/5', 'Agentes 7'])
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Chat', 'Tareas 2/5', 'Agentes 7', 'Panel'])
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
   })
 

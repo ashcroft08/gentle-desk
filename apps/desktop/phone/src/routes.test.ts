@@ -26,6 +26,11 @@ describe('the address of a screen', () => {
       chat: 'chat-one',
       view: 'agents',
     })
+    expect(parseRoute('#/chat/chat-one/panel')).toEqual({
+      kind: 'chat',
+      chat: 'chat-one',
+      view: 'panel',
+    })
     expect(parseRoute('#/chat/chat-one/agents/h1')).toEqual({
       kind: 'agent',
       chat: 'chat-one',
@@ -39,6 +44,7 @@ describe('the address of a screen', () => {
       { kind: 'chat', chat: 'chat-one', view: 'chat' },
       { kind: 'chat', chat: 'chat-one', view: 'tasks' },
       { kind: 'chat', chat: 'chat-one', view: 'agents' },
+      { kind: 'chat', chat: 'chat-one', view: 'panel' },
       { kind: 'agent', chat: 'chat-one', agent: 'h1' },
     ] satisfies Route[]) {
       expect(parseRoute(routeHash(route))).toEqual(route)
@@ -74,8 +80,9 @@ describe('the arrow', () => {
     expect(parentOf(INBOX)).toEqual(INBOX)
   })
 
-  it('goes from the Tareas tab straight back to the inbox', () => {
+  it('goes from the Tareas and Panel tabs straight back to the inbox', () => {
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toEqual(INBOX)
+    expect(parentOf({ kind: 'chat', chat: 'c', view: 'panel' })).toEqual(INBOX)
   })
 
   it('knows two routes that name the same screen', () => {

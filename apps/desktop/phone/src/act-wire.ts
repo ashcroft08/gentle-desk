@@ -18,6 +18,8 @@ import {
   NEW_URL,
   QUEUE_DROP_URL,
   QUEUE_TAKE_URL,
+  REVIEW_CONFIRM_URL,
+  REVIEW_MODE_URL,
   SEND_URL,
   STOP_URL,
   WORKSPACE_CREATE_URL,
@@ -56,6 +58,10 @@ export function urlOf(request: ActRequest): string {
       return QUEUE_TAKE_URL
     case 'queueDrop':
       return QUEUE_DROP_URL
+    case 'reviewMode':
+      return REVIEW_MODE_URL
+    case 'reviewConfirm':
+      return REVIEW_CONFIRM_URL
   }
 }
 
@@ -101,6 +107,10 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, id: request.id }
     case 'queueDrop':
       return { chat: request.chat, id: request.id }
+    case 'reviewMode':
+      return { chat: request.chat, enabled: request.enabled, scope: request.scope }
+    case 'reviewConfirm':
+      return { chat: request.chat }
   }
 }
 
