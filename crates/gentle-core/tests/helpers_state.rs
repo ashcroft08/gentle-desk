@@ -176,12 +176,7 @@ fn rows_keep_their_position_when_a_task_transitions_from_running_to_done() {
         None,
     );
     let order = |state: &ChatState| -> Vec<String> {
-        state
-            .helpers
-            .tasks
-            .iter()
-            .map(|t| t.id.clone())
-            .collect()
+        state.helpers.tasks.iter().map(|t| t.id.clone()).collect()
     };
     assert_eq!(order(&first), ["newer", "older"]);
 
@@ -235,12 +230,7 @@ fn tasks_with_the_same_creation_time_tie_break_by_id_independent_of_input_order(
         None,
     );
     let order = |state: &ChatState| -> Vec<String> {
-        state
-            .helpers
-            .tasks
-            .iter()
-            .map(|t| t.id.clone())
-            .collect()
+        state.helpers.tasks.iter().map(|t| t.id.clone()).collect()
     };
     assert_eq!(order(&first), ["a", "b"]);
 
