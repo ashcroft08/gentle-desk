@@ -48,7 +48,7 @@ const ENGLISH: PushCopy = {
     'It notifies you when an agent needs you, a question is pending, or a reply finished. Only while the computer has gentle-desk open.',
   pushActivate: 'Turn on notifications',
   pushOfferNote:
-    'The phone will ask for permission. You can turn them off anytime from here or from Settings on the computer.',
+    'The phone will ask for permission. You can turn them off anytime from here, from Settings in this app, or from Settings on the computer.',
   pushActiveTitle: 'Notifications active on this phone',
   pushActiveBody:
     'They arrive even when the app is closed, while the computer has gentle-desk open and internet access.',
@@ -81,7 +81,7 @@ const SPANISH: typeof ENGLISH = {
     'Te avisa cuando un agente te necesita, hay una pregunta pendiente o terminó una respuesta. Solo mientras la computadora tiene gentle-desk abierto.',
   pushActivate: 'Activar avisos',
   pushOfferNote:
-    'El celular te va a pedir permiso. Puedes quitarlo cuando quieras desde aquí o desde Ajustes en la computadora.',
+    'El celular te va a pedir permiso. Puedes quitarlo cuando quieras desde aquí, desde Ajustes en esta app o desde Ajustes en la computadora.',
   pushActiveTitle: 'Avisos activos en este celular',
   pushActiveBody:
     'Llegan aunque cierres la app, mientras la computadora tenga gentle-desk abierto y salida a internet.',

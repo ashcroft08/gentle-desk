@@ -26,6 +26,20 @@ import {
   SEARCH_URL,
   searchUrl,
   SEND_URL,
+  SETTINGS_EDITOR_RESET_URL,
+  SETTINGS_EDITOR_URL,
+  SETTINGS_EXPORT_URL,
+  SETTINGS_FONT_URL,
+  SETTINGS_IMPORT_URL,
+  SETTINGS_LANGUAGE_URL,
+  SETTINGS_NOTIFICATIONS_URL,
+  SETTINGS_PUSH_REMOVE_URL,
+  SETTINGS_PUSH_TEST_URL,
+  SETTINGS_PUSH_URL,
+  SETTINGS_TERMINAL_RESET_URL,
+  SETTINGS_TERMINAL_URL,
+  SETTINGS_THEME_URL,
+  SETTINGS_URL,
   STOP_URL,
   savedUrl,
   SAVED_URL,
@@ -78,6 +92,20 @@ const ALL = [
   fileUrl('4f2a9c1e5b7d8a3f', 'src/a b.ts'),
   foldersUrl(),
   foldersUrl({ workspace: '4f2a9c1e5b7d8a3f', path: 'a b' }),
+  SETTINGS_URL,
+  SETTINGS_EXPORT_URL,
+  SETTINGS_IMPORT_URL,
+  SETTINGS_THEME_URL,
+  SETTINGS_FONT_URL,
+  SETTINGS_LANGUAGE_URL,
+  SETTINGS_NOTIFICATIONS_URL,
+  SETTINGS_TERMINAL_URL,
+  SETTINGS_TERMINAL_RESET_URL,
+  SETTINGS_EDITOR_URL,
+  SETTINGS_EDITOR_RESET_URL,
+  SETTINGS_PUSH_URL,
+  SETTINGS_PUSH_REMOVE_URL,
+  SETTINGS_PUSH_TEST_URL,
 ]
 
 describe("the phone's endpoints", () => {
@@ -115,6 +143,7 @@ describe("the phone's endpoints", () => {
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'panel' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'files' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
+    expect(urlOf({ kind: 'settings' })).toBe(SETTINGS_URL)
   })
 
   // The history's two reads (phone-sessions S1, S2, S8): one GET each, and the
@@ -208,5 +237,22 @@ describe("the phone's endpoints", () => {
     )
     expect(searchUrl('w1', 'a b#ñ')).not.toContain(' ')
     expect(searchUrl('w1', 'a b#ñ')).not.toContain('#')
+  })
+
+  it('names every safe settings route relatively (pwa-parity S11, T13b)', () => {
+    expect(SETTINGS_URL).toBe('api/settings')
+    expect(SETTINGS_EXPORT_URL).toBe('api/settings/export')
+    expect(SETTINGS_IMPORT_URL).toBe('api/settings/import')
+    expect(SETTINGS_THEME_URL).toBe('api/settings/theme')
+    expect(SETTINGS_FONT_URL).toBe('api/settings/font')
+    expect(SETTINGS_LANGUAGE_URL).toBe('api/settings/language')
+    expect(SETTINGS_NOTIFICATIONS_URL).toBe('api/settings/notifications')
+    expect(SETTINGS_TERMINAL_URL).toBe('api/settings/terminal')
+    expect(SETTINGS_TERMINAL_RESET_URL).toBe('api/settings/terminal/reset')
+    expect(SETTINGS_EDITOR_URL).toBe('api/settings/editor')
+    expect(SETTINGS_EDITOR_RESET_URL).toBe('api/settings/editor/reset')
+    expect(SETTINGS_PUSH_URL).toBe('api/settings/push')
+    expect(SETTINGS_PUSH_REMOVE_URL).toBe('api/settings/push/remove')
+    expect(SETTINGS_PUSH_TEST_URL).toBe('api/settings/push/test')
   })
 })

@@ -6,6 +6,7 @@
 
 import type { ActOutcome, ActRequest, Failure } from './act'
 import { adoptAnswer, adoptBody, adoptFailureOf } from './files/adopt-wire'
+import { isSettingsRequest, settingsBodyOf, settingsUrlOf } from './settings/wire'
 import {
   AGENT_STOP_URL,
   ANSWER_URL,
@@ -29,6 +30,7 @@ import {
 
 /** The route one action posts to. */
 export function urlOf(request: ActRequest): string {
+  if (isSettingsRequest(request)) return settingsUrlOf(request)
   switch (request.kind) {
     case 'send':
       return SEND_URL
@@ -71,6 +73,7 @@ export function urlOf(request: ActRequest): string {
 
 /** The body one action carries: the server's own four shapes, field for field. */
 export function bodyOf(request: ActRequest): Record<string, unknown> {
+  if (isSettingsRequest(request)) return settingsBodyOf(request)
   switch (request.kind) {
     case 'send':
       return { chat: request.chat, text: request.text }

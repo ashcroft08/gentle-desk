@@ -18,11 +18,13 @@
 //   session that left the index are three typed values, so a screen has one shape
 //   to handle and no page dies on a reject.
 
+import { oneOf, SETTINGS_SHAPE } from './settings/validate'
 import type {
   PhoneFoldersView_Serialize as FoldersView,
   PhoneSavedThreadView_Serialize as SavedThread,
   PhoneSavedView_Serialize as SavedView,
   PhoneSearchView,
+  PhoneSettingsView_Serialize as SettingsView,
   PhoneTreeView,
   WorkspaceFileView,
 } from '../../src/phone/contract'
@@ -187,6 +189,48 @@ export function asSearch(answer: ReadResult<unknown>): SearchRead {
   if (!answer.ok) return answer
   const view = searchViewOf(answer.data)
   return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
+}
+
+const MAX_SETTINGS_DOCUMENT_CHARS = 16 * 1024
+
+/** Whether `value` is the safe settings view (pwa-parity S11, T13b): the
+ *  preference enums, the account statuses and the push devices, strictly. */
+export function settingsViewOf(value: unknown): SettingsView | null {
+  const view = objectOf(value)
+  if (view === null) return null
+  const { ENUMS, terminalPrefsOf, editorPrefsOf, accountRowOf, pushDeviceOf } = SETTINGS_SHAPE
+  if (!oneOf(view.theme, ENUMS.theme) || !oneOf(view.font, ENUMS.font)) return null
+  if (!oneOf(view.font_size, ENUMS.size) || !oneOf(view.notifications, ENUMS.notifications)) return null
+  if (view.language !== null && !oneOf(view.language, ENUMS.language)) return null
+  if (!terminalPrefsOf(view.terminal) || !editorPrefsOf(view.editor)) return null
+  if (!Array.isArray(view.account) || !view.account.every(accountRowOf)) return null
+  const push = objectOf(view.phone_push)
+  if (push === null || typeof push.enabled !== 'boolean' || !Array.isArray(push.devices)) return null
+  if (!push.devices.every(pushDeviceOf)) return null
+  return value as SettingsView
+}
+
+/** Whether `value` is a safe settings document the phone may download or import:
+ *  an object inside the server's body bound (the server validates its fields). */
+export function settingsDocumentOf(value: unknown): Record<string, unknown> | null {
+  const document = objectOf(value)
+  if (document === null) return null
+  try {
+    return JSON.stringify(document).length > MAX_SETTINGS_DOCUMENT_CHARS ? null : document
+  } catch {
+    return null
+  }
+}
+
+/** Parses one picked settings file into its object shape, refusing invalid JSON
+ *  and anything over the bound before anything is posted. */
+export function parseSettingsDocument(text: string): Record<string, unknown> | null {
+  if (typeof text !== 'string' || text.length > MAX_SETTINGS_DOCUMENT_CHARS) return null
+  try {
+    return settingsDocumentOf(JSON.parse(text))
+  } catch {
+    return null
+  }
 }
 
 /** Whether `value` is an object with a `rows` list and a numeric `total`. */

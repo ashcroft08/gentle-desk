@@ -9,7 +9,16 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { savedThread, savedView, savedRow } from '../../src/test-support/phone'
-import { asSearch, get, savedThreadOf, savedViewOf, searchViewOf } from './read'
+import {
+  asSearch,
+  get,
+  parseSettingsDocument,
+  savedThreadOf,
+  savedViewOf,
+  searchViewOf,
+  settingsDocumentOf,
+  settingsViewOf,
+} from './read'
 
 /** One call the fake was handed. */
 interface Call {
@@ -176,5 +185,102 @@ describe('the workspace code search shape (pwa-parity S10, T11)', () => {
       failure: 'refused',
     })
     expect(asSearch({ ok: true, data: SEARCH })).toEqual({ ok: true, data: SEARCH })
+  })
+})
+
+describe('the safe settings view shape (pwa-parity S11, T13b)', () => {
+  const VIEW = {
+    theme: 'dark',
+    font: 'system',
+    font_size: '100',
+    language: 'es',
+    notifications: 'when-unfocused',
+    terminal: {
+      shell: 'auto',
+      font_size: 13,
+      scrollback: 1000,
+      cursor_blink: true,
+      cursor_style: 'block',
+      right_click: 'smart',
+    },
+    editor: {
+      markdown_view: 'preview',
+      font_size: 13,
+      tab_size: 2,
+      word_wrap: false,
+      highlight_limit_kb: 200,
+    },
+    account: [{ name: 'anthropic', status: 'Ready', reason: null }],
+    phone_push: {
+      enabled: true,
+      devices: [
+        {
+          label: 'Android · Chrome',
+          created_at: 1765000000000,
+          last_push_at: null,
+          last_result: { outcome: 'ok', status: null, network: null, at_ms: 1765000001000 },
+        },
+      ],
+    },
+  }
+
+  it('accepts the server answer with every closed enum and push device', () => {
+    expect(settingsViewOf(VIEW)).toEqual(VIEW)
+    expect(settingsViewOf({ ...VIEW, language: null })).toEqual({ ...VIEW, language: null })
+    expect(settingsViewOf({ ...VIEW, phone_push: { enabled: false, devices: [] } })).not.toBeNull()
+  })
+
+  it('refuses wrong shapes, unknown enums and out-of-range preferences', () => {
+    const bads: unknown[] = [
+      null,
+      [],
+      { ...VIEW, theme: 'neon' },
+      { ...VIEW, font: 'comic-sans' },
+      { ...VIEW, font_size: '150' },
+      { ...VIEW, language: 'fr' },
+      { ...VIEW, language: undefined },
+      { ...VIEW, notifications: 'always' },
+      { ...VIEW, terminal: { ...VIEW.terminal, font_size: 9 } },
+      { ...VIEW, terminal: { ...VIEW.terminal, scrollback: 50 } },
+      { ...VIEW, terminal: { ...VIEW.terminal, shell: 'bash' } },
+      { ...VIEW, terminal: { ...VIEW.terminal, cursor_blink: 'yes' } },
+      { ...VIEW, editor: { ...VIEW.editor, tab_size: 3 } },
+      { ...VIEW, editor: { ...VIEW.editor, highlight_limit_kb: 4096 } },
+      { ...VIEW, editor: { ...VIEW.editor, markdown_view: 'html' } },
+      { ...VIEW, account: [{ name: 'anthropic', status: 'Broken', reason: null }] },
+      { ...VIEW, account: [{ name: '', status: 'Ready', reason: null }] },
+      { ...VIEW, phone_push: { enabled: 'yes', devices: [] } },
+      { ...VIEW, phone_push: { enabled: true, devices: [{ label: 'x', created_at: 'now' }] } },
+      {
+        ...VIEW,
+        phone_push: {
+          enabled: true,
+          devices: [{ label: 'x', created_at: 1, last_result: { outcome: 'lost', at_ms: 1 } }],
+        },
+      },
+      {
+        ...VIEW,
+        phone_push: {
+          enabled: true,
+          devices: [{ label: 'x', created_at: 1, last_result: { outcome: 'network', at_ms: 1, network: 'dns' } }],
+        },
+      },
+    ]
+    for (const bad of bads) expect(settingsViewOf(bad), JSON.stringify(bad)).toBeNull()
+  })
+
+  it('accepts only a JSON object inside the size bound as a settings document', () => {
+    const doc = { kind: 'gentle-desk-settings', schema: 1 }
+    expect(settingsDocumentOf(doc)).toEqual(doc)
+    expect(settingsDocumentOf(JSON.parse('{"kind":"gentle-desk-settings"}'))).toEqual({
+      kind: 'gentle-desk-settings',
+    })
+    expect(settingsDocumentOf([])).toBeNull()
+    expect(settingsDocumentOf('a string')).toBeNull()
+    expect(settingsDocumentOf({ pad: 'x'.repeat(16 * 1024) })).toBeNull()
+    expect(parseSettingsDocument(JSON.stringify(doc))).toEqual(doc)
+    expect(parseSettingsDocument('not json')).toBeNull()
+    expect(parseSettingsDocument('[]')).toBeNull()
+    expect(parseSettingsDocument('x'.repeat(16 * 1024 + 1))).toBeNull()
   })
 })

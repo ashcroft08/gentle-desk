@@ -101,6 +101,9 @@ export interface PhoneCopy extends PushCopy, HistoryCopy, FilesCopy {
   lastActive: (age: string) => string
   /** The line the phone says once, after a resume delivered a message. */
   landedSent: string
+  /** The settings row in the inbox and the settings screen's header (T13b). */
+  settings: string
+  openSettings: string
 
   // ------------------------------------------------- the workspace chips (S8)
   /** The chip that filters nothing. */
@@ -165,6 +168,8 @@ const ENGLISH: BaseCopy = {
   backToHistory: 'Back to the history',
   lastActive: (age) => `last active ${age} ago`,
   landedSent: 'It opened on your computer and your message was sent',
+  settings: 'Settings',
+  openSettings: 'Open settings',
 
   all: 'All',
   filterBy: 'Filter by workspace',
@@ -224,6 +229,8 @@ const SPANISH: typeof ENGLISH = {
   backToHistory: 'Volver al historial',
   lastActive: (age) => `última vez hace ${age}`,
   landedSent: 'Se abrió en tu computadora y tu mensaje se envió',
+  settings: 'Ajustes',
+  openSettings: 'Abrir los ajustes',
 
   all: 'Todos',
   filterBy: 'Filtrar por proyecto',

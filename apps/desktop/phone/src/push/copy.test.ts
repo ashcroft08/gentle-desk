@@ -18,3 +18,10 @@ describe('the active card note', () => {
     )
   })
 })
+
+describe('the offer note (T13b)', () => {
+  it('points to the settings screen in the app as well as the computer', () => {
+    expect(pushCopy('es').pushOfferNote).toContain('Ajustes en esta app')
+    expect(pushCopy('en').pushOfferNote).toContain('Settings in this app')
+  })
+})

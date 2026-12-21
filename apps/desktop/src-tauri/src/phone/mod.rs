@@ -110,14 +110,19 @@
 //! - `POST /<prefix>/api/queue/take` — take one queued prompt out of a chat's
 //!   queue and answer its text (pwa-parity S7);
 //! - `POST /<prefix>/api/queue/drop` — drop one queued prompt of a chat.
+//! - The safe settings surface (pwa-parity S11, T13a): `GET api/settings`,
+//!   `GET api/settings/export`, `POST api/settings/import` and the closed
+//!   `POST api/settings/...` preference, reset and phone-push actions.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches a profile, a credential, a terminal, the switch or the
-//! prefix. The config only changes through the two workspace actions (create,
-//! adopt), files are read-only inside a known workspace, each body is bounded,
-//! strict JSON, and read inside the connection's own budget; each action names the
-//! chat it acts on, so the desktop never switches chats because the phone acted;
-//! and the answer says what happened, never what was sent.
+//! prefix. The config changes only through the workspace actions (create, adopt)
+//! and the safe settings actions (theme/font/language/notifications/terminal/
+//! editor, import and phone push enable/remove/test), files are read-only inside
+//! a known workspace, each body is bounded, strict JSON, and read inside the
+//! connection's own budget; each chat action names the chat it acts on, so the
+//! desktop never switches chats because the phone acted; and the answer says what
+//! happened, never what was sent.
 //!
 //! Web Push (web-push S3, T3) adds its own closed pair of writes and one read,
 //! admitted by the same pipeline and refused while the `phone_push` flag is OFF
@@ -176,6 +181,7 @@ mod search;
 mod serve;
 mod server;
 mod service;
+mod settings;
 mod tailnet;
 mod upload;
 pub mod workspace;
@@ -235,6 +241,9 @@ pub use server::{
     STREAM_POLL,
 };
 pub use service::{PruneSink, Service};
+pub use settings::{
+    accounts_of, parse_push_device_id, push_device_id, Settings, SettingsExport, SettingsRead,
+};
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
 pub use upload::MAX_ATTACHMENT_BYTES;
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};

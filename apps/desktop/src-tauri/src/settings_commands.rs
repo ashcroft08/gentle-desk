@@ -36,7 +36,7 @@ pub const SETTINGS_SCHEMA: u32 = 1;
 /// else. `deny_unknown_fields` keeps an import from smuggling anything else in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SettingsFile {
+pub struct SettingsFile {
     kind: String,
     schema: u32,
     theme: Theme,
@@ -65,9 +65,92 @@ pub fn export_settings_from(config: &AppConfig) -> Result<String, String> {
         .map_err(|error| format!("the settings could not be exported: {error}"))
 }
 
+/// A JSON value accepted only when no object in the document repeats a key.
+///
+/// `serde_json::Value` silently keeps the last duplicate key, so the strict
+/// import rule (settings import and the phone's own route) must walk the text
+/// with this guard first and refuse a repeated key anywhere in the document.
+struct UniqueKeys;
+
+impl<'de> serde::Deserialize<'de> for UniqueKeys {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct Visit;
+        impl<'de> serde::de::Visitor<'de> for Visit {
+            type Value = UniqueKeys;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON value without duplicate object keys")
+            }
+
+            fn visit_bool<E>(self, _: bool) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_i64<E>(self, _: i64) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_u64<E>(self, _: u64) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_f64<E>(self, _: f64) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_str<E>(self, _: &str) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_unit<E>(self) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_none<E>(self) -> Result<UniqueKeys, E> {
+                Ok(UniqueKeys)
+            }
+
+            fn visit_some<D>(self, deserializer: D) -> Result<UniqueKeys, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                serde::Deserialize::deserialize(deserializer)
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<UniqueKeys, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                while seq.next_element::<UniqueKeys>()?.is_some() {}
+                Ok(UniqueKeys)
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<UniqueKeys, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut seen = std::collections::HashSet::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if !seen.insert(key) {
+                        return Err(serde::de::Error::custom("a key appears more than once"));
+                    }
+                    let UniqueKeys = map.next_value::<UniqueKeys>()?;
+                }
+                Ok(UniqueKeys)
+            }
+        }
+        deserializer.deserialize_any(Visit)
+    }
+}
+
 /// Parses and validates an exported settings document, answering a clear reason
 /// when it is not a schema-1 gentle-desk settings file.
-fn parse_import(json: &str) -> Result<SettingsFile, String> {
+pub(crate) fn parse_import(json: &str) -> Result<SettingsFile, String> {
+    serde_json::from_str::<UniqueKeys>(json)
+        .map_err(|error| format!("the settings file is not valid JSON: {error}"))?;
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| format!("the settings file is not valid JSON: {error}"))?;
     let Some(object) = value.as_object() else {
@@ -97,7 +180,7 @@ fn parse_import(json: &str) -> Result<SettingsFile, String> {
     Ok(file)
 }
 
-fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Result<(), String> {
+pub(crate) fn validate_terminal(terminal: &TerminalPrefs) -> Result<(), String> {
     if !(TERMINAL_FONT_SIZE_MIN..=TERMINAL_FONT_SIZE_MAX).contains(&terminal.font_size) {
         return Err(format!(
             "terminal font_size {} is out of range ({TERMINAL_FONT_SIZE_MIN}-{TERMINAL_FONT_SIZE_MAX})",
@@ -110,6 +193,10 @@ fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Resul
             terminal.scrollback
         ));
     }
+    Ok(())
+}
+
+pub(crate) fn validate_editor(editor: &EditorPrefs) -> Result<(), String> {
     if !(EDITOR_FONT_SIZE_MIN..=EDITOR_FONT_SIZE_MAX).contains(&editor.font_size) {
         return Err(format!(
             "editor font_size {} is out of range ({EDITOR_FONT_SIZE_MIN}-{EDITOR_FONT_SIZE_MAX})",
@@ -133,8 +220,13 @@ fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Resul
     Ok(())
 }
 
+fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Result<(), String> {
+    validate_terminal(terminal)?;
+    validate_editor(editor)
+}
+
 /// Applies only the safe preferences of `file` to `config` in one edit.
-fn apply_import(config: &mut AppConfig, file: &SettingsFile) -> bool {
+pub(crate) fn apply_import(config: &mut AppConfig, file: &SettingsFile) -> bool {
     let mut changed = false;
     changed |= config.set_theme(file.theme);
     changed |= config.set_font(file.font);
@@ -586,6 +678,19 @@ mod tests {
             Some(&path),
         );
         assert_eq!(failed, Err("the file manager refused".to_owned()));
+    }
+
+    #[test]
+    fn an_import_document_with_a_duplicate_key_is_refused() {
+        let base = export_settings_from(&AppConfig::default()).expect("the export builds");
+        let duplicate_top = base.replace(r#""schema": 1,"#, r#""schema": 1, "schema": 1,"#);
+        assert_ne!(duplicate_top, base);
+        assert!(parse_import(&duplicate_top).is_err());
+        let duplicate_nested =
+            base.replace(r#""terminal": {"#, r#""terminal": { "font_size": 15,"#);
+        assert_ne!(duplicate_nested, base);
+        assert!(parse_import(&duplicate_nested).is_err());
+        assert!(parse_import(&base).is_ok(), "the untouched export parses");
     }
 
     fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {

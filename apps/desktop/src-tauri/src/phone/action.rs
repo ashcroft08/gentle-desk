@@ -6,8 +6,11 @@
 //! An action is not an RPC. Each of the four names ONE reducer intent the desktop
 //! already uses, through [`Actor`], and nothing of the child's protocol travels to
 //! the phone: there is no route here that says a command name, no field that
-//! carries one, and no path that could reach the config, a profile, a credential, a
-//! file, a terminal, the switch or the secret prefix. A new action is a new variant
+//! carries one, and no path that could reach a profile, a credential, a file, a
+//! terminal, the switch or the secret prefix. The safe settings actions (pwa-parity
+//! S11, T13a) are the one deliberate config surface: they parse the desktop's own
+//! fields strictly and reuse its config/phone rules, and none reaches phone access
+//! or prefix rotation. A new action is a new variant
 //! of [`Action`] and a new route, never a parameter of an existing one.
 //!
 //! What each of them MEANS is the app's own answer, never a copy of it: the actor
@@ -55,9 +58,15 @@ use serde::Deserialize;
 use gentle_core::rpc::panel::ReviewScope;
 use gentle_core::rpc::UiAnswer;
 
-use crate::contract::DialogAnswer;
+use crate::contract::{
+    DialogAnswer, EditorPrefsView, FontSizeView, FontView, LanguageView, MarkdownModeView,
+    NotificationsMode, TerminalCursorStyleView, TerminalPrefsView, TerminalRightClickView,
+    TerminalShellView, ThemeView,
+};
+use crate::settings_commands::{self, SettingsFile};
 
 use super::refusal::Refusal;
+use super::settings::Settings;
 use super::upload;
 use crate::images::{DocumentType, Mime};
 
@@ -143,6 +152,20 @@ pub enum Kind {
     /// `POST /<prefix>/api/upload/remove` (phone-attachments S3, S4, S5; T2, T3):
     /// take one pending image or document back off that chat.
     UploadRemove,
+    /// The safe settings actions of pwa-parity S11 (T13a): one path per change,
+    /// each reusing the desktop's own config/phone rules.
+    SettingsImport,
+    SettingsTheme,
+    SettingsFont,
+    SettingsLanguage,
+    SettingsNotifications,
+    SettingsTerminal,
+    SettingsTerminalReset,
+    SettingsEditor,
+    SettingsEditorReset,
+    SettingsPush,
+    SettingsPushRemove,
+    SettingsPushTest,
 }
 
 /// One action the phone asked for, already parsed: the four shapes this module
@@ -266,6 +289,36 @@ pub enum Action {
     /// Take one pending attachment `id` off `chat` (phone-attachments S3, S4,
     /// S5; T2, T3).
     RemoveImage { chat: String, id: String },
+    /// Import one validated schema-1 safe settings document (pwa-parity S11,
+    /// T13a): the desktop's own strict parse/apply rule, never touching
+    /// workspaces, phone flags, window state or credentials.
+    ImportSettings { file: SettingsFile },
+    /// Choose the window's theme (pwa-parity S11, T13a), the desktop's own
+    /// `SetTheme` config edit.
+    SetTheme { theme: ThemeView },
+    /// Choose the family and base text size (pwa-parity S11, T13a).
+    SetFont {
+        font: FontView,
+        font_size: FontSizeView,
+    },
+    /// Choose the language, or clear the stored preference with `None`.
+    SetLanguage { language: Option<LanguageView> },
+    /// Choose when the app notifies (pwa-parity S11, T13a).
+    SetNotifications { mode: NotificationsMode },
+    /// Choose the Terminal preferences (pwa-parity S11, T13a).
+    SetTerminalPrefs { prefs: TerminalPrefsView },
+    /// Reset the Terminal preferences to their defaults.
+    ResetTerminalPrefs,
+    /// Choose the Files / Editor preferences (pwa-parity S11, T13a).
+    SetEditorPrefs { prefs: EditorPrefsView },
+    /// Reset the Files / Editor preferences to their defaults.
+    ResetEditorPrefs,
+    /// Turn the phone's Web Push flag on or off; never the phone access toggle.
+    SetPush { enabled: bool },
+    /// Remove one stored push device by its stable phone id.
+    RemovePushDevice { id: String },
+    /// Send one test push through the existing sender.
+    TestPush,
 }
 
 /// One model a new chat's first message names (pwa-parity S6): the pair the
@@ -455,6 +508,9 @@ pub enum Complaint {
     /// already went out or was taken. Answered as the same bare 404 an unknown
     /// route is.
     NoQueuedPrompt,
+    /// The push device id matches no stored subscription (pwa-parity S11,
+    /// T13a): answered as the same bare 404 an unknown route is.
+    NoPushDevice,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -471,6 +527,9 @@ pub type Actor = Arc<dyn Fn(Action) -> Result<Outcome, Complaint> + Send + Sync>
 #[derive(Default)]
 pub struct Actions {
     actor: Mutex<Option<Actor>>,
+    /// The safe settings read/export cell (pwa-parity S11, T13a), armed with
+    /// the actor so a running server serves the app's live settings.
+    settings: Settings,
 }
 
 impl Actions {
@@ -488,6 +547,11 @@ impl Actions {
     /// Whether anything is armed to run an action.
     pub fn armed(&self) -> bool {
         lock(&self.actor).is_some()
+    }
+
+    /// The safe settings cell this run's server reads (pwa-parity S11, T13a).
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// Run one action, or say that the app has no one to run it yet.
@@ -841,6 +905,93 @@ impl Kind {
                     id: remove.id,
                 })
             }
+            Self::SettingsImport => Ok(Action::ImportSettings {
+                file: settings_commands::parse_import(body).map_err(|_| Refusal::Body)?,
+            }),
+            Self::SettingsTheme => {
+                let body: ThemeBody = parse(body)?;
+                Ok(Action::SetTheme { theme: body.theme })
+            }
+            Self::SettingsFont => {
+                let body: FontBody = parse(body)?;
+                Ok(Action::SetFont {
+                    font: body.font,
+                    font_size: body.font_size,
+                })
+            }
+            Self::SettingsLanguage => {
+                let body: LanguageBody = parse(body)?;
+                let language = match body.language {
+                    serde_json::Value::Null => None,
+                    value => Some(
+                        serde_json::from_value::<LanguageView>(value).map_err(|_| Refusal::Body)?,
+                    ),
+                };
+                Ok(Action::SetLanguage { language })
+            }
+            Self::SettingsNotifications => {
+                let body: NotificationsBody = parse(body)?;
+                Ok(Action::SetNotifications { mode: body.mode })
+            }
+            Self::SettingsTerminal => {
+                let body: TerminalBody = parse(body)?;
+                let prefs = TerminalPrefsView {
+                    shell: body.shell,
+                    font_size: body.font_size,
+                    scrollback: body.scrollback,
+                    cursor_blink: body.cursor_blink,
+                    cursor_style: body.cursor_style,
+                    right_click: body.right_click,
+                };
+                settings_commands::validate_terminal(&crate::bridge::prefs::config_terminal_prefs(
+                    prefs,
+                ))
+                .map_err(|_| Refusal::Body)?;
+                Ok(Action::SetTerminalPrefs { prefs })
+            }
+            Self::SettingsTerminalReset => {
+                parse_empty(body)?;
+                Ok(Action::ResetTerminalPrefs)
+            }
+            Self::SettingsEditor => {
+                let body: EditorBody = parse(body)?;
+                let prefs = EditorPrefsView {
+                    markdown_view: body.markdown_view,
+                    font_size: body.font_size,
+                    tab_size: body.tab_size,
+                    word_wrap: body.word_wrap,
+                    highlight_limit_kb: body.highlight_limit_kb,
+                };
+                settings_commands::validate_editor(&crate::bridge::prefs::config_editor_prefs(
+                    prefs,
+                ))
+                .map_err(|_| Refusal::Body)?;
+                Ok(Action::SetEditorPrefs { prefs })
+            }
+            Self::SettingsEditorReset => {
+                parse_empty(body)?;
+                Ok(Action::ResetEditorPrefs)
+            }
+            Self::SettingsPush => {
+                let body: PushBody = parse(body)?;
+                Ok(Action::SetPush {
+                    enabled: body.enabled,
+                })
+            }
+            Self::SettingsPushRemove => {
+                let body: PushRemoveBody = parse(body)?;
+                if body.id.is_empty()
+                    || body.id.chars().count() > 256
+                    || body.id.chars().any(char::is_control)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::RemovePushDevice { id: body.id })
+            }
+            Self::SettingsPushTest => {
+                parse_empty(body)?;
+                Ok(Action::TestPush)
+            }
         }
     }
 }
@@ -911,6 +1062,7 @@ impl Complaint {
             Self::WorkspaceExists => Refusal::WorkspaceExists,
             Self::WorkspaceFailed => Refusal::WorkspaceFailed,
             Self::NoQueuedPrompt => Refusal::QueuedPrompt,
+            Self::NoPushDevice => Refusal::PushDevice,
         }
     }
 }
@@ -1126,6 +1278,90 @@ struct UploadBody {
 struct UploadRemoveBody {
     chat: String,
     id: String,
+}
+
+/// One `api/settings/theme` body (pwa-parity S11, T13a).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeBody {
+    theme: ThemeView,
+}
+
+/// One `api/settings/font` body (pwa-parity S11, T13a): the desktop's own
+/// `font`/`font_size` pair; `size` is accepted as the compact spelling of the
+/// same field.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FontBody {
+    font: FontView,
+    #[serde(alias = "size")]
+    font_size: FontSizeView,
+}
+
+/// One `api/settings/language` body: `"en"`, `"es"` or `null` to clear the
+/// stored preference.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LanguageBody {
+    language: serde_json::Value,
+}
+
+/// One `api/settings/notifications` body.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotificationsBody {
+    mode: NotificationsMode,
+}
+
+/// One `api/settings/terminal` body: the desktop's own Terminal preferences.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TerminalBody {
+    shell: TerminalShellView,
+    font_size: u32,
+    scrollback: u32,
+    cursor_blink: bool,
+    cursor_style: TerminalCursorStyleView,
+    right_click: TerminalRightClickView,
+}
+
+/// One `api/settings/editor` body: the desktop's own Files / Editor preferences.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditorBody {
+    markdown_view: MarkdownModeView,
+    font_size: u32,
+    tab_size: u32,
+    word_wrap: bool,
+    highlight_limit_kb: u32,
+}
+
+/// One `api/settings/push` body.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushBody {
+    enabled: bool,
+}
+
+/// One `api/settings/push/remove` body.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushRemoveBody {
+    id: String,
+}
+
+/// The empty strict body of the reset and test-push routes: `{}` and nothing
+/// else. Parsed as a JSON object explicitly so an empty array is refused too.
+fn parse_empty(body: &str) -> Result<(), Refusal> {
+    let value: serde_json::Value = parse(body)?;
+    let Some(object) = value.as_object() else {
+        return Err(Refusal::Body);
+    };
+    if object.is_empty() {
+        Ok(())
+    } else {
+        Err(Refusal::Body)
+    }
 }
 
 /// The contract's answer shape as the child's protocol takes it, one to one: the

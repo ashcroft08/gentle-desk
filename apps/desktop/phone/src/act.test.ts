@@ -792,3 +792,87 @@ describe('the review-mode switch (pwa-parity S9)', () => {
     })
   })
 })
+
+describe('the safe settings actions (pwa-parity S11, T13b)', () => {
+  const TERMINAL = {
+    shell: 'auto' as const,
+    font_size: 13,
+    scrollback: 1000,
+    cursor_blink: true,
+    cursor_style: 'block' as const,
+    right_click: 'smart' as const,
+  }
+  const EDITOR = {
+    markdown_view: 'preview' as const,
+    font_size: 13,
+    tab_size: 2,
+    word_wrap: false,
+    highlight_limit_kb: 200,
+  }
+
+  it('posts every preference action to its exact route and body, then reads ok:true', async () => {
+    const cases: { request: ActRequest; url: string; body: string }[] = [
+      { request: { kind: 'settingsTheme', theme: 'light' }, url: 'api/settings/theme', body: '{"theme":"light"}' },
+      {
+        request: { kind: 'settingsFont', font: 'georgia', font_size: '125' },
+        url: 'api/settings/font',
+        body: '{"font":"georgia","font_size":"125"}',
+      },
+      { request: { kind: 'settingsLanguage', language: null }, url: 'api/settings/language', body: '{"language":null}' },
+      { request: { kind: 'settingsLanguage', language: 'en' }, url: 'api/settings/language', body: '{"language":"en"}' },
+      { request: { kind: 'settingsNotifications', mode: 'off' }, url: 'api/settings/notifications', body: '{"mode":"off"}' },
+      { request: { kind: 'settingsTerminal', prefs: TERMINAL }, url: 'api/settings/terminal', body: JSON.stringify(TERMINAL) },
+      { request: { kind: 'settingsTerminalReset' }, url: 'api/settings/terminal/reset', body: '{}' },
+      { request: { kind: 'settingsEditor', prefs: EDITOR }, url: 'api/settings/editor', body: JSON.stringify(EDITOR) },
+      { request: { kind: 'settingsEditorReset' }, url: 'api/settings/editor/reset', body: '{}' },
+      { request: { kind: 'settingsPush', enabled: false }, url: 'api/settings/push', body: '{"enabled":false}' },
+      {
+        request: { kind: 'settingsPushRemove', id: 'Android · Chrome|1765000000000' },
+        url: 'api/settings/push/remove',
+        body: '{"id":"Android · Chrome|1765000000000"}',
+      },
+      { request: { kind: 'settingsPushTest' }, url: 'api/settings/push/test', body: '{}' },
+      {
+        request: { kind: 'settingsImport', document: { kind: 'gentle-desk-settings', schema: 1 } },
+        url: 'api/settings/import',
+        body: '{"kind":"gentle-desk-settings","schema":1}',
+      },
+    ]
+    for (const entry of cases) {
+      answering(200, '{"ok":true}')
+      expect(await perform(entry.request)).toEqual({ ok: true, queued: false, stopped: false })
+      expect(calls).toHaveLength(1)
+      expect(calls[0].url).toBe(entry.url)
+      expect(calls[0].init.method).toBe('POST')
+      expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+      expect(calls[0].init.body).toBe(entry.body)
+    }
+  })
+
+  it('accepts only an answer with ok:true, and maps settings refusals to typed failures', async () => {
+    for (const body of ['{"ok":false}', '{}', '{"ok":"true"}', 'not json']) {
+      answering(200, body)
+      expect(await perform({ kind: 'settingsTheme', theme: 'dark' })).toEqual({
+        ok: false,
+        failure: 'refused',
+        status: 200,
+      })
+    }
+    for (const [status, failure, request] of [
+      [400, 'refused', { kind: 'settingsImport', document: { kind: 'x' } }],
+      [403, 'forbidden', { kind: 'settingsTheme', theme: 'dark' }],
+      [404, 'gone', { kind: 'settingsPushRemove', id: 'Android|1' }],
+      [429, 'tooMany', { kind: 'settingsPushTest' }],
+      [503, 'unavailable', { kind: 'settingsPushTest' }],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform(request as ActRequest)).toEqual({ ok: false, failure, status })
+    }
+    unreachable()
+    expect(await perform({ kind: 'settingsPush', enabled: true })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})

@@ -220,3 +220,15 @@ describe('the tuning sheet (pwa-parity S9 design)', () => {
     expect(tune.indexOf('copy.close')).toBeGreaterThan(tune.indexOf('pwa-tune-acts'))
   })
 })
+
+describe('the safe settings screen (pwa-parity S11, T13b)', () => {
+  it('draws mobile cards on the surface with 44px targets and existing tokens', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-card')).toContain('var(--surface)')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-select')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-toggle')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-btn')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-switch[data-on=\'true\']')).toContain('var(--accent)')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-ok')).toContain('var(--success)')
+    expect(ruleIn(PHONE_CSS, '.pwa-settings-error')).toContain('var(--danger)')
+  })
+})

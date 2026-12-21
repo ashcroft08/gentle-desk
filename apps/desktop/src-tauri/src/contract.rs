@@ -521,6 +521,45 @@ impl Default for PhoneView {
     }
 }
 
+/// One provider the phone's Settings account section lists (pwa-parity S11,
+/// T13a): the same name, status and reason the desktop Account pane draws, and
+/// never a value, key, token or account identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneAccountView {
+    pub name: String,
+    pub status: ProviderStatusView,
+    /// The shell's own reason, when it gave one without a machine path.
+    pub reason: Option<String>,
+}
+
+/// The phone's view of Web Push (pwa-parity S11, T13a): whether the flag is ON
+/// and the stored devices, in the same safe device view Settings draws. The
+/// endpoint, browser keys and VAPID key never travel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhonePushSettingsView {
+    pub enabled: bool,
+    pub devices: Vec<PhonePushDeviceView>,
+}
+
+/// The phone's safe Settings view (pwa-parity S11, T13a): the current
+/// preferences, account status names only and phone push status/devices.
+///
+/// Deliberately absent: the config folder, any absolute path, the secret
+/// prefix, phone access state, and every credential or key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneSettingsView {
+    pub theme: ThemeView,
+    pub font: FontView,
+    pub font_size: FontSizeView,
+    pub language: Option<LanguageView>,
+    pub notifications: NotificationsMode,
+    pub terminal: TerminalPrefsView,
+    pub editor: EditorPrefsView,
+    /// Provider names, status and sanitized reasons only.
+    pub account: Vec<PhoneAccountView>,
+    pub phone_push: PhonePushSettingsView,
+}
+
 // ---------------------------------------------------------------------------
 // The phone's own contract (phone-access S4, T2): the snapshots the three GET
 // streams carry to the PWA. Nothing of them is drawn by the window, and nothing

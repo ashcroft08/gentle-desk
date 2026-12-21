@@ -31,13 +31,14 @@
   import { createLook } from './look.svelte'
   import PushBell from './push/PushBell.svelte'
   import { createReads } from './reads.svelte'
-  import { HISTORY, isStream } from './routes'
+  import { HISTORY, isStream, SETTINGS } from './routes'
   import AgentScreen from './screens/Agent.svelte'
   import ChatBody from './screens/ChatBody.svelte'
   import ChatOptions from './screens/ChatOptions.svelte'
   import History from './screens/History.svelte'
   import Inbox from './screens/Inbox.svelte'
   import Saved from './screens/Saved.svelte'
+  import Settings from './screens/Settings.svelte'
   import { createShell } from './shell.svelte'
 
   const shell = createShell()
@@ -124,17 +125,9 @@
   })
   /** The title and the line under it, per screen. */
   const head = $derived(
-    headOf(route, {
-      copy,
-      language,
-      now: shell.now,
-      label: chips.label,
-      inbox,
-      chat,
-      agent,
-      saved,
-      thread,
-    }),
+    route.kind === 'settings'
+      ? { title: copy.settings, context: null, back: copy.backToChats }
+      : headOf(route, { copy, language, now: shell.now, label: chips.label, inbox, chat, agent, saved, thread }),
   )
   /**
    * Whether the connection is up, for the band: the stream's own word on a
@@ -192,6 +185,7 @@
       onOptions={openOptions}
       onOpen={(row) => shell.move({ kind: 'chat', chat: row.id, view: 'chat' }, true)}
       onHistory={() => shell.move(HISTORY, true)}
+      onSettings={() => shell.move(SETTINGS, true)}
     />
   {:else if route.kind === 'history'}
     <History
@@ -219,6 +213,8 @@
       onReload={shell.reload}
       onOpenAgent={shell.openAgent}
     />
+  {:else if route.kind === 'settings'}
+    <Settings {language} />
   {:else if agent === null}
     <p class="pwa-empty">{copy.agentGone}</p>
   {:else}

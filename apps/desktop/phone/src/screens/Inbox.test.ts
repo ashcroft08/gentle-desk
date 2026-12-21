@@ -220,6 +220,24 @@ describe('the row that opens the history', () => {
 
     expect(screen.getByRole('button', { name: 'Abrir el historial, 64 conversaciones' })).toBeTruthy()
   })
+
+  it('offers the settings row under the history row (T13b)', async () => {
+    const onSettings = vi.fn()
+    render(Inbox, {
+      chats: [],
+      total: 0,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+      onSettings,
+    })
+
+    const row = screen.getByRole('button', { name: 'Abrir los ajustes' })
+    expect(row.textContent).toContain('Ajustes')
+    expect(row.classList.contains('pwa-settings-row')).toBe(true)
+    await fireEvent.click(row)
+    expect(onSettings).toHaveBeenCalledTimes(1)
+  })
 })
 
 // S8: one chip narrows the cards, and the ONE thing it never hides is the chat that

@@ -42,13 +42,17 @@ use gentle_core::rpc::UiAnswer;
 use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
-use crate::contract::{PhoneComposerView, PhoneModelView, PhoneView, ViewState};
+use crate::contract::{
+    NotificationsMode, PhoneComposerView, PhoneModelView, PhonePushSettingsView, PhoneSettingsView,
+    PhoneView, ViewState,
+};
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, ComposerIndex, Files, KnownWorkspace, NewAttachment,
-    NewModel, Open, Outcome, SavedFiles, SavedIndex, SavedIndexView, SavedSession, StoreOutcome,
-    Topic, UploadKind, WorkspaceIndex,
+    accounts_of, workspace, Action, Actor, Complaint, ComposerIndex, Files, KnownWorkspace,
+    NewAttachment, NewModel, Open, Outcome, Refusal, SavedFiles, SavedIndex, SavedIndexView,
+    SavedSession, SettingsExport, SettingsRead, StoreOutcome, Topic, UploadKind, WorkspaceIndex,
 };
+use crate::settings::{FileRead, ProviderProbe, SettingsSeams};
 use crate::workspace_remove::CloseFirst;
 
 /// What a new chat created from the phone waits to apply once its child is up
@@ -165,6 +169,60 @@ pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
     arm_phone_saved(holder);
     arm_phone_workspaces(holder);
     arm_phone_composer(holder);
+    arm_phone_settings(holder);
+}
+
+/// Installs the safe settings read and document export (pwa-parity S11, T13a)
+/// on the cell the running server shares through its actions. The auth read
+/// reuses the desktop's own `settings::auth_view` rule over the process
+/// environment, with both failure seams worded without a machine path so the
+/// phone answer never carries one.
+fn arm_phone_settings(holder: &Arc<AppStateHolder>) {
+    let seams = SettingsSeams::new();
+    let files = safe_auth_files(seams.files);
+    let probe = safe_provider_probe(seams.probe);
+    let auth = seams.paths.auth;
+    let weak = Arc::downgrade(holder);
+    let read: SettingsRead = Arc::new(move || match weak.upgrade() {
+        Some(holder) => Ok(holder.phone_settings_view(&files, auth.as_deref(), &probe)),
+        None => Err(Refusal::SettingsUnavailable),
+    });
+    let weak = Arc::downgrade(holder);
+    let export: SettingsExport = Arc::new(move || match weak.upgrade() {
+        Some(holder) => crate::settings_commands::export_settings_from(&holder.config_value())
+            .map_err(|_| Refusal::SettingsUnavailable),
+        None => Err(Refusal::SettingsUnavailable),
+    });
+    holder.phone().actions().settings().arm(read, export);
+}
+
+fn safe_auth_files(files: FileRead) -> FileRead {
+    Arc::new(move |path, language| match files(path, language) {
+        Ok(text) => Ok(text),
+        Err(_) => Err(match language {
+            Language::En => "the auth store could not be read".to_owned(),
+            Language::Es => "no se pudo leer el almacén de autenticación".to_owned(),
+        }),
+    })
+}
+
+fn safe_provider_probe(probe: ProviderProbe) -> ProviderProbe {
+    Arc::new(move |provider, language| match probe(provider, language) {
+        Ok(answer) => Ok(answer),
+        Err(_) => Err(match language {
+            Language::En => "the shell's auth check could not run".to_owned(),
+            Language::Es => "no se pudo ejecutar la comprobación de gentle-shell".to_owned(),
+        }),
+    })
+}
+
+fn view_notifications(mode: gentle_runtime::app_config::Notifications) -> NotificationsMode {
+    match mode {
+        gentle_runtime::app_config::Notifications::WhenUnfocused => {
+            NotificationsMode::WhenUnfocused
+        }
+        gentle_runtime::app_config::Notifications::Off => NotificationsMode::Off,
+    }
 }
 
 /// Installs the app's composer catalog (pwa-parity S6): what the phone's
@@ -242,6 +300,7 @@ pub fn arm_phone_actions(holder: &Arc<AppStateHolder>) {
         None => Err(Complaint::NotReady),
     });
     holder.phone().actions().arm(actor);
+    arm_phone_settings(holder);
     let prune_holder = Arc::downgrade(holder);
     holder
         .phone()
@@ -405,6 +464,95 @@ impl CloseFirst for PhoneClose<'_> {
 }
 
 impl AppStateHolder {
+    /// The safe settings view for `GET api/settings` (pwa-parity S11, T13a):
+    /// the config's safe preferences, the desktop auth rule's provider names and
+    /// statuses (sanitized) and the push flag/devices, with no path or secret.
+    fn phone_settings_view(
+        &self,
+        files: &FileRead,
+        auth: Option<&std::path::Path>,
+        probe: &ProviderProbe,
+    ) -> PhoneSettingsView {
+        let config = self.config_value();
+        let language = self.language();
+        let account = accounts_of(crate::settings::auth_view(files, auth, probe, language));
+        let phone = self.phone_view();
+        PhoneSettingsView {
+            theme: crate::phone::view_theme(config.theme),
+            font: super::font::view_font(config.font),
+            font_size: super::font::view_font_size(config.font_size),
+            language: config.language.map(crate::phone::view_language),
+            notifications: view_notifications(config.notifications),
+            terminal: super::prefs::view_terminal_prefs(config.terminal),
+            editor: super::prefs::view_editor_prefs(config.editor),
+            account,
+            phone_push: PhonePushSettingsView {
+                enabled: config.phone_push,
+                devices: phone.push_devices,
+            },
+        }
+    }
+
+    /// Applies one settings action through the same holder methods the desktop's
+    /// config intents and phone push intents call (pwa-parity S11, T13a).
+    fn settings_action(&self, action: Action) -> Result<Outcome, Complaint> {
+        match action {
+            Action::ImportSettings { file } => {
+                self.update_config(|config| crate::settings_commands::apply_import(config, &file));
+            }
+            Action::SetTheme { theme } => {
+                self.set_theme(theme);
+            }
+            Action::SetFont { font, font_size } => {
+                self.set_font(font, font_size);
+            }
+            Action::SetLanguage { language } => match language {
+                Some(language) => {
+                    self.set_language(language);
+                }
+                None => {
+                    self.update_config(|config| config.language.take().is_some());
+                }
+            },
+            Action::SetNotifications { mode } => {
+                self.set_notifications(mode);
+            }
+            Action::SetTerminalPrefs { prefs } => {
+                self.set_terminal_prefs(prefs);
+            }
+            Action::ResetTerminalPrefs => {
+                self.reset_terminal_prefs();
+            }
+            Action::SetEditorPrefs { prefs } => {
+                self.set_editor_prefs(prefs);
+            }
+            Action::ResetEditorPrefs => {
+                self.reset_editor_prefs();
+            }
+            Action::SetPush { enabled } => {
+                self.set_phone_push(enabled);
+            }
+            Action::RemovePushDevice { id } => {
+                let Some((label, created_at)) = crate::phone::parse_push_device_id(&id) else {
+                    return Err(Complaint::NoPushDevice);
+                };
+                let exists = self.phone_view().push_devices.iter().any(|device| {
+                    device.label == label && device.created_at as u64 == created_at as u64
+                });
+                if !exists {
+                    return Err(Complaint::NoPushDevice);
+                }
+                self.remove_phone_push_device(&label, created_at);
+            }
+            Action::TestPush => {
+                self.test_phone_push();
+            }
+            _ => return Err(Complaint::NotReady),
+        }
+        self.push_phone();
+        Ok(Outcome::Synced)
+    }
+
     /// One action of the phone, folded through the app's own rules (phone-access
     /// S6 P2, T4).
     ///
@@ -422,6 +570,9 @@ impl AppStateHolder {
     /// commands go to the armed runner, which starts a worker per command: this
     /// thread never waits on a child's pipe.
     pub fn phone_action(&self, action: Action) -> Result<Outcome, Complaint> {
+        if is_settings_action(&action) {
+            return self.settings_action(action);
+        }
         let (chat, intent, fallback) = match self.plan_action(action)? {
             Plan::Done(outcome) => return Ok(outcome),
             Plan::SendWhenReady {
@@ -853,6 +1004,20 @@ impl AppStateHolder {
                 chat: self.phone_chat(&chat)?,
                 id,
             }),
+            // Settings actions are applied by `settings_action` before the chat
+            // plan is reached; this arm keeps the match exhaustive.
+            Action::ImportSettings { .. }
+            | Action::SetTheme { .. }
+            | Action::SetFont { .. }
+            | Action::SetLanguage { .. }
+            | Action::SetNotifications { .. }
+            | Action::SetTerminalPrefs { .. }
+            | Action::ResetTerminalPrefs
+            | Action::SetEditorPrefs { .. }
+            | Action::ResetEditorPrefs
+            | Action::SetPush { .. }
+            | Action::RemovePushDevice { .. }
+            | Action::TestPush => Err(Complaint::NotReady),
         }
     }
 
@@ -2061,6 +2226,24 @@ fn takes(asked: &Dialog, answer: &UiAnswer) -> bool {
                 UiAnswer::Value(_)
             )
             | (_, UiAnswer::Cancelled)
+    )
+}
+
+fn is_settings_action(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::ImportSettings { .. }
+            | Action::SetTheme { .. }
+            | Action::SetFont { .. }
+            | Action::SetLanguage { .. }
+            | Action::SetNotifications { .. }
+            | Action::SetTerminalPrefs { .. }
+            | Action::ResetTerminalPrefs
+            | Action::SetEditorPrefs { .. }
+            | Action::ResetEditorPrefs
+            | Action::SetPush { .. }
+            | Action::RemovePushDevice { .. }
+            | Action::TestPush
     )
 }
 

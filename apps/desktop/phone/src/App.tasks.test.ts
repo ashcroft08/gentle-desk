@@ -7,7 +7,7 @@ import '../../src/test-support/dom-env'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agent, agents, chat, detail, message, todoItem, todoView } from '../../src/test-support/phone'
+import { agent, agents, chat, detail, inbox, message, todoItem, todoView } from '../../src/test-support/phone'
 import App from './App.svelte'
 
 const streams = vi.hoisted(
@@ -71,6 +71,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   window.location.hash = ''
 })
 
@@ -160,5 +161,45 @@ describe('the conversation screen (T3)', () => {
     expect(window.location.hash).toBe('#/chat/chat-one/agents')
     expect(screen.getByRole('heading', { name: 'En marcha' })).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
+describe('the settings entry (pwa-parity S11, T13b)', () => {
+  it('opens #/settings from the inbox row and the header arrow returns to the inbox', async () => {
+    const settingsView = {
+      theme: 'dark',
+      font: 'system',
+      font_size: '100',
+      language: 'es',
+      notifications: 'when-unfocused',
+      terminal: { shell: 'auto', font_size: 13, scrollback: 1000, cursor_blink: true, cursor_style: 'block', right_click: 'smart' },
+      editor: { markdown_view: 'preview', font_size: 13, tab_size: 2, word_wrap: false, highlight_limit_kb: 200 },
+      account: [],
+      phone_push: { enabled: false, devices: [] },
+    }
+    vi.stubGlobal('fetch', async (url: string) => {
+      const body =
+        url === 'api/settings'
+          ? settingsView
+          : { rows: [], total: 0, workspaces: [], chrome: { language: 'es', theme: 'dark' } }
+      return { ok: true, status: 200, json: async () => body } as Response
+    })
+    window.location.hash = ''
+    render(App)
+    await settle()
+    streams.at(-1)?.handlers.onLive(true)
+    streams.at(-1)?.handlers.onSnapshot(JSON.stringify(inbox([])))
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Abrir los ajustes' }))
+    await settle()
+    expect(window.location.hash).toBe('#/settings')
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Apariencia' })).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Volver a los chats' }))
+    await settle()
+    expect(window.location.hash).toBe('#/')
+    expect(screen.getByRole('heading', { level: 1, name: 'Chats' })).toBeTruthy()
   })
 })
