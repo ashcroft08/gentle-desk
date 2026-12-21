@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The conversation's Files tab (pwa-parity S10): the chat's workspace file tree
-  // as a flat mobile list, a client-side filter over the relative paths, and the
-  // read-only viewer one tap away. The tree is asked once per chat/workspace and
-  // every in-flight answer is dropped when the chat or workspace changes.
+  // The conversation's Files tab (pwa-parity S10): the chat's workspace as a
+  // collapsible folder tree like the desktop explorer, a flat search over the
+  // relative paths, and the read-only viewer one tap away.
   import { onDestroy } from 'svelte'
   import type { PhoneChatDetailView_Serialize as Detail } from '../../../src/phone/contract'
   import { treeUrl } from '../api'
   import CodeSearch from '../files/CodeSearch.svelte'
+  import FileTree from '../files/FileTree.svelte'
   import FileViewer from '../files/FileViewer.svelte'
   import type { FilesCopy } from '../files/copy'
   import { filterFiles } from '../files/logic'
@@ -86,7 +86,8 @@
   })
 
   const files = $derived(tree?.files ?? [])
-  const shown = $derived(filterFiles(files, query))
+  const searching = $derived(query.trim() !== '')
+  const shown = $derived(searching ? filterFiles(files, query) : files)
 
   function openResult(path: string, line: number): void {
     selected = path
@@ -162,8 +163,17 @@
           <p class="pwa-files-note">{copy.truncated}</p>
         {/if}
         <p class="pwa-files-count">{copy.count(shown.length, files.length)}</p>
-        {#if shown.length === 0}
+        {#if searching && shown.length === 0}
           <p class="pwa-empty">{copy.noMatches}</p>
+        {:else if !searching}
+          <FileTree
+            {files}
+            {copy}
+            onOpen={(path) => {
+              selected = path
+              viewerLine = null
+            }}
+          />
         {:else}
           <ul class="pwa-files-list" aria-label={copy.files}>
             {#each shown as path (path)}
