@@ -1,4 +1,4 @@
-// The phone's four screens, as one hash route (phone-access S5).
+// The phone's screens and chat views, as one hash route (phone-access S5).
 //
 // A HASH route and not a history one, for three reasons that belong to this
 // build: the shell is one document served under a secret prefix that may change,

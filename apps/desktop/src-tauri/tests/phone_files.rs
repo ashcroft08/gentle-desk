@@ -629,6 +629,37 @@ fn folders_list_the_home_folder_when_no_workspace_is_named() {
     }
 }
 
+#[test]
+fn file_round_trips_marked_paths_and_refuses_trailing_space_dots() {
+    let phone = Phone::start();
+    let root = phone.dir.path().join("marked");
+    std::fs::create_dir_all(root.join("docs")).expect("the folder");
+    let name = "gu\u{ed}a #1 50%.md";
+    std::fs::write(root.join("docs").join(name), "# Hola\n").unwrap();
+    std::fs::write(root.join("plain.txt"), "x").unwrap();
+    phone.workspace(&root);
+    let id = phone.workspace_id("marked");
+
+    // A relative path with a space, '#', '%' and non-ASCII survives the
+    // percent-encoding the phone sends, and the answer names the same path.
+    let tail = format!(
+        "/api/file?workspace={id}&path={}",
+        enc(&format!("docs/{name}"))
+    );
+    let answer = phone.get(&tail);
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let body = json_of(&answer);
+    assert_eq!(body["path"].as_str(), Some(format!("docs/{name}").as_str()));
+    assert_eq!(body["content"].as_str(), Some("# Hola\n"));
+
+    // A segment with a trailing space after dots is still not a traversal.
+    for raw in ["a/.. ", ".. /plain.txt", "docs/.. /", "docs/./x"] {
+        let refused = phone.get(&format!("/api/file?workspace={id}&path={}", enc(raw)));
+        assert_eq!(status_of(&refused), 404, "`{raw}`: `{refused}`");
+        assert_eq!(body_of(&refused), "not found", "`{raw}`");
+    }
+}
+
 // ------------------------------------------------------------- adopt
 
 #[test]

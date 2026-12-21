@@ -273,6 +273,30 @@ describe('the read-only file viewer', () => {
     expect(document.querySelector('.pwa-code')).toBeNull()
   })
 
+  it('sanitizes raw html from a markdown file', async () => {
+    serving((url) =>
+      url.startsWith('api/tree')
+        ? ok({ files: ['docs/raw.md'], truncated: false })
+        : ok(
+            file({
+              path: 'docs/raw.md',
+              content: '# T\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\nok',
+              size: 70,
+            }),
+          ),
+    )
+    page()
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'docs/raw.md' }))
+    await settle()
+
+    const md = document.querySelector('.pwa-file-md') as HTMLElement
+    expect(md).toBeTruthy()
+    expect(md.querySelector('script')).toBeNull()
+    expect(md.innerHTML).not.toContain('onerror')
+    expect(md.textContent).toContain('ok')
+  })
+
   it('notes a binary file instead of drawing its bytes', async () => {
     serving((url) =>
       url.startsWith('api/tree')
