@@ -1,0 +1,36 @@
+direction: right
+
+webview: "Svelte view\napps/desktop/src/{sidebar,thread,composer,panel,settings,phone,...}" { shape: rectangle }
+bridge: "Bridge commands & contract\nlib.rs, contract.rs, commands.rs, bridge.ts + bindings.ts" { shape: rectangle }
+reducers: "State reducers\ncrates/app/**, gentle-core chat/rpc" { shape: rectangle }
+chat_children: "Chat children\nruntime/chat_runtime, backend/chat_host, process, launcher" { shape: rectangle }
+session_index: "Session index & refresh\nbackend/session_index, session_watch, session_cache, runtime/session_refresh" { shape: rectangle }
+panel: "Status panel & review\ncore/rpc/panel, bridge review, src/panel" { shape: rectangle }
+settings_profiles: "Settings & profiles\nsettings.rs, runtime/profiles, runtime/session_profile, src/settings, src/profile" { shape: rectangle }
+phone_bridge: "Phone bridge\nservice, server, access, action, projection, saved, files, search, settings, push, diagram" { shape: rectangle }
+pwa: "Phone PWA\napps/desktop/phone" { shape: rectangle }
+terminal: "Terminal\nterminal_session.rs (PTY), terminal.rs, update_run.rs, src/panel terminal tabs" { shape: rectangle }
+files_search: "Workspace files & search\nworkspace_files.rs, workspace_search.rs, workspace_*.rs" { shape: rectangle }
+notifications: "Notifications\nnotification_commands.rs, notification_sound.rs, runtime/notifications.rs, phone/push" { shape: rectangle }
+updater: "Updater & release\nrelease.rs, tauri-plugin-updater, src/update, src/whats-new" { shape: rectangle }
+integrations: "Integrations\nengram_commands.rs, d2_commands.rs, voice bridge commands" { shape: rectangle }
+os: "OS & child processes\nfiles, sessions, PTYs, opener, clipboard, notifications, recycle bin" { shape: cylinder }
+
+webview -> bridge: "UiIntent / commands via bindings.ts; ViewState + typed events"
+bridge -> reducers: "folds intents and child events; ViewState slices"
+bridge -> chat_children: "per-chat commands off the UI thread"
+bridge -> session_index: "startup, refresh passes, windowed session list"
+bridge -> panel: "panel reads and review change commands"
+bridge -> settings_profiles: "snapshots, config edits, settings files watch"
+bridge -> phone_bridge: "switch/prefix, action actor, projections, settings read"
+phone_bridge -> pwa: "embedded shell, SSE snapshots, strict-JSON actions"
+bridge -> terminal: "terminal_start/write/resize/close, open_terminal"
+bridge -> files_search: "tree, read, write_file, workspace search"
+bridge -> notifications: "policy, sounds, system notification, push moments"
+bridge -> updater: "release manifest fetch, in-app update runs"
+bridge -> integrations: "Engram, D2, voice commands"
+reducers -> chat_children: "ChatCommand effects returned by folds"
+chat_children -> os: "spawns gentle-shell; kills process tree"
+session_index -> os: "reads and watches session JSONL files"
+files_search -> os: "reads workspace files"
+terminal -> os: "PTY shells in workspace folders"

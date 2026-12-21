@@ -1,0 +1,24 @@
+direction: right
+
+maintainer: Maintainer (desktop user) { shape: person }
+phone: Phone PWA (browser or home-screen app) { shape: rectangle }
+desk: Gentle Shell Desktop { shape: package }
+
+gentle_shell: "gentle-shell / pi (child processes)" { shape: package }
+tailscale: Tailscale (tailnet + serve) { shape: cloud }
+github: "GitHub Releases (installer + latest.json)" { shape: cloud }
+engram: "Engram (local HTTP API + CLI)" { shape: cylinder }
+d2cli: "D2 CLI (installed on the computer)" { shape: package }
+os: "Windows OS (WebView2, clipboard, opener, PTY, notifications, trash)" { shape: rectangle }
+
+maintainer -> desk: "workspaces, chats, terminal, settings"
+maintainer -> tailscale: "runs tailscale serve once"
+maintainer -> phone: "opens and uses the PWA"
+phone -> tailscale: "HTTPS to the MagicDNS root"
+tailscale -> desk: "proxies 127.0.0.1:47480/<prefix> with Tailscale-User-Login"
+desk -> gentle_shell: "spawns --mode rpc per chat; auth check, --version, update"
+desk -> github: "GET latest.json; signed updater install"
+desk -> engram: "local reads; CLI hard-deletes"
+desk -> d2cli: "D2 version probe; renders diagrams for the phone"
+desk -> os: "dialogs, links, clipboard, PTY, notifications, recycle bin"
+desk -> tailscale: "reads status and serve JSON; never drives it"
