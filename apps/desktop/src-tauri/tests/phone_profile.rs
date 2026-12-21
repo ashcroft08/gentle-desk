@@ -686,7 +686,7 @@ fn apply_notices_and_answers_propagate_verbatim_without_a_token() {
     assert!(snapshot["profile"]["apply_confirmation"].is_null());
 
     let notes = [
-        "el Gentleman applied profile \"team\" â€” 0 agents updated.\nNew routing takes effect on the next subagent launch.",
+        "el Gentleman applied profile \"team\" — 0 agents updated.\nNew routing takes effect on the next subagent launch.",
         "anthropic/claude-sonnet-4 is not in the model catalog; this session keeps its current model.",
     ];
     phone.note_apply(B, &applied(&notes));

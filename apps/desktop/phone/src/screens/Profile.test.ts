@@ -423,3 +423,36 @@ describe('the Profile tab loading, empty and retry states', () => {
     expect((screen.getByRole('button', { name: ES.refresh }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
+
+describe('the Profile tab confirmation and answer regressions', () => {
+  it('shows a new confirmation again after Cancel even when the prompt text is identical', async () => {
+    const calls = recorder()
+    const view = page({ profile: phoneProfile({ apply_confirmation: CONFIRMATION }), act: calls.act })
+    await settle()
+    await fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: ES.apply.confirmCancel }),
+    )
+    await settle()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: ES.applyAction }))
+    await settle()
+    await view.rerender(
+      viewProps({ profile: phoneProfile({ apply_confirmation: CONFIRMATION }), act: calls.act }),
+    )
+    await settle()
+    expect(screen.getByRole('alertdialog', { name: CONFIRMATION.title })).toBeTruthy()
+  })
+
+  it('renders child answer notes alongside a not_applied notice', async () => {
+    page({
+      profile: phoneProfile({
+        apply_notice: 'not_applied',
+        apply_answer: { notes: ['why it rolled back'] },
+      }),
+      act: recorder().act,
+    })
+    await settle()
+    expect(screen.getByText(ES.apply.notices.not_applied)).toBeTruthy()
+    expect(screen.getByText('why it rolled back')).toBeTruthy()
+  })
+})

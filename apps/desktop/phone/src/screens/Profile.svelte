@@ -93,15 +93,24 @@
     const selected = chosen
     if (profile === null || selected === null || busy) return
     const chatId = chat
+    const mine = seq
     sending = 'apply'
     actionFailed = null
-    const outcome = await act({ kind: 'profileApply', chat: chatId, profile: selected, mode: chosenMode })
-    if (disposed || !active || chat !== chatId) return
+    const outcome = await act({
+      kind: 'profileApply',
+      chat: chatId,
+      profile: selected,
+      mode: chosenMode,
+    })
+    if (disposed || !active || chat !== chatId || mine !== seq) return
     if (!outcome.ok) {
       sending = null
       actionFailed = outcome.failure
       return
     }
+    // A fresh apply gets its own prompt: a Cancel of the previous identical
+    // confirmation must not silence this one.
+    settledKey = null
     await refresh(chatId, ++seq)
     if (disposed || !active || chat !== chatId) return
     sending = null
@@ -110,10 +119,11 @@
   async function confirm(shown: Confirmation): Promise<void> {
     if (sending !== null || profile === null || profile.applying) return
     const chatId = chat
+    const mine = seq
     sending = 'confirm'
     actionFailed = null
     const outcome = await act({ kind: 'profileConfirm', chat: chatId })
-    if (disposed || !active || chat !== chatId) return
+    if (disposed || !active || chat !== chatId || mine !== seq) return
     sending = null
     if (!outcome.ok) {
       actionFailed = outcome.failure
@@ -194,7 +204,8 @@
       />
       {#if profile.apply_notice !== null}
         <p class="pwa-profile-notice" role="status">{copy.apply.notices[profile.apply_notice]}</p>
-      {:else if profile.apply_answer !== null && profile.apply_answer.notes.length > 0}
+      {/if}
+      {#if profile.apply_answer !== null && profile.apply_answer.notes.length > 0}
         <div class="pwa-profile-answer" role="status">
           {#each profile.apply_answer.notes as note}
             <p class="pwa-profile-note">{note}</p>

@@ -201,7 +201,7 @@ fn safe_auth_files(files: FileRead) -> FileRead {
         Ok(text) => Ok(text),
         Err(_) => Err(match language {
             Language::En => "the auth store could not be read".to_owned(),
-            Language::Es => "no se pudo leer el almacÃ©n de autenticaciÃ³n".to_owned(),
+            Language::Es => "no se pudo leer el almacén de autenticación".to_owned(),
         }),
     })
 }
@@ -211,7 +211,7 @@ fn safe_provider_probe(probe: ProviderProbe) -> ProviderProbe {
         Ok(answer) => Ok(answer),
         Err(_) => Err(match language {
             Language::En => "the shell's auth check could not run".to_owned(),
-            Language::Es => "no se pudo ejecutar la comprobaciÃ³n de gentle-shell".to_owned(),
+            Language::Es => "no se pudo ejecutar la comprobación de gentle-shell".to_owned(),
         }),
     })
 }
@@ -388,7 +388,7 @@ enum Plan {
     /// for the chat the phone names; the chat is then closed and the session
     /// list refreshed.
     Delete { chat: ChatId },
-    /// The phone's review-mode change (pwa-parity S9): the desktop RevisiÃ³n
+    /// The phone's review-mode change (pwa-parity S9): the desktop Revisión
     /// switch's own request, for the chat the phone names.
     ReviewMode {
         chat: ChatId,
@@ -931,7 +931,7 @@ impl AppStateHolder {
                 })
             }
             // The phone's review-mode switch and confirmation (pwa-parity S9):
-            // the desktop RevisiÃ³n tab's own requests, for the open chat the
+            // the desktop Revisión tab's own requests, for the open chat the
             // phone names, so the window never moves to it.
             Action::ReviewMode {
                 chat,
@@ -2392,7 +2392,7 @@ mod tests {
         let (_, commands) = holder.apply(gentle_app::Input::Intent(
             gentle_app::Intent::SendPromptTo {
                 chat: second.clone(),
-                text: "esperÃ¡ tu turno".to_owned(),
+                text: "esperá tu turno".to_owned(),
             },
         ));
         assert!(
