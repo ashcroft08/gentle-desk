@@ -587,3 +587,44 @@ describe('model and effort (pwa-parity S6)', () => {
     expect(calls[0].init.body).toBe('{"chat":"c","level":"high"}')
   })
 })
+
+describe('queued prompts (pwa-parity S7)', () => {
+  it('posts take and drop with the chat and the prompt id, and reads the taken text', async () => {
+    answering(200, '{"ok":true,"text":"primero"}')
+
+    expect(await perform({ kind: 'queueTake', chat: 'c', id: 7 })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      text: 'primero',
+    })
+    expect(calls[0].url).toBe('api/queue/take')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"c","id":7}')
+
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'queueDrop', chat: 'c', id: 7 })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/queue/drop')
+    expect(calls[0].init.body).toBe('{"chat":"c","id":7}')
+  })
+
+  it('refuses a take answer without its text, and a 404 is the prompt being gone', async () => {
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'queueTake', chat: 'c', id: 7 })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+
+    answering(404, 'not found')
+    expect(await perform({ kind: 'queueDrop', chat: 'c', id: 7 })).toEqual({
+      ok: false,
+      failure: 'gone',
+      status: 404,
+    })
+  })
+})

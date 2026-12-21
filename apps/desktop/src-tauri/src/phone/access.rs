@@ -208,6 +208,13 @@ pub enum Route {
     /// `POST /<prefix>/api/chat/effort`: set the open chat's thinking level
     /// (pwa-parity S6).
     ChatEffort,
+    /// `POST /<prefix>/api/queue/take`: take one queued prompt out of an open
+    /// chat's queue and answer its text (pwa-parity S7) - the desktop's own
+    /// `TakeQueuedPrompt`, for a phone that wants to edit it.
+    QueueTake,
+    /// `POST /<prefix>/api/queue/drop`: drop one queued prompt of an open chat
+    /// (pwa-parity S7): the same take, its text discarded.
+    QueueDrop,
     /// `POST /<prefix>/api/workspace/create`: make `<parent>/<name>` inside a
     /// known workspace (or the home folder when none is named) and add it to the
     /// app's workspaces (pwa-parity S5) - the desktop's "Create a new folder"
@@ -278,6 +285,8 @@ impl Route {
             | Self::ChatComposer
             | Self::ChatModel
             | Self::ChatEffort
+            | Self::QueueTake
+            | Self::QueueDrop
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -315,6 +324,8 @@ impl Route {
             Self::ChatComposer => Some(Kind::ChatComposer),
             Self::ChatModel => Some(Kind::ChatModel),
             Self::ChatEffort => Some(Kind::ChatEffort),
+            Self::QueueTake => Some(Kind::QueueTake),
+            Self::QueueDrop => Some(Kind::QueueDrop),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -577,6 +588,8 @@ impl Access {
             | Ok(Route::ChatComposer)
             | Ok(Route::ChatModel)
             | Ok(Route::ChatEffort)
+            | Ok(Route::QueueTake)
+            | Ok(Route::QueueDrop)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -968,6 +981,8 @@ fn action_route(rest: &str) -> Option<Route> {
         "chat/composer" => Some(Route::ChatComposer),
         "chat/model" => Some(Route::ChatModel),
         "chat/effort" => Some(Route::ChatEffort),
+        "queue/take" => Some(Route::QueueTake),
+        "queue/drop" => Some(Route::QueueDrop),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,
