@@ -127,6 +127,16 @@ describe('the workspace code search shape (pwa-parity S10, T11)', () => {
   const MATCH = { path: 'src/a.ts', line: 3, column: 5, snippet: 'const alpha = 1' }
   const SEARCH = { matches: [MATCH], count: 1, truncated: false }
 
+  it('bounds a snippet in code points, not UTF-16 units', () => {
+    const snippet = `😀${'a'.repeat(153)}needle` // 160 chars, 161 UTF-16 units
+    const view = {
+      matches: [{ path: 'a.txt', line: 1, column: 1, snippet }],
+      count: 1,
+      truncated: false,
+    }
+    expect(searchViewOf(view)).toEqual(view)
+  })
+
   it('accepts the server answer and refuses anything else', () => {
     expect(searchViewOf(SEARCH)).toEqual(SEARCH)
     expect(searchViewOf({ matches: [], count: 0, truncated: true })).toEqual({

@@ -466,6 +466,24 @@ describe('the Files/Code mode switch', () => {
 })
 
 describe('workspace code search', () => {
+  it('shows a valid snippet containing an astral character', async () => {
+    const snippet = `😀${'a'.repeat(153)}needle`
+    serving((url) =>
+      url.startsWith('api/search')
+        ? ok(searchBody({ matches: [{ path: 'emoji.txt', line: 1, column: 156, snippet }], count: 1 }))
+        : ok({ files: ['emoji.txt'], truncated: false }),
+    )
+    page()
+    await settle()
+    await openCode()
+    await fireEvent.input(screen.getByRole('searchbox', { name: ES.codeSearchPlaceholder }), {
+      target: { value: 'needle' },
+    })
+    await settleSearch()
+    expect(screen.getByText('L1:156')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('debounces typing, encodes the query and sends GET api/search', async () => {
     serving((url) =>
       url.startsWith('api/tree')

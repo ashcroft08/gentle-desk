@@ -90,6 +90,14 @@ function boundedString(value: unknown, min: number, max: number): value is strin
   return typeof value === 'string' && value.length >= min && value.length <= max
 }
 
+/** The server caps a search snippet in Unicode code points (Rust `chars()`),
+ *  so an astral character counts once even though it is two UTF-16 units. */
+function boundedSnippet(value: unknown, min: number, max: number): value is string {
+  if (typeof value !== 'string') return false
+  const points = Array.from(value).length
+  return points >= min && points <= max
+}
+
 /** Whether `value` is one workspace's bounded, relative file listing (S10). */
 export function treeViewOf(value: unknown): PhoneTreeView | null {
   const view = objectOf(value)
@@ -142,7 +150,7 @@ export function searchViewOf(value: unknown): PhoneSearchView | null {
     if (typeof match.column !== 'number' || !Number.isInteger(match.column) || match.column < 1) {
       return false
     }
-    return boundedString(match.snippet, 0, MAX_SNIPPET_CHARS)
+    return boundedSnippet(match.snippet, 0, MAX_SNIPPET_CHARS)
   })
   return matches ? (value as PhoneSearchView) : null
 }

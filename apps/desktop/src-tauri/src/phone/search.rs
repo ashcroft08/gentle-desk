@@ -322,6 +322,21 @@ mod tests {
     }
 
     #[test]
+    fn a_worker_that_dies_before_answering_answers_busy_and_releases_its_slot() {
+        let (search, dir) = held_cell();
+        let folder = dir.path().to_string_lossy().into_owned();
+        search.arm_spawn(Arc::new(|work| {
+            std::thread::Builder::new()
+                .spawn(move || drop(work))
+                .map(|_| ())
+        }));
+        let error = search.search(&folder, "needle").unwrap_err();
+        assert_eq!(error, Refusal::SearchBusy);
+        assert_eq!(error.status(), 503);
+        until("the slot comes back", || search.in_flight() == 0);
+    }
+
+    #[test]
     fn a_worker_that_cannot_start_gives_its_slot_back_and_answers_busy() {
         let (search, dir) = held_cell();
         let folder = dir.path().to_string_lossy().into_owned();
