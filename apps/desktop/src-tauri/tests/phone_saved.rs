@@ -944,6 +944,20 @@ fn a_malformed_saved_query_is_the_bare_404() {
         "/api/saved?q=a%00b".to_owned(),
         format!("/api/saved?q={long}"),
         "/api/saved?workspace=".to_owned(),
+        // The value arrives untrimmed: a space or a tab at an edge is refused,
+        // never swallowed by a trim (verification finding B1).
+        "/api/saved?offset=%2050".to_owned(),
+        "/api/saved?offset=%0950".to_owned(),
+        "/api/saved?offset=50%20".to_owned(),
+        "/api/saved?q=%09alpha".to_owned(),
+        "/api/saved?q=alpha%09".to_owned(),
+        "/api/saved?q=%0Aalpha".to_owned(),
+        "/api/saved?q=alpha%0A".to_owned(),
+        "/api/saved?q=%0Dalpha".to_owned(),
+        "/api/saved?q=alpha%0D".to_owned(),
+        "/api/saved?q=%0Calpha".to_owned(),
+        "/api/saved?q=%C2%85alpha".to_owned(),
+        "/api/saved?q=%09%0Aalpha%0D".to_owned(),
     ] {
         let (status, body) = phone.get(&tail);
         assert_eq!(status, 404, "`{tail}`: `{body}`");

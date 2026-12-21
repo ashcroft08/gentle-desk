@@ -168,6 +168,52 @@ describe("the history's reads", () => {
     expect(screen.getByText('Row 0')).toBeTruthy()
   })
 
+  it('leaving history resets the search and asks the whole list again (S3)', async () => {
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' }), {
+      target: { value: 'wall' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await settle()
+    expect(wire.asked).toContain('api/saved?q=wall')
+
+    window.location.hash = '#/'
+    await settle()
+    window.location.hash = '#/history'
+    await settle()
+
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('')
+    expect(wire.asked[wire.asked.length - 1]).toBe('api/saved')
+  })
+
+  it('loadMore stops when a page adds nothing new and hides at rows>=total (S3)', async () => {
+    const many = Array.from({ length: 50 }, (_unused, index) =>
+      savedRow(`r${index}`, { title: `Row ${index}` }),
+    )
+    wire.answers.set('api/saved', savedView(many, { total: 52, workspaces: CHIPS }))
+    wire.answers.set(
+      'api/saved?offset=50',
+      savedView([savedRow('r0', { title: 'Row 0' })], { total: 52 }),
+    )
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver m\u00e1s' }))
+    await settle()
+
+    expect(wire.asked.filter((url) => url.includes('offset=50'))).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Ver m\u00e1s' })).toBeNull()
+    cleanup()
+
+    wire.answers.set('api/saved', savedView(many, { total: 50, workspaces: CHIPS }))
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Ver m\u00e1s' })).toBeNull()
+  })
+
   it('reads one stored session by the opaque id the address carries', async () => {
     wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { items: [message('m1', 'User', 'hola')] }))
     window.location.hash = '#/history/4f2a'

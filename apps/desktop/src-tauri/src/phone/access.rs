@@ -792,13 +792,24 @@ fn push_write_route(rest: &str) -> Option<Route> {
 /// and empty, repeated or of another shape is never read as "no filter": a
 /// client that sent something is told it was not understood rather than shown
 /// the wrong list.
+///
+/// `offset` and `q` are read from the RAW decoded value, never the trimmed one
+/// (`raw_param`): a tab or a newline at the edge of a value is a control byte
+/// this route refuses, and trimming first would have swallowed it and accepted
+/// the request.
 fn saved_route(query: &str) -> Route {
-    let workspace = match param(query, "workspace") {
+    let workspace = match raw_param(query, "workspace") {
         Param::Absent => None,
-        Param::Value(id) if workspace::id_shaped(&id) => Some(id),
-        Param::Value(_) | Param::Malformed => return Route::NotFound,
+        Param::Value(raw) => {
+            let id = raw.trim().to_owned();
+            if !workspace::id_shaped(&id) {
+                return Route::NotFound;
+            }
+            Some(id)
+        }
+        Param::Malformed => return Route::NotFound,
     };
-    let offset = match param(query, "offset") {
+    let offset = match raw_param(query, "offset") {
         Param::Absent => 0,
         Param::Value(raw) => match parse_offset(&raw) {
             Some(offset) => offset,
@@ -806,21 +817,24 @@ fn saved_route(query: &str) -> Route {
         },
         Param::Malformed => return Route::NotFound,
     };
-    let query = match param(query, "q") {
+    let search = match raw_param(query, "q") {
         Param::Absent => None,
-        Param::Value(text) if search_shaped(&text) => Some(text),
-        Param::Value(_) | Param::Malformed => return Route::NotFound,
+        Param::Value(raw) => match search_text(&raw) {
+            Some(text) => Some(text),
+            None => return Route::NotFound,
+        },
+        Param::Malformed => return Route::NotFound,
     };
     Route::Saved {
         workspace,
         offset,
-        query,
+        query: search,
     }
 }
 
 /// One named query parameter as the router reads it: absent from the target,
-/// one understood value, or the name present in a form this router refuses
-/// (repeated, empty, over the value bound, undecodable).
+/// one decoded value (untrimmed), or the name present in a form this router
+/// refuses (repeated, over the value bound, undecodable).
 enum Param {
     Absent,
     Value(String),
@@ -828,23 +842,37 @@ enum Param {
 }
 
 /// Reads `name` from `query`, telling "the name is not there" apart from "the
-/// name is there and its value was refused": only the first is "no filter".
-fn param(query: &str, name: &str) -> Param {
-    let present = query
-        .split('&')
-        .any(|pair| pair.split_once('=').map_or(pair, |(key, _value)| key) == name);
-    if !present {
+/// name is there and its value was refused": only the first is "no filter". The
+/// value is decoded and NEVER trimmed: what the client sent is what the shape
+/// rules judge.
+fn raw_param(query: &str, name: &str) -> Param {
+    let mut found: Option<&str> = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key != name {
+            continue;
+        }
+        if found.is_some() {
+            return Param::Malformed;
+        }
+        found = Some(value);
+    }
+    let Some(raw) = found else {
         return Param::Absent;
+    };
+    let Some(decoded) = percent_decode(raw) else {
+        return Param::Malformed;
+    };
+    if decoded.len() > MAX_QUERY_VALUE_BYTES {
+        return Param::Malformed;
     }
-    match query_value(query, name) {
-        Some(value) => Param::Value(value),
-        None => Param::Malformed,
-    }
+    Param::Value(decoded)
 }
 
 /// The page offset, or `None` for anything that is not a plain number of digits
-/// inside [`MAX_SAVED_OFFSET`]: `+1`, `-1`, `1e3`, a space and an empty value are
-/// all refused, never read as zero.
+/// inside [`MAX_SAVED_OFFSET`]: `+1`, `-1`, `1e3`, a space, a tab and an empty
+/// value are all refused, never read as zero. The value arrives untrimmed, so
+/// `%2050` and `%0950` are refused like the spaces they carry.
 fn parse_offset(raw: &str) -> Option<usize> {
     if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -853,11 +881,17 @@ fn parse_offset(raw: &str) -> Option<usize> {
     (value <= MAX_SAVED_OFFSET).then_some(value)
 }
 
-/// Whether a search text is one this route serves: at most [`MAX_SEARCH_CHARS`]
-/// characters and no control byte. A blank search is not a search and the router
-/// refuses it before this runs (`query_value` trims and rejects emptiness).
-fn search_shaped(text: &str) -> bool {
-    text.chars().count() <= MAX_SEARCH_CHARS && !text.chars().any(char::is_control)
+/// The search text this route serves, trimmed, or `None` when the raw value is
+/// not one: a control byte ANYWHERE (a tab or a newline at an edge included),
+/// more than [`MAX_SEARCH_CHARS`] characters, or nothing but spaces. The value
+/// arrives untrimmed for the same reason the offset does: trimming first would
+/// hide the control byte.
+fn search_text(raw: &str) -> Option<String> {
+    if raw.chars().count() > MAX_SEARCH_CHARS || raw.chars().any(char::is_control) {
+        return None;
+    }
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 /// The four action paths, spelled once: this is the whole allowlist of what a
