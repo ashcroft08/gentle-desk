@@ -13,6 +13,7 @@ import { chatProfile } from '../test-support/chat-profile'
 import { handlerArgs, resetTauriMock, setHandler } from '../test-support/tauri-mock'
 import ProfilePanel from './ProfilePanel.svelte'
 import PANEL_SOURCE from './ProfilePanel.svelte?raw'
+import BODY_SOURCE from './ProfileBody.svelte?raw'
 import { profileCopy } from './copy'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
@@ -242,5 +243,52 @@ describe("the child's own answer to an apply that ran", () => {
     expect(rule).toContain('border: 1px solid var(--border)')
     expect(rule).toContain('box-shadow: inset 3px 0 0 var(--accent)')
     expect(rule).toContain('overflow-y: auto')
+  })
+})
+
+/** The component's own `<style>` block text (jsdom lays nothing out). */
+function sheetOf(source: string): string {
+  return source.slice(source.indexOf('<style>'), source.indexOf('</style>'))
+}
+
+/** The body of the rule whose selector is exactly `selector`. */
+function ruleIn(sheet: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+}
+
+describe('the apply answer banner owns an in-flow slot above the profile body', () => {
+  it('renders the banner in its own slot before the body instead of over the profile headers', () => {
+    draw({ view: chatProfile({ apply_answer: { notes: ANSWER } }) })
+
+    const banner = document.querySelector('.pvanswers') as HTMLElement
+    const ready = document.querySelector('.pvready') as HTMLElement
+    const body = document.querySelector('.pvmd') as HTMLElement
+    const listHead = document.querySelector('.pvheadrow') as HTMLElement
+    const editorHead = document.querySelector('.pvehead') as HTMLElement
+
+    expect(banner.parentElement).toBe(ready)
+    expect(body.parentElement).toBe(ready)
+    expect(banner.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(banner.compareDocumentPosition(listHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(banner.compareDocumentPosition(editorHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(banner.querySelector('.pvheadrow, .pvehead, .pvefixed')).toBeNull()
+  })
+
+  it('keeps the banner non-shrinking and lets the profile body take only the remaining height', () => {
+    const panel = sheetOf(PANEL_SOURCE)
+    const body = sheetOf(BODY_SOURCE)
+    const banner = ruleIn(panel, '.pvready .pvbanner')
+    const ready = ruleIn(panel, '.pvready')
+    const bodyRule = ruleIn(body, '.pvmd')
+
+    expect(banner).toContain('flex: none')
+    expect(banner).not.toMatch(/position:\s*(absolute|fixed)/)
+    expect(ready).toContain('display: flex')
+    expect(ready).toContain('flex-direction: column')
+    expect(ready).toContain('min-height: 0')
+    expect(bodyRule).toContain('min-height: 0')
+    expect(bodyRule).toContain('flex: 1 1 0')
+    expect(bodyRule).not.toContain('height: 100%')
   })
 })

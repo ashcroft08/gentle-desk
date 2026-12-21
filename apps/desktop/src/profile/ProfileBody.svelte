@@ -197,6 +197,8 @@
 </div>
 
 <style>
-  .pvmd { display: flex; flex: 1 1 auto; min-height: 0; height: 100%; }
+  /* Fills only the height its parent leaves after the notice rows: the old
+     height: 100% made the body demand the whole view and squeeze the banners. */
+  .pvmd { display: flex; flex: 1 1 0; min-height: 0; }
   .pvright { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 </style>
