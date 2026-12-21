@@ -826,15 +826,17 @@
 }
 
 /* The Agents modal (shell-rail-pickers-modal T4): the gpui two-column table
-   and detail pane, as wide as the window allows. */
+   and detail pane, as wide as the window allows. It keeps the shared fixed
+   view-modal height across all three tabs (ui-polish S5), so switching to
+   Trabajos never shrinks the card; every tab body scrolls inside it. */
 .dlg.view-modal.agents-wide {
   width: min(1180px, calc(100vw - 48px));
-  height: auto;
-  max-height: min(680px, calc(100vh - 48px));
+  height: min(680px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px);
 }
 
 .dlg.view-modal.agents-wide .vm-body {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
 }
 

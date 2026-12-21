@@ -95,8 +95,8 @@ fn a_prompt_for_a_working_chat_waits_out_of_its_thread() {
     assert!(state.chats.is_queued(&chat("a")));
     assert_eq!(
         state.chats.activity(&chat("a")),
-        Some(ChatActivity::Queued),
-        "the chat says a prompt is waiting"
+        Some(ChatActivity::Working),
+        "the running turn keeps saying Working while a prompt waits in the queue (ui-polish S6)"
     );
 }
 

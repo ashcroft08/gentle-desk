@@ -67,12 +67,32 @@ fn a_new_chat_has_no_helpers() {
 }
 
 #[test]
-fn a_frame_sets_summary_and_tasks_ordered_running_waiting_queued_finished() {
+fn a_frame_sets_summary_and_orders_tasks_by_creation_newest_first() {
+    // ui-polish S1: order depends only on the stable creation time, not status.
     let tasks = json!([
-        task("q", "queued", json!({})),
-        task("d", "done", json!({"endedAt": "2026-09-22T10:05:00.000Z"})),
-        task("w", "waiting", json!({})),
-        task("r", "running", json!({})),
+        task(
+            "q",
+            "queued",
+            json!({"createdAt": "2026-09-22T10:01:00.000Z"})
+        ),
+        task(
+            "d",
+            "done",
+            json!({
+                "createdAt": "2026-09-22T10:00:00.000Z",
+                "endedAt": "2026-09-22T10:05:00.000Z"
+            })
+        ),
+        task(
+            "w",
+            "waiting",
+            json!({"createdAt": "2026-09-22T10:03:00.000Z"})
+        ),
+        task(
+            "r",
+            "running",
+            json!({"createdAt": "2026-09-22T10:02:00.000Z"})
+        ),
     ]);
     let state = apply(
         ChatState::default(),
@@ -90,26 +110,36 @@ fn a_frame_sets_summary_and_tasks_ordered_running_waiting_queued_finished() {
         }
     );
     let order: Vec<_> = state.helpers.tasks.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, ["r", "w", "q", "d"]);
+    assert_eq!(order, ["w", "r", "q", "d"]);
 }
 
 #[test]
-fn finished_tasks_are_ordered_by_end_time_newest_first() {
+fn finished_tasks_keep_creation_order_newest_first_not_end_time() {
+    // ui-polish S1: end time no longer moves a finished row.
     let tasks = json!([
         task(
             "old",
             "done",
-            json!({"endedAt": "2026-09-22T10:01:00.000Z"})
+            json!({
+                "createdAt": "2026-09-22T10:09:00.000Z",
+                "endedAt": "2026-09-22T10:01:00.000Z"
+            })
         ),
         task(
             "new",
             "failed",
-            json!({"endedAt": "2026-09-22T10:09:00.000Z"})
+            json!({
+                "createdAt": "2026-09-22T10:01:00.000Z",
+                "endedAt": "2026-09-22T10:09:00.000Z"
+            })
         ),
         task(
             "mid",
             "cancelled",
-            json!({"endedAt": "2026-09-22T10:05:00.000Z"})
+            json!({
+                "createdAt": "2026-09-22T10:05:00.000Z",
+                "endedAt": "2026-09-22T10:05:00.000Z"
+            })
         ),
     ]);
     let state = apply(
@@ -119,7 +149,104 @@ fn finished_tasks_are_ordered_by_end_time_newest_first() {
         None,
     );
     let order: Vec<_> = state.helpers.tasks.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(order, ["new", "mid", "old"]);
+    assert_eq!(order, ["old", "mid", "new"]);
+}
+
+#[test]
+fn rows_keep_their_position_when_a_task_transitions_from_running_to_done() {
+    // ui-polish S1: a status change or counter update must never reorder rows.
+    let first = apply(
+        ChatState::default(),
+        "gentle-agents",
+        frame(
+            counts(1, 1, 0, 0),
+            json!([
+                task(
+                    "older",
+                    "queued",
+                    json!({"createdAt": "2026-09-22T10:00:00.000Z"})
+                ),
+                task(
+                    "newer",
+                    "running",
+                    json!({"createdAt": "2026-09-22T10:01:00.000Z"})
+                ),
+            ]),
+        ),
+        None,
+    );
+    let order = |state: &ChatState| -> Vec<String> {
+        state.helpers.tasks.iter().map(|t| t.id.clone()).collect()
+    };
+    assert_eq!(order(&first), ["newer", "older"]);
+
+    let second = apply(
+        first,
+        "gentle-agents",
+        frame(
+            counts(1, 0, 0, 1),
+            json!([
+                task(
+                    "older",
+                    "running",
+                    json!({"createdAt": "2026-09-22T10:00:00.000Z"})
+                ),
+                task(
+                    "newer",
+                    "done",
+                    json!({
+                        "createdAt": "2026-09-22T10:01:00.000Z",
+                        "endedAt": "2026-09-22T10:02:00.000Z"
+                    })
+                ),
+            ]),
+        ),
+        None,
+    );
+    assert_eq!(order(&second), ["newer", "older"]);
+
+    let dropped = apply(
+        second,
+        "gentle-agents",
+        frame(counts(0, 0, 0, 2), json!([])),
+        Some(NOW),
+    );
+    assert_eq!(order(&dropped), ["newer", "older"]);
+}
+
+#[test]
+fn tasks_with_the_same_creation_time_tie_break_by_id_independent_of_input_order() {
+    // ui-polish S1: equal creation times still have one deterministic order.
+    let first = apply(
+        ChatState::default(),
+        "gentle-agents",
+        frame(
+            counts(1, 1, 0, 0),
+            json!([
+                task("b", "running", json!({})),
+                task("a", "waiting", json!({})),
+            ]),
+        ),
+        None,
+    );
+    let order = |state: &ChatState| -> Vec<String> {
+        state.helpers.tasks.iter().map(|t| t.id.clone()).collect()
+    };
+    assert_eq!(order(&first), ["a", "b"]);
+
+    let second = apply(
+        first,
+        "gentle-agents",
+        frame(
+            counts(1, 0, 0, 1),
+            json!([
+                task("b", "done", json!({"endedAt": "2026-09-22T10:05:00.000Z"})),
+                task("a", "running", json!({})),
+            ]),
+        ),
+        None,
+    );
+    assert_eq!(order(&second), ["a", "b"]);
 }
 
 #[test]
@@ -359,9 +486,10 @@ fn the_recorded_gentle_agents_stream_folds_as_the_reference_app_does() {
             ));
         }
     }
-    // Frame 1: one running, one queued; the malformed frame and the other
-    // extension's widget change nothing; frame 4 has task-1 done, task-2 waiting.
-    assert_eq!(seen[0].1, ["task-1:Running", "task-2:Queued"]);
+    // Frame 1: one running, one queued, ordered by creation newest first
+    // (ui-polish S1); the malformed frame and the other extension's widget
+    // change nothing; frame 4 has task-1 done, task-2 waiting in that same order.
+    assert_eq!(seen[0].1, ["task-2:Queued", "task-1:Running"]);
     assert_eq!(
         seen[2], seen[1],
         "a malformed frame keeps the previous state"

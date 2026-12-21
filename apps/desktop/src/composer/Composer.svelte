@@ -24,7 +24,7 @@
   import { language } from '../i18n/language.svelte'
   import { createComposerActions } from './actions'
   import { createDraftState, isRekey } from './draft-state.svelte'
-  import { createImageMarkers } from './image-markers'
+  import { createImageMarkers, markerOf } from './image-markers'
   import type { ComposerProps } from './props'
   import Icon from '../icons/Icon.svelte'
   import AttachButton from './AttachButton.svelte'
@@ -100,7 +100,7 @@
    */
   const sendable = $derived(chat !== null && !rule.disabled && !rule.queued && !busy && (text.trim() !== '' || draft.attached.length > 0))
 
-  const { attach, pasted, remove, editQueued, take, typed, keyed, submitted } =
+  const { attach, pasted, remove, editQueued: takeQueued, take, typed, keyed, submitted } =
     createComposerActions({
       chat: () => chat,
       text: () => text,
@@ -115,6 +115,13 @@
       store: draftStore,
       markers,
     })
+
+  /** Takes one waiting prompt back into the draft (ui-polish S7): the queued
+   * rows now live in the chat dock above the status row, so the pane calls this
+   * on the composer that owns the draft store and its textarea. */
+  export function editQueued(item: { id: number; text: string }): void {
+    takeQueued(item)
+  }
 
   // A new chat's rekey from `new-N` to its stored session id moves its text and
   // chips instead of orphaning them under the old id (S5). Another chat starts
@@ -181,23 +188,6 @@
 </script>
 
 <div class="composer-dock">
-  {#if queued.length > 0 && !recording}
-    <ul class="queued" aria-label={copy.queuedListLabel}>
-      {#each queued as item (item.id)}
-        <li class="queued-item">
-          <span class="qt" title={item.text}>{item.text}</span>
-          <button
-            type="button"
-            class="qedit"
-            aria-label={`${copy.editQueued}: ${item.text}`}
-            onclick={() => editQueued(item)}
-          >
-            <Icon name="pencil" size={12} /><span>{copy.editQueued}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
   {#if dropping}
     <p class="drop">{copy.dropHint}</p>
   {/if}
@@ -220,7 +210,10 @@
         <div class="msg-mirror" aria-hidden="true" bind:this={mirror}>
           {#each splitMarkers(text) as token, index (index)}
             {#if token.kind === 'image'}
-              <span class="tok"><Icon name="image" size={12} /><span>#{token.n}</span></span>
+              <span class="tok-wrap">
+                <span class="tok-sizer">{markerOf(token.n)}</span>
+                <span class="tok"><Icon name="image" size={12} /><span>#{token.n}</span></span>
+              </span>
             {:else}{token.value}{/if}
           {/each}
         </div>

@@ -97,6 +97,19 @@ describe('Composer images', () => {
     )
   })
 
+  it('draws a visible fallback icon instead of an empty tile when the preview fails', async () => {
+    draw({ chat: 'chat-1', images: [image('img-1', 'a.png')] })
+
+    await fireEvent.error(screen.getByRole('img', { name: 'a.png' }))
+
+    const fallback = screen.getByRole('img', { name: 'a.png' })
+    expect(fallback.classList.contains('thumb-fallback')).toBe(true)
+    expect(fallback.querySelector('svg')).not.toBeNull()
+    // The numbered badge and the remove action stay usable beside the fallback.
+    expect(screen.getByText('#1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: `${REMOVE_IMAGE} a.png` })).toBeTruthy()
+  })
+
   it('says why a dropped file was refused', () => {
     const notice = 'notes.txt was not attached: only png, jpg, jpeg, webp and gif images can be.'
 

@@ -5,8 +5,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import type { ImageView } from '../contract/bindings'
+import { APP_CSS } from '../styles/sheet'
 import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import Composer from './Composer.svelte'
+
+/** The body of the rule whose selector is `selector`, in the app sheet. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = APP_CSS.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -51,5 +59,47 @@ describe('the images inside the composer', () => {
     expect(container.querySelectorAll('.msg-mirror .tok svg')).toHaveLength(2)
     // The textarea still carries the literal markers the send expects.
     expect(box.value).toBe('hola [img#1] y [img#2] mundo')
+  })
+})
+
+describe('the pasted-image marker keeps the textarea layout metrics', () => {
+  it('measures each chip by a hidden literal [img#N] sizer outside the chip', async () => {
+    const { container } = render(Composer, { props: { chat: 'c1' } })
+    const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
+
+    await fireEvent.input(box, { target: { value: 'hola [img#1] y [img#12] mundo' } })
+
+    const markers = Array.from(container.querySelectorAll('.msg-mirror .tok-wrap'))
+    expect(markers).toHaveLength(2)
+    expect(markers.map((wrap) => wrap.querySelector('.tok-sizer')?.textContent)).toEqual([
+      '[img#1]',
+      '[img#12]',
+    ])
+    for (const wrap of markers) {
+      const sizer = wrap.querySelector('.tok-sizer')
+      const tok = wrap.querySelector('.tok')
+      expect(sizer).not.toBeNull()
+      expect(tok).not.toBeNull()
+      // The literal text sets the footprint; the visual chip must not contain it.
+      expect(sizer?.contains(tok)).toBe(false)
+      expect(tok?.querySelector('.tok-sizer')).toBeNull()
+      expect(tok?.textContent?.trim()).toMatch(/^#\d+$/)
+      expect(tok?.querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  it('sizes the marker from the hidden literal sizer and takes the visual chip out of flow', () => {
+    const wrap = rule('.msg-mirror .tok-wrap')
+    expect(wrap).toContain('position: relative')
+    expect(wrap).toContain('display: inline-block')
+    expect(wrap).toContain('vertical-align: baseline')
+
+    const sizer = rule('.msg-mirror .tok-sizer')
+    expect(sizer).toContain('visibility: hidden')
+
+    const tok = rule('.msg-mirror .tok')
+    expect(tok).toContain('position: absolute')
+    expect(tok).toContain('inset: 0')
+    expect(tok).not.toMatch(/\bmargin\s*:/)
   })
 })

@@ -49,6 +49,9 @@ export interface AgentsCopy {
   jobLoading: string
   jobNoOutput: string
   jobTruncated: string
+  jobMinimize: string
+  jobMaximize: string
+  jobRestore: string
 }
 
 const ENGLISH: AgentsCopy = {
@@ -96,6 +99,9 @@ const ENGLISH: AgentsCopy = {
   jobLoading: 'Reading job output\u2026',
   jobNoOutput: 'No output yet.',
   jobTruncated: 'Earlier output was truncated.',
+  jobMinimize: 'Minimize job',
+  jobMaximize: 'Maximize job',
+  jobRestore: 'Restore job',
 }
 
 const SPANISH: AgentsCopy = {
@@ -143,6 +149,9 @@ const SPANISH: AgentsCopy = {
   jobLoading: 'Leyendo la salida\u2026',
   jobNoOutput: 'Todav\u00eda no hay salida.',
   jobTruncated: 'La salida anterior se trunc\u00f3.',
+  jobMinimize: 'Minimizar trabajo',
+  jobMaximize: 'Maximizar trabajo',
+  jobRestore: 'Restaurar trabajo',
 }
 
 export function agentsCopy(language: LanguageView): AgentsCopy {

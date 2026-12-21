@@ -244,10 +244,12 @@
 
 <style>
   .pv { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--bg); }
-  .pvready { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  /* The ready view is a bounded column: notice banners own non-shrinking in-flow
+     rows at the top and the profile body takes only the remaining height. */
+  .pvready { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
   .pvsimple { position: relative; flex: 1 1 auto; min-height: 0; padding: 22px 24px 26px; overflow: auto; }
   .pvnotice { max-width: var(--chat-max); margin: 0 auto; }
-  .pvready .pvbanner { margin: 12px 18px 0; }
+  .pvready .pvbanner { flex: none; margin: 12px 18px 0; }
   .pvquiet { max-width: var(--chat-max); margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.5; }
   .pvfail {
     padding: 10px 14px;

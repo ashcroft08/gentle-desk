@@ -1,6 +1,6 @@
 /* The Agents modal styles (moved from the component to keep it under the cap). */
 
-  .agents-modal { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--bg); }
+  .agents-modal { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; background: var(--bg); }
   .ag-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px 18px; }
   .ag-head-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
   .ag-title { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
@@ -10,7 +10,8 @@
   .ag-tabs button { border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
   .ag-tabs button.on { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
   .ag-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .ag-body { flex: 1 1 auto; min-height: 240px; max-height: min(520px, calc(100vh - 200px)); display: flex; border-top: 1px solid var(--border); }
+  /* Every tab shares one bounded body inside the modal's fixed height (ui-polish S5). */
+  .ag-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; border-top: 1px solid var(--border); }
   .ag-empty { margin: 0; padding: 30px 18px; color: var(--muted); font-size: 12.5px; text-align: center; }
   .ag-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); }
   .ag-foot-group { display: flex; align-items: center; gap: 8px; min-width: 0; }

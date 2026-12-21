@@ -7,6 +7,12 @@
   import type { ImageView } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
 
+  let failed = $state<string[]>([])
+  /** One failed preview becomes a visible icon tile instead of a blank box. */
+  function fail(id: string): void {
+    if (!failed.includes(id)) failed = [...failed, id]
+  }
+
   let {
     images,
     copy,
@@ -24,7 +30,19 @@
 <ul class="shots">
   {#each images as image, index (image.id)}
     <li class="shot">
-      <img class="thumb" src={image.preview_url} alt={image.name} title={image.name} />
+      {#if failed.includes(image.id)}
+        <span class="thumb-fallback" role="img" aria-label={image.name} title={image.name}>
+          <Icon name="image" size={20} />
+        </span>
+      {:else}
+        <img
+          class="thumb"
+          src={image.preview_url}
+          alt={image.name}
+          title={image.name}
+          onerror={() => fail(image.id)}
+        />
+      {/if}
       <span class="n" aria-hidden="true">#{index + 1}</span>
       <button
         class="take"

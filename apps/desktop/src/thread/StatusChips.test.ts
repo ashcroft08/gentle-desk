@@ -2,9 +2,14 @@
 // compact counts in the row, small popovers above it, and the Agents modal
 // opener in the helpers card.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
-import type { PanelJobView_Serialize as Job } from '../contract/bindings'
-import { resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
+import type {
+  PanelJobView_Serialize as Job,
+  PanelReviewView_Serialize as Review,
+} from '../contract/bindings'
+import { ICON_SHAPES } from '../icons/shapes'
+import { adoptLanguage } from '../i18n/language.svelte'
+import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import WorkingLine from './WorkingLine.svelte'
 
@@ -33,12 +38,24 @@ function job(over: Partial<Job> = {}): Job {
   }
 }
 
+const REVIEW: Review = {
+  effective: 'enabled',
+  source: 'clone',
+  global: 'disabled',
+  clone: 'enabled',
+}
+
 beforeEach(() => {
   resetTauriMock()
   setHandler('dispatch_intent', () => viewState())
+  setHandler('set_review_mode', () => ({}))
+  setHandler('confirm_review_mode', () => ({}))
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  adoptLanguage('en')
+})
 
 describe('the status row chips', () => {
   it('draws helpers and jobs counts, with no chip when a slice is absent', () => {
@@ -101,5 +118,102 @@ describe('the status row chips', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
     await fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('the review-mode chip and card (ui-polish S2)', () => {
+  it('draws the shield chip and opens the Modo de revisión card', async () => {
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
+    const chip = screen.getByRole('button', { name: 'Review mode: On' })
+    const shape = ICON_SHAPES.shield[0]
+    expect(shape.kind).toBe('path')
+    expect(chip.querySelector('svg path')?.getAttribute('d')).toBe(
+      shape.kind === 'path' ? shape.d : '',
+    )
+
+    await fireEvent.click(chip)
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    expect(within(pop).getByRole('heading', { name: 'Review mode' })).toBeTruthy()
+    expect(pop.textContent).toContain('On for this repository.')
+    expect(pop.textContent).toContain('This repository')
+    expect(pop.textContent).toContain('All repositories')
+    expect(pop.textContent).toContain('On')
+    expect(pop.textContent).toContain('Off')
+    expect(pop.textContent).toContain('Turn off')
+    expect(pop.textContent).toContain('Turn on')
+    expect(pop.textContent).toContain('The app asks you to confirm before anything changes.')
+  })
+
+  it('asks to change the review mode from the card with the row scope', async () => {
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+
+    await fireEvent.click(within(pop).getByRole('button', { name: 'Turn off' }))
+
+    await waitFor(() =>
+      expect(handlerArgs('set_review_mode')).toEqual([{ enabled: false, scope: 'clone' }]),
+    )
+  })
+
+  it('keeps the child confirmation verbatim and resends only on Confirm', async () => {
+    const confirming: Review = {
+      ...REVIEW,
+      change: {
+        status: 'confirmation-required',
+        enabled: false,
+        scope: 'global',
+        title: '¿Desactivar el modo de revisión en toda la máquina?',
+        message: 'El desarrollo guiado por recibos está activo.',
+        changed: null,
+        error: null,
+      },
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: confirming } })
+
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const box = screen.getByRole('alertdialog')
+    expect(box.textContent).toContain('¿Desactivar el modo de revisión en toda la máquina?')
+    expect(box.textContent).toContain('El desarrollo guiado por recibos está activo.')
+
+    await fireEvent.click(within(box).getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(handlerArgs('confirm_review_mode')).toHaveLength(1))
+  })
+
+  it('shows the design in its unknown state when no review data landed, and sends nothing', async () => {
+    render(WorkingLine, {
+      props: { mark: null, chatId: 'c1', helpers: HELPERS, review: null },
+    })
+    const chip = screen.getByRole('button', { name: 'Review mode: Unknown' })
+
+    await fireEvent.click(chip)
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    expect(pop.textContent).toContain('Unknown for this repository.')
+    expect(pop.textContent).toContain('This repository')
+    expect(pop.textContent).toContain('All repositories')
+    expect(within(pop).getAllByText('Unknown')).toHaveLength(2)
+    expect(pop.textContent).toContain('The app asks you to confirm before anything changes.')
+
+    const buttons = within(pop).getAllByRole('button')
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) {
+      expect((button as HTMLButtonElement).disabled).toBe(true)
+      await fireEvent.click(button)
+    }
+    expect(handlerArgs('set_review_mode')).toEqual([])
+  })
+
+  it('speaks both languages for the shield chip and the card', async () => {
+    adoptLanguage('es')
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
+    const chip = screen.getByRole('button', { name: 'Modo de revisión: Activada' })
+
+    await fireEvent.click(chip)
+    const pop = screen.getByRole('dialog', { name: 'Modo de revisión' })
+    expect(pop.textContent).toContain('Activada para este repositorio.')
+    expect(pop.textContent).toContain('Este repositorio')
+    expect(pop.textContent).toContain('Todos los repositorios')
+    expect(pop.textContent).toContain('Te pedimos que confirmes antes de que cambie algo.')
   })
 })
