@@ -137,4 +137,50 @@ impl Chats {
             .get(chat)
             .and_then(|entry| entry.model.as_ref())
     }
+
+    /// The model list that chat's own child reported (pwa-parity S6): empty
+    /// until it answers `get_available_models`.
+    pub fn models(&self, chat: &ChatId) -> &[ModelChoice] {
+        self.entries
+            .get(chat)
+            .map_or(&[], |entry| entry.models.as_slice())
+    }
+
+    /// That chat's thinking level: what its child reported or what a select set
+    /// (pwa-parity S6). `None` is unknown, not off.
+    pub fn thinking_level(&self, chat: &ChatId) -> Option<&str> {
+        self.entries
+            .get(chat)
+            .and_then(|entry| entry.thinking_level.as_deref())
+    }
+
+    /// The thinking levels that chat's model supports (pwa-parity S6).
+    pub fn thinking_levels(&self, chat: &ChatId) -> &[String] {
+        self.entries
+            .get(chat)
+            .map_or(&[], |entry| entry.thinking_levels.as_slice())
+    }
+
+    /// Records the model list one chat's child reported (pwa-parity S6).
+    pub(crate) fn set_models(&mut self, chat: &ChatId, models: Vec<ModelChoice>) {
+        if let Some(entry) = self.entries.get_mut(chat) {
+            entry.models = models;
+        }
+    }
+
+    /// Records the thinking levels one chat's child reported (pwa-parity S6).
+    pub(crate) fn set_thinking_levels(&mut self, chat: &ChatId, levels: Vec<String>) {
+        if let Some(entry) = self.entries.get_mut(chat) {
+            entry.thinking_levels = levels;
+        }
+    }
+
+    /// Records one chat's thinking level: the optimistic value a select writes
+    /// (pwa-parity S6), or what `get_state` reported; `None` rolls back to
+    /// unknown when a `set_thinking_level` fails.
+    pub(crate) fn set_thinking_level(&mut self, chat: &ChatId, level: Option<String>) {
+        if let Some(entry) = self.entries.get_mut(chat) {
+            entry.thinking_level = level;
+        }
+    }
 }

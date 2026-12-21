@@ -45,6 +45,24 @@ pub enum Refusal {
     /// can say why the message cannot go right now and when to try again
     /// (phone-resume-dead S2, T1).
     ChatWorking,
+    /// The chat has no session file yet (pwa-parity S2): a fresh chat's name
+    /// first reaches a file when its child stores the session, so there is
+    /// nothing to rename or delete. Answered 409, which on the rename and delete
+    /// routes is this code and nothing else.
+    NoSessionFile,
+    /// The chat's session file could not be changed (pwa-parity S2): the disk
+    /// refused the write and the file was left as it was. Answered 500.
+    WriteFailed,
+    /// The folder name is not one this computer takes (pwa-parity S5): the
+    /// desktop's own `folder_name::check` refused it. Answered 400.
+    WorkspaceName,
+    /// A folder of that name already exists there and is not empty, or is a
+    /// file (pwa-parity S5): an existing folder is never overwritten. Answered
+    /// 409.
+    WorkspaceExists,
+    /// The folder could not be created (pwa-parity S5): the parent is gone or
+    /// the disk refused. Answered 500.
+    WorkspaceFailed,
     /// A question that chat is not waiting on: answered already, or another chat's
     /// (T4).
     StaleDialog,
@@ -87,6 +105,9 @@ pub enum Refusal {
     /// The app has not armed what lists the known workspaces yet (phone-new-chat
     /// S2, T2): an empty list would read as "you have no workspaces".
     WorkspacesUnavailable,
+    /// The app has not armed its composer catalog yet (pwa-parity S6): an empty
+    /// answer would read as "there are no models to choose from".
+    ComposerUnavailable,
     /// The Web Push switch is OFF (web-push S3, T3): the three push routes
     /// refuse and no key or subscription is generated or stored.
     PushOff,
@@ -128,7 +149,12 @@ impl Refusal {
             Self::StorageFull => 507,
             Self::StorageUnavailable => 503,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
+            Self::NoSessionFile => 409,
+            Self::WorkspaceExists => 409,
             Self::ChatWorking => 423,
+            Self::WriteFailed => 500,
+            Self::WorkspaceFailed => 500,
+            Self::WorkspaceName => 400,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
             Self::LengthRequired => 411,
@@ -142,7 +168,10 @@ impl Refusal {
             Self::TooManyActions => 429,
             Self::TooManyPushes => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
-            Self::SavedUnavailable | Self::WorkspacesUnavailable | Self::ReadBusy => 503,
+            Self::SavedUnavailable
+            | Self::WorkspacesUnavailable
+            | Self::ComposerUnavailable
+            | Self::ReadBusy => 503,
             Self::PushOff => 403,
             Self::PushUnavailable => 503,
         }
@@ -174,6 +203,11 @@ impl Refusal {
             Self::Workspace => "not found",
             Self::ChatBusy => "this chat cannot take a prompt right now",
             Self::ChatWorking => "the agent is working; try again when the turn ends",
+            Self::NoSessionFile => "this chat has no session file yet",
+            Self::WriteFailed => "the chat's session file could not be changed",
+            Self::WorkspaceName => "that name cannot be a folder on this computer",
+            Self::WorkspaceExists => "a folder with that name already exists and is not empty",
+            Self::WorkspaceFailed => "the folder could not be created on the computer",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
             // One line, and the truth for a phone: from the phone a chat cannot be
@@ -191,6 +225,9 @@ impl Refusal {
             Self::NotReady => "the app is not ready for the phone's actions yet",
             Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
             Self::WorkspacesUnavailable => "the app is not ready for the phone's workspaces yet",
+            Self::ComposerUnavailable => {
+                "the app is not ready for the phone's composer options yet"
+            }
             Self::PushOff => "web push is off on this computer",
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",

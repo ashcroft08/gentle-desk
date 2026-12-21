@@ -122,12 +122,12 @@ impl Cell {
     }
 
     fn list(&self) -> PhoneSavedView {
-        let body = self.saved.list(None).expect("the list answers");
+        let body = self.saved.list(None, None, 0).expect("the list answers");
         serde_json::from_str(&body).expect("the list is the contract's shape")
     }
 
-    fn transcript(&self, id: &str) -> Result<String, Refusal> {
-        Arc::clone(&self.saved).transcript(id)
+    fn transcript(&self, id: &str, before: u32) -> Result<String, Refusal> {
+        Arc::clone(&self.saved).transcript(id, before)
     }
 
     fn add(&self, path: &Path, title: &str) {
@@ -182,21 +182,21 @@ fn a_worker_that_outlives_its_request_holds_the_slot_then_releases_it() {
         let id = id.clone();
         std::thread::spawn(move || {
             let at = Instant::now();
-            let answer = saved.transcript(&id).err();
+            let answer = saved.transcript(&id, 0).err();
             (at.elapsed(), answer)
         })
     };
     let second = {
         let saved = Arc::clone(&cell.saved);
         let id = id.clone();
-        std::thread::spawn(move || saved.transcript(&id).err())
+        std::thread::spawn(move || saved.transcript(&id, 0).err())
     };
     until("two reads in flight", Duration::from_secs(5), || {
         cell.saved.in_flight() == 2
     });
 
     let refused_at = Instant::now();
-    assert_eq!(cell.transcript(&id).err(), Some(Refusal::ReadBusy));
+    assert_eq!(cell.transcript(&id, 0).err(), Some(Refusal::ReadBusy));
     assert!(
         refused_at.elapsed() < Duration::from_secs(2),
         "the bound refuses at once, not after a wait"
@@ -218,7 +218,7 @@ fn a_worker_that_outlives_its_request_holds_the_slot_then_releases_it() {
         cell.saved.in_flight() == 0
     });
     let view: PhoneSavedThreadView =
-        serde_json::from_str(&cell.transcript(&id).expect("the slot is free again"))
+        serde_json::from_str(&cell.transcript(&id, 0).expect("the slot is free again"))
             .expect("shape");
     assert_eq!(view.state, PhoneTranscriptStateView::Ready);
 }
@@ -259,7 +259,7 @@ fn a_junction_out_of_the_store_is_refused() {
     cell.add(&link, "Enlazada");
     let id = cell.list().rows[0].id.clone();
     assert_eq!(
-        cell.transcript(&id).err().map(|r| r.status()),
+        cell.transcript(&id, 0).err().map(|r| r.status()),
         Some(404),
         "a junction out of the store is the bare 404"
     );
@@ -292,7 +292,7 @@ fn a_hardlink_inside_the_store_is_read_an_accepted_residual() {
     );
     cell.add(&link, "Enlazada");
     let id = cell.list().rows[0].id.clone();
-    let body = cell.transcript(&id).expect("it is read");
+    let body = cell.transcript(&id, 0).expect("it is read");
     let view: PhoneSavedThreadView = serde_json::from_str(&body).expect("shape");
     assert_eq!(view.state, PhoneTranscriptStateView::Ready);
     assert!(
@@ -331,7 +331,7 @@ fn a_file_swapped_between_the_open_and_the_read_cannot_change_what_is_read() {
     std::fs::write(&path, line("original")).expect("the file");
     cell.add(&path, "Cambiada");
     let id = cell.list().rows[0].id.clone();
-    let body = cell.transcript(&id).expect("the read answers");
+    let body = cell.transcript(&id, 0).expect("the read answers");
     let view: PhoneSavedThreadView = serde_json::from_str(&body).expect("shape");
     assert_eq!(view.state, PhoneTranscriptStateView::Ready);
     assert!(
@@ -358,11 +358,11 @@ fn an_id_from_another_run_is_a_404_that_reads_nothing() {
     let (_path_b, id_b) = named(&cell_b);
     assert_ne!(id_a, id_b, "two runs never share a name");
     assert_eq!(
-        cell_b.transcript(&id_a).err().map(|r| r.status()),
+        cell_b.transcript(&id_a, 0).err().map(|r| r.status()),
         Some(404)
     );
     assert_eq!(
-        cell_b.transcript(&id_a).err().map(|r| r.status()),
+        cell_b.transcript(&id_a, 0).err().map(|r| r.status()),
         Some(404),
         "the old id stays a 404"
     );

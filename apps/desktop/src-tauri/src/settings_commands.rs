@@ -287,6 +287,7 @@ mod tests {
             sidebar: 400,
             status: 450,
             thread: 500,
+            terminal: 640,
         };
 
         let json = export_settings_from(&config).expect("the export serializes");
@@ -374,6 +375,7 @@ mod tests {
             sidebar: 400,
             status: 450,
             thread: 500,
+            terminal: 640,
         };
         let json = export_settings_from(&sample_config()).expect("export");
         let file = parse_import(&json).expect("parse");
@@ -392,6 +394,7 @@ mod tests {
                 sidebar: 400,
                 status: 450,
                 thread: 500,
+                terminal: 640,
             }
         );
         assert_eq!(config.theme, Theme::Gentle);

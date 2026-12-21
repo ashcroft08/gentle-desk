@@ -17,6 +17,7 @@ fn set_widths(sidebar: u32, status: u32, thread: u32) -> UiIntent {
         sidebar,
         status,
         thread,
+        terminal: 480,
     }
 }
 
@@ -30,6 +31,7 @@ fn a_run_with_no_chosen_widths_draws_the_defaults() {
             sidebar: 280,
             status: 320,
             thread: 360,
+            terminal: 480,
         }
     );
 }
@@ -49,6 +51,7 @@ fn setting_widths_clamps_them_into_the_state_the_file_and_the_revision() {
             sidebar: SIDEBAR_MIN,
             status: STATUS_MAX,
             thread: 420,
+            terminal: 480,
         },
         "the push carries the clamped widths"
     );
@@ -60,6 +63,7 @@ fn setting_widths_clamps_them_into_the_state_the_file_and_the_revision() {
         sidebar: SIDEBAR_MIN,
         status: STATUS_MAX,
         thread: 420,
+        terminal: 480,
     };
     wait_for("the widths to reach the config file", || {
         let loaded = app_config::load(&path);

@@ -26,6 +26,40 @@ pub(crate) fn model_from_value(value: Option<&Value>) -> Option<ModelChoice> {
     })
 }
 
+/// The model list one `get_available_models` reply carries (0.1.11): the one
+/// parse both the foreground chip and a chat's own per-chat list use (pwa-parity
+/// S6).
+pub(crate) fn models_from(data: &Value) -> Vec<ModelChoice> {
+    data.get("models")
+        .and_then(Value::as_array)
+        .map(|models| {
+            models
+                .iter()
+                .filter_map(|m| model_from_value(Some(m)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The thinking levels one `get_available_thinking_levels` reply carries: pi
+/// answers { levels: ThinkingLevel[] } (rpc-types.d.ts); a bare array is
+/// accepted too, so a shape drift cannot empty the list silently.
+pub(crate) fn thinking_levels_from(data: &Value) -> Vec<String> {
+    let levels = data
+        .get("levels")
+        .and_then(Value::as_array)
+        .or_else(|| data.as_array());
+    levels
+        .map(|levels| {
+            levels
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Applies one successful reply of the chip's four questions to the state.
 /// Answers whether the command was one of them, so a caller can fall through
 /// to its own handling for everything else.
@@ -41,16 +75,7 @@ pub(crate) fn apply_ok(state: &mut AppState, command: &str, data: &Value) -> boo
                 .map(str::to_owned);
         }
         "get_available_models" => {
-            state.models = data
-                .get("models")
-                .and_then(Value::as_array)
-                .map(|models| {
-                    models
-                        .iter()
-                        .filter_map(|m| model_from_value(Some(m)))
-                        .collect()
-                })
-                .unwrap_or_default();
+            state.models = models_from(data);
             state.models_status = if state.models.is_empty() {
                 ModelsStatus::Empty
             } else {
@@ -59,22 +84,7 @@ pub(crate) fn apply_ok(state: &mut AppState, command: &str, data: &Value) -> boo
         }
         "set_model" => state.model = model_from_value(Some(data)),
         "get_available_thinking_levels" => {
-            // pi answers { levels: ThinkingLevel[] } (rpc-types.d.ts); a bare
-            // array is accepted too, so a shape drift cannot empty the list
-            // silently.
-            let levels = data
-                .get("levels")
-                .and_then(Value::as_array)
-                .or_else(|| data.as_array());
-            state.thinking_levels = levels
-                .map(|levels| {
-                    levels
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
+            state.thinking_levels = thinking_levels_from(data);
         }
         _ => return false,
     }

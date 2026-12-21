@@ -397,3 +397,193 @@ describe('close chat', () => {
     })
   })
 })
+
+describe("the phone's stop of one agent (pwa-parity S1)", () => {
+  it('posts the chat and the agent to the agent/stop route', async () => {
+    answering(200, '{"ok":true,"stopped":true}')
+
+    const outcome = await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })
+
+    expect(outcome).toEqual({ ok: true, queued: false, stopped: true })
+    expect(calls[0].url).toBe('api/agent/stop')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","agent":"h1"}')
+  })
+
+  it('reads stopped:false as a no-op and a 404 as the chat being gone', async () => {
+    answering(200, '{"ok":true,"stopped":false}')
+    expect(await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+
+    answering(404, 'not found')
+    expect(await perform({ kind: 'agentStop', chat: 'chat-one', agent: 'h1' })).toEqual({
+      ok: false,
+      failure: 'gone',
+      status: 404,
+    })
+  })
+})
+
+describe('T1 probe: agentStop refusals (pwa-parity S1)', () => {
+  it('maps each refusal status and keeps the exact POST body', async () => {
+    for (const [status, failure] of [
+      [400, 'refused'],
+      [405, 'refused'],
+      [415, 'refused'],
+      [429, 'tooMany'],
+      [503, 'unavailable'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'agentStop', chat: 'c', agent: 'a' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+      expect(calls[0].url).toBe('api/agent/stop')
+      expect(calls[0].init.method).toBe('POST')
+      expect(calls[0].init.body).toBe('{"chat":"c","agent":"a"}')
+    }
+    unreachable()
+    expect(await perform({ kind: 'agentStop', chat: 'c', agent: 'a' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})
+
+describe('rename and delete a chat (pwa-parity S2)', () => {
+  it('posts the chat and the name to chat/rename and the chat alone to chat/delete', async () => {
+    answering(200, '{"ok":true}')
+
+    expect(await perform({ kind: 'chatRename', chat: 'chat-one', name: 'Carta nueva' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/rename')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one","name":"Carta nueva"}')
+
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/delete')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"chat":"chat-one"}')
+  })
+
+  it('reads a 409 as the chat having no session file yet and a 423 as working', async () => {
+    answering(409, 'this chat has no session file yet')
+    expect(await perform({ kind: 'chatRename', chat: 'chat-one', name: 'x' })).toEqual({
+      ok: false,
+      failure: 'noSessionYet',
+      status: 409,
+    })
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: false,
+      failure: 'noSessionYet',
+      status: 409,
+    })
+
+    answering(423, 'the agent is working; try again when the turn ends')
+    expect(await perform({ kind: 'chatDelete', chat: 'chat-one' })).toEqual({
+      ok: false,
+      failure: 'working',
+      status: 423,
+    })
+  })
+})
+
+describe('creating a workspace (pwa-parity S5)', () => {
+  it('posts the parent and name to workspace/create, or the name alone for home', async () => {
+    answering(200, '{"ok":true,"id":"a1b2c3","label":"Nueva"}')
+
+    const outcome = await perform({ kind: 'workspaceCreate', workspace: 'p1', name: 'Nueva' })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: 'a1b2c3', label: 'Nueva' },
+    })
+    expect(calls[0].url).toBe('api/workspace/create')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"workspace":"p1","name":"Nueva"}')
+
+    answering(200, '{"ok":true,"id":"a1b2c3","label":"Casa"}')
+    await perform({ kind: 'workspaceCreate', workspace: null, name: 'Casa' })
+    expect(calls[0].url).toBe('api/workspace/create')
+    expect(calls[0].init.body).toBe('{"name":"Casa"}')
+  })
+
+  it('maps the refusals: 400 name, 409 exists, 404 gone folder, 500 failed, bad 200 refused', async () => {
+    for (const [status, failure] of [
+      [400, 'workspaceName'],
+      [409, 'workspaceExists'],
+      [404, 'noWorkspace'],
+      [500, 'workspaceFailed'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'workspaceCreate', workspace: null, name: 'x' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+    }
+    answering(200, '{"ok":true,"id":"","label":"x"}')
+    expect(await perform({ kind: 'workspaceCreate', workspace: null, name: 'x' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+  })
+})
+
+describe('model and effort (pwa-parity S6)', () => {
+  it('sends model and effort on new only when given', async () => {
+    answering(200, '{"chat":"new-1","state":"opened"}')
+    await perform({ kind: 'new', workspace: 'w', text: 'hola' })
+    expect(calls[0].init.body).toBe('{"workspace":"w","text":"hola"}')
+
+    answering(200, '{"chat":"new-1","state":"opened"}')
+    await perform({
+      kind: 'new',
+      workspace: 'w',
+      text: 'hola',
+      model: { provider: 'prov', model_id: 'm1' },
+      effort: 'high',
+    })
+    expect(calls[0].init.body).toBe(
+      '{"workspace":"w","text":"hola","model":{"provider":"prov","model_id":"m1"},"effort":"high"}',
+    )
+  })
+
+  it('posts the three chat composer actions to their routes', async () => {
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'chatComposer', chat: 'c' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/composer')
+    expect(calls[0].init.body).toBe('{"chat":"c"}')
+
+    answering(200, '{"ok":true}')
+    await perform({ kind: 'chatModel', chat: 'c', provider: 'prov', model_id: 'm1' })
+    expect(calls[0].url).toBe('api/chat/model')
+    expect(calls[0].init.body).toBe('{"chat":"c","provider":"prov","model_id":"m1"}')
+
+    answering(200, '{"ok":true}')
+    await perform({ kind: 'chatEffort', chat: 'c', level: 'high' })
+    expect(calls[0].url).toBe('api/chat/effort')
+    expect(calls[0].init.body).toBe('{"chat":"c","level":"high"}')
+  })
+})

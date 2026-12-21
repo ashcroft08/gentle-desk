@@ -20,7 +20,7 @@ export function viewState(overrides: Partial<ViewState_Serialize> = {}): ViewSta
     font: 'system',
     font_size: '100',
     // The resizable panel widths of a run that chose none (panel-resize).
-    panel_widths: { sidebar: 280, status: 320, thread: 360 },
+    panel_widths: { sidebar: 280, status: 320, thread: 360, terminal: 480 },
     // No preference stored yet: the web starts from the system's own locale.
     language: null,
     // Nothing was turned off: a chat that needs the user says so while the

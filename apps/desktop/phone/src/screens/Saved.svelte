@@ -1,23 +1,24 @@
 <script lang="ts">
   // One stored session, READ-ONLY, and the dormant composer that resumes it
-  // (phone-sessions S2, S4; phone-chat-states T1/S4, artboard chat_solo_lectura_pc).
+  // (phone-sessions S2, S4; phone-chat-states T1/S4; pwa-parity S4).
   //
   // The screen says what it is before it says anything else: a quiet preview strip
-  // with the eye icon, «Vista rápida · Últimos turnos» and the one primary action,
-  // «Cargar todo», that opens the full chat on the computer (`resume(..., null)`),
-  // then the bounded tail in the very rows the open chat draws (`screens/Row.svelte`:
-  // the window's message, reasoning row and tool card, the collapsed tool card
-  // included), then the rows the window left out.
+  // with the eye icon and «Vista rápida · Últimos turnos», then the newest page of
+  // the thread in the very rows the open chat draws (`screens/Row.svelte`), then
+  // nothing else - a long session is read in PARTS on the phone: while older
+  // messages exist (`thread.more`) the strip carries «Cargar anteriores», which
+  // asks the page older than the rows the screen already holds and prepends it
+  // (`reads.loadEarlier`); «Cargar todo» stays as the way to open the whole chat
+  // on the computer. No desktop dead end for reading.
   //
   // Three states are said instead of guessed, because a silent empty thread would
   // read as "this session said nothing":
   //
-  // - `TooLong` (the file is past the whole-file cap) and `Unreadable` (this run
-  //   could not read it) both draw the centered card of the artboard
-  //   (chat_sesion_grande_8_mib.html, T2/S5) with one primary pill action
-  //   «Cargar chat completo», no strip duplicating it and no partial rows - and
-  //   the composer stays enabled, because a session can be resumed without being
-  //   read;
+  // - `Unreadable` (this run could not read the file) draws the centered card of
+  //   the artboard (chat_sesion_grande_8_mib.html, T2/S5) with one primary pill
+  //   action «Cargar chat completo» that opens the full chat on the computer, no
+  //   strip and no partial rows - and the composer stays enabled, because a
+  //   session can be resumed without being read;
   // - the session that left the computer's store is the 404 of its route: the
   //   screen says so and offers the one way out, back to the history.
   import { onDestroy } from 'svelte'
@@ -37,18 +38,24 @@
     session,
     thread,
     gone = false,
+    loadingEarlier = false,
+    onEarlier = () => {},
     copy,
     language,
     act = perform,
     onBack,
     onDone,
   }: {
-    /** The opaque id the address carries: what `continue` sends. */
+    /** The opaque id the address carries: what `continue` and `before` pages name. */
     session: string
-    /** The transcript, `null` until the read answers. */
+    /** The transcript page(s), `null` until the read answers. */
     thread: SavedThread | null
     /** The route answered 404: that session is no longer on this computer. */
     gone?: boolean
+    /** An older page is on the wire (pwa-parity S4). */
+    loadingEarlier?: boolean
+    /** Asks the page older than the rows on screen (pwa-parity S4). */
+    onEarlier?: () => void
     copy: PhoneCopy
     language: LanguageView
     act?: Act
@@ -58,7 +65,8 @@
     onDone: (done: Resumed) => void
   } = $props()
 
-  /** The strip and the dock share one flow, so «Cargar todo» is the same open path. */
+  /** The card's pill and the dock share one flow: resuming the session on the
+   *  computer (`continue`), the one way out an unreadable file has. */
   const flow = createResumeFlow({
     session: () => session,
     act: (request) => act(request),
@@ -73,11 +81,8 @@
     retain(ids)
   })
 
-  /** Whether the file could be read at all: the two states that say why not. */
+  /** Whether the file could be read at all: the one state that says why not. */
   const unreadable = $derived(thread !== null && thread.state !== 'Ready')
-  const why = $derived(
-    thread?.state === 'TooLong' ? copy.savedTooLongBody : copy.savedUnreadableBody,
-  )
 </script>
 
 <div class="pwa-scroll">
@@ -109,7 +114,7 @@
           </svg>
         </span>
         <h2>{copy.savedNoPreviewTitle}</h2>
-        <p>{why}</p>
+        <p>{copy.savedUnreadableBody}</p>
         <button
           class="pwa-limit-act"
           type="button"
@@ -132,6 +137,19 @@
         </svg>
         <span>{copy.savedStrip.label}</span>
       </div>
+      {#if thread.more}
+        <button
+          class="pwa-quick-load"
+          type="button"
+          disabled={loadingEarlier}
+          onclick={() => onEarlier()}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />
+          </svg>
+          <span>{loadingEarlier ? copy.savedStrip.loadingEarlier : copy.savedStrip.earlier}</span>
+        </button>
+      {/if}
       <button
         class="pwa-quick-load"
         type="button"
@@ -139,15 +157,12 @@
         onclick={() => void flow.openOnly()}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />
+          <path d="M4 12h16M14 6l6 6-6 6" />
         </svg>
         <span>{flow.busy === 'open' ? copy.savedStrip.loadingAll : copy.savedStrip.loadAll}</span>
       </button>
     </div>
     <div class="pwa-thread">
-      {#if thread.dropped > 0}
-        <p class="pwa-drop">{copy.savedDropped}</p>
-      {/if}
       {#each thread.items as item (item.data.id)}
         <Row {item} />
       {/each}

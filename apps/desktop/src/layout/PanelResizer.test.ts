@@ -17,6 +17,7 @@ const LABELS: Record<PanelKey, string> = {
   sidebar: 'Resize sidebar',
   status: 'Resize status panel',
   thread: 'Resize agent thread',
+  terminal: 'Resize terminal',
 }
 
 beforeEach(() => {
@@ -67,7 +68,7 @@ describe('the resize handle', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe(String(280 + PANEL_STEP))
     await waitFor(() =>
       expect(setWidthsIntents()).toEqual([
-        { sidebar: 280 + PANEL_STEP, status: 320, thread: 360 },
+        { sidebar: 280 + PANEL_STEP, status: 320, thread: 360, terminal: 480 },
       ]),
     )
 
@@ -87,10 +88,10 @@ describe('the resize handle', () => {
     await tick()
     expect(panelWidths.status).toBe(320)
     await waitFor(() => expect(setWidthsIntents()).toHaveLength(2))
-    expect(setWidthsIntents()[0]).toEqual({ sidebar: 280, status: 320 + PANEL_STEP, thread: 360 })
+    expect(setWidthsIntents()[0]).toEqual({ sidebar: 280, status: 320 + PANEL_STEP, thread: 360, terminal: 480 })
   })
 
-  it('jumps to the range ends with Home and End', async () => {
+  it('jumps to the range ends with Home and End, and the terminal reaches 900', async () => {
     const bar = handle('thread')
 
     await fireEvent.keyDown(bar, { key: 'Home' })
@@ -100,6 +101,7 @@ describe('the resize handle', () => {
     await tick()
     expect(panelWidths.thread).toBe(900)
     await waitFor(() => expect(setWidthsIntents()).toHaveLength(2))
+    expect(panelWidths.terminal).toBe(480)
   })
 
   it('previews a drag live without sending, then commits once on release', async () => {
@@ -116,13 +118,13 @@ describe('the resize handle', () => {
 
     await fireEvent(bar, pointer('pointerup', { clientX: 460 }))
     await waitFor(() =>
-      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 360, thread: 360 }]),
+      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 360, thread: 360, terminal: 480 }]),
     )
   })
 
   it('clamps a drag into the range and sends nothing when the width did not change', async () => {
     const bar = handle('sidebar')
-    adoptPanelWidths({ sidebar: 420, status: 320, thread: 360 })
+    adoptPanelWidths({ sidebar: 420, status: 320, thread: 360, terminal: 480 })
 
     await fireEvent(bar, pointer('pointerdown', { clientX: 420 }))
     await fireEvent(bar, pointer('pointermove', { clientX: 520 }))
@@ -134,7 +136,7 @@ describe('the resize handle', () => {
   })
 
   it('resets the panel to its default on double-click', async () => {
-    adoptPanelWidths({ sidebar: 400, status: 420, thread: 500 })
+    adoptPanelWidths({ sidebar: 400, status: 420, thread: 500, terminal: 480 })
     const bar = handle('sidebar')
 
     await fireEvent.dblClick(bar)
@@ -142,7 +144,7 @@ describe('the resize handle', () => {
 
     expect(panelWidths.sidebar).toBe(280)
     await waitFor(() =>
-      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 420, thread: 500 }]),
+      expect(setWidthsIntents()).toEqual([{ sidebar: 280, status: 420, thread: 500, terminal: 480 }]),
     )
   })
 })

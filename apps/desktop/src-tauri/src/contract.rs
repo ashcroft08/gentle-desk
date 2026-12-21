@@ -105,8 +105,9 @@ pub enum FontSizeView {
     S125,
 }
 
-/// The widths of the three resizable side panels, in logical pixels: the left
-/// sidebar, the right status panel and the agent/subagent thread drawer.
+/// The widths of the resizable panels, in logical pixels: the left sidebar, the
+/// right status panel, the agent/subagent thread drawer and the terminal view
+/// that shares the right panel (with a wider range of its own).
 ///
 /// The ranges live in the config's own layout module (`gentle_runtime::app_config`)
 /// and are enforced there; this is only the shape both sides read.
@@ -115,6 +116,7 @@ pub struct PanelWidthsView {
     pub sidebar: u32,
     pub status: u32,
     pub thread: u32,
+    pub terminal: u32,
 }
 
 impl Default for PanelWidthsView {
@@ -124,6 +126,7 @@ impl Default for PanelWidthsView {
             sidebar: widths.sidebar,
             status: widths.status,
             thread: widths.thread,
+            terminal: widths.terminal,
         }
     }
 }
@@ -706,6 +709,46 @@ pub struct PhoneAgentsView {
     pub rows: Vec<PhoneAgentView>,
 }
 
+/// One model the phone may pick for a chat (pwa-parity S6): the provider and the
+/// model id the action sends back, and the name the sheet draws.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneModelView {
+    pub provider: String,
+    pub model_id: String,
+    pub name: String,
+}
+
+/// One chat's context usage, as its child last reported it (pwa-parity S6). Each
+/// reading is optional: a child that reports none leaves it null, never zero.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneContextView {
+    /// The tokens the context holds, when the child counted them.
+    pub tokens: Option<f64>,
+    /// The model's context window, the denominator of `percent`.
+    pub window: Option<f64>,
+    /// The share of the window in use, as the child computed it.
+    pub percent: Option<f64>,
+}
+
+/// One chat's composer options (pwa-parity S6): the model and thinking level the
+/// chat's own child reported, the lists that child offers, and its context
+/// usage. Per chat, so the phone can read and change them for a chat the desktop
+/// window is not on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneComposerView {
+    /// The chat's current model, `None` until its child answered.
+    pub model: Option<PhoneModelView>,
+    /// The chat's thinking level; `None` is unknown, not off.
+    pub thinking_level: Option<String>,
+    /// The thinking levels the chat's model supports, as its child listed them.
+    pub thinking_levels: Vec<String>,
+    /// The models the chat's child offers, empty until it answers
+    /// `get_available_models` (`POST api/chat/composer` asks).
+    pub models: Vec<PhoneModelView>,
+    /// The chat's context usage, `None` until its child reported a reading.
+    pub context: Option<PhoneContextView>,
+}
+
 /// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
 /// screens B and C): the same row the inbox lists, its live thread window, the
 /// question it waits on, and its agents.
@@ -757,6 +800,9 @@ pub struct PhoneChatDetailView {
     /// second count. `None` until the child answered a todo; an answer with no
     /// items is an empty list, which the phone draws as its empty state.
     pub todo: Option<PanelTodoView>,
+    /// This chat's composer options and context usage (pwa-parity S6): its
+    /// model, thinking level, the lists its child offers and its context.
+    pub composer: PhoneComposerView,
     /// The look and the words the phone's chrome draws with (S5). Carried by
     /// every snapshot, not only the inbox's: a page opened straight at a chat
     /// (a deep link, a reload) never asks for the inbox, and it must still draw
@@ -887,29 +933,29 @@ pub struct PhoneWorkspacesView {
 /// What a saved session's transcript answers (phone-sessions S2): the state the
 /// screen words, and the bounded rows when there are any.
 ///
-/// Three states, never a partial guess: a file past the whole-file cap the only
-/// transcript reader already applies is [`TooLong`](Self::TooLong) rather than
-/// the rows its head happened to hold, and a file this run cannot read is
+/// Two states, never a partial guess: a page is [`Ready`](Self::Ready) with the
+/// rows it read, and a file this run cannot read is
 /// [`Unreadable`](Self::Unreadable) rather than an empty thread that would read
-/// as "this session said nothing".
+/// as "this session said nothing". No file is too long to read: the transcript
+/// is read backwards in pages (pwa-parity S4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum PhoneTranscriptStateView {
-    /// The tail is here, in [`PhoneSavedThreadView::items`].
+    /// The page's rows are here, in [`PhoneSavedThreadView::items`].
     Ready,
-    /// The file is past the cap to show it whole: nothing of it is drawn.
-    TooLong,
     /// The file is gone, unreadable, or outside this run's sessions store.
     Unreadable,
 }
 
-/// One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
-/// drew for the same session, the bounded tail of what its file holds, and why
-/// there is nothing when there is nothing.
+/// One page of one saved session's thread, READ-ONLY (phone-sessions S2;
+/// pwa-parity S4): the row the list drew for the same session, the page of what
+/// its file holds, whether older turns exist before it, and why there is nothing
+/// when there is nothing.
 ///
-/// [`items`](Self::items) is the SAME window the open chat's thread draws
-/// (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+/// [`items`](Self::items) is the SAME window the open chat's thread draws (up to
+/// `THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
 /// and every text row is capped, so one stored session can never cost this
-/// server a body that grows with the length of its file.
+/// server a body that grows with the length of its file. The phone reads a long
+/// session in parts: `before` asks the page older than the rows it already holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct PhoneSavedThreadView {
     /// When this snapshot was built, by the server's clock.
@@ -919,10 +965,12 @@ pub struct PhoneSavedThreadView {
     pub chat: PhoneSavedChatView,
     /// What the file answered (S2).
     pub state: PhoneTranscriptStateView,
-    /// The thread's tail, oldest row first: empty unless the state is `Ready`.
+    /// The page's rows, oldest row first: empty unless the state is `Ready`.
     pub items: Vec<ChatItemView>,
-    /// How many older rows the window left out, `0` when the tail is empty.
-    pub dropped: u32,
+    /// Whether older messages exist before this page (pwa-parity S4): the phone
+    /// asks the next earlier page with `before = items already loaded`, and the
+    /// newest page of a session with `before = 0`.
+    pub more: bool,
     /// The look and the words the phone's chrome draws with (S5).
     pub chrome: PhoneChromeView,
 }
@@ -1037,16 +1085,17 @@ pub enum UiIntent {
         font: FontView,
         font_size: FontSizeView,
     },
-    /// Resize the three resizable side panels (the left sidebar, the right
-    /// status panel and the agent/subagent thread drawer), in logical pixels.
-    /// The widths are clamped into their panels' ranges and remembered in the app
-    /// config, so they survive the run, and re-emitted as the slice this call
-    /// answers with ([`PanelWidthsView`]). The same widths again change nothing
-    /// and save nothing.
+    /// Resize the resizable panels (the left sidebar, the right status panel,
+    /// the agent/subagent thread drawer and the terminal view), in logical
+    /// pixels. The widths are clamped into their panels' ranges and remembered in
+    /// the app config, so they survive the run, and re-emitted as the slice this
+    /// call answers with ([`PanelWidthsView`]). The same widths again change
+    /// nothing and save nothing.
     SetPanelWidths {
         sidebar: u32,
         status: u32,
         thread: u32,
+        terminal: u32,
     },
     /// Choose the language the app's own words are written in (0.2.0, S2): the
     /// one tag the picker sent, stored in the app config so it survives the run,
@@ -3286,10 +3335,80 @@ pub enum PanelReviewSource {
 /// snapshots and `session_snapshot` events. They are additive and optional so a
 /// payload written before they existed, or a session that never reported one,
 /// still reads as a whole review mode with its existing meaning.
+/// One stored review-mode setting (`scopes.global` or `scopes.clone`) as the
+/// Revisión tab draws it: `enabled`, `disabled`, `unset` (no stored setting at
+/// that layer) or `unknown`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewScopeStateView {
+    Enabled,
+    Disabled,
+    Unset,
+    #[default]
+    Unknown,
+}
+
+/// Which stored setting a review-mode change names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewScopeView {
+    /// This repository's setting.
+    Clone,
+    /// The machine-wide setting.
+    Global,
+}
+
+/// Where the desk's last review-mode change stands (the switch's control in the
+/// Revisión tab).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewChangeStatus {
+    /// The child asks the human to confirm: show `title` and `message` verbatim
+    /// and resend the change with `confirm_review_mode` only after approval.
+    ConfirmationRequired,
+    /// The switch was written (or already had that value): `changed` says
+    /// whether the mode moved, and the mode is in the review fields beside it.
+    Applied,
+    /// The child refused or the request could not be made: `error` is its code
+    /// (`review_mode_busy`, `review_unavailable`, `invalid_request`, ...).
+    Refused,
+}
+
+/// The last review-mode change answer, as the Revisión tab draws it. Never
+/// carries the confirmation token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelReviewChangeView {
+    pub status: PanelReviewChangeStatus,
+    /// The state that was asked for, when the answer names it.
+    pub enabled: Option<bool>,
+    /// The scope that was asked for, when the answer names it.
+    pub scope: Option<PanelReviewScopeView>,
+    /// The confirmation dialog's title, verbatim (confirmation_required).
+    pub title: Option<String>,
+    /// The confirmation dialog's message, verbatim (confirmation_required).
+    pub message: Option<String>,
+    /// Whether the re-read mode differs from the state the confirmation was
+    /// computed from (applied).
+    pub changed: Option<bool>,
+    /// The child's error code (refused).
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PanelReviewView {
     pub effective: PanelReviewEffective,
     pub source: PanelReviewSource,
+    /// The machine-wide stored setting (`scopes.global`), `unknown` when the
+    /// child did not report it.
+    #[serde(default)]
+    pub global: PanelReviewScopeStateView,
+    /// This repository's stored setting (`scopes.clone`).
+    #[serde(default)]
+    pub clone: PanelReviewScopeStateView,
+    /// The desk's last review-mode change, `None` until it asked for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub change: Option<PanelReviewChangeView>,
     /// The child's own sidebar review state word, when it reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]

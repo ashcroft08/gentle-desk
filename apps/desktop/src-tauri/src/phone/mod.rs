@@ -44,7 +44,10 @@
 //! (phone-sessions S1, S2, S3), each a `GET` answered in one piece:
 //!
 //! - `GET /<prefix>/api/saved` — the saved sessions that are not open on the
-//!   computer, most recent first, bounded, each behind an opaque id;
+//!   computer, most recent first, each behind an opaque id; one page of
+//!   `MAX_SAVED` rows from the optional `offset`, the optional `workspace`
+//!   filter and the optional `q` search text (pwa-parity S3) over every stored
+//!   session, with the real `total` so the phone can ask for the next page;
 //! - `GET /<prefix>/api/session?id=<opaque>` — the READ-ONLY transcript of one of
 //!   them, read off the request thread and never starting a child.
 //!
@@ -67,6 +70,23 @@
 //!   with `MAX_UPLOAD_BODY_BYTES`.
 //! - `POST /<prefix>/api/upload/remove` — take one pending image or document
 //!   back off that chat (S3, S4; T2, T3).
+//! - `POST /<prefix>/api/agent/stop` — stop the running agent (helper) `agent`
+//!   of the chat `chat` names (pwa-parity S1): one helper of that chat's child,
+//!   the desktop helper thread bar's stop square spoken about one chat.
+//! - `POST /<prefix>/api/chat/rename` — rename the open chat `chat` names to
+//!   `name` (pwa-parity S2), the desktop sidebar's rename: one `session_info`
+//!   entry in its session file, its title following on the next refresh;
+//! - `POST /<prefix>/api/chat/delete` — delete the open chat `chat` names
+//!   (pwa-parity S2), the desktop sidebar's delete: the session file is removed
+//!   and the chat is closed, like the desktop's own Close chat.
+//! - `POST /<prefix>/api/workspace/create` — make `<parent>/<name>` inside a
+//!   known workspace (or the home folder) and add it to the app's workspaces
+//!   (pwa-parity S5), answering its opaque id and label, never its path.
+//! - `POST /<prefix>/api/chat/composer` — ask one chat's child for its state,
+//!   its models and their thinking levels (pwa-parity S6); the answers arrive
+//!   in that chat's snapshot;
+//! - `POST /<prefix>/api/chat/model` — make one model that chat's model;
+//! - `POST /<prefix>/api/chat/effort` — set that chat's thinking level.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the
@@ -118,6 +138,7 @@ mod alias;
 mod appearance;
 mod assets;
 mod attachments;
+mod composer;
 mod head;
 mod live;
 mod prefix;
@@ -136,8 +157,8 @@ mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, NewAttachment, Open, Outcome, UploadKind,
-    ACTION_BURST, ACTION_REFILL, MAX_TEXT_CHARS,
+    Action, Actions, Actor, Budget, Complaint, Kind, NewAttachment, NewModel, Open, Outcome,
+    UploadKind, ACTION_BURST, ACTION_REFILL, MAX_TEXT_CHARS,
 };
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, route_body_length, samesite,
@@ -153,6 +174,7 @@ pub use attachments::{
     AttachmentError, Attachments, StoreOutcome, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES,
     MAX_ATTACHMENT_TOTAL,
 };
+pub use composer::{ComposerCatalog, ComposerIndex};
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{

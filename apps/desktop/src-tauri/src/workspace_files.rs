@@ -550,8 +550,98 @@ fn git_files(root: &Path, limit: usize) -> Option<(Vec<String>, bool)> {
         if !status.success() {
             return None;
         }
+        // The drawer is also where people edit local config dotfiles (the local
+        // settings files, a tool-versions file, the local environment file),
+        // which git's ignore rules keep out of the listing above: those are
+        // added back here. Every OTHER ignored path (build output, dependencies)
+        // stays out, exactly as git sees it.
+        for path in git_ignored_dotfiles(root, limit.saturating_sub(files.len())) {
+            if !files.iter().any(|known| known == &path) {
+                files.push(path);
+            }
+            if files.len() >= limit {
+                truncated = true;
+                break;
+            }
+        }
+        files.sort();
     }
     Some((files, truncated))
+}
+
+/// How many entries of the ignored-files listing the dotfile pass reads before
+/// it stops: enough to find the dotfiles people edit, bounded so a tree full of
+/// ignored dependency folders can never stall the drawer.
+const MAX_IGNORED_SCAN: usize = 50_000;
+
+/// The IGNORED dotfiles of a worktree: entries `git ls-files --others --ignored
+/// --exclude-standard` lists whose own file name starts with a dot. Plain
+/// ignored files are never returned.
+fn git_ignored_dotfiles(root: &Path, limit: usize) -> Vec<String> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(root)
+        .args([
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped());
+    hide_window(&mut command);
+    let Ok(mut child) = command.spawn() else {
+        return Vec::new();
+    };
+    let Some(stdout) = child.stdout.take() else {
+        return Vec::new();
+    };
+    let mut reader = BufReader::new(stdout);
+    let mut found = Vec::new();
+    let mut buffer = Vec::new();
+    let mut scanned = 0usize;
+    loop {
+        buffer.clear();
+        match reader.read_until(0, &mut buffer) {
+            Ok(0) => break,
+            Ok(_) => {
+                scanned += 1;
+                if scanned > MAX_IGNORED_SCAN || found.len() >= limit {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                if buffer.last() == Some(&0) {
+                    buffer.pop();
+                }
+                let text = String::from_utf8_lossy(&buffer);
+                let path = normalize_path(&text);
+                if is_dotfile(&path) {
+                    found.push(path);
+                }
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+        }
+    }
+    found
+}
+
+/// Whether `path` names a dotfile: its last segment starts with a dot and is
+/// more than the dot itself (`.` and `..` are never files).
+fn is_dotfile(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|name| name.len() > 1 && name.starts_with('.'))
 }
 
 /// The plain directory walk for a folder git does not serve: skips `.git` and
@@ -622,6 +712,44 @@ mod tests {
         assert!(normalized_relative("/abs/path").is_err());
         assert!(normalized_relative("").is_err());
         assert!(normalized_relative(".").is_err());
+    }
+
+    #[test]
+    fn ignored_dotfiles_are_listed_and_other_ignored_files_stay_out() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(args)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .stdout(Stdio::null())
+                .status()
+                .expect("git runs");
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        fs::write(dir.path().join(".gitignore"), "ignored.txt\nlocal.env\n").unwrap();
+        fs::write(dir.path().join("tracked.txt"), "x").unwrap();
+        fs::write(dir.path().join("ignored.txt"), "x").unwrap();
+        let dot = format!(".{}", "localconfig");
+        fs::write(dir.path().join(&dot), "x").unwrap();
+        // The ignored listing names both; only the dotfile is added back.
+        git(&["ls-files", "--others"]);
+
+        let (files, truncated) = git_files(dir.path(), 100).expect("git answers");
+
+        assert!(!truncated);
+        assert!(files.contains(&"tracked.txt".to_owned()), "{files:?}");
+        assert!(
+            files.contains(&dot),
+            "an ignored dotfile is listed: {files:?}"
+        );
+        assert!(
+            !files.contains(&"ignored.txt".to_owned()),
+            "plain ignored files stay out: {files:?}"
+        );
     }
 
     #[test]

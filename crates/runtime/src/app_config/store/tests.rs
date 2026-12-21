@@ -958,13 +958,14 @@ fn panel_widths_are_omitted_while_default_and_round_trip_when_changed() {
         sidebar: 340,
         status: 400,
         thread: 420,
+        terminal: 560,
     };
     assert!(config.set_panel_widths(chosen));
     save(&path, &config).unwrap();
     let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(
         document["panel_widths"],
-        serde_json::json!({ "sidebar": 340, "status": 400, "thread": 420 })
+        serde_json::json!({ "sidebar": 340, "status": 400, "thread": 420, "terminal": 560 })
     );
     assert_eq!(load(&path).config.panel_widths, chosen);
 
@@ -973,6 +974,7 @@ fn panel_widths_are_omitted_while_default_and_round_trip_when_changed() {
         sidebar: 1,
         status: 9_999,
         thread: 10,
+        terminal: 9_999,
     };
     assert!(config.set_panel_widths(wild));
     assert_eq!(
@@ -981,6 +983,7 @@ fn panel_widths_are_omitted_while_default_and_round_trip_when_changed() {
             sidebar: SIDEBAR_MIN,
             status: STATUS_MAX,
             thread: THREAD_MIN,
+            terminal: crate::app_config::layout::TERMINAL_MAX,
         }
     );
     assert!(!config.set_panel_widths(wild));

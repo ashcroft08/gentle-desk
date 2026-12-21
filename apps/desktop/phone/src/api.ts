@@ -32,6 +32,28 @@ export const WORKSPACES_URL = 'api/workspaces'
 export const NEW_URL = 'api/new'
 export const CLOSE_URL = 'api/close'
 
+/** The phone's stop of one agent (pwa-parity S1): the chat and the running
+ *  agent's id, in one POST to the closed allowlist. */
+export const AGENT_STOP_URL = 'api/agent/stop'
+
+/** The new-chat sheet's workspace creation (pwa-parity S5): the desktop's
+ *  "Create a new folder" for the phone, under a known workspace or the home
+ *  folder. */
+export const WORKSPACE_CREATE_URL = 'api/workspace/create'
+
+/** The chat options sheet's two writes (pwa-parity S2): the desktop sidebar's own
+ *  rename and delete, for the open chat the sheet names. */
+export const CHAT_RENAME_URL = 'api/chat/rename'
+export const CHAT_DELETE_URL = 'api/chat/delete'
+
+/** The composer's options (pwa-parity S6): the app's catalog for a NEW chat
+ *  (one GET), and the three writes of an OPEN chat - ask its child for its
+ *  options, make a model its model, set its thinking level. */
+export const COMPOSER_URL = 'api/composer'
+export const CHAT_COMPOSER_URL = 'api/chat/composer'
+export const CHAT_MODEL_URL = 'api/chat/model'
+export const CHAT_EFFORT_URL = 'api/chat/effort'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'
@@ -59,16 +81,30 @@ export function agentUrl(chat: string, agent: string): string {
  * The saved list, for every workspace or for the one `workspace` names.
  *
  * The filter is the OPAQUE workspace id (S8) and never a path: the server filters
- * its own index by it and answers the real total FOR THAT FILTER, which is why the
- * phone must not filter the 50 rows it was given.
+ * its own index by it and answers the real total FOR THAT FILTER. The optional
+ * `offset` asks the next page of 50 (`pwa-parity S3`) and `query` is the search
+ * text the server matches over every stored session - the two keep their order in
+ * the query string so a test can name the exact URL.
  */
-export function savedUrl(workspace: string | null): string {
-  return workspace === null ? SAVED_URL : `${SAVED_URL}?workspace=${encodeURIComponent(workspace)}`
+export function savedUrl(
+  workspace: string | null,
+  options: { offset?: number; query?: string } = {},
+): string {
+  const params: string[] = []
+  if (workspace !== null) params.push(`workspace=${encodeURIComponent(workspace)}`)
+  const offset = options.offset ?? 0
+  if (offset > 0) params.push(`offset=${offset}`)
+  const text = options.query?.trim() ?? ''
+  if (text !== '') params.push(`q=${encodeURIComponent(text)}`)
+  return params.length === 0 ? SAVED_URL : `${SAVED_URL}?${params.join('&')}`
 }
 
-/** One stored session's READ-ONLY transcript (phone-sessions S2), by its opaque id. */
-export function sessionUrl(session: string): string {
-  return `api/session?id=${encodeURIComponent(session)}`
+/** One page of a stored session's READ-ONLY transcript (phone-sessions S2;
+ *  pwa-parity S4), by its opaque id. `before` skips that many of the newest
+ *  messages: 0 asks the newest page, `items already loaded` the earlier one. */
+export function sessionUrl(session: string, before = 0): string {
+  const base = `api/session?id=${encodeURIComponent(session)}`
+  return before > 0 ? `${base}&before=${before}` : base
 }
 
 /** The one stream the screen `route` names. The history's two screens do not

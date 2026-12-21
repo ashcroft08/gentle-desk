@@ -16,7 +16,8 @@ describe('the panel width ranges', () => {
     expect(PANEL_RANGES.sidebar).toEqual({ min: 220, max: 420, default: 280 })
     expect(PANEL_RANGES.status).toEqual({ min: 280, max: 420, default: 320 })
     expect(PANEL_RANGES.thread).toEqual({ min: 260, max: 900, default: 360 })
-    expect(DEFAULT_PANEL_WIDTHS).toEqual({ sidebar: 280, status: 320, thread: 360 })
+    expect(PANEL_RANGES.terminal).toEqual({ min: 280, max: 900, default: 480 })
+    expect(DEFAULT_PANEL_WIDTHS).toEqual({ sidebar: 280, status: 320, thread: 360, terminal: 480 })
   })
 
   it('clamps each panel into its own range and rounds to whole pixels', () => {
@@ -31,10 +32,11 @@ describe('the panel width ranges', () => {
   })
 
   it('turns anything a state push may carry into clamped widths or defaults', () => {
-    expect(clampWidths({ sidebar: 100, status: 400, thread: 900 })).toEqual({
+    expect(clampWidths({ sidebar: 100, status: 400, thread: 900, terminal: 9_999 })).toEqual({
       sidebar: 220,
       status: 400,
       thread: 900,
+      terminal: 900,
     })
     expect(clampWidths({ sidebar: 'wide', status: null })).toEqual(DEFAULT_PANEL_WIDTHS)
     expect(clampWidths(undefined)).toEqual(DEFAULT_PANEL_WIDTHS)
@@ -51,6 +53,8 @@ describe('the panel width ranges', () => {
     expect(dragPanelWidth('thread', 360, -900)).toBe(900)
     expect(dragPanelWidth('sidebar', 400, 100)).toBe(420)
     expect(dragPanelWidth('status', 320, -900)).toBe(420)
+    expect(dragPanelWidth('terminal', 480, -900)).toBe(900)
+    expect(dragPanelWidth('terminal', 480, 40)).toBe(440)
   })
 
   it('steps one arrow key at a time and clamps at both ends', () => {

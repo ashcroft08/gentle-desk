@@ -82,16 +82,23 @@
     shell.move({ kind: 'chat', chat: chat.id, view: 'chat' }, true)
   }
 
-  function closedChat(chat: Chat): void {
+  /** Hides a chat that left the computer's open set at once, with its toast. */
+  function hideChat(chat: Chat, said: string): void {
     optionsFor = null
     if (!closed.includes(chat.id)) closed = [...closed, chat.id]
-    closedToast = optionsCopy(language).closed
+    closedToast = said
     if (toastTimer !== null) clearTimeout(toastTimer)
     toastTimer = setTimeout(() => {
       closedToast = null
       toastTimer = null
     }, 4000)
   }
+
+  function closedChat(chat: Chat): void { hideChat(chat, optionsCopy(language).closed) }
+  function deletedChat(chat: Chat): void { hideChat(chat, optionsCopy(language).deleted) }
+  // A rename leaves the chat where it is: the sheet closes and the new title
+  // arrives with the next snapshot, like the desktop sidebar's rename.
+  function renamedChat(): void { optionsFor = null }
   // A screen that is left drops what the shell holds, and this drops the rest: the
   // snapshots of the two reads are their own module's to forget (S6).
   shell.onLeave(reads.drop)
@@ -188,13 +195,15 @@
     />
   {:else if route.kind === 'history'}
     <History
-      {saved} label={chips.label} chips={chips.list} {filter} onFilter={chips.choose} onBack={shell.goBack} {language} {copy} scrollTop={chips.scroll} focusRow={chips.focus} onScroll={chips.scrolled} onOpen={chips.open}
+      {saved} label={chips.label} chips={chips.list} {filter} query={reads.query} more={reads.hasMore} loadingMore={reads.loadingMore} onQuery={reads.setQuery} onMore={() => void reads.loadMore()} onFilter={chips.choose} onBack={shell.goBack} {language} {copy} scrollTop={chips.scroll} focusRow={chips.focus} onScroll={chips.scrolled} onOpen={chips.open}
     />
   {:else if route.kind === 'saved'}
     <Saved
       session={route.session}
       {thread}
       gone={reads.gone}
+      loadingEarlier={reads.loadingEarlier}
+      onEarlier={() => void reads.loadEarlier()}
       {copy}
       {language}
       onBack={shell.goBack}
@@ -213,7 +222,7 @@
   {:else if agent === null}
     <p class="pwa-empty">{copy.agentGone}</p>
   {:else}
-    <AgentScreen thread={agent} {copy} />
+    <AgentScreen thread={agent} {copy} {language} />
   {/if}
 
   {#if optionsFor !== null}
@@ -222,6 +231,8 @@
       {language}
       onOpen={openFromOptions}
       onClosed={closedChat}
+      onRenamed={renamedChat}
+      onDeleted={deletedChat}
       onClose={() => (optionsFor = null)}
     />
   {/if}

@@ -18,7 +18,9 @@ mod phone_seam;
 use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input};
-use gentle_core::rpc::{base64, ImageContent, RpcCommand, RpcEvent, UiRequest};
+use gentle_core::rpc::{
+    base64, decode_line, Decoded, ImageContent, RpcCommand, RpcEvent, RpcResponse, UiRequest,
+};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
 use gentle_desk_lib::contract::UiIntent;
@@ -29,6 +31,7 @@ use gentle_desk_lib::phone::{
 use phone_seam::{
     ask, body_of, request, start_on_free_port, status_of, FakeServe, FakeTailnet, DNS, OWNER,
 };
+use serde_json::json;
 
 /// The session files of the two chats every test has open. `A` is the one the
 /// desktop is on; `B` is the one the phone acts on, and never the other way round.
@@ -38,6 +41,47 @@ const B: &str = "C:/dev/gentle/b.json";
 /// Every wait of these tests: a fold, a recorder, a socket read.
 use std::time::Duration;
 const READ: Duration = Duration::from_secs(5);
+
+/// Folds one child response of `chat`, as its child's rpc answer would arrive.
+fn fold_response(
+    phone: &Phone,
+    chat: &ChatId,
+    command: &str,
+    outcome: Result<serde_json::Value, &str>,
+) {
+    phone.holder.fold_input(Input::ChatEvent {
+        chat: chat.clone(),
+        event: RpcEvent::Response(RpcResponse {
+            id: None,
+            command: command.to_owned(),
+            outcome: outcome.map_err(str::to_owned),
+        }),
+    });
+}
+
+/// The `gentle-agents` widget frame a child publishes: one task per pair, the
+/// same frame `chat_helper_stop.rs` opens its helpers with.
+fn widget(tasks: &[(&str, &str)]) -> RpcEvent {
+    let tasks: Vec<serde_json::Value> = tasks
+        .iter()
+        .map(|(id, status)| {
+            json!({"summary": {"id": id, "status": status, "createdAt": "2026-09-22T10:00:00.000Z"}})
+        })
+        .collect();
+    let lines = json!({
+        "schema": "gentle-agents.activity/v1",
+        "summary": {"running": tasks.len(), "queued": 0, "waiting": 0, "finished": 0},
+        "tasks": tasks,
+    });
+    let raw = json!({
+        "type": "extension_ui_request", "id": "w", "method": "setWidget",
+        "widgetKey": "gentle-agents", "widgetLines": [lines.to_string()],
+    });
+    match decode_line(&raw.to_string()) {
+        Decoded::Event(event) => event,
+        Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+    }
+}
 
 /// One running phone bridge over an app that really folds: the holder, the server
 /// the switch would start, the secret, and what the per-chat commands answered.
@@ -119,6 +163,15 @@ impl Phone {
         self.holder.fold_input(Input::ChatEvent {
             chat: ChatId::of_session(path),
             event: RpcEvent::AgentStart,
+        });
+    }
+
+    /// `path`'s chat publishes `tasks` as its helper panel, as its child's
+    /// `gentle-agents` widget frame would.
+    fn helpers(&self, path: &str, tasks: &[(&str, &str)]) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: widget(tasks),
         });
     }
 
@@ -676,6 +729,59 @@ fn a_stop_of_a_chat_that_is_not_working_is_a_clear_no_op() {
     assert_eq!(phone.taken(), Vec::new());
 }
 
+// --------------------------------------- stopping one agent (pwa-parity S1)
+
+#[test]
+fn an_agent_stop_reaches_the_named_agent_of_the_named_chat() {
+    let phone = Phone::start();
+    phone.helpers(B, &[("a1", "running"), ("a2", "running")]);
+
+    let answer = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::StopHelper {
+            chat: ChatId::of_session(B),
+            helper_id: "a1".to_owned(),
+        }],
+        "one stop, for that chat's own child and that one agent"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn an_agent_stop_that_stops_nothing_is_a_clear_no_op() {
+    let phone = Phone::start();
+    phone.helpers(B, &[("a1", "done"), ("b1", "running")]);
+
+    // A helper that is not running cannot be stopped (the desktop's own rule).
+    let idle = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&idle), 200, "`{idle}`");
+    assert_eq!(body_of(&idle), r#"{"ok":true,"stopped":false}"#);
+
+    // Another chat's helper is not this chat's to stop.
+    let other = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"b1"}}"#, Phone::id(A)),
+    );
+    assert_eq!(status_of(&other), 200, "`{other}`");
+    assert_eq!(body_of(&other), r#"{"ok":true,"stopped":false}"#);
+
+    assert_eq!(phone.taken(), Vec::new());
+}
+
 // ------------------------------------------------------------------ answering
 
 #[test]
@@ -796,6 +902,19 @@ fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
             format!(r#"{{"chat":"{missing}","text":"hola"}}"#),
         ),
         ("/api/stop", format!(r#"{{"chat":"{missing}"}}"#)),
+        ("/api/chat/composer", format!(r#"{{"chat":"{missing}"}}"#)),
+        (
+            "/api/chat/model",
+            format!(r#"{{"chat":"{missing}","provider":"prov","model_id":"m2"}}"#),
+        ),
+        (
+            "/api/chat/effort",
+            format!(r#"{{"chat":"{missing}","level":"high"}}"#),
+        ),
+        (
+            "/api/agent/stop",
+            format!(r#"{{"chat":"{missing}","agent":"a1"}}"#),
+        ),
         (
             "/api/answer",
             format!(r#"{{"chat":"{missing}","dialog":"ask-1","answer":{{"type":"Cancelled"}}}}"#),
@@ -827,7 +946,15 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
 
-    for tail in ["/api/send", "/api/stop", "/api/answer"] {
+    for tail in [
+        "/api/send",
+        "/api/stop",
+        "/api/answer",
+        "/api/agent/stop",
+        "/api/chat/composer",
+        "/api/chat/model",
+        "/api/chat/effort",
+    ] {
         let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
         assert_eq!(body_of(&answer), "this path does not take that method");
@@ -954,12 +1081,29 @@ fn the_body_is_read_strictly() {
             format!(r#"{{"chat":"{chat}","text":"sobra"}}"#),
         ),
         (
+            "/api/agent/stop",
+            format!(r#"{{"chat":"{chat}","agent":"a1","extra":1}}"#),
+        ),
+        ("/api/agent/stop", format!(r#"{{"chat":"{chat}"}}"#)),
+        (
             "/api/answer",
             format!(r#"{{"chat":"{chat}","dialog":"ask-1"}}"#),
         ),
         (
             "/api/answer",
             format!(r#"{{"chat":"{chat}","dialog":"ask-1","answer":"yes"}}"#),
+        ),
+        (
+            "/api/chat/model",
+            format!(r#"{{"chat":"{chat}","provider":"prov"}}"#),
+        ),
+        (
+            "/api/chat/effort",
+            format!(r#"{{"chat":"{chat}","level":"   "}}"#),
+        ),
+        (
+            "/api/chat/composer",
+            format!(r#"{{"chat":"{chat}","extra":1}}"#),
         ),
     ];
 
@@ -1681,4 +1825,511 @@ fn a_stop_of_a_chat_that_is_gone_when_the_fold_answers_is_a_404() {
         Some(Phone::id(A).as_str()),
         "and the window is still on the chat it was on"
     );
+}
+
+// ------------------------------------------------- T1 probes (independent verify)
+
+#[test]
+fn t1_the_agent_stop_path_takes_post_only_and_no_near_miss_is_a_route() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for method in ["GET", "HEAD"] {
+        let answer = phone.ask(&request(method, &phone.path("/api/agent/stop"), &pairs));
+        assert_eq!(status_of(&answer), 405, "{method}: `{answer}`");
+    }
+    let body = format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B));
+    for tail in [
+        "/api/agent/stops",
+        "/api/agent/stop/",
+        "/api/agent/stop/x",
+        "/api/agents/stop",
+        "/api/agent/stop%2Fx",
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(status_of(&phone.post("/api/agent", &body)), 405);
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn t1_agent_stop_body_refuses_duplicate_keys_and_missing_fields() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    phone.helpers(B, &[("a1", "running")]);
+    let cases = [
+        format!(r#"{{"chat":"{chat}","chat":"{chat}","agent":"a1"}}"#),
+        format!(r#"{{"chat":"{chat}","agent":"a1","agent":"a1"}}"#),
+        r#"{"agent":"a1"}"#.to_owned(),
+        format!(r#"{{"chat":"{chat}","agent":1}}"#),
+        format!(r#"{{"chat":"{chat}","agent":"a1"}} x"#),
+    ];
+    for body in cases {
+        let answer = phone.post("/api/agent/stop", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn t1_agent_stop_is_scoped_to_the_named_chat_and_the_running_helper() {
+    let phone = Phone::start();
+    phone.helpers(A, &[("a1", "running"), ("aq", "queued")]);
+    phone.helpers(B, &[("b1", "running")]);
+    for (chat_path, agent) in [(A, "b1"), (B, "a1"), (A, "aq"), (A, "ghost")] {
+        let answer = phone.post(
+            "/api/agent/stop",
+            &format!(r#"{{"chat":"{}","agent":"{agent}"}}"#, Phone::id(chat_path)),
+        );
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+        assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":false}"#);
+    }
+    assert_eq!(phone.taken(), Vec::new());
+
+    let answer = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"b1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true,"stopped":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::StopHelper {
+            chat: ChatId::of_session(B),
+            helper_id: "b1".to_owned(),
+        }]
+    );
+    assert_eq!(phone.foreground().as_deref(), Some(Phone::id(A).as_str()));
+}
+
+#[test]
+fn t1_agent_stop_spends_the_action_budget() {
+    let phone = Phone::with(Limits {
+        action_burst: 1,
+        action_refill: Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    phone.helpers(B, &[("a1", "running"), ("a2", "running")]);
+    let first = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a1"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&first), 200, "`{first}`");
+    let second = phone.post(
+        "/api/agent/stop",
+        &format!(r#"{{"chat":"{}","agent":"a2"}}"#, Phone::id(B)),
+    );
+    assert_eq!(status_of(&second), 429, "`{second}`");
+    assert_eq!(phone.taken().len(), 1);
+}
+
+// --------------------------------------- rename and delete a chat (pwa-parity S2)
+
+#[test]
+fn a_chat_delete_whose_file_is_gone_answers_the_disk_refusal() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "gone");
+    let chat = open_session(&phone, &path);
+    // The file disappears on the computer after the chat was opened: the delete
+    // reaches the disk rule and it refuses, never claiming it removed anything.
+    std::fs::remove_file(&path).expect("the scratch file is removed");
+
+    let answer = phone.post(
+        "/api/chat/delete",
+        &serde_json::json!({"chat": chat}).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 500, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "the chat's session file could not be changed"
+    );
+    assert!(
+        phone.open_ids().contains(&chat),
+        "a refused delete leaves the chat open"
+    );
+}
+
+/// One real session file in a scratch dir, the shape `chat_rename.rs` uses: a
+/// header and one message, so a rename's `session_info` line attaches to it.
+fn scratch_session(dir: &tempfile::TempDir, stem: &str) -> std::path::PathBuf {
+    let path = dir.path().join(format!("{stem}.jsonl"));
+    let text = concat!(
+        r#"{"type":"session","version":3,"id":"s1","timestamp":"2026-01-01T00:00:00.000Z","cwd":"C:\dev\p"}"#,
+        "\n",
+        r#"{"type":"message","id":"m","timestamp":"2026-01-01T00:01:00.000Z","message":{"role":"user","content":"first chat"}}"#,
+        "\n"
+    );
+    std::fs::write(&path, text).expect("a scratch session file");
+    path
+}
+
+/// Opens one stored chat at a real path and leaves the window on `A`, the chat
+/// every test already put in front. Answers the chat's phone id.
+fn open_session(phone: &Phone, path: &std::path::Path) -> String {
+    let session = path.to_string_lossy().to_string();
+    let chat = ChatId::of_session(&session);
+    phone
+        .holder
+        .dispatch(UiIntent::OpenChat { chat_id: session });
+    phone
+        .holder
+        .fold_input(Input::ChatOpened { chat: chat.clone() });
+    let chat_id = chat.as_str().to_owned();
+    phone.holder.dispatch(UiIntent::OpenChat {
+        chat_id: A.to_owned(),
+    });
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: ChatId::of_session(A),
+    });
+    chat_id
+}
+
+#[test]
+fn a_chat_rename_writes_the_desktop_rename_entry_into_its_session_file() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "renamed");
+    let chat = open_session(&phone, &path);
+    let body = serde_json::json!({"chat": chat, "name": "  Carta nueva  "}).to_string();
+
+    let answer = phone.post("/api/chat/rename", &body);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    let text = std::fs::read_to_string(&path).expect("the session file is still there");
+    let last = text.lines().last().expect("an appended line");
+    let entry: serde_json::Value = serde_json::from_str(last).expect("one JSON line");
+    assert_eq!(
+        entry.get("type").and_then(|kind| kind.as_str()),
+        Some("session_info"),
+        "the desktop rename's own entry: {entry}"
+    );
+    assert_eq!(
+        entry.get("name").and_then(|name| name.as_str()),
+        Some("Carta nueva"),
+        "the name trimmed, never echoed back to the phone"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "and the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_chat_delete_removes_the_session_file_and_closes_the_chat() {
+    let phone = Phone::start();
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "deleted");
+    let chat = open_session(&phone, &path);
+    assert!(path.exists());
+
+    let answer = phone.post(
+        "/api/chat/delete",
+        &serde_json::json!({"chat": chat}).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    assert!(!path.exists(), "the session file is removed");
+    assert!(
+        !phone.open_ids().contains(&chat),
+        "and the chat leaves the open set, like the desktop's own Close chat"
+    );
+    assert!(
+        phone.taken().iter().any(|command| matches!(
+            command,
+            ChatCommand::CloseProcess { chat: named } if named.as_str() == chat
+        )),
+        "the close reached the chat's child through the runner"
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_chat_rename_or_delete_refuses_what_the_desktop_refuses_typed() {
+    let phone = Phone::start();
+    // A fresh chat: no session file yet.
+    let fresh = phone
+        .holder
+        .fold_input(Input::Intent(gentle_app::Intent::OpenNewChat))
+        .foreground_chat
+        .expect("a new chat is in front");
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": fresh, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": fresh}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 409, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "this chat has no session file yet");
+    }
+
+    // A stored chat that is mid-turn.
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = scratch_session(&dir, "working");
+    let session = path.to_string_lossy().to_string();
+    let chat = open_session(&phone, &path);
+    phone.working(&session);
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": chat, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": chat}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 423, "`{tail}`: `{answer}`");
+        assert_eq!(
+            body_of(&answer),
+            "the agent is working; try again when the turn ends"
+        );
+    }
+    assert!(
+        path.exists(),
+        "a refused delete leaves the file where it is"
+    );
+
+    // An unknown chat: the same bare 404 an unknown route is.
+    let missing = Phone::id("C:/dev/gentle/nope.json");
+    for (tail, body) in [
+        (
+            "/api/chat/rename",
+            serde_json::json!({"chat": missing, "name": "Nuevo"}).to_string(),
+        ),
+        (
+            "/api/chat/delete",
+            serde_json::json!({"chat": missing}).to_string(),
+        ),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+}
+
+#[test]
+fn the_chat_option_paths_take_post_only_with_a_strict_body() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for tail in ["/api/chat/rename", "/api/chat/delete"] {
+        let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
+        assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
+    }
+    let chat = Phone::id(B);
+    for body in [
+        serde_json::json!({"chat": chat, "name": "   "}).to_string(),
+        serde_json::json!({"chat": chat, "name": "x", "extra": 1}).to_string(),
+        serde_json::json!({"chat": chat}).to_string(),
+        serde_json::json!({"chat": chat, "name": "a\u{0007}b"}).to_string(),
+        // A duplicated key is a body this action does not take, never one of the two.
+        format!(r#"{{"chat":"{chat}","chat":"{chat}","name":"x"}}"#,),
+        format!(r#"{{"chat":"{chat}","name":"x","name":"y"}}"#),
+    ] {
+        let answer = phone.post("/api/chat/rename", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    for body in [
+        serde_json::json!({"chat": chat, "extra": 1}).to_string(),
+        serde_json::json!({}).to_string(),
+    ] {
+        let answer = phone.post("/api/chat/delete", &body);
+        assert_eq!(status_of(&answer), 400, "`{body}`: `{answer}`");
+    }
+    for tail in [
+        "/api/chat/renames",
+        "/api/chat/delete/x",
+        "/api/chats/rename",
+        "/api/chat/rename%2Fx",
+    ] {
+        let answer = phone.post(tail, &serde_json::json!({"chat": chat}).to_string());
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+}
+
+// --------------------------------------- composer controls (pwa-parity S6)
+
+#[test]
+fn the_composer_posts_reach_the_chat_they_name_and_never_move_the_window() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let chat_b = ChatId::of_session(B);
+
+    let model = phone.post(
+        "/api/chat/model",
+        &format!(r#"{{"chat":"{b}","provider":"prov","model_id":"m2"}}"#),
+    );
+    assert_eq!(status_of(&model), 200, "`{model}`");
+    assert_eq!(body_of(&model), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat_b.clone(),
+            rpc: RpcCommand::SetModel {
+                provider: "prov".to_owned(),
+                model_id: "m2".to_owned(),
+            },
+        }]
+    );
+
+    let effort = phone.post(
+        "/api/chat/effort",
+        &format!(r#"{{"chat":"{b}","level":"high"}}"#),
+    );
+    assert_eq!(status_of(&effort), 200, "`{effort}`");
+    assert_eq!(body_of(&effort), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat_b.clone(),
+            rpc: RpcCommand::SetThinkingLevel {
+                level: "high".to_owned(),
+            },
+        }]
+    );
+
+    let ask = phone.post("/api/chat/composer", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&ask), 200, "`{ask}`");
+    assert_eq!(body_of(&ask), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetState,
+            },
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetAvailableModels,
+            },
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetAvailableThinkingLevels,
+            },
+        ]
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn the_chat_snapshot_carries_its_own_composer_options_and_context() {
+    let phone = Phone::start();
+    let chat_b = ChatId::of_session(B);
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_state",
+        Ok(serde_json::json!({
+            "model": {"id": "m2", "name": "Model Two", "provider": "prov", "reasoning": true},
+            "thinkingLevel": "high",
+        })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_available_models",
+        Ok(serde_json::json!({
+            "models": [{"id": "m2", "name": "Model Two", "provider": "prov"}],
+        })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_available_thinking_levels",
+        Ok(serde_json::json!({ "levels": ["low", "high"] })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_session_stats",
+        Ok(serde_json::json!({
+            "contextUsage": {"tokens": 24000, "contextWindow": 200000, "percent": 12.0},
+        })),
+    );
+
+    let snapshot = phone.snapshot(B);
+    assert_eq!(snapshot["composer"]["model"]["name"], "Model Two");
+    assert_eq!(snapshot["composer"]["model"]["provider"], "prov");
+    assert_eq!(snapshot["composer"]["model"]["model_id"], "m2");
+    assert_eq!(snapshot["composer"]["thinking_level"], "high");
+    assert_eq!(
+        snapshot["composer"]["thinking_levels"],
+        serde_json::json!(["low", "high"])
+    );
+    assert_eq!(snapshot["composer"]["models"][0]["model_id"], "m2");
+    assert_eq!(snapshot["composer"]["context"]["tokens"], 24000.0);
+    assert_eq!(snapshot["composer"]["context"]["window"], 200000.0);
+    assert_eq!(snapshot["composer"]["context"]["percent"], 12.0);
+
+    let other = phone.snapshot(A);
+    assert!(
+        other["composer"]["model"].is_null(),
+        "another chat's child never fills this chat's composer"
+    );
+}
+
+#[test]
+fn control_bytes_in_composer_names_are_refused_as_a_bad_body() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    for control in [
+        "\t", "\n", "\r", "\u{0000}", "\u{0007}", "\u{007f}", "\u{0085}",
+    ] {
+        let name = format!("a{control}b");
+        for (tail, body) in [
+            (
+                "/api/chat/model",
+                serde_json::json!({"chat": chat, "provider": name, "model_id": "m"}),
+            ),
+            (
+                "/api/chat/model",
+                serde_json::json!({"chat": chat, "provider": "p", "model_id": name}),
+            ),
+            (
+                "/api/chat/effort",
+                serde_json::json!({"chat": chat, "level": name}),
+            ),
+        ] {
+            let answer = phone.post(tail, &body.to_string());
+            assert_eq!(status_of(&answer), 400, "`{tail}` `{body}`: `{answer}`");
+            assert_eq!(body_of(&answer), "the body is not what this action takes");
+        }
+    }
+    assert_eq!(phone.taken(), Vec::new());
 }

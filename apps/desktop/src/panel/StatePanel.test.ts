@@ -806,7 +806,9 @@ describe('the Revisión tab (S7)', () => {
 
     await open(/^Review/)
 
-    expect(within(body()).getByText(copy.reviewModes.unknown)).toBeTruthy()
+    expect(
+      within(body()).getByText(copy.reviewModes.unknown, { selector: '.sp-review-mode' }),
+    ).toBeTruthy()
     expect(within(body()).getByText(copy.reviewSources.unknown)).toBeTruthy()
   })
 })

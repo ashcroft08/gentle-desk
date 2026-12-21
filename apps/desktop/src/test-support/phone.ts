@@ -107,6 +107,7 @@ export function detail(
     dialogs: 0,
     agents: agents([]),
     todo: null,
+    composer: { model: null, thinking_level: null, thinking_levels: [], models: [], context: null },
     chrome: chrome(),
     ...over,
   }

@@ -66,19 +66,29 @@ pub fn messages_from_session_file(text: &str) -> Vec<ChatMessage> {
     }
     let mut messages: Vec<ChatMessage> = Vec::new();
     for line in text.lines() {
-        let Ok(entry) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if entry.get("type").and_then(Value::as_str) != Some(MESSAGE_ENTRY) {
-            continue;
-        }
-        let Some(message) = entry.get("message") else {
-            continue;
-        };
         let id = format!("{PROVISIONAL_PREFIX}{}", messages.len());
-        messages.extend(project(Language::En, message, id));
+        if let Some(message) = message_from_session_line(line, id) {
+            messages.push(message);
+        }
     }
     messages
+}
+
+/// One session-file line projected as its thread message, with the caller's
+/// `id`: the very rule [`messages_from_session_file`] applies to every line (type
+/// `message`, a role the thread shows, non-empty text or a model error).
+///
+/// The phone's stored-session reader projects a line at a time this way
+/// (pwa-parity S4): it walks a file backwards from its end, so it never holds the
+/// whole file as text and each row carries an id that names its place from the
+/// newest message.
+pub fn message_from_session_line(line: &str, id: String) -> Option<ChatMessage> {
+    let entry = serde_json::from_str::<Value>(line).ok()?;
+    if entry.get("type").and_then(Value::as_str) != Some(MESSAGE_ENTRY) {
+        return None;
+    }
+    let message = entry.get("message")?;
+    project(Language::En, message, id)
 }
 
 /// The prefix of a row read from a session file: distinct from the child's

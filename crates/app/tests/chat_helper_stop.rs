@@ -289,3 +289,147 @@ fn without_a_foreground_chat_the_single_child_is_asked_nothing() {
         "the single child's helper keeps its mark"
     );
 }
+
+#[test]
+fn a_named_chat_stops_its_own_helper_and_the_window_never_moves() {
+    // The phone's stop (pwa-parity S1): the chat is carried by the intent, so a
+    // chat the window is NOT on is stopped without the window leaving the one it
+    // shows.
+    let (state, chat_a) = opened(SESSION_A, &[("a1", "running"), ("a2", "running")]);
+    let chat_b = ChatId::of_session(SESSION_B);
+    let state = update_chats(state, Input::Intent(Intent::OpenChat(chat_b.clone()))).0;
+    let state = update_chats(
+        state,
+        Input::ChatOpened {
+            chat: chat_b.clone(),
+        },
+    )
+    .0;
+    let state = update_chats(
+        state,
+        Input::ChatEvent {
+            chat: chat_b.clone(),
+            event: widget(&[("b1", "running")]),
+        },
+    )
+    .0;
+    assert_eq!(state.chats.foreground(), Some(&chat_b));
+
+    let (state, effects) = forked(
+        state,
+        Intent::StopHelperOf {
+            chat: chat_a.clone(),
+            helper_id: "a1".to_owned(),
+        },
+    );
+
+    assert_eq!(
+        effects.chat_commands,
+        vec![ChatCommand::StopHelper {
+            chat: chat_a.clone(),
+            helper_id: "a1".to_owned(),
+        }],
+        "one stop, for the named chat's own child and that helper"
+    );
+    assert_eq!(
+        state.chats.foreground(),
+        Some(&chat_b),
+        "and the window keeps the chat it was on"
+    );
+    assert_eq!(
+        status(&state, &chat_a, "a1"),
+        Some(HelperStatus::Running),
+        "the reducer marks nothing until the child answers"
+    );
+}
+
+#[test]
+fn a_named_chat_stops_only_a_running_helper_of_that_very_chat() {
+    let (state, chat_a) = opened(SESSION_A, &[("a1", "running"), ("a2", "waiting")]);
+    let chat_b = ChatId::of_session(SESSION_B);
+    let state = update_chats(state, Input::Intent(Intent::OpenChat(chat_b.clone()))).0;
+    let state = update_chats(
+        state,
+        Input::ChatOpened {
+            chat: chat_b.clone(),
+        },
+    )
+    .0;
+    let state = update_chats(
+        state,
+        Input::ChatEvent {
+            chat: chat_b.clone(),
+            event: widget(&[("b1", "running")]),
+        },
+    )
+    .0;
+
+    for (chat, id, why) in [
+        (chat_b.clone(), "a1", "another chat's helper"),
+        (chat_a.clone(), "a2", "a helper that is not running"),
+        (chat_a.clone(), "ghost", "an id that names no task"),
+    ] {
+        let (_state, effects) = forked(
+            state.clone(),
+            Intent::StopHelperOf {
+                chat,
+                helper_id: id.to_owned(),
+            },
+        );
+        assert_eq!(
+            effects.chat_commands,
+            Vec::new(),
+            "{why} stops nothing, exactly as the foreground rule ignores it"
+        );
+    }
+}
+
+#[test]
+fn a_named_chat_that_is_not_open_stops_nothing_and_is_never_invented() {
+    let (state, chat_a) = opened(SESSION_A, &[("a1", "running")]);
+    let unknown = ChatId::of_session("/sessions/c.jsonl");
+
+    for (chat, id) in [(&unknown, "a1"), (&chat_a, "ghost")] {
+        let (after, effects) = forked(
+            state.clone(),
+            Intent::StopHelperOf {
+                chat: chat.clone(),
+                helper_id: id.to_owned(),
+            },
+        );
+        assert_eq!(effects.chat_commands, Vec::new());
+        assert!(
+            after.chats.state(&unknown).is_none(),
+            "an intent never invents a chat"
+        );
+    }
+}
+
+#[test]
+fn the_single_child_shell_ignores_the_named_chat_stop_too() {
+    let state = update(
+        AppState::default(),
+        Input::Rpc(widget(&[("t1", "running")])),
+    )
+    .0;
+
+    let (after, commands) = update(
+        state,
+        Input::Intent(Intent::StopHelperOf {
+            chat: ChatId::of_session(SESSION_A),
+            helper_id: "t1".to_owned(),
+        }),
+    );
+
+    assert_eq!(commands, Vec::new());
+    assert_eq!(
+        after
+            .chat
+            .helpers
+            .tasks
+            .iter()
+            .find(|task| task.id == "t1")
+            .map(|task| task.status),
+        Some(HelperStatus::Running)
+    );
+}

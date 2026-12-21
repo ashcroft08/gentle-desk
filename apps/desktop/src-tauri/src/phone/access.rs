@@ -102,6 +102,7 @@ use std::time::{Duration, Instant};
 use super::action::{Actions, Budget, Kind};
 use super::admission::{self, Hosts};
 use super::assets::page;
+use super::composer::ComposerCatalog;
 use super::head::Head;
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
@@ -123,6 +124,15 @@ pub const RE_READ: Duration = Duration::from_secs(60);
 /// longest id this bridge takes, and no path is a kilobyte.
 pub const MAX_QUERY_VALUE_BYTES: usize = 1024;
 
+/// How many characters a saved-list search may carry (pwa-parity S3). It is a
+/// title's worth of words, not a document: the bound keeps one request from
+/// being a scan written by hand.
+pub const MAX_SEARCH_CHARS: usize = 200;
+
+/// The furthest page of the saved list a client may ask for (pwa-parity S3):
+/// ten thousand pages of 50, an offset no list this app holds reaches.
+pub const MAX_SAVED_OFFSET: usize = 500_000;
+
 /// What one admitted request is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
@@ -137,12 +147,23 @@ pub enum Route {
     /// (S4).
     Agent { chat: String, agent: String },
     /// `GET /<prefix>/api/saved`: the stored sessions the app does not hold open
-    /// (phone-sessions S1), or - with the optional `workspace` filter - only the
-    /// ones of one workspace (S8).
-    Saved(Option<String>),
-    /// `GET /<prefix>/api/session?id=<opaque>`: the READ-ONLY transcript of one
-    /// saved session (phone-sessions S2), by the opaque id the list carries.
-    Session(String),
+    /// (phone-sessions S1), optionally filtered to one workspace by `workspace`
+    /// (S8), searched by `q` over every stored session and paged by `offset`
+    /// (pwa-parity S3).
+    Saved {
+        workspace: Option<String>,
+        offset: usize,
+        query: Option<String>,
+    },
+    /// `GET /<prefix>/api/session?id=<opaque>&before=<n>`: the READ-ONLY
+    /// transcript of one saved session (phone-sessions S2), one page at a time
+    /// (pwa-parity S4): the opaque id the list carries, and `before` = how many
+    /// of the newest messages the page skips (absent = 0, the newest page).
+    Session { id: String, before: u32 },
+    /// `GET /<prefix>/api/composer`: the app's composer catalog for a NEW chat
+    /// (pwa-parity S6): the foreground chip's model list, thinking levels and
+    /// current values, so the new-chat sheet can offer them.
+    Composer,
     /// `GET /<prefix>/api/workspaces`: every workspace the app knows
     /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
     /// already names, with no path in the answer.
@@ -165,6 +186,34 @@ pub enum Route {
     /// `POST /<prefix>/api/close`: close one open chat (phone-new-chat S5,
     /// T2b), with `force` refusing to close a busy one.
     Close,
+    /// `POST /<prefix>/api/agent/stop`: stop the RUNNING agent (helper) `agent`
+    /// of the chat `chat` names (pwa-parity S1). One helper of that chat's
+    /// child and nothing of another chat: the chat keeps running.
+    AgentStop,
+    /// `POST /<prefix>/api/chat/rename`: rename the open chat `chat` names to
+    /// `name` (pwa-parity S2) - the desktop sidebar's rename: one `session_info`
+    /// entry in the chat's session file, its title following on the next refresh.
+    ChatRename,
+    /// `POST /<prefix>/api/chat/delete`: delete the open chat `chat` names
+    /// (pwa-parity S2) - the desktop sidebar's delete: its session file is
+    /// removed, the chat leaves the open set and the session list is refreshed.
+    ChatDelete,
+    /// `POST /<prefix>/api/chat/composer`: ask one open chat's child for its
+    /// composer data (pwa-parity S6) - its state, the models it offers and the
+    /// thinking levels they support. The answers arrive in the chat snapshot.
+    ChatComposer,
+    /// `POST /<prefix>/api/chat/model`: make one model the open chat's model
+    /// (pwa-parity S6).
+    ChatModel,
+    /// `POST /<prefix>/api/chat/effort`: set the open chat's thinking level
+    /// (pwa-parity S6).
+    ChatEffort,
+    /// `POST /<prefix>/api/workspace/create`: make `<parent>/<name>` inside a
+    /// known workspace (or the home folder when none is named) and add it to the
+    /// app's workspaces (pwa-parity S5) - the desktop's "Create a new folder"
+    /// without its dialog, for the phone. Answers the new workspace's opaque id
+    /// and label, never its path.
+    WorkspaceCreate,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
     /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
@@ -209,9 +258,10 @@ impl Route {
                 agent: agent.clone(),
             }),
             Self::Ping
-            | Self::Saved(_)
-            | Self::Session(_)
+            | Self::Saved { .. }
+            | Self::Session { .. }
             | Self::Workspaces
+            | Self::Composer
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -221,6 +271,13 @@ impl Route {
             | Self::Continue
             | Self::New
             | Self::Close
+            | Self::AgentStop
+            | Self::ChatRename
+            | Self::ChatDelete
+            | Self::WorkspaceCreate
+            | Self::ChatComposer
+            | Self::ChatModel
+            | Self::ChatEffort
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -251,6 +308,13 @@ impl Route {
             Self::Continue => Some(Kind::Continue),
             Self::New => Some(Kind::New),
             Self::Close => Some(Kind::Close),
+            Self::AgentStop => Some(Kind::AgentStop),
+            Self::ChatRename => Some(Kind::ChatRename),
+            Self::ChatDelete => Some(Kind::ChatDelete),
+            Self::WorkspaceCreate => Some(Kind::WorkspaceCreate),
+            Self::ChatComposer => Some(Kind::ChatComposer),
+            Self::ChatModel => Some(Kind::ChatModel),
+            Self::ChatEffort => Some(Kind::ChatEffort),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -292,6 +356,8 @@ pub struct Access {
     /// sidebar grouping behind one closure, armed by the bridge, empty until it
     /// answers 503. The same source gives the new-chat action its path.
     workspaces: Arc<Workspaces>,
+    /// The app's composer catalog for a new chat (pwa-parity S6).
+    composer: Arc<ComposerCatalog>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -336,6 +402,7 @@ impl Access {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             workspaces: Arc::new(Workspaces::new()),
+            composer: Arc::new(ComposerCatalog::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
@@ -379,6 +446,12 @@ impl Access {
     /// (phone-new-chat S2, T2): one cell per run, shared across starts/stops.
     pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
         self.workspaces = workspaces;
+        self
+    }
+
+    /// The same admission over the app's composer catalog (pwa-parity S6).
+    pub fn with_composer(mut self, composer: Arc<ComposerCatalog>) -> Self {
+        self.composer = composer;
         self
     }
 
@@ -464,9 +537,17 @@ impl Access {
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
-            Ok(Route::Saved(workspace)) => json(self.saved.list(workspace.as_deref())),
-            Ok(Route::Session(id)) => json(self.saved.transcript(&id)),
+            Ok(Route::Saved {
+                workspace,
+                offset,
+                query,
+            }) => json(
+                self.saved
+                    .list(workspace.as_deref(), query.as_deref(), offset),
+            ),
+            Ok(Route::Session { id, before }) => json(self.saved.transcript(&id, before)),
             Ok(Route::Workspaces) => json(self.workspaces.list()),
+            Ok(Route::Composer) => json(self.composer.read()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             Ok(Route::PushKey) => self.push_key_answer(),
@@ -489,6 +570,13 @@ impl Access {
             | Ok(Route::Continue)
             | Ok(Route::New)
             | Ok(Route::Close)
+            | Ok(Route::AgentStop)
+            | Ok(Route::ChatRename)
+            | Ok(Route::ChatDelete)
+            | Ok(Route::WorkspaceCreate)
+            | Ok(Route::ChatComposer)
+            | Ok(Route::ChatModel)
+            | Ok(Route::ChatEffort)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -698,7 +786,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
             "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces"
-            | "push/key" => Route::Method,
+            | "composer" | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -716,12 +804,23 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         // One of them, by an id shaped like the names this app issues (S2, S3): a
         // raw path, a `..`, or any other shape never reaches the app's index.
         "session" => match query_value(query, "id") {
-            Some(id) if saved::id_shaped(&id) => Route::Session(id),
+            Some(id) if saved::id_shaped(&id) => match raw_param(query, "before") {
+                Param::Absent => Route::Session { id, before: 0 },
+                Param::Value(raw) => match parse_offset(&raw) {
+                    Some(before) => Route::Session {
+                        id,
+                        before: before as u32,
+                    },
+                    None => Route::NotFound,
+                },
+                Param::Malformed => Route::NotFound,
+            },
             _ => Route::NotFound,
         },
         // Every workspace the app knows (phone-new-chat S2, T2): bounded and
         // path-free, the opaque id is what the new-chat action takes back.
         "workspaces" => Route::Workspaces,
+        "composer" => Route::Composer,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
         _ => Route::NotFound,
@@ -738,26 +837,118 @@ fn push_write_route(rest: &str) -> Option<Route> {
     }
 }
 
-/// The saved list's route, with its optional workspace filter (phone-sessions
-/// S8).
+/// The saved list's route: the optional workspace filter (phone-sessions S8),
+/// the search text and the page offset (pwa-parity S3).
 ///
-/// No filter lists everything. A filter that is present must be shaped like a
-/// workspace id this app issues, and [`workspace::id_shaped`] is the whole of
-/// what is accepted: a raw path, a `..`, a value of another shape and an empty
-/// `workspace=` are all the same bare 404 an unknown route is - an empty filter
-/// is never read as "no filter", because a client that sent something is told it
-/// was not understood rather than shown the wrong list.
+/// No filter lists everything. Every value that IS present must be understood
+/// whole: the workspace filter shaped like an id this app issues
+/// ([`workspace::id_shaped`] - a raw path, a `..` or another shape and an empty
+/// `workspace=` are all the same bare 404 an unknown route is), an `offset` of
+/// digits only and at most [`MAX_SAVED_OFFSET`], a `q` of at most
+/// [`MAX_SEARCH_CHARS`] characters with no control byte. A value that is present
+/// and empty, repeated or of another shape is never read as "no filter": a
+/// client that sent something is told it was not understood rather than shown
+/// the wrong list.
+///
+/// `offset` and `q` are read from the RAW decoded value, never the trimmed one
+/// (`raw_param`): a tab or a newline at the edge of a value is a control byte
+/// this route refuses, and trimming first would have swallowed it and accepted
+/// the request.
 fn saved_route(query: &str) -> Route {
-    let present = query
-        .split('&')
-        .any(|pair| pair.split_once('=').map_or(pair, |(key, _value)| key) == "workspace");
-    if !present {
-        return Route::Saved(None);
+    let workspace = match raw_param(query, "workspace") {
+        Param::Absent => None,
+        Param::Value(raw) => {
+            let id = raw.trim().to_owned();
+            if !workspace::id_shaped(&id) {
+                return Route::NotFound;
+            }
+            Some(id)
+        }
+        Param::Malformed => return Route::NotFound,
+    };
+    let offset = match raw_param(query, "offset") {
+        Param::Absent => 0,
+        Param::Value(raw) => match parse_offset(&raw) {
+            Some(offset) => offset,
+            None => return Route::NotFound,
+        },
+        Param::Malformed => return Route::NotFound,
+    };
+    let search = match raw_param(query, "q") {
+        Param::Absent => None,
+        Param::Value(raw) => match search_text(&raw) {
+            Some(text) => Some(text),
+            None => return Route::NotFound,
+        },
+        Param::Malformed => return Route::NotFound,
+    };
+    Route::Saved {
+        workspace,
+        offset,
+        query: search,
     }
-    match query_value(query, "workspace") {
-        Some(id) if workspace::id_shaped(&id) => Route::Saved(Some(id)),
-        _ => Route::NotFound,
+}
+
+/// One named query parameter as the router reads it: absent from the target,
+/// one decoded value (untrimmed), or the name present in a form this router
+/// refuses (repeated, over the value bound, undecodable).
+enum Param {
+    Absent,
+    Value(String),
+    Malformed,
+}
+
+/// Reads `name` from `query`, telling "the name is not there" apart from "the
+/// name is there and its value was refused": only the first is "no filter". The
+/// value is decoded and NEVER trimmed: what the client sent is what the shape
+/// rules judge.
+fn raw_param(query: &str, name: &str) -> Param {
+    let mut found: Option<&str> = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key != name {
+            continue;
+        }
+        if found.is_some() {
+            return Param::Malformed;
+        }
+        found = Some(value);
     }
+    let Some(raw) = found else {
+        return Param::Absent;
+    };
+    let Some(decoded) = percent_decode(raw) else {
+        return Param::Malformed;
+    };
+    if decoded.len() > MAX_QUERY_VALUE_BYTES {
+        return Param::Malformed;
+    }
+    Param::Value(decoded)
+}
+
+/// The page offset, or `None` for anything that is not a plain number of digits
+/// inside [`MAX_SAVED_OFFSET`]: `+1`, `-1`, `1e3`, a space, a tab and an empty
+/// value are all refused, never read as zero. The value arrives untrimmed, so
+/// `%2050` and `%0950` are refused like the spaces they carry.
+fn parse_offset(raw: &str) -> Option<usize> {
+    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let value: usize = raw.parse().ok()?;
+    (value <= MAX_SAVED_OFFSET).then_some(value)
+}
+
+/// The search text this route serves, trimmed, or `None` when the raw value is
+/// not one: a control byte ANYWHERE (a tab or a newline at an edge included),
+/// more than [`MAX_SEARCH_CHARS`] characters, or nothing but spaces. The value
+/// arrives untrimmed for the same reason the offset does: trimming first would
+/// hide the control byte.
+fn search_text(raw: &str) -> Option<String> {
+    if raw.chars().count() > MAX_SEARCH_CHARS || raw.chars().any(char::is_control) {
+        return None;
+    }
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 /// The four action paths, spelled once: this is the whole allowlist of what a
@@ -770,6 +961,13 @@ fn action_route(rest: &str) -> Option<Route> {
         "continue" => Some(Route::Continue),
         "new" => Some(Route::New),
         "close" => Some(Route::Close),
+        "agent/stop" => Some(Route::AgentStop),
+        "chat/rename" => Some(Route::ChatRename),
+        "chat/delete" => Some(Route::ChatDelete),
+        "workspace/create" => Some(Route::WorkspaceCreate),
+        "chat/composer" => Some(Route::ChatComposer),
+        "chat/model" => Some(Route::ChatModel),
+        "chat/effort" => Some(Route::ChatEffort),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,

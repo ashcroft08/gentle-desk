@@ -4,20 +4,28 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  AGENT_STOP_URL,
   agentUrl,
+  ANSWER_URL,
   chatUrl,
+  CHAT_DELETE_URL,
+  CHAT_RENAME_URL,
   CLOSE_URL,
+  CONTINUE_URL,
   INBOX_URL,
   NEW_URL,
   PUSH_KEY_URL,
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
+  SEND_URL,
+  STOP_URL,
   savedUrl,
   SAVED_URL,
   sessionUrl,
   UPLOAD_REMOVE_URL,
   UPLOAD_URL,
   urlOf,
+  WORKSPACE_CREATE_URL,
   WORKSPACES_URL,
 } from './api'
 
@@ -35,8 +43,16 @@ const ALL = [
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
   WORKSPACES_URL,
+  WORKSPACE_CREATE_URL,
   NEW_URL,
   CLOSE_URL,
+  SEND_URL,
+  STOP_URL,
+  ANSWER_URL,
+  CONTINUE_URL,
+  AGENT_STOP_URL,
+  CHAT_RENAME_URL,
+  CHAT_DELETE_URL,
   UPLOAD_URL,
   UPLOAD_REMOVE_URL,
 ]
@@ -85,8 +101,19 @@ describe("the phone's endpoints", () => {
     expect(savedUrl('a b&c')).toBe(`api/saved?workspace=${encodeURIComponent('a b&c')}`)
   })
 
+  it('names the next page and the search text in a fixed order (pwa-parity S3)', () => {
+    expect(savedUrl(null, { offset: 50 })).toBe('api/saved?offset=50')
+    expect(savedUrl(null, { query: '  wallpaper  ' })).toBe('api/saved?q=wallpaper')
+    expect(savedUrl('id-a', { offset: 50, query: 'a b' })).toBe(
+      `api/saved?workspace=id-a&offset=50&q=${encodeURIComponent('a b')}`,
+    )
+    expect(savedUrl(null, { offset: 0, query: '   ' })).toBe('api/saved')
+  })
+
   it("names one stored session's transcript by its opaque id", () => {
     expect(sessionUrl('4f2a')).toBe('api/session?id=4f2a')
+    expect(sessionUrl('4f2a', 0)).toBe('api/session?id=4f2a')
+    expect(sessionUrl('4f2a', 50)).toBe('api/session?id=4f2a&before=50')
     expect(sessionUrl('a b#1')).toBe(`api/session?id=${encodeURIComponent('a b#1')}`)
     expect(sessionUrl('a b#1')).not.toContain('#')
   })

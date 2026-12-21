@@ -13,10 +13,11 @@
 import { panelCopy } from '../../src/panel/copy'
 import type { LanguageView, PanelTodoMark } from '../../src/phone/contract'
 import type { GroupKey } from './inbox'
+import { historyCopy, type HistoryCopy } from './history/copy'
 import { pushCopy, type PushCopy } from './push/copy'
 
 /** The phone's words for one language. */
-export interface PhoneCopy extends PushCopy {
+export interface PhoneCopy extends PushCopy, HistoryCopy {
   /** The inbox's own title, and the page's one `h1` there. */
   chats: string
   /** The inbox's four card headings, in the artboard's order. */
@@ -81,41 +82,12 @@ export interface PhoneCopy extends PushCopy {
   moreChats: (count: number) => string
   moreAgents: (count: number) => string
 
-  // ------------------------------------------------------- the history (S1)
-  //
-  // The history is a screen of its own, reached from one row that ends the inbox
-  // (phone-sessions S1, L7). Its words are the approved artboard's
-  // (design/phone-sessions/01-saved.html), in the app's own two languages.
-
-  /** The section's own name, in the header and in the row that opens it. */
-  history: string
-  /** The inbox row's accessible name: what it opens, and how much is in it. */
-  openHistory: (total: number) => string
-  /** The screen's subtitle: the real total of the filter that is on. */
-  historyCount: (total: number) => string
-  historyCountIn: (total: number, label: string) => string
-  /** The history search pill's own name. */
-  searchHistory: string
-  /** What the filtered or searched history says with no row left. */
-  noHistoryMatches: string
-  /** How much of the list is drawn, and that these are the most recent. */
-  historyLimit: (shown: number, total: number) => string
-  historyLimitIn: (shown: number, total: number, label: string) => string
-  /** What the history says with nothing in it. */
-  emptyHistory: string
-  /** What a screen reader hears while the list is on its way. */
-  loadingHistory: string
-  /** One row's own count of messages. */
-  savedMessages: (count: number) => string
-
   // ---------------------------------------------- one stored session (S2, S4)
   /** The read-only preview strip: what this view is, and the action that opens the full chat (phone-chat-states S4). */
-  savedStrip: { label: string; loadAll: string; loadingAll: string }
+  savedStrip: { label: string; earlier: string; loadingEarlier: string; loadAll: string; loadingAll: string }
   /** The rows the tail window left out, said instead of silently cut. */
-  savedDropped: string
   /** The centered card a transcript that cannot be previewed says instead (S5). */
   savedNoPreviewTitle: string
-  savedTooLongBody: string
   savedUnreadableBody: string
   /** The card's one primary action (and its busy label) plus the composer hint below. */
   savedCard: { open: string; opening: string; hint: string }
@@ -138,7 +110,7 @@ export interface PhoneCopy extends PushCopy {
 }
 
 /** The phone's words without the push block composed by `pushCopy`. */
-type BaseCopy = Omit<PhoneCopy, keyof PushCopy>
+type BaseCopy = Omit<PhoneCopy, keyof PushCopy | keyof HistoryCopy>
 
 /** English: the artboard's words, in the app's own voice. */
 const ENGLISH: BaseCopy = {
@@ -176,24 +148,14 @@ const ENGLISH: BaseCopy = {
   moreChats: (count) => `${count} more ${count === 1 ? 'chat' : 'chats'} are not shown`,
   moreAgents: (count) => `${count} more ${count === 1 ? 'agent is' : 'agents are'} not shown`,
 
-  history: 'History',
-  openHistory: (total) =>
-    `Open the history, ${total} ${total === 1 ? 'conversation' : 'conversations'}`,
-  historyCount: (total) => `${total} ${total === 1 ? 'conversation' : 'conversations'} in total`,
-  historyCountIn: (total, label) =>
-    `${total} ${total === 1 ? 'conversation' : 'conversations'} in ${label}`,
-  searchHistory: 'Search conversations\u2026',
-  noHistoryMatches: 'No conversations match.',
-  historyLimit: (shown, total) => `${shown} of ${total}, the most recent`,
-  historyLimitIn: (shown, total, label) => `${shown} of ${total}, the most recent in ${label}`,
-  emptyHistory: 'There are no conversations in the history yet',
-  loadingHistory: 'Loading the history\u2026',
-  savedMessages: (count) => `${count} ${count === 1 ? 'message' : 'messages'}`,
-
-  savedStrip: { label: 'Quick view \u00b7 Latest turns', loadAll: 'Load all', loadingAll: 'Loading all\u2026' },
-  savedDropped: 'Earlier turns are not shown',
+  savedStrip: {
+    label: 'Quick view \u00b7 Latest turns',
+    earlier: 'Load earlier',
+    loadingEarlier: 'Loading earlier\u2026',
+    loadAll: 'Load all',
+    loadingAll: 'Loading all\u2026',
+  },
   savedNoPreviewTitle: 'This cannot be previewed here',
-  savedTooLongBody: 'This session is over 8 MiB. Load it in full to see it and keep writing.',
   savedUnreadableBody: 'The session file could not be read on your computer.',
   savedCard: { open: 'Load full chat', opening: 'Loading full chat\u2026', hint: 'Or write a message to resume it.' },
   savedGone: 'That session is no longer on your computer',
@@ -245,24 +207,14 @@ const SPANISH: typeof ENGLISH = {
   moreChats: (count) => `${count} ${count === 1 ? 'chat más no se muestra' : 'chats más no se muestran'}`,
   moreAgents: (count) => `${count} ${count === 1 ? 'agente más no se muestra' : 'agentes más no se muestran'}`,
 
-  history: 'Historial',
-  openHistory: (total) =>
-    `Abrir el historial, ${total} ${total === 1 ? 'conversación' : 'conversaciones'}`,
-  historyCount: (total) => `${total} ${total === 1 ? 'conversación' : 'conversaciones'} en total`,
-  historyCountIn: (total, label) =>
-    `${total} ${total === 1 ? 'conversación' : 'conversaciones'} de ${label}`,
-  searchHistory: 'Buscar conversaciones\u2026',
-  noHistoryMatches: 'No hay conversaciones que coincidan.',
-  historyLimit: (shown, total) => `${shown} de ${total}, las más recientes`,
-  historyLimitIn: (shown, total, label) => `${shown} de ${total}, las más recientes de ${label}`,
-  emptyHistory: 'Todavía no hay conversaciones en el historial',
-  loadingHistory: 'Cargando el historial\u2026',
-  savedMessages: (count) => `${count} ${count === 1 ? 'mensaje' : 'mensajes'}`,
-
-  savedStrip: { label: 'Vista rápida \u00b7 Últimos turnos', loadAll: 'Cargar todo', loadingAll: 'Cargando todo\u2026' },
-  savedDropped: 'No se muestran los turnos anteriores',
+  savedStrip: {
+    label: 'Vista rápida \u00b7 Últimos turnos',
+    earlier: 'Cargar anteriores',
+    loadingEarlier: 'Cargando anteriores\u2026',
+    loadAll: 'Cargar todo',
+    loadingAll: 'Cargando todo\u2026',
+  },
   savedNoPreviewTitle: 'No se puede previsualizar aquí',
-  savedTooLongBody: 'Esta sesión supera los 8 MiB. Cargala completa para verla y seguir escribiendo.',
   savedUnreadableBody: 'No se pudo leer el archivo de la sesión en tu computadora.',
   savedCard: { open: 'Cargar chat completo', opening: 'Cargando chat completo\u2026', hint: 'O escribí un mensaje para retomarlo.' },
   savedGone: 'Esa sesión ya no está en tu computadora',
@@ -281,5 +233,6 @@ export function phoneCopy(language: LanguageView): PhoneCopy {
   return {
     ...(language === 'es' ? SPANISH : ENGLISH),
     ...pushCopy(language),
+    ...historyCopy(language),
   }
 }

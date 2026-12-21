@@ -5,7 +5,7 @@
 //! in, each keystroke (`set_query`) runs substring checks over the prepared
 //! keys, and `view` just reads the result.
 
-use crate::session_prepare::{fold, PreparedSessions};
+use crate::session_prepare::{matches_query, PreparedSessions};
 use crate::state::{AppState, SessionItem};
 
 impl AppState {
@@ -33,13 +33,11 @@ impl AppState {
     }
 
     fn refilter(&mut self) {
-        let folded = fold(&self.session_query);
-        let words: Vec<&str> = folded.split_whitespace().collect();
         self.visible = self
             .search_keys
             .iter()
             .enumerate()
-            .filter(|(_, key)| words.iter().all(|word| key.contains(word)))
+            .filter(|(_, key)| matches_query(key, &self.session_query))
             .map(|(index, _)| index)
             .collect();
     }

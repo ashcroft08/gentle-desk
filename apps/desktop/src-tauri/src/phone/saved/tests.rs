@@ -106,18 +106,22 @@ impl Cell {
 
     /// The name this run issued for `path`, issuing the ids with a list first.
     fn id_of(&self, path: &str) -> String {
-        let _ = self.saved.list(None).expect("the list answers");
+        let _ = self.saved.list(None, None, 0).expect("the list answers");
         id_named(&self.saved, path)
     }
 
     fn list(&self) -> PhoneSavedView {
-        let body = self.saved.list(None).expect("the list answers");
+        let body = self.saved.list(None, None, 0).expect("the list answers");
         serde_json::from_str(&body).expect("the list is the contract's own shape")
     }
 
     fn transcript(&self, id: &str) -> Result<PhoneSavedThreadView, Refusal> {
+        self.transcript_before(id, 0)
+    }
+
+    fn transcript_before(&self, id: &str, before: u32) -> Result<PhoneSavedThreadView, Refusal> {
         Arc::clone(&self.saved)
-            .transcript(id)
+            .transcript(id, before)
             .map(|body| serde_json::from_str(&body).expect("the transcript is the contract"))
     }
 }
@@ -326,7 +330,7 @@ fn the_transcript_is_the_open_threads_tail_with_every_row_cut() {
         THREAD_ITEMS,
         "the same window as the chat"
     );
-    assert_eq!(view.dropped, 11, "the rows the window left out");
+    assert!(view.more, "eleven older messages exist before this page");
     let last = match view.items.last().expect("a tail row") {
         ChatItemView::Message(message) => message,
         other => panic!("a file row is a message: {other:?}"),
@@ -339,9 +343,20 @@ fn the_transcript_is_the_open_threads_tail_with_every_row_cut() {
 }
 
 #[test]
-fn a_file_past_the_cap_is_too_long_and_is_never_read() {
+fn a_file_past_the_cap_reads_its_last_page_backwards() {
+    // pwa-parity S4: a session past the whole-file cap is READ on the phone in
+    // pages - the newest page comes from the end of the file, without reading it
+    // whole and with no "too long" dead end.
     let cell = Cell::new(&["/sessions/huge.jsonl"]);
-    let path = cell.write("huge.jsonl", &"x".repeat(SESSION_FILE_MAX_BYTES + 1));
+    let cap = gentle_core::chat::SESSION_FILE_MAX_BYTES;
+    let mut text = String::new();
+    let mut count = 0;
+    while text.len() <= cap {
+        let filler = format!("{}-{count}", "x".repeat(MAX_ITEM_CHARS));
+        text.push_str(&line(&filler));
+        count += 1;
+    }
+    let path = cell.write("huge.jsonl", &text);
     let index = path.to_string_lossy().into_owned();
     cell.sessions.lock().expect("the index").push(SavedSession {
         path: index.clone(),
@@ -349,20 +364,28 @@ fn a_file_past_the_cap_is_too_long_and_is_never_read() {
         workspace: Some("gentle-desk".to_owned()),
         workspace_key: Some("home/me/gentle-desk".to_owned()),
         modified_ms: 5_000,
-        message_count: 1,
+        message_count: count,
     });
     let id = cell.id_of(&index);
 
     let view = cell
         .transcript(&id)
-        .expect("the transcript answers a state");
-    assert_eq!(view.state, PhoneTranscriptStateView::TooLong);
-    assert!(view.items.is_empty(), "no partial guess is drawn");
-    assert_eq!(view.dropped, 0);
+        .expect("a long transcript answers its newest page");
+    assert_eq!(view.state, PhoneTranscriptStateView::Ready);
+    assert_eq!(view.items.len(), THREAD_ITEMS, "one bounded page");
+    assert!(view.more, "older messages exist before it");
     assert_eq!(
         cell.opens.load(Ordering::SeqCst),
         1,
-        "the file is opened once to be measured, and no byte of it is read"
+        "one open, and the page read from its end"
+    );
+    let last = match view.items.last().expect("a row") {
+        ChatItemView::Message(message) => message,
+        other => panic!("a file row is a message: {other:?}"),
+    };
+    assert!(
+        last.text.chars().count() <= MAX_ITEM_CHARS + 1,
+        "and every row of the page is cut (the cut mark included)"
     );
 }
 
@@ -471,7 +494,7 @@ fn a_second_tap_on_a_row_that_did_not_move_is_served_from_the_cache() {
     let second = cell.transcript(&id).expect("the second tap");
     assert_eq!(first.state, second.state);
     assert_eq!(first.items, second.items, "one parse, one set of rows");
-    assert_eq!(first.dropped, second.dropped);
+    assert_eq!(first.more, second.more);
     assert_eq!(
         cell.opens.load(Ordering::SeqCst),
         2,
@@ -556,12 +579,12 @@ fn a_read_runs_off_the_request_thread_and_at_most_two_are_in_flight() {
     let first = {
         let saved = Arc::clone(&cell.saved);
         let id = id.clone();
-        std::thread::spawn(move || saved.transcript(&id))
+        std::thread::spawn(move || saved.transcript(&id, 0))
     };
     let second = {
         let saved = Arc::clone(&cell.saved);
         let id = id.clone();
-        std::thread::spawn(move || saved.transcript(&id))
+        std::thread::spawn(move || saved.transcript(&id, 0))
     };
     until("two reads in flight", || cell.saved.in_flight() == 2);
 
@@ -709,10 +732,13 @@ fn symlink(target: &Path, link: &Path) -> bool {
 #[test]
 fn an_unarmed_cell_answers_unavailable_instead_of_empty() {
     let saved = Arc::new(Saved::new());
-    assert_eq!(saved.list(None).unwrap_err(), Refusal::SavedUnavailable);
+    assert_eq!(
+        saved.list(None, None, 0).unwrap_err(),
+        Refusal::SavedUnavailable
+    );
     assert_eq!(
         Arc::clone(&saved)
-            .transcript(&"0".repeat(ID_HEX_LEN))
+            .transcript(&"0".repeat(ID_HEX_LEN), 0)
             .unwrap_err(),
         Refusal::SavedUnavailable
     );

@@ -8,7 +8,7 @@
 use gentle_core::chat::{reduce_chat, ChatState};
 use gentle_core::i18n::Language;
 use gentle_core::rpc::panel::{
-    PanelSnapshot, ReviewEffective, ReviewSource, TodoMark, JOBS_UPDATE_EVENT,
+    PanelSnapshot, ReviewEffective, ReviewScopeState, ReviewSource, TodoMark, JOBS_UPDATE_EVENT,
 };
 use gentle_core::rpc::{decode_line, Decoded, RpcEvent};
 use serde_json::{json, Value};
@@ -253,4 +253,103 @@ fn a_null_review_section_clears_the_live_review_status_not_the_mode() {
         state.panel.review.expect("mode kept").effective,
         ReviewEffective::Enabled
     );
+}
+
+#[test]
+fn the_review_mode_answer_carries_both_stored_scopes() {
+    let state = fold(ChatState::default(), &frame("get_review_mode_answer"));
+
+    let review = state.panel.review.expect("the mode the answer carried");
+    assert_eq!(review.effective, ReviewEffective::Enabled);
+    assert_eq!(review.source, ReviewSource::Clone);
+    assert_eq!(
+        review.global,
+        ReviewScopeState::Unset,
+        "the machine-wide setting"
+    );
+    assert_eq!(
+        review.clone,
+        ReviewScopeState::Enabled,
+        "this repository's setting"
+    );
+}
+
+#[test]
+fn a_review_mode_change_folds_its_confirmation_the_applied_result_and_a_refusal() {
+    use gentle_core::rpc::panel::{ReviewChangeOutcome, ReviewScope};
+
+    let asking = json!({
+        "schema": "gentle-shell.desktop-rpc/v1",
+        "kind": "response",
+        "requestId": "desk-review-set-1",
+        "ok": true,
+        "data": {
+            "status": "confirmation_required",
+            "enabled": false,
+            "scope": "global",
+            "mode": {"effective": "enabled", "source": "default", "scopes": {"global": "unset", "clone": "unset"}},
+            "confirmation": {"title": "Turn review mode off machine-wide?", "message": "Reviews will be off.", "token": "tok-1"},
+        },
+    });
+    let state = fold(ChatState::default(), &asking);
+    assert_eq!(
+        state.panel.review_change,
+        Some(ReviewChangeOutcome::Confirmation {
+            enabled: false,
+            scope: ReviewScope::Global,
+            title: "Turn review mode off machine-wide?".to_owned(),
+            message: "Reviews will be off.".to_owned(),
+            token: "tok-1".to_owned(),
+        })
+    );
+    let mode = state
+        .panel
+        .review
+        .expect("the confirmation carries the mode");
+    assert_eq!(mode.global, ReviewScopeState::Unset);
+    assert_eq!(mode.clone, ReviewScopeState::Unset);
+
+    let applied = json!({
+        "schema": "gentle-shell.desktop-rpc/v1",
+        "kind": "response",
+        "requestId": "desk-review-set-2",
+        "ok": true,
+        "data": {
+            "status": "applied",
+            "enabled": false,
+            "scope": "global",
+            "changed": true,
+            "mode": {"effective": "disabled", "source": "global", "scopes": {"global": "disabled", "clone": "unset"}},
+        },
+    });
+    let state = fold(state, &applied);
+    assert_eq!(
+        state.panel.review_change,
+        Some(ReviewChangeOutcome::Applied {
+            enabled: false,
+            scope: ReviewScope::Global,
+            changed: true,
+        })
+    );
+    let mode = state.panel.review.expect("the applied answer's mode");
+    assert_eq!(mode.effective, ReviewEffective::Disabled);
+    assert_eq!(mode.source, ReviewSource::Global);
+    assert_eq!(mode.global, ReviewScopeState::Disabled);
+
+    let refused = json!({
+        "schema": "gentle-shell.desktop-rpc/v1",
+        "kind": "response",
+        "requestId": "desk-review-set-2",
+        "ok": false,
+        "error": {"code": "review_mode_busy", "message": "Another change is running"},
+    });
+    let state = fold(state, &refused);
+    assert_eq!(
+        state.panel.review_change,
+        Some(ReviewChangeOutcome::Refused {
+            error: "review_mode_busy".to_owned()
+        })
+    );
+    let mode = state.panel.review.expect("a refusal keeps the mode it had");
+    assert_eq!(mode.effective, ReviewEffective::Disabled);
 }

@@ -25,6 +25,8 @@
   import { perform, type Act } from '../act'
   import AskZone from '../composer/AskZone.svelte'
   import Dock from '../composer/Dock.svelte'
+  import Tune from '../composer/Tune.svelte'
+  import { tuneCopy } from '../composer/tuneCopy'
   import type { PhoneCopy } from '../copy'
   import { retain } from '../markdown'
   import Row from './Row.svelte'
@@ -52,6 +54,8 @@
   let memory: FollowMemory = { chat: null, rows: 0, count: 0 }
 
   const ids = $derived(detail.items.map((item) => item.data.id))
+  /** The composer tuning words, in the chat's own language (pwa-parity S6). */
+  const tune = $derived(tuneCopy(detail.chrome.language))
 
   $effect(() => {
     const next = nextUnread(memory, detail.chat.id, detail.items.length, following)
@@ -114,6 +118,8 @@
     </button>
   {/if}
 </div>
+
+<Tune {detail} {act} copy={tune} />
 
 {#if detail.dialog !== null}
   {@const asked = detail.dialog}

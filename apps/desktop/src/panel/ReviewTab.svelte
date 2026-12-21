@@ -1,13 +1,15 @@
 <script lang="ts">
   // The panel's Revisión section (status-panel S7, S1): the live review state
   // the session reports (its label and scope) beside the receipt-driven-
-  // development mode in effect and the layer that decided it. A child that
-  // answered neither draws the dash and never a guess - the tab's count is the
-  // same dash, so the section says the same thing above and inside.
+  // development mode in effect and the layer that decided it, and the switch's
+  // own control (`ReviewSwitch.svelte`). A child that answered neither draws
+  // the dash and never a guess - the tab's count is the same dash, so the
+  // section says the same thing above and inside.
   import type { PanelView_Serialize as PanelView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
   import { panelCopy } from './copy'
   import { DASH, reviewStatus } from './format'
+  import ReviewSwitch from './ReviewSwitch.svelte'
 
   let { panel = null }: { panel?: PanelView | null } = $props()
 
@@ -32,6 +34,7 @@
       <span class="sp-review-mode">{copy.reviewModes[review.effective]}</span>
       <span class="sp-review-source">{copy.reviewSources[review.source]}</span>
     </p>
+    <ReviewSwitch {review} />
   </div>
 {/if}
 

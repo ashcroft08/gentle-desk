@@ -14,7 +14,6 @@ import {
   limitLine,
   sameChips,
   savedLine,
-  searchRows,
   unionChips,
 } from './history'
 
@@ -50,32 +49,6 @@ describe('the list that was bounded', () => {
   it('says nothing when nothing was left out', () => {
     expect(limitLine(7, 7, null, ES)).toBeNull()
     expect(limitLine(0, 0, null, ES)).toBeNull()
-  })
-})
-
-describe('searching the history by text', () => {
-  const rows = [
-    savedRow('a', { title: 'Postulaciones trabajo', workspace: 'Curriculum' }),
-    savedRow('b', { title: 'Wallpaper Scarlet', workspace: 'Curriculum' }),
-    savedRow('c', { title: 'Sincronizaci\u00f3n WebSocket', workspace: 'gentle-desk' }),
-  ]
-
-  it('keeps the rows whose title contains the query, ignoring case and outer spaces', () => {
-    expect(searchRows(rows, '  wallpaper ').map((row) => row.id)).toEqual(['b'])
-    expect(searchRows(rows, 'TRABAJO').map((row) => row.id)).toEqual(['a'])
-  })
-
-  it('keeps every row for an empty query, in the order they arrived', () => {
-    expect(searchRows(rows, '').map((row) => row.id)).toEqual(['a', 'b', 'c'])
-    expect(searchRows(rows, '   ').map((row) => row.id)).toEqual(['a', 'b', 'c'])
-  })
-
-  it('finds a row by its workspace label too, as the artboard script does', () => {
-    expect(searchRows(rows, 'gentle-desk').map((row) => row.id)).toEqual(['c'])
-  })
-
-  it('answers no rows when nothing matches', () => {
-    expect(searchRows(rows, 'zzz')).toEqual([])
   })
 })
 

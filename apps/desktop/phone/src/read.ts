@@ -76,10 +76,10 @@ export function savedViewOf(value: unknown): SavedView | null {
   return value as SavedView
 }
 
-/** The three states a transcript can be in: the contract's closed set. */
-const STATES: readonly string[] = ['Ready', 'TooLong', 'Unreadable']
+/** The two states a transcript page can be in: the contract's closed set. */
+const STATES: readonly string[] = ['Ready', 'Unreadable']
 
-/** Whether `value` is one stored session's transcript, in one of its three states. */
+/** Whether `value` is one stored session's transcript, in one of its two states. */
 export function savedThreadOf(value: unknown): SavedThread | null {
   if (value === null || typeof value !== 'object') return null
   const thread = value as { chat?: unknown; state?: unknown; items?: unknown }

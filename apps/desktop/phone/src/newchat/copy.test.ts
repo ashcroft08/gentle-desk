@@ -19,9 +19,7 @@ describe('the new-chat copy', () => {
     expect(es.hint).toBe(
       'Se abre un chat nuevo en la computadora, en esa carpeta, con tu mensaje.',
     )
-    expect(es.noWorkspaces).toBe(
-      'Todavía no hay carpetas. Abrí una carpeta en la app de la computadora y después vas a poder empezar chats ahí desde el celular.',
-    )
+    expect(es.noWorkspaces).toBe('Todavía no hay carpetas. Creá una para empezar un chat.')
     expect(es.understand).toBe('Entendido')
     expect(es.opened).toBe('Chat abierto en la computadora')
 
@@ -51,6 +49,10 @@ describe('the new-chat copy', () => {
     expect(es.refusals.unavailable).toBe(composerCopy('es').refusals.unavailable)
     expect(en.refusals.network).toBe(composerCopy('en').refusals.network)
     expect(en.refusals.unavailable).toBe(composerCopy('en').refusals.unavailable)
+    for (const failure of ['workspaceName', 'workspaceExists', 'workspaceFailed'] as const) {
+      expect(es.refusals[failure]).toBe(composerCopy('es').refusals[failure])
+      expect(en.refusals[failure]).toBe(composerCopy('en').refusals[failure])
+    }
   })
 
   it('fills every word in both languages with nothing left from the other', () => {
@@ -70,6 +72,13 @@ describe('the new-chat copy', () => {
       'noWorkspaces',
       'understand',
       'opened',
+      'newFolder',
+      'parentLabel',
+      'parentHome',
+      'folderName',
+      'create',
+      'creating',
+      'cancel',
     ] as const
 
     for (const word of words) {

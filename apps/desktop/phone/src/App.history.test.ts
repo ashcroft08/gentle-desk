@@ -131,6 +131,89 @@ describe("the history's reads", () => {
     expect(wire.asked).toEqual(['api/saved', 'api/saved?workspace=id-a'])
   })
 
+  it('searches over every stored session on the server once the typing settles', async () => {
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    wire.answers.set('api/saved?q=wallpaper', savedView([ROWS[1]], { total: 1, workspaces: CHIPS }))
+
+    const search = screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' })
+    await fireEvent.input(search, { target: { value: 'wallpaper' } })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await settle()
+
+    expect(wire.asked).toContain('api/saved?q=wallpaper')
+    expect(screen.getByText('Diagnose stremio streaming')).toBeTruthy()
+    expect(screen.queryByText('Fix the sidebar mark')).toBeNull()
+  })
+
+  it('asks the next page with the offset of the rows on screen and appends it', async () => {
+    const many = Array.from({ length: 50 }, (_unused, index) =>
+      savedRow(`r${index}`, { title: `Row ${index}` }),
+    )
+    wire.answers.set('api/saved', savedView(many, { total: 51, workspaces: CHIPS }))
+    wire.answers.set(
+      'api/saved?offset=50',
+      savedView([savedRow('r50', { title: 'Row 50' })], { total: 51, workspaces: CHIPS }),
+    )
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver m\u00e1s' }))
+    await settle()
+
+    expect(wire.asked).toContain('api/saved?offset=50')
+    expect(screen.getByText('Row 50')).toBeTruthy()
+    expect(screen.getByText('Row 0')).toBeTruthy()
+  })
+
+  it('leaving history resets the search and asks the whole list again (S3)', async () => {
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' }), {
+      target: { value: 'wall' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await settle()
+    expect(wire.asked).toContain('api/saved?q=wall')
+
+    window.location.hash = '#/'
+    await settle()
+    window.location.hash = '#/history'
+    await settle()
+
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('')
+    expect(wire.asked[wire.asked.length - 1]).toBe('api/saved')
+  })
+
+  it('loadMore stops when a page adds nothing new and hides at rows>=total (S3)', async () => {
+    const many = Array.from({ length: 50 }, (_unused, index) =>
+      savedRow(`r${index}`, { title: `Row ${index}` }),
+    )
+    wire.answers.set('api/saved', savedView(many, { total: 52, workspaces: CHIPS }))
+    wire.answers.set(
+      'api/saved?offset=50',
+      savedView([savedRow('r0', { title: 'Row 0' })], { total: 52 }),
+    )
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver m\u00e1s' }))
+    await settle()
+
+    expect(wire.asked.filter((url) => url.includes('offset=50'))).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Ver m\u00e1s' })).toBeNull()
+    cleanup()
+
+    wire.answers.set('api/saved', savedView(many, { total: 50, workspaces: CHIPS }))
+    window.location.hash = '#/history'
+    render(App)
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Ver m\u00e1s' })).toBeNull()
+  })
+
   it('reads one stored session by the opaque id the address carries', async () => {
     wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { items: [message('m1', 'User', 'hola')] }))
     window.location.hash = '#/history/4f2a'
@@ -142,12 +225,34 @@ describe("the history's reads", () => {
     // The line under the title: the label and the last time it moved.
     expect(screen.getByText('gentle-desk \u00b7 última vez hace 3 d')).toBeTruthy()
     expect(screen.getByText('Vista rápida \u00b7 Últimos turnos')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Cargar todo' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cargar anteriores' })).toBeNull()
     expect(screen.getByText('hola')).toBeTruthy()
   })
 
-  it('says a too-long session cannot be previewed here, with the full-chat action', async () => {
-    wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { state: 'TooLong' }))
+  it('asks an older page of the transcript with the rows already loaded and prepends it (S4)', async () => {
+    wire.answers.set(
+      'api/session?id=4f2a',
+      savedThread(ROWS[0], { items: [message('m2', 'Assistant', 'dos')], more: true }),
+    )
+    wire.answers.set(
+      'api/session?id=4f2a&before=1',
+      savedThread(ROWS[0], { items: [message('m1', 'User', 'uno')], more: false }),
+    )
+    window.location.hash = '#/history/4f2a'
+    render(App)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cargar anteriores' }))
+    await settle()
+
+    expect(wire.asked).toContain('api/session?id=4f2a&before=1')
+    expect(screen.getByText('uno')).toBeTruthy()
+    expect(screen.getByText('dos')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cargar anteriores' })).toBeNull()
+  })
+
+  it('says an unreadable session cannot be previewed here, with the full-chat action', async () => {
+    wire.answers.set('api/session?id=4f2a', savedThread(ROWS[0], { state: 'Unreadable' }))
     window.location.hash = '#/history/4f2a'
     render(App)
     await settle()

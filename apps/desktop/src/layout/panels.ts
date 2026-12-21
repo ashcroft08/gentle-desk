@@ -5,13 +5,15 @@
 // and these keep the drag, the keyboard and the first paint inside the ranges.
 
 /** One resizable panel: the sidebar on the left, the panel and thread on the right. */
-export type PanelKey = 'sidebar' | 'status' | 'thread'
+export type PanelKey = 'sidebar' | 'status' | 'thread' | 'terminal'
 
-/** The widths of the three resizable panels, in logical pixels. */
+/** The widths of the resizable panels, in logical pixels. */
 export interface PanelWidths {
   sidebar: number
   status: number
   thread: number
+  /** The terminal view that shares the right panel, with a wider range. */
+  terminal: number
 }
 
 export interface PanelRange {
@@ -20,17 +22,23 @@ export interface PanelRange {
   default: number
 }
 
-/** The user's limits: sidebar 220-420, status 280-420; thread 260-900 (default 360). */
+/**
+ * The user's limits: sidebar 220-420, status 280-420, terminal 280-900 (default
+ * 480), thread 260-900 (default 360). The terminal shares the right panel with
+ * the status panel but has its own, wider range (pwa fix: a terminal needs room).
+ */
 export const PANEL_RANGES: Record<PanelKey, PanelRange> = {
   sidebar: { min: 220, max: 420, default: 280 },
   status: { min: 280, max: 420, default: 320 },
   thread: { min: 260, max: 900, default: 360 },
+  terminal: { min: 280, max: 900, default: 480 },
 }
 
 export const DEFAULT_PANEL_WIDTHS: PanelWidths = {
   sidebar: PANEL_RANGES.sidebar.default,
   status: PANEL_RANGES.status.default,
   thread: PANEL_RANGES.thread.default,
+  terminal: PANEL_RANGES.terminal.default,
 }
 
 /** One arrow-key step, in pixels. */
@@ -48,7 +56,12 @@ export function clampWidths(raw: unknown): PanelWidths {
   const source = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
   const read = (key: PanelKey): number =>
     typeof source[key] === 'number' ? clampPanel(key, source[key] as number) : PANEL_RANGES[key].default
-  return { sidebar: read('sidebar'), status: read('status'), thread: read('thread') }
+  return {
+    sidebar: read('sidebar'),
+    status: read('status'),
+    thread: read('thread'),
+    terminal: read('terminal'),
+  }
 }
 
 /**

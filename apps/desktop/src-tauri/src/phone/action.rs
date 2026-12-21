@@ -96,6 +96,29 @@ pub enum Kind {
     New,
     /// `POST /<prefix>/api/close` (phone-new-chat S5, T2b).
     Close,
+    /// `POST /<prefix>/api/agent/stop` (pwa-parity S1): stop the RUNNING agent
+    /// (helper) `agent` of the chat `chat` names. One helper of that chat's
+    /// child: the chat keeps running and its other agents are untouched.
+    AgentStop,
+    /// `POST /<prefix>/api/chat/rename` (pwa-parity S2): rename the open chat
+    /// `chat` names to `name`, the desktop sidebar's own rename.
+    ChatRename,
+    /// `POST /<prefix>/api/chat/delete` (pwa-parity S2): delete the open chat
+    /// `chat` names, the desktop sidebar's own delete; the chat is then closed.
+    ChatDelete,
+    /// `POST /<prefix>/api/workspace/create` (pwa-parity S5): make a folder
+    /// inside a known workspace (or the home folder) and add it to the app's
+    /// workspaces. Answers the new workspace's opaque id and label.
+    WorkspaceCreate,
+    /// `POST /<prefix>/api/chat/composer` (pwa-parity S6): ask one chat's child
+    /// for its state, models and thinking levels.
+    ChatComposer,
+    /// `POST /<prefix>/api/chat/model` (pwa-parity S6): make one model the
+    /// chat's model.
+    ChatModel,
+    /// `POST /<prefix>/api/chat/effort` (pwa-parity S6): set the chat's
+    /// thinking level.
+    ChatEffort,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -132,11 +155,51 @@ pub enum Action {
         workspace: String,
         text: String,
         attachments: Vec<NewAttachment>,
+        /// The model and thinking level the first message carries (pwa-parity
+        /// S6); both applied once the new chat's child is up, before the prompt.
+        model: Option<NewModel>,
+        effort: Option<String>,
     },
     /// Close the chat `chat` names (phone-new-chat S5, T2b). `force` is the PWA's
     /// confirmation that a working chat (or one with a pending question) may be
     /// stopped and closed.
     Close { chat: String, force: bool },
+    /// Stop the RUNNING agent (helper) `agent` of the chat `chat` names
+    /// (pwa-parity S1), the desktop helper thread bar's stop square, spoken
+    /// about one chat: the same rule the panel's stop follows, with the chat
+    /// carried instead of read from the foreground.
+    AgentStop { chat: String, agent: String },
+    /// Rename the open chat `chat` names to `name` (pwa-parity S2): the desktop
+    /// sidebar's rename, for the chat the phone's options sheet names. The name
+    /// is trimmed and not blank; the rule that writes it is the desktop's own.
+    ChatRename { chat: String, name: String },
+    /// Delete the open chat `chat` names (pwa-parity S2): the desktop sidebar's
+    /// delete, which removes the chat's session file; the chat is closed after
+    /// it (the desktop's own Close chat) so the app keeps no chat open for a
+    /// file that is gone.
+    ChatDelete { chat: String },
+    /// Create a workspace folder `name` inside the known workspace `workspace`
+    /// (its opaque id), or inside the user's home folder when `workspace` is
+    /// absent (pwa-parity S5). The desktop's "Create a new folder" rule makes the
+    /// folder and the new workspace answers its opaque id and label, never a
+    /// path.
+    WorkspaceCreate {
+        workspace: Option<String>,
+        name: String,
+    },
+    /// Ask the open chat `chat` names for its composer data (pwa-parity S6):
+    /// its state, the models it offers and the thinking levels they support.
+    ChatComposer { chat: String },
+    /// Make `provider`/`model_id` the open chat's model (pwa-parity S6), the
+    /// desktop's `SelectModel` for the chat the phone names.
+    ChatModel {
+        chat: String,
+        provider: String,
+        model_id: String,
+    },
+    /// Set the open chat's thinking level to `level` (pwa-parity S6), the
+    /// desktop's `SelectThinkingLevel` for the chat the phone names.
+    ChatEffort { chat: String, level: String },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -158,6 +221,14 @@ pub enum Action {
     /// Take one pending attachment `id` off `chat` (phone-attachments S3, S4,
     /// S5; T2, T3).
     RemoveImage { chat: String, id: String },
+}
+
+/// One model a new chat's first message names (pwa-parity S6): the pair the
+/// desktop's own `SelectModel` takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewModel {
+    pub provider: String,
+    pub model_id: String,
 }
 
 /// One attachment a new chat carries on its first request (phone-polish S7):
@@ -223,6 +294,20 @@ pub enum Outcome {
     Uploaded { id: String, kind: UploadKind },
     /// One pending image was taken off the chat (phone-attachments T2).
     Removed,
+    /// The chat's name was written to its session file (pwa-parity S2): the
+    /// title follows on the next refresh, like the desktop sidebar's rename.
+    Renamed,
+    /// The chat's session file was removed and the chat left the open set
+    /// (pwa-parity S2).
+    Deleted,
+    /// A workspace folder was created and added to the app's workspaces
+    /// (pwa-parity S5): the opaque id the later `new` takes back, and the label
+    /// the phone draws.
+    Workspace { id: String, label: String },
+    /// An action was folded and its child commands are on their way (pwa-parity
+    /// S6: the composer's refresh, model and effort asks, whose answers arrive
+    /// in the chat snapshot): `{"ok":true}`.
+    Synced,
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -298,6 +383,25 @@ pub enum Complaint {
     /// The app-owned attachments folder could not be written (phone-attachments
     /// S4; T3): answered 503.
     StorageUnavailable,
+    /// The chat has no session file yet (pwa-parity S2): a fresh chat's name
+    /// first reaches a file when its child stores the session, so there is
+    /// nothing to rename or delete. Answered 409, which on the rename and delete
+    /// routes is this code and nothing else - the PWA draws its one sentence.
+    NoSessionFile,
+    /// The chat's session file could not be changed (pwa-parity S2): the disk
+    /// refused the write. Answered 500, and no OS text or path reaches the phone.
+    WriteFailed,
+    /// The folder name is not one this computer takes (pwa-parity S5): the
+    /// desktop's own `folder_name::check` refused it (blank, a separator, a name
+    /// Windows reserves). Answered 400, and nothing is created.
+    WorkspaceName,
+    /// A folder of that name already exists there and is not empty - or is a
+    /// file (pwa-parity S5): the desktop's `new_folder::create_under` never
+    /// overwrites. Answered 409.
+    WorkspaceExists,
+    /// The folder could not be created (pwa-parity S5): the parent is gone or
+    /// the disk refused. Answered 500, and no OS text or path reaches the phone.
+    WorkspaceFailed,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -430,6 +534,72 @@ impl Kind {
             Self::Stop => Ok(Action::Stop {
                 chat: parse::<StopBody>(body)?.chat,
             }),
+            Self::AgentStop => {
+                let stop: AgentStopBody = parse(body)?;
+                Ok(Action::AgentStop {
+                    chat: stop.chat,
+                    agent: stop.agent,
+                })
+            }
+            Self::ChatRename => {
+                let rename: ChatRenameBody = parse(body)?;
+                let name = rename.name;
+                if name.trim().is_empty()
+                    || name.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&name)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatRename {
+                    chat: rename.chat,
+                    name,
+                })
+            }
+            Self::ChatDelete => Ok(Action::ChatDelete {
+                chat: parse::<ChatDeleteBody>(body)?.chat,
+            }),
+            Self::ChatComposer => Ok(Action::ChatComposer {
+                chat: parse::<StopBody>(body)?.chat,
+            }),
+            Self::ChatModel => {
+                let model: ChatModelBody = parse(body)?;
+                if !text_shaped(&model.provider)
+                    || !text_shaped(&model.model_id)
+                    || model.provider.chars().count() > 200
+                    || model.model_id.chars().count() > 200
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatModel {
+                    chat: model.chat,
+                    provider: model.provider,
+                    model_id: model.model_id,
+                })
+            }
+            Self::ChatEffort => {
+                let effort: ChatEffortBody = parse(body)?;
+                if !text_shaped(&effort.level) || effort.level.chars().count() > 40 {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatEffort {
+                    chat: effort.chat,
+                    level: effort.level,
+                })
+            }
+            Self::WorkspaceCreate => {
+                let create: WorkspaceCreateBody = parse(body)?;
+                let name = create.name;
+                if name.trim().is_empty()
+                    || name.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&name)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::WorkspaceCreate {
+                    workspace: create.workspace,
+                    name,
+                })
+            }
             Self::Answer => {
                 let body: AnswerBody = parse(body)?;
                 let answer = ui_answer(body.answer);
@@ -490,10 +660,37 @@ impl Kind {
                     }
                 }
                 new_attachment_caps(attachments.len(), total)?;
+                let model = match new.model {
+                    Some(model) => {
+                        if !text_shaped(&model.provider)
+                            || !text_shaped(&model.model_id)
+                            || model.provider.chars().count() > 200
+                            || model.model_id.chars().count() > 200
+                        {
+                            return Err(Refusal::Body);
+                        }
+                        Some(NewModel {
+                            provider: model.provider,
+                            model_id: model.model_id,
+                        })
+                    }
+                    None => None,
+                };
+                let effort = match new.effort {
+                    Some(level) => {
+                        if !text_shaped(&level) || level.chars().count() > 40 {
+                            return Err(Refusal::Body);
+                        }
+                        Some(level)
+                    }
+                    None => None,
+                };
                 Ok(Action::New {
                     workspace: new.workspace,
                     text,
                     attachments,
+                    model,
+                    effort,
                 })
             }
             Self::Close => {
@@ -566,6 +763,12 @@ impl Outcome {
                 serde_json::json!({ "id": id, "kind": kind.name() }).to_string()
             }
             Self::Removed => r#"{"ok":true}"#.to_owned(),
+            Self::Renamed => r#"{"ok":true}"#.to_owned(),
+            Self::Deleted => r#"{"ok":true}"#.to_owned(),
+            Self::Workspace { id, label } => {
+                serde_json::json!({ "ok": true, "id": id, "label": label }).to_string()
+            }
+            Self::Synced => r#"{"ok":true}"#.to_owned(),
         }
     }
 }
@@ -590,6 +793,11 @@ impl Complaint {
             Self::NoAttachment => Refusal::Attachment,
             Self::StorageFull => Refusal::StorageFull,
             Self::StorageUnavailable => Refusal::StorageUnavailable,
+            Self::NoSessionFile => Refusal::NoSessionFile,
+            Self::WriteFailed => Refusal::WriteFailed,
+            Self::WorkspaceName => Refusal::WorkspaceName,
+            Self::WorkspaceExists => Refusal::WorkspaceExists,
+            Self::WorkspaceFailed => Refusal::WorkspaceFailed,
         }
     }
 }
@@ -608,6 +816,76 @@ struct SendBody {
 #[serde(deny_unknown_fields)]
 struct StopBody {
     chat: String,
+}
+
+/// One `api/agent/stop` body (pwa-parity S1): the chat and the agent (helper)
+/// the phone's stop names. Neither is validated here: whether the chat is open
+/// and whether that agent of it is running is the app's answer, read before the
+/// fold (an agent that is not running is a clear no-op, like `stop`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentStopBody {
+    chat: String,
+    agent: String,
+}
+
+/// One `api/chat/rename` body (pwa-parity S2): the chat and its new name. The
+/// name's own rule is checked here (trimmed, not blank, no control byte); the
+/// chat's own answers (open, has a session file, not working) are the app's.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatRenameBody {
+    chat: String,
+    name: String,
+}
+
+/// One `api/chat/delete` body (pwa-parity S2): the chat to delete. The phone's
+/// own confirm sheet is the confirmation the desktop's dialog gives.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatDeleteBody {
+    chat: String,
+}
+
+/// One `api/chat/model` body (pwa-parity S6): the chat and the model the
+/// desktop's own `SelectModel` takes. Provider and model id are names, not
+/// paths: bounded, non-blank and carried to the chat's child as they came.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatModelBody {
+    chat: String,
+    provider: String,
+    model_id: String,
+}
+
+/// One `api/chat/effort` body (pwa-parity S6): the chat and the thinking level
+/// the desktop's own `SelectThinkingLevel` takes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatEffortBody {
+    chat: String,
+    level: String,
+}
+
+/// Whether a short name (a provider, a model id, a thinking level) is non-blank
+/// without a control byte: what the composer's two selects take.
+fn text_shaped(text: &str) -> bool {
+    // Every control byte is refused, tab and newline included: a provider, a
+    // model id and a thinking level are names, and `has_control` (which lets
+    // \n\r\t through for prompts) is the wrong rule for them.
+    !text.trim().is_empty() && !text.chars().any(char::is_control)
+}
+
+/// One `api/workspace/create` body (pwa-parity S5): the parent workspace's opaque
+/// id (absent or null for the home folder) and the folder name. The name's own
+/// rule is checked here (not blank, no control byte); the Windows folder-name
+/// rules are the desktop's `folder_name::check`, applied by the actor.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkspaceCreateBody {
+    #[serde(default)]
+    workspace: Option<String>,
+    name: String,
 }
 
 /// One `api/answer` body: the answer is the desktop's own contract shape, so the
@@ -637,6 +915,21 @@ struct NewBody {
     text: String,
     #[serde(default)]
     attachments: Vec<NewAttachmentBody>,
+    /// The model the new chat starts on (pwa-parity S6), optional.
+    #[serde(default)]
+    model: Option<NewModelBody>,
+    /// The thinking level the new chat starts on (pwa-parity S6), optional.
+    #[serde(default)]
+    effort: Option<String>,
+}
+
+/// The `model` object of one `api/new` body (pwa-parity S6): the pair the
+/// desktop's `SelectModel` takes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewModelBody {
+    provider: String,
+    model_id: String,
 }
 
 /// One `api/new` attachment (phone-polish S7): the same closed kind, display
@@ -938,6 +1231,8 @@ mod tests {
             workspace,
             text,
             attachments,
+            model: _,
+            effort: _,
         } = parsed
         else {
             panic!("the action is a new chat");

@@ -774,6 +774,11 @@ export type PhoneChatDetailView_Deserialize = {
 	 */
 	todo?: PanelTodoView_Deserialize | null,
 	/**
+	 *  This chat's composer options and context usage (pwa-parity S6): its
+	 *  model, thinking level, the lists its child offers and its context.
+	 */
+	composer: PhoneComposerView_Deserialize,
+	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat
 	 *  (a deep link, a reload) never asks for the inbox, and it must still draw
@@ -842,6 +847,11 @@ export type PhoneChatDetailView_Serialize = {
 	 *  items is an empty list, which the phone draws as its empty state.
 	 */
 	todo: PanelTodoView_Serialize | null,
+	/**
+	 *  This chat's composer options and context usage (pwa-parity S6): its
+	 *  model, thinking level, the lists its child offers and its context.
+	 */
+	composer: PhoneComposerView_Serialize,
 	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat
@@ -993,6 +1003,90 @@ export type PhoneChromeView = {
 };
 
 /**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView = PhoneComposerView_Serialize | PhoneComposerView_Deserialize;
+
+/**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView_Deserialize = {
+	/**  The chat's current model, `None` until its child answered. */
+	model?: PhoneModelView | null,
+	/**  The chat's thinking level; `None` is unknown, not off. */
+	thinking_level?: string | null,
+	/**  The thinking levels the chat's model supports, as its child listed them. */
+	thinking_levels: string[],
+	/**
+	 *  The models the chat's child offers, empty until it answers
+	 *  `get_available_models` (`POST api/chat/composer` asks).
+	 */
+	models: PhoneModelView[],
+	/**  The chat's context usage, `None` until its child reported a reading. */
+	context?: PhoneContextView_Deserialize | null,
+};
+
+/**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView_Serialize = {
+	/**  The chat's current model, `None` until its child answered. */
+	model: PhoneModelView | null,
+	/**  The chat's thinking level; `None` is unknown, not off. */
+	thinking_level: string | null,
+	/**  The thinking levels the chat's model supports, as its child listed them. */
+	thinking_levels: string[],
+	/**
+	 *  The models the chat's child offers, empty until it answers
+	 *  `get_available_models` (`POST api/chat/composer` asks).
+	 */
+	models: PhoneModelView[],
+	/**  The chat's context usage, `None` until its child reported a reading. */
+	context: PhoneContextView_Serialize | null,
+};
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView = PhoneContextView_Serialize | PhoneContextView_Deserialize;
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView_Deserialize = {
+	/**  The tokens the context holds, when the child counted them. */
+	tokens?: number | null,
+	/**  The model's context window, the denominator of `percent`. */
+	window?: number | null,
+	/**  The share of the window in use, as the child computed it. */
+	percent?: number | null,
+};
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView_Serialize = {
+	/**  The tokens the context holds, when the child counted them. */
+	tokens: number | null,
+	/**  The model's context window, the denominator of `percent`. */
+	window: number | null,
+	/**  The share of the window in use, as the child computed it. */
+	percent: number | null,
+};
+
+/**
  *  The inbox as one snapshot carries it (phone-access S4, T2): every chat this
  *  app has open, and when the snapshot was built.
  * 
@@ -1059,6 +1153,16 @@ export type PhoneInboxView_Serialize = {
 export type PhoneMarkView = 
 /**  Nothing running and nothing waiting to be read. */
 "Idle" | "Working" | "Queued" | "Opening" | "NewReply" | "NeedsAttention" | "Ended";
+
+/**
+ *  One model the phone may pick for a chat (pwa-parity S6): the provider and the
+ *  model id the action sends back, and the name the sheet draws.
+ */
+export type PhoneModelView = {
+	provider: string,
+	model_id: string,
+	name: string,
+};
 
 /**
  *  One saved session as the phone's list draws it (phone-sessions S1): a stored
@@ -1134,26 +1238,30 @@ export type PhoneSavedChatView_Serialize = {
 };
 
 /**
- *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
- *  drew for the same session, the bounded tail of what its file holds, and why
- *  there is nothing when there is nothing.
+ *  One page of one saved session's thread, READ-ONLY (phone-sessions S2;
+ *  pwa-parity S4): the row the list drew for the same session, the page of what
+ *  its file holds, whether older turns exist before it, and why there is nothing
+ *  when there is nothing.
  * 
- *  [`items`](Self::items) is the SAME window the open chat's thread draws
- *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws (up to
+ *  `THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
  *  and every text row is capped, so one stored session can never cost this
- *  server a body that grows with the length of its file.
+ *  server a body that grows with the length of its file. The phone reads a long
+ *  session in parts: `before` asks the page older than the rows it already holds.
  */
 export type PhoneSavedThreadView = PhoneSavedThreadView_Serialize | PhoneSavedThreadView_Deserialize;
 
 /**
- *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
- *  drew for the same session, the bounded tail of what its file holds, and why
- *  there is nothing when there is nothing.
+ *  One page of one saved session's thread, READ-ONLY (phone-sessions S2;
+ *  pwa-parity S4): the row the list drew for the same session, the page of what
+ *  its file holds, whether older turns exist before it, and why there is nothing
+ *  when there is nothing.
  * 
- *  [`items`](Self::items) is the SAME window the open chat's thread draws
- *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws (up to
+ *  `THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
  *  and every text row is capped, so one stored session can never cost this
- *  server a body that grows with the length of its file.
+ *  server a body that grows with the length of its file. The phone reads a long
+ *  session in parts: `before` asks the page older than the rows it already holds.
  */
 export type PhoneSavedThreadView_Deserialize = {
 	/**  When this snapshot was built, by the server's clock. */
@@ -1165,23 +1273,29 @@ export type PhoneSavedThreadView_Deserialize = {
 	chat: PhoneSavedChatView_Deserialize,
 	/**  What the file answered (S2). */
 	state: PhoneTranscriptStateView,
-	/**  The thread's tail, oldest row first: empty unless the state is `Ready`. */
+	/**  The page's rows, oldest row first: empty unless the state is `Ready`. */
 	items: ChatItemView_Deserialize[],
-	/**  How many older rows the window left out, `0` when the tail is empty. */
-	dropped: number,
+	/**
+	 *  Whether older messages exist before this page (pwa-parity S4): the phone
+	 *  asks the next earlier page with `before = items already loaded`, and the
+	 *  newest page of a session with `before = 0`.
+	 */
+	more: boolean,
 	/**  The look and the words the phone's chrome draws with (S5). */
 	chrome: PhoneChromeView,
 };
 
 /**
- *  One saved session's thread, READ-ONLY (phone-sessions S2): the row the list
- *  drew for the same session, the bounded tail of what its file holds, and why
- *  there is nothing when there is nothing.
+ *  One page of one saved session's thread, READ-ONLY (phone-sessions S2;
+ *  pwa-parity S4): the row the list drew for the same session, the page of what
+ *  its file holds, whether older turns exist before it, and why there is nothing
+ *  when there is nothing.
  * 
- *  [`items`](Self::items) is the SAME window the open chat's thread draws
- *  (`THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
+ *  [`items`](Self::items) is the SAME window the open chat's thread draws (up to
+ *  `THREAD_ITEMS` rows, oldest first, newest last) in the window's own shapes,
  *  and every text row is capped, so one stored session can never cost this
- *  server a body that grows with the length of its file.
+ *  server a body that grows with the length of its file. The phone reads a long
+ *  session in parts: `before` asks the page older than the rows it already holds.
  */
 export type PhoneSavedThreadView_Serialize = {
 	/**  When this snapshot was built, by the server's clock. */
@@ -1193,10 +1307,14 @@ export type PhoneSavedThreadView_Serialize = {
 	chat: PhoneSavedChatView_Serialize,
 	/**  What the file answered (S2). */
 	state: PhoneTranscriptStateView,
-	/**  The thread's tail, oldest row first: empty unless the state is `Ready`. */
+	/**  The page's rows, oldest row first: empty unless the state is `Ready`. */
 	items: ChatItemView_Serialize[],
-	/**  How many older rows the window left out, `0` when the tail is empty. */
-	dropped: number,
+	/**
+	 *  Whether older messages exist before this page (pwa-parity S4): the phone
+	 *  asks the next earlier page with `before = items already loaded`, and the
+	 *  newest page of a session with `before = 0`.
+	 */
+	more: boolean,
 	/**  The look and the words the phone's chrome draws with (S5). */
 	chrome: PhoneChromeView,
 };
@@ -1280,17 +1398,15 @@ export type PhoneSavedView_Serialize = {
  *  What a saved session's transcript answers (phone-sessions S2): the state the
  *  screen words, and the bounded rows when there are any.
  * 
- *  Three states, never a partial guess: a file past the whole-file cap the only
- *  transcript reader already applies is [`TooLong`](Self::TooLong) rather than
- *  the rows its head happened to hold, and a file this run cannot read is
+ *  Two states, never a partial guess: a page is [`Ready`](Self::Ready) with the
+ *  rows it read, and a file this run cannot read is
  *  [`Unreadable`](Self::Unreadable) rather than an empty thread that would read
- *  as "this session said nothing".
+ *  as "this session said nothing". No file is too long to read: the transcript
+ *  is read backwards in pages (pwa-parity S4).
  */
 export type PhoneTranscriptStateView = 
-/**  The tail is here, in [`PhoneSavedThreadView::items`]. */
+/**  The page's rows are here, in [`PhoneSavedThreadView::items`]. */
 "Ready" | 
-/**  The file is past the cap to show it whole: nothing of it is drawn. */
-"TooLong" | 
 /**  The file is gone, unreadable, or outside this run's sessions store. */
 "Unreadable";
 

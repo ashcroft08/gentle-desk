@@ -55,22 +55,35 @@ describe('the list of the history', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it('narrows the list by title as the search pill is typed, and updates the count', async () => {
-    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
+  it('hands what is typed in the search pill up as typed, and never filters the rows itself', async () => {
+    // pwa-parity S3: the server searches over every stored session, so the screen
+    // only reports the text and draws the answer it was given.
+    const onQuery = vi.fn()
+    render(History, {
+      saved: savedView(ROWS),
+      query: '',
+      onQuery,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
 
     const search = screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' })
     await fireEvent.input(search, { target: { value: 'stremio' } })
 
-    expect(screen.queryByText('Fix the sidebar mark')).toBeNull()
+    expect(onQuery).toHaveBeenCalledWith('stremio')
+    expect(screen.getByText('Fix the sidebar mark')).toBeTruthy()
     expect(screen.getByText('Diagnose stremio streaming')).toBeTruthy()
-    expect(screen.getByText('1 conversaci\u00f3n en total')).toBeTruthy()
   })
 
-  it('says no conversations match when the search leaves none', async () => {
-    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
-
-    const search = screen.getByRole('searchbox', { name: 'Buscar conversaciones\u2026' })
-    await fireEvent.input(search, { target: { value: 'nothing here' } })
+  it('says no conversations match when the searched answer holds no row', () => {
+    render(History, {
+      saved: savedView([], { total: 0 }),
+      query: 'nothing here',
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
 
     expect(screen.getByText('No hay conversaciones que coincidan.')).toBeTruthy()
     expect(screen.queryByText('Fix the sidebar mark')).toBeNull()
@@ -124,6 +137,41 @@ describe('the list of the history', () => {
     })
 
     expect(screen.getByText('50 de 64, las más recientes de gentle-desk')).toBeTruthy()
+  })
+
+  it('offers Ver más while a page is left, and asks for it once', async () => {
+    const many = Array.from({ length: 50 }, (_unused, index) => savedRow(`r${index}`))
+    const onMore = vi.fn()
+    const view = render(History, {
+      saved: savedView(many, { total: 187 }),
+      more: true,
+      onMore,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver más' }))
+    expect(onMore).toHaveBeenCalledTimes(1)
+    view.unmount()
+
+    render(History, { saved: savedView(ROWS), language: 'es', copy: ES, onOpen: () => {} })
+    expect(screen.queryByRole('button', { name: 'Ver más' })).toBeNull()
+  })
+
+  it('disables the load-more button and says it is loading while the page is on its way', () => {
+    const many = Array.from({ length: 50 }, (_unused, index) => savedRow(`r${index}`))
+    render(History, {
+      saved: savedView(many, { total: 187 }),
+      more: true,
+      loadingMore: true,
+      language: 'es',
+      copy: ES,
+      onOpen: () => {},
+    })
+
+    const button = screen.getByRole('button', { name: 'Cargando\u2026' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
   })
 
   it('says nothing about a bound it did not hit', () => {

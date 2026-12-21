@@ -1,5 +1,6 @@
 //! The widths of the resizable side panels: the left sidebar, the right status
-//! panel and the agent/subagent thread drawer, in logical pixels.
+//! panel, the agent/subagent thread drawer and the terminal view that shares the
+//! right panel, in logical pixels.
 //!
 //! An ADDITIVE field of config version 1, read LENIENTLY like the theme and the
 //! window rectangle: an absent value, one that is not an object, or a member
@@ -27,12 +28,20 @@ pub const THREAD_MIN: u32 = 260;
 pub const THREAD_DEFAULT: u32 = 360;
 pub const THREAD_MAX: u32 = 900;
 
-/// The stored widths of the three resizable panels, in logical pixels.
+/// The terminal view of the right panel: 280px minimum, 480px default, 900px
+/// maximum. It has its own width because a terminal needs much more room than
+/// the status panel, whose own cap stays where it was.
+pub const TERMINAL_MIN: u32 = 280;
+pub const TERMINAL_DEFAULT: u32 = 480;
+pub const TERMINAL_MAX: u32 = 900;
+
+/// The stored widths of the resizable panels, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PanelWidths {
     pub sidebar: u32,
     pub status: u32,
     pub thread: u32,
+    pub terminal: u32,
 }
 
 impl Default for PanelWidths {
@@ -41,6 +50,7 @@ impl Default for PanelWidths {
             sidebar: SIDEBAR_DEFAULT,
             status: STATUS_DEFAULT,
             thread: THREAD_DEFAULT,
+            terminal: TERMINAL_DEFAULT,
         }
     }
 }
@@ -52,6 +62,7 @@ impl PanelWidths {
             sidebar: clamp(self.sidebar, SIDEBAR_MIN, SIDEBAR_MAX),
             status: clamp(self.status, STATUS_MIN, STATUS_MAX),
             thread: clamp(self.thread, THREAD_MIN, THREAD_MAX),
+            terminal: clamp(self.terminal, TERMINAL_MIN, TERMINAL_MAX),
         }
     }
 }
@@ -82,6 +93,13 @@ fn parse(value: &serde_json::Value) -> Option<PanelWidths> {
         sidebar: member(object, "sidebar", SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_MAX),
         status: member(object, "status", STATUS_DEFAULT, STATUS_MIN, STATUS_MAX),
         thread: member(object, "thread", THREAD_DEFAULT, THREAD_MIN, THREAD_MAX),
+        terminal: member(
+            object,
+            "terminal",
+            TERMINAL_DEFAULT,
+            TERMINAL_MIN,
+            TERMINAL_MAX,
+        ),
     })
 }
 
@@ -125,6 +143,7 @@ mod tests {
         assert!(defaults.sidebar >= SIDEBAR_MIN && defaults.sidebar <= SIDEBAR_MAX);
         assert!(defaults.status >= STATUS_MIN && defaults.status <= STATUS_MAX);
         assert!(defaults.thread >= THREAD_MIN && defaults.thread <= THREAD_MAX);
+        assert_eq!(defaults.terminal, TERMINAL_DEFAULT);
     }
 
     #[test]
@@ -134,12 +153,14 @@ mod tests {
                 sidebar: 1,
                 status: 9_999,
                 thread: 400,
+                terminal: 9_999,
             }
             .clamped(),
             PanelWidths {
                 sidebar: SIDEBAR_MIN,
                 status: STATUS_MAX,
                 thread: 400,
+                terminal: TERMINAL_MAX,
             }
         );
         assert_eq!(
@@ -147,12 +168,14 @@ mod tests {
                 sidebar: 420,
                 status: 280,
                 thread: 260,
+                terminal: 1,
             }
             .clamped(),
             PanelWidths {
                 sidebar: SIDEBAR_MAX,
                 status: STATUS_MIN,
                 thread: THREAD_MIN,
+                terminal: TERMINAL_MIN,
             }
         );
     }
@@ -172,11 +195,17 @@ mod tests {
     #[test]
     fn each_member_is_parsed_and_clamped_on_its_own() {
         assert_eq!(
-            read(serde_json::json!({ "sidebar": 100, "status": 600, "thread": "tall" })),
+            read(serde_json::json!({
+                "sidebar": 100,
+                "status": 600,
+                "thread": "tall",
+                "terminal": 9_999
+            })),
             PanelWidths {
                 sidebar: SIDEBAR_MIN,
                 status: STATUS_MAX,
                 thread: THREAD_DEFAULT,
+                terminal: TERMINAL_MAX,
             }
         );
         assert_eq!(
