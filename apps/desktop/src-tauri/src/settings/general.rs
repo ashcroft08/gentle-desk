@@ -124,19 +124,11 @@ pub fn view(
     }
 }
 
-/// The `d2` program to probe: the current-user winget install folder first
-/// (`%LOCALAPPDATA%\\Programs\\D2\\d2.exe`), then `d2` on PATH. A fresh winget
-/// install updates the user PATH in the registry, which this running process
-/// never sees, so the known folder is what makes Recheck find it without a
-/// restart.
+/// The `d2` program to probe, through the shared locate rule
+/// ([`crate::d2_commands::d2_program`]): the current-user winget install folder
+/// first, then `d2` on PATH.
 pub fn d2_program(local_app_data: Option<&Path>) -> OsString {
-    if let Some(base) = local_app_data {
-        let candidate = base.join("Programs").join("D2").join("d2.exe");
-        if candidate.is_file() {
-            return candidate.into_os_string();
-        }
-    }
-    OsString::from("d2")
+    crate::d2_commands::d2_program(local_app_data)
 }
 
 /// The optional D2 CLI check (`d2 version`): installed with the version it

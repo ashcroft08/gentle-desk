@@ -132,6 +132,18 @@ pub enum Refusal {
     /// it asked for passed the deadline (pwa-parity S10, T11): the request was
     /// not queued behind them and no partial result is served. Answered 503.
     SearchBusy,
+    /// The D2 CLI is not installed on the computer (pwa-parity S12, T14): the
+    /// phone keeps the diagram's source and shows the install note. Answered
+    /// 424 Failed Dependency so the PWA can tell it apart from a render failure.
+    DiagramMissing,
+    /// A diagram could not be rendered (pwa-parity S12, T14): invalid D2 source,
+    /// a non-zero CLI exit or an output past the cap. Answered 422, never with
+    /// stderr or a path.
+    DiagramFailed,
+    /// The phone is drawing as many diagrams as it allows, or the one it asked
+    /// for passed the deadline or could not spawn its worker/CLI (pwa-parity
+    /// S12, T14): nothing was queued and no partial SVG is served. Answered 503.
+    DiagramBusy,
     /// A body that states no length this server reads.
     LengthRequired,
     /// A body larger than the bound.
@@ -172,6 +184,8 @@ impl Refusal {
             Self::WriteFailed => 500,
             Self::WorkspaceFailed => 500,
             Self::WorkspaceName => 400,
+            Self::DiagramMissing => 424,
+            Self::DiagramFailed => 422,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
             Self::LengthRequired => 411,
@@ -190,7 +204,8 @@ impl Refusal {
             | Self::ComposerUnavailable
             | Self::SettingsUnavailable
             | Self::ReadBusy
-            | Self::SearchBusy => 503,
+            | Self::SearchBusy
+            | Self::DiagramBusy => 503,
             Self::PushOff => 403,
             Self::PushUnavailable => 503,
         }
@@ -254,6 +269,9 @@ impl Refusal {
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
             Self::SearchBusy => "the phone cannot run another search right now",
+            Self::DiagramMissing => "D2 is not installed on the computer",
+            Self::DiagramFailed => "the diagram could not be rendered",
+            Self::DiagramBusy => "the phone cannot draw another diagram right now",
             Self::Busy => "the phone bridge is handling as many connections as it allows",
             Self::Tailnet(reason) => reason,
         }

@@ -85,6 +85,13 @@
 //!   known workspace (or the home folder) to the app's workspaces, answering its
 //!   opaque id and label and opening no chat.
 //!
+//! The D2 diagram renderer (pwa-parity S12, T14) is one more `POST` through the
+//! same admission, strict body and action budget, rendered off the request thread
+//! by the computer's installed D2 CLI:
+//!
+//! - `POST /<prefix>/api/diagram` with `{"source":"<d2>","theme":"light"|"dark"}`:
+//!   answer the SVG as `{"ok":true,"svg":"<svg>"}` or a fixed 424/422/503 refusal.
+//!
 //! Web Push's own routes (web-push S3, T3) go through the very same admission
 //! and the very same closed method/path allowlist, and refuse while the
 //! `phone_push` config flag is OFF:
@@ -155,10 +162,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::action::{Actions, Budget, Kind};
+use super::action::{Action, Actions, Budget, Kind, Outcome};
 use super::admission::{self, Hosts};
 use super::assets::page;
 use super::composer::ComposerCatalog;
+use super::diagram::Diagram;
 use super::files;
 use super::head::Head;
 use super::live::{Live, Topic};
@@ -319,6 +327,11 @@ pub enum Route {
     /// `POST /<prefix>/api/queue/drop`: drop one queued prompt of an open chat
     /// (pwa-parity S7): the same take, its text discarded.
     QueueDrop,
+    /// `POST /<prefix>/api/diagram`: render one D2 diagram on the computer
+    /// through the installed D2 CLI (pwa-parity S12, T14), off the request
+    /// thread. Answers the SVG or a typed refusal; never installs D2 and keeps
+    /// the phone's CSP unchanged.
+    Diagram,
     /// `POST /<prefix>/api/workspace/create`: make `<parent>/<name>` inside a
     /// known workspace (or the home folder when none is named) and add it to the
     /// app's workspaces (pwa-parity S5) - the desktop's "Create a new folder"
@@ -409,6 +422,7 @@ impl Route {
             | Self::ProfileConfirm
             | Self::QueueTake
             | Self::QueueDrop
+            | Self::Diagram
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -454,6 +468,7 @@ impl Route {
             Self::ProfileConfirm => Some(Kind::ProfileConfirm),
             Self::QueueTake => Some(Kind::QueueTake),
             Self::QueueDrop => Some(Kind::QueueDrop),
+            Self::Diagram => Some(Kind::Diagram),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             Self::SettingsAction(kind) => Some(*kind),
@@ -501,6 +516,9 @@ pub struct Access {
     /// The workspace code search cell (pwa-parity S10, T11): the bound on
     /// searches in flight, the deadline and the off-thread worker.
     search: Arc<Search>,
+    /// The D2 diagram cell (pwa-parity S12, T14): the bound on renders in
+    /// flight, the deadline, the CLI seam and the small SVG cache.
+    diagram: Arc<Diagram>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -547,6 +565,7 @@ impl Access {
             workspaces: Arc::new(Workspaces::new()),
             composer: Arc::new(ComposerCatalog::new()),
             search: Arc::new(Search::new()),
+            diagram: Arc::new(Diagram::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
@@ -652,6 +671,11 @@ impl Access {
         &self.search
     }
 
+    /// The cell that renders D2 diagrams on the computer (pwa-parity S12, T14).
+    pub fn diagram(&self) -> &Arc<Diagram> {
+        &self.diagram
+    }
+
     /// The whole admission pipeline, in S3's order: peer, then the tailnet facts
     /// (which the `Host` allowlist and the owner check both come from), then
     /// `Host`, then the owner, then the secret, then the same-site rule, then the
@@ -743,6 +767,7 @@ impl Access {
             | Ok(Route::ProfileConfirm)
             | Ok(Route::QueueTake)
             | Ok(Route::QueueDrop)
+            | Ok(Route::Diagram)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove)
             | Ok(Route::SettingsAction(_)) => Response::refusal(&Refusal::Method),
@@ -780,6 +805,17 @@ impl Access {
         let action = match kind.parse(body) {
             Ok(action) => action,
             Err(refusal) => return Response::refusal(&refusal),
+        };
+        // The D2 diagram action does not touch the app's state: the render cell
+        // does the bounded CLI work and answers the SVG or its fixed refusal.
+        let action = match action {
+            Action::Diagram { source, theme } => {
+                return match self.diagram.render(&source, theme) {
+                    Ok(svg) => Response::action(Outcome::Diagram { svg }.json()),
+                    Err(refusal) => Response::refusal(&refusal),
+                };
+            }
+            other => other,
         };
         match self.actions.run(action) {
             Ok(outcome) => Response::action(outcome.json()),
@@ -1332,6 +1368,7 @@ fn action_route(rest: &str) -> Option<Route> {
         "profile/confirm" => Some(Route::ProfileConfirm),
         "queue/take" => Some(Route::QueueTake),
         "queue/drop" => Some(Route::QueueDrop),
+        "diagram" => Some(Route::Diagram),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         // The safe settings actions (pwa-parity S11, T13a).

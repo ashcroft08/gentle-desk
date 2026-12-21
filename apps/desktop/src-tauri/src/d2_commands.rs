@@ -7,9 +7,25 @@
 //! exact command, and only a click starts the in-app run.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::contract::{D2CliView, ToolState};
+
+/// The `d2` program this machine has: the current-user winget install folder
+/// first (`%LOCALAPPDATA%\\Programs\\D2\\d2.exe`), then `d2` on PATH. A fresh
+/// winget install updates the user PATH in the registry, which this running
+/// process never sees, so the known folder is what makes the probe and the
+/// phone's renderer find it without a restart. The phone renderer reuses this
+/// exact rule (pwa-parity S12).
+pub(crate) fn d2_program(local_app_data: Option<&Path>) -> OsString {
+    if let Some(base) = local_app_data {
+        let candidate = base.join("Programs").join("D2").join("d2.exe");
+        if candidate.is_file() {
+            return candidate.into_os_string();
+        }
+    }
+    OsString::from("d2")
+}
 
 /// The exact winget command the Install button runs, and the pane shows.
 pub const WINGET_ARGS: &[&str] = &[
