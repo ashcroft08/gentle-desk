@@ -193,6 +193,10 @@ pub fn phone_contract_builder() -> Builder<tauri::Wry> {
         .typ::<contract::PhoneSettingsView>()
         .typ::<contract::PhoneAccountView>()
         .typ::<contract::PhonePushSettingsView>()
+        // The per-chat profile view and its tokenless confirmation prompt
+        // (pwa-parity S11, T13c): read-only profile data and apply state.
+        .typ::<contract::PhoneProfileView>()
+        .typ::<contract::PhoneProfileApplyConfirmationView>()
 }
 
 /// The exporter the phone's contract is written with, shared by the dev-time

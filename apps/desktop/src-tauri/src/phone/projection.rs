@@ -42,9 +42,10 @@ use gentle_runtime::app_config::folder_key;
 use gentle_runtime::clock::now_ms;
 
 use crate::contract::{
-    ChatItemView, HelperRowView, PanelAgentClockView, PhoneAgentThreadView, PhoneAgentView,
-    PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView, PhoneComposerView,
-    PhoneContextView, PhoneInboxView, PhoneModelView, PhoneQueuedPromptView, MAX_PHONE_AGENTS,
+    ChatItemView, ChatProfileView, HelperRowView, PanelAgentClockView, PhoneAgentThreadView,
+    PhoneAgentView, PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView,
+    PhoneComposerView, PhoneContextView, PhoneInboxView, PhoneModelView,
+    PhoneProfileApplyConfirmationView, PhoneProfileView, PhoneQueuedPromptView, MAX_PHONE_AGENTS,
     MAX_PHONE_CHATS,
 };
 use crate::images::Images;
@@ -85,12 +86,21 @@ const STEP_KEYS: [&str; 8] = [
 ///
 /// `images` is the shell's store of the images each chat sent: the thread's rows
 /// carry them for the chat they belong to, exactly as the window's do.
-pub fn snapshot(state: &AppState, images: &Images, topic: &Topic) -> Option<String> {
+/// `profile` is that chat's own shell-held profile view for a chat topic
+/// (pwa-parity S11, T13c): the shell owns it beside the app state, so it is
+/// handed in already resolved for the topic's chat, and the projection strips
+/// its confirmation token.
+pub fn snapshot(
+    state: &AppState,
+    images: &Images,
+    profile: Option<&ChatProfileView>,
+    topic: &Topic,
+) -> Option<String> {
     match topic {
         Topic::Inbox => json(&inbox(state)),
         Topic::Chat(id) => {
             let chat = chat_of(state, id)?;
-            json(&chat_detail(state, images, &chat))
+            json(&chat_detail(state, images, profile, &chat))
         }
         Topic::Agent { chat, agent } => {
             let chat = chat_of(state, chat)?;
@@ -164,7 +174,12 @@ fn row(state: &AppState, chat: &ChatId) -> PhoneChatView {
 
 /// One chat as the chat screen draws it: the row above, the thread's tail, the
 /// question it waits on, and its agents.
-fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDetailView {
+fn chat_detail(
+    state: &AppState,
+    images: &Images,
+    profile: Option<&ChatProfileView>,
+    chat: &ChatId,
+) -> PhoneChatDetailView {
     let thread = state.chats.state(chat);
     let (items, dropped) = window_rows(chat, thread, images);
     let rows_loaded = rows_loaded(state, chat, thread);
@@ -208,8 +223,47 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         changes: panel.changes,
         jobs: panel.jobs,
         review: panel.review,
+        // This chat's own profile (pwa-parity S11, T13c): the desktop view's
+        // data with the confirmation token stripped before it can serialize.
+        profile: profile.map(profile_view),
         composer: composer(state, chat),
         chrome: chrome(state),
+    }
+}
+
+/// One chat's profile as the phone carries it: the desktop `ChatProfileView`
+/// with the confirmation token removed. No token can appear anywhere in this
+/// shape - not on the prompt, not nested in definitions, pins or notices.
+fn profile_view(view: &ChatProfileView) -> PhoneProfileView {
+    PhoneProfileView {
+        chat_id: view.chat_id.clone(),
+        bound: view.bound.clone(),
+        bound_from_session_file: view.bound_from_session_file,
+        bound_origin: view.bound_origin.clone(),
+        default_profile: view.default_profile.clone(),
+        profiles: view.profiles.clone(),
+        pins: view.pins.clone(),
+        stores: view.stores,
+        saving: view.saving,
+        save_failed: view.save_failed,
+        controlled_failed: view.controlled_failed,
+        applying: view.applying,
+        apply_notice: view.apply_notice,
+        apply_answer: view.apply_answer.clone(),
+        apply_confirmation: view.apply_confirmation.as_ref().map(|confirmation| {
+            PhoneProfileApplyConfirmationView {
+                profile: confirmation.profile.clone(),
+                mode: confirmation.mode,
+                title: confirmation.title.clone(),
+                message: confirmation.message.clone(),
+            }
+        }),
+        chain_failed: view.chain_failed,
+        agents_failed: view.agents_failed,
+        new_profile_failed: view.new_profile_failed,
+        new_chain_failed: view.new_chain_failed,
+        pin_failed: view.pin_failed,
+        manage_notice: view.manage_notice,
     }
 }
 

@@ -18,6 +18,9 @@ import {
   foldersUrl,
   INBOX_URL,
   NEW_URL,
+  PROFILE_APPLY_URL,
+  PROFILE_CONFIRM_URL,
+  PROFILE_REFRESH_URL,
   PUSH_KEY_URL,
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
@@ -106,6 +109,9 @@ const ALL = [
   SETTINGS_PUSH_URL,
   SETTINGS_PUSH_REMOVE_URL,
   SETTINGS_PUSH_TEST_URL,
+  PROFILE_REFRESH_URL,
+  PROFILE_APPLY_URL,
+  PROFILE_CONFIRM_URL,
 ]
 
 describe("the phone's endpoints", () => {
@@ -142,6 +148,7 @@ describe("the phone's endpoints", () => {
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'agents' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'panel' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'files' })).toBe(chatUrl('c'))
+    expect(urlOf({ kind: 'chat', chat: 'c', view: 'profile' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
     expect(urlOf({ kind: 'settings' })).toBe(SETTINGS_URL)
   })
@@ -254,5 +261,11 @@ describe("the phone's endpoints", () => {
     expect(SETTINGS_PUSH_URL).toBe('api/settings/push')
     expect(SETTINGS_PUSH_REMOVE_URL).toBe('api/settings/push/remove')
     expect(SETTINGS_PUSH_TEST_URL).toBe('api/settings/push/test')
+  })
+
+  it('names the three per-chat profile routes relatively (pwa-parity S11, T13c)', () => {
+    expect(PROFILE_REFRESH_URL).toBe('api/profile/refresh')
+    expect(PROFILE_APPLY_URL).toBe('api/profile/apply')
+    expect(PROFILE_CONFIRM_URL).toBe('api/profile/confirm')
   })
 })

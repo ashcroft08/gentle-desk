@@ -6,8 +6,9 @@
 //! An action is not an RPC. Each of the four names ONE reducer intent the desktop
 //! already uses, through [`Actor`], and nothing of the child's protocol travels to
 //! the phone: there is no route here that says a command name, no field that
-//! carries one, and no path that could reach a profile, a credential, a file, a
-//! terminal, the switch or the secret prefix. The safe settings actions (pwa-parity
+//! carries one, and no path that could EDIT a profile (the closed profile actions
+//! only read, apply and confirm with a token held Rust-side), a credential, a
+//! file, a terminal, the switch or the secret prefix. The safe settings actions (pwa-parity
 //! S11, T13a) are the one deliberate config surface: they parse the desktop's own
 //! fields strictly and reuse its config/phone rules, and none reaches phone access
 //! or prefix rotation. A new action is a new variant
@@ -59,9 +60,9 @@ use gentle_core::rpc::panel::ReviewScope;
 use gentle_core::rpc::UiAnswer;
 
 use crate::contract::{
-    DialogAnswer, EditorPrefsView, FontSizeView, FontView, LanguageView, MarkdownModeView,
-    NotificationsMode, TerminalCursorStyleView, TerminalPrefsView, TerminalRightClickView,
-    TerminalShellView, ThemeView,
+    ApplyModeView, DialogAnswer, EditorPrefsView, FontSizeView, FontView, LanguageView,
+    MarkdownModeView, NotificationsMode, TerminalCursorStyleView, TerminalPrefsView,
+    TerminalRightClickView, TerminalShellView, ThemeView,
 };
 use crate::settings_commands::{self, SettingsFile};
 
@@ -141,6 +142,15 @@ pub enum Kind {
     /// `POST /<prefix>/api/review/confirm` (pwa-parity S9): resend the pending
     /// review-mode change of one chat with its confirmation token.
     ReviewConfirm,
+    /// `POST /<prefix>/api/profile/refresh` (pwa-parity S11, T13c): ask one
+    /// chat's child for its profile configuration.
+    ProfileRefresh,
+    /// `POST /<prefix>/api/profile/apply` (pwa-parity S11, T13c): apply one
+    /// profile to one chat, with no confirmation token on the first ask.
+    ProfileApply,
+    /// `POST /<prefix>/api/profile/confirm` (pwa-parity S11, T13c): resend that
+    /// chat's pending apply with the token kept Rust-side.
+    ProfileConfirm,
     /// `POST /<prefix>/api/queue/take` (pwa-parity S7): take one queued prompt
     /// out and answer its text.
     QueueTake,
@@ -262,6 +272,19 @@ pub enum Action {
     /// Resend the confirmation-guarded review-mode change of the open chat
     /// `chat` names (pwa-parity S9): the token stays in that chat's panel.
     ReviewConfirm { chat: String },
+    /// Ask the open chat `chat` names for its profile configuration (pwa-parity
+    /// S11, T13c), the desktop Profile tab's own read.
+    ProfileRefresh { chat: String },
+    /// Apply one profile in one mode to the open chat `chat` names (pwa-parity
+    /// S11, T13c), the desktop Profile tab's own apply with no token.
+    ProfileApply {
+        chat: String,
+        profile: String,
+        mode: ApplyModeView,
+    },
+    /// Resend that chat's pending profile apply with the token kept Rust-side
+    /// (pwa-parity S11, T13c).
+    ProfileConfirm { chat: String },
     /// Take the queued prompt `id` out of the open chat `chat` names and answer
     /// its text (pwa-parity S7): the desktop's own `TakeQueuedPrompt`.
     QueueTake { chat: String, id: u32 },
@@ -736,6 +759,31 @@ impl Kind {
                 }
                 Ok(Action::ReviewConfirm { chat: confirm.chat })
             }
+            Self::ProfileRefresh | Self::ProfileConfirm => {
+                let named: ProfileChatBody = parse(body)?;
+                if named.chat.chars().any(char::is_control) {
+                    return Err(Refusal::Body);
+                }
+                if self == Self::ProfileRefresh {
+                    Ok(Action::ProfileRefresh { chat: named.chat })
+                } else {
+                    Ok(Action::ProfileConfirm { chat: named.chat })
+                }
+            }
+            Self::ProfileApply => {
+                let apply: ProfileApplyBody = parse(body)?;
+                if apply.chat.chars().any(char::is_control)
+                    || !text_shaped(&apply.profile)
+                    || apply.profile.chars().count() > 200
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ProfileApply {
+                    chat: apply.chat,
+                    profile: apply.profile,
+                    mode: apply.mode,
+                })
+            }
             Self::WorkspaceCreate => {
                 let create: WorkspaceCreateBody = parse(body)?;
                 let name = create.name;
@@ -1148,6 +1196,24 @@ struct ReviewModeBody {
 #[serde(deny_unknown_fields)]
 struct ReviewConfirmBody {
     chat: String,
+}
+
+/// One `api/profile/refresh` or `api/profile/confirm` body (pwa-parity S11,
+/// T13c): the chat whose profile is read, or whose pending apply is resent.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileChatBody {
+    chat: String,
+}
+
+/// One `api/profile/apply` body (pwa-parity S11, T13c): the chat, the profile
+/// name and the exact `ApplyModeView` wire value (`session` or `default`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileApplyBody {
+    chat: String,
+    profile: String,
+    mode: ApplyModeView,
 }
 
 /// One `api/queue/take` or `api/queue/drop` body (pwa-parity S7): the chat and

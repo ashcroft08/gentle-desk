@@ -539,6 +539,44 @@ fn answer_of(result: &ApplyProfileOutcome) -> Option<ChatProfileApplyAnswerView>
     (!notes.is_empty()).then_some(ChatProfileApplyAnswerView { notes })
 }
 
+/// Overlays the shell's per-chat work state onto one chat's profile view
+/// (`bridge::chat_profile`): the one rule the desktop slice and the phone
+/// projection share.
+fn overlay_work(view: &mut ChatProfileView, state: &ProfileWork) {
+    view.saving = state.saving;
+    view.save_failed = state.failed;
+    view.controlled_failed = state.controlled_failed;
+    view.applying = state.applying;
+    view.apply_notice = state.notice;
+    view.apply_answer = state.answer.clone();
+    view.apply_confirmation = state.confirmation.clone();
+    view.chain_failed = state.chain_failed;
+    view.agents_failed = state.agents_failed;
+    view.new_profile_failed = state.new_profile_failed;
+    view.new_chain_failed = state.new_chain_failed;
+    view.pin_failed = state.pin_failed;
+    view.manage_notice = state.manage_notice;
+}
+
+/// Whether one chat's work state carries anything a profile view draws: a
+/// write in flight, a failure line, an apply notice or answer, or a pending
+/// confirmation. A read in flight alone is the shell's business (L18).
+fn work_visible(state: &ProfileWork) -> bool {
+    state.saving
+        || state.failed
+        || state.controlled_failed
+        || state.applying
+        || state.notice.is_some()
+        || state.answer.is_some()
+        || state.confirmation.is_some()
+        || state.chain_failed
+        || state.agents_failed
+        || state.new_profile_failed
+        || state.new_chain_failed
+        || state.pin_failed
+        || state.manage_notice.is_some()
+}
+
 impl AppStateHolder {
     /// Installs the session-file seam of this run, once, at startup: the reader
     /// and the sessions store it may read from. The same kind of step as the
@@ -1152,6 +1190,10 @@ impl AppStateHolder {
             let view = self.compose_view(chat, read);
             self.install_chat_profile(view);
         }
+        // The phone's snapshot carries this chat's apply state (pwa-parity S11,
+        // T13c): signal the live hub after either an installed read or a state
+        // change without one (a dialog, a notice, an answer).
+        self.phone().live_hub().signal();
         Some(self.push_view())
     }
 
@@ -1211,11 +1253,15 @@ impl AppStateHolder {
         view(chat, read, session, self.language())
     }
 
-    /// Stores one chat's view. Nothing else decides what the tab draws: the slice
-    /// reads it back through [`Self::chat_profile`].
+    /// Stores one chat's view. Nothing else decides what the tab draws: the
+    /// desktop slice reads the foreground chat's entry back through
+    /// [`Self::chat_profile`], and the phone projects the chat it names through
+    /// [`Self::chat_profile_for`].
     fn install_chat_profile(&self, view: ChatProfileView) {
-        let mut held = lock(&self.chat_profile);
-        *held = Some(view);
+        lock(&self.chat_profile).insert(view.chat_id.clone(), view);
+        // The phone's named chat snapshot reads this store (pwa-parity S11,
+        // T13c): wake its publisher so the profile view reaches the stream.
+        self.phone().live_hub().signal();
     }
 
     /// Whether `chat` is still one of the app's open chats: the state's own set,
@@ -1238,23 +1284,57 @@ impl AppStateHolder {
     /// shell's own business and travels in no slice (L18).
     /// The two locks are taken one after another, never together.
     pub(super) fn chat_profile(&self) -> Option<ChatProfileView> {
-        let mut view = lock(&self.chat_profile).clone()?;
-        let work = lock(&self.profile_work);
-        let state = work.get(&view.chat_id).cloned().unwrap_or_default();
-        view.saving = state.saving;
-        view.save_failed = state.failed;
-        view.controlled_failed = state.controlled_failed;
-        view.applying = state.applying;
-        view.apply_notice = state.notice;
-        view.apply_answer = state.answer;
-        view.apply_confirmation = state.confirmation;
-        view.chain_failed = state.chain_failed;
-        view.agents_failed = state.agents_failed;
-        view.new_profile_failed = state.new_profile_failed;
-        view.new_chain_failed = state.new_chain_failed;
-        view.pin_failed = state.pin_failed;
-        view.manage_notice = state.manage_notice;
+        let foreground = lock(&self.app)
+            .chats
+            .foreground()
+            .map(|chat| chat.as_str().to_owned())?;
+        self.chat_profile_for(&foreground)
+    }
+
+    /// One chat's profile view with the shell's work state overlaid, whichever
+    /// chat the window is on: the desktop slice gates [`Self::chat_profile`] to
+    /// the foreground, while the phone's projection reads the chat it names
+    /// (pwa-parity S11, T13c).
+    pub(super) fn chat_profile_for(&self, chat: &str) -> Option<ChatProfileView> {
+        let mut view = lock(&self.chat_profile).get(chat).cloned()?;
+        let state = lock(&self.profile_work)
+            .get(chat)
+            .cloned()
+            .unwrap_or_default();
+        overlay_work(&mut view, &state);
         Some(view)
+    }
+
+    /// One chat's profile view for the phone's snapshot (pwa-parity S11, T13c):
+    /// the stored view with its work state overlaid, or - when an apply state
+    /// arrived before any read installed a base view - a minimal view carrying
+    /// that state (a pending confirmation prompt, notice or answer) so the
+    /// child's answer still reaches the phone. `None` while no view and no work
+    /// state exist for that chat.
+    pub(super) fn phone_chat_profile_for(&self, chat: &str) -> Option<ChatProfileView> {
+        if let Some(view) = self.chat_profile_for(chat) {
+            return Some(view);
+        }
+        let state = lock(&self.profile_work).get(chat).cloned()?;
+        if !work_visible(&state) {
+            return None;
+        }
+        let chat_id = ChatId::of_text(chat)?;
+        let mut view = self.compose_view(&chat_id, &ChatConfigRead::unasked());
+        overlay_work(&mut view, &state);
+        Some(view)
+    }
+
+    /// The confirmation a chat is waiting on, with the token the resend needs
+    /// (pwa-parity S11, T13c): read from THAT chat's work state only, so a
+    /// confirm never borrows another chat's token.
+    pub(super) fn pending_chat_apply_confirmation(
+        &self,
+        chat: &ChatId,
+    ) -> Option<ChatProfileApplyConfirmationView> {
+        lock(&self.profile_work)
+            .get(chat.as_str())
+            .and_then(|state| state.confirmation.clone())
     }
 
     /// Drops the view when it is that chat's, and that chat's work state with it
@@ -1262,15 +1342,7 @@ impl AppStateHolder {
     /// that closes a chat: a view may not outlive the chat it was read for
     /// (L11-4), and neither may a write that will never answer.
     pub(super) fn forget_chat_profile(&self, chat: &ChatId) {
-        {
-            let mut held = lock(&self.chat_profile);
-            if held
-                .as_ref()
-                .is_some_and(|view| view.chat_id == chat.as_str())
-            {
-                *held = None;
-            }
-        }
+        lock(&self.chat_profile).remove(chat.as_str());
         lock(&self.profile_work).remove(chat.as_str());
     }
 }

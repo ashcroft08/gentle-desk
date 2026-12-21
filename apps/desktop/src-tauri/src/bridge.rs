@@ -206,11 +206,12 @@ pub struct AppStateHolder {
     /// The images each chat holds: attached in the composer, read here, taken by
     /// that chat's send and served back as previews (`bridge::images`).
     images: Images,
-    /// The Profile tab's view of one chat (profiles-editor T2b-2, L11): what that
-    /// chat's own child answered and which profile its session file binds. It is
-    /// that chat's and only that chat's, and it is dropped when the chat closes
-    /// (`bridge::chat_profile`).
-    chat_profile: Mutex<Option<ChatProfileView>>,
+    /// Each chat's Profile tab view (profiles-editor T2b-2, L11; pwa-parity
+    /// S11, T13c): what that chat's own child answered and which profile its
+    /// session file binds, keyed by the chat's id. The desktop slice carries
+    /// only the foreground chat's entry; the phone projects the named chat's
+    /// entry. It is dropped when the chat closes (`bridge::chat_profile`).
+    chat_profile: Mutex<std::collections::HashMap<String, ChatProfileView>>,
     /// The session-file seam the Profile tab's binding half is read through
     /// (L9): the run's own reader and the sessions store a chat's path must stay
     /// inside, armed together at startup like the command sink. Until it is

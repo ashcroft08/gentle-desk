@@ -43,8 +43,8 @@ use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{
-    NotificationsMode, PhoneComposerView, PhoneModelView, PhonePushSettingsView, PhoneSettingsView,
-    PhoneView, ViewState,
+    ApplyModeView, NotificationsMode, PhoneComposerView, PhoneModelView, PhonePushSettingsView,
+    PhoneSettingsView, PhoneView, ViewState,
 };
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
@@ -397,6 +397,19 @@ enum Plan {
     },
     /// The phone's confirmed resend of that chat's pending review-mode change.
     ReviewConfirm { chat: ChatId },
+    /// The phone's profile read (pwa-parity S11, T13c): asks that chat's own
+    /// child for its profile configuration.
+    ProfileRefresh { chat: ChatId },
+    /// The phone's profile apply: the named chat's child, that profile and mode,
+    /// with no confirmation token (the first ask never carries one).
+    ProfileApply {
+        chat: ChatId,
+        profile: String,
+        mode: ApplyModeView,
+    },
+    /// The phone's confirmed resend of that chat's pending apply: the token is
+    /// read from THAT chat's Rust-side profile work and never reaches the phone.
+    ProfileConfirm { chat: ChatId },
     /// The phone's queued-prompt take or drop (pwa-parity S7): the chat, the
     /// queued prompt's id and whether its text is discarded (`drop`).
     QueueTake { chat: ChatId, id: u32, drop: bool },
@@ -620,6 +633,41 @@ impl AppStateHolder {
             }
             Plan::ReviewConfirm { chat } => {
                 super::send_review_confirmation_to(self, &chat);
+                return Ok(Outcome::Synced);
+            }
+            // The phone's profile routes (pwa-parity S11, T13c): the same
+            // per-chat commands the desktop Profile tab asks for, through the
+            // same one-in-flight cap (`deliver_chat_commands` applies
+            // `begin_chat_command`), and never moving the foreground.
+            Plan::ProfileRefresh { chat } => {
+                self.deliver_chat_commands(vec![gentle_app::ChatCommand::ReadChatProfile { chat }]);
+                return Ok(Outcome::Synced);
+            }
+            Plan::ProfileApply {
+                chat,
+                profile,
+                mode,
+            } => {
+                self.deliver_chat_commands(vec![gentle_app::ChatCommand::ApplyChatProfile {
+                    chat,
+                    profile,
+                    mode: crate::intent::apply_mode_of(mode),
+                    confirmation: None,
+                }]);
+                self.phone().live_hub().signal();
+                return Ok(Outcome::Synced);
+            }
+            Plan::ProfileConfirm { chat } => {
+                let Some(confirmation) = self.pending_chat_apply_confirmation(&chat) else {
+                    return Ok(Outcome::Synced);
+                };
+                self.deliver_chat_commands(vec![gentle_app::ChatCommand::ApplyChatProfile {
+                    chat,
+                    profile: confirmation.profile,
+                    mode: crate::intent::apply_mode_of(confirmation.mode),
+                    confirmation: crate::intent::token_of(Some(&confirmation.token)),
+                }]);
+                self.phone().live_hub().signal();
                 return Ok(Outcome::Synced);
             }
             Plan::QueueTake { chat, id, drop } => return self.take_queued(&chat, id, drop),
@@ -901,6 +949,24 @@ impl AppStateHolder {
                 let chat = self.phone_chat(&chat)?;
                 Ok(Plan::ReviewConfirm { chat })
             }
+            // The phone's profile routes (pwa-parity S11, T13c): open chats only
+            // (an unknown or unopened chat is the bare 404), whichever chat the
+            // window is on.
+            Action::ProfileRefresh { chat } => Ok(Plan::ProfileRefresh {
+                chat: self.phone_chat(&chat)?,
+            }),
+            Action::ProfileApply {
+                chat,
+                profile,
+                mode,
+            } => Ok(Plan::ProfileApply {
+                chat: self.phone_chat(&chat)?,
+                profile,
+                mode,
+            }),
+            Action::ProfileConfirm { chat } => Ok(Plan::ProfileConfirm {
+                chat: self.phone_chat(&chat)?,
+            }),
             // The phone's queued prompt edit and drop (pwa-parity S7): only an id
             // that is in that chat's queue right now is taken; anything else is
             // the bare 404 an unknown route is.
@@ -1941,7 +2007,6 @@ impl AppStateHolder {
     /// a topic the app does not hold: an unknown chat id, an agent that is not in
     /// that chat's list.
     pub fn phone_snapshot(&self, topic: &Topic) -> Option<String> {
-        let app = lock(&self.app);
         let topic = match topic {
             Topic::Inbox => Topic::Inbox,
             Topic::Chat(id) => Topic::Chat(lock(&self.chat_aliases).resolve(id)),
@@ -1950,7 +2015,15 @@ impl AppStateHolder {
                 agent: agent.clone(),
             },
         };
-        crate::phone::snapshot(&app, &self.images, &topic)
+        // The profile view is the shell's, keyed by the chat's final id; it is
+        // read before the app-state lock, like every other shell read, and only
+        // the chat topic carries one (pwa-parity S11, T13c).
+        let profile = match &topic {
+            Topic::Chat(id) => self.phone_chat_profile_for(id),
+            _ => None,
+        };
+        let app = lock(&self.app);
+        crate::phone::snapshot(&app, &self.images, profile.as_ref(), &topic)
     }
 
     /// The stored sessions the phone may list (phone-sessions S1, S8): the app's

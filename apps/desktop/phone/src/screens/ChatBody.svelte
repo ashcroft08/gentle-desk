@@ -17,6 +17,7 @@
   import ChatScreen from './Chat.svelte'
   import Files from './Files.svelte'
   import Panel from './Panel.svelte'
+  import Profile from './Profile.svelte'
   import Tasks from './Tasks.svelte'
 
   let {
@@ -87,5 +88,8 @@
   </div>
   <div class="pwa-view" hidden={view !== 'files'}>
     <Files detail={chat} copy={filesCopy(language)} active={view === 'files'} />
+  </div>
+  <div class="pwa-view" hidden={view !== 'profile'}>
+    <Profile detail={chat} {language} active={view === 'profile'} />
   </div>
 {/if}

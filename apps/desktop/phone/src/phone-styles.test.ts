@@ -232,3 +232,14 @@ describe('the safe settings screen (pwa-parity S11, T13b)', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-settings-error')).toContain('var(--danger)')
   })
 })
+
+describe('the profile tab (pwa-parity S11, T13c)', () => {
+  it('draws read-only cards on the surface with 44px targets and existing tokens', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-card')).toContain('var(--surface)')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-pick')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-btn')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-confirm')).toContain('var(--warning)')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-error')).toContain('var(--danger)')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-answer')).toContain('var(--accent)')
+  })
+})

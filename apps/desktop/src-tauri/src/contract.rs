@@ -801,6 +801,71 @@ pub struct PhoneQueuedPromptView {
     pub text: String,
 }
 
+/// The screen's own apply dialog as the phone carries it (pwa-parity S11,
+/// T13c): the child's own title and message, verbatim, and the profile and mode
+/// the dialog is about. The confirmation token stays on the computer in that
+/// chat's profile work and never travels to the phone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneProfileApplyConfirmationView {
+    /// The profile the dialog is about, as the child echoed it.
+    pub profile: String,
+    /// The mode it asks about (`default` today: `session` never asks).
+    pub mode: ApplyModeView,
+    /// The child's own title, verbatim.
+    pub title: String,
+    /// The child's own message (the diff and the question), verbatim.
+    pub message: String,
+}
+
+/// One chat's profile view as the phone reads it (pwa-parity S11, T13c): the
+/// desktop Profile tab's own data for `chat_id`, read-only, with the apply
+/// state and the apply confirmation prompt stripped of its token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneProfileView {
+    /// The chat this view belongs to.
+    pub chat_id: String,
+    /// The profile this chat BOUND, `None` for a chat that uses the default.
+    pub bound: Option<String>,
+    /// Whether `bound` came from the chat's session file.
+    pub bound_from_session_file: bool,
+    /// The layer the session file recorded the binding for.
+    pub bound_origin: Option<String>,
+    /// The profiles store's `active`.
+    pub default_profile: Option<String>,
+    /// Every profile the store defines, in the order it reports them.
+    pub profiles: Vec<ChatProfileDefinitionView>,
+    /// The pins as this chat's own worktree resolves them.
+    pub pins: Option<ChatProfilePinsView>,
+    /// How each of the three stores answered.
+    pub stores: ChatProfileStoresView,
+    /// Whether a save of this profile's mode is in flight.
+    pub saving: bool,
+    /// Whether the last mode-save attempt failed.
+    pub save_failed: bool,
+    /// Whether the last controlled-engineering save failed.
+    pub controlled_failed: bool,
+    /// Whether an apply of this chat's profile is in flight.
+    pub applying: bool,
+    /// The one short line the last apply that wrote nothing left.
+    pub apply_notice: Option<ChatProfileApplyNoticeView>,
+    /// The child's own answer to the last apply that RAN, verbatim.
+    pub apply_answer: Option<ChatProfileApplyAnswerView>,
+    /// The child's own apply confirmation dialog, without its token.
+    pub apply_confirmation: Option<PhoneProfileApplyConfirmationView>,
+    /// Whether the last fallback-chain save failed.
+    pub chain_failed: bool,
+    /// Whether the last agent-row save failed.
+    pub agents_failed: bool,
+    /// Whether the last profile creation failed.
+    pub new_profile_failed: bool,
+    /// Whether the last new-chain write failed.
+    pub new_chain_failed: bool,
+    /// Whether the last pin write failed.
+    pub pin_failed: bool,
+    /// The one line a rename, duplicate or delete that did not finish left.
+    pub manage_notice: Option<ChatProfileManageNoticeView>,
+}
+
 /// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
 /// screens B and C): the same row the inbox lists, its live thread window, the
 /// question it waits on, and its agents.
@@ -881,6 +946,13 @@ pub struct PhoneChatDetailView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub review: Option<PanelReviewView>,
+    /// The chat's own profile (pwa-parity S11, T13c): its bound profile, the
+    /// definitions, pins and apply state, read-only and tokenless. `None` until
+    /// the chat's child answered a profile read; absent in a payload written
+    /// before it existed, which reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub profile: Option<PhoneProfileView>,
     /// This chat's composer options and context usage (pwa-parity S6): its
     /// model, thinking level, the lists its child offers and its context.
     pub composer: PhoneComposerView,

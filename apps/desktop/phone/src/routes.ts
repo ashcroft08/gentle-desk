@@ -57,6 +57,7 @@ export function parseRoute(hash: string): Route {
   if (parts[2] === 'tasks') return { kind: 'chat', chat, view: 'tasks' }
   if (parts[2] === 'panel') return { kind: 'chat', chat, view: 'panel' }
   if (parts[2] === 'files') return { kind: 'chat', chat, view: 'files' }
+  if (parts[2] === 'profile') return { kind: 'chat', chat, view: 'profile' }
   if (parts[2] !== 'agents') return { kind: 'chat', chat, view: 'chat' }
   const agent = parts[3]
   if (agent === undefined) return { kind: 'chat', chat, view: 'agents' }

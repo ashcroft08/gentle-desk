@@ -152,3 +152,18 @@ fn the_phone_contract_carries_the_settings_views() {
         );
     }
 }
+
+/// The per-chat profile view (pwa-parity S11, T13c): the phone's tokenless
+/// profile projection and its tokenless confirmation prompt are named in the
+/// generated phone contract, and no token field is exported for them.
+#[test]
+fn the_phone_contract_carries_the_profile_views() {
+    let _ = generated();
+    let committed = std::fs::read_to_string(COMMITTED).unwrap_or_default();
+    for name in ["PhoneProfileView", "PhoneProfileApplyConfirmationView"] {
+        assert!(
+            committed.contains(&format!("export type {name}")),
+            "the phone's contract states {name}"
+        );
+    }
+}

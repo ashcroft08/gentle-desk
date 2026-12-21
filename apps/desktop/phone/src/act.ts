@@ -18,6 +18,7 @@
 
 import type { DialogAnswer } from '../../src/contract/bindings'
 import type {
+  ApplyModeView,
   EditorPrefsView,
   FontSizeView,
   FontView,
@@ -27,6 +28,7 @@ import type {
   ThemeView,
 } from '../../src/phone/contract'
 import { bodyOf, failureOf, readAnswer, urlOf } from './act-wire'
+import { validRequest } from './profile/wire'
 
 /** One validated attachment on the new-chat request. */
 export interface NewAttachmentPayload {
@@ -106,6 +108,15 @@ export type ActRequest =
   /** Confirm the review-mode change the child asked a human to approve (S9):
    *  the token stays on the computer, so the phone sends only the chat. */
   | { kind: 'reviewConfirm'; chat: string }
+  /** Ask one chat's own child for its per-chat profile view (pwa-parity S11,
+   *  T13c); the view arrives in the next chat snapshot. */
+  | { kind: 'profileRefresh'; chat: string }
+  /** Apply one profile to one chat in one of the two desktop modes (S11, T13c):
+   *  `session` for this chat or `default` for the global default. */
+  | { kind: 'profileApply'; chat: string; profile: string; mode: ApplyModeView }
+  /** Confirm the chat's pending profile apply (S11, T13c): the confirmation token
+   *  stays Rust-side, so the phone sends only the chat. */
+  | { kind: 'profileConfirm'; chat: string }
   | SettingsRequest
 
 /**
@@ -179,6 +190,7 @@ export type Answer = { ok: true; queued: boolean; stopped: boolean }
  * refusal like any other.
  */
 export const perform: Act = async (request) => {
+  if (!validRequest(request)) return { ok: false, failure: 'refused', status: null }
   let response: Response
   try {
     response = await globalThis.fetch(urlOf(request), {

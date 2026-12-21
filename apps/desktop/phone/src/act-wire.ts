@@ -7,6 +7,7 @@
 import type { ActOutcome, ActRequest, Failure } from './act'
 import { adoptAnswer, adoptBody, adoptFailureOf } from './files/adopt-wire'
 import { isSettingsRequest, settingsBodyOf, settingsUrlOf } from './settings/wire'
+import { profileBodyOf, profileUrlOf } from './profile/wire'
 import {
   AGENT_STOP_URL,
   ANSWER_URL,
@@ -32,42 +33,25 @@ import {
 export function urlOf(request: ActRequest): string {
   if (isSettingsRequest(request)) return settingsUrlOf(request)
   switch (request.kind) {
-    case 'send':
-      return SEND_URL
-    case 'stop':
-      return STOP_URL
-    case 'answer':
-      return ANSWER_URL
-    case 'continue':
-      return CONTINUE_URL
-    case 'new':
-      return NEW_URL
-    case 'close':
-      return CLOSE_URL
-    case 'agentStop':
-      return AGENT_STOP_URL
-    case 'chatRename':
-      return CHAT_RENAME_URL
-    case 'chatDelete':
-      return CHAT_DELETE_URL
-    case 'workspaceCreate':
-      return WORKSPACE_CREATE_URL
-    case 'workspaceAdopt':
-      return WORKSPACE_ADOPT_URL
-    case 'chatComposer':
-      return CHAT_COMPOSER_URL
-    case 'chatModel':
-      return CHAT_MODEL_URL
-    case 'chatEffort':
-      return CHAT_EFFORT_URL
-    case 'queueTake':
-      return QUEUE_TAKE_URL
-    case 'queueDrop':
-      return QUEUE_DROP_URL
-    case 'reviewMode':
-      return REVIEW_MODE_URL
-    case 'reviewConfirm':
-      return REVIEW_CONFIRM_URL
+    case 'send': return SEND_URL
+    case 'stop': return STOP_URL
+    case 'answer': return ANSWER_URL
+    case 'continue': return CONTINUE_URL
+    case 'new': return NEW_URL
+    case 'close': return CLOSE_URL
+    case 'agentStop': return AGENT_STOP_URL
+    case 'chatRename': return CHAT_RENAME_URL
+    case 'chatDelete': return CHAT_DELETE_URL
+    case 'workspaceCreate': return WORKSPACE_CREATE_URL
+    case 'workspaceAdopt': return WORKSPACE_ADOPT_URL
+    case 'chatComposer': return CHAT_COMPOSER_URL
+    case 'chatModel': return CHAT_MODEL_URL
+    case 'chatEffort': return CHAT_EFFORT_URL
+    case 'queueTake': return QUEUE_TAKE_URL
+    case 'queueDrop': return QUEUE_DROP_URL
+    case 'reviewMode': return REVIEW_MODE_URL
+    case 'reviewConfirm': return REVIEW_CONFIRM_URL
+    default: return profileUrlOf(request) ?? SEND_URL
   }
 }
 
@@ -120,6 +104,8 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, enabled: request.enabled, scope: request.scope }
     case 'reviewConfirm':
       return { chat: request.chat }
+    default:
+      return profileBodyOf(request) ?? {}
   }
 }
 
