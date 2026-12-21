@@ -302,7 +302,11 @@ impl Diagram {
         let runner = Arc::clone(&lock(&self.runner));
         let work: Box<dyn FnOnce() + Send> = Box::new(move || {
             let _permit = held;
-            let _ = tx.send(run(source, theme, runner));
+            let outcome = run(source, theme, runner);
+            // Release the slot before answering: the caller sees in_flight() 0
+            // the moment its outcome arrives (no spurious busy on the next ask).
+            drop(_permit);
+            let _ = tx.send(outcome);
         });
         let spawned = match lock(&self.spawn).clone() {
             Some(spawn) => spawn(work),
@@ -808,5 +812,28 @@ mod tests {
             ..list
         };
         assert_eq!(run_cli(&missing), CliOutcome::Missing);
+    }
+    #[test]
+    fn a_finished_render_gives_its_slot_back_before_the_answer_reaches_the_caller() {
+        let cell = cell();
+        cell.arm_runner(Arc::new(|_call| CliOutcome::Missing));
+        for _ in 0..200 {
+            let error = cell.render("a -> b", DiagramTheme::Light).unwrap_err();
+            assert_eq!(error, Refusal::DiagramMissing);
+            assert_eq!(cell.in_flight(), 0, "permit must be dropped before tx.send");
+        }
+    }
+
+    #[test]
+    fn a_panicking_runner_answers_busy_and_releases_its_slot() {
+        let cell = cell();
+        cell.arm_runner(Arc::new(|_call| -> CliOutcome { panic!("boom") }));
+        let error = cell.render("a -> b", DiagramTheme::Light).unwrap_err();
+        assert_eq!(error, Refusal::DiagramBusy);
+        assert_eq!(error.status(), 503);
+        until("the panicked worker's slot comes back", || {
+            cell.in_flight() == 0
+        });
+        assert_eq!(cell.cached(), 0, "a panic is never cached");
     }
 }
