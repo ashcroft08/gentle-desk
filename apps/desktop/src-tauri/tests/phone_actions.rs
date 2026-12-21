@@ -2411,3 +2411,53 @@ fn a_queued_prompt_is_listed_taken_and_dropped_from_the_phone() {
     assert_eq!(body_of(&again), "not found");
     assert_eq!(phone.taken(), Vec::new());
 }
+
+#[test]
+fn a_taken_or_dropped_prompt_is_not_dispatched_when_the_turn_ends() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    phone.working(B);
+    for text in ["primero", "segundo"] {
+        let answer = phone.post("/api/send", &format!(r#"{{"chat":"{b}","text":"{text}"}}"#));
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+    }
+    let snapshot = phone.snapshot(B);
+    let first = snapshot["queued"][0]["id"].as_u64().expect("an id");
+
+    let taken = phone.post(
+        "/api/queue/take",
+        &format!(r#"{{"chat":"{b}","id":{first}}}"#),
+    );
+    assert_eq!(status_of(&taken), 200, "`{taken}`");
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a take sends nothing to the child"
+    );
+
+    let (_, released) = phone.holder.fold_event(Input::ChatEvent {
+        chat: ChatId::of_session(B),
+        event: RpcEvent::AgentEnd { will_retry: None },
+    });
+
+    assert!(
+        released.contains(&ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::Prompt {
+                message: "segundo".to_owned()
+            },
+        }),
+        "the prompt left in the queue goes out: {released:?}"
+    );
+    assert!(
+        !released.iter().any(|command| matches!(
+            command,
+            ChatCommand::Send {
+                rpc: RpcCommand::Prompt { message },
+                ..
+            } if message == "primero"
+        )),
+        "the taken prompt never goes out: {released:?}"
+    );
+    assert_eq!(phone.said(B), vec!["segundo".to_owned()]);
+}

@@ -185,7 +185,7 @@ export async function readAnswer(response: Response, kind: ActRequest['kind']): 
   }
   if (kind === 'queueTake') {
     const took = body as { text?: unknown }
-    if (typeof took.text !== 'string') return refused
+    if (body.ok !== true || typeof took.text !== 'string') return refused
     return { ok: true, queued: false, stopped: false, text: took.text }
   }
   if (kind === 'workspaceCreate') {

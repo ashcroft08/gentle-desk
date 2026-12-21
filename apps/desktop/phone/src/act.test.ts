@@ -620,6 +620,13 @@ describe('queued prompts (pwa-parity S7)', () => {
       status: 200,
     })
 
+    answering(200, '{"ok":false,"text":"x"}')
+    expect(await perform({ kind: 'queueTake', chat: 'c', id: 7 })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+
     answering(404, 'not found')
     expect(await perform({ kind: 'queueDrop', chat: 'c', id: 7 })).toEqual({
       ok: false,

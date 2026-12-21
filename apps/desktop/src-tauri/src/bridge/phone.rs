@@ -1125,10 +1125,6 @@ impl AppStateHolder {
         })
     }
 
-    /// A forced close of a busy chat (phone-new-chat S5, T2b): release the
-    /// working mark through the app's expected-close fold so the desktop close
-    /// intent's own guard admits the close, then replay that close and deliver
-    /// its `CloseProcess` (and any queue release the freed slot earned).
     /// The phone's queued prompt take or drop (pwa-parity S7): the chat must be
     /// open and the id must be one of its queued prompts right now.
     fn plan_queue_take(&self, id: &str, prompt: u32, drop: bool) -> Result<Plan, Complaint> {
@@ -1298,6 +1294,10 @@ impl AppStateHolder {
         Ok(Outcome::Deleted)
     }
 
+    /// A forced close of a busy chat (phone-new-chat S5, T2b): release the
+    /// working mark through the app's expected-close fold so the desktop close
+    /// intent's own guard admits the close, then replay that close and deliver
+    /// its `CloseProcess` (and any queue release the freed slot earned).
     fn force_close_chat(&self, chat: &ChatId) -> Result<Outcome, Complaint> {
         let (_, released) = self.apply(gentle_app::Input::ChatClosed {
             chat: chat.clone(),
