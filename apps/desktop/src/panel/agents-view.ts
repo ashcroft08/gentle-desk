@@ -10,6 +10,9 @@ import { elapsed, span } from './format'
 
 export type StatusTone = 'done' | 'failed' | 'running' | 'waiting'
 
+/** The job detail's three view states (ui-polish S5). */
+export type JobView = 'normal' | 'minimized' | 'maximized'
+
 export function statusTone(status: HelperRow['status'] | string): StatusTone {
   if (status === 'Done' || status === 'completed' || status === 'exited') return 'done'
   if (status === 'Failed' || status === 'Cancelled' || status === 'failed') return 'failed'

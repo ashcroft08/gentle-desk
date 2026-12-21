@@ -9,7 +9,8 @@
 
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { APP_CSS } from '../styles/sheet'
 import { jobView } from '../test-support/panel'
 import AgentsDialogJobs from './AgentsDialogJobs.svelte'
 import JOBS_POPOVER from '../thread/JobsPopover.svelte?raw'
@@ -31,6 +32,42 @@ describe('the Jobs tab keeps the modal body height it needs', () => {
     })
 
     expect(container.querySelector('.ag-body > .ag-jobs-view')).toBeTruthy()
+  })
+})
+
+describe('the Agents modal keeps a coherent height across tabs (ui-polish S5)', () => {
+  it('pins the Agents modal to the shared view-modal height instead of sizing to content', () => {
+    const modal = ruleIn(APP_CSS, '.dlg.view-modal.agents-wide')
+
+    expect(modal).toContain('height: min(680px, calc(100vh - 48px))')
+    expect(modal).toContain('max-height: calc(100vh - 48px)')
+    expect(modal).not.toContain('height: auto')
+  })
+
+  it('lets every tab body fill the card and scroll inside it', () => {
+    const body = ruleIn(APP_CSS, '.ag-body')
+
+    expect(body).toContain('flex: 1 1 0')
+    expect(body).toContain('min-height: 0')
+    expect(body).not.toContain('max-height')
+    expect(ruleIn(APP_CSS, '.dlg.view-modal.agents-wide .vm-body')).toContain('flex: 1 1 0')
+  })
+})
+
+describe('the Jobs tab views', () => {
+  it('hides the job picker while the detail is maximized and restores it', async () => {
+    const { container } = render(AgentsDialogJobs, {
+      props: { jobs: [jobView('j1'), jobView('j2')], now: Date.now() },
+    })
+    expect(container.querySelector('.ag-job-pick')).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
+    expect(container.querySelector('.ag-job-pick')).toBeNull()
+    expect(container.querySelector('.ag-jobs-view.maximized')).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
+    expect(container.querySelector('.ag-job-pick')).toBeTruthy()
+    expect(container.querySelector('.ag-jobs-view.maximized')).toBeNull()
   })
 })
 
