@@ -178,6 +178,12 @@ pub fn phone_contract_builder() -> Builder<tauri::Wry> {
         .typ::<contract::PhoneSavedChatView>()
         .typ::<contract::PhoneWorkspaceView>()
         .typ::<contract::PhoneTranscriptStateView>()
+        // The file browser and folder picker reads (pwa-parity S10, T10): the
+        // phone's bounded tree, the reused desktop file view, and the relative
+        // folders listing no absolute path ever travels through.
+        .typ::<contract::PhoneTreeView>()
+        .typ::<contract::PhoneFoldersView>()
+        .typ::<contract::WorkspaceFileView>()
 }
 
 /// The exporter the phone's contract is written with, shared by the dev-time

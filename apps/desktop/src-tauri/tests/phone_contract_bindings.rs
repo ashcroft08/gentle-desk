@@ -90,6 +90,18 @@ fn the_committed_phone_contract_matches_the_rust_types() {
 /// (phone-sessions S1, S2, T3): the screens that draw them import these names, so
 /// a builder that stopped exporting them must fail HERE, before a page does.
 #[test]
+fn the_phone_contract_carries_the_file_views() {
+    let _ = generated();
+    let committed = std::fs::read_to_string(COMMITTED).unwrap_or_default();
+    for name in ["PhoneTreeView", "PhoneFoldersView", "WorkspaceFileView"] {
+        assert!(
+            committed.contains(&format!("export type {name}")),
+            "the phone's contract states {name}"
+        );
+    }
+}
+
+#[test]
 fn the_phone_contract_carries_the_five_snapshots() {
     // The generation above runs first, so a regenerating run is judged on the file
     // it just wrote and a guard run on the one that is committed.

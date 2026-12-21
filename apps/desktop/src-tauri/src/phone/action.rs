@@ -111,6 +111,11 @@ pub enum Kind {
     /// inside a known workspace (or the home folder) and add it to the app's
     /// workspaces. Answers the new workspace's opaque id and label.
     WorkspaceCreate,
+    /// `POST /<prefix>/api/workspace/adopt` (pwa-parity S10, T10): add an
+    /// EXISTING folder, named by an opaque workspace id (or the home folder) and
+    /// a relative subpath, to the app's workspaces. Answers its opaque id and
+    /// label, never a path, and opens no chat.
+    WorkspaceAdopt,
     /// `POST /<prefix>/api/chat/composer` (pwa-parity S6): ask one chat's child
     /// for its state, models and thinking levels.
     ChatComposer,
@@ -199,6 +204,16 @@ pub enum Action {
     WorkspaceCreate {
         workspace: Option<String>,
         name: String,
+    },
+    /// Adopt an EXISTING folder as a workspace (pwa-parity S10, T10): the base
+    /// is the known workspace `workspace` names by opaque id (or the user's home
+    /// folder when absent), plus a normalized relative `path` inside it (None for
+    /// the base itself). The folder is added to the config without opening a
+    /// chat or moving the desktop's foreground; the answer carries only its
+    /// opaque id and label.
+    WorkspaceAdopt {
+        workspace: Option<String>,
+        path: Option<String>,
     },
     /// Ask the open chat `chat` names for its composer data (pwa-parity S6):
     /// its state, the models it offers and the thinking levels they support.
@@ -671,6 +686,29 @@ impl Kind {
                     name,
                 })
             }
+            Self::WorkspaceAdopt => {
+                let adopt: WorkspaceAdoptBody = parse(body)?;
+                if let Some(id) = &adopt.workspace {
+                    if id.chars().any(char::is_control) || id.len() > super::MAX_PATH_BYTES {
+                        return Err(Refusal::Body);
+                    }
+                }
+                let path = match adopt.path {
+                    None => None,
+                    Some(raw) => {
+                        let normalized = super::relative_path(&raw, true).ok_or(Refusal::Body)?;
+                        if normalized.is_empty() {
+                            None
+                        } else {
+                            Some(normalized)
+                        }
+                    }
+                };
+                Ok(Action::WorkspaceAdopt {
+                    workspace: adopt.workspace,
+                    path,
+                })
+            }
             Self::Answer => {
                 let body: AnswerBody = parse(body)?;
                 let answer = ui_answer(body.answer);
@@ -988,6 +1026,20 @@ struct WorkspaceCreateBody {
     #[serde(default)]
     workspace: Option<String>,
     name: String,
+}
+
+/// One `api/workspace/adopt` body (pwa-parity S10, T10): the base workspace's
+/// opaque id (absent or null for the home folder) and an optional relative
+/// subpath (absent, null or empty for the base folder itself). The path is
+/// validated here as a strict relative path: no control byte, no absolute/drive
+/// prefix, no `..`, at most [`super::MAX_PATH_BYTES`].
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkspaceAdoptBody {
+    #[serde(default)]
+    workspace: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
 }
 
 /// One `api/answer` body: the answer is the desktop's own contract shape, so the

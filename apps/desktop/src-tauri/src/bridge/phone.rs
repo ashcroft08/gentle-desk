@@ -348,6 +348,14 @@ enum Plan {
         parent: Option<String>,
         name: String,
     },
+    /// The phone's adoption of an EXISTING folder (pwa-parity S10, T10): the
+    /// base workspace's opaque id (or `None` for the home folder) and the
+    /// normalized relative subpath inside it (`None` for the base itself). No
+    /// chat is opened and the foreground is not moved.
+    WorkspaceAdopt {
+        workspace: Option<String>,
+        path: Option<String>,
+    },
     /// Attach one validated image to the resolved chat's pending images
     /// (phone-attachments S3, S5; T2).
     Upload {
@@ -466,6 +474,9 @@ impl AppStateHolder {
             Plan::QueueTake { chat, id, drop } => return self.take_queued(&chat, id, drop),
             Plan::WorkspaceCreate { parent, name } => {
                 return self.create_workspace(parent.as_deref(), &name);
+            }
+            Plan::WorkspaceAdopt { workspace, path } => {
+                return self.adopt_workspace(workspace.as_deref(), path.as_deref());
             }
             Plan::Upload {
                 chat,
@@ -753,6 +764,12 @@ impl AppStateHolder {
                     None => None,
                 };
                 Ok(Plan::WorkspaceCreate { parent, name })
+            }
+            // Adopting an existing folder (pwa-parity S10, T10): every refusal
+            // is decided before anything touches the config, exactly like
+            // create; the resolution itself runs in `adopt_workspace`.
+            Action::WorkspaceAdopt { workspace, path } => {
+                Ok(Plan::WorkspaceAdopt { workspace, path })
             }
             Action::Answer {
                 chat,
@@ -1302,6 +1319,67 @@ impl AppStateHolder {
             .find(|space| space.id == id)
             .map(|space| space.label)
             .unwrap_or_else(|| workspace::label(&name));
+        self.push_phone();
+        Ok(Outcome::Workspace { id, label })
+    }
+
+    /// Adopts an EXISTING folder as a workspace from the phone (pwa-parity S10,
+    /// T10).
+    ///
+    /// The base is the known workspace the opaque id names, or the user's home
+    /// folder when none is named; the target is the canonical base plus the
+    /// validated relative subpath, and must stay under that base, exist and be a
+    /// directory. The folder is added to the app's workspaces with the desktop's
+    /// own `remember_workspace` (idempotent for a folder already there) and the
+    /// answer carries only its opaque id and the sidebar's label - never a path.
+    /// Unlike the desktop `workspace::adopt`, NO chat is opened or allocated and
+    /// the desktop's foreground chat is not moved.
+    fn adopt_workspace(
+        &self,
+        workspace: Option<&str>,
+        relative: Option<&str>,
+    ) -> Result<Outcome, Complaint> {
+        let language = self.language();
+        let base = match workspace {
+            Some(id) => self
+                .phone_workspace_path(id)
+                .ok_or(Complaint::NoWorkspace)?,
+            None => gentle_backend::home::HomeEnv::from_process()
+                .user_home
+                .ok_or(Complaint::NoWorkspace)?
+                .to_string_lossy()
+                .into_owned(),
+        };
+        let resolved =
+            crate::phone::resolve_in(std::path::Path::new(&base), relative.unwrap_or_default())
+                .ok_or(Complaint::NoWorkspace)?;
+        // `resolve_in` already proved the target is an existing directory under
+        // the canonical base; this is the desktop's own folder-status guard (for
+        // a folder that vanished or stopped being a folder in the meantime). Its
+        // reason is the sidebar's "not found" wording, so reuse the existing
+        // bare 404 refusal rather than invent a second message for it.
+        if gentle_runtime::app_config::workspace_status(&resolved.target, language)
+            .reason()
+            .is_some()
+        {
+            return Err(Complaint::NoWorkspace);
+        }
+        let canonical =
+            crate::workspace::remember_workspace(self, &resolved.target.to_string_lossy());
+        let key = gentle_runtime::app_config::folder_key(&canonical);
+        let id = workspace::id_of(&key).ok_or(Complaint::WorkspaceFailed)?;
+        let label = self
+            .phone_workspaces()
+            .into_iter()
+            .find(|space| space.id == id)
+            .map(|space| space.label)
+            .unwrap_or_else(|| {
+                let name = std::path::Path::new(&canonical)
+                    .file_name()
+                    .and_then(|segment| segment.to_str())
+                    .unwrap_or_default();
+                workspace::label(name)
+            });
         self.push_phone();
         Ok(Outcome::Workspace { id, label })
     }

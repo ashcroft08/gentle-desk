@@ -556,6 +556,11 @@ pub const MAX_SAVED: usize = 50;
 /// the real count for whichever filter was asked for.
 pub const MAX_PHONE_WORKSPACES: usize = 32;
 
+/// How many child folders one phone folders listing carries at most (pwa-parity
+/// S10, T10). The list is sorted before it is cut, so a phone shown fewer names
+/// still has the first ones in the folder's own order.
+pub const MAX_PHONE_FOLDERS: usize = 200;
+
 /// Which card of the inbox a chat is drawn in (phone-access S4, T2; artboard
 /// `design/phone-access/02-pwa.html`, screen A: Te necesitan / Trabajando /
 /// Respuesta nueva / Abiertos).
@@ -965,6 +970,35 @@ pub struct PhoneWorkspacesView {
     pub total: u32,
     /// The known workspaces, in the sidebar's order and bounded.
     pub workspaces: Vec<PhoneKnownWorkspaceView>,
+}
+
+/// One workspace's files as the phone's read-only file browser lists them
+/// (pwa-parity S10, T10): relative normalized paths only, never the workspace's
+/// own absolute path or display name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneTreeView {
+    /// Every file under the workspace, relative and normalized with `/`.
+    pub files: Vec<String>,
+    /// The workspace held more files than the desktop's cap: the list is cut.
+    pub truncated: bool,
+}
+
+/// The candidate child folders of one base folder, for adopting an existing
+/// folder from the phone (pwa-parity S10, T10). Every path here is RELATIVE to
+/// the base: `path` is `""` at the base and `a/b` under it, `parent` is the
+/// relative parent (`None` at the base), and `folders` are child directory names
+/// only. No absolute path ever travels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneFoldersView {
+    /// The relative path of the folder being listed (`""` at the base).
+    pub path: String,
+    /// The relative parent of `path`, `None` when `path` is the base itself.
+    pub parent: Option<String>,
+    /// Child directory names only, sorted, no files, no symlinked folders, and
+    /// bounded by [`MAX_PHONE_FOLDERS`].
+    pub folders: Vec<String>,
+    /// The folder held more subfolders than the bound: the list is cut.
+    pub truncated: bool,
 }
 
 /// What a saved session's transcript answers (phone-sessions S2): the state the
