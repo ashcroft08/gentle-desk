@@ -33,6 +33,9 @@ export const panelWidths = {
   get thread(): number {
     return widths.thread
   },
+  get terminal(): number {
+    return widths.terminal
+  },
 }
 
 /** Moves the live width while a drag is in flight, without sending anything yet. */
@@ -99,6 +102,7 @@ function same(left: PanelWidths, right: PanelWidths): boolean {
   return (
     left.sidebar === right.sidebar &&
     left.status === right.status &&
-    left.thread === right.thread
+    left.thread === right.thread &&
+    left.terminal === right.terminal
   )
 }

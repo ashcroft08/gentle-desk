@@ -168,7 +168,7 @@
 {#if chat.fatal !== null}
   <FatalBanner text={chat.fatal} />
 {/if}
-<div class="app" class:scollapsed={shell.sidebarCollapsed} class:soverlay={shell.sidebarOverlay} class:panelopen={shell.state.panelOpen && model.chat !== null} style="--sidebar-w: {panelWidths.sidebar}px; --status-w: {panelWidths.status}px; --thread-w: {panelWidths.thread}px">
+<div class="app" class:scollapsed={shell.sidebarCollapsed} class:soverlay={shell.sidebarOverlay} class:panelopen={shell.state.panelOpen && model.chat !== null} style="--sidebar-w: {panelWidths.sidebar}px; --status-w: {shell.state.panelView === 'terminal' ? panelWidths.terminal : panelWidths.status}px; --status-max: {shell.state.panelView === 'terminal' ? 'min(900px, 68vw)' : 'min(420px, 42vw)'}; --thread-w: {panelWidths.thread}px">
   <Sidebar bind:settingsOpen={shell.state.settingsOpen} bind:engramOpen={shell.state.engramOpen} />
   {#if !shell.sidebarCollapsed && !shell.sidebarOverlay}
     <PanelResizer kind="sidebar" label={copy.resizeSidebar} />
@@ -217,7 +217,7 @@
   {#if shell.state.panelOpen && model.chat !== null}
     <!-- The right panel (S1): its view is chosen from the rail beside it. -->
     {#if shell.state.panelView !== 'terminal'}<StatePanel panel={chat.panel} helpers={chat.helpers} selected={chat.selectedHelper} folder={chat.folder} branch={chat.branch} openFile={openFile?.path ?? null} refreshToken={shell.refreshToken} onOpenFile={shell.openInPanel} fixed={panelTabOf(shell.state.panelView)} />{/if}
-    <PanelResizer kind="status" label={copy.resizePanel} />
+    <PanelResizer kind={shell.state.panelView === 'terminal' ? 'terminal' : 'status'} label={copy.resizePanel} />
   {/if}
   {#if model.chat !== null}<TerminalPanel {terminals} prefs={chat.prefs.terminal} folder={chat.folder?.path ?? null} hidden={!shell.state.panelOpen || shell.state.panelView !== 'terminal'} />{/if}
   <!-- The right-edge activity rail (shell-rail-pickers-modal T5). -->

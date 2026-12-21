@@ -105,8 +105,9 @@ pub enum FontSizeView {
     S125,
 }
 
-/// The widths of the three resizable side panels, in logical pixels: the left
-/// sidebar, the right status panel and the agent/subagent thread drawer.
+/// The widths of the resizable panels, in logical pixels: the left sidebar, the
+/// right status panel, the agent/subagent thread drawer and the terminal view
+/// that shares the right panel (with a wider range of its own).
 ///
 /// The ranges live in the config's own layout module (`gentle_runtime::app_config`)
 /// and are enforced there; this is only the shape both sides read.
@@ -115,6 +116,7 @@ pub struct PanelWidthsView {
     pub sidebar: u32,
     pub status: u32,
     pub thread: u32,
+    pub terminal: u32,
 }
 
 impl Default for PanelWidthsView {
@@ -124,6 +126,7 @@ impl Default for PanelWidthsView {
             sidebar: widths.sidebar,
             status: widths.status,
             thread: widths.thread,
+            terminal: widths.terminal,
         }
     }
 }
@@ -1082,16 +1085,17 @@ pub enum UiIntent {
         font: FontView,
         font_size: FontSizeView,
     },
-    /// Resize the three resizable side panels (the left sidebar, the right
-    /// status panel and the agent/subagent thread drawer), in logical pixels.
-    /// The widths are clamped into their panels' ranges and remembered in the app
-    /// config, so they survive the run, and re-emitted as the slice this call
-    /// answers with ([`PanelWidthsView`]). The same widths again change nothing
-    /// and save nothing.
+    /// Resize the resizable panels (the left sidebar, the right status panel,
+    /// the agent/subagent thread drawer and the terminal view), in logical
+    /// pixels. The widths are clamped into their panels' ranges and remembered in
+    /// the app config, so they survive the run, and re-emitted as the slice this
+    /// call answers with ([`PanelWidthsView`]). The same widths again change
+    /// nothing and save nothing.
     SetPanelWidths {
         sidebar: u32,
         status: u32,
         thread: u32,
+        terminal: u32,
     },
     /// Choose the language the app's own words are written in (0.2.0, S2): the
     /// one tag the picker sent, stored in the app config so it survives the run,
@@ -3331,10 +3335,80 @@ pub enum PanelReviewSource {
 /// snapshots and `session_snapshot` events. They are additive and optional so a
 /// payload written before they existed, or a session that never reported one,
 /// still reads as a whole review mode with its existing meaning.
+/// One stored review-mode setting (`scopes.global` or `scopes.clone`) as the
+/// Revisión tab draws it: `enabled`, `disabled`, `unset` (no stored setting at
+/// that layer) or `unknown`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewScopeStateView {
+    Enabled,
+    Disabled,
+    Unset,
+    #[default]
+    Unknown,
+}
+
+/// Which stored setting a review-mode change names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewScopeView {
+    /// This repository's setting.
+    Clone,
+    /// The machine-wide setting.
+    Global,
+}
+
+/// Where the desk's last review-mode change stands (the switch's control in the
+/// Revisión tab).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PanelReviewChangeStatus {
+    /// The child asks the human to confirm: show `title` and `message` verbatim
+    /// and resend the change with `confirm_review_mode` only after approval.
+    ConfirmationRequired,
+    /// The switch was written (or already had that value): `changed` says
+    /// whether the mode moved, and the mode is in the review fields beside it.
+    Applied,
+    /// The child refused or the request could not be made: `error` is its code
+    /// (`review_mode_busy`, `review_unavailable`, `invalid_request`, ...).
+    Refused,
+}
+
+/// The last review-mode change answer, as the Revisión tab draws it. Never
+/// carries the confirmation token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PanelReviewChangeView {
+    pub status: PanelReviewChangeStatus,
+    /// The state that was asked for, when the answer names it.
+    pub enabled: Option<bool>,
+    /// The scope that was asked for, when the answer names it.
+    pub scope: Option<PanelReviewScopeView>,
+    /// The confirmation dialog's title, verbatim (confirmation_required).
+    pub title: Option<String>,
+    /// The confirmation dialog's message, verbatim (confirmation_required).
+    pub message: Option<String>,
+    /// Whether the re-read mode differs from the state the confirmation was
+    /// computed from (applied).
+    pub changed: Option<bool>,
+    /// The child's error code (refused).
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PanelReviewView {
     pub effective: PanelReviewEffective,
     pub source: PanelReviewSource,
+    /// The machine-wide stored setting (`scopes.global`), `unknown` when the
+    /// child did not report it.
+    #[serde(default)]
+    pub global: PanelReviewScopeStateView,
+    /// This repository's stored setting (`scopes.clone`).
+    #[serde(default)]
+    pub clone: PanelReviewScopeStateView,
+    /// The desk's last review-mode change, `None` until it asked for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub change: Option<PanelReviewChangeView>,
     /// The child's own sidebar review state word, when it reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]

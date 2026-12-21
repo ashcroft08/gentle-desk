@@ -18,7 +18,10 @@
 
 use serde_json::Value;
 
-use crate::rpc::panel::{is_job_output_request_id, JobOutputPanel, PanelSnapshot};
+use crate::rpc::panel::{
+    is_job_output_request_id, is_review_set_request_id, JobOutputPanel, PanelSnapshot,
+    ReviewChangeOutcome, ReviewPanel,
+};
 use crate::rpc::{parse_widget_payload, widget_payload, PanelMethod, WidgetPayload};
 
 /// Folds one raw `extension_ui_request` (method `setWidget`) into `current`.
@@ -42,6 +45,30 @@ pub fn fold_panel(current: PanelSnapshot, raw: &Value) -> PanelSnapshot {
             let Some(request_id) = response.request_id.as_deref() else {
                 return current;
             };
+            // The desk's own review-mode writes answer here too (the switch's
+            // control in the Revisión tab): `status` says whether it asks for a
+            // confirmation or reports the applied result, and a refusal carries
+            // the child's error code.
+            if is_review_set_request_id(request_id) {
+                let mut folded = current.clone();
+                folded.review_change = Some(match response.outcome {
+                    Ok(data) => {
+                        // The answer carries the mode as it now stands.
+                        if let Some(mode) = data.get("mode") {
+                            if let Ok(review) = ReviewPanel::of(mode) {
+                                folded.review = Some(review);
+                            }
+                        }
+                        ReviewChangeOutcome::of(&data).unwrap_or_else(|_| {
+                            ReviewChangeOutcome::Refused {
+                                error: "invalid_request".to_owned(),
+                            }
+                        })
+                    }
+                    Err(error) => ReviewChangeOutcome::Refused { error: error.code },
+                });
+                return folded;
+            }
             let Ok(data) = response.outcome else {
                 return current; // the child refused: the panel keeps what it drew
             };

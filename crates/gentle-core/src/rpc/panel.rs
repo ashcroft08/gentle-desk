@@ -52,6 +52,22 @@ pub const JOBS_UPDATE_EVENT: &str = "jobs_update";
 /// The event that carries the review mode after a change.
 pub const REVIEW_MODE_CHANGED_EVENT: &str = "review_mode_changed";
 
+/// The write that changes the receipt-driven-development switch: the first call
+/// answers a confirmation and writes nothing, and a second carrying that
+/// confirmation's token writes (the switch is the user's).
+pub const SET_REVIEW_MODE: &str = "set_review_mode";
+
+/// The desk's own request ids for the two calls of a review-mode change: the
+/// ask and the confirmed write. The fold reads the prefix back, the answer's
+/// `status` says which one it is.
+pub const REVIEW_SET_ASK_ID: &str = "desk-review-set-1";
+pub const REVIEW_SET_CONFIRM_ID: &str = "desk-review-set-2";
+
+/// Whether `id` names one of the desk's review-mode writes.
+pub fn is_review_set_request_id(id: &str) -> bool {
+    id == REVIEW_SET_ASK_ID || id == REVIEW_SET_CONFIRM_ID
+}
+
 /// The sections the panel projects, in the order it asks for them: the four
 /// tabs of S4-S7. The child's contract allows sixteen; a panel read names these
 /// four and nothing else, so an answer carries no identity, no cost and no
@@ -633,11 +649,172 @@ pub enum ReviewSource {
     Unknown,
 }
 
-/// The receipt-driven-development mode of this session (S7).
+/// One stored review-mode setting as `get_review_mode` reports it in `scopes`:
+/// this repository's setting and the machine-wide one, separately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewScopeState {
+    Enabled,
+    Disabled,
+    /// No stored setting at this scope: this layer decides nothing.
+    Unset,
+    /// This build could not read it, or the child sent a value it does not know.
+    Unknown,
+}
+
+/// Which stored setting a review-mode change names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewScope {
+    /// This repository's setting.
+    Clone,
+    /// The machine-wide setting.
+    Global,
+}
+
+impl ReviewScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Clone => "clone",
+            Self::Global => "global",
+        }
+    }
+
+    pub fn of(value: &str) -> Option<Self> {
+        match value {
+            "clone" => Some(Self::Clone),
+            "global" => Some(Self::Global),
+            _ => None,
+        }
+    }
+}
+
+/// The receipt-driven-development mode of this session (S7), with the two
+/// stored settings `scopes` reports beside the result they decide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReviewPanel {
     pub effective: ReviewEffective,
     pub source: ReviewSource,
+    /// The machine-wide setting (`scopes.global`).
+    pub global: ReviewScopeState,
+    /// This repository's setting (`scopes.clone`).
+    pub clone: ReviewScopeState,
+}
+
+/// One review-mode change the desk asks the child for. The switch is the user's:
+/// without a token the child only answers the confirmation to show a human, and
+/// only the resend carrying that token writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewChangeRequest {
+    pub enabled: bool,
+    pub scope: ReviewScope,
+    pub token: Option<String>,
+}
+
+impl ReviewChangeRequest {
+    /// The desk's own request id for this call.
+    pub fn request_id(&self) -> &'static str {
+        match self.token {
+            Some(_) => REVIEW_SET_CONFIRM_ID,
+            None => REVIEW_SET_ASK_ID,
+        }
+    }
+
+    /// The params the child's `set_review_mode` takes: `enabled`, `scope` and,
+    /// on the confirmed resend, `confirmationToken`.
+    pub fn params(&self) -> Value {
+        match &self.token {
+            Some(token) => json!({
+                "enabled": self.enabled,
+                "scope": self.scope.as_str(),
+                "confirmationToken": token,
+            }),
+            None => json!({ "enabled": self.enabled, "scope": self.scope.as_str() }),
+        }
+    }
+
+    /// The channel request the desk sends as an ordinary prompt.
+    pub fn panel_request(&self) -> Result<super::desktop::DesktopRequest, RequestError> {
+        super::desktop::DesktopRequest::new(self.request_id(), SET_REVIEW_MODE, self.params())
+    }
+}
+
+/// What one `set_review_mode` answer came to, as the panel holds it for the
+/// screen to act on: the confirmation to show a human, the applied result, or
+/// the child's refusal code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReviewChangeOutcome {
+    /// The child asks the human to confirm: `title` and `message` are shown
+    /// verbatim and `token` is what the confirmed resend carries (it never
+    /// travels to the page).
+    Confirmation {
+        enabled: bool,
+        scope: ReviewScope,
+        title: String,
+        message: String,
+        token: String,
+    },
+    /// The switch was written (or was already the wanted value): `changed`
+    /// says whether the re-read mode moved, and the mode itself is folded into
+    /// `PanelSnapshot.review`.
+    Applied {
+        enabled: bool,
+        scope: ReviewScope,
+        changed: bool,
+    },
+    /// The child refused or the request could not be made: its error code
+    /// (`review_unavailable`, `review_mode_busy`, `invalid_request`, ...).
+    Refused { error: String },
+}
+
+impl ReviewChangeOutcome {
+    /// Reads one `set_review_mode` answer. Anything that is not the contract's
+    /// shape is an invalid answer (the caller turns it into a refusal).
+    pub(crate) fn of(data: &Value) -> Result<Self, AnswerError> {
+        let object = as_object(data, "set_review_mode")?;
+        let status = required_str(object, "status")?;
+        let enabled = object
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .ok_or(AnswerError::WrongType { field: "enabled" })?;
+        let scope = match object.get("scope").and_then(Value::as_str) {
+            Some(value) => ReviewScope::of(value).ok_or(AnswerError::UnknownValue {
+                field: "scope",
+                value: value.to_owned(),
+            })?,
+            None => return Err(AnswerError::WrongType { field: "scope" }),
+        };
+        match status.as_str() {
+            "confirmation_required" => {
+                let confirmation = object
+                    .get("confirmation")
+                    .and_then(Value::as_object)
+                    .ok_or(AnswerError::WrongType {
+                        field: "confirmation",
+                    })?;
+                Ok(Self::Confirmation {
+                    enabled,
+                    scope,
+                    title: required_str(confirmation, "title")?,
+                    message: required_str(confirmation, "message")?,
+                    token: required_str(confirmation, "token")?,
+                })
+            }
+            "applied" => {
+                let changed = object
+                    .get("changed")
+                    .and_then(Value::as_bool)
+                    .ok_or(AnswerError::WrongType { field: "changed" })?;
+                Ok(Self::Applied {
+                    enabled,
+                    scope,
+                    changed,
+                })
+            }
+            other => Err(AnswerError::UnknownValue {
+                field: "status",
+                value: other.to_owned(),
+            }),
+        }
+    }
 }
 
 /// The live review state the session's sidebar reports (S1): `{state, label,
@@ -672,9 +849,10 @@ impl ReviewStatus {
 }
 
 impl ReviewPanel {
-    fn of(value: &Value) -> Result<Self, AnswerError> {
+    pub(crate) fn of(value: &Value) -> Result<Self, AnswerError> {
         let object = as_object(value, "review")?;
-        Ok(Self {
+        let scopes = object.get("scopes").and_then(Value::as_object);
+        Ok(ReviewPanel {
             effective: match required_str(object, "effective")?.as_str() {
                 "enabled" => ReviewEffective::Enabled,
                 "disabled" => ReviewEffective::Disabled,
@@ -698,7 +876,22 @@ impl ReviewPanel {
                     })
                 }
             },
+            // `scopes` names the two stored settings beside the result: an absent
+            // or unknown value reads as Unknown, never as off.
+            global: scope_state(scopes.and_then(|scopes| scopes.get("global"))),
+            clone: scope_state(scopes.and_then(|scopes| scopes.get("clone"))),
         })
+    }
+}
+
+/// One stored scope's setting as the child spells it: `enabled`, `disabled`,
+/// `unset`; anything else (or nothing) is Unknown.
+fn scope_state(value: Option<&Value>) -> ReviewScopeState {
+    match value.and_then(Value::as_str) {
+        Some("enabled") => ReviewScopeState::Enabled,
+        Some("disabled") => ReviewScopeState::Disabled,
+        Some("unset") => ReviewScopeState::Unset,
+        _ => ReviewScopeState::Unknown,
     }
 }
 
@@ -721,6 +914,10 @@ pub struct PanelSnapshot {
     /// clears it, which is how a session that ended or was swapped reports no
     /// review state.
     pub review_status: Option<ReviewStatus>,
+    /// The answer of the desk's last review-mode change (the switch's control
+    /// in the Revisión tab): the confirmation a human must see, the applied
+    /// result, or the refusal. `None` until the desk asked for a change.
+    pub review_change: Option<ReviewChangeOutcome>,
 }
 
 impl PanelSnapshot {

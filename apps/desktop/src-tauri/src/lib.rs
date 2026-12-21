@@ -132,6 +132,8 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             // actions of one dictation, each its own command because the page
             // names exactly one. The status read is the mic's first click and
             // never a chat open, so the pinned open list is untouched.
+            bridge::set_review_mode,
+            bridge::confirm_review_mode,
             bridge::voice_status,
             bridge::voice_install,
             bridge::voice_start,

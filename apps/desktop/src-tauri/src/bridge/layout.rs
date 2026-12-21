@@ -16,14 +16,21 @@ use super::AppStateHolder;
 use crate::contract::{PanelWidthsView, ViewState};
 
 impl AppStateHolder {
-    /// Resizes the three resizable side panels: one atomic config edit, clamped
-    /// by the config, saved by the one writer. Answers the slice to push.
-    pub fn set_panel_widths(&self, sidebar: u32, status: u32, thread: u32) -> ViewState {
+    /// Resizes the resizable panels: one atomic config edit, clamped by the
+    /// config, saved by the one writer. Answers the slice to push.
+    pub fn set_panel_widths(
+        &self,
+        sidebar: u32,
+        status: u32,
+        thread: u32,
+        terminal: u32,
+    ) -> ViewState {
         self.update_config(|config| {
             config.set_panel_widths(PanelWidths {
                 sidebar,
                 status,
                 thread,
+                terminal,
             })
         });
         self.push_view()
@@ -36,5 +43,6 @@ pub(super) fn view_panel_widths(widths: PanelWidths) -> PanelWidthsView {
         sidebar: widths.sidebar,
         status: widths.status,
         thread: widths.thread,
+        terminal: widths.terminal,
     }
 }

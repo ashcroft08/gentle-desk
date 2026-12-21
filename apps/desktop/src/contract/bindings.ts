@@ -254,6 +254,17 @@ export const commands = {
 	terminalResize: (sessionId: string, cols: number, rows: number) => typedError<null, string>(__TAURI_INVOKE("terminal_resize", { sessionId, cols, rows })),
 	terminalClose: (sessionId: string) => typedError<null, string>(__TAURI_INVOKE("terminal_close", { sessionId })),
 	/**
+	 *  Changes the receipt-driven-development switch for one scope (the Revisión
+	 *  tab's control): the child answers a confirmation first and only the
+	 *  confirmed resend writes.
+	 */
+	setReviewMode: (enabled: boolean, scope: string) => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("set_review_mode", { enabled, scope })),
+	/**
+	 *  Resends the pending review-mode change with the confirmation's token, once a
+	 *  human approved the confirmation the child asked for.
+	 */
+	confirmReviewMode: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("confirm_review_mode")),
+	/**
 	 *  What the composer's mic needs before its first click (voice-dictation T2,
 	 *  S2): the child's own status, asked once, when the button is used and not
 	 *  before.
@@ -3029,37 +3040,122 @@ export type PanelJobsView_Serialize = {
 	jobs: PanelJobView_Serialize[],
 };
 
+/**
+ *  Where the desk's last review-mode change stands (the switch's control in the
+ *  Revisión tab).
+ */
+export type PanelReviewChangeStatus = 
+/**
+ *  The child asks the human to confirm: show `title` and `message` verbatim
+ *  and resend the change with `confirm_review_mode` only after approval.
+ */
+"confirmation-required" | 
+/**
+ *  The switch was written (or already had that value): `changed` says
+ *  whether the mode moved, and the mode is in the review fields beside it.
+ */
+"applied" | 
+/**
+ *  The child refused or the request could not be made: `error` is its code
+ *  (`review_mode_busy`, `review_unavailable`, `invalid_request`, ...).
+ */
+"refused";
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView = PanelReviewChangeView_Serialize | PanelReviewChangeView_Deserialize;
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView_Deserialize = {
+	status: PanelReviewChangeStatus,
+	/**  The state that was asked for, when the answer names it. */
+	enabled?: boolean | null,
+	/**  The scope that was asked for, when the answer names it. */
+	scope?: PanelReviewScopeView | null,
+	/**  The confirmation dialog's title, verbatim (confirmation_required). */
+	title?: string | null,
+	/**  The confirmation dialog's message, verbatim (confirmation_required). */
+	message?: string | null,
+	/**
+	 *  Whether the re-read mode differs from the state the confirmation was
+	 *  computed from (applied).
+	 */
+	changed?: boolean | null,
+	/**  The child's error code (refused). */
+	error?: string | null,
+};
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView_Serialize = {
+	status: PanelReviewChangeStatus,
+	/**  The state that was asked for, when the answer names it. */
+	enabled: boolean | null,
+	/**  The scope that was asked for, when the answer names it. */
+	scope: PanelReviewScopeView | null,
+	/**  The confirmation dialog's title, verbatim (confirmation_required). */
+	title: string | null,
+	/**  The confirmation dialog's message, verbatim (confirmation_required). */
+	message: string | null,
+	/**
+	 *  Whether the re-read mode differs from the state the confirmation was
+	 *  computed from (applied).
+	 */
+	changed: boolean | null,
+	/**  The child's error code (refused). */
+	error: string | null,
+};
+
 /**  The receipt-driven-development mode in effect (S7). */
 export type PanelReviewEffective = "enabled" | "disabled" | 
 /**  The child could not read it: the tab draws a dash, never a guess. */
 "unknown";
 
+/**
+ *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
+ *  the live review state the session's sidebar reports (S1).
+ * 
+ *  `state`, `label` and `scope` are the child's own sidebar review state from
+ *  snapshots and `session_snapshot` events. They are additive and optional so a
+ *  payload written before they existed, or a session that never reported one,
+ *  still reads as a whole review mode with its existing meaning.
+ *  One stored review-mode setting (`scopes.global` or `scopes.clone`) as the
+ *  Revisión tab draws it: `enabled`, `disabled`, `unset` (no stored setting at
+ *  that layer) or `unknown`.
+ */
+export type PanelReviewScopeStateView = "enabled" | "disabled" | "unset" | "unknown";
+
+/**  Which stored setting a review-mode change names. */
+export type PanelReviewScopeView = 
+/**  This repository's setting. */
+"clone" | 
+/**  The machine-wide setting. */
+"global";
+
 /**  The layer that decided the review mode (S7). */
 export type PanelReviewSource = "default" | "global" | "clone" | "unknown";
 
-/**
- *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
- *  the live review state the session's sidebar reports (S1).
- * 
- *  `state`, `label` and `scope` are the child's own sidebar review state from
- *  snapshots and `session_snapshot` events. They are additive and optional so a
- *  payload written before they existed, or a session that never reported one,
- *  still reads as a whole review mode with its existing meaning.
- */
 export type PanelReviewView = PanelReviewView_Serialize | PanelReviewView_Deserialize;
 
-/**
- *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
- *  the live review state the session's sidebar reports (S1).
- * 
- *  `state`, `label` and `scope` are the child's own sidebar review state from
- *  snapshots and `session_snapshot` events. They are additive and optional so a
- *  payload written before they existed, or a session that never reported one,
- *  still reads as a whole review mode with its existing meaning.
- */
 export type PanelReviewView_Deserialize = {
 	effective: PanelReviewEffective,
 	source: PanelReviewSource,
+	/**
+	 *  The machine-wide stored setting (`scopes.global`), `unknown` when the
+	 *  child did not report it.
+	 */
+	global?: PanelReviewScopeStateView,
+	/**  This repository's stored setting (`scopes.clone`). */
+	clone?: PanelReviewScopeStateView,
+	/**  The desk's last review-mode change, `None` until it asked for one. */
+	change?: PanelReviewChangeView_Deserialize | null,
 	/**  The child's own sidebar review state word, when it reported one. */
 	state?: string | null,
 	/**  The label the session reports for its review state, verbatim. */
@@ -3068,18 +3164,18 @@ export type PanelReviewView_Deserialize = {
 	scope?: string | null,
 };
 
-/**
- *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
- *  the live review state the session's sidebar reports (S1).
- * 
- *  `state`, `label` and `scope` are the child's own sidebar review state from
- *  snapshots and `session_snapshot` events. They are additive and optional so a
- *  payload written before they existed, or a session that never reported one,
- *  still reads as a whole review mode with its existing meaning.
- */
 export type PanelReviewView_Serialize = {
 	effective: PanelReviewEffective,
 	source: PanelReviewSource,
+	/**
+	 *  The machine-wide stored setting (`scopes.global`), `unknown` when the
+	 *  child did not report it.
+	 */
+	global: PanelReviewScopeStateView,
+	/**  This repository's stored setting (`scopes.clone`). */
+	clone: PanelReviewScopeStateView,
+	/**  The desk's last review-mode change, `None` until it asked for one. */
+	change?: PanelReviewChangeView_Serialize,
 	/**  The child's own sidebar review state word, when it reported one. */
 	state?: string,
 	/**  The label the session reports for its review state, verbatim. */
@@ -3247,8 +3343,9 @@ export type PanelView_Serialize = {
 };
 
 /**
- *  The widths of the three resizable side panels, in logical pixels: the left
- *  sidebar, the right status panel and the agent/subagent thread drawer.
+ *  The widths of the resizable panels, in logical pixels: the left sidebar, the
+ *  right status panel, the agent/subagent thread drawer and the terminal view
+ *  that shares the right panel (with a wider range of its own).
  * 
  *  The ranges live in the config's own layout module (`gentle_runtime::app_config`)
  *  and are enforced there; this is only the shape both sides read.
@@ -3257,6 +3354,7 @@ export type PanelWidthsView = {
 	sidebar: number,
 	status: number,
 	thread: number,
+	terminal: number,
 };
 
 /**
@@ -4569,17 +4667,18 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	font_size: FontSizeView,
 } } | 
 /**
- *  Resize the three resizable side panels (the left sidebar, the right
- *  status panel and the agent/subagent thread drawer), in logical pixels.
- *  The widths are clamped into their panels' ranges and remembered in the app
- *  config, so they survive the run, and re-emitted as the slice this call
- *  answers with ([`PanelWidthsView`]). The same widths again change nothing
- *  and save nothing.
+ *  Resize the resizable panels (the left sidebar, the right status panel,
+ *  the agent/subagent thread drawer and the terminal view), in logical
+ *  pixels. The widths are clamped into their panels' ranges and remembered in
+ *  the app config, so they survive the run, and re-emitted as the slice this
+ *  call answers with ([`PanelWidthsView`]). The same widths again change
+ *  nothing and save nothing.
  */
 { type: "SetPanelWidths"; data: {
 	sidebar: number,
 	status: number,
 	thread: number,
+	terminal: number,
 } } | 
 /**
  *  Choose the language the app's own words are written in (0.2.0, S2): the
@@ -5346,17 +5445,18 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 	font_size: FontSizeView,
 } } | 
 /**
- *  Resize the three resizable side panels (the left sidebar, the right
- *  status panel and the agent/subagent thread drawer), in logical pixels.
- *  The widths are clamped into their panels' ranges and remembered in the app
- *  config, so they survive the run, and re-emitted as the slice this call
- *  answers with ([`PanelWidthsView`]). The same widths again change nothing
- *  and save nothing.
+ *  Resize the resizable panels (the left sidebar, the right status panel,
+ *  the agent/subagent thread drawer and the terminal view), in logical
+ *  pixels. The widths are clamped into their panels' ranges and remembered in
+ *  the app config, so they survive the run, and re-emitted as the slice this
+ *  call answers with ([`PanelWidthsView`]). The same widths again change
+ *  nothing and save nothing.
  */
 { type: "SetPanelWidths"; data: {
 	sidebar: number,
 	status: number,
 	thread: number,
+	terminal: number,
 } } | 
 /**
  *  Choose the language the app's own words are written in (0.2.0, S2): the

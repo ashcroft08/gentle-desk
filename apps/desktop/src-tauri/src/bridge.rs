@@ -1591,7 +1591,8 @@ impl AppStateHolder {
                 sidebar,
                 status,
                 thread,
-            } => Some(self.set_panel_widths(*sidebar, *status, *thread)),
+                terminal,
+            } => Some(self.set_panel_widths(*sidebar, *status, *thread, *terminal)),
             UiIntent::SetLanguage { language } => Some(self.set_language(*language)),
             UiIntent::SetNotifications { mode } => Some(self.set_notifications(*mode)),
             UiIntent::SetTerminalPrefs { prefs } => Some(self.set_terminal_prefs(*prefs)),
@@ -1829,6 +1830,107 @@ pub fn ask_voice(holder: &AppStateHolder, method: VoiceMethod) -> ViewState {
         holder.deliver_chat_commands(vec![command]);
     }
     view
+}
+
+/// The last review-mode change answer of one chat's panel (the Revisión tab's
+/// switch): what the confirmed resend reads its token from.
+pub fn review_change(
+    holder: &AppStateHolder,
+    chat: &gentle_app::ChatId,
+) -> Option<gentle_core::rpc::panel::ReviewChangeOutcome> {
+    let app = lock(&holder.app);
+    app.chats.state(chat)?.panel.review_change.clone()
+}
+
+/// Asks the foreground chat's child to change the receipt-driven-development
+/// switch (the same desktop channel every panel read uses): the first call
+/// answers the confirmation to show a human, and `confirm_review_mode` resends
+/// it with the confirmation's token. A click with no foreground chat asks
+/// nothing at all.
+pub fn send_review_change(
+    holder: &AppStateHolder,
+    request: gentle_core::rpc::panel::ReviewChangeRequest,
+) -> ViewState {
+    let view = holder.view();
+    if let Some(chat) = view
+        .foreground_chat
+        .as_deref()
+        .and_then(gentle_app::ChatId::of_text)
+    {
+        if let Ok(request) = request.panel_request() {
+            holder.deliver_chat_commands(vec![gentle_app::ChatCommand::Send {
+                chat,
+                rpc: request.command(),
+            }]);
+        }
+    }
+    view
+}
+
+/// The confirmed resend of the last review-mode change: the token is the one
+/// the child's `confirmation_required` answer carried, held in the foreground
+/// chat's panel state and never shown to the page. Without a pending
+/// confirmation this asks nothing.
+pub fn send_review_confirmation(holder: &AppStateHolder) -> ViewState {
+    let view = holder.view();
+    let Some(chat) = view
+        .foreground_chat
+        .as_deref()
+        .and_then(gentle_app::ChatId::of_text)
+    else {
+        return view;
+    };
+    let Some(gentle_core::rpc::panel::ReviewChangeOutcome::Confirmation {
+        enabled,
+        scope,
+        token,
+        ..
+    }) = review_change(holder, &chat)
+    else {
+        return view;
+    };
+    send_review_change(
+        holder,
+        gentle_core::rpc::panel::ReviewChangeRequest {
+            enabled,
+            scope,
+            token: Some(token),
+        },
+    )
+}
+
+/// Changes the receipt-driven-development switch for one scope (the Revisión
+/// tab's control): the child answers a confirmation first and only the
+/// confirmed resend writes.
+#[tauri::command]
+#[specta::specta]
+pub fn set_review_mode(
+    enabled: bool,
+    scope: String,
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<ViewState, String> {
+    bridge.accepting_work()?;
+    let scope = gentle_core::rpc::panel::ReviewScope::of(&scope)
+        .ok_or_else(|| "invalid review scope".to_owned())?;
+    Ok(send_review_change(
+        &bridge.holder,
+        gentle_core::rpc::panel::ReviewChangeRequest {
+            enabled,
+            scope,
+            token: None,
+        },
+    ))
+}
+
+/// Resends the pending review-mode change with the confirmation's token, once a
+/// human approved the confirmation the child asked for.
+#[tauri::command]
+#[specta::specta]
+pub fn confirm_review_mode(
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<ViewState, String> {
+    bridge.accepting_work()?;
+    Ok(send_review_confirmation(&bridge.holder))
 }
 
 /// Asks the chat on screen for one voice action (`ask_voice`), refused only by a

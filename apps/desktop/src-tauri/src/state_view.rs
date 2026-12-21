@@ -25,11 +25,12 @@ use crate::contract::{
     ModelChoiceView, ModelListStatusView, NoticeActionView, NoticeLevel, NoticeView,
     NotificationsMode, PanelAgentClockView, PanelAgentDetailView, PanelAgentsView, PanelChangeMark,
     PanelChangesView, PanelFileView, PanelJobOutputView, PanelJobView, PanelJobsView,
-    PanelReviewEffective, PanelReviewSource, PanelReviewView, PanelRootView, PanelTodoItemView,
-    PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView, PhoneView, QueuedPromptView,
-    SessionModeView, ShellView, ThemeView, ThreadWindowView, UpdateRunView, UpdatesView, UsageView,
-    UserIndexView, ViewState, VoiceDownloadView, VoiceErrorView, VoiceTranscriptView, VoiceView,
-    WelcomeView, WhatsNewView,
+    PanelReviewChangeStatus, PanelReviewChangeView, PanelReviewEffective,
+    PanelReviewScopeStateView, PanelReviewScopeView, PanelReviewSource, PanelReviewView,
+    PanelRootView, PanelTodoItemView, PanelTodoMark, PanelTodoView, PanelView, PhoneMarkView,
+    PhoneView, QueuedPromptView, SessionModeView, ShellView, ThemeView, ThreadWindowView,
+    UpdateRunView, UpdatesView, UsageView, UserIndexView, ViewState, VoiceDownloadView,
+    VoiceErrorView, VoiceTranscriptView, VoiceView, WelcomeView, WhatsNewView,
 };
 use crate::images::Images;
 use crate::view::window::ThreadWindow;
@@ -625,10 +626,84 @@ fn panel_review_view(panel: &gentle_core::rpc::panel::PanelSnapshot) -> Option<P
         source: mode.map_or(PanelReviewSource::Unknown, |review| {
             view_review_source(review.source)
         }),
+        global: mode.map_or(PanelReviewScopeStateView::Unknown, |review| {
+            view_scope_state(review.global)
+        }),
+        clone: mode.map_or(PanelReviewScopeStateView::Unknown, |review| {
+            view_scope_state(review.clone)
+        }),
+        change: panel.review_change.as_ref().map(view_review_change),
         state: status.map(|status| status.state.clone()),
         label: status.map(|status| status.label.clone()),
         scope: status.and_then(|status| status.scope.clone()),
     })
+}
+
+/// One stored review-mode setting as the contract names it.
+fn view_scope_state(state: gentle_core::rpc::panel::ReviewScopeState) -> PanelReviewScopeStateView {
+    use gentle_core::rpc::panel::ReviewScopeState;
+    match state {
+        ReviewScopeState::Enabled => PanelReviewScopeStateView::Enabled,
+        ReviewScopeState::Disabled => PanelReviewScopeStateView::Disabled,
+        ReviewScopeState::Unset => PanelReviewScopeStateView::Unset,
+        ReviewScopeState::Unknown => PanelReviewScopeStateView::Unknown,
+    }
+}
+
+/// Which stored setting a review-mode change names, as the contract names it.
+fn view_review_scope(scope: gentle_core::rpc::panel::ReviewScope) -> PanelReviewScopeView {
+    use gentle_core::rpc::panel::ReviewScope;
+    match scope {
+        ReviewScope::Clone => PanelReviewScopeView::Clone,
+        ReviewScope::Global => PanelReviewScopeView::Global,
+    }
+}
+
+/// The desk's last review-mode change as the Revisión tab draws it. The token
+/// never leaves Rust.
+fn view_review_change(
+    change: &gentle_core::rpc::panel::ReviewChangeOutcome,
+) -> PanelReviewChangeView {
+    use gentle_core::rpc::panel::ReviewChangeOutcome;
+    match change {
+        ReviewChangeOutcome::Confirmation {
+            enabled,
+            scope,
+            title,
+            message,
+            ..
+        } => PanelReviewChangeView {
+            status: PanelReviewChangeStatus::ConfirmationRequired,
+            enabled: Some(*enabled),
+            scope: Some(view_review_scope(*scope)),
+            title: Some(title.clone()),
+            message: Some(message.clone()),
+            changed: None,
+            error: None,
+        },
+        ReviewChangeOutcome::Applied {
+            enabled,
+            scope,
+            changed,
+        } => PanelReviewChangeView {
+            status: PanelReviewChangeStatus::Applied,
+            enabled: Some(*enabled),
+            scope: Some(view_review_scope(*scope)),
+            title: None,
+            message: None,
+            changed: Some(*changed),
+            error: None,
+        },
+        ReviewChangeOutcome::Refused { error } => PanelReviewChangeView {
+            status: PanelReviewChangeStatus::Refused,
+            enabled: None,
+            scope: None,
+            title: None,
+            message: None,
+            changed: None,
+            error: Some(error.clone()),
+        },
+    }
 }
 
 /// The review mode as the contract names it.
