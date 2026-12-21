@@ -197,6 +197,10 @@ describe('the files tab and adopt face (pwa-parity S10)', () => {
   it('draws the file rows and search as 44px targets and the viewer as read-only lines', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-file-row')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-files-search')).toContain('min-height: 44px')
+    const box = ruleIn(PHONE_CSS, '.pwa-files')
+    expect(box).toContain('flex: 1 1 0')
+    expect(box).toContain('min-height: 0')
+    expect(box).toContain('overflow-y: auto')
     expect(ruleIn(PHONE_CSS, '.pwa-code-n')).toContain('user-select: none')
     expect(ruleIn(PHONE_CSS, '.pwa-file-md .md')).toContain('overflow-wrap: anywhere')
     expect(ruleIn(PHONE_CSS, '.pwa-adopt-path')).toContain('overflow-wrap: anywhere')
