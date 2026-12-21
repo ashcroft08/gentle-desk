@@ -96,7 +96,7 @@ impl Phone {
     }
 
     fn post(&self, tail: &str, body: &str) -> String {
-        let headers = vec![
+        let headers = [
             ("Host".to_owned(), DNS.to_owned()),
             ("Tailscale-User-Login".to_owned(), OWNER.to_owned()),
             ("Sec-Fetch-Site".to_owned(), "same-origin".to_owned()),
@@ -256,9 +256,9 @@ fn t9_probe_review_429_leaves_state_and_children_untouched() {
     let after_b: serde_json::Value = serde_json::from_str(&phone.snapshot(B)).expect("json");
     let after_a: serde_json::Value = serde_json::from_str(&phone.snapshot(A)).expect("json");
     let strip = |mut v: serde_json::Value| {
-        v.as_object_mut().map(|o| {
+        if let Some(o) = v.as_object_mut() {
             o.remove("at_ms");
-        });
+        }
         v
     };
     assert_eq!(strip(after_b), strip(before_b));
