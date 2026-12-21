@@ -186,3 +186,41 @@ fn chunk_value(byte: u8) -> u32 {
         u32::from(base64_value(byte))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_attachment_cap_is_the_desktops_own() {
+        assert_eq!(MAX_ATTACHMENT_BYTES, crate::images::MAX_TOTAL as usize);
+        assert_eq!(MAX_ATTACHMENT_BYTES, 64 * 1024 * 1024);
+    }
+
+    #[test]
+    fn decode_base64_limited_accepts_exactly_the_cap_and_refuses_one_more() {
+        // "hello!!" is 7 bytes -> 12 base64 chars ("aGVsbG8hIQ==").
+        let encoded = "aGVsbG8hIQ==";
+        assert_eq!(
+            decode_base64_limited(encoded, 7).expect("exactly at the cap"),
+            b"hello!!"
+        );
+        assert_eq!(
+            decode_base64_limited(encoded, 6),
+            Err(Refusal::BodyTooLarge)
+        );
+        assert_eq!(
+            decode_base64_limited(encoded, 0),
+            Err(Refusal::BodyTooLarge)
+        );
+        assert_eq!(decode_base64_limited("not base64", 64), Err(Refusal::Body));
+    }
+
+    #[test]
+    fn decode_image_and_decode_document_refuse_malformed_base64_before_the_cap() {
+        // The type/extension rules still run first: a bad body is 400, not 413.
+        assert_eq!(decode_image("!!!"), Err(Refusal::Body));
+        assert_eq!(decode_document("note.txt", "!!!"), Err(Refusal::Body));
+        assert_eq!(decode_document("run.exe", "aGVsbG8="), Err(Refusal::Body));
+    }
+}
