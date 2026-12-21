@@ -188,6 +188,11 @@ pub fn phone_contract_builder() -> Builder<tauri::Wry> {
         // result and the match rows it reuses from the desktop search.
         .typ::<contract::PhoneSearchView>()
         .typ::<contract::WorkspaceSearchMatchView>()
+        // The safe settings view, its account rows and phone push slice
+        // (pwa-parity S11, T13a): preferences, names/status only, devices only.
+        .typ::<contract::PhoneSettingsView>()
+        .typ::<contract::PhoneAccountView>()
+        .typ::<contract::PhonePushSettingsView>()
 }
 
 /// The exporter the phone's contract is written with, shared by the dev-time

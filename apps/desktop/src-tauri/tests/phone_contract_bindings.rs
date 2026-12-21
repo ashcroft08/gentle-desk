@@ -134,3 +134,21 @@ fn the_phone_contract_carries_the_five_snapshots() {
         );
     }
 }
+
+/// The safe settings contract (pwa-parity S11, T13a): the view, its account rows
+/// and the phone push slice are named in the generated phone contract.
+#[test]
+fn the_phone_contract_carries_the_settings_views() {
+    let _ = generated();
+    let committed = std::fs::read_to_string(COMMITTED).unwrap_or_default();
+    for name in [
+        "PhoneSettingsView",
+        "PhoneAccountView",
+        "PhonePushSettingsView",
+    ] {
+        assert!(
+            committed.contains(&format!("export type {name}")),
+            "the phone's contract states {name}"
+        );
+    }
+}

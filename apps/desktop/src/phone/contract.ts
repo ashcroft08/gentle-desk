@@ -119,6 +119,46 @@ export type DialogView_Serialize =
 { kind: "Editor"; id: string; title: string; prefill: string | null };
 
 /**
+ *  The Files / Editor preferences this run holds (settings-improvements T1), as
+ *  the config remembers them: default markdown view, font size, tab size, word
+ *  wrap and the large-file highlight threshold in kilobytes.
+ */
+export type EditorPrefsView = {
+	markdown_view: MarkdownModeView,
+	font_size: number,
+	tab_size: number,
+	word_wrap: boolean,
+	highlight_limit_kb: number,
+};
+
+/**
+ *  The four steps of the base text size (typography S2, S4), named exactly as the
+ *  approved artboard and the config file name them: `"90"`, `"100"`, `"110"` and
+ *  `"125"` over the 14px base the window draws today.
+ * 
+ *  A CLOSED set and a UNIT value: no free number reaches a page, and 150% is out
+ *  by the artboard.
+ */
+export type FontSizeView = "90" | 
+/**  The base size, and the size of a run that chose none. */
+"100" | "110" | "125";
+
+/**
+ *  The four families the whole window can be drawn in (typography S1, S4), named
+ *  exactly as the approved artboard (`design/appearance-typography/
+ *  01-typography.html`) and the config file name them: one spelling for the
+ *  stored value, the contract and the picker, so no side translates a family.
+ * 
+ *  A CLOSED set of the four families the system ships, so no choice waits for a
+ *  font someone would have to install: Inter is left out on purpose. Which CSS
+ *  family list each one paints is the config's own
+ *  (`gentle_runtime::app_config::Font::css_stack`), never this enum's.
+ */
+export type FontView = 
+/**  The reader's own interface font, and the family of a run that chose none. */
+"system" | "arial" | "verdana" | "georgia";
+
+/**
  *  The status of one delegated helper, matching `gentle_core`'s helper statuses
  *  one to one. The TEXT of a status is never built here: it is
  *  [`gentle_runtime::helper_text::status_label`]'s, carried beside the enum in
@@ -368,6 +408,9 @@ export type ImageView = {
  */
 export type LanguageView = "en" | "es";
 
+/**  Which markdown view the file drawer opens in (settings-improvements T1). */
+export type MarkdownModeView = "preview" | "split" | "edit";
+
 /**
  *  Who wrote one message of the thread. The two roles a chat thread displays,
  *  matching `gentle_core`'s chat roles one to one.
@@ -442,6 +485,20 @@ export type MessageView_Serialize = {
 	 */
 	images: ImageView[],
 };
+
+/**
+ *  When the app notifies the user about a chat that needs them (notifications
+ *  S4), named exactly as the config file stores it: one spelling for the stored
+ *  value, the contract and the Settings pane, so no side translates a mode.
+ */
+export type NotificationsMode = 
+/**
+ *  A tone and a system notification, only while the window is not in front.
+ *  The mode of a run that chose none.
+ */
+"when-unfocused" | 
+/**  Nothing: no tone, no system notification, whatever the window is doing. */
+"off";
 
 /**  The letter one changed file's row draws (S5), the shell's own status letters. */
 export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
@@ -788,6 +845,37 @@ export type PanelTodoView_Serialize = {
 	 *  rows it holds as all of them.
 	 */
 	truncated: boolean,
+};
+
+/**
+ *  One provider the phone's Settings account section lists (pwa-parity S11,
+ *  T13a): the same name, status and reason the desktop Account pane draws, and
+ *  never a value, key, token or account identity.
+ */
+export type PhoneAccountView = PhoneAccountView_Serialize | PhoneAccountView_Deserialize;
+
+/**
+ *  One provider the phone's Settings account section lists (pwa-parity S11,
+ *  T13a): the same name, status and reason the desktop Account pane draws, and
+ *  never a value, key, token or account identity.
+ */
+export type PhoneAccountView_Deserialize = {
+	name: string,
+	status: ProviderStatusView,
+	/**  The shell's own reason, when it gave one without a machine path. */
+	reason?: string | null,
+};
+
+/**
+ *  One provider the phone's Settings account section lists (pwa-parity S11,
+ *  T13a): the same name, status and reason the desktop Account pane draws, and
+ *  never a value, key, token or account identity.
+ */
+export type PhoneAccountView_Serialize = {
+	name: string,
+	status: ProviderStatusView,
+	/**  The shell's own reason, when it gave one without a machine path. */
+	reason: string | null,
 };
 
 /**
@@ -1527,6 +1615,141 @@ export type PhoneModelView = {
 };
 
 /**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
+ */
+export type PhonePushDeviceView = PhonePushDeviceView_Serialize | PhonePushDeviceView_Deserialize;
+
+/**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
+ */
+export type PhonePushDeviceView_Deserialize = {
+	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
+	label: string,
+	/**
+	 *  When the subscription was created or replaced, epoch milliseconds. An
+	 *  `f64` like every other millisecond timestamp on this wire (the generated
+	 *  bindings refuse a 64-bit integer).
+	 */
+	created_at: number | null,
+	/**  When a push last succeeded, `None` until one does. */
+	last_push_at?: number | null,
+	/**  The outcome of the last send attempt, `None` until one runs. */
+	last_result?: PhonePushLastResultView_Deserialize | null,
+};
+
+/**
+ *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
+ *  T5): the fixed-vocabulary device label, the two times the store records and
+ *  the outcome of its last send attempt. The endpoint and the browser keys never
+ *  leave the store through this view.
+ */
+export type PhonePushDeviceView_Serialize = {
+	/**  The fixed-vocabulary label derived from the User-Agent (e.g. `Android · Chrome`). */
+	label: string,
+	/**
+	 *  When the subscription was created or replaced, epoch milliseconds. An
+	 *  `f64` like every other millisecond timestamp on this wire (the generated
+	 *  bindings refuse a 64-bit integer).
+	 */
+	created_at: number | null,
+	/**  When a push last succeeded, `None` until one does. */
+	last_push_at: number | null,
+	/**  The outcome of the last send attempt, `None` until one runs. */
+	last_result: PhonePushLastResultView_Serialize | null,
+};
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView = PhonePushLastResultView_Serialize | PhonePushLastResultView_Deserialize;
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView_Deserialize = {
+	/**  Which kind of outcome the last attempt had. */
+	outcome: PhonePushOutcomeView,
+	/**  The HTTP status for gone/refused outcomes, `None` otherwise. */
+	status?: number | null,
+	/**  The closed network failure kind for network outcomes, `None` otherwise. */
+	network?: PhonePushNetworkView | null,
+	/**  Epoch milliseconds of the attempt. */
+	at_ms: number | null,
+};
+
+/**
+ *  One recorded send attempt: its closed outcome and time, never the endpoint,
+ *  payload or response body.
+ */
+export type PhonePushLastResultView_Serialize = {
+	/**  Which kind of outcome the last attempt had. */
+	outcome: PhonePushOutcomeView,
+	/**  The HTTP status for gone/refused outcomes, `None` otherwise. */
+	status: number | null,
+	/**  The closed network failure kind for network outcomes, `None` otherwise. */
+	network: PhonePushNetworkView | null,
+	/**  Epoch milliseconds of the attempt. */
+	at_ms: number | null,
+};
+
+/**  The closed vocabulary of network failures a device line may show. */
+export type PhonePushNetworkView = 
+/**  The request ran out of its timeout budget. */
+"timeout" | 
+/**  The connection could not be established. */
+"connect" | 
+/**  Any other transport failure. */
+"other";
+
+/**  The closed outcome of the last send attempt, as Settings draws it. */
+export type PhonePushOutcomeView = 
+/**  The push service accepted it. */
+"ok" | 
+/**  The subscription is gone (404/410). */
+"gone" | 
+/**  The push service throttled it (429). */
+"throttled" | 
+/**  Any other HTTP status refused it. */
+"refused" | 
+/**  The request failed before an HTTP response. */
+"network";
+
+/**
+ *  The phone's view of Web Push (pwa-parity S11, T13a): whether the flag is ON
+ *  and the stored devices, in the same safe device view Settings draws. The
+ *  endpoint, browser keys and VAPID key never travel.
+ */
+export type PhonePushSettingsView = PhonePushSettingsView_Serialize | PhonePushSettingsView_Deserialize;
+
+/**
+ *  The phone's view of Web Push (pwa-parity S11, T13a): whether the flag is ON
+ *  and the stored devices, in the same safe device view Settings draws. The
+ *  endpoint, browser keys and VAPID key never travel.
+ */
+export type PhonePushSettingsView_Deserialize = {
+	enabled: boolean,
+	devices: PhonePushDeviceView_Deserialize[],
+};
+
+/**
+ *  The phone's view of Web Push (pwa-parity S11, T13a): whether the flag is ON
+ *  and the stored devices, in the same safe device view Settings draws. The
+ *  endpoint, browser keys and VAPID key never travel.
+ */
+export type PhonePushSettingsView_Serialize = {
+	enabled: boolean,
+	devices: PhonePushDeviceView_Serialize[],
+};
+
+/**
  *  One prompt waiting in a chat's queue (pwa-parity S7): the id the queue gave
  *  it (the one `TakeQueuedPrompt` takes) and its text, verbatim.
  */
@@ -1780,6 +2003,55 @@ export type PhoneSearchView = {
 };
 
 /**
+ *  The phone's safe Settings view (pwa-parity S11, T13a): the current
+ *  preferences, account status names only and phone push status/devices.
+ * 
+ *  Deliberately absent: the config folder, any absolute path, the secret
+ *  prefix, phone access state, and every credential or key.
+ */
+export type PhoneSettingsView = PhoneSettingsView_Serialize | PhoneSettingsView_Deserialize;
+
+/**
+ *  The phone's safe Settings view (pwa-parity S11, T13a): the current
+ *  preferences, account status names only and phone push status/devices.
+ * 
+ *  Deliberately absent: the config folder, any absolute path, the secret
+ *  prefix, phone access state, and every credential or key.
+ */
+export type PhoneSettingsView_Deserialize = {
+	theme: ThemeView,
+	font: FontView,
+	font_size: FontSizeView,
+	language?: LanguageView | null,
+	notifications: NotificationsMode,
+	terminal: TerminalPrefsView,
+	editor: EditorPrefsView,
+	/**  Provider names, status and sanitized reasons only. */
+	account: PhoneAccountView_Deserialize[],
+	phone_push: PhonePushSettingsView_Deserialize,
+};
+
+/**
+ *  The phone's safe Settings view (pwa-parity S11, T13a): the current
+ *  preferences, account status names only and phone push status/devices.
+ * 
+ *  Deliberately absent: the config folder, any absolute path, the secret
+ *  prefix, phone access state, and every credential or key.
+ */
+export type PhoneSettingsView_Serialize = {
+	theme: ThemeView,
+	font: FontView,
+	font_size: FontSizeView,
+	language: LanguageView | null,
+	notifications: NotificationsMode,
+	terminal: TerminalPrefsView,
+	editor: EditorPrefsView,
+	/**  Provider names, status and sanitized reasons only. */
+	account: PhoneAccountView_Serialize[],
+	phone_push: PhonePushSettingsView_Serialize,
+};
+
+/**
  *  What a saved session's transcript answers (phone-sessions S2): the state the
  *  screen words, and the bounded rows when there are any.
  * 
@@ -1824,6 +2096,44 @@ export type PhoneWorkspaceView = {
 	/**  How many SAVED sessions (the ones that are not open) this workspace has. */
 	count: number,
 };
+
+/**  How one provider's `auth check` stands: the four states the shell reports. */
+export type ProviderStatusView = "Ready" | "NotReady" | 
+/**
+ *  The store lists the provider, but pi's registry does not know the name
+ *  (a custom provider), so the check cannot speak: the credentials exist,
+ *  nobody verified them.
+ */
+"Unverified" | "Invalid" | "Error";
+
+/**  The cursor shape the terminal draws (settings-improvements T1). */
+export type TerminalCursorStyleView = "block" | "underline" | "bar";
+
+/**
+ *  The Terminal preferences this run holds (settings-improvements T1), as the
+ *  config remembers them: default shell, font size, scrollback, cursor blink,
+ *  cursor style and right-click behavior.
+ */
+export type TerminalPrefsView = {
+	shell: TerminalShellView,
+	font_size: number,
+	scrollback: number,
+	cursor_blink: boolean,
+	cursor_style: TerminalCursorStyleView,
+	right_click: TerminalRightClickView,
+};
+
+/**  What a right click inside the terminal does (settings-improvements T1). */
+export type TerminalRightClickView = "smart" | "paste" | "copy";
+
+/**
+ *  Which shell a new terminal tab starts (settings-improvements T1), named
+ *  exactly as the config file stores it: one spelling for the stored value, the
+ *  contract and the Settings pane, so no side translates a shell.
+ */
+export type TerminalShellView = 
+/**  The platform discovery order. */
+"auto" | "pwsh" | "windows-powershell" | "cmd" | "git-bash";
 
 /**
  *  The six themes the whole window can be set to (the v1 Appearance setting),

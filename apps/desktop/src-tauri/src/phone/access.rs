@@ -90,6 +90,25 @@
 //! Nothing of push is stored while the flag is OFF: the routes answer 403 and
 //! never touch the key or subscription file.
 //!
+//! The safe settings surface (pwa-parity S11, T13a) adds two reads and the closed
+//! set of settings actions, all behind the same admission and with the same
+//! strict bodies and action budget:
+//!
+//! - `GET /<prefix>/api/settings` - the safe preferences, account names/statuses
+//!   only and phone push state/devices, never a path, prefix or secret;
+//! - `GET /<prefix>/api/settings/export` - the desktop's safe schema-1 settings
+//!   document;
+//! - `POST /<prefix>/api/settings/import` - validate and apply that document
+//!   through the desktop's own strict rule;
+//! - `POST /<prefix>/api/settings/{theme,font,language,notifications,terminal,editor}`
+//!   and `.../{terminal,editor}/reset` - the desktop's own preference edits;
+//! - `POST /<prefix>/api/settings/push`, `.../push/remove`, `.../push/test` -
+//!   enable/disable push, remove one device by its stable id and send a test.
+//!
+//! Phone access on/off, prefix rotation, rechecking, account login, pickers,
+//! updates/packages, Engram and every absolute path or secret stay deliberately
+//! unreachable.
+//!
 //! Nothing else changes anything. A path that names a `GET` route answers `405` to
 //! a `POST`, and `GET` on an action path answers `405` to the reading side; a path
 //! that names no route at all is the same bare `404` whatever the method. There is
@@ -193,6 +212,17 @@ pub enum Route {
     /// (pwa-parity S6): the foreground chip's model list, thinking levels and
     /// current values, so the new-chat sheet can offer them.
     Composer,
+    /// `GET /<prefix>/api/settings`: the safe settings view (pwa-parity S11,
+    /// T13a): preferences, account names/status only and phone push state/devices
+    /// with no path, secret, prefix or phone-access switch.
+    Settings,
+    /// `GET /<prefix>/api/settings/export`: the safe schema-1 settings document
+    /// the desktop's export command writes (pwa-parity S11, T13a).
+    SettingsExport,
+    /// `POST /<prefix>/api/settings/...`: the closed settings actions (pwa-parity
+    /// S11, T13a), each one a desktop intent or shared rule behind the action
+    /// budget.
+    SettingsAction(Kind),
     /// `GET /<prefix>/api/workspaces`: every workspace the app knows
     /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
     /// already names, with no path in the answer.
@@ -333,6 +363,9 @@ impl Route {
             | Self::Folders { .. }
             | Self::Search { .. }
             | Self::Composer
+            | Self::Settings
+            | Self::SettingsExport
+            | Self::SettingsAction(_)
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -398,6 +431,7 @@ impl Route {
             Self::QueueDrop => Some(Kind::QueueDrop),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
+            Self::SettingsAction(kind) => Some(*kind),
             _ => None,
         }
     }
@@ -645,6 +679,8 @@ impl Access {
             }
             Ok(Route::Search { workspace, query }) => self.search_answer(&workspace, &query),
             Ok(Route::Composer) => json(self.composer.read()),
+            Ok(Route::Settings) => json(self.actions.settings().read()),
+            Ok(Route::SettingsExport) => json(self.actions.settings().export()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             Ok(Route::PushKey) => self.push_key_answer(),
@@ -680,7 +716,8 @@ impl Access {
             | Ok(Route::QueueTake)
             | Ok(Route::QueueDrop)
             | Ok(Route::Upload)
-            | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
+            | Ok(Route::UploadRemove)
+            | Ok(Route::SettingsAction(_)) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
             Err(refusal) => Response::refusal(&refusal),
         };
@@ -943,7 +980,8 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
             "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces" | "tree"
-            | "file" | "folders" | "search" | "composer" | "push/key" => Route::Method,
+            | "file" | "folders" | "search" | "composer" | "push/key" | "settings"
+            | "settings/export" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -984,6 +1022,10 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         "folders" => folders_route(query),
         "search" => search_route(query),
         "composer" => Route::Composer,
+        // The safe settings view and its safe document export (pwa-parity S11,
+        // T13a).
+        "settings" => Route::Settings,
+        "settings/export" => Route::SettingsExport,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
         _ => Route::NotFound,
@@ -1261,6 +1303,19 @@ fn action_route(rest: &str) -> Option<Route> {
         "queue/drop" => Some(Route::QueueDrop),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
+        // The safe settings actions (pwa-parity S11, T13a).
+        "settings/import" => Some(Route::SettingsAction(Kind::SettingsImport)),
+        "settings/theme" => Some(Route::SettingsAction(Kind::SettingsTheme)),
+        "settings/font" => Some(Route::SettingsAction(Kind::SettingsFont)),
+        "settings/language" => Some(Route::SettingsAction(Kind::SettingsLanguage)),
+        "settings/notifications" => Some(Route::SettingsAction(Kind::SettingsNotifications)),
+        "settings/terminal" => Some(Route::SettingsAction(Kind::SettingsTerminal)),
+        "settings/terminal/reset" => Some(Route::SettingsAction(Kind::SettingsTerminalReset)),
+        "settings/editor" => Some(Route::SettingsAction(Kind::SettingsEditor)),
+        "settings/editor/reset" => Some(Route::SettingsAction(Kind::SettingsEditorReset)),
+        "settings/push" => Some(Route::SettingsAction(Kind::SettingsPush)),
+        "settings/push/remove" => Some(Route::SettingsAction(Kind::SettingsPushRemove)),
+        "settings/push/test" => Some(Route::SettingsAction(Kind::SettingsPushTest)),
         _ => None,
     }
 }

@@ -36,7 +36,7 @@ pub const SETTINGS_SCHEMA: u32 = 1;
 /// else. `deny_unknown_fields` keeps an import from smuggling anything else in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SettingsFile {
+pub struct SettingsFile {
     kind: String,
     schema: u32,
     theme: Theme,
@@ -67,7 +67,7 @@ pub fn export_settings_from(config: &AppConfig) -> Result<String, String> {
 
 /// Parses and validates an exported settings document, answering a clear reason
 /// when it is not a schema-1 gentle-desk settings file.
-fn parse_import(json: &str) -> Result<SettingsFile, String> {
+pub(crate) fn parse_import(json: &str) -> Result<SettingsFile, String> {
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| format!("the settings file is not valid JSON: {error}"))?;
     let Some(object) = value.as_object() else {
@@ -97,7 +97,7 @@ fn parse_import(json: &str) -> Result<SettingsFile, String> {
     Ok(file)
 }
 
-fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Result<(), String> {
+pub(crate) fn validate_terminal(terminal: &TerminalPrefs) -> Result<(), String> {
     if !(TERMINAL_FONT_SIZE_MIN..=TERMINAL_FONT_SIZE_MAX).contains(&terminal.font_size) {
         return Err(format!(
             "terminal font_size {} is out of range ({TERMINAL_FONT_SIZE_MIN}-{TERMINAL_FONT_SIZE_MAX})",
@@ -110,6 +110,10 @@ fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Resul
             terminal.scrollback
         ));
     }
+    Ok(())
+}
+
+pub(crate) fn validate_editor(editor: &EditorPrefs) -> Result<(), String> {
     if !(EDITOR_FONT_SIZE_MIN..=EDITOR_FONT_SIZE_MAX).contains(&editor.font_size) {
         return Err(format!(
             "editor font_size {} is out of range ({EDITOR_FONT_SIZE_MIN}-{EDITOR_FONT_SIZE_MAX})",
@@ -133,8 +137,13 @@ fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Resul
     Ok(())
 }
 
+fn validate_preferences(terminal: &TerminalPrefs, editor: &EditorPrefs) -> Result<(), String> {
+    validate_terminal(terminal)?;
+    validate_editor(editor)
+}
+
 /// Applies only the safe preferences of `file` to `config` in one edit.
-fn apply_import(config: &mut AppConfig, file: &SettingsFile) -> bool {
+pub(crate) fn apply_import(config: &mut AppConfig, file: &SettingsFile) -> bool {
     let mut changed = false;
     changed |= config.set_theme(file.theme);
     changed |= config.set_font(file.font);

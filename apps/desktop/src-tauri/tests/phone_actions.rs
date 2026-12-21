@@ -993,6 +993,18 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         "/api/chat/effort",
         "/api/queue/take",
         "/api/queue/drop",
+        "/api/settings/import",
+        "/api/settings/theme",
+        "/api/settings/font",
+        "/api/settings/language",
+        "/api/settings/notifications",
+        "/api/settings/terminal",
+        "/api/settings/terminal/reset",
+        "/api/settings/editor",
+        "/api/settings/editor/reset",
+        "/api/settings/push",
+        "/api/settings/push/remove",
+        "/api/settings/push/test",
     ] {
         let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
@@ -1005,11 +1017,18 @@ fn a_get_of_an_action_path_is_refused_with_405() {
 fn a_post_of_a_reading_route_is_refused_with_405_and_a_post_of_nothing_is_404() {
     let phone = Phone::start();
 
-    for tail in ["/api/ping", "/api/inbox", "/api/chat", "/api/agent"] {
+    for tail in [
+        "/api/ping",
+        "/api/inbox",
+        "/api/chat",
+        "/api/agent",
+        "/api/settings",
+        "/api/settings/export",
+    ] {
         let answer = phone.post(tail, "{}");
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
     }
-    for tail in ["/api/settings", "/api/intent", "/api/config", "/index.html"] {
+    for tail in ["/api/intent", "/api/config", "/index.html"] {
         let answer = phone.post(tail, "{}");
         assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
     }

@@ -112,6 +112,13 @@ pub enum Refusal {
     /// The app has not armed its composer catalog yet (pwa-parity S6): an empty
     /// answer would read as "there are no models to choose from".
     ComposerUnavailable,
+    /// The app has not armed the phone's safe settings read yet (pwa-parity S11,
+    /// T13a): a default settings object would read as if every preference were
+    /// still unset.
+    SettingsUnavailable,
+    /// A push device id that matches no stored subscription (pwa-parity S11,
+    /// T13a). Answered as the same bare 404 an unknown route is.
+    PushDevice,
     /// The Web Push switch is OFF (web-push S3, T3): the three push routes
     /// refuse and no key or subscription is generated or stored.
     PushOff,
@@ -153,6 +160,7 @@ impl Refusal {
             Self::Workspace => 404,
             Self::Attachment => 404,
             Self::QueuedPrompt => 404,
+            Self::PushDevice => 404,
             Self::AttachmentCap => 409,
             Self::AttachmentTooLarge => 413,
             Self::StorageFull => 507,
@@ -180,6 +188,7 @@ impl Refusal {
             Self::SavedUnavailable
             | Self::WorkspacesUnavailable
             | Self::ComposerUnavailable
+            | Self::SettingsUnavailable
             | Self::ReadBusy
             | Self::SearchBusy => 503,
             Self::PushOff => 403,
@@ -199,6 +208,7 @@ impl Refusal {
             Self::Prefix => "not found",
             Self::Attachment => "not found",
             Self::QueuedPrompt => "not found",
+            Self::PushDevice => "not found",
             Self::SameSite => "a change must come from this page",
             Self::Origin => "a change must come from this page",
             Self::ContentType => "a body must be JSON",
@@ -239,6 +249,7 @@ impl Refusal {
             Self::ComposerUnavailable => {
                 "the app is not ready for the phone's composer options yet"
             }
+            Self::SettingsUnavailable => "the app is not ready for the phone's settings yet",
             Self::PushOff => "web push is off on this computer",
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",
