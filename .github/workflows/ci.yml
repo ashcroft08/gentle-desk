@@ -46,3 +46,37 @@ jobs:
       # No bundling (NSIS/MSI): the app icon is still a placeholder.
       - run: npx tauri build --no-bundle
         working-directory: apps/desktop
+
+  docs:
+    # Architecture documentation gate (docs-system T2): the docs-first system in
+    # tools/docs. A hand-written document whose `sources` changed since its
+    # `verified` commit, a broken relative link, an invalid D2 diagram or a
+    # generated contract that no longer matches its source fails the run.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The staleness check diffs against the base branch (origin/main).
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Diagrams are D2, never Mermaid. The check compiles every .d2 file and
+      # ```d2 fence with the pinned CLI.
+      - name: Install D2 (pinned)
+        shell: pwsh
+        run: |
+          $tgz = Join-Path $env:RUNNER_TEMP "d2.tar.gz"
+          Invoke-WebRequest -Uri "https://github.com/terrastruct/d2/releases/download/v0.11.0/d2-v0.11.0-windows-amd64.tar.gz" -OutFile $tgz
+          $dir = Join-Path $env:RUNNER_TEMP "d2"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          tar -xzf $tgz -C $dir
+          $exe = Get-ChildItem -Path $dir -Recurse -Filter d2.exe | Select-Object -First 1
+          if (-not $exe) { throw "d2.exe not found in archive" }
+          (Split-Path $exe.FullName -Parent) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Docs toolkit tests
+        run: node --test tools/docs/
+      - name: Generated contracts are current
+        run: node tools/docs/gen.mjs --check
+      - name: Architecture docs are current
+        run: node tools/docs/check.mjs --base origin/main --strict
