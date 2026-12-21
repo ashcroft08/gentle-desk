@@ -26,7 +26,7 @@
   <p class="pwa-profile-quiet">{copy.apply.confirmNote}</p>
   <div class="pwa-profile-confirm-row">
     <button
-      class="pwa-profile-btn"
+      class="pwa-profile-btn pwa-profile-primary"
       type="button"
       disabled={disabled}
       onclick={() => onConfirm(confirmation)}

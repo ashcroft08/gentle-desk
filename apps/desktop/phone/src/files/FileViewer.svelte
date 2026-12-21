@@ -7,6 +7,7 @@
   import type { WorkspaceFileView } from '../../../src/phone/contract'
   import Markdown from '../../../src/thread/Markdown.svelte'
   import { fileUrl } from '../api'
+  import IconButton from '../chrome/IconButton.svelte'
   import { asFile, type Read, type ReadFailure } from '../read'
   import type { FilesCopy } from './copy'
   import { fileLines, isMarkdown } from './logic'
@@ -65,11 +66,7 @@
 
 <div class="pwa-files">
   <div class="pwa-file-head">
-    <button class="pwa-back" type="button" aria-label={copy.backToFiles} onclick={onBack}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M15 5l-7 7 7 7" />
-      </svg>
-    </button>
+    <IconButton icon="back" label={copy.backToFiles} onclick={onBack} />
     <h2 class="pwa-file-path">{path}</h2>
   </div>
 
@@ -80,13 +77,7 @@
     </p>
   {:else if failure !== null}
     <p class="pwa-note-warn" role="alert">{copy.fileErrors[failure]}</p>
-    <button
-      class="pwa-act pwa-ghost"
-      type="button"
-      onclick={() => void ask(workspace, path, ++seq)}
-    >
-      {copy.retry}
-    </button>
+    <IconButton icon="restart" label={copy.retry} onclick={() => void ask(workspace, path, ++seq)} />
   {:else if file !== null}
     {#if file.truncated}
       <p class="pwa-files-note">{copy.fileTruncated}</p>

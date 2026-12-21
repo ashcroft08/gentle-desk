@@ -54,16 +54,19 @@
               <span class="pwa-profile-tag">{copy.bound.defaultTag}</span>
             {/if}
           </p>
-          <p class="pwa-profile-quiet">
-            {copy.profiles.modeLabel}:
-            <span>{copy.profiles.modes[item.mode]}</span>
-          </p>
-          <p class="pwa-profile-quiet">
-            {copy.profiles.controlledLabel}:
-            {item.controlled_engineering ? copy.profiles.controlledOn : copy.profiles.controlledOff}
-          </p>
-          <p class="pwa-profile-quiet">{copy.profiles.agents(item.agents.map((row) => row.agent))}</p>
-          <p class="pwa-profile-quiet">{copy.profiles.chains(item.chains.map((chain) => chain.agent))}</p>
+          <div class="pwa-profile-chips">
+            <span class="pwa-profile-chip">{copy.profiles.modes[item.mode]}</span>
+            <span class="pwa-profile-chip">
+              {item.controlled_engineering ? copy.profiles.controlledOn : copy.profiles.controlledOff}
+            </span>
+            <span class="pwa-profile-chip">{copy.profiles.agentCount(item.agents.length)}</span>
+            <span class="pwa-profile-chip">{copy.profiles.chainCount(item.chains.length)}</span>
+          </div>
+          <details class="pwa-profile-detail">
+            <summary>{copy.profiles.details}</summary>
+            <p class="pwa-profile-quiet">{copy.profiles.agents(item.agents.map((row) => row.agent))}</p>
+            <p class="pwa-profile-quiet">{copy.profiles.chains(item.chains.map((chain) => chain.agent))}</p>
+          </details>
         </li>
       {/each}
     </ul>

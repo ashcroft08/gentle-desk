@@ -84,6 +84,10 @@ describe('the composer tuning bar and sheet (pwa-parity S6)', () => {
     await fireEvent.click(screen.getByRole('button', { name: `${ES.label}: Model Two · high` }))
     await tick()
     expect(screen.getByRole('dialog', { name: ES.label })).toBeTruthy()
+    expect(screen.getByRole('button', { name: ES.refresh }).getAttribute('title')).toBe(ES.refresh)
+    const close = screen.getByRole('button', { name: ES.close })
+    expect(close.getAttribute('title')).toBe(ES.close)
+    expect(close.querySelector('svg')).not.toBeNull()
     expect(screen.getByRole('radio', { name: 'Model Two' }).getAttribute('aria-checked')).toBe(
       'true',
     )
@@ -143,5 +147,30 @@ describe('the composer tuning bar and sheet (pwa-parity S6)', () => {
 
     expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.gone)
     expect(screen.getByRole('dialog', { name: ES.label })).toBeTruthy()
+  })
+
+  it('disables both header icon buttons while an update is in flight', async () => {
+    let release: (outcome: ActOutcome) => void = () => {}
+    const act: Act = () =>
+      new Promise<ActOutcome>((resolve) => {
+        release = resolve
+      })
+    mount(COMPOSER_VIEW, act)
+
+    await fireEvent.click(screen.getByRole('button', { name: `${ES.label}: Model Two · high` }))
+    await tick()
+    await fireEvent.click(screen.getByRole('button', { name: ES.refresh }))
+    await tick()
+    expect(
+      (screen.getByRole('button', { name: ES.refreshing }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect((screen.getByRole('button', { name: ES.close }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+    release({ ok: true, queued: false, stopped: false })
+    await settle()
+    expect((screen.getByRole('button', { name: ES.refresh }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
   })
 })

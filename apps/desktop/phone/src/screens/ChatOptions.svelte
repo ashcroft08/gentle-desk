@@ -7,6 +7,7 @@
   // file after a confirm that names the chat: both say only what the server
   // answered.
   import type { LanguageView, PhoneChatView_Serialize as Chat } from '../../../src/phone/contract'
+  import Icon from '../../../src/icons/Icon.svelte'
   import { perform, type Act, type Failure } from '../act'
   import Sheet from '../chrome/Sheet.svelte'
   import { composerCopy } from '../composer/copy'
@@ -192,19 +193,19 @@
         {/if}
       </div>
       <button class="pwa-opt" type="button" onclick={() => onOpen(chat)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+        <Icon name="message-square" size={18} />
         {copy.open}
       </button>
       <button class="pwa-opt" type="button" disabled={busy} onclick={askRename}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18 10l-4-4L4 16zM14 4l4 4" /></svg>
+        <Icon name="pencil" size={18} />
         {copy.rename}
       </button>
       <button class="pwa-opt pwa-dan" type="button" disabled={busy} onclick={askClose}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <Icon name="x" size={18} />
         {copy.close}
       </button>
       <button class="pwa-opt pwa-dan" type="button" disabled={busy} onclick={() => ((failure = null), (mode = 'deleting'))}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
+        <Icon name="trash" size={18} />
         {copy.delete}
       </button>
       {#if failure !== null}

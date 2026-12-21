@@ -114,6 +114,7 @@ describe('the Panel tab', () => {
     expect(screen.getByText('Sin cambios en este árbol')).toBeTruthy()
     expect(screen.getByText('Sin trabajos')).toBeTruthy()
     expect(screen.getByText('\u2014')).toBeTruthy()
+    expect(document.querySelectorAll('.pwa-panel-empty')).toHaveLength(3)
   })
 
   it('speaks English for the section headings and empty lines', () => {
@@ -219,10 +220,15 @@ describe('the review section', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('Este repositorio')
     expect(rows[0].textContent).toContain('Sin definir')
-    expect(within(rows[0]).getByRole('button', { name: 'Activar' })).toBeTruthy()
+    const enable = within(rows[0]).getByRole('button', { name: 'Activar' })
+    expect(enable.getAttribute('title')).toBe('Activar')
+    expect(enable.textContent?.trim()).toBe('')
+    expect(enable.querySelector('svg')).not.toBeNull()
     expect(rows[1].textContent).toContain('Todos los repositorios')
     expect(rows[1].textContent).toContain('Activada')
-    expect(within(rows[1]).getByRole('button', { name: 'Desactivar' })).toBeTruthy()
+    const disable = within(rows[1]).getByRole('button', { name: 'Desactivar' })
+    expect(disable.getAttribute('aria-label')).toBe('Desactivar')
+    expect(disable.querySelector('svg')).not.toBeNull()
   })
 
   it('sends the opposite of each scope state through reviewMode, and busy disables every button', async () => {
@@ -309,6 +315,12 @@ describe('the review section', () => {
       act: done.act,
     })
     const again = screen.getByRole('alertdialog', { name: '¿Activar ahora?' })
+    expect(within(again).getByRole('button', { name: 'Confirmar' }).className).toContain(
+      'pwa-panel-primary',
+    )
+    expect(within(again).getByRole('button', { name: 'Cancelar' }).className).toContain(
+      'pwa-panel-quietbtn',
+    )
     await fireEvent.click(within(again).getByRole('button', { name: 'Confirmar' }))
     await settle()
     expect(done.seen).toEqual([{ kind: 'reviewConfirm', chat: 'chat-one' }])

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The Profile tab's apply controls (pwa-parity S11, T13c): one radio row per
-  // profile definition, the two desktop apply modes, and the one button that
-  // sends profileApply. The token never appears here.
+  // The Profile tab's apply controls (pwa-parity S11, T13c): a compact profile
+  // select, a two-button mode switch and the one primary apply action. The
+  // token never appears here.
   import type {
     ApplyModeView,
     ChatProfileDefinitionView_Serialize as Definition,
@@ -35,40 +35,37 @@
   {#if profiles.length === 0}
     <p class="pwa-profile-quiet">{copy.profiles.empty}</p>
   {:else}
-    <div class="pwa-profile-picks" role="radiogroup" aria-label={copy.chooseProfile}>
-      {#each profiles as item (item.name)}
-        <button
-          class="pwa-profile-pick"
-          type="button"
-          role="radio"
-          aria-checked={selected === item.name}
-          disabled={busy}
-          onclick={() => onPick(item.name)}
-        >
-          <span class="pwa-profile-pickname">{item.name}</span>
-        </button>
-      {/each}
-    </div>
+    <label class="pwa-profile-field">
+      <span>{copy.chooseProfile}</span>
+      <select
+        class="pwa-profile-select"
+        value={selected ?? ''}
+        disabled={busy}
+        onchange={(event) => onPick((event.currentTarget as HTMLSelectElement).value)}
+      >
+        {#each profiles as item (item.name)}
+          <option value={item.name}>{item.name}</option>
+        {/each}
+      </select>
+    </label>
   {/if}
-  <div class="pwa-profile-picks" role="radiogroup" aria-label={copy.chooseMode}>
+  <div class="pwa-profile-modes" role="radiogroup" aria-label={copy.chooseMode}>
     {#each MODES as value (value)}
       <button
-        class="pwa-profile-pick"
+        class="pwa-profile-mode"
         type="button"
         role="radio"
         aria-checked={mode === value}
         disabled={busy}
         onclick={() => onMode(value)}
       >
-        <span class="pwa-profile-pickname">
-          {value === 'session' ? copy.apply.useInChat : copy.apply.makeDefault}
-        </span>
-        <span class="pwa-profile-picknote">
-          {value === 'session' ? copy.apply.useInChatNote : copy.apply.makeDefaultNote}
-        </span>
+        {value === 'session' ? copy.apply.useInChat : copy.apply.makeDefault}
       </button>
     {/each}
   </div>
+  <p class="pwa-profile-quiet">
+    {mode === 'session' ? copy.apply.useInChatNote : copy.apply.makeDefaultNote}
+  </p>
   <button
     class="pwa-profile-btn pwa-profile-primary"
     type="button"

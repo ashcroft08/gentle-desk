@@ -5,6 +5,7 @@
     TerminalRightClickView,
     TerminalShellView,
   } from '../../../src/phone/contract'
+  import IconButton from '../chrome/IconButton.svelte'
   import Card from './Card.svelte'
   import type { SettingsCopy } from './copy'
   import { CURSOR_STYLES, FONT_PX, RIGHT_CLICK, SCROLLBACK_PRESETS, TERMINAL_SHELLS, withPreset } from './options'
@@ -80,5 +81,5 @@
     </select>
   </label>
   <p class="pwa-settings-note">{copy.terminal.note}</p>
-  <button class="pwa-settings-btn" type="button" disabled={disabled} onclick={onReset}>{copy.reset}</button>
+  <IconButton icon="restart" label={copy.reset} disabled={disabled} onclick={onReset} />
 </Card>

@@ -160,6 +160,19 @@ describe('the Tareas sections and cards', () => {
   })
 })
 
+describe('the shared icon button', () => {
+  it('keeps a 44px target and the three variants', () => {
+    const base = ruleIn(PHONE_CSS, '.pwa-ibtn')
+    expect(base).toContain('min-width: 44px')
+    expect(base).toContain('min-height: 44px')
+    expect(base).toContain('width: 44px')
+    expect(base).toContain('height: 44px')
+    expect(base).toContain('border-radius: 12px')
+    expect(ruleIn(PHONE_CSS, '.pwa-ibtn-primary')).toContain('var(--accent)')
+    expect(ruleIn(PHONE_CSS, '.pwa-ibtn-danger')).toContain('var(--danger)')
+  })
+})
+
 describe('the panel sections (pwa-parity S9)', () => {
   it('draws the panel cards on the surface with 44px review targets', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-panel-file')).toContain('var(--surface2)')
@@ -167,6 +180,11 @@ describe('the panel sections (pwa-parity S9)', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-panel-btn')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-panel-confirm')).toContain('var(--warning)')
     expect(ruleIn(PHONE_CSS, '.pwa-panel-refused')).toContain('var(--danger)')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-empty')).toContain('var(--muted)')
+    expect(ruleIn(PHONE_CSS, '.pwa-panel-btn.pwa-panel-primary')).toContain('var(--accent)')
+    const heading = ruleIn(PHONE_CSS, '.pwa-panel-h')
+    expect(heading).toContain('font-size: 11px')
+    expect(heading).toContain('letter-spacing: 0.06em')
   })
 })
 
@@ -203,7 +221,7 @@ describe('the tuning sheet (pwa-parity S9 design)', () => {
     // row is ever cut at a fixed height; the shared workspace picker keeps its cap.
     expect(ruleIn(PHONE_CSS, '.pwa-tune-body .pwa-wslist')).toContain('max-height: none')
     expect(ruleIn(PHONE_CSS, '.pwa-wslist')).toContain('max-height: 160px')
-    expect(ruleIn(PHONE_CSS, '.pwa-tune-acts')).toContain('display: grid')
+    expect(ruleIn(PHONE_CSS, '.pwa-tune-head')).toContain('display: flex')
   })
 
   it('aligns the tune bar with the dock inset and keeps a 44px touch target', () => {
@@ -211,36 +229,45 @@ describe('the tuning sheet (pwa-parity S9 design)', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-tune-btn')).toContain('min-height: 44px')
   })
 
-  it('renders the tune sheet with its body and footer around the dialog', () => {
+  it('renders the tune sheet with its header and body around the dialog', () => {
     const tune = TUNE_SOURCE
     expect(tune).toContain('sheetClass="pwa-sheet-tune"')
+    expect(tune).toContain('class="pwa-tune-head"')
     expect(tune).toContain('class="pwa-tune-body"')
-    expect(tune).toContain('class="pwa-tune-acts"')
-    expect(tune.indexOf('pwa-tune-acts')).toBeGreaterThan(tune.indexOf('pwa-tune-body'))
-    expect(tune.indexOf('copy.close')).toBeGreaterThan(tune.indexOf('pwa-tune-acts'))
+    expect(tune.indexOf('pwa-tune-head')).toBeLessThan(tune.indexOf('pwa-tune-body'))
+    expect(tune.indexOf('copy.close')).toBeLessThan(tune.indexOf('pwa-tune-body'))
   })
 })
 
 describe('the safe settings screen (pwa-parity S11, T13b)', () => {
   it('draws mobile cards on the surface with 44px targets and existing tokens', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-settings-card')).toContain('var(--surface)')
-    expect(ruleIn(PHONE_CSS, '.pwa-settings-select')).toContain('min-height: 44px')
+    const select = ruleIn(PHONE_CSS, '.pwa-settings-select')
+    expect(select).toContain('min-height: 44px')
+    expect(select).toContain('flex: 1')
     expect(ruleIn(PHONE_CSS, '.pwa-settings-toggle')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-settings-btn')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-settings-switch[data-on=\'true\']')).toContain('var(--accent)')
     expect(ruleIn(PHONE_CSS, '.pwa-settings-ok')).toContain('var(--success)')
     expect(ruleIn(PHONE_CSS, '.pwa-settings-error')).toContain('var(--danger)')
+    const heading = ruleIn(PHONE_CSS, '.pwa-settings-h')
+    expect(heading).toContain('font-size: 11px')
+    expect(heading).toContain('text-transform: uppercase')
   })
 })
 
 describe('the profile tab (pwa-parity S11, T13c)', () => {
   it('draws read-only cards on the surface with 44px targets and existing tokens', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-profile-card')).toContain('var(--surface)')
-    expect(ruleIn(PHONE_CSS, '.pwa-profile-pick')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-select')).toContain('min-height: 44px')
+    expect(ruleIn(PHONE_CSS, '.pwa-profile-mode')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-profile-btn')).toContain('min-height: 44px')
     expect(ruleIn(PHONE_CSS, '.pwa-profile-confirm')).toContain('var(--warning)')
     expect(ruleIn(PHONE_CSS, '.pwa-profile-error')).toContain('var(--danger)')
     expect(ruleIn(PHONE_CSS, '.pwa-profile-answer')).toContain('var(--accent)')
+    const heading = ruleIn(PHONE_CSS, '.pwa-profile-h')
+    expect(heading).toContain('font-size: 11px')
+    expect(heading).toContain('text-transform: uppercase')
   })
 })
 

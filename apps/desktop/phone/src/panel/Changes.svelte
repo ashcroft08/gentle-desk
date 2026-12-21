@@ -10,7 +10,7 @@
 </script>
 
 {#if changes === null}
-  <p class="pwa-empty">{copy.emptyChanges}</p>
+  <p class="pwa-panel-empty">{copy.emptyChanges}</p>
 {:else}
   <div class="pwa-panel-card">
     <p class="pwa-panel-summary">
@@ -26,7 +26,7 @@
     {/if}
   </div>
   {#if changes.files.length === 0}
-    <p class="pwa-empty">{copy.emptyFiles}</p>
+    <p class="pwa-panel-empty">{copy.emptyFiles}</p>
   {:else}
     <ul class="pwa-panel-list">
       {#each changes.files as file (`${file.path}:${file.mark}`)}

@@ -10,6 +10,7 @@
   // sentences; nothing is shown as done before the server said so.
   import type { PhoneChatDetailView_Serialize as Detail } from '../../../src/phone/contract'
   import Icon from '../../../src/icons/Icon.svelte'
+  import IconButton from '../chrome/IconButton.svelte'
   import Sheet from '../chrome/Sheet.svelte'
   import { perform, type Act, type ActRequest, type Failure } from '../act'
   import { composerCopy } from './copy'
@@ -73,7 +74,16 @@
 
 {#if open}
   <Sheet labelledby="pwa-tune-title" sheetClass="pwa-sheet-tune" onClose={() => (open = false)}>
-    <h2 class="pwa-sheet-t" id="pwa-tune-title">{copy.label}</h2>
+    <div class="pwa-tune-head">
+      <h2 class="pwa-sheet-t" id="pwa-tune-title">{copy.label}</h2>
+      <IconButton
+        icon="restart"
+        label={busy === 'refresh' ? copy.refreshing : copy.refresh}
+        disabled={busy !== null}
+        onclick={() => void send('refresh', { kind: 'chatComposer', chat: detail.chat.id }, false)}
+      />
+      <IconButton icon="x" label={copy.close} disabled={busy !== null} onclick={() => (open = false)} />
+    </div>
     <div class="pwa-tune-body">
       <div class="pwa-lbl">{copy.model}</div>
       {#if composer.models.length === 0}
@@ -133,17 +143,6 @@
       {#if failure !== null}
         <p class="pwa-note-warn" role="alert">{words.refusals[failure]}</p>
       {/if}
-    </div>
-    <div class="pwa-tune-acts">
-      <button
-        class="pwa-opt"
-        type="button"
-        disabled={busy !== null}
-        onclick={() => void send('refresh', { kind: 'chatComposer', chat: detail.chat.id }, false)}
-      >
-        {busy === 'refresh' ? copy.refreshing : copy.refresh}
-      </button>
-      <button class="pwa-opt" type="button" onclick={() => (open = false)}>{copy.close}</button>
     </div>
   </Sheet>
 {/if}
