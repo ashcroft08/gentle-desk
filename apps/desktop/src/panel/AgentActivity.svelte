@@ -71,6 +71,10 @@
 <style>
   .ag-activity.full { display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; }
   .ag-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 6px 12px 0; display: flex; flex-direction: column; gap: 10px; }
+  /* A tool card has `overflow: hidden`, so its flex minimum height is 0: without
+     this the feed shrinks every card to a couple of pixels (only its borders)
+     instead of scrolling. */
+  .ag-activity-feed > :global(*) { flex: none; }
   .ag-activity-empty { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; padding: 8px 2px; }
   .ag-spin { width: 12px; height: 12px; border-radius: 999px; border: 2px solid var(--border); border-top-color: var(--accent); animation: ag-spin 0.9s linear infinite; }
   @keyframes ag-spin { to { transform: rotate(360deg); } }

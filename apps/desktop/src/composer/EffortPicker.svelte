@@ -118,6 +118,7 @@
   .effort-select {
     position: relative;
     display: inline-flex;
+    flex: none;
   }
 
   .effort-pill .g-effort {

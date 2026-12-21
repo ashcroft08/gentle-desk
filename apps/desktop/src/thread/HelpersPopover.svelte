@@ -110,6 +110,10 @@
     overflow-y: auto;
   }
 
+  /* A helper card must keep its content height: the list scrolls instead of
+     shrinking every card into a strip. */
+  .pop-list > :global(*) { flex: none; }
+
   .helper-card {
     width: 100%;
     padding: 8px 10px;

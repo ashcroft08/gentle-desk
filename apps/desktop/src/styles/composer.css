@@ -62,11 +62,11 @@
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
-  padding: 10px 12px 8px 16px;
+  padding: 8px 12px 6px 16px;
 }
 
 .composer:focus-within {
@@ -112,6 +112,7 @@
 
 .composer textarea {
   position: relative;
+  display: block;
   flex: none;
   width: 100%;
   min-width: 0;
@@ -192,6 +193,15 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex: none;
+}
+
+/* At a narrow pane only the two groups that name something long give up width:
+   the model chip's label and the folder name truncate with an ellipsis instead
+   of painting over their neighbours. Every other group holds its size. */
+.composer .row .grp:has(> .chip),
+.composer .row .grp:has(> .folder) {
+  flex: 0 1 auto;
 }
 
 .composer .row .vsep {
@@ -241,8 +251,15 @@
 }
 
 .composer .row .folder .t {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Icons never give up their square when their label shrinks. */
+.pill .icon,
+.composer .row .folder .icon {
+  flex: none;
 }
 
 
@@ -278,6 +295,7 @@
 
 .pill-select {
   position: relative;
+  min-width: 0;
 }
 
 .pill {
@@ -285,6 +303,8 @@
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
   border: 0;
   background: transparent;
   border-radius: 10px;
@@ -302,6 +322,13 @@
 .pill-select:not(.faint) .pill-value {
   color: inherit;
   font-weight: 600;
+}
+
+.pill-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pill .ic {
