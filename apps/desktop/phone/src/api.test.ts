@@ -17,6 +17,8 @@ import {
   PUSH_KEY_URL,
   PUSH_SUBSCRIBE_URL,
   PUSH_UNSUBSCRIBE_URL,
+  REVIEW_CONFIRM_URL,
+  REVIEW_MODE_URL,
   SEND_URL,
   STOP_URL,
   savedUrl,
@@ -53,6 +55,8 @@ const ALL = [
   AGENT_STOP_URL,
   CHAT_RENAME_URL,
   CHAT_DELETE_URL,
+  REVIEW_MODE_URL,
+  REVIEW_CONFIRM_URL,
   UPLOAD_URL,
   UPLOAD_REMOVE_URL,
 ]
@@ -89,6 +93,7 @@ describe("the phone's endpoints", () => {
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'chat' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'agents' })).toBe(chatUrl('c'))
+    expect(urlOf({ kind: 'chat', chat: 'c', view: 'panel' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
   })
 
@@ -130,6 +135,12 @@ describe("the phone's endpoints", () => {
     expect(WORKSPACES_URL).toBe('api/workspaces')
     expect(NEW_URL).toBe('api/new')
     expect(CLOSE_URL).toBe('api/close')
+  })
+
+  // The panel's review-mode writes (pwa-parity S9): the switch and its confirm.
+  it('names the review mode and review confirm routes, relatively', () => {
+    expect(REVIEW_MODE_URL).toBe('api/review/mode')
+    expect(REVIEW_CONFIRM_URL).toBe('api/review/confirm')
   })
 
   // Phone attachments (phone-attachments T4): the two upload routes.

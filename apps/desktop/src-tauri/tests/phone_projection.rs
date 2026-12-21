@@ -653,13 +653,12 @@ fn a_new_chat_and_an_ended_chat_do_not_stay_loading_forever() {
     );
 }
 
-/// The `setWidget` frame pi pushes for one desk panel snapshot: the child's
-/// Tareas section travels inside its own desktop-rpc response.
-fn panel_widget(todo: serde_json::Value) -> RpcEvent {
+/// One desk-rpc response the child pushes as a `setWidget` frame.
+fn desktop_answer(request_id: &str, data: serde_json::Value) -> RpcEvent {
     let payload = serde_json::json!({
         "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
-        "requestId": "desk-panel-get_snapshot-1", "ok": true,
-        "data": { "todo": todo },
+        "requestId": request_id, "ok": true,
+        "data": data,
     });
     let request = serde_json::json!({
         "type": "extension_ui_request", "id": "ui-1", "method": "setWidget",
@@ -670,6 +669,15 @@ fn panel_widget(todo: serde_json::Value) -> RpcEvent {
         Decoded::Event(event) => event,
         Decoded::Unknown(raw) => panic!("not an event: {raw}"),
     }
+}
+
+/// The `setWidget` frame pi pushes for one desk panel snapshot: the child's
+/// Tareas section travels inside its own desktop-rpc response.
+fn panel_widget(todo: serde_json::Value) -> RpcEvent {
+    desktop_answer(
+        "desk-panel-get_snapshot-1",
+        serde_json::json!({ "todo": todo }),
+    )
 }
 
 #[test]
@@ -839,4 +847,179 @@ fn the_todo_updates_live_as_the_child_folds_snapshots_and_stays_on_its_chat() {
             .todo,
         "the desktop panel and the phone snapshot still agree after the update"
     );
+}
+
+#[test]
+fn a_chats_changes_jobs_and_review_are_its_own_and_match_the_desktop() {
+    let holder = AppStateHolder::default();
+    list(&holder);
+    let first = open(&holder, FIRST);
+    let second = open(&holder, SECOND);
+
+    // The second (foreground) child has answered nothing: all three are absent.
+    let empty = detail_json(&holder, &second);
+    assert!(
+        empty.get("changes").is_none(),
+        "no changes answer, no changes field: {empty}"
+    );
+    assert!(
+        empty.get("jobs").is_none(),
+        "no jobs answer, no jobs field: {empty}"
+    );
+    assert!(
+        empty.get("review").is_none(),
+        "no review answer, no review field: {empty}"
+    );
+
+    // The first (background) child answers changes, jobs, the live review status
+    // and the review mode, plus the answer of its last review-mode change.
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: desktop_answer(
+            "desk-panel-get_changes-1",
+            serde_json::json!({
+                "roots": [{"id": "root-1", "label": "gentle-desk"}],
+                "files": [
+                    {"root": "root-1", "path": "crates/a.rs", "status": "modified", "added": 12, "deleted": 3},
+                    {"root": "root-1", "path": "docs/b.md", "status": "deleted", "added": 0, "deleted": 41}
+                ],
+                "truncated": false,
+                "countsPending": true,
+            }),
+        ),
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: desktop_answer(
+            "desk-panel-list_jobs-1",
+            serde_json::json!({
+                "jobs": [
+                    {"id": "job-1", "label": "cargo test", "status": "running", "startedAt": 1765000000000i64},
+                    {"id": "job-2", "label": "vite build", "status": "failed", "startedAt": 1765000000001i64, "endedAt": 1765000001000i64, "exitCode": 1}
+                ],
+            }),
+        ),
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: desktop_answer(
+            "desk-panel-get_snapshot-1",
+            serde_json::json!({
+                "review": {"state": "ready", "label": "Not reviewed yet", "scope": "Candidate scope unavailable"}
+            }),
+        ),
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: desktop_answer(
+            "desk-panel-get_review_mode-1",
+            serde_json::json!({
+                "effective": "enabled",
+                "source": "clone",
+                "scopes": {"global": "unset", "clone": "enabled"}
+            }),
+        ),
+    });
+    holder.fold_input(Input::ChatEvent {
+        chat: first.clone(),
+        event: desktop_answer(
+            "desk-review-set-1",
+            serde_json::json!({
+                "status": "confirmation_required",
+                "enabled": true,
+                "scope": "clone",
+                "confirmation": {
+                    "title": "Turn on review?",
+                    "message": "Writes the clone setting.",
+                    "token": "tok-secret"
+                }
+            }),
+        ),
+    });
+
+    let json = detail_json(&holder, &first);
+    assert_eq!(json["changes"]["count"], 2);
+    assert_eq!(json["changes"]["added"], 12);
+    assert_eq!(json["changes"]["deleted"], 44);
+    assert_eq!(json["changes"]["truncated"], false);
+    assert_eq!(json["changes"]["counts_pending"], true);
+    assert_eq!(json["changes"]["roots"][0]["label"], "gentle-desk");
+    assert_eq!(json["changes"]["files"][0]["path"], "crates/a.rs");
+    assert_eq!(json["changes"]["files"][0]["mark"], "modified");
+    assert_eq!(json["changes"]["files"][0]["added"], 12);
+    assert_eq!(json["changes"]["files"][1]["mark"], "deleted");
+
+    assert_eq!(json["jobs"]["jobs"][0]["id"], "job-1");
+    assert_eq!(json["jobs"]["jobs"][0]["label"], "cargo test");
+    assert_eq!(json["jobs"]["jobs"][0]["status"], "running");
+    assert_eq!(json["jobs"]["jobs"][0]["started_at"], 1765000000000.0);
+    assert!(json["jobs"]["jobs"][0]["ended_at"].is_null());
+    assert!(json["jobs"]["jobs"][0]["exit_code"].is_null());
+    assert_eq!(json["jobs"]["jobs"][1]["id"], "job-2");
+    assert_eq!(json["jobs"]["jobs"][1]["ended_at"], 1765000001000.0);
+    assert_eq!(json["jobs"]["jobs"][1]["exit_code"], 1.0);
+
+    assert_eq!(json["review"]["effective"], "enabled");
+    assert_eq!(json["review"]["source"], "clone");
+    assert_eq!(json["review"]["global"], "unset");
+    assert_eq!(json["review"]["clone"], "enabled");
+    assert_eq!(json["review"]["state"], "ready");
+    assert_eq!(json["review"]["label"], "Not reviewed yet");
+    assert_eq!(json["review"]["scope"], "Candidate scope unavailable");
+    assert_eq!(json["review"]["change"]["status"], "confirmation-required");
+    assert_eq!(json["review"]["change"]["enabled"], true);
+    assert_eq!(json["review"]["change"]["scope"], "clone");
+    assert_eq!(json["review"]["change"]["title"], "Turn on review?");
+    assert_eq!(
+        json["review"]["change"]["message"],
+        "Writes the clone setting."
+    );
+    assert!(
+        json["review"]["change"].get("token").is_none(),
+        "the confirmation token never leaves Rust"
+    );
+
+    // The other chat is still empty: the panel never leaks from the background.
+    let other = detail_json(&holder, &second);
+    assert!(other.get("changes").is_none());
+    assert!(other.get("jobs").is_none());
+    assert!(other.get("review").is_none());
+
+    // Switch the window to the first chat: the desktop panel is the very same
+    // projection the phone carries.
+    holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+    let desktop = holder.view().panel;
+    assert_eq!(
+        json["changes"],
+        serde_json::to_value(&desktop.changes).expect("changes serialize")
+    );
+    assert_eq!(
+        json["jobs"],
+        serde_json::to_value(&desktop.jobs).expect("jobs serialize")
+    );
+    assert_eq!(
+        json["review"],
+        serde_json::to_value(&desktop.review).expect("review serialize")
+    );
+    let first_view = detail(&holder, &first).expect("the first chat is served");
+    assert_eq!(first_view.changes, desktop.changes);
+    assert_eq!(first_view.jobs, desktop.jobs);
+    assert_eq!(first_view.review, desktop.review);
+    let second_view = detail(&holder, &second).expect("the second chat is served");
+    assert!(second_view.changes.is_none(), "absent changes read as none");
+    assert!(second_view.jobs.is_none(), "absent jobs read as none");
+    assert!(second_view.review.is_none(), "absent review reads as none");
+
+    // A payload written before these fields existed still deserializes whole,
+    // with all three read as none (the PWA's older snapshots keep working).
+    let mut legacy = json.clone();
+    let object = legacy.as_object_mut().expect("a snapshot is an object");
+    object.remove("changes");
+    object.remove("jobs");
+    object.remove("review");
+    let legacy: PhoneChatDetailView =
+        serde_json::from_value(legacy).expect("an older snapshot is still a whole chat detail");
+    assert!(legacy.changes.is_none());
+    assert!(legacy.jobs.is_none());
+    assert!(legacy.review.is_none());
 }

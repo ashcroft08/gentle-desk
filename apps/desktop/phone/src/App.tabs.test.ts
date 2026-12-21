@@ -1,5 +1,5 @@
-// The conversation screen's tab switches (phone-tab-keep S1, S2, T1): Chat,
-// Tareas and Agentes are views of ONE open chat, so switching between them keeps
+// The conversation screen's tab switches (phone-tab-keep S1, S2, T1; pwa-parity
+// S9): Chat, Tareas, Agentes and Panel are views of ONE open chat, so switching between them keeps
 // the held snapshot, the stream and the header, and leaves every view's rendered
 // body mounted. Only another route move drops the snapshot and reopens.
 
@@ -78,7 +78,31 @@ const TODO = todoView({
 })
 
 function snapshot(row = ROW, items = ITEMS, tasks = TASKS, todo = TODO): string {
-  return JSON.stringify(detail(row, { items, agents: tasks, todo }))
+  return JSON.stringify(
+    detail(row, {
+      items,
+      agents: tasks,
+      todo,
+      changes: {
+        roots: [{ label: 'gentle-desk' }],
+        files: [{ path: 'phone/src/views.ts', mark: 'modified', added: 2, deleted: 1 }],
+        count: 1,
+        added: 2,
+        deleted: 1,
+        truncated: false,
+        counts_pending: false,
+      },
+      jobs: { jobs: [] },
+      review: {
+        effective: 'disabled',
+        source: 'default',
+        clone: 'unset',
+        global: 'unset',
+        label: 'Sin revisión',
+        state: 'idle',
+      },
+    }),
+  )
 }
 
 beforeEach(() => {
@@ -138,12 +162,12 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
       context: 'Curriculum \u00b7 Claude Sonnet 5.5',
       status: 'En línea',
     })
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
 
     await tab('Tareas 1/5')
     expect(window.location.hash).toBe('#/chat/chat-one/tasks')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
     expect(screen.getByRole('progressbar', { name: '1 de 5' })).toBeTruthy()
     expect(screen.getByText('Read it')).toBeTruthy()
     expect(document.querySelector('.pwa-task-current')?.textContent).toContain('Wire it')
@@ -153,8 +177,18 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     await tab('Agentes 3')
     expect(window.location.hash).toBe('#/chat/chat-one/agents')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
     expect(screen.getByRole('heading', { name: 'En marcha' })).toBeTruthy()
+    expect(streams).toHaveLength(opened)
+    expect(stream.stopped).toBe(false)
+
+    await tab('Panel')
+    expect(window.location.hash).toBe('#/chat/chat-one/panel')
+    expect(chatHeader()).toEqual(before)
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
+    expect(screen.getByRole('heading', { name: 'Cambios' })).toBeTruthy()
+    expect(screen.getByText('phone/src/views.ts')).toBeTruthy()
+    expect(screen.getByText('Sin trabajos')).toBeTruthy()
     expect(streams).toHaveLength(opened)
     expect(stream.stopped).toBe(false)
 
@@ -174,7 +208,8 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     const box = screen.getByRole('textbox') as HTMLTextAreaElement
     const tasksCard = container.querySelector('.pwa-task-sum') as HTMLElement
     const agentCard = container.querySelector('[data-agent-id="h1"]') as HTMLElement
-    expect(thread && scroller && box && tasksCard && agentCard).toBeTruthy()
+    const panelCard = container.querySelector('.pwa-panel') as HTMLElement
+    expect(thread && scroller && box && tasksCard && agentCard && panelCard).toBeTruthy()
     scroller.scrollTop = 140
 
     await tab('Tareas 1/5')
@@ -185,6 +220,11 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
 
     await tab('Agentes 3')
     expect(agentCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(false)
+    expect(thread.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
+
+    await tab('Panel')
+    expect(panelCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(false)
+    expect(agentCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
     expect(thread.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
 
     await tab('Chat')

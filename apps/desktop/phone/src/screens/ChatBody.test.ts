@@ -22,7 +22,7 @@ beforeEach(() => adoptLanguage('es'))
 
 afterEach(cleanup)
 
-function body(view: 'chat' | 'tasks' | 'agents', chatValue = null as ReturnType<typeof detail> | null, copy = ES, language: 'es' | 'en' = 'es') {
+function body(view: 'chat' | 'tasks' | 'agents' | 'panel', chatValue = null as ReturnType<typeof detail> | null, copy = ES, language: 'es' | 'en' = 'es') {
   return render(ChatBody, {
     view,
     chat: chatValue,
@@ -79,8 +79,8 @@ describe('a chat that is still opening (S6)', () => {
     expect(box.getAttribute('placeholder')).toBe('Write a message...')
   })
 
-  it('shows the loading state on Tareas and Agentes too, never their stale empty text', () => {
-    for (const viewName of ['tasks', 'agents'] as const) {
+  it('shows the loading state on Tareas, Agentes and Panel too, never their stale empty text', () => {
+    for (const viewName of ['tasks', 'agents', 'panel'] as const) {
       body(viewName)
       expect(screen.queryByText(ES.emptyTasks)).toBeNull()
       expect(screen.queryByText(ES.emptyAgents)).toBeNull()
@@ -130,8 +130,8 @@ describe('a chat snapshot whose rows are still pending (S1, S6)', () => {
     expect(box.disabled).toBe(false)
   })
 
-  it('keeps the pending snapshot on tasks and agents too', () => {
-    for (const viewName of ['tasks', 'agents'] as const) {
+  it('keeps the pending snapshot on tasks, agents and panel too', () => {
+    for (const viewName of ['tasks', 'agents', 'panel'] as const) {
       body(viewName, detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [], rows_loaded: false }))
       expect(screen.queryByText(ES.emptyTasks)).toBeNull()
       expect(screen.queryByText(ES.emptyAgents)).toBeNull()

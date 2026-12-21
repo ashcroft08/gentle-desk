@@ -1842,6 +1842,25 @@ pub fn review_change(
     app.chats.state(chat)?.panel.review_change.clone()
 }
 
+/// Sends one review-mode change to ONE chat's child over the same desktop
+/// channel every panel read uses, whichever chat the window is on.
+///
+/// The desktop's Revisión switch passes its foreground chat and the phone's
+/// action passes the chat it named (pwa-parity S9): one rule, so both screens
+/// ask the child for the same request and the same request id.
+pub(crate) fn send_review_change_to(
+    holder: &AppStateHolder,
+    chat: &gentle_app::ChatId,
+    request: gentle_core::rpc::panel::ReviewChangeRequest,
+) {
+    if let Ok(request) = request.panel_request() {
+        holder.deliver_chat_commands(vec![gentle_app::ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: request.command(),
+        }]);
+    }
+}
+
 /// Asks the foreground chat's child to change the receipt-driven-development
 /// switch (the same desktop channel every panel read uses): the first call
 /// answers the confirmation to show a human, and `confirm_review_mode` resends
@@ -1857,46 +1876,49 @@ pub fn send_review_change(
         .as_deref()
         .and_then(gentle_app::ChatId::of_text)
     {
-        if let Ok(request) = request.panel_request() {
-            holder.deliver_chat_commands(vec![gentle_app::ChatCommand::Send {
-                chat,
-                rpc: request.command(),
-            }]);
-        }
+        send_review_change_to(holder, &chat, request);
     }
     view
 }
 
-/// The confirmed resend of the last review-mode change: the token is the one
-/// the child's `confirmation_required` answer carried, held in the foreground
-/// chat's panel state and never shown to the page. Without a pending
-/// confirmation this asks nothing.
-pub fn send_review_confirmation(holder: &AppStateHolder) -> ViewState {
-    let view = holder.view();
-    let Some(chat) = view
-        .foreground_chat
-        .as_deref()
-        .and_then(gentle_app::ChatId::of_text)
-    else {
-        return view;
-    };
+/// Resends ONE chat's pending review-mode change with the token its child's
+/// `confirmation_required` answer carried, held in that chat's panel state and
+/// never shown to the page. Without a pending confirmation this asks nothing.
+pub(crate) fn send_review_confirmation_to(holder: &AppStateHolder, chat: &gentle_app::ChatId) {
     let Some(gentle_core::rpc::panel::ReviewChangeOutcome::Confirmation {
         enabled,
         scope,
         token,
         ..
-    }) = review_change(holder, &chat)
+    }) = review_change(holder, chat)
     else {
-        return view;
+        return;
     };
-    send_review_change(
+    send_review_change_to(
         holder,
+        chat,
         gentle_core::rpc::panel::ReviewChangeRequest {
             enabled,
             scope,
             token: Some(token),
         },
-    )
+    );
+}
+
+/// The confirmed resend of the foreground chat's last review-mode change: the
+/// token is the one the child's `confirmation_required` answer carried, held in
+/// the foreground chat's panel state and never shown to the page. Without a
+/// pending confirmation this asks nothing.
+pub fn send_review_confirmation(holder: &AppStateHolder) -> ViewState {
+    let view = holder.view();
+    if let Some(chat) = view
+        .foreground_chat
+        .as_deref()
+        .and_then(gentle_app::ChatId::of_text)
+    {
+        send_review_confirmation_to(holder, &chat);
+    }
+    view
 }
 
 /// Changes the receipt-driven-development switch for one scope (the Revisión
@@ -2012,7 +2034,7 @@ mod tests {
     //! would hand a caller, and those are what is asserted.
 
     use gentle_app::{ChatCommand, ChatId, Input, Intent};
-    use gentle_core::rpc::RpcEvent;
+    use gentle_core::rpc::{decode_line, Decoded, RpcEvent};
 
     use super::*;
 
@@ -2051,6 +2073,23 @@ mod tests {
     /// The panel requests of one fold's chat commands.
     fn panel_requests(commands: &[ChatCommand]) -> Vec<serde_json::Value> {
         commands.iter().filter_map(panel_request).collect()
+    }
+
+    /// One desk-rpc response the child pushes in a `setWidget` frame.
+    fn panel_answer(request_id: &str, data: serde_json::Value) -> RpcEvent {
+        let payload = serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+            "requestId": request_id, "ok": true,
+            "data": data,
+        });
+        let raw = serde_json::json!({
+            "type": "extension_ui_request", "id": "ui-review", "method": "setWidget",
+            "widgetKey": "gentle-desktop-rpc", "widgetLines": [payload.to_string()],
+        });
+        match decode_line(&raw.to_string()) {
+            Decoded::Event(event) => event,
+            Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+        }
     }
 
     /// A holder with `FIRST` open and confirmed, ready for a turn's events.
@@ -2278,6 +2317,103 @@ mod tests {
         assert!(
             panel_requests(&commands).is_empty(),
             "only a settled turn refetches: {commands:?}"
+        );
+    }
+
+    #[test]
+    fn the_desktop_review_switch_keeps_asking_the_foreground_chat_and_resends_its_token() {
+        use gentle_core::rpc::panel::{ReviewChangeOutcome, ReviewChangeRequest, ReviewScope};
+
+        let (holder, chat) = opened();
+        let sent = armed(&holder);
+
+        let view = send_review_change(
+            &holder,
+            ReviewChangeRequest {
+                enabled: true,
+                scope: ReviewScope::Clone,
+                token: None,
+            },
+        );
+        assert_eq!(view.foreground_chat.as_deref(), Some(chat.as_str()));
+        let commands = lock(&sent).clone();
+        assert_eq!(commands.len(), 1, "{commands:?}");
+        let request = panel_request(&commands[0]).expect("the review ask is a desk request");
+        assert_eq!(request["method"], "set_review_mode");
+        assert_eq!(request["requestId"], "desk-review-set-1");
+        assert_eq!(
+            request["params"],
+            serde_json::json!({"enabled": true, "scope": "clone"})
+        );
+        assert!(matches!(
+            &commands[0],
+            ChatCommand::Send { chat: asked, .. } if *asked == chat
+        ));
+
+        // The child's confirmation answer lands in the foreground chat's panel.
+        let answer = panel_answer(
+            "desk-review-set-1",
+            serde_json::json!({
+                "status": "confirmation_required",
+                "enabled": true,
+                "scope": "clone",
+                "confirmation": {
+                    "title": "Turn on review?",
+                    "message": "Writes it.",
+                    "token": "tok-1"
+                }
+            }),
+        );
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: answer,
+        });
+        assert!(matches!(
+            review_change(&holder, &chat),
+            Some(ReviewChangeOutcome::Confirmation { .. })
+        ));
+        lock(&sent).clear();
+
+        let _ = send_review_confirmation(&holder);
+        let commands = lock(&sent).clone();
+        assert_eq!(commands.len(), 1, "{commands:?}");
+        let request = panel_request(&commands[0]).expect("the confirmation is a desk request");
+        assert_eq!(request["method"], "set_review_mode");
+        assert_eq!(request["requestId"], "desk-review-set-2");
+        assert_eq!(
+            request["params"],
+            serde_json::json!({
+                "enabled": true,
+                "scope": "clone",
+                "confirmationToken": "tok-1"
+            })
+        );
+        assert!(matches!(
+            &commands[0],
+            ChatCommand::Send { chat: asked, .. } if *asked == chat
+        ));
+    }
+
+    #[test]
+    fn a_review_click_with_no_foreground_chat_asks_nothing() {
+        use gentle_core::rpc::panel::{ReviewChangeRequest, ReviewScope};
+
+        let holder = AppStateHolder::default();
+        let sent = armed(&holder);
+        let view = send_review_change(
+            &holder,
+            ReviewChangeRequest {
+                enabled: false,
+                scope: ReviewScope::Global,
+                token: None,
+            },
+        );
+        assert!(view.foreground_chat.is_none());
+        let _ = send_review_confirmation(&holder);
+        assert!(
+            lock(&sent).is_empty(),
+            "no chat asks nothing: {:?}",
+            lock(&sent)
         );
     }
 

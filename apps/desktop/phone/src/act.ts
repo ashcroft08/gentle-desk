@@ -71,6 +71,12 @@ export type ActRequest =
   | { kind: 'queueTake'; chat: string; id: number }
   /** Drop one queued prompt of the chat (pwa-parity S7). */
   | { kind: 'queueDrop'; chat: string; id: number }
+  /** Ask the chat's child to turn the review mode on or off for one scope
+   *  (pwa-parity S9). The child's answer rides the next chat snapshot. */
+  | { kind: 'reviewMode'; chat: string; enabled: boolean; scope: 'clone' | 'global' }
+  /** Confirm the review-mode change the child asked a human to approve (S9):
+   *  the token stays on the computer, so the phone sends only the chat. */
+  | { kind: 'reviewConfirm'; chat: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the

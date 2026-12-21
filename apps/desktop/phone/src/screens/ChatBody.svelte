@@ -14,6 +14,7 @@
   import Agents from './Agents.svelte'
   import ChatLoading from './ChatLoading.svelte'
   import ChatScreen from './Chat.svelte'
+  import Panel from './Panel.svelte'
   import Tasks from './Tasks.svelte'
 
   let {
@@ -78,5 +79,8 @@
       {copy}
       onOpen={openAgent}
     />
+  </div>
+  <div class="pwa-view" hidden={view !== 'panel'}>
+    <Panel detail={chat} {language} {now} />
   </div>
 {/if}

@@ -50,6 +50,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] !== 'chat' || parts[1] === undefined) return INBOX
   const chat = parts[1]
   if (parts[2] === 'tasks') return { kind: 'chat', chat, view: 'tasks' }
+  if (parts[2] === 'panel') return { kind: 'chat', chat, view: 'panel' }
   if (parts[2] !== 'agents') return { kind: 'chat', chat, view: 'chat' }
   const agent = parts[3]
   if (agent === undefined) return { kind: 'chat', chat, view: 'agents' }
@@ -66,11 +67,9 @@ export function routeHash(route: Route): string {
     case 'saved':
       return `#/history/${encode(route.session)}`
     case 'chat':
-      return route.view === 'agents'
-        ? `#/chat/${encode(route.chat)}/agents`
-        : route.view === 'tasks'
-          ? `#/chat/${encode(route.chat)}/tasks`
-          : `#/chat/${encode(route.chat)}`
+      return route.view === 'chat'
+        ? `#/chat/${encode(route.chat)}`
+        : `#/chat/${encode(route.chat)}/${route.view}`
     case 'agent':
       return `#/chat/${encode(route.chat)}/agents/${encode(route.agent)}`
   }

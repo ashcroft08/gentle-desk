@@ -52,6 +52,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use gentle_core::rpc::panel::ReviewScope;
 use gentle_core::rpc::UiAnswer;
 
 use crate::contract::DialogAnswer;
@@ -119,6 +120,13 @@ pub enum Kind {
     /// `POST /<prefix>/api/chat/effort` (pwa-parity S6): set the chat's
     /// thinking level.
     ChatEffort,
+    /// `POST /<prefix>/api/review/mode` (pwa-parity S9): ask one chat's child
+    /// to change the receipt-driven-development switch, exactly as the
+    /// desktop Revisión tab's switch does.
+    ReviewMode,
+    /// `POST /<prefix>/api/review/confirm` (pwa-parity S9): resend the pending
+    /// review-mode change of one chat with its confirmation token.
+    ReviewConfirm,
     /// `POST /<prefix>/api/queue/take` (pwa-parity S7): take one queued prompt
     /// out and answer its text.
     QueueTake,
@@ -205,6 +213,17 @@ pub enum Action {
     /// Set the open chat's thinking level to `level` (pwa-parity S6), the
     /// desktop's `SelectThinkingLevel` for the chat the phone names.
     ChatEffort { chat: String, level: String },
+    /// Ask the open chat `chat` names to change the receipt-driven-development
+    /// switch (pwa-parity S9), the desktop's own review-mode change for the
+    /// chat the phone names.
+    ReviewMode {
+        chat: String,
+        enabled: bool,
+        scope: ReviewScope,
+    },
+    /// Resend the confirmation-guarded review-mode change of the open chat
+    /// `chat` names (pwa-parity S9): the token stays in that chat's panel.
+    ReviewConfirm { chat: String },
     /// Take the queued prompt `id` out of the open chat `chat` names and answer
     /// its text (pwa-parity S7): the desktop's own `TakeQueuedPrompt`.
     QueueTake { chat: String, id: u32 },
@@ -316,8 +335,9 @@ pub enum Outcome {
     /// the phone draws.
     Workspace { id: String, label: String },
     /// An action was folded and its child commands are on their way (pwa-parity
-    /// S6: the composer's refresh, model and effort asks, whose answers arrive
-    /// in the chat snapshot): `{"ok":true}`.
+    /// S6 and S9: the composer's refresh, model and effort asks, and the
+    /// review-mode change and confirmation, whose answers arrive in the chat
+    /// snapshot): `{"ok":true}`.
     Synced,
     /// A queued prompt was taken out of the chat's queue (pwa-parity S7): the
     /// answer carries its text verbatim so the phone can put it in the composer.
@@ -618,6 +638,25 @@ impl Kind {
                     level: effort.level,
                 })
             }
+            Self::ReviewMode => {
+                let mode: ReviewModeBody = parse(body)?;
+                if mode.chat.chars().any(char::is_control) {
+                    return Err(Refusal::Body);
+                }
+                let scope = ReviewScope::of(&mode.scope).ok_or(Refusal::Body)?;
+                Ok(Action::ReviewMode {
+                    chat: mode.chat,
+                    enabled: mode.enabled,
+                    scope,
+                })
+            }
+            Self::ReviewConfirm => {
+                let confirm: ReviewConfirmBody = parse(body)?;
+                if confirm.chat.chars().any(char::is_control) {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ReviewConfirm { chat: confirm.chat })
+            }
             Self::WorkspaceCreate => {
                 let create: WorkspaceCreateBody = parse(body)?;
                 let name = create.name;
@@ -901,6 +940,24 @@ struct ChatModelBody {
 struct ChatEffortBody {
     chat: String,
     level: String,
+}
+
+/// One `api/review/mode` body (pwa-parity S9): the chat, the wanted switch
+/// state and the stored setting it names (`clone` or `global`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewModeBody {
+    chat: String,
+    enabled: bool,
+    scope: String,
+}
+
+/// One `api/review/confirm` body (pwa-parity S9): the chat whose pending
+/// review-mode change is resent with its confirmation token.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewConfirmBody {
+    chat: String,
 }
 
 /// One `api/queue/take` or `api/queue/drop` body (pwa-parity S7): the chat and

@@ -10,6 +10,7 @@
     label = undefined,
     onClose,
     returnFocus = null,
+    sheetClass = undefined,
     children,
   }: {
     /** The id of the heading that names the dialog. */
@@ -19,6 +20,8 @@
     onClose: () => void
     /** Where focus returns (the button that opened the sheet). */
     returnFocus?: HTMLElement | null
+    /** Extra class on the sheet panel, for a sheet with its own scroll body and footer. */
+    sheetClass?: string
     children: Snippet
   } = $props()
 
@@ -63,7 +66,7 @@
 
 <button class="pwa-scrim" type="button" tabindex="-1" aria-hidden="true" onclick={onClose}></button>
 <div
-  class="pwa-sheet"
+  class="pwa-sheet {sheetClass ?? ''}"
   role="dialog"
   aria-modal="true"
   aria-labelledby={labelledby}

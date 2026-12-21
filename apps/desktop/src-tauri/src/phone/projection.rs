@@ -168,6 +168,9 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
     let thread = state.chats.state(chat);
     let (items, dropped) = window_rows(chat, thread, images);
     let rows_loaded = rows_loaded(state, chat, thread);
+    // The chat's own panel, mapped by the desktop's one rule (pwa-parity S9):
+    // the phone asks for THIS chat's state, whichever chat the window is on.
+    let panel = thread.map(state_view::panel_of).unwrap_or_default();
     PhoneChatDetailView {
         at_ms: now_ms() as f64,
         chat: row(state, chat),
@@ -199,9 +202,12 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         // The very projection the desktop's Tareas tab draws (state-panel S4):
         // one mapping for both screens, so a phone never counts a list the
         // window counts differently (phone-todo S1).
-        todo: thread
-            .and_then(|chat| chat.panel.todo.as_ref())
-            .map(state_view::todo_view),
+        todo: panel.todo,
+        // The other three panel tabs (pwa-parity S9), in the desktop's own
+        // contract shapes and from this chat's own panel alone.
+        changes: panel.changes,
+        jobs: panel.jobs,
+        review: panel.review,
         composer: composer(state, chat),
         chrome: chrome(state),
     }
