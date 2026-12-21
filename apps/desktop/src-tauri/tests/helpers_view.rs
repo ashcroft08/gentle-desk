@@ -129,24 +129,26 @@ fn one_row_per_helper_carries_its_status_and_the_rules_label() {
         .expect("an open chat has a panel")
         .tasks;
     let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+    // ui-polish S1: stable creation-time newest-first order, with id ascending
+    // as the tie-breaker when every task shares the same createdAt.
     assert_eq!(
         ids,
-        ["r", "w", "q", "f", "d"],
-        "one card per helper, in the order the state keeps them: running, waiting, queued, then finished newest first"
+        ["d", "f", "q", "r", "w"],
+        "one card per helper, in the stable creation order (newest first, id ascending tie-break)"
     );
     let expected = [
+        HelperStatusView::Done,
+        HelperStatusView::Failed,
+        HelperStatusView::Queued,
         HelperStatusView::Running,
         HelperStatusView::Waiting,
-        HelperStatusView::Queued,
-        HelperStatusView::Failed,
-        HelperStatusView::Done,
     ];
     let statuses: Vec<HelperStatusView> = rows.iter().map(|row| row.status).collect();
     assert_eq!(statuses, expected);
     let labels: Vec<&str> = rows.iter().map(|row| row.status_label.as_str()).collect();
     assert_eq!(
         labels,
-        ["running", "waiting", "queued", "failed", "done"],
+        ["done", "failed", "queued", "running", "waiting"],
         "every label is the text rule's"
     );
 }
@@ -179,7 +181,10 @@ fn a_card_carries_the_title_agent_counts_step_and_error_of_its_task() {
 
     let view = holder.view();
     let rows = &view.helpers.expect("a panel").tasks;
-    let running = &rows[0];
+    // ui-polish S1: stable creation order (id ascending tie-break) places the
+    // running task at index 3 and the failed task at index 1.
+    let running = &rows[3];
+    assert_eq!(running.id, "r");
     assert_eq!(running.title, "running helper", "the label is the title");
     assert_eq!(running.agent, "gentle-ai-explore");
     assert_eq!((running.turns, running.tool_calls), (2, 1));
@@ -188,7 +193,8 @@ fn a_card_carries_the_title_agent_counts_step_and_error_of_its_task() {
         "the step is the last call the thread carries (S12), and this helper ran none"
     );
     assert_eq!(running.error, None);
-    let failed = &rows[3];
+    let failed = &rows[1];
+    assert_eq!(failed.id, "f");
     assert_eq!(failed.error.as_deref(), Some("model quota exceeded"));
     assert_eq!(failed.last_step, None);
 }

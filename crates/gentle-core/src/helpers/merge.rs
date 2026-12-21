@@ -16,8 +16,9 @@ use super::types::{HelperStatus, HelperTask};
 ///   filled from `now_ms` unless it already had one; a terminal status is
 ///   never re-derived.
 ///
-/// The result is ordered running, waiting, queued, then finished by end time
-/// (newest first).
+/// The result is ordered by creation time, newest first, with the task id as
+/// a deterministic tie-breaker (ui-polish S1). Order depends only on stable
+/// creation data so status changes and counter updates never move a row.
 pub fn merge_tasks(
     previous: &[HelperTask],
     next: Vec<HelperTask>,
@@ -44,23 +45,13 @@ fn retain(task: &HelperTask, now_ms: Option<u64>) -> HelperTask {
     }
 }
 
-fn order(tasks: Vec<HelperTask>) -> Vec<HelperTask> {
-    let rank = |status: HelperStatus| match status {
-        HelperStatus::Running => 0,
-        HelperStatus::Waiting => 1,
-        HelperStatus::Queued => 2,
-        HelperStatus::Done | HelperStatus::Failed | HelperStatus::Cancelled => 3,
-    };
-    let mut ordered = tasks;
-    // Stable: ties keep the frame's order. A missing end time sorts last.
-    ordered.sort_by(|a, b| {
-        rank(a.status).cmp(&rank(b.status)).then_with(|| {
-            if rank(a.status) == 3 {
-                b.ended_at_ms.cmp(&a.ended_at_ms)
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        })
+fn order(mut tasks: Vec<HelperTask>) -> Vec<HelperTask> {
+    // ui-polish S1: creation time is stable across status/count updates;
+    // ties break by id so equal timestamps still have one deterministic order.
+    tasks.sort_by(|a, b| {
+        b.created_at_ms
+            .cmp(&a.created_at_ms)
+            .then_with(|| a.id.cmp(&b.id))
     });
-    ordered
+    tasks
 }
