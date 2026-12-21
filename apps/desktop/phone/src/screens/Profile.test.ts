@@ -149,11 +149,22 @@ describe('the Profile tab read-only content', () => {
 
     expect(screen.getAllByText(ES.profiles.modes['full-delegation']).length).toBe(1)
     expect(screen.getByText(ES.profiles.modes.organic)).toBeTruthy()
-    expect(screen.getByText(`${ES.profiles.controlledLabel}: ${ES.profiles.controlledOn}`)).toBeTruthy()
-    expect(screen.getByText(`${ES.profiles.controlledLabel}: ${ES.profiles.controlledOff}`)).toBeTruthy()
-    expect(screen.getByText(ES.profiles.agents(['orchestrator', 'worker']))).toBeTruthy()
-    expect(screen.getByText(ES.profiles.chains(['*']))).toBeTruthy()
-    expect(screen.getByText(ES.profiles.chains(['worker']))).toBeTruthy()
+    expect(screen.getByText(ES.profiles.controlledOn)).toBeTruthy()
+    expect(screen.getByText(ES.profiles.controlledOff)).toBeTruthy()
+    expect(screen.getByText(ES.profiles.agentCount(2))).toBeTruthy()
+    expect(screen.getByText(ES.profiles.agentCount(1))).toBeTruthy()
+    expect(screen.getAllByText(ES.profiles.chainCount(1))).toHaveLength(2)
+    const details = [...document.querySelectorAll<HTMLDetailsElement>('.pwa-profile-detail')]
+    expect(details).toHaveLength(2)
+    expect(details[0].open).toBe(false)
+    expect(within(details[0]).getByText(ES.profiles.details)).toBeTruthy()
+    expect(within(details[0]).getByText(ES.profiles.agents(['orchestrator', 'worker']))).toBeTruthy()
+    expect(within(details[0]).getByText(ES.profiles.chains(['*']))).toBeTruthy()
+    expect(within(details[1]).getByText(ES.profiles.chains(['worker']))).toBeTruthy()
+    await fireEvent.click(within(details[0]).getByText(ES.profiles.details))
+    await tick()
+    expect(details[0].open).toBe(true)
+    expect(screen.getByRole('button', { name: ES.refresh }).getAttribute('title')).toBe(ES.refresh)
 
     expect(screen.getByText(ES.pins.layer('repo'))).toBeTruthy()
     expect(screen.getByText(ES.pins.layer('local'))).toBeTruthy()
@@ -166,7 +177,7 @@ describe('the Profile tab read-only content', () => {
       expect(button.textContent?.trim() ?? '').not.toMatch(editOnly)
     }
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
   })
 
   it('says the chat uses the default profile, or has none, and notes failed stores', async () => {
@@ -218,14 +229,17 @@ describe('the Profile tab apply flow', () => {
     await settle()
     expect(calls.seen).toEqual([{ kind: 'profileRefresh', chat: 'chat-one' }])
 
-    const fast = screen.getByRole('radio', { name: 'fast' })
-    expect(fast.getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: 'team' }).getAttribute('aria-checked')).toBe('false')
+    const picker = screen.getByRole('combobox', { name: ES.chooseProfile }) as HTMLSelectElement
+    expect(picker.value).toBe('fast')
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.getByRole('radio', { name: ES.apply.useInChat }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: ES.apply.makeDefault }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(ES.apply.useInChatNote)).toBeTruthy()
 
-    await fireEvent.click(screen.getByRole('radio', { name: 'team' }))
-    await fireEvent.click(
-      screen.getByRole('radio', { name: new RegExp(ES.apply.makeDefault) }),
-    )
+    await fireEvent.change(picker, { target: { value: 'team' } })
+    await fireEvent.click(screen.getByRole('radio', { name: ES.apply.makeDefault }))
+    await tick()
+    expect(screen.getByText(ES.apply.makeDefaultNote)).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: ES.applyAction }))
     await settle()
 
@@ -255,6 +269,9 @@ describe('the Profile tab apply flow', () => {
       expect((radio as HTMLButtonElement).disabled).toBe(true)
     }
     expect(
+      (screen.getByRole('combobox', { name: ES.chooseProfile }) as HTMLSelectElement).disabled,
+    ).toBe(true)
+    expect(
       (screen.getByRole('button', { name: ES.applying }) as HTMLButtonElement).disabled,
     ).toBe(true)
 
@@ -268,6 +285,9 @@ describe('the Profile tab apply flow', () => {
     calls.finish(2)
     await settle()
     expect((screen.getByRole('button', { name: ES.applyAction }) as HTMLButtonElement).disabled).toBe(false)
+    expect(
+      (screen.getByRole('combobox', { name: ES.chooseProfile }) as HTMLSelectElement).disabled,
+    ).toBe(false)
   })
 
   it('shows the child answer and notice only from the snapshot, verbatim or localized', async () => {
@@ -332,6 +352,12 @@ describe('the Profile tab confirmation', () => {
     expect(within(dialog).getByText(CONFIRMATION.title)).toBeTruthy()
     expect(within(dialog).getByText(CONFIRMATION.message)).toBeTruthy()
     expect(document.body.textContent ?? '').not.toMatch(/token/i)
+    expect(within(dialog).getByRole('button', { name: ES.apply.confirmAccept }).className).toContain(
+      'pwa-profile-primary',
+    )
+    expect(within(dialog).getByRole('button', { name: ES.apply.confirmCancel }).className).toContain(
+      'pwa-profile-quietbtn',
+    )
 
     await fireEvent.click(within(dialog).getByRole('button', { name: ES.apply.confirmAccept }))
     await settle()
@@ -410,6 +436,7 @@ describe('the Profile tab loading, empty and retry states', () => {
     expect(screen.getByRole('alert').textContent).toBe(ES.failures.network)
     const retry = screen.getByRole('button', { name: ES.refresh }) as HTMLButtonElement
     expect(retry.disabled).toBe(false)
+    expect(retry.getAttribute('title')).toBe(ES.refresh)
 
     await fireEvent.click(retry)
     await settle()

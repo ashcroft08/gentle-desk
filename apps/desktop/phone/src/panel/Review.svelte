@@ -6,6 +6,7 @@
   import type { PanelReviewView_Serialize as ReviewView } from '../../../src/phone/contract'
   import { reviewStatus } from '../../../src/panel/format'
   import type { Act, ActRequest } from '../act'
+  import IconButton from '../chrome/IconButton.svelte'
   import type { PanelWords } from './copy'
 
   let {
@@ -77,7 +78,7 @@
 </script>
 
 {#if review === null}
-  <p class="pwa-empty">{copy.emptyReview}</p>
+  <p class="pwa-panel-empty">{copy.emptyReview}</p>
 {:else}
   <div class="pwa-panel-review">
     {#if status !== null}
@@ -99,14 +100,12 @@
         <div class="pwa-panel-row">
           <span class="pwa-panel-row-label">{row.label}</span>
           <span class="pwa-panel-state">{copy.review.states[row.state]}</span>
-          <button
-            class="pwa-panel-btn"
-            type="button"
+          <IconButton
+            icon={row.state === 'enabled' ? 'x' : 'check'}
+            label={row.state === 'enabled' ? copy.review.disable : copy.review.enable}
             disabled={sending}
             onclick={() => toggle(row.key, row.state)}
-          >
-            {row.state === 'enabled' ? copy.review.disable : copy.review.enable}
-          </button>
+          />
         </div>
       {/each}
       <p class="pwa-panel-hint">{copy.review.hint}</p>
@@ -119,7 +118,12 @@
           <p class="pwa-panel-confirm-title">{change.title ?? ''}</p>
           <p class="pwa-panel-confirm-msg">{change.message ?? ''}</p>
           <div class="pwa-panel-confirm-row">
-            <button class="pwa-panel-btn" type="button" disabled={sending} onclick={confirm}>
+            <button
+              class="pwa-panel-btn pwa-panel-primary"
+              type="button"
+              disabled={sending}
+              onclick={confirm}
+            >
               {copy.review.confirm}
             </button>
             <button

@@ -2,7 +2,7 @@
 // section, every action's exact route/body and re-read, busy disabling, refusal
 // sentences, push device ids, export download and import validation.
 import '../../../src/test-support/dom-env'
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PhoneSettingsView_Serialize as View } from '../../../src/phone/contract'
@@ -174,10 +174,14 @@ describe('loading the safe settings (T13b)', () => {
       expect(screen.getByRole('region', { name })).toBeTruthy()
     }
     expect((screen.getByLabelText(ES.appearance.themeLabel) as HTMLSelectElement).value).toBe('dark')
-    expect((screen.getByLabelText(ES.appearance.fontLabel) as HTMLSelectElement).value).toBe('system')
+    const fontSelect = screen.getByLabelText(ES.appearance.fontLabel) as HTMLSelectElement
+    expect(fontSelect.value).toBe('system')
+    expect(within(fontSelect).getByRole('option', { name: 'Del sistema' })).toBeTruthy()
     expect((screen.getByLabelText(ES.appearance.sizeLabel) as HTMLSelectElement).value).toBe('100')
     expect((screen.getByLabelText(ES.language.label) as HTMLSelectElement).value).toBe('es')
-    expect((screen.getByLabelText(ES.notifications.label) as HTMLSelectElement).value).toBe('when-unfocused')
+    const notifications = screen.getByLabelText(ES.notifications.label) as HTMLSelectElement
+    expect(notifications.value).toBe('when-unfocused')
+    expect(within(notifications).getByRole('option', { name: 'Ventana inactiva' })).toBeTruthy()
     expect((screen.getByLabelText(ES.terminal.shell) as HTMLSelectElement).value).toBe('auto')
     expect((screen.getByLabelText(ES.editor.markdown) as HTMLSelectElement).value).toBe('preview')
     expect(screen.getByText('anthropic')).toBeTruthy()
@@ -277,7 +281,9 @@ describe('every action posts its exact body and re-reads the settings', () => {
     await fireEvent.click(screen.getByRole('switch', { name: ES.terminal.blink }))
     await settle()
     expect(JSON.parse(calls.at(-2)?.init?.body as string)).toEqual({ ...view().terminal, shell: 'pwsh', cursor_blink: false })
-    await fireEvent.click(screen.getAllByRole('button', { name: ES.reset })[0])
+    const resets = screen.getAllByRole('button', { name: ES.reset })
+    expect(resets[0].getAttribute('title')).toBe(ES.reset)
+    await fireEvent.click(resets[0])
     await settle()
     expect(calls.at(-2)?.url).toBe('api/settings/terminal/reset')
     expect(calls.at(-2)?.init?.body).toBe('{}')
@@ -302,13 +308,16 @@ describe('every action posts its exact body and re-reads the settings', () => {
     expect(calls.at(-1)?.url).toBe('api/settings')
 
     const remove = screen.getAllByRole('button', { name: ES.phone.remove })[0]
+    expect(remove.getAttribute('title')).toBe(ES.phone.remove)
     await fireEvent.click(remove)
     await settle()
     expect(calls.at(-2)?.url).toBe('api/settings/push/remove')
     expect(calls.at(-2)?.init?.body).toBe('{"id":"Android · Chrome|1765000000000"}')
     expect(screen.queryByText('Android · Chrome')).toBeNull()
 
-    await fireEvent.click(screen.getByRole('button', { name: ES.phone.test }))
+    const testButton = screen.getByRole('button', { name: ES.phone.test })
+    expect(testButton.getAttribute('title')).toBe(ES.phone.test)
+    await fireEvent.click(testButton)
     await settle()
     expect(calls.at(-2)?.url).toBe('api/settings/push/test')
     expect(calls.at(-2)?.init?.body).toBe('{}')
@@ -408,7 +417,11 @@ describe('safe data export and import', () => {
       downloads.push({ download: this.download, href: this.href })
     })
     await mount()
-    await fireEvent.click(screen.getByRole('button', { name: ES.data.export }))
+    const exportButton = screen.getByRole('button', { name: ES.data.export })
+    expect(exportButton.getAttribute('title')).toBe(ES.data.export)
+    expect(exportButton.textContent).toContain(ES.data.exportShort)
+    expect(exportButton.querySelector('svg')).not.toBeNull()
+    await fireEvent.click(exportButton)
     await settle()
 
     expect(calls.at(-1)?.url).toBe('api/settings/export')
@@ -424,6 +437,7 @@ describe('safe data export and import', () => {
   it('posts a valid JSON file, re-reads settings and shows the imported notice', async () => {
     serving(server())
     await mount()
+    expect(screen.getByText(ES.data.importShort)).toBeTruthy()
     const input = screen.getByLabelText(ES.data.import) as HTMLInputElement
     const file = new File([JSON.stringify(DOC)], 'settings.json', { type: 'application/json' })
     await fireEvent.change(input, { target: { files: [file] } })
@@ -475,6 +489,16 @@ describe('the screen speaks English too', () => {
       expect(screen.getByRole('region', { name })).toBeTruthy()
     }
     expect(screen.getByLabelText(EN.appearance.themeLabel)).toBeTruthy()
+    expect(
+      within(screen.getByLabelText(EN.appearance.fontLabel)).getByRole('option', {
+        name: 'System default',
+      }),
+    ).toBeTruthy()
+    expect(
+      within(screen.getByLabelText(EN.notifications.label)).getByRole('option', {
+        name: 'Window inactive',
+      }),
+    ).toBeTruthy()
     expect(screen.getByText(EN.phone.note)).toBeTruthy()
     expect(screen.getByText(EN.data.importNote)).toBeTruthy()
   })

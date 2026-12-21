@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { EditorPrefsView, MarkdownModeView } from '../../../src/phone/contract'
+  import IconButton from '../chrome/IconButton.svelte'
   import Card from './Card.svelte'
   import type { SettingsCopy } from './copy'
   import { FONT_PX, HIGHLIGHT_PRESETS_KB, MARKDOWN_VIEWS, TAB_SIZES, withPreset } from './options'
@@ -66,5 +67,5 @@
     </select>
   </label>
   <p class="pwa-settings-note">{copy.editor.highlightNote}</p>
-  <button class="pwa-settings-btn" type="button" disabled={disabled} onclick={onReset}>{copy.reset}</button>
+  <IconButton icon="restart" label={copy.reset} disabled={disabled} onclick={onReset} />
 </Card>

@@ -33,7 +33,7 @@ export interface SettingsCopy {
   editor: { markdown: string; markdownViews: Record<'preview' | 'split' | 'edit', string>; font: string; fontOption: (n: number) => string; tab: string; tabOption: (n: number) => string; wrap: string; highlight: string; highlightOption: (n: number) => string; highlightNote: string; note: string }
   phone: { pushLabel: string; pushOn: string; pushOff: string; note: string; devices: string; noDevices: string; created: (when: string) => string; lastPush: (when: string) => string; lastResult: (what: string, when: string) => string; noPushYet: string; outcomes: Record<PhonePushOutcomeView, string>; networks: Record<PhonePushNetworkView, string>; remove: string; test: string; deviceGone: string }
   account: { note: string; statuses: Record<ProviderStatusView, string>; noProviders: string }
-  data: { export: string; exportNote: string; exportBusy: string; exported: string; exportFailed: string; import: string; importNote: string; importBusy: string; imported: string; importInvalid: string; importFailed: string }
+  data: { export: string; exportShort: string; exportNote: string; exportBusy: string; exported: string; exportFailed: string; import: string; importShort: string; importNote: string; importBusy: string; imported: string; importInvalid: string; importFailed: string }
   actionFailed: { network: string; tooMany: string; unavailable: string; refused: string; gone: string }
 }
 
@@ -50,10 +50,10 @@ function build(language: LanguageView, own: Omit<SettingsCopy, 'appearance' | 'n
       fontLabel: language === 'es' ? 'Tipografía' : 'Font',
       sizeLabel: language === 'es' ? 'Tamaño de letra de la app' : 'App font size',
       themes: themeLabelsCopy(language),
-      families: fonts.families,
+      families: { ...fonts.families, system: language === 'es' ? 'Del sistema' : 'System default' },
       sizes: fonts.steps,
     },
-    notifications: { label: notes.group, whenUnfocused: notes.whenUnfocused, off: notes.off },
+    notifications: { label: notes.group, whenUnfocused: language === 'es' ? 'Ventana inactiva' : 'Window inactive', off: notes.off },
     terminal: {
       shell: term.shellGroup,
       shells: term.shells,
@@ -126,11 +126,13 @@ const EN_OWN: Omit<SettingsCopy, 'appearance' | 'notifications' | 'terminal' | '
   },
   data: {
     export: 'Export settings',
+    exportShort: 'Export',
     exportNote: 'Downloads a JSON file with your safe preferences.',
     exportBusy: 'Exporting\u2026',
     exported: 'Settings exported.',
     exportFailed: 'Could not export the settings.',
     import: 'Import settings',
+    importShort: 'Import',
     importNote: 'Import changes safe preferences only: never workspaces, phone settings or window state.',
     importBusy: 'Importing\u2026',
     imported: 'Settings imported.',
@@ -177,11 +179,13 @@ const ES_OWN: typeof EN_OWN = {
   },
   data: {
     export: 'Exportar ajustes',
+    exportShort: 'Exportar',
     exportNote: 'Descarga un archivo JSON con tus preferencias seguras.',
     exportBusy: 'Exportando\u2026',
     exported: 'Ajustes exportados.',
     exportFailed: 'No se pudieron exportar los ajustes.',
     import: 'Importar ajustes',
+    importShort: 'Importar',
     importNote: 'La importaci\u00f3n solo cambia preferencias seguras: nunca workspaces, tel\u00e9fono ni ventana.',
     importBusy: 'Importando\u2026',
     imported: 'Ajustes importados.',

@@ -67,12 +67,27 @@ describe('the profile tab copy', () => {
     expect(en.bound.fromSession(null)).toBe("Bound from this chat's session file.")
     expect(es.profiles.modes['full-delegation']).toBe('Delegación completa')
     expect(en.profiles.modes.organic).toBe('Organic')
+    expect(es.profiles.agentCount(1)).toBe('1 agente')
+    expect(es.profiles.agentCount(2)).toBe('2 agentes')
+    expect(en.profiles.agentCount(1)).toBe('1 agent')
+    expect(en.profiles.agentCount(2)).toBe('2 agents')
+    expect(es.profiles.chainCount(1)).toBe('1 cadena')
+    expect(es.profiles.chainCount(2)).toBe('2 cadenas')
+    expect(en.profiles.chainCount(1)).toBe('1 chain')
+    expect(en.profiles.chainCount(2)).toBe('2 chains')
+    expect(es.profiles.details).toBe('Ver detalle')
+    expect(en.profiles.details).toBe('Show details')
   })
 
   it('fills every plain word in both languages with nothing left from the other', () => {
     const es = profileCopy('es')
     const en = profileCopy('en')
     const keys = ['loading', 'refreshing', 'refresh', 'empty', 'applyAction', 'applying', 'editNote', 'unsavedNote', 'chooseProfile', 'chooseMode'] as const
+    for (const key of ['details'] as const) {
+      expect(es.profiles[key], key).not.toBe(en.profiles[key])
+      expect(es.profiles[key].trim(), key).not.toBe('')
+      expect(en.profiles[key].trim(), key).not.toBe('')
+    }
     for (const key of keys) {
       expect(es[key], key).not.toBe(en[key])
       expect(es[key].trim(), key).not.toBe('')

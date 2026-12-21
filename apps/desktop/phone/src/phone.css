@@ -124,6 +124,38 @@ body {
   stroke-linecap: round;
 }
 
+/* The shared 44px icon action for secondary phone controls. */
+.pwa-ibtn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pwa-ibtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pwa-ibtn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.pwa-ibtn-danger {
+  color: var(--danger);
+}
+
 /* The inbox's notification bell (T9): 44px target, green dot only when active. */
 .pwa-bell {
   position: relative;
@@ -1531,9 +1563,9 @@ body {
   outline: none;
 }
 
-/* The tuning sheet's own scroll body and pinned footer (the GPUI PWA's sheet
+/* The tuning sheet's own scroll body and pinned header (the GPUI PWA's sheet
    pattern): labels and lists scroll once inside .pwa-tune-body, so no list
-   shrinks into a half row, and the footer buttons stay out of the scroll. */
+   shrinks into a half row, and the header actions stay out of the scroll. */
 .pwa-sheet-tune {
   overflow: hidden;
 }
@@ -1561,9 +1593,15 @@ body {
   margin-top: 8px;
 }
 
-.pwa-tune-acts {
-  display: grid;
-  gap: 8px;
+.pwa-tune-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pwa-tune-head .pwa-sheet-t {
+  margin-right: auto;
+  font-size: 15px;
 }
 
 .pwa-grip {
@@ -2886,20 +2924,27 @@ body {
    pwa-parity S9: the chat's Cambios, Trabajos and Revisión on the phone, in
    cards that follow the Tareas tab's shape and the 44px touch target. */
 .pwa-panel {
-  padding: 0 16px 24px;
+  padding: 0 16px 20px;
 }
 
 .pwa-panel-sec {
-  margin-top: 16px;
+  margin-top: 10px;
 }
 
 .pwa-panel-h {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.pwa-panel-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .pwa-panel-card {
@@ -2946,8 +2991,8 @@ body {
 .pwa-panel-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 0;
+  gap: 6px;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -2956,7 +3001,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface2);
@@ -2982,7 +3027,7 @@ body {
 }
 
 .pwa-panel-job {
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface2);
@@ -3009,7 +3054,7 @@ body {
 .pwa-panel-review {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pwa-panel-line {
@@ -3018,7 +3063,7 @@ body {
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface2);
@@ -3039,8 +3084,8 @@ body {
 .pwa-panel-switch {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface2);
@@ -3072,8 +3117,12 @@ body {
 
 .pwa-panel-state {
   margin-right: auto;
-  color: var(--faint);
-  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .pwa-panel-btn {
@@ -3099,6 +3148,12 @@ body {
   color: var(--muted);
 }
 
+.pwa-panel-btn.pwa-panel-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
 .pwa-panel-hint {
   margin: 0;
   color: var(--faint);
@@ -3109,7 +3164,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--warning);
   border-radius: 10px;
   background: var(--surface);
@@ -3410,32 +3465,35 @@ body {
    pwa-parity S11, T13b: mobile cards reusing the existing tokens and rows, 44px
    targets, and the inbox's settings row under the history row. */
 .pwa-settings {
-  padding: 0 16px 24px;
+  padding: 0 16px 20px;
 }
 
 .pwa-settings-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0 0 14px;
-  padding: 14px;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
 }
 
 .pwa-settings-h {
   margin: 0;
-  font-size: 15px;
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .pwa-settings-sub {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
@@ -3443,20 +3501,22 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-height: 44px;
   color: var(--text);
   font-size: 13px;
 }
 
 .pwa-settings-field > span {
+  flex: 0 1 auto;
   min-width: 0;
   color: var(--muted);
 }
 
 .pwa-settings-select {
+  flex: 1;
   min-width: 0;
-  max-width: 60%;
+  max-width: none;
   min-height: 44px;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -3574,9 +3634,12 @@ body {
 }
 
 .pwa-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   align-self: flex-start;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface2);
@@ -3587,13 +3650,20 @@ body {
   cursor: pointer;
 }
 
+.pwa-settings-btn[data-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .pwa-settings-file {
-  min-width: 0;
-  max-width: 60%;
-  min-height: 44px;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
 }
 
 .pwa-settings-ok {
@@ -3616,30 +3686,30 @@ body {
    pwa-parity S11, T13c: the chat's own read-only profile view and its apply
    controls, reusing the Settings cards and records and the 44px touch target. */
 .pwa-profile {
-  padding: 0 16px 24px;
+  padding: 0 16px 20px;
 }
 
 .pwa-profile-bar {
   display: flex;
   justify-content: flex-end;
-  padding: 8px 0 0;
+  padding: 0 0 4px;
 }
 
 .pwa-profile-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 14px;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
 }
 
 .pwa-profile-h {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3666,8 +3736,8 @@ body {
 .pwa-profile-quiet {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .pwa-profile-edit {
@@ -3681,7 +3751,7 @@ body {
 .pwa-profile-pins {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3690,11 +3760,42 @@ body {
 .pwa-profile-item {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px;
+  gap: 4px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface2);
+}
+
+.pwa-profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pwa-profile-chip {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.pwa-profile-detail {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.pwa-profile-detail summary {
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.pwa-profile-detail .pwa-profile-quiet {
+  margin-top: 4px;
+  font-size: 11.5px;
 }
 
 .pwa-profile-tag {
@@ -3709,16 +3810,19 @@ body {
 .pwa-profile-pinrow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: var(--surface2);
 }
 
 .pwa-profile-pinlabel {
   flex: none;
-  width: 84px;
+  width: 72px;
   color: var(--faint);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -3727,7 +3831,7 @@ body {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .pwa-profile-pinname {
@@ -3738,51 +3842,69 @@ body {
 .pwa-profile-apply {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.pwa-profile-picks {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
-.pwa-profile-pick {
+.pwa-profile-field {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 8px 12px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.pwa-profile-field > span {
+  flex: none;
+  color: var(--muted);
+}
+
+.pwa-profile-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--surface2);
   color: var(--text);
   font: inherit;
-  text-align: left;
-  cursor: pointer;
+  font-size: 13px;
 }
 
-.pwa-profile-pick[aria-checked='true'] {
-  border-color: var(--accent);
-  background: var(--tint);
-}
-
-.pwa-profile-pick:disabled {
-  opacity: 0.55;
+.pwa-profile-select:disabled {
+  opacity: 0.5;
   cursor: default;
 }
 
-.pwa-profile-pickname {
-  font-size: 14px;
-  font-weight: 600;
+.pwa-profile-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
-.pwa-profile-picknote {
+.pwa-profile-mode {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-profile-mode[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--text);
+}
+
+.pwa-profile-mode:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .pwa-profile-btn {
@@ -3842,9 +3964,9 @@ body {
 .pwa-profile-confirm {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 12px;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 10px;
   border: 1px solid var(--warning);
   border-radius: 12px;
   background: var(--surface);
@@ -3853,15 +3975,15 @@ body {
 .pwa-profile-confirm-title {
   margin: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .pwa-profile-confirm-msg {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.45;
   white-space: pre-wrap;
 }
 

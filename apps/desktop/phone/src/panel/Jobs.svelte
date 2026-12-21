@@ -25,7 +25,7 @@
 </script>
 
 {#if jobs === null || rows.length === 0}
-  <p class="pwa-empty">{copy.emptyJobs}</p>
+  <p class="pwa-panel-empty">{copy.emptyJobs}</p>
 {:else}
   <ul class="pwa-panel-list">
     {#each rows as job (job.id)}

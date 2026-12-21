@@ -27,8 +27,11 @@ export interface ProfileScreenCopy {
   }
   profiles: {
     empty: string
+    details: string
     agents: (names: string[]) => string
     chains: (names: string[]) => string
+    agentCount: (count: number) => string
+    chainCount: (count: number) => string
     modeLabel: string
     modes: Record<OrchestratorModeView, string>
     controlledLabel: string
@@ -91,7 +94,10 @@ const ENGLISH: ProfileScreenCopy = {
   },
   profiles: {
     empty: 'No profiles are defined.',
+    details: 'Show details',
     agents: (names) => summarise(names, 'No agents.', '1 agent', 'agents'),
+    agentCount: (count) => `${count} ${count === 1 ? 'agent' : 'agents'}`,
+    chainCount: (count) => `${count} ${count === 1 ? 'chain' : 'chains'}`,
     chains: (names) =>
       summarise(
         names.map((name) => (name === '*' ? '* profile-wide' : name)),
@@ -155,7 +161,10 @@ const SPANISH: ProfileScreenCopy = {
   },
   profiles: {
     empty: 'No hay perfiles definidos.',
+    details: 'Ver detalle',
     agents: (names) => summarise(names, 'Sin agentes.', '1 agente', 'agentes'),
+    agentCount: (count) => `${count} ${count === 1 ? 'agente' : 'agentes'}`,
+    chainCount: (count) => `${count} ${count === 1 ? 'cadena' : 'cadenas'}`,
     chains: (names) =>
       summarise(
         names.map((name) => (name === '*' ? '* de todo el perfil' : name)),

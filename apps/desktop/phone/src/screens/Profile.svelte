@@ -9,6 +9,7 @@
     PhoneProfileApplyConfirmationView as Confirmation,
   } from '../../../src/phone/contract'
   import { perform, type Act, type Failure } from '../act'
+  import IconButton from '../chrome/IconButton.svelte'
   import ApplyForm from '../profile/ApplyForm.svelte'
   import ConfirmBox from '../profile/Confirm.svelte'
   import { profileCopy } from '../profile/copy'
@@ -162,15 +163,11 @@
   {#if profile === null}
     <div class="pwa-profile-card">
       <p class="pwa-profile-quiet" role="status">{refreshing ? copy.loading : copy.empty}</p>
-      <button class="pwa-profile-btn" type="button" disabled={refreshing} onclick={retry}>
-        {refreshing ? copy.refreshing : copy.refresh}
-      </button>
+      <IconButton icon="restart" label={refreshing ? copy.refreshing : copy.refresh} disabled={refreshing} onclick={retry} />
     </div>
   {:else}
     <div class="pwa-profile-bar">
-      <button class="pwa-profile-btn" type="button" disabled={refreshing} onclick={retry}>
-        {refreshing ? copy.refreshing : copy.refresh}
-      </button>
+      <IconButton icon="restart" label={refreshing ? copy.refreshing : copy.refresh} disabled={refreshing} onclick={retry} />
     </div>
     <Sections {profile} {copy} />
     <section class="pwa-profile-card" aria-labelledby="pwa-profile-apply">

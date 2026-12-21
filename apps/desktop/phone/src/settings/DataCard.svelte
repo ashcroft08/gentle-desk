@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../../src/icons/Icon.svelte'
   import Card from './Card.svelte'
   import type { SettingsCopy } from './copy'
 
@@ -26,12 +27,15 @@
 
 <Card title={copy.sections.data}>
   <p class="pwa-settings-note">{copy.data.exportNote}</p>
-  <button class="pwa-settings-btn" type="button" disabled={disabled} onclick={onExport}>
-    {busy === 'export' ? copy.data.exportBusy : copy.data.export}
+  <button class="pwa-settings-btn" type="button" aria-label={copy.data.export}
+    title={copy.data.export} disabled={disabled} onclick={onExport}>
+    <Icon name="file" size={18} />
+    <span>{busy === 'export' ? copy.data.exportBusy : copy.data.exportShort}</span>
   </button>
   <p class="pwa-settings-note">{copy.data.importNote}</p>
-  <label class="pwa-settings-field">
-    <span>{copy.data.import}</span>
+  <label class="pwa-settings-btn" data-disabled={disabled}>
+    <Icon name="folder-open" size={18} />
+    <span>{copy.data.importShort}</span>
     <input class="pwa-settings-file" type="file" accept=".json,application/json"
       aria-label={copy.data.import} disabled={disabled} onchange={picked} />
   </label>

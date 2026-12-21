@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LanguageView, PhonePushSettingsView_Serialize as PushView } from '../../../src/phone/contract'
+  import IconButton from '../chrome/IconButton.svelte'
   import Card from './Card.svelte'
   import type { SettingsCopy } from './copy'
   import { deviceLines, pushDeviceId } from './device'
@@ -45,13 +46,15 @@
               <p class="pwa-settings-note">{line}</p>
             {/each}
           </div>
-          <button class="pwa-settings-btn" type="button" disabled={disabled || id === null}
-            onclick={() => { if (id !== null) onRemove(id) }}>{copy.phone.remove}</button>
+          <IconButton
+            icon="trash"
+            label={copy.phone.remove}
+            disabled={disabled || id === null}
+            onclick={() => { if (id !== null) onRemove(id) }}
+          />
         </li>
       {/each}
     </ul>
   {/if}
-  <button class="pwa-settings-btn" type="button" disabled={disabled} onclick={onTest}>
-    {copy.phone.test}
-  </button>
+  <IconButton icon="send" label={copy.phone.test} disabled={disabled} onclick={onTest} />
 </Card>
