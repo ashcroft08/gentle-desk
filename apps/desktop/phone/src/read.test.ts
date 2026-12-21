@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { savedThread, savedView, savedRow } from '../../src/test-support/phone'
-import { get, savedThreadOf, savedViewOf } from './read'
+import { asSearch, get, savedThreadOf, savedViewOf, searchViewOf } from './read'
 
 /** One call the fake was handed. */
 interface Call {
@@ -65,10 +65,14 @@ describe('one read of one route', () => {
 
   it('reads a refusal and a dropped connection as their own failures', async () => {
     answering(503, 'the computer is not ready for the phone yet')
-    expect(await get('api/session?id=abc')).toEqual({ ok: false, failure: 'refused' })
+    expect(await get('api/session?id=abc')).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 503,
+    })
 
     answering(500, 'boom')
-    expect(await get('api/saved')).toEqual({ ok: false, failure: 'refused' })
+    expect(await get('api/saved')).toEqual({ ok: false, failure: 'refused', status: 500 })
 
     unreachable()
     expect(await get('api/saved')).toEqual({ ok: false, failure: 'network' })
@@ -116,5 +120,51 @@ describe('what a snapshot has to be', () => {
     // pwa-parity S4: the transcript is read backwards in pages, so no file is
     // "too long" any more and the retired state is not accepted.
     expect(savedThreadOf(savedThread(savedRow('a'), { state: 'TooLong' as never }))).toBeNull()
+  })
+})
+
+describe('the workspace code search shape (pwa-parity S10, T11)', () => {
+  const MATCH = { path: 'src/a.ts', line: 3, column: 5, snippet: 'const alpha = 1' }
+  const SEARCH = { matches: [MATCH], count: 1, truncated: false }
+
+  it('accepts the server answer and refuses anything else', () => {
+    expect(searchViewOf(SEARCH)).toEqual(SEARCH)
+    expect(searchViewOf({ matches: [], count: 0, truncated: true })).toEqual({
+      matches: [],
+      count: 0,
+      truncated: true,
+    })
+    for (const bad of [
+      null,
+      [],
+      { ...SEARCH, matches: 'nope' },
+      { ...SEARCH, matches: [null] },
+      { ...SEARCH, matches: [{ ...MATCH, path: '' }] },
+      { ...SEARCH, matches: [{ ...MATCH, path: 'a'.repeat(1025) }] },
+      { ...SEARCH, matches: [{ ...MATCH, path: 3 }] },
+      { ...SEARCH, matches: [{ ...MATCH, line: 0 }] },
+      { ...SEARCH, matches: [{ ...MATCH, line: 1.5 }] },
+      { ...SEARCH, matches: [{ ...MATCH, line: '3' }] },
+      { ...SEARCH, matches: [{ ...MATCH, column: 0 }] },
+      { ...SEARCH, matches: [{ ...MATCH, column: 2.5 }] },
+      { ...SEARCH, matches: [{ ...MATCH, snippet: 7 }] },
+      { ...SEARCH, matches: [{ ...MATCH, snippet: 'a'.repeat(161) }] },
+      { ...SEARCH, count: '1' },
+      { ...SEARCH, count: -1 },
+      { ...SEARCH, truncated: 'false' },
+      { matches: [], count: 0 },
+    ]) {
+      expect(searchViewOf(bad), JSON.stringify(bad)).toBeNull()
+    }
+  })
+
+  it('keeps a failed read and turns a bad shape into a refusal', () => {
+    const failed = { ok: false as const, failure: 'network' as const }
+    expect(asSearch(failed)).toEqual(failed)
+    expect(asSearch({ ok: true, data: { matches: 'nope' } })).toEqual({
+      ok: false,
+      failure: 'refused',
+    })
+    expect(asSearch({ ok: true, data: SEARCH })).toEqual({ ok: true, data: SEARCH })
   })
 })

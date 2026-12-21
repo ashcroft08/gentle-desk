@@ -23,6 +23,8 @@ import {
   PUSH_UNSUBSCRIBE_URL,
   REVIEW_CONFIRM_URL,
   REVIEW_MODE_URL,
+  SEARCH_URL,
+  searchUrl,
   SEND_URL,
   STOP_URL,
   savedUrl,
@@ -70,6 +72,8 @@ const ALL = [
   TREE_URL,
   FILE_URL,
   FOLDERS_URL,
+  SEARCH_URL,
+  searchUrl('4f2a9c1e5b7d8a3f', 'a b#1'),
   treeUrl('4f2a9c1e5b7d8a3f'),
   fileUrl('4f2a9c1e5b7d8a3f', 'src/a b.ts'),
   foldersUrl(),
@@ -189,5 +193,20 @@ describe("the phone's endpoints", () => {
 
   it('names the adopt workspace write, relatively', () => {
     expect(WORKSPACE_ADOPT_URL).toBe('api/workspace/adopt')
+  })
+
+  // Workspace code search (pwa-parity S10, T11): the opaque workspace id and
+  // the query in a fixed order, both escaped.
+  it('names the search read with encoded workspace and query in a fixed order', () => {
+    expect(SEARCH_URL).toBe('api/search')
+    expect(searchUrl('w1', 'alpha')).toBe('api/search?workspace=w1&q=alpha')
+    expect(searchUrl('a b', 'x#1')).toBe(
+      `api/search?workspace=${encodeURIComponent('a b')}&q=${encodeURIComponent('x#1')}`,
+    )
+    expect(searchUrl('w1', 'a b#ñ')).toBe(
+      `api/search?workspace=w1&q=${encodeURIComponent('a b#ñ')}`,
+    )
+    expect(searchUrl('w1', 'a b#ñ')).not.toContain(' ')
+    expect(searchUrl('w1', 'a b#ñ')).not.toContain('#')
   })
 })

@@ -39,4 +39,42 @@ describe('the files copy', () => {
       expect(copy.fileErrors.missing).not.toBe(copy.treeErrors.missing)
     }
   })
+
+  it('has the code-search mode, states and notes in both languages', () => {
+    const es = filesCopy('es')
+    const en = filesCopy('en')
+
+    expect(es.modeFiles).toBe('Archivos')
+    expect(en.modeFiles).toBe('Files')
+    expect(es.modeCode).toBe('Código')
+    expect(en.modeCode).toBe('Code')
+    expect(es.codeSearchPlaceholder).toBe('Buscar en el código…')
+    expect(en.codeSearchPlaceholder).toBe('Search code…')
+    for (const text of [
+      es.modeLabel,
+      en.modeLabel,
+      es.codeSearchIdle,
+      en.codeSearchIdle,
+      es.codeSearching,
+      en.codeSearching,
+      es.codeNoResults,
+      en.codeNoResults,
+      es.codeFailed,
+      en.codeFailed,
+      es.codeBusy,
+      en.codeBusy,
+    ]) {
+      expect(text.trim()).not.toBe('')
+    }
+    expect(es.codeCount(1)).toBe('1 coincidencia')
+    expect(es.codeCount(3)).toBe('3 coincidencias')
+    expect(en.codeCount(1)).toBe('1 match')
+    expect(en.codeCount(3)).toBe('3 matches')
+    expect(es.codeTruncated(5)).toContain('5')
+    expect(en.codeTruncated(5)).toContain('5')
+    expect(es.codeResultLine(12, 4)).toBe('L12:4')
+    expect(en.codeResultLine(12, 4)).toBe('L12:4')
+    expect(es.codeOpenResult('a.ts', 2)).toContain('a.ts')
+    expect(en.codeOpenResult('a.ts', 2)).toContain('a.ts')
+  })
 })

@@ -3294,3 +3294,114 @@ body {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------------- code search mode (T11)
+   pwa-parity S10: the Files/Code switch, grouped result rows with line:column
+   and a highlighted snippet, and the matched line mark in the read-only viewer. */
+.pwa-search-modes {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.pwa-search-mode {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-search-mode[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.pwa-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pwa-search-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pwa-search-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pwa-search-path {
+  min-width: 0;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pwa-search-groupcount {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pwa-search-hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-search-loc {
+  flex: none;
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-search-snippet {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pwa-search-snippet mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.pwa-code-row-hit {
+  background: var(--tint);
+}
