@@ -83,6 +83,23 @@ fn widget(tasks: &[(&str, &str)]) -> RpcEvent {
     }
 }
 
+/// One desk-rpc response the child pushes as a `setWidget` frame.
+fn desktop_answer(request_id: &str, data: serde_json::Value) -> RpcEvent {
+    let payload = json!({
+        "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+        "requestId": request_id, "ok": true,
+        "data": data,
+    });
+    let raw = json!({
+        "type": "extension_ui_request", "id": "ui-review", "method": "setWidget",
+        "widgetKey": "gentle-desktop-rpc", "widgetLines": [payload.to_string()],
+    });
+    match decode_line(&raw.to_string()) {
+        Decoded::Event(event) => event,
+        Decoded::Unknown(raw) => panic!("not an event: {raw}"),
+    }
+}
+
 /// One running phone bridge over an app that really folds: the holder, the server
 /// the switch would start, the secret, and what the per-chat commands answered.
 struct Phone {
@@ -355,6 +372,14 @@ impl Phone {
     /// The chat the desktop is on.
     fn foreground(&self) -> Option<String> {
         self.holder.view().foreground_chat.clone()
+    }
+
+    /// Folds one desk-rpc response of `path`'s child, as its widget frame would.
+    fn review_answer(&self, path: &str, request_id: &str, data: serde_json::Value) {
+        self.holder.fold_input(Input::ChatEvent {
+            chat: ChatId::of_session(path),
+            event: desktop_answer(request_id, data),
+        });
     }
 }
 
@@ -2460,4 +2485,317 @@ fn a_taken_or_dropped_prompt_is_not_dispatched_when_the_turn_ends() {
         "the taken prompt never goes out: {released:?}"
     );
     assert_eq!(phone.said(B), vec!["segundo".to_owned()]);
+}
+
+// --------------------------------------- panel review mode (pwa-parity S9)
+
+/// The chat and the `/gentle:desktop` request one review command carries.
+fn desktop_request(command: &ChatCommand) -> (ChatId, serde_json::Value) {
+    let ChatCommand::Send { chat, rpc } = command else {
+        panic!("a desk request travels as one chat's prompt: {command:?}");
+    };
+    let message = rpc.prompt_text().expect("the desk request is a prompt");
+    let body = message
+        .strip_prefix("/gentle:desktop ")
+        .expect("the desk channel prefix");
+    let request = serde_json::from_str(body).expect("one JSON envelope");
+    (chat.clone(), request)
+}
+
+#[test]
+fn a_review_mode_post_reaches_the_chat_it_names_and_nothing_else() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let chat_b = ChatId::of_session(B);
+
+    for (enabled, scope) in [(true, "clone"), (false, "global")] {
+        let answer = phone.post(
+            "/api/review/mode",
+            &format!(r#"{{"chat":"{b}","enabled":{enabled},"scope":"{scope}"}}"#),
+        );
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+        assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+        let commands = phone.taken();
+        assert_eq!(commands.len(), 1, "one request, to one child: {commands:?}");
+        let (chat, request) = desktop_request(&commands[0]);
+        assert_eq!(
+            chat, chat_b,
+            "the named chat's child, never the foreground one"
+        );
+        assert_eq!(request["method"], "set_review_mode");
+        assert_eq!(request["requestId"], "desk-review-set-1");
+        assert_eq!(
+            request["params"],
+            serde_json::json!({"enabled": enabled, "scope": scope})
+        );
+        assert_eq!(
+            phone.foreground().as_deref(),
+            Some(Phone::id(A).as_str()),
+            "the window keeps the chat it was on"
+        );
+    }
+}
+
+#[test]
+fn a_review_confirm_resends_the_pending_change_of_that_chat_only() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let chat_b = ChatId::of_session(B);
+    phone.review_answer(
+        B,
+        "desk-panel-get_review_mode-1",
+        json!({
+            "effective": "enabled",
+            "source": "clone",
+            "scopes": {"global": "unset", "clone": "enabled"}
+        }),
+    );
+    phone.review_answer(
+        B,
+        "desk-review-set-1",
+        json!({
+            "status": "confirmation_required",
+            "enabled": true,
+            "scope": "clone",
+            "confirmation": {
+                "title": "Turn on review?",
+                "message": "Writes the clone setting.",
+                "token": "token-secret-1"
+            }
+        }),
+    );
+    let snapshot = phone.snapshot(B);
+    assert_eq!(
+        snapshot["review"]["change"]["status"],
+        "confirmation-required"
+    );
+    assert_eq!(snapshot["review"]["change"]["title"], "Turn on review?");
+    assert!(
+        snapshot["review"]["change"].get("token").is_none(),
+        "the confirmation token never leaves Rust"
+    );
+    assert!(
+        phone.snapshot(A).get("review").is_none(),
+        "the other chat's panel is untouched"
+    );
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "folding the answer sends nothing"
+    );
+
+    let answer = phone.post("/api/review/confirm", &format!(r#"{{"chat":"{b}"}}"#));
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert_eq!(body_of(&answer), r#"{"ok":true}"#);
+    assert!(!answer.contains("token-secret-1"), "`{answer}`");
+    let commands = phone.taken();
+    assert_eq!(commands.len(), 1, "one confirmed resend: {commands:?}");
+    let (chat, request) = desktop_request(&commands[0]);
+    assert_eq!(chat, chat_b);
+    assert_eq!(request["method"], "set_review_mode");
+    assert_eq!(request["requestId"], "desk-review-set-2");
+    assert_eq!(
+        request["params"],
+        json!({"enabled": true, "scope": "clone", "confirmationToken": "token-secret-1"})
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn a_review_confirm_or_mode_with_nothing_pending_asks_the_child_nothing() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let confirm = phone.post("/api/review/confirm", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&confirm), 200, "`{confirm}`");
+    assert_eq!(body_of(&confirm), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "no pending confirmation asks nothing"
+    );
+
+    phone.review_answer(
+        B,
+        "desk-review-set-1",
+        json!({"status": "applied", "enabled": true, "scope": "clone", "changed": true}),
+    );
+    assert_eq!(phone.taken(), Vec::new());
+    let after = phone.post("/api/review/confirm", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&after), 200, "`{after}`");
+    assert_eq!(body_of(&after), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "an applied change leaves no confirmation to resend"
+    );
+}
+
+#[test]
+fn review_routes_are_post_only_and_no_near_miss_is_a_route() {
+    let phone = Phone::start();
+    let headers = phone.headers(&[], &[], "");
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for tail in ["/api/review/mode", "/api/review/confirm"] {
+        let get = phone.ask(&request("GET", &phone.path(tail), &pairs));
+        assert_eq!(status_of(&get), 405, "GET `{tail}`: `{get}`");
+        assert_eq!(body_of(&get), "this path does not take that method");
+        let head = phone.ask(&request("HEAD", &phone.path(tail), &pairs));
+        assert_eq!(status_of(&head), 405, "HEAD `{tail}`: `{head}`");
+        assert_eq!(body_of(&head), "", "HEAD carries no body");
+    }
+    let body = format!(
+        r#"{{"chat":"{}","enabled":true,"scope":"clone"}}"#,
+        Phone::id(B)
+    );
+    for tail in [
+        "/api/review/modes",
+        "/api/review/confirm/",
+        "/api/reviews/mode",
+        "/api/review",
+        "/api/review/mode%2Fx",
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn review_bodies_are_strict_and_control_bytes_are_refused() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let b = Phone::id(B);
+    let mode_cases = [
+        json!({"chat": b, "enabled": true, "scope": "repo"}),
+        json!({"chat": b, "enabled": true}),
+        json!({"chat": b, "scope": "clone"}),
+        json!({"enabled": true, "scope": "clone"}),
+        json!({"chat": b, "enabled": true, "scope": "clone", "extra": 1}),
+        json!({"chat": b, "enabled": "true", "scope": "clone"}),
+        json!({"chat": 1, "enabled": true, "scope": "clone"}),
+        json!({"chat": b, "enabled": true, "scope": null}),
+        json!({"chat": b, "enabled": true, "scope": "cl\u{0000}ne"}),
+        json!({"chat": "a\u{0000}b", "enabled": true, "scope": "clone"}),
+        json!({"chat": "a\u{0007}b", "enabled": true, "scope": "global"}),
+    ];
+    for body in mode_cases {
+        let text = body.to_string();
+        let answer = phone.post("/api/review/mode", &text);
+        assert_eq!(status_of(&answer), 400, "`{text}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    for raw in [
+        format!(r#"{{"chat":"{b}","chat":"{b}","enabled":true,"scope":"clone"}}"#),
+        format!(r#"{{"chat":"{b}","enabled":true,"scope":"clone","scope":"global"}}"#),
+        format!(r#"{{"chat":"{b}","enabled":true,"scope":"clone"}} x"#),
+    ] {
+        let answer = phone.post("/api/review/mode", &raw);
+        assert_eq!(status_of(&answer), 400, "`{raw}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+
+    let confirm_cases = [
+        json!({}),
+        json!({"chat": b, "extra": 1}),
+        json!({"chat": 1}),
+        json!({"chat": "a\u{0000}b"}),
+        json!({"chat": "a\u{0085}b"}),
+    ];
+    for body in confirm_cases {
+        let text = body.to_string();
+        let answer = phone.post("/api/review/confirm", &text);
+        assert_eq!(status_of(&answer), 400, "`{text}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    for raw in [
+        format!(r#"{{"chat":"{b}","chat":"{b}"}}"#),
+        format!(r#"{{"chat":"{b}"}} x"#),
+    ] {
+        let answer = phone.post("/api/review/confirm", &raw);
+        assert_eq!(status_of(&answer), 400, "`{raw}`: `{answer}`");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn review_routes_answer_a_bare_404_for_an_unknown_chat() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let missing = Phone::id("C:/dev/gentle/nope.json");
+    for (tail, body) in [
+        (
+            "/api/review/mode",
+            format!(r#"{{"chat":"{missing}","enabled":true,"scope":"clone"}}"#),
+        ),
+        ("/api/review/confirm", format!(r#"{{"chat":"{missing}"}}"#)),
+    ] {
+        let answer = phone.post(tail, &body);
+        assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert_eq!(phone.taken(), Vec::new());
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn review_routes_share_the_action_budget_and_the_admission_layers() {
+    // The budget is one for every action: two spends (a review mode and another
+    // action) leave the third request answered 429 with nothing run.
+    let phone = Phone::with(Limits {
+        action_burst: 2,
+        action_refill: Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    let b = Phone::id(B);
+    let mode = format!(r#"{{"chat":"{b}","enabled":true,"scope":"clone"}}"#);
+    let first = phone.post("/api/review/mode", &mode);
+    assert_eq!(status_of(&first), 200, "`{first}`");
+    let second = phone.post("/api/stop", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&second), 200, "`{second}`");
+    phone.taken();
+    let third = phone.post("/api/review/confirm", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&third), 429, "`{third}`");
+    assert_eq!(body_of(&third), "too many actions at once");
+    assert_eq!(phone.taken(), Vec::new());
+
+    // The whole admission pipeline gates the review routes as it gates every
+    // other action: not one refused request reaches the app.
+    let phone = Phone::start();
+    for (tail, body) in [
+        ("/api/review/mode", mode.clone()),
+        ("/api/review/confirm", format!(r#"{{"chat":"{b}"}}"#)),
+    ] {
+        let no_evidence = phone.post_with(tail, &body, &[], &["Sec-Fetch-Site"]);
+        assert_eq!(status_of(&no_evidence), 403, "`{tail}`: `{no_evidence}`");
+        let wrong_type = phone.post_with(tail, &body, &[("Content-Type", "text/plain")], &[]);
+        assert_eq!(status_of(&wrong_type), 415, "`{tail}`: `{wrong_type}`");
+        let no_length = phone.post_with(tail, &body, &[], &["Content-Length"]);
+        assert_eq!(status_of(&no_length), 411, "`{tail}`: `{no_length}`");
+        let not_owner = phone.post_with(
+            tail,
+            &body,
+            &[("Tailscale-User-Login", "someone-else@example.com")],
+            &[],
+        );
+        assert_eq!(status_of(&not_owner), 403, "`{tail}`: `{not_owner}`");
+    }
+    assert_eq!(phone.taken(), Vec::new());
 }

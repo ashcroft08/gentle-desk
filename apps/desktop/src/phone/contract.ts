@@ -443,6 +443,259 @@ export type MessageView_Serialize = {
 	images: ImageView[],
 };
 
+/**  The letter one changed file's row draws (S5), the shell's own status letters. */
+export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
+/**  A status this build does not know: drawn as `?`, never dropped. */
+"other";
+
+/**
+ *  The Cambios tab (S5): the worktree line, the file count and the two column
+ *  totals, then one row per file.
+ */
+export type PanelChangesView = {
+	roots: PanelRootView[],
+	files: PanelFileView[],
+	count: number,
+	added: number,
+	deleted: number,
+	/**  The child capped its file list. */
+	truncated: boolean,
+	/**  Some line counts are still being read, so a zero may be a "not yet". */
+	counts_pending: boolean,
+};
+
+/**
+ *  One changed file of the Cambios tab (S5): its path relative to the root that
+ *  holds it, the letter its status draws, and its two line counts.
+ */
+export type PanelFileView = {
+	path: string,
+	mark: PanelChangeMark,
+	added: number,
+	deleted: number,
+};
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView = PanelJobView_Serialize | PanelJobView_Deserialize;
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView_Deserialize = {
+	id: string,
+	label: string,
+	/**  The child's own status word: `running`, `exited`, `stopped` or `failed`. */
+	status: string,
+	/**
+	 *  Epoch milliseconds the job started at, which the page formats in the
+	 *  reader's own locale. An `f64` for the reason
+	 *  [`ThinkingItemView::duration_ms`] gives: the bindings refuse a 64-bit
+	 *  integer on the wire, and an epoch millisecond is exact in a double.
+	 */
+	started_at: number | null,
+	/**  Epoch milliseconds it ended at, `None` while it runs. */
+	ended_at?: number | null,
+	/**
+	 *  The code it exited with, `None` when the child recorded none - which is
+	 *  not a zero.
+	 */
+	exit_code?: number | null,
+};
+
+/**  One background job of the Trabajos tab (S6), display only. */
+export type PanelJobView_Serialize = {
+	id: string,
+	label: string,
+	/**  The child's own status word: `running`, `exited`, `stopped` or `failed`. */
+	status: string,
+	/**
+	 *  Epoch milliseconds the job started at, which the page formats in the
+	 *  reader's own locale. An `f64` for the reason
+	 *  [`ThinkingItemView::duration_ms`] gives: the bindings refuse a 64-bit
+	 *  integer on the wire, and an epoch millisecond is exact in a double.
+	 */
+	started_at: number | null,
+	/**  Epoch milliseconds it ended at, `None` while it runs. */
+	ended_at: number | null,
+	/**
+	 *  The code it exited with, `None` when the child recorded none - which is
+	 *  not a zero.
+	 */
+	exit_code: number | null,
+};
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView = PanelJobsView_Serialize | PanelJobsView_Deserialize;
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView_Deserialize = {
+	jobs: PanelJobView_Deserialize[],
+};
+
+/**
+ *  The Trabajos tab (S6): one row per job, running ones first, exactly as the
+ *  child listed them.
+ */
+export type PanelJobsView_Serialize = {
+	jobs: PanelJobView_Serialize[],
+};
+
+/**
+ *  Where the desk's last review-mode change stands (the switch's control in the
+ *  Revisión tab).
+ */
+export type PanelReviewChangeStatus = 
+/**
+ *  The child asks the human to confirm: show `title` and `message` verbatim
+ *  and resend the change with `confirm_review_mode` only after approval.
+ */
+"confirmation-required" | 
+/**
+ *  The switch was written (or already had that value): `changed` says
+ *  whether the mode moved, and the mode is in the review fields beside it.
+ */
+"applied" | 
+/**
+ *  The child refused or the request could not be made: `error` is its code
+ *  (`review_mode_busy`, `review_unavailable`, `invalid_request`, ...).
+ */
+"refused";
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView = PanelReviewChangeView_Serialize | PanelReviewChangeView_Deserialize;
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView_Deserialize = {
+	status: PanelReviewChangeStatus,
+	/**  The state that was asked for, when the answer names it. */
+	enabled?: boolean | null,
+	/**  The scope that was asked for, when the answer names it. */
+	scope?: PanelReviewScopeView | null,
+	/**  The confirmation dialog's title, verbatim (confirmation_required). */
+	title?: string | null,
+	/**  The confirmation dialog's message, verbatim (confirmation_required). */
+	message?: string | null,
+	/**
+	 *  Whether the re-read mode differs from the state the confirmation was
+	 *  computed from (applied).
+	 */
+	changed?: boolean | null,
+	/**  The child's error code (refused). */
+	error?: string | null,
+};
+
+/**
+ *  The last review-mode change answer, as the Revisión tab draws it. Never
+ *  carries the confirmation token.
+ */
+export type PanelReviewChangeView_Serialize = {
+	status: PanelReviewChangeStatus,
+	/**  The state that was asked for, when the answer names it. */
+	enabled: boolean | null,
+	/**  The scope that was asked for, when the answer names it. */
+	scope: PanelReviewScopeView | null,
+	/**  The confirmation dialog's title, verbatim (confirmation_required). */
+	title: string | null,
+	/**  The confirmation dialog's message, verbatim (confirmation_required). */
+	message: string | null,
+	/**
+	 *  Whether the re-read mode differs from the state the confirmation was
+	 *  computed from (applied).
+	 */
+	changed: boolean | null,
+	/**  The child's error code (refused). */
+	error: string | null,
+};
+
+/**  The receipt-driven-development mode in effect (S7). */
+export type PanelReviewEffective = "enabled" | "disabled" | 
+/**  The child could not read it: the tab draws a dash, never a guess. */
+"unknown";
+
+/**
+ *  The Revisión tab (S7): the mode in effect and the layer it came from, beside
+ *  the live review state the session's sidebar reports (S1).
+ * 
+ *  `state`, `label` and `scope` are the child's own sidebar review state from
+ *  snapshots and `session_snapshot` events. They are additive and optional so a
+ *  payload written before they existed, or a session that never reported one,
+ *  still reads as a whole review mode with its existing meaning.
+ *  One stored review-mode setting (`scopes.global` or `scopes.clone`) as the
+ *  Revisión tab draws it: `enabled`, `disabled`, `unset` (no stored setting at
+ *  that layer) or `unknown`.
+ */
+export type PanelReviewScopeStateView = "enabled" | "disabled" | "unset" | "unknown";
+
+/**  Which stored setting a review-mode change names. */
+export type PanelReviewScopeView = 
+/**  This repository's setting. */
+"clone" | 
+/**  The machine-wide setting. */
+"global";
+
+/**  The layer that decided the review mode (S7). */
+export type PanelReviewSource = "default" | "global" | "clone" | "unknown";
+
+export type PanelReviewView = PanelReviewView_Serialize | PanelReviewView_Deserialize;
+
+export type PanelReviewView_Deserialize = {
+	effective: PanelReviewEffective,
+	source: PanelReviewSource,
+	/**
+	 *  The machine-wide stored setting (`scopes.global`), `unknown` when the
+	 *  child did not report it.
+	 */
+	global?: PanelReviewScopeStateView,
+	/**  This repository's stored setting (`scopes.clone`). */
+	clone?: PanelReviewScopeStateView,
+	/**  The desk's last review-mode change, `None` until it asked for one. */
+	change?: PanelReviewChangeView_Deserialize | null,
+	/**  The child's own sidebar review state word, when it reported one. */
+	state?: string | null,
+	/**  The label the session reports for its review state, verbatim. */
+	label?: string | null,
+	/**  The scope the review covers, when the session reported one. */
+	scope?: string | null,
+};
+
+export type PanelReviewView_Serialize = {
+	effective: PanelReviewEffective,
+	source: PanelReviewSource,
+	/**
+	 *  The machine-wide stored setting (`scopes.global`), `unknown` when the
+	 *  child did not report it.
+	 */
+	global: PanelReviewScopeStateView,
+	/**  This repository's stored setting (`scopes.clone`). */
+	clone: PanelReviewScopeStateView,
+	/**  The desk's last review-mode change, `None` until it asked for one. */
+	change?: PanelReviewChangeView_Serialize,
+	/**  The child's own sidebar review state word, when it reported one. */
+	state?: string,
+	/**  The label the session reports for its review state, verbatim. */
+	label?: string,
+	/**  The scope the review covers, when the session reported one. */
+	scope?: string,
+};
+
+/**
+ *  One worktree root the Cambios tab names (S5): the child's own display label,
+ *  never a path.
+ */
+export type PanelRootView = {
+	label: string,
+};
+
 /**
  *  One task of the panel's Tareas tab (S4): its number, its title, its mark and
  *  the note it carries (the reason a blocked task waits, the active form of a
@@ -781,6 +1034,28 @@ export type PhoneChatDetailView_Deserialize = {
 	 */
 	todo?: PanelTodoView_Deserialize | null,
 	/**
+	 *  The chat's own Cambios tab (pwa-parity S9), projected from the same
+	 *  `panel.changes` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelChangesView`]). `None` until the child answered changes; absent
+	 *  in a payload written before it existed, which reads as none.
+	 */
+	changes?: PanelChangesView | null,
+	/**
+	 *  The chat's own Trabajos tab (pwa-parity S9), projected from the same
+	 *  `panel.jobs` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelJobsView`]). `None` until the child answered jobs; absent in a
+	 *  payload written before it existed, which reads as none.
+	 */
+	jobs?: PanelJobsView_Deserialize | null,
+	/**
+	 *  The chat's own Revisión tab (pwa-parity S9), projected from the same
+	 *  `panel.review` and `panel.review_change` the desktop panel draws and in
+	 *  the desktop's own shapes ([`PanelReviewView`]). `None` until the child
+	 *  answered the review mode or its live review state; absent in a payload
+	 *  written before it existed, which reads as none.
+	 */
+	review?: PanelReviewView_Deserialize | null,
+	/**
 	 *  This chat's composer options and context usage (pwa-parity S6): its
 	 *  model, thinking level, the lists its child offers and its context.
 	 */
@@ -861,6 +1136,28 @@ export type PhoneChatDetailView_Serialize = {
 	 *  items is an empty list, which the phone draws as its empty state.
 	 */
 	todo: PanelTodoView_Serialize | null,
+	/**
+	 *  The chat's own Cambios tab (pwa-parity S9), projected from the same
+	 *  `panel.changes` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelChangesView`]). `None` until the child answered changes; absent
+	 *  in a payload written before it existed, which reads as none.
+	 */
+	changes?: PanelChangesView,
+	/**
+	 *  The chat's own Trabajos tab (pwa-parity S9), projected from the same
+	 *  `panel.jobs` the desktop panel draws and in the desktop's own shapes
+	 *  ([`PanelJobsView`]). `None` until the child answered jobs; absent in a
+	 *  payload written before it existed, which reads as none.
+	 */
+	jobs?: PanelJobsView_Serialize,
+	/**
+	 *  The chat's own Revisión tab (pwa-parity S9), projected from the same
+	 *  `panel.review` and `panel.review_change` the desktop panel draws and in
+	 *  the desktop's own shapes ([`PanelReviewView`]). `None` until the child
+	 *  answered the review mode or its live review state; absent in a payload
+	 *  written before it existed, which reads as none.
+	 */
+	review?: PanelReviewView_Serialize,
 	/**
 	 *  This chat's composer options and context usage (pwa-parity S6): its
 	 *  model, thinking level, the lists its child offers and its context.

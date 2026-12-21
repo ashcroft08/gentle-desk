@@ -815,6 +815,28 @@ pub struct PhoneChatDetailView {
     /// second count. `None` until the child answered a todo; an answer with no
     /// items is an empty list, which the phone draws as its empty state.
     pub todo: Option<PanelTodoView>,
+    /// The chat's own Cambios tab (pwa-parity S9), projected from the same
+    /// `panel.changes` the desktop panel draws and in the desktop's own shapes
+    /// ([`PanelChangesView`]). `None` until the child answered changes; absent
+    /// in a payload written before it existed, which reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub changes: Option<PanelChangesView>,
+    /// The chat's own Trabajos tab (pwa-parity S9), projected from the same
+    /// `panel.jobs` the desktop panel draws and in the desktop's own shapes
+    /// ([`PanelJobsView`]). `None` until the child answered jobs; absent in a
+    /// payload written before it existed, which reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub jobs: Option<PanelJobsView>,
+    /// The chat's own Revisión tab (pwa-parity S9), projected from the same
+    /// `panel.review` and `panel.review_change` the desktop panel draws and in
+    /// the desktop's own shapes ([`PanelReviewView`]). `None` until the child
+    /// answered the review mode or its live review state; absent in a payload
+    /// written before it existed, which reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub review: Option<PanelReviewView>,
     /// This chat's composer options and context usage (pwa-parity S6): its
     /// model, thinking level, the lists its child offers and its context.
     pub composer: PhoneComposerView,

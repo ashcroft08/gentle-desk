@@ -87,6 +87,11 @@
 //!   in that chat's snapshot;
 //! - `POST /<prefix>/api/chat/model` — make one model that chat's model;
 //! - `POST /<prefix>/api/chat/effort` — set that chat's thinking level.
+//! - `POST /<prefix>/api/review/mode` — ask one chat's child to change the
+//!   receipt-driven-development switch (pwa-parity S9), the desktop Revisión
+//!   tab's own action for that chat;
+//! - `POST /<prefix>/api/review/confirm` — resend that chat's pending
+//!   review-mode change with the token held in its panel (pwa-parity S9).
 //! - `POST /<prefix>/api/queue/take` — take one queued prompt out of a chat's
 //!   queue and answer its text (pwa-parity S7);
 //! - `POST /<prefix>/api/queue/drop` — drop one queued prompt of a chat.

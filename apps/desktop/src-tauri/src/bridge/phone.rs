@@ -329,6 +329,15 @@ enum Plan {
     /// for the chat the phone names; the chat is then closed and the session
     /// list refreshed.
     Delete { chat: ChatId },
+    /// The phone's review-mode change (pwa-parity S9): the desktop Revisión
+    /// switch's own request, for the chat the phone names.
+    ReviewMode {
+        chat: ChatId,
+        enabled: bool,
+        scope: gentle_core::rpc::panel::ReviewScope,
+    },
+    /// The phone's confirmed resend of that chat's pending review-mode change.
+    ReviewConfirm { chat: ChatId },
     /// The phone's queued-prompt take or drop (pwa-parity S7): the chat, the
     /// queued prompt's id and whether its text is discarded (`drop`).
     QueueTake { chat: ChatId, id: u32, drop: bool },
@@ -434,6 +443,26 @@ impl AppStateHolder {
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Rename { chat, name } => return self.rename_chat(&chat, &name),
             Plan::Delete { chat } => return self.delete_chat(&chat),
+            Plan::ReviewMode {
+                chat,
+                enabled,
+                scope,
+            } => {
+                super::send_review_change_to(
+                    self,
+                    &chat,
+                    gentle_core::rpc::panel::ReviewChangeRequest {
+                        enabled,
+                        scope,
+                        token: None,
+                    },
+                );
+                return Ok(Outcome::Synced);
+            }
+            Plan::ReviewConfirm { chat } => {
+                super::send_review_confirmation_to(self, &chat);
+                return Ok(Outcome::Synced);
+            }
             Plan::QueueTake { chat, id, drop } => return self.take_queued(&chat, id, drop),
             Plan::WorkspaceCreate { parent, name } => {
                 return self.create_workspace(parent.as_deref(), &name);
@@ -690,6 +719,25 @@ impl AppStateHolder {
                     intent: Intent::SelectThinkingLevelOf { chat, level },
                     fallback: Fallback::Accepted,
                 })
+            }
+            // The phone's review-mode switch and confirmation (pwa-parity S9):
+            // the desktop Revisión tab's own requests, for the open chat the
+            // phone names, so the window never moves to it.
+            Action::ReviewMode {
+                chat,
+                enabled,
+                scope,
+            } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::ReviewMode {
+                    chat,
+                    enabled,
+                    scope,
+                })
+            }
+            Action::ReviewConfirm { chat } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::ReviewConfirm { chat })
             }
             // The phone's queued prompt edit and drop (pwa-parity S7): only an id
             // that is in that chat's queue right now is taken; anything else is

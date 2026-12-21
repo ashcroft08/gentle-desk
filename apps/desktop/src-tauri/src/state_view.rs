@@ -450,13 +450,21 @@ fn branch_of(folder: Option<&FolderView>, branch: Option<BranchView>) -> Option<
 /// and no other's: a chat switch draws the chat the user moved to, and a chat
 /// nothing answered for carries four absent tabs - never another chat's rows.
 fn panel_view(state: &AppState) -> PanelView {
-    let Some(chat) = state
+    state
         .chats
         .foreground()
         .and_then(|chat| state.chats.state(chat))
-    else {
-        return PanelView::default();
-    };
+        .map_or_else(PanelView::default, panel_of)
+}
+
+/// The status panel of ONE chat (status-panel S4-S8; pwa-parity S9), one to one
+/// from that chat's own state.
+///
+/// The desktop asks it for the chat on screen and the phone asks it for any open
+/// chat, whichever the window is on, so both screens project the same rows in the
+/// desktop's own shapes and a chat with nothing answered carries absent tabs -
+/// never another chat's rows.
+pub(crate) fn panel_of(chat: &ChatState) -> PanelView {
     let panel = &chat.panel;
     PanelView {
         todo: panel.todo.as_ref().map(todo_view),
