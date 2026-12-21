@@ -117,6 +117,9 @@ export type ActRequest =
   /** Confirm the chat's pending profile apply (S11, T13c): the confirmation token
    *  stays Rust-side, so the phone sends only the chat. */
   | { kind: 'profileConfirm'; chat: string }
+  /** Draw one D2 diagram on the computer (pwa-parity S12, T14): the source the
+   *  markdown carried and the current appearance. The phone never compiles D2. */
+  | { kind: 'diagram'; source: string; theme: 'light' | 'dark' }
   | SettingsRequest
 
 /**
@@ -173,6 +176,8 @@ export type ActOutcome =
       workspace?: { id: string; label: string }
       /** The text a `queueTake` took out of the queue, verbatim. */
       text?: string
+      /** The SVG a `diagram` action drew on the computer, verbatim. */
+      svg?: string
     }
   | { ok: false; failure: Failure; status: number | null }
 

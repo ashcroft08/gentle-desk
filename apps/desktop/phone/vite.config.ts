@@ -19,10 +19,10 @@ export default defineConfig({
   base: './',
   plugins: [svelte()],
   resolve: {
-    // A reply's d2 blocks arrive as source on the phone: the desktop's diagram
-    // renderer loads the D2 WASM worker, which the phone's CSP forbids and the
-    // phone never draws (it only reads). Swap it for the source-code block so
-    // the D2 runtime never enters the phone bundle.
+    // A reply's d2 blocks on the phone use the phone's own DiagramBlock (S12):
+    // it asks the bridge's POST api/diagram, which renders on the computer's
+    // D2 CLI. Swap out the desktop component so the @d2lang/d2 WASM worker
+    // never enters the phone bundle (the phone's CSP forbids wasm/eval).
     alias: [
       {
         find: /^\.\.\/diagrams\/DiagramBlock\.svelte$/,

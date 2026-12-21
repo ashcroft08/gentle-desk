@@ -175,6 +175,7 @@ mod appearance;
 mod assets;
 mod attachments;
 mod composer;
+mod diagram;
 mod files;
 mod head;
 mod live;
@@ -214,6 +215,11 @@ pub use attachments::{
     MAX_ATTACHMENT_TOTAL,
 };
 pub use composer::{ComposerCatalog, ComposerIndex};
+pub use diagram::{
+    CliOutcome, Diagram, DiagramTheme, RenderCall, DIAGRAM_DEADLINE,
+    MAX_CACHE as MAX_DIAGRAM_CACHE, MAX_IN_FLIGHT as MAX_DIAGRAMS_IN_FLIGHT,
+    MAX_SOURCE_CHARS as MAX_DIAGRAM_SOURCE_CHARS, MAX_SVG_BYTES as MAX_DIAGRAM_SVG_BYTES,
+};
 pub use files::{folders, home, read, relative_path, resolve_in, tree, Resolved, MAX_PATH_BYTES};
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};

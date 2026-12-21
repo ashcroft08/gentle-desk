@@ -66,6 +66,7 @@ use crate::contract::{
 };
 use crate::settings_commands::{self, SettingsFile};
 
+use super::diagram::{DiagramTheme, MAX_SOURCE_CHARS};
 use super::refusal::Refusal;
 use super::settings::Settings;
 use super::upload;
@@ -156,6 +157,9 @@ pub enum Kind {
     QueueTake,
     /// `POST /<prefix>/api/queue/drop` (pwa-parity S7): drop one queued prompt.
     QueueDrop,
+    /// `POST /<prefix>/api/diagram` (pwa-parity S12, T14): render one D2 diagram
+    /// on the computer through the installed D2 CLI, off the connection thread.
+    Diagram,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -291,6 +295,11 @@ pub enum Action {
     /// Drop the queued prompt `id` of the open chat `chat` names (pwa-parity
     /// S7): the same take, its text discarded.
     QueueDrop { chat: String, id: u32 },
+    /// Render one D2 diagram from `source` in `theme` (pwa-parity S12): the
+    /// source already passed the strict body (not blank, at most
+    /// [`MAX_SOURCE_CHARS`], no control byte other than `\n\r\t`). The cell
+    /// renders it through the computer's installed D2 CLI and answers the SVG.
+    Diagram { source: String, theme: DiagramTheme },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -433,6 +442,9 @@ pub enum Outcome {
     /// A queued prompt was taken out of the chat's queue (pwa-parity S7): the
     /// answer carries its text verbatim so the phone can put it in the composer.
     QueuedTaken { text: String },
+    /// One D2 diagram rendered on the computer (pwa-parity S12): the SVG the
+    /// installed CLI printed, bounded by the render cell.
+    Diagram { svg: String },
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -729,6 +741,20 @@ impl Kind {
                         id: queued.id,
                     })
                 }
+            }
+            Self::Diagram => {
+                let diagram: DiagramBody = parse(body)?;
+                let source = diagram.source;
+                if source.trim().is_empty()
+                    || source.chars().count() > MAX_SOURCE_CHARS
+                    || has_control(&source)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::Diagram {
+                    source,
+                    theme: diagram.theme,
+                })
             }
             Self::ChatEffort => {
                 let effort: ChatEffortBody = parse(body)?;
@@ -1080,6 +1106,7 @@ impl Outcome {
             Self::QueuedTaken { text } => {
                 serde_json::json!({ "ok": true, "text": text }).to_string()
             }
+            Self::Diagram { svg } => serde_json::json!({ "ok": true, "svg": svg }).to_string(),
         }
     }
 }
@@ -1223,6 +1250,17 @@ struct ProfileApplyBody {
 struct QueueIdBody {
     chat: String,
     id: u32,
+}
+
+/// One `api/diagram` body (pwa-parity S12, T14): the D2 source and the exact
+/// two theme names (`light` / `dark`). The source's rule is checked in `parse`
+/// (not blank, at most [`MAX_SOURCE_CHARS`], no control byte other than
+/// newline/CR/tab).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiagramBody {
+    source: String,
+    theme: DiagramTheme,
 }
 
 /// Whether a short name (a provider, a model id, a thinking level) is non-blank

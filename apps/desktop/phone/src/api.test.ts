@@ -12,6 +12,7 @@ import {
   CHAT_RENAME_URL,
   CLOSE_URL,
   CONTINUE_URL,
+  DIAGRAM_URL,
   FILE_URL,
   fileUrl,
   FOLDERS_URL,
@@ -79,6 +80,7 @@ const ALL = [
   STOP_URL,
   ANSWER_URL,
   CONTINUE_URL,
+  DIAGRAM_URL,
   AGENT_STOP_URL,
   CHAT_RENAME_URL,
   CHAT_DELETE_URL,
@@ -267,5 +269,9 @@ describe("the phone's endpoints", () => {
     expect(PROFILE_REFRESH_URL).toBe('api/profile/refresh')
     expect(PROFILE_APPLY_URL).toBe('api/profile/apply')
     expect(PROFILE_CONFIRM_URL).toBe('api/profile/confirm')
+  })
+
+  it('names the diagram render route relatively (pwa-parity S12, T14)', () => {
+    expect(DIAGRAM_URL).toBe('api/diagram')
   })
 })

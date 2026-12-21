@@ -1083,7 +1083,8 @@ impl AppStateHolder {
             | Action::ResetEditorPrefs
             | Action::SetPush { .. }
             | Action::RemovePushDevice { .. }
-            | Action::TestPush => Err(Complaint::NotReady),
+            | Action::TestPush
+            | Action::Diagram { .. } => Err(Complaint::NotReady),
         }
     }
 

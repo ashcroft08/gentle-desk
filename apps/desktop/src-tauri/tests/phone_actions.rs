@@ -993,6 +993,7 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         "/api/chat/effort",
         "/api/queue/take",
         "/api/queue/drop",
+        "/api/diagram",
         "/api/profile/refresh",
         "/api/profile/apply",
         "/api/profile/confirm",
