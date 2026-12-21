@@ -1,0 +1,26 @@
+direction: right
+
+user: Desktop user
+panel: TerminalPanel.svelte {
+  strip: TerminalTabStrip.svelte
+  instance: TerminalInstance.svelte (xterm)
+}
+store: terminal-state.svelte.ts
+bridge: Tauri bridge
+pty: terminal_session.rs
+actions: terminal.rs (open_terminal)
+cli: gentle-term (crates/term)
+shell: real shell in PTY / shell command
+
+user -> panel
+user -> cli: prompts
+panel -> store: tabs, create, close
+store -> bridge: terminal_start / write / resize / close
+bridge -> pty: registry sessions
+pty -> shell: spawn in workspace cwd
+pty -> bridge: terminal-output / terminal-exit events
+bridge -> store: events
+store -> panel: bytes to xterm
+user -> actions: open_terminal via bridge
+actions -> shell: visible terminal command
+cli -> shell: gentle-shell --mode rpc

@@ -1,0 +1,23 @@
+direction: right
+
+user: Desktop user
+composer: Composer.svelte {
+  chips: model / effort / context / folder
+  attach: attach.ts + Attachments.svelte
+  voice: voice.ts + voice.svelte.ts
+  draft: draft-state.svelte.ts
+}
+bridge: Tauri bridge
+backend: attachments.rs + images.rs
+app: gentle-app chats
+core: gentle-core voice fold
+child: gentle-shell child
+
+user -> composer
+composer -> bridge: UiIntent SendPrompt / Abort / TakeQueuedPrompt
+composer -> bridge: describe_attachments / attach_images / voice_*
+bridge -> backend: classify paths, read images
+bridge -> app: intents (queue, send)
+bridge -> core: fold voice widget
+core -> child: voice_status / voice_start / ...
+bridge -> composer: ViewState slices (chips, queue, images, voice)

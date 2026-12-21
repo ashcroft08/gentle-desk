@@ -1,0 +1,24 @@
+direction: right
+
+user: Desktop user
+dialog: SettingsDialog.svelte {
+  rail: SettingsRail.svelte
+  pane: SettingsPane.svelte
+}
+panes: Section panes
+snapshot: settings_snapshot.rs
+bridge: Tauri bridge (intents + commands)
+config: app_config / config.json
+machine: machine reads (shell, auth, updates, tools)
+files: pi auth/config files (read only)
+
+user -> dialog
+dialog -> snapshot: settings_snapshot once per open
+snapshot -> machine: bounded probes and reads
+machine -> files: read
+snapshot -> panes: SettingsSnapshot
+panes -> bridge: UiIntent SetTheme / SetFont / SetLanguage / SetNotifications / SetTerminalPrefs / SetEditorPrefs / SetPanelWidths
+panes -> bridge: export_settings / import_settings / open_config_folder
+bridge -> config: apply edit, atomic save
+config -> bridge: loaded config and notice
+bridge -> dialog: ViewState push (live slices)

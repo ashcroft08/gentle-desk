@@ -1,0 +1,14 @@
+shape: sequence_diagram
+
+app: App state fold
+bridge: Bridge push sender
+store: PushStore
+provider: Push service (browser)
+phone: Phone service worker / PWA
+
+app -> bridge: moment needs-you / question / done
+bridge -> store: load subscriptions (only if phone_push on)
+bridge -> provider: encrypted POST (AES128GCM, VAPID)
+provider -> phone: show notification
+provider -> bridge: HTTP status 201 / 404 / 410 / 429 / other
+bridge -> store: record last_result, remove gone device

@@ -1,0 +1,16 @@
+shape: sequence_diagram
+
+web: ReviewSwitch
+bridge: Tauri bridge
+fold: gentle-core panel fold
+child: gentle-shell child
+
+web -> bridge: set_review_mode(enabled, scope)
+bridge -> child: set_review_mode
+child -> bridge: answer status confirmation_required (title, message, token)
+bridge -> fold: fold_panel set_review_mode answer
+bridge -> web: ViewState.panel.review.change (no token)
+web -> bridge: confirm_review_mode
+bridge -> child: set_review_mode with confirmationToken
+child -> bridge: answer status applied or refused
+bridge -> web: ViewState.panel.review.change + re-read mode

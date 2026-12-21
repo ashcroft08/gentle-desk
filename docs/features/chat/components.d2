@@ -1,0 +1,40 @@
+direction: right
+
+user: Desktop user
+
+pane: Chat pane {
+  header: Header.svelte
+  thread: Thread.svelte
+  dialogs: Dialogs.svelte
+  composer: Composer.svelte
+}
+
+bridge: Tauri bridge {
+  intent: dispatch_intent
+  rename: rename_session
+  delete: delete_session
+}
+
+app: gentle-app {
+  chats: chats store and queue
+  intents: chat intents and reduce
+}
+
+core: gentle-core {
+  reducer: chat reducer
+  rpc: RPC codec
+}
+
+child: gentle-shell --mode rpc
+sessions: pi session files
+
+user -> pane
+pane -> bridge: UiIntent / rename / delete
+bridge -> app
+app -> core: reduce_chat
+app -> bridge: ChatCommand
+bridge -> child: JSONL RPC
+child -> bridge: RPC events
+bridge -> app: ChatEvent
+bridge -> sessions: rename / delete
+bridge -> pane: ViewState push

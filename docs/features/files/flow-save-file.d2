@@ -1,0 +1,22 @@
+shape: sequence_diagram
+
+user: Desktop user
+editor: FileEditor.svelte
+content: file-content-ops.ts
+bridge: Tauri bridge
+rust: workspace_files.rs
+tree: ChangesTab
+
+user -> editor: edit text, Save
+editor -> content: keepDraft on input
+editor -> content: save (buffer, eol)
+content -> bridge: workspace_write_file(folder, path, joinEol)
+bridge -> rust: write_file (containment, UTF-8, 512 KiB)
+alt accepted
+  rust -> bridge: WorkspaceWriteView
+  bridge -> content: applySave (base updated, draft dropped, cache updated)
+  content -> tree: onSaved (bump refreshToken)
+else refused
+  rust -> bridge: error reason
+  bridge -> content: save error (draft kept)
+end

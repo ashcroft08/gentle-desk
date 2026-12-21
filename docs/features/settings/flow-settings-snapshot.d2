@@ -1,0 +1,16 @@
+shape: sequence_diagram
+
+web: SettingsDialog
+bridge: Tauri bridge
+snap: settings_snapshot::gather
+machine: machine seams (files, CLI, web)
+
+web -> bridge: settings_snapshot
+bridge -> snap: gather off window thread
+snap -> machine: auth store + auth checks
+snap -> machine: version probes + npm/release GETs (8s cap)
+snap -> machine: node and git version probes
+snap -> machine: packages read over open chat child
+machine -> snap: per-read answers or errors
+snap -> bridge: SettingsSnapshot (each section own status)
+bridge -> web: snapshot drawn; live slices until answer lands

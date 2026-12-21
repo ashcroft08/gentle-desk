@@ -1,3 +1,21 @@
+---
+title: Phone access (PWA over Tailscale)
+owner: gentle-desk
+sources:
+  - apps/desktop/src-tauri/src/phone/**
+  - apps/desktop/src-tauri/src/bridge/phone.rs
+  - apps/desktop/src-tauri/src/contract.rs
+  - apps/desktop/src-tauri/src/lib.rs
+  - apps/desktop/phone/**
+  - apps/desktop/src/phone/contract.ts
+  - apps/desktop/src/settings/PhonePane.svelte
+  - apps/desktop/src/settings/PhonePushCard.svelte
+  - apps/desktop/src/settings/phone-copy.ts
+  - apps/desktop/src/settings/phone-slice.ts
+verified: 6ec87e4
+status: current
+---
+
 # Your chats and agents, live, on your phone
 
 Gentle Desk can open a small server on this computer, for as long as the app is open, so your phone — already on your own Tailscale network — shows your chats and their agents live, and lets you act on them: send a message, stop a run, answer a question. It also shows the sessions the app has stored on this computer but does not have open, under **History** (in Spanish, **Historial**): the phone can read one without starting anything, and **continue** one, which opens it on the computer in the background. Nothing goes through anyone's cloud: the app is the server, `tailscale serve` is the only bridge, and the bridge lives inside your tailnet. Two limits come first: **it works only while the desktop app is open on this computer**, and **the phone must be on the same tailnet, signed in with the same account**. Continuing a session has one more: it takes a slot of the computer's own live-chat limit, 6.
@@ -161,7 +179,7 @@ Every change is a strict-JSON `POST` (unknown/missing/wrongly typed/duplicated f
 
 ## Notifications (Avisos)
 
-The phone can notify you even when the app is closed. Only three moments ever trigger one, and each sends only the chat title and the kind — never any message, dialog or model text.
+The phone can notify you even when the app is closed. Only three moments ever trigger one, and each sends the kind, the chat title and id and, when known, the workspace label — attention moments add a bounded line naming the pending dialog, never anything typed in the chat, the dialog itself or model text (see [data-classification.md](security/data-classification.md)).
 
 | Moment | What triggers it |
 | --- | --- |

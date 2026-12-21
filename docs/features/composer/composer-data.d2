@@ -1,0 +1,37 @@
+direction: right
+
+composer: Composer drafts {
+  text: text draft per chat
+  chipsDraft: AttachmentDraft per chat
+}
+
+attach: AttachmentView {
+  path: string
+  name: string
+  kind: Image / File / Rejected
+  outside: bool
+}
+
+image: ImageView {
+  id: string
+  name: string
+  preview_url: string
+}
+
+queued: QueuedPrompt {
+  id: u32
+  chat: ChatId
+  text: string
+}
+
+voice: VoiceState {
+  status: VoiceStatus
+  transcript: VoiceTranscript
+  partial: string
+  seq: u64
+}
+
+composer -> attach: holds chips
+composer -> image: holds image views
+composer -> queued: shows waiting prompts
+composer -> voice: draws dictation

@@ -1,0 +1,16 @@
+shape: sequence_diagram
+
+web: Composer (web)
+bridge: Tauri bridge
+attach: attachments.rs / images.rs
+app: gentle-app
+child: gentle-shell child
+
+web -> bridge: pick_files / drop paths
+bridge -> attach: describe_attachments(paths, folder)
+attach -> bridge: AttachmentView list (Image / File / Rejected)
+bridge -> web: chips and image views
+web -> web: promptWithPaths(text, chip paths)
+web -> bridge: dispatch_intent SendPrompt
+bridge -> app: Intent SendPrompt
+app -> child: Prompt RPC with text and images

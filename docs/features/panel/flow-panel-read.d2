@@ -1,0 +1,15 @@
+shape: sequence_diagram
+
+web: Panel UI (StatePanel)
+bridge: Tauri bridge
+fold: gentle-core panel fold
+child: gentle-shell child
+widget: gentle-desktop-rpc
+
+web -> bridge: chat open / request (panel intents)
+bridge -> child: widget request (get_snapshot / get_changes / list_jobs / get_review_mode)
+child -> widget: answer envelope (request_id)
+child -> bridge: widget event (session_snapshot / jobs_update / review_mode_changed)
+bridge -> fold: fold_panel(raw)
+fold -> bridge: PanelSnapshot updated (or unchanged on malformed)
+bridge -> web: ViewState.panel

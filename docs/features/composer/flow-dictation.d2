@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+web: Composer mic
+bridge: Tauri bridge
+core: gentle-core voice fold
+child: gentle-shell child
+
+web -> bridge: voice_status (first click / retry)
+bridge -> child: voice_status method
+child -> bridge: response voice_status
+bridge -> core: fold_voice response
+web -> bridge: voice_start / voice_install / voice_stop
+bridge -> child: voice_* method
+child -> bridge: voice_update event (status, transcript, partial)
+bridge -> core: fold_voice event
+core -> web: VoiceView push (seq keyed)
+web -> web: insert transcript into draft at caret (no send)

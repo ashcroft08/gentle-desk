@@ -1,0 +1,61 @@
+direction: right
+
+tree: WorkspaceTreeView {
+  folder: string
+  name: string
+  files: string[]
+  truncated: bool
+}
+
+file: WorkspaceFileView {
+  path: string
+  content: string
+  size: u32
+  truncated: bool
+  binary: bool
+}
+
+write: WorkspaceWriteView {
+  path: string
+  size: u32
+}
+
+media: WorkspaceMediaView {
+  path: string
+  mime: string
+  url: string
+  size: u32
+}
+
+search: WorkspaceSearchView {
+  folder: string
+  matches: WorkspaceSearchMatchView[]
+  count: u32
+  truncated: bool
+}
+
+match: WorkspaceSearchMatchView {
+  path: string
+  line: u32
+  column: u32
+  snippet: string
+}
+
+cache: FileCacheEntry {
+  file: WorkspaceFileView
+  mode: FileMode
+  eol: Eol
+  scroll + find state
+}
+
+draft: Draft LRU entry {
+  key: folder + path
+  text: string
+}
+
+tree -> file: opened as relative path
+search -> match: holds
+match -> file: opens at line
+file -> cache: cached per path
+cache -> draft: unsaved text
+media -> file: binary preview alternative

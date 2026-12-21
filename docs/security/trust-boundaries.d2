@@ -1,0 +1,43 @@
+direction: right
+
+maintainer: Maintainer { shape: person }
+phone: Phone PWA { shape: rectangle }
+
+boundary_tailnet: "Tailnet (Tailscale)" {
+  serve: "tailscale serve (user-run proxy)" { shape: rectangle }
+}
+
+boundary_app: "Desktop app process (gentle-desk, user privileges)" {
+  webview: "WebView2 + Svelte view" { shape: rectangle }
+  bridge: "Tauri bridge + AppState" { shape: rectangle }
+  phone_http: "Phone HTTP server (loopback :47480) + admission" { shape: rectangle }
+  children_ctl: "Chat host / launcher / process tree" { shape: rectangle }
+}
+
+boundary_children: "Child processes and installed CLIs (user privileges)" {
+  shell: "gentle-shell --mode rpc\n+ extensions and provider bridges" { shape: package }
+  helpers: "Terminal PTY, git, tailscale CLI, D2 CLI, Engram CLI, node/npm" { shape: package }
+}
+
+boundary_storage: "Local storage (user profile)" {
+  app_data: "Roaming/Local app data\nconfig.json, phone/ (prefix, VAPID key, subscriptions, attachments), session-index.json" { shape: cylinder }
+  shell_data: "~/.gentle-shell/agent\nsessions/*.jsonl, auth.json, gentle-pi config home" { shape: cylinder }
+  workspaces: "User workspace folders\n(read; editor write via contract)" { shape: cylinder }
+}
+
+boundary_network: "Internet" {
+  releases: "GitHub Releases\nlatest.json + signed installer" { shape: cloud }
+}
+
+maintainer -> webview: "local desktop session"
+phone -> serve: "HTTPS in tailnet (Tailscale-User-Login added)"
+serve -> phone_http: "loopback proxy to /<prefix>"
+phone_http -> bridge: "admitted routes only: snapshots + closed action intents"
+webview -> bridge: "typed Tauri commands/events"
+bridge -> children_ctl: "spawn, write, stop, kill tree"
+children_ctl -> shell: "stdio JSONL RPC + isolated home flags"
+bridge -> helpers: "bounded probes/commands (fixed args)"
+bridge -> app_data: "atomic config/phone writes; cache"
+bridge -> shell_data: "session reads; rename/delete writes only"
+bridge -> workspaces: "bounded relative reads/saves"
+bridge -> releases: "HTTPS GET + updater signature check"

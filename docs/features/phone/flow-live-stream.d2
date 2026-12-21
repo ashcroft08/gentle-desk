@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+phone: Phone live.ts
+server: Phone server
+hub: Live hub
+bridge: Bridge projection
+state: App state
+
+phone -> server: GET api/inbox or api/chat or api/agent
+server -> hub: subscribe topic (one slot)
+hub -> bridge: build snapshot on signal
+state -> bridge: read full app state
+bridge -> hub: snapshot JSON
+hub -> server: publish generation (coalesced 250ms)
+server -> phone: SSE event full snapshot
+server -> phone: named ping every 15s
+phone -> phone: on error/silence reconnect with backoff

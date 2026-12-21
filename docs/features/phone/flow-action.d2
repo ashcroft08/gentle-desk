@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+phone: Phone PWA
+server: Phone server
+actions: action.rs (strict JSON + budget)
+bridge: bridge/phone.rs
+app: gentle-app intents
+
+phone -> server: POST api/send with chat and text
+server -> actions: parse strict body, spend action token
+actions -> bridge: phone_action Send
+bridge -> app: Intent SendPromptTo
+app -> app: queue or send per chat rules
+app -> bridge: outcome (sent/queued)
+bridge -> actions: result
+actions -> server: JSON ok true with queued false
+server -> phone: 200 JSON or typed refusal

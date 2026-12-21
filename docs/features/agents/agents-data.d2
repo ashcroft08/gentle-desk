@@ -1,0 +1,40 @@
+direction: right
+
+activity: HelpersActivity {
+  summary: HelpersSummary
+  tasks: HelperTask[]
+}
+
+task: HelperTask {
+  id: string
+  agent: string
+  label: string
+  prompt: string
+  status: HelperStatus
+  turns: u64
+  tool_calls: u64
+  error: string
+}
+
+thread: HelperThread {
+  version: u64
+  dropped: u64
+  items: HelperThreadItem[]
+}
+
+item: HelperThreadItem {
+  text: Text / Thinking / Note
+  tool: Tool
+}
+
+summary: HelpersSummary {
+  running: u64
+  queued: u64
+  waiting: u64
+  finished: u64
+}
+
+activity -> summary: has
+activity -> task: has
+task -> thread: owns
+thread -> item: holds

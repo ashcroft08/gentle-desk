@@ -1,0 +1,17 @@
+shape: sequence_diagram
+
+phone: Phone PWA / client
+serve: Tailscale Serve
+server: Phone server
+access: Access::check
+app: Bridge / app state
+
+phone -> serve: HTTPS request to tailnet root
+serve -> server: loopback request with secret prefix
+server -> access: parse head (deadline, header caps)
+access -> access: peer loopback, Host, owner login, prefix (constant time)
+access -> access: same-origin for changes, JSON content type, body bound
+access -> server: Route or Refusal
+server -> app: dispatch closed route
+app -> server: view or outcome
+server -> phone: JSON, SSE snapshot, or typed refusal

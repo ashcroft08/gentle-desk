@@ -1,0 +1,25 @@
+direction: right
+
+user: Desktop user
+popover: HelpersPopover.svelte
+modal: Agents modal {
+  table: AgentsDialogTable.svelte
+  activity: AgentActivity.svelte
+  jobs: AgentsDialogJobs.svelte
+}
+drawer: ThreadDrawer.svelte + HelperThread.svelte
+slice: helpers.rs + helper_thread.rs
+fold: gentle-core helpers fold
+child: gentle-shell child
+agents: gentle-agents extension
+
+user -> popover
+user -> modal
+user -> drawer
+popover -> modal: open Agents
+modal -> slice: read HelpersView / HelperThreadView
+drawer -> slice
+slice -> fold: HelpersActivity per chat
+child -> fold: setWidget gentle-agents frame
+agents -> child: publishes activity
+drawer -> child: cancel_subagent via StopHelper

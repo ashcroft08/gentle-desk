@@ -1,0 +1,46 @@
+direction: down
+
+maintainer: Maintainer { shape: person }
+phone: Phone PWA (browser or installed) { shape: rectangle }
+
+desktop: "Desktop app: Gentle Shell Desktop (Windows x64)" {
+  webview: "Svelte 5 view (WebView2)\napps/desktop/src/**" { shape: rectangle }
+  bridge: "Tauri bridge (Rust)\ncommands, contract, config writer, close flow" { shape: rectangle }
+  runtime: "gentle-runtime\nchat_runtime, session_refresh, app_config, startup" { shape: rectangle }
+  app: "gentle-app\nAppState, reducers, queued prompts" { shape: rectangle }
+  backend: "gentle-backend\nlauncher, chat_host, process, session index & watcher" { shape: rectangle }
+  core: "gentle-core\nRPC codec, chat state, session, panel, helpers" { shape: rectangle }
+  phone_server: "Phone HTTP server (loopback :47480)\naccess, action, projection, saved, push" { shape: rectangle }
+  pwa_assets: "Embedded phone PWA bundle\napps/desktop/phone build" { shape: rectangle }
+}
+
+gentle_shell: "gentle-shell --mode rpc\none child per open chat" { shape: package }
+gentle_term: "gentle-term CLI\ncrates/term" { shape: package }
+tailscale: "tailscale serve (user-run bridge)" { shape: cloud }
+github: "GitHub Releases + latest.json" { shape: cloud }
+
+app_stores: "App data stores\nRoaming: config.json, phone/ (prefix, keys, attachments)\nLocal: session-index.json" { shape: cylinder }
+pi_stores: "gentle-shell data\n~/.gentle-shell/agent: sessions/, auth.json\nconfig home: profiles.json, profile-fallbacks.json, notifications.json" { shape: cylinder }
+tools: "Installed tools\nD2 CLI, Engram CLI/API, Node/npm runtime" { shape: package }
+
+maintainer -> webview: "uses the window"
+phone -> tailscale: "https://<machine>.<tailnet>.ts.net/"
+tailscale -> phone_server: "proxy to /<prefix>"
+
+webview -> bridge: "typed commands + state-changed events (bindings.ts)"
+bridge -> runtime: "chat commands, session refresh, config"
+bridge -> app: "folds intents/events through update_chats"
+bridge -> phone_server: "switch, actor, snapshots, settings read"
+bridge -> app_stores: "config writes, phone prefix, attachments"
+runtime -> app: "folds child events and inputs"
+runtime -> backend: "chat host, launcher, process"
+app -> core: "pure state and protocol types"
+backend -> core: "RPC decode and session summaries"
+backend -> gentle_shell: "spawns and writes JSONL RPC"
+backend -> pi_stores: "sessions directory, index reads"
+phone_server -> pwa_assets: "serves shell and static files"
+phone_server -> tools: "D2 CLI render for api/diagram"
+bridge -> github: "8 s GET latest.json; signed updater install"
+bridge -> tools: "Engram reads/deletes, D2 status probe"
+gentle_term -> gentle_shell: "its own --mode rpc child"
+gentle_term -> app: "reuses reducer and backend crates in-process"

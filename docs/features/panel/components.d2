@@ -1,0 +1,27 @@
+direction: right
+
+user: Desktop user
+rail: PanelRail.svelte
+shell: shell-state.svelte.ts
+panel: StatePanel.svelte {
+  tabs: PanelTabs.svelte
+  changes: ChangesTab.svelte
+  tasks: TasksTab.svelte
+  agents: AgentsTab.svelte
+  jobs: JobsTab.svelte
+  review: ReviewTab.svelte + ReviewSwitch.svelte
+}
+fold: gentle-core panel fold
+bridge: Tauri bridge
+child: gentle-shell child
+widget: gentle-desktop-rpc widget
+
+user -> rail
+rail -> shell: views, modals, toggles
+shell -> panel
+panel -> bridge: dispatch_intent / set_review_mode / confirm_review_mode
+bridge -> child: panel methods
+child -> bridge: widget answers and events
+bridge -> fold: fold_panel
+fold -> bridge: PanelSnapshot
+bridge -> panel: ViewState.panel
