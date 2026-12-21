@@ -41,6 +41,7 @@ describe('the address of a screen', () => {
       chat: 'chat-one',
       agent: 'h1',
     })
+    expect(parseRoute('#/settings')).toEqual({ kind: 'settings' })
   })
 
   it('writes a route back as the address any reload can open', () => {
@@ -52,6 +53,7 @@ describe('the address of a screen', () => {
       { kind: 'chat', chat: 'chat-one', view: 'panel' },
       { kind: 'chat', chat: 'chat-one', view: 'files' },
       { kind: 'agent', chat: 'chat-one', agent: 'h1' },
+      { kind: 'settings' },
     ] satisfies Route[]) {
       expect(parseRoute(routeHash(route))).toEqual(route)
     }
@@ -90,6 +92,7 @@ describe('the arrow', () => {
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toEqual(INBOX)
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'panel' })).toEqual(INBOX)
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'files' })).toEqual(INBOX)
+    expect(parentOf({ kind: 'settings' })).toEqual(INBOX)
   })
 
   it('knows two routes that name the same screen', () => {
@@ -129,6 +132,7 @@ describe('the history, and one stored session', () => {
     for (const route of [
       { kind: 'history' },
       { kind: 'saved', session: 'a1' },
+      { kind: 'settings' },
     ] satisfies Route[]) {
       expect(isStream(route)).toBe(false)
     }

@@ -17,6 +17,15 @@
 //   caller has one shape to handle and the typed text is never lost to a reject.
 
 import type { DialogAnswer } from '../../src/contract/bindings'
+import type {
+  EditorPrefsView,
+  FontSizeView,
+  FontView,
+  LanguageView,
+  NotificationsMode,
+  TerminalPrefsView,
+  ThemeView,
+} from '../../src/phone/contract'
 import { bodyOf, failureOf, readAnswer, urlOf } from './act-wire'
 
 /** One validated attachment on the new-chat request. */
@@ -25,6 +34,22 @@ export interface NewAttachmentPayload {
   name: string
   data: string
 }
+
+/** One safe-settings action (pwa-parity S11, T13b): the closed set of preference,
+ *  push and import writes, each answering `{"ok":true}`. */
+export type SettingsRequest =
+  | { kind: 'settingsTheme'; theme: ThemeView }
+  | { kind: 'settingsFont'; font: FontView; font_size: FontSizeView }
+  | { kind: 'settingsLanguage'; language: LanguageView | null }
+  | { kind: 'settingsNotifications'; mode: NotificationsMode }
+  | { kind: 'settingsTerminal'; prefs: TerminalPrefsView }
+  | { kind: 'settingsTerminalReset' }
+  | { kind: 'settingsEditor'; prefs: EditorPrefsView }
+  | { kind: 'settingsEditorReset' }
+  | { kind: 'settingsPush'; enabled: boolean }
+  | { kind: 'settingsPushRemove'; id: string }
+  | { kind: 'settingsPushTest' }
+  | { kind: 'settingsImport'; document: Record<string, unknown> }
 
 /** One action, with everything it needs: the four shapes and no other. */
 export type ActRequest =
@@ -81,6 +106,7 @@ export type ActRequest =
   /** Confirm the review-mode change the child asked a human to approve (S9):
    *  the token stays on the computer, so the phone sends only the chat. */
   | { kind: 'reviewConfirm'; chat: string }
+  | SettingsRequest
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the

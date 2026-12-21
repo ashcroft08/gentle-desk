@@ -90,6 +90,23 @@ export const PUSH_KEY_URL = 'api/push/key'
 export const PUSH_SUBSCRIBE_URL = 'api/push/subscribe'
 export const PUSH_UNSUBSCRIBE_URL = 'api/push/unsubscribe'
 
+/** The safe settings screen (pwa-parity S11, T13b): the view and safe document
+ *  reads, the import action and the closed set of preference/push writes. */
+export const SETTINGS_URL = 'api/settings'
+export const SETTINGS_EXPORT_URL = 'api/settings/export'
+export const SETTINGS_IMPORT_URL = 'api/settings/import'
+export const SETTINGS_THEME_URL = 'api/settings/theme'
+export const SETTINGS_FONT_URL = 'api/settings/font'
+export const SETTINGS_LANGUAGE_URL = 'api/settings/language'
+export const SETTINGS_NOTIFICATIONS_URL = 'api/settings/notifications'
+export const SETTINGS_TERMINAL_URL = 'api/settings/terminal'
+export const SETTINGS_TERMINAL_RESET_URL = 'api/settings/terminal/reset'
+export const SETTINGS_EDITOR_URL = 'api/settings/editor'
+export const SETTINGS_EDITOR_RESET_URL = 'api/settings/editor/reset'
+export const SETTINGS_PUSH_URL = 'api/settings/push'
+export const SETTINGS_PUSH_REMOVE_URL = 'api/settings/push/remove'
+export const SETTINGS_PUSH_TEST_URL = 'api/settings/push/test'
+
 /** One chat's stream, by the id the inbox carried. */
 export function chatUrl(chat: string): string {
   return `api/chat?id=${encodeURIComponent(chat)}`
@@ -177,5 +194,7 @@ export function urlOf(route: Route): string {
       return SAVED_URL
     case 'saved':
       return sessionUrl(route.session)
+    case 'settings':
+      return SETTINGS_URL
   }
 }

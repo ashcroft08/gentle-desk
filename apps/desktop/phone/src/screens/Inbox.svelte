@@ -34,6 +34,7 @@
     onOptions = () => {},
     optionsId = null,
     onHistory = () => {},
+    onSettings = () => {},
   }: {
     /** The chats one snapshot carries, in the app's own order. */
     chats: Chat[]
@@ -53,6 +54,8 @@
     optionsId?: string | null
     /** The history row: one level down, on a screen of its own. */
     onHistory?: () => void
+    /** The settings row: one level down, on a screen of its own (T13b). */
+    onSettings?: () => void
   } = $props()
 
   const cards = $derived(groups(visible(chats, filter)))
@@ -98,6 +101,20 @@
     <span class="pwa-mk"><HistoryGlyph /></span>
     <span class="pwa-ht">{copy.history}</span>
     <span class="pwa-hn">{savedTotal}</span>
+    <svg class="pwa-chev" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 5l7 7-7 7" />
+    </svg>
+  </button>
+
+  <button class="pwa-histrow pwa-settings-row" type="button" aria-label={copy.openSettings} onclick={onSettings}>
+    <span class="pwa-mk">
+      <svg class="pwa-hist" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+      </svg>
+    </span>
+    <span class="pwa-ht">{copy.settings}</span>
+    <span class="pwa-hn" aria-hidden="true"></span>
     <svg class="pwa-chev" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M9 5l7 7-7 7" />
     </svg>

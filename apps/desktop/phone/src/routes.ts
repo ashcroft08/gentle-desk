@@ -27,12 +27,16 @@ export type Route =
   | { kind: 'saved'; session: string }
   | { kind: 'chat'; chat: string; view: ChatView }
   | { kind: 'agent'; chat: string; agent: string }
+  | { kind: 'settings' }
 
 /** The inbox, which is where a page with no route at all starts. */
 export const INBOX: Route = { kind: 'inbox' }
 
 /** The history, one level under the inbox. */
 export const HISTORY: Route = { kind: 'history' }
+
+/** The safe settings screen (pwa-parity S11, T13b), one level under the inbox. */
+export const SETTINGS: Route = { kind: 'settings' }
 
 /** The route a hash names. Anything this build does not know is the inbox. */
 export function parseRoute(hash: string): Route {
@@ -47,6 +51,7 @@ export function parseRoute(hash: string): Route {
     const session = parts[1]
     return session === undefined ? HISTORY : { kind: 'saved', session }
   }
+  if (parts[0] === 'settings' && parts[1] === undefined) return SETTINGS
   if (parts[0] !== 'chat' || parts[1] === undefined) return INBOX
   const chat = parts[1]
   if (parts[2] === 'tasks') return { kind: 'chat', chat, view: 'tasks' }
@@ -67,6 +72,8 @@ export function routeHash(route: Route): string {
       return '#/history'
     case 'saved':
       return `#/history/${encode(route.session)}`
+    case 'settings':
+      return '#/settings'
     case 'chat':
       return route.view === 'chat'
         ? `#/chat/${encode(route.chat)}`
@@ -89,6 +96,8 @@ export function parentOf(route: Route): Route {
       return INBOX
     case 'saved':
       return HISTORY
+    case 'settings':
+      return INBOX
     case 'chat':
       return route.view === 'agents' ? { kind: 'chat', chat: route.chat, view: 'chat' } : INBOX
     case 'agent':
