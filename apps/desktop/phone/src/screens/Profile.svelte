@@ -1,8 +1,6 @@
 <script lang="ts">
-  // The conversation's Profile tab (pwa-parity S11, T13c): the chat's own
-  // tokenless profile view read-only, plus applying a profile with confirmation.
-  // The child's answer only ever arrives in the chat snapshot; nothing is shown as
-  // done before it does.
+  // The chat's tokenless profile (read-only) and applying one with confirmation
+  // (pwa-parity S11, T13c); the child's answer only arrives in the snapshot.
   import { onDestroy } from 'svelte'
   import type {
     ApplyModeView,
@@ -40,7 +38,6 @@
   let chosenProfile = $state<string | null>(null)
   let chosenMode = $state<ApplyModeView>('session')
   let settledKey = $state<string | null>(null)
-
   const chosen = $derived(
     profile !== null &&
       chosenProfile !== null &&
@@ -52,26 +49,11 @@
   const key = $derived(confirmationKey(profile?.apply_confirmation ?? null))
   const asking = $derived(key !== null && key !== settledKey)
   const failure = $derived(actionFailed ?? refreshFailed)
-
   let loadedKey = ''
   let seq = 0
   let disposed = false
-
   function failureText(reason: Failure): string {
-    switch (reason) {
-      case 'network':
-        return copy.failures.network
-      case 'tooMany':
-        return copy.failures.tooMany
-      case 'unavailable':
-        return copy.failures.unavailable
-      case 'gone':
-        return copy.failures.gone
-      case 'busy':
-        return copy.failures.busy
-      default:
-        return copy.failures.refused
-    }
+    return copy.failures[reason] ?? copy.failures.refused
   }
 
   async function refresh(chatId: string, mine: number): Promise<void> {
@@ -82,7 +64,6 @@
     refreshing = false
     if (!outcome.ok) refreshFailed = outcome.failure
   }
-
   function retry(): void {
     if (chat === '') return
     actionFailed = null
@@ -102,7 +83,11 @@
       profile: selected,
       mode: chosenMode,
     })
-    if (disposed || !active || chat !== chatId || mine !== seq) return
+    if (disposed || !active || chat !== chatId) return
+    if (mine !== seq) {
+      sending = null
+      return
+    }
     if (!outcome.ok) {
       sending = null
       actionFailed = outcome.failure
@@ -123,19 +108,17 @@
     sending = 'confirm'
     actionFailed = null
     const outcome = await act({ kind: 'profileConfirm', chat: chatId })
-    if (disposed || !active || chat !== chatId || mine !== seq) return
+    if (disposed || !active || chat !== chatId) return
     sending = null
     if (!outcome.ok) {
-      actionFailed = outcome.failure
+      if (mine === seq) actionFailed = outcome.failure
       return
     }
     settledKey = confirmationKey(shown)
   }
-
   function cancel(shown: Confirmation): void {
     settledKey = confirmationKey(shown)
   }
-
   $effect(() => {
     if (!active) {
       loadedKey = ''
@@ -165,7 +148,6 @@
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   })
-
   onDestroy(() => {
     disposed = true
     seq += 1

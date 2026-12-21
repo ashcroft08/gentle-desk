@@ -456,3 +456,53 @@ describe('the Profile tab confirmation and answer regressions', () => {
     expect(screen.getByText('why it rolled back')).toBeTruthy()
   })
 })
+
+describe('the Profile tab stale-guard busy recovery', () => {
+  it('re-enables Apply when Refresh is clicked while an apply is in flight', async () => {
+    const calls = pending()
+    page({ profile: phoneProfile(), act: calls.act })
+    await settle()
+    calls.finish(0)
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.applyAction }))
+    await settle()
+    expect(
+      (screen.getByRole('button', { name: ES.applying }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    await fireEvent.click(screen.getByRole('button', { name: ES.refresh }))
+    await settle()
+    calls.finish(2)
+    await settle()
+    calls.finish(1)
+    await settle()
+
+    const apply = screen.getByRole('button', { name: ES.applyAction }) as HTMLButtonElement
+    expect(apply.disabled).toBe(false)
+  })
+
+  it('re-enables the confirmation buttons when Refresh is clicked while Confirm is in flight', async () => {
+    const calls = pending()
+    page({ profile: phoneProfile({ apply_confirmation: CONFIRMATION }), act: calls.act })
+    await settle()
+    calls.finish(0)
+    await settle()
+
+    const dialog = screen.getByRole('alertdialog')
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: ES.apply.confirmAccept }),
+    )
+    await settle()
+    await fireEvent.click(screen.getByRole('button', { name: ES.refresh }))
+    await settle()
+    calls.finish(2)
+    await settle()
+    calls.finish(1)
+    await settle()
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    for (const button of screen.getAllByRole('button')) {
+      expect((button as HTMLButtonElement).disabled).toBe(false)
+    }
+  })
+})
