@@ -958,9 +958,57 @@ fn a_malformed_saved_query_is_the_bare_404() {
         "/api/saved?q=%0Calpha".to_owned(),
         "/api/saved?q=%C2%85alpha".to_owned(),
         "/api/saved?q=%09%0Aalpha%0D".to_owned(),
+        "/api/saved?offset=50%09".to_owned(),
+        "/api/saved?offset=%0A50".to_owned(),
+        "/api/saved?offset=50%0A".to_owned(),
+        "/api/saved?offset=%2B50".to_owned(),
+        "/api/saved?offset=1e3".to_owned(),
+        "/api/saved?offset=500001".to_owned(),
+        "/api/saved?q=%0Balpha".to_owned(),
+        "/api/saved?q=alpha%0B".to_owned(),
+        "/api/saved?q=alpha%0C".to_owned(),
+        "/api/saved?q=alpha%C2%85".to_owned(),
+        "/api/saved?q=al%09pha".to_owned(),
+        "/api/saved?q=al%0Apha".to_owned(),
+        "/api/saved?q=%7Falpha".to_owned(),
+        "/api/saved?q=alpha&q=alpha".to_owned(),
+        "/api/saved?q=%ZZ".to_owned(),
+        "/api/saved?q=%C2".to_owned(),
     ] {
         let (status, body) = phone.get(&tail);
         assert_eq!(status, 404, "`{tail}`: `{body}`");
         assert_eq!(body, "not found");
     }
+}
+
+#[test]
+fn the_saved_query_boundaries_are_accepted_and_a_refusal_touches_nothing() {
+    let phone = Phone::start();
+    let path = phone.write("p", "s0.jsonl", &line("hola"));
+    phone.listed(vec![session(
+        &path,
+        "Alpha 0",
+        "/home/me/gentle-desk",
+        1_000,
+    )]);
+    let past = phone.saved("/api/saved?offset=500000");
+    assert!(past.rows.is_empty());
+    assert_eq!(
+        past.total, 1,
+        "an offset past the end still carries the real total"
+    );
+    for (tail, total) in [
+        (format!("/api/saved?q={}", "a".repeat(200)), 0),
+        ("/api/saved?q=%20alpha%20".to_owned(), 1),
+    ] {
+        let (status, body) = phone.get(&tail);
+        assert_eq!(status, 200, "`{tail}`: `{body}`");
+        let view: PhoneSavedView = serde_json::from_str(&body).expect("shape");
+        assert_eq!(view.total, total, "`{tail}`");
+    }
+    let before = std::fs::read(&path).expect("the session file");
+    let (status, body) = phone.get("/api/saved?q=%09alpha");
+    assert_eq!(status, 404);
+    assert_eq!(body, "not found");
+    assert_eq!(std::fs::read(&path).expect("the session file"), before);
 }
