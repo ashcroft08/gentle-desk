@@ -107,6 +107,12 @@
 //!   tab's own action for that chat;
 //! - `POST /<prefix>/api/review/confirm` — resend that chat's pending
 //!   review-mode change with the token held in its panel (pwa-parity S9).
+//! - `POST /<prefix>/api/profile/refresh` — ask one chat's child for its
+//!   profile configuration (pwa-parity S11, T13c);
+//! - `POST /<prefix>/api/profile/apply` — apply one profile to one chat with
+//!   the desktop's own rules and no confirmation token;
+//! - `POST /<prefix>/api/profile/confirm` — resend that chat's pending apply
+//!   with the token kept Rust-side in that chat's own work.
 //! - `POST /<prefix>/api/queue/take` — take one queued prompt out of a chat's
 //!   queue and answer its text (pwa-parity S7);
 //! - `POST /<prefix>/api/queue/drop` — drop one queued prompt of a chat.
@@ -115,7 +121,8 @@
 //!   `POST api/settings/...` preference, reset and phone-push actions.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
-//! route that touches a profile, a credential, a terminal, the switch or the
+//! route that EDITS a profile (the closed profile routes only read, apply and
+//! confirm with a Rust-held token), a credential, a terminal, the switch or the
 //! prefix. The config changes only through the workspace actions (create, adopt)
 //! and the safe settings actions (theme/font/language/notifications/terminal/
 //! editor, import and phone push enable/remove/test), files are read-only inside

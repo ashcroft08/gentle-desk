@@ -59,6 +59,16 @@
 //! - `POST /<prefix>/api/review/confirm` with `{"chat":"…"}` - resends that
 //!   chat's pending review-mode change with the confirmation token held in Rust.
 //!
+//! The per-chat profile routes (pwa-parity S11, T13c) join the same allowlist:
+//!
+//! - `POST /<prefix>/api/profile/refresh` with `{"chat":"…"}` - asks that chat's
+//!   own child for its profile configuration;
+//! - `POST /<prefix>/api/profile/apply` with
+//!   `{"chat":"…","profile":"…","mode":"session"|"default"}` - the desktop's
+//!   own apply with no confirmation token;
+//! - `POST /<prefix>/api/profile/confirm` with `{"chat":"…"}` - resends that
+//!   chat's pending apply with the token kept Rust-side. No editing route exists.
+//!
 //! Phone attachments (phone-attachments S3, S5; T2) add their closed pair of
 //! `POST` routes through the same admission and action budget:
 //!
@@ -293,6 +303,15 @@ pub enum Route {
     /// change of the open chat `chat` names (pwa-parity S9), with the token
     /// that stays in that chat's panel.
     ReviewConfirm,
+    /// `POST /<prefix>/api/profile/refresh`: ask one open chat's child for its
+    /// profile configuration (pwa-parity S11, T13c).
+    ProfileRefresh,
+    /// `POST /<prefix>/api/profile/apply`: apply one profile to one open chat
+    /// with the desktop's own apply rules (pwa-parity S11, T13c).
+    ProfileApply,
+    /// `POST /<prefix>/api/profile/confirm`: resend one open chat's pending
+    /// profile apply with the token kept Rust-side (pwa-parity S11, T13c).
+    ProfileConfirm,
     /// `POST /<prefix>/api/queue/take`: take one queued prompt out of an open
     /// chat's queue and answer its text (pwa-parity S7) - the desktop's own
     /// `TakeQueuedPrompt`, for a phone that wants to edit it.
@@ -385,6 +404,9 @@ impl Route {
             | Self::ChatEffort
             | Self::ReviewMode
             | Self::ReviewConfirm
+            | Self::ProfileRefresh
+            | Self::ProfileApply
+            | Self::ProfileConfirm
             | Self::QueueTake
             | Self::QueueDrop
             | Self::Upload
@@ -427,6 +449,9 @@ impl Route {
             Self::ChatEffort => Some(Kind::ChatEffort),
             Self::ReviewMode => Some(Kind::ReviewMode),
             Self::ReviewConfirm => Some(Kind::ReviewConfirm),
+            Self::ProfileRefresh => Some(Kind::ProfileRefresh),
+            Self::ProfileApply => Some(Kind::ProfileApply),
+            Self::ProfileConfirm => Some(Kind::ProfileConfirm),
             Self::QueueTake => Some(Kind::QueueTake),
             Self::QueueDrop => Some(Kind::QueueDrop),
             Self::Upload => Some(Kind::Upload),
@@ -713,6 +738,9 @@ impl Access {
             | Ok(Route::ChatEffort)
             | Ok(Route::ReviewMode)
             | Ok(Route::ReviewConfirm)
+            | Ok(Route::ProfileRefresh)
+            | Ok(Route::ProfileApply)
+            | Ok(Route::ProfileConfirm)
             | Ok(Route::QueueTake)
             | Ok(Route::QueueDrop)
             | Ok(Route::Upload)
@@ -1299,6 +1327,9 @@ fn action_route(rest: &str) -> Option<Route> {
         "chat/effort" => Some(Route::ChatEffort),
         "review/mode" => Some(Route::ReviewMode),
         "review/confirm" => Some(Route::ReviewConfirm),
+        "profile/refresh" => Some(Route::ProfileRefresh),
+        "profile/apply" => Some(Route::ProfileApply),
+        "profile/confirm" => Some(Route::ProfileConfirm),
         "queue/take" => Some(Route::QueueTake),
         "queue/drop" => Some(Route::QueueDrop),
         "upload" => Some(Route::Upload),

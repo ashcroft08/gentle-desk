@@ -7,6 +7,24 @@
 
 /* Types */
 /**
+ *  Which of the terminal's two APPLY outcomes a request asks for, named exactly
+ *  as the channel's `apply_profile` params name them (`session`, `default`), so
+ *  neither side translates the value (profiles-editor T3b, S8, S9).
+ */
+export type ApplyModeView = 
+/**
+ *  `Use in this chat`: bind the profile to this chat's OWN child, write no
+ *  store, and never ask for a confirmation. The other open chats keep the
+ *  routing they started with.
+ */
+"session" | 
+/**
+ *  `Make default`: the channel's own global apply, which writes the store's
+ *  `active` and may answer `confirmation_required` first (L30 ruling 1).
+ */
+"default";
+
+/**
  *  One row of the foreground chat's transcript, in the order the child produced
  *  it: the text messages, the reasoning blocks and the tool calls the core keeps
  *  as ONE ordered list (chat-transcript T2a, L4, S3).
@@ -68,6 +86,460 @@ export type ChatItemView_Serialize =
 { kind: "Thinking"; data: ThinkingItemView_Serialize } | 
 /**  One tool call, drawn as one card. */
 { kind: "Tool"; data: ToolCallItemView_Serialize };
+
+/**
+ *  One agent of one profile, as the chat's Profile tab draws it (profiles-editor
+ *  T2b-2, S1): the key the store names the agent by and the route it stores.
+ *  Every route member is optional because the file allows a partial row, and a
+ *  missing one is drawn as nothing rather than as a guess.
+ */
+export type ChatProfileAgentView = ChatProfileAgentView_Serialize | ChatProfileAgentView_Deserialize;
+
+/**
+ *  One agent of one profile, as the chat's Profile tab draws it (profiles-editor
+ *  T2b-2, S1): the key the store names the agent by and the route it stores.
+ *  Every route member is optional because the file allows a partial row, and a
+ *  missing one is drawn as nothing rather than as a guess.
+ */
+export type ChatProfileAgentView_Deserialize = {
+	/**  The agent's name, the store's own key (`orchestrator`, `worker`, ...). */
+	agent: string,
+	model?: string | null,
+	thinking?: string | null,
+	tier?: string | null,
+};
+
+/**
+ *  One agent of one profile, as the chat's Profile tab draws it (profiles-editor
+ *  T2b-2, S1): the key the store names the agent by and the route it stores.
+ *  Every route member is optional because the file allows a partial row, and a
+ *  missing one is drawn as nothing rather than as a guess.
+ */
+export type ChatProfileAgentView_Serialize = {
+	/**  The agent's name, the store's own key (`orchestrator`, `worker`, ...). */
+	agent: string,
+	model: string | null,
+	thinking: string | null,
+	tier: string | null,
+};
+
+/**
+ *  The child's own ANSWER to an apply that RAN - `applied` or `not_applied`,
+ *  which both ran - carried to the page as it wrote it (profiles-editor T3b, S4,
+ *  L32).
+ * 
+ *  Its notes are the child's text, in the child's language, in its own voice: the
+ *  approved probe of L32 has them start with `el Gentleman applied profile ...`,
+ *  and the one for a profile whose routing already matches says so instead of
+ *  claiming a change. The page draws them VERBATIM and wraps them in no sentence
+ *  of its own, exactly as it draws the child's dialog (L30 ruling 2) - a
+ *  maintainer's real-window finding (2026-11-17) was that an apply that ran left
+ *  the tab with nothing at all said.
+ */
+export type ChatProfileApplyAnswerView = {
+	/**
+	 *  One entry per note the child wrote, in the child's own order, each with its
+	 *  OWN line breaks kept (a note is two or three lines long).
+	 */
+	notes: string[],
+};
+
+/**
+ *  The one short line an apply that wrote nothing leaves, in the cases the
+ *  channel names (profiles-editor T3b, S4).
+ * 
+ *  It is a TYPE, not a sentence: the page words each case in its own language
+ *  (D4), and Rust never writes a user-facing line for a view.
+ */
+export type ChatProfileApplyNoticeView = 
+/**  No profile by that name is saved, and nothing was written. */
+"unknown_profile" | 
+/**
+ *  Another apply is already running: nothing was written, and it can be
+ *  retried after it finishes.
+ */
+"busy" | 
+/**  The store moved between the read and the write: nothing was written. */
+"revision_conflict" | 
+/**  The owner refused the data it was given: nothing was written. */
+"invalid_data" | 
+/**
+ *  No answer at all: a deadline, a child that is gone, a host that is not
+ *  interactive. Nothing was written.
+ */
+"no_answer" | 
+/**
+ *  This chat's child does not advertise `apply_profile` at all. Nothing was
+ *  sent.
+ */
+"unsupported" | 
+/**
+ *  The apply ran and its own notices did not end well: the screen's path
+ *  rolled its write back, so nothing stands.
+ */
+"not_applied" | 
+/**
+ *  Any other refusal, reported as the one line a case this slice does not
+ *  model deserves.
+ */
+"refused";
+
+/**  How one of the three stores a chat's profile is read from answered. */
+export type ChatProfileAvailabilityView = 
+/**  The store answered with its content. */
+"read" | 
+/**
+ *  The store answered, and the answer carried no content this contract
+ *  reads: a refusal the owner words itself, or an unusable payload.
+ */
+"unavailable" | 
+/**
+ *  The store was NEVER ASKED, because an earlier one got no answer at all
+ *  and asking could only wait out another deadline. It is state 10 of the
+ *  artboard - this chat's child is not answering - and it reaches the page
+ *  without a channel error.
+ */
+"skipped";
+
+/**
+ *  One fallback chain of one profile: the agent it is for, and the models in the
+ *  order gentle-pi would move through them.
+ */
+export type ChatProfileChainView = ChatProfileChainView_Serialize | ChatProfileChainView_Deserialize;
+
+/**
+ *  One fallback chain of one profile: the agent it is for, and the models in the
+ *  order gentle-pi would move through them.
+ */
+export type ChatProfileChainView_Deserialize = {
+	/**  The store's own key: an agent's name, or `*` for the profile-wide chain. */
+	agent: string,
+	steps: ChatProfileStepView_Deserialize[],
+};
+
+/**
+ *  One fallback chain of one profile: the agent it is for, and the models in the
+ *  order gentle-pi would move through them.
+ */
+export type ChatProfileChainView_Serialize = {
+	/**  The store's own key: an agent's name, or `*` for the profile-wide chain. */
+	agent: string,
+	steps: ChatProfileStepView_Serialize[],
+};
+
+/**
+ *  One profile definition, so the tab can draw a profile this chat is not bound
+ *  to. The chains are the ones the sibling `profile_fallbacks` store records for
+ *  it, and an empty list means the store names none.
+ */
+export type ChatProfileDefinitionView = ChatProfileDefinitionView_Serialize | ChatProfileDefinitionView_Deserialize;
+
+/**
+ *  One profile definition, so the tab can draw a profile this chat is not bound
+ *  to. The chains are the ones the sibling `profile_fallbacks` store records for
+ *  it, and an empty list means the store names none.
+ */
+export type ChatProfileDefinitionView_Deserialize = {
+	name: string,
+	/**  Every agent of the profile, in the order the store reports them. */
+	agents: ChatProfileAgentView_Deserialize[],
+	/**  Every chain this profile has, `*` included, in the store's own order. */
+	chains: ChatProfileChainView_Deserialize[],
+	/**
+	 *  The mode this profile's `workflow` entry stores in `profiles.json`, which
+	 *  applies to EVERY chat that uses the profile, not to this one alone (L20,
+	 *  L22). An absent entry is `Organic`, gentle-pi's own default, so the field
+	 *  is defaulted rather than optional: the page always has a word to draw.
+	 */
+	mode?: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering?: boolean,
+};
+
+/**
+ *  One profile definition, so the tab can draw a profile this chat is not bound
+ *  to. The chains are the ones the sibling `profile_fallbacks` store records for
+ *  it, and an empty list means the store names none.
+ */
+export type ChatProfileDefinitionView_Serialize = {
+	name: string,
+	/**  Every agent of the profile, in the order the store reports them. */
+	agents: ChatProfileAgentView_Serialize[],
+	/**  Every chain this profile has, `*` included, in the store's own order. */
+	chains: ChatProfileChainView_Serialize[],
+	/**
+	 *  The mode this profile's `workflow` entry stores in `profiles.json`, which
+	 *  applies to EVERY chat that uses the profile, not to this one alone (L20,
+	 *  L22). An absent entry is `Organic`, gentle-pi's own default, so the field
+	 *  is defaulted rather than optional: the page always has a word to draw.
+	 */
+	mode: OrchestratorModeView,
+	/**
+	 *  The sibling `workflow.<profile>.controlledEngineering` flag gentle-pi
+	 *  persists beside the mode: only exact `true` is on, and an absent or
+	 *  non-true value reads off.
+	 */
+	controlled_engineering: boolean,
+};
+
+/**
+ *  The action one failed manage write belongs to (profile-management T3): what
+ *  the tab's one line names, so the sentence says "renamed" or "deleted" and
+ *  never a word that covers all three.
+ */
+export type ChatProfileManageActionView = "rename" | "duplicate" | "delete";
+
+/**
+ *  The one line a rename, a duplicate or a delete that did not finish leaves
+ *  (profile-management T3, S9): which action it was, and the first write of it
+ *  that did not happen.
+ */
+export type ChatProfileManageNoticeView = {
+	action: ChatProfileManageActionView,
+	/**
+	 *  The first write the action needed and did not make. Every write before it
+	 *  landed, and none after it was attempted.
+	 */
+	step: ChatProfileManageStepView,
+};
+
+/**
+ *  The write of a manage action that did not happen, in the order it makes them
+ *  (profile-management T3, S5): everything before it happened, nothing after it
+ *  did - which is exactly what the tab's one line says (S9).
+ */
+export type ChatProfileManageStepView = 
+/**  The `profiles` document: the action itself. */
+"profiles" | 
+/**  The `profile_fallbacks` document: the chains the action drags. */
+"chains" | 
+/**  The `pins` store: the layer that named the profile. */
+"pin";
+
+/**
+ *  One pin layer: the file it lives in, the profile it names, and what became of
+ *  it.
+ * 
+ *  Everything an EDITOR needs is here too (profiles-editor T6): the file's own
+ *  state, whether a valid pin in it is merely outranked (and so not reported at
+ *  all), and whether a write may replace it - which is what tells the tab to draw
+ *  a picker instead of a value.
+ */
+export type ChatProfilePinLayerView = ChatProfilePinLayerView_Serialize | ChatProfilePinLayerView_Deserialize;
+
+/**
+ *  One pin layer: the file it lives in, the profile it names, and what became of
+ *  it.
+ * 
+ *  Everything an EDITOR needs is here too (profiles-editor T6): the file's own
+ *  state, whether a valid pin in it is merely outranked (and so not reported at
+ *  all), and whether a write may replace it - which is what tells the tab to draw
+ *  a picker instead of a value.
+ */
+export type ChatProfilePinLayerView_Deserialize = {
+	/**  `local` or `repo`: the file the pin is kept in. */
+	source: string,
+	/**  The state of that FILE, from the store's `layers[]`. */
+	status: ChatProfilePinStatusView,
+	/**
+	 *  The profile the layer names, `None` when it names none - and `None` for a
+	 *  layer whose valid pin another layer outranks, whose content is not
+	 *  reported by the value at all.
+	 */
+	profile?: string | null,
+	/**
+	 *  What the value makes of this layer, `None` when it does not name it: a
+	 *  valid pin another layer outranks carries no mark.
+	 */
+	mark?: ChatProfilePinMarkView | null,
+	/**
+	 *  Whether this layer reads `ok` and the value does not name it, i.e. a
+	 *  VALID pin here is outranked by another layer (`desktop-rpc.md:211-234`).
+	 *  Its content is then UNKNOWN to this client, and the editor must not claim
+	 *  to know it.
+	 */
+	outranked: boolean,
+	/**
+	 *  Whether a write may replace this layer's file: its `writeTargets` entry is
+	 *  present, which outside a resolvable Git worktree it is not
+	 *  (`desktop-rpc.md:273`). Only a writable layer is editable.
+	 */
+	writable: boolean,
+};
+
+/**
+ *  One pin layer: the file it lives in, the profile it names, and what became of
+ *  it.
+ * 
+ *  Everything an EDITOR needs is here too (profiles-editor T6): the file's own
+ *  state, whether a valid pin in it is merely outranked (and so not reported at
+ *  all), and whether a write may replace it - which is what tells the tab to draw
+ *  a picker instead of a value.
+ */
+export type ChatProfilePinLayerView_Serialize = {
+	/**  `local` or `repo`: the file the pin is kept in. */
+	source: string,
+	/**  The state of that FILE, from the store's `layers[]`. */
+	status: ChatProfilePinStatusView,
+	/**
+	 *  The profile the layer names, `None` when it names none - and `None` for a
+	 *  layer whose valid pin another layer outranks, whose content is not
+	 *  reported by the value at all.
+	 */
+	profile: string | null,
+	/**
+	 *  What the value makes of this layer, `None` when it does not name it: a
+	 *  valid pin another layer outranks carries no mark.
+	 */
+	mark: ChatProfilePinMarkView | null,
+	/**
+	 *  Whether this layer reads `ok` and the value does not name it, i.e. a
+	 *  VALID pin here is outranked by another layer (`desktop-rpc.md:211-234`).
+	 *  Its content is then UNKNOWN to this client, and the editor must not claim
+	 *  to know it.
+	 */
+	outranked: boolean,
+	/**
+	 *  Whether a write may replace this layer's file: its `writeTargets` entry is
+	 *  present, which outside a resolvable Git worktree it is not
+	 *  (`desktop-rpc.md:273`). Only a writable layer is editable.
+	 */
+	writable: boolean,
+};
+
+/**
+ *  Where one pin layer stands, in the three states the `pins` value itself
+ *  names (`desktop-rpc.md:211-234`).
+ * 
+ *  A layer that holds a VALID profile another layer outranks is not reported by
+ *  that value at all, so it carries no mark: the tab shows the winner and the two
+ *  broken lists, and invents no third mark.
+ */
+export type ChatProfilePinMarkView = 
+/**  The layer that decides which profile this chat's worktree uses. */
+"winner" | 
+/**  The layer names a profile the profiles store no longer defines. */
+"stale" | 
+/**  The layer is not a pin at all. */
+"invalid";
+
+/**
+ *  The state of ONE pin FILE, as the `pins` store's own `layers[]` reports it
+ *  (`desktop-rpc.md:196-234`). It is per file and independent of what the file
+ *  amounts to: a layer can read `ok` and still be outranked.
+ */
+export type ChatProfilePinStatusView = 
+/**  The file exists and holds a pin the owner could read. */
+"ok" | 
+/**  No file of that layer exists. */
+"missing" | 
+/**  The file exists and is not a pin. */
+"invalid";
+
+/**
+ *  What the `pins` store answered for THIS chat's own worktree: the pins belong
+ *  to a folder, so they are read from the chat's child and never globally.
+ */
+export type ChatProfilePinsView = ChatProfilePinsView_Serialize | ChatProfilePinsView_Deserialize;
+
+/**
+ *  What the `pins` store answered for THIS chat's own worktree: the pins belong
+ *  to a folder, so they are read from the chat's child and never globally.
+ */
+export type ChatProfilePinsView_Deserialize = {
+	/**  Whether a layer named a profile the profiles store still defines. */
+	resolved: boolean,
+	/**  The layer that decides here, when one does. */
+	winner?: ChatProfilePinLayerView_Deserialize | null,
+	/**
+	 *  Every layer the answer reports, one per pin FILE this worktree has (the
+	 *  store's `layers[]`), each with its own mark, its own state and whether it
+	 *  may be written: the winner first, then the stale ones, then the ones that
+	 *  are not a pin at all, and a layer the value does not name last.
+	 */
+	layers: ChatProfilePinLayerView_Deserialize[],
+	/**
+	 *  The owner's own code for why nothing resolved; `worktree_unresolved`
+	 *  today.
+	 */
+	reason?: string | null,
+	/**
+	 *  Whether `reason` is the no-worktree case: no working directory inside a
+	 *  resolvable Git worktree, so there is no pin file to read or write (state 5
+	 *  of the artboard).
+	 */
+	worktree_unresolved: boolean,
+};
+
+/**
+ *  What the `pins` store answered for THIS chat's own worktree: the pins belong
+ *  to a folder, so they are read from the chat's child and never globally.
+ */
+export type ChatProfilePinsView_Serialize = {
+	/**  Whether a layer named a profile the profiles store still defines. */
+	resolved: boolean,
+	/**  The layer that decides here, when one does. */
+	winner: ChatProfilePinLayerView_Serialize | null,
+	/**
+	 *  Every layer the answer reports, one per pin FILE this worktree has (the
+	 *  store's `layers[]`), each with its own mark, its own state and whether it
+	 *  may be written: the winner first, then the stale ones, then the ones that
+	 *  are not a pin at all, and a layer the value does not name last.
+	 */
+	layers: ChatProfilePinLayerView_Serialize[],
+	/**
+	 *  The owner's own code for why nothing resolved; `worktree_unresolved`
+	 *  today.
+	 */
+	reason: string | null,
+	/**
+	 *  Whether `reason` is the no-worktree case: no working directory inside a
+	 *  resolvable Git worktree, so there is no pin file to read or write (state 5
+	 *  of the artboard).
+	 */
+	worktree_unresolved: boolean,
+};
+
+/**
+ *  One step of a fallback chain: the model, and the effort gentle-pi switches to
+ *  with it when the step names one.
+ */
+export type ChatProfileStepView = ChatProfileStepView_Serialize | ChatProfileStepView_Deserialize;
+
+/**
+ *  One step of a fallback chain: the model, and the effort gentle-pi switches to
+ *  with it when the step names one.
+ */
+export type ChatProfileStepView_Deserialize = {
+	model: string,
+	thinking?: string | null,
+};
+
+/**
+ *  One step of a fallback chain: the model, and the effort gentle-pi switches to
+ *  with it when the step names one.
+ */
+export type ChatProfileStepView_Serialize = {
+	model: string,
+	thinking: string | null,
+};
+
+/**
+ *  How each of the three stores answered, so the page can draw "unavailable"
+ *  without knowing one channel error.
+ */
+export type ChatProfileStoresView = {
+	/**  `profiles`: the definitions and the global `active` marker. */
+	profiles: ChatProfileAvailabilityView,
+	/**  `profile_fallbacks`: the chains per profile and agent. */
+	fallbacks: ChatProfileAvailabilityView,
+	/**  `pins`: the layers of this chat's own worktree. */
+	pins: ChatProfileAvailabilityView,
+};
 
 /**
  *  The first blocking dialog the foreground chat's extension is waiting on,
@@ -499,6 +971,21 @@ export type NotificationsMode =
 "when-unfocused" | 
 /**  Nothing: no tone, no system notification, whatever the window is doing. */
 "off";
+
+/**
+ *  How the orchestrator runs a turn, named exactly as gentle-pi's
+ *  `profiles.json` `workflow.<profile>.orchestratorMode` names them (`organic`,
+ *  `full-delegation`), so neither side translates a value. The value a view
+ *  carries is the PROFILE's, which every chat using that profile runs with
+ *  (profiles-editor L20, L22); the session-only switch that used to carry it to
+ *  children at spawn time is gone with the Settings pane (T2d).
+ */
+export type OrchestratorModeView = 
+/**
+ *  gentle-pi's own default: the orchestrator works and delegates as it
+ *  chooses. A run that never chose shows this one.
+ */
+"organic" | "full-delegation";
 
 /**  The letter one changed file's row draws (S5), the shell's own status letters. */
 export type PanelChangeMark = "modified" | "added" | "deleted" | "renamed" | "untracked" | 
@@ -1144,6 +1631,13 @@ export type PhoneChatDetailView_Deserialize = {
 	 */
 	review?: PanelReviewView_Deserialize | null,
 	/**
+	 *  The chat's own profile (pwa-parity S11, T13c): its bound profile, the
+	 *  definitions, pins and apply state, read-only and tokenless. `None` until
+	 *  the chat's child answered a profile read; absent in a payload written
+	 *  before it existed, which reads as none.
+	 */
+	profile?: PhoneProfileView_Deserialize | null,
+	/**
 	 *  This chat's composer options and context usage (pwa-parity S6): its
 	 *  model, thinking level, the lists its child offers and its context.
 	 */
@@ -1246,6 +1740,13 @@ export type PhoneChatDetailView_Serialize = {
 	 *  written before it existed, which reads as none.
 	 */
 	review?: PanelReviewView_Serialize,
+	/**
+	 *  The chat's own profile (pwa-parity S11, T13c): its bound profile, the
+	 *  definitions, pins and apply state, read-only and tokenless. `None` until
+	 *  the chat's child answered a profile read; absent in a payload written
+	 *  before it existed, which reads as none.
+	 */
+	profile?: PhoneProfileView_Serialize,
 	/**
 	 *  This chat's composer options and context usage (pwa-parity S6): its
 	 *  model, thinking level, the lists its child offers and its context.
@@ -1612,6 +2113,130 @@ export type PhoneModelView = {
 	provider: string,
 	model_id: string,
 	name: string,
+};
+
+/**
+ *  The screen's own apply dialog as the phone carries it (pwa-parity S11,
+ *  T13c): the child's own title and message, verbatim, and the profile and mode
+ *  the dialog is about. The confirmation token stays on the computer in that
+ *  chat's profile work and never travels to the phone.
+ */
+export type PhoneProfileApplyConfirmationView = {
+	/**  The profile the dialog is about, as the child echoed it. */
+	profile: string,
+	/**  The mode it asks about (`default` today: `session` never asks). */
+	mode: ApplyModeView,
+	/**  The child's own title, verbatim. */
+	title: string,
+	/**  The child's own message (the diff and the question), verbatim. */
+	message: string,
+};
+
+/**
+ *  One chat's profile view as the phone reads it (pwa-parity S11, T13c): the
+ *  desktop Profile tab's own data for `chat_id`, read-only, with the apply
+ *  state and the apply confirmation prompt stripped of its token.
+ */
+export type PhoneProfileView = PhoneProfileView_Serialize | PhoneProfileView_Deserialize;
+
+/**
+ *  One chat's profile view as the phone reads it (pwa-parity S11, T13c): the
+ *  desktop Profile tab's own data for `chat_id`, read-only, with the apply
+ *  state and the apply confirmation prompt stripped of its token.
+ */
+export type PhoneProfileView_Deserialize = {
+	/**  The chat this view belongs to. */
+	chat_id: string,
+	/**  The profile this chat BOUND, `None` for a chat that uses the default. */
+	bound?: string | null,
+	/**  Whether `bound` came from the chat's session file. */
+	bound_from_session_file: boolean,
+	/**  The layer the session file recorded the binding for. */
+	bound_origin?: string | null,
+	/**  The profiles store's `active`. */
+	default_profile?: string | null,
+	/**  Every profile the store defines, in the order it reports them. */
+	profiles: ChatProfileDefinitionView_Deserialize[],
+	/**  The pins as this chat's own worktree resolves them. */
+	pins?: ChatProfilePinsView_Deserialize | null,
+	/**  How each of the three stores answered. */
+	stores: ChatProfileStoresView,
+	/**  Whether a save of this profile's mode is in flight. */
+	saving: boolean,
+	/**  Whether the last mode-save attempt failed. */
+	save_failed: boolean,
+	/**  Whether the last controlled-engineering save failed. */
+	controlled_failed: boolean,
+	/**  Whether an apply of this chat's profile is in flight. */
+	applying: boolean,
+	/**  The one short line the last apply that wrote nothing left. */
+	apply_notice?: ChatProfileApplyNoticeView | null,
+	/**  The child's own answer to the last apply that RAN, verbatim. */
+	apply_answer?: ChatProfileApplyAnswerView | null,
+	/**  The child's own apply confirmation dialog, without its token. */
+	apply_confirmation?: PhoneProfileApplyConfirmationView | null,
+	/**  Whether the last fallback-chain save failed. */
+	chain_failed: boolean,
+	/**  Whether the last agent-row save failed. */
+	agents_failed: boolean,
+	/**  Whether the last profile creation failed. */
+	new_profile_failed: boolean,
+	/**  Whether the last new-chain write failed. */
+	new_chain_failed: boolean,
+	/**  Whether the last pin write failed. */
+	pin_failed: boolean,
+	/**  The one line a rename, duplicate or delete that did not finish left. */
+	manage_notice?: ChatProfileManageNoticeView | null,
+};
+
+/**
+ *  One chat's profile view as the phone reads it (pwa-parity S11, T13c): the
+ *  desktop Profile tab's own data for `chat_id`, read-only, with the apply
+ *  state and the apply confirmation prompt stripped of its token.
+ */
+export type PhoneProfileView_Serialize = {
+	/**  The chat this view belongs to. */
+	chat_id: string,
+	/**  The profile this chat BOUND, `None` for a chat that uses the default. */
+	bound: string | null,
+	/**  Whether `bound` came from the chat's session file. */
+	bound_from_session_file: boolean,
+	/**  The layer the session file recorded the binding for. */
+	bound_origin: string | null,
+	/**  The profiles store's `active`. */
+	default_profile: string | null,
+	/**  Every profile the store defines, in the order it reports them. */
+	profiles: ChatProfileDefinitionView_Serialize[],
+	/**  The pins as this chat's own worktree resolves them. */
+	pins: ChatProfilePinsView_Serialize | null,
+	/**  How each of the three stores answered. */
+	stores: ChatProfileStoresView,
+	/**  Whether a save of this profile's mode is in flight. */
+	saving: boolean,
+	/**  Whether the last mode-save attempt failed. */
+	save_failed: boolean,
+	/**  Whether the last controlled-engineering save failed. */
+	controlled_failed: boolean,
+	/**  Whether an apply of this chat's profile is in flight. */
+	applying: boolean,
+	/**  The one short line the last apply that wrote nothing left. */
+	apply_notice: ChatProfileApplyNoticeView | null,
+	/**  The child's own answer to the last apply that RAN, verbatim. */
+	apply_answer: ChatProfileApplyAnswerView | null,
+	/**  The child's own apply confirmation dialog, without its token. */
+	apply_confirmation: PhoneProfileApplyConfirmationView | null,
+	/**  Whether the last fallback-chain save failed. */
+	chain_failed: boolean,
+	/**  Whether the last agent-row save failed. */
+	agents_failed: boolean,
+	/**  Whether the last profile creation failed. */
+	new_profile_failed: boolean,
+	/**  Whether the last new-chain write failed. */
+	new_chain_failed: boolean,
+	/**  Whether the last pin write failed. */
+	pin_failed: boolean,
+	/**  The one line a rename, duplicate or delete that did not finish left. */
+	manage_notice: ChatProfileManageNoticeView | null,
 };
 
 /**

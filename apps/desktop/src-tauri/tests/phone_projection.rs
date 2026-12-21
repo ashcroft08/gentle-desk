@@ -8,6 +8,7 @@
 //! one chat and the phone may open any of them.
 
 use gentle_app::{ChatId, Input, Intent, SessionItem};
+use gentle_core::rpc::config_store::{self, StoreId, StoreValue};
 use gentle_core::rpc::{decode_line, Decoded, RpcEvent, UiRequest};
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::contract::{
@@ -15,6 +16,7 @@ use gentle_desk_lib::contract::{
     PhoneMarkView, MAX_PHONE_CHATS,
 };
 use gentle_desk_lib::phone::{Topic, PREVIEW_CHARS, THREAD_ITEMS};
+use gentle_runtime::chat_runtime::{ChatConfigRead, StoreRead};
 
 const FIRST: &str = "/sessions/first.jsonl";
 const SECOND: &str = "/sessions/second.jsonl";
@@ -1022,4 +1024,51 @@ fn a_chats_changes_jobs_and_review_are_its_own_and_match_the_desktop() {
     assert!(legacy.changes.is_none());
     assert!(legacy.jobs.is_none());
     assert!(legacy.review.is_none());
+}
+
+#[test]
+fn a_chat_carries_its_own_profile_and_another_chat_carries_none() {
+    let holder = AppStateHolder::default();
+    list(&holder);
+    let first = open(&holder, FIRST);
+    let second = open(&holder, SECOND);
+    let document = serde_json::json!({
+        "kind": "gentle-pi.agent_model_profiles",
+        "version": 1,
+        "active": "team",
+        "profiles": {"team": {"orchestrator": {"model": "p/m"}}}
+    });
+    let parsed = config_store::parse_store_value(StoreId::Profiles, &document)
+        .expect("a documented profiles document");
+    let StoreValue::Profiles(document) = parsed else {
+        panic!("the profiles store answered a profiles document");
+    };
+    let read = ChatConfigRead {
+        profiles: StoreRead::Read(document),
+        ..ChatConfigRead::unasked()
+    };
+    holder
+        .note_chat_profile(&first, &read)
+        .expect("an open chat's read is noted");
+
+    let projected = detail_json(&holder, &first);
+    assert_eq!(projected["profile"]["default_profile"], "team");
+    assert_eq!(projected["profile"]["profiles"][0]["name"], "team");
+    assert!(
+        projected["profile"].get("apply_confirmation").is_some(),
+        "the profile view carries the apply state fields"
+    );
+    assert!(
+        detail_json(&holder, &second).get("profile").is_none(),
+        "another chat's profile is never carried"
+    );
+
+    // The desktop window is on the second chat, so the first chat's profile is
+    // still not what the window draws; switching to it carries its own.
+    assert!(holder.view().chat_profile.is_none());
+    holder.fold_input(Input::Intent(Intent::OpenChat(first.clone())));
+    assert_eq!(
+        holder.view().chat_profile.map(|view| view.chat_id),
+        Some(first.as_str().to_owned())
+    );
 }
