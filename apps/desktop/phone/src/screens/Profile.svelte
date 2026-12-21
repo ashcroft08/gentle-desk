@@ -53,7 +53,8 @@
   let seq = 0
   let disposed = false
   function failureText(reason: Failure): string {
-    return copy.failures[reason] ?? copy.failures.refused
+    const known = copy.failures as Partial<Record<Failure, string>>
+    return known[reason] ?? copy.failures.refused
   }
 
   async function refresh(chatId: string, mine: number): Promise<void> {
