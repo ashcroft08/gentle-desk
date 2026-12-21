@@ -706,6 +706,46 @@ pub struct PhoneAgentsView {
     pub rows: Vec<PhoneAgentView>,
 }
 
+/// One model the phone may pick for a chat (pwa-parity S6): the provider and the
+/// model id the action sends back, and the name the sheet draws.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneModelView {
+    pub provider: String,
+    pub model_id: String,
+    pub name: String,
+}
+
+/// One chat's context usage, as its child last reported it (pwa-parity S6). Each
+/// reading is optional: a child that reports none leaves it null, never zero.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneContextView {
+    /// The tokens the context holds, when the child counted them.
+    pub tokens: Option<f64>,
+    /// The model's context window, the denominator of `percent`.
+    pub window: Option<f64>,
+    /// The share of the window in use, as the child computed it.
+    pub percent: Option<f64>,
+}
+
+/// One chat's composer options (pwa-parity S6): the model and thinking level the
+/// chat's own child reported, the lists that child offers, and its context
+/// usage. Per chat, so the phone can read and change them for a chat the desktop
+/// window is not on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneComposerView {
+    /// The chat's current model, `None` until its child answered.
+    pub model: Option<PhoneModelView>,
+    /// The chat's thinking level; `None` is unknown, not off.
+    pub thinking_level: Option<String>,
+    /// The thinking levels the chat's model supports, as its child listed them.
+    pub thinking_levels: Vec<String>,
+    /// The models the chat's child offers, empty until it answers
+    /// `get_available_models` (`POST api/chat/composer` asks).
+    pub models: Vec<PhoneModelView>,
+    /// The chat's context usage, `None` until its child reported a reading.
+    pub context: Option<PhoneContextView>,
+}
+
 /// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
 /// screens B and C): the same row the inbox lists, its live thread window, the
 /// question it waits on, and its agents.
@@ -757,6 +797,9 @@ pub struct PhoneChatDetailView {
     /// second count. `None` until the child answered a todo; an answer with no
     /// items is an empty list, which the phone draws as its empty state.
     pub todo: Option<PanelTodoView>,
+    /// This chat's composer options and context usage (pwa-parity S6): its
+    /// model, thinking level, the lists its child offers and its context.
+    pub composer: PhoneComposerView,
     /// The look and the words the phone's chrome draws with (S5). Carried by
     /// every snapshot, not only the inbox's: a page opened straight at a chat
     /// (a deep link, a reload) never asks for the inbox, and it must still draw

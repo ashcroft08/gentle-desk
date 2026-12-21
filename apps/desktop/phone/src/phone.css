@@ -1642,6 +1642,50 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The composer tuning bar (pwa-parity S6): the chat's model and effort as a
+   quiet button under the thread, with its context use on the right; and the
+   new-chat sheet's two selects. */
+.pwa-tune {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 16px 6px;
+}
+
+.pwa-tune-btn {
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-tune-ctx {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.pwa-tune-pick {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.pwa-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
 /* The agent screen's stop square (pwa-parity S1): the desktop helper thread
    bar's own control, at the thread's top edge and on the thumb's side. */
 .pwa-agentbar {

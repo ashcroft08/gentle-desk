@@ -8,7 +8,10 @@ import type { ActOutcome, ActRequest, Failure } from './act'
 import {
   AGENT_STOP_URL,
   ANSWER_URL,
+  CHAT_COMPOSER_URL,
   CHAT_DELETE_URL,
+  CHAT_EFFORT_URL,
+  CHAT_MODEL_URL,
   CHAT_RENAME_URL,
   CLOSE_URL,
   CONTINUE_URL,
@@ -41,6 +44,12 @@ export function urlOf(request: ActRequest): string {
       return CHAT_DELETE_URL
     case 'workspaceCreate':
       return WORKSPACE_CREATE_URL
+    case 'chatComposer':
+      return CHAT_COMPOSER_URL
+    case 'chatModel':
+      return CHAT_MODEL_URL
+    case 'chatEffort':
+      return CHAT_EFFORT_URL
   }
 }
 
@@ -55,15 +64,15 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, dialog: request.dialog, answer: request.answer }
     case 'continue':
       return { id: request.session }
-    case 'new':
-      if (request.attachments === undefined || request.attachments.length === 0) {
-        return { workspace: request.workspace, text: request.text }
+    case 'new': {
+      const body: Record<string, unknown> = { workspace: request.workspace, text: request.text }
+      if (request.attachments !== undefined && request.attachments.length > 0) {
+        body.attachments = request.attachments
       }
-      return {
-        workspace: request.workspace,
-        text: request.text,
-        attachments: request.attachments,
-      }
+      if (request.model !== undefined) body.model = request.model
+      if (request.effort !== undefined && request.effort !== '') body.effort = request.effort
+      return body
+    }
     case 'close':
       return { chat: request.chat, force: request.force }
     case 'agentStop':
@@ -76,6 +85,12 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return request.workspace === null
         ? { name: request.name }
         : { workspace: request.workspace, name: request.name }
+    case 'chatComposer':
+      return { chat: request.chat }
+    case 'chatModel':
+      return { chat: request.chat, provider: request.provider, model_id: request.model_id }
+    case 'chatEffort':
+      return { chat: request.chat, level: request.level }
   }
 }
 

@@ -58,6 +58,18 @@ pub(crate) struct Entry {
     /// chat's alone - the desktop's chip keeps reading
     /// [`AppState::model`](crate::AppState::model) for the FOREGROUND chat.
     pub(crate) model: Option<ModelChoice>,
+    /// The model list this chat's own child reported (pwa-parity S6): what the
+    /// phone's model sheet offers for a chat the window is not on. Empty until
+    /// the child answers `get_available_models` for this chat; the desktop's
+    /// chip keeps reading the foreground-only list.
+    pub(crate) models: Vec<ModelChoice>,
+    /// The thinking level this chat's child reported or was last set to
+    /// (pwa-parity S6): per chat like `model`, so the phone can read and change
+    /// it without moving the desktop's window.
+    pub(crate) thinking_level: Option<String>,
+    /// The thinking levels this chat's model supports, as its own child answered
+    /// `get_available_thinking_levels` (pwa-parity S6).
+    pub(crate) thinking_levels: Vec<String>,
     /// Whether this chat was allocated fresh and still holds no row of its own
     /// (new-chat-hero S1, S2): the fact that keeps the rose hero on screen from
     /// opening until the first own row, even after the rekey to its session id.

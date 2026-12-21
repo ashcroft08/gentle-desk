@@ -73,6 +73,17 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         // carried in the intent so a chat the window is not on is reachable
         // without moving the window.
         Intent::StopHelperOf { chat, helper_id } => stop_helper_of(state, chat, helper_id),
+        // The phone's composer controls (pwa-parity S6): the desktop's own
+        // model / thinking-level rules, for a chat the window is not on.
+        Intent::RequestComposerOf { chat } => Some(for_chat(request_composer_of(state, chat))),
+        Intent::SelectModelOf {
+            chat,
+            provider,
+            model_id,
+        } => Some(for_chat(select_model_of(state, chat, provider, model_id))),
+        Intent::SelectThinkingLevelOf { chat, level } => {
+            Some(for_chat(select_thinking_level_of(state, chat, level)))
+        }
         // The chip's three asks go to the foreground chat's child, like any
         // other prompt (0.1.11): the one-child send the fallthrough would
         // produce is dropped by the chats shell.
@@ -97,6 +108,12 @@ pub(crate) fn apply(state: &mut AppState, intent: &Intent) -> Option<Effects> {
         }
         Intent::SelectThinkingLevel { level } => {
             state.thinking_level = Some(level.clone());
+            // The foreground chat's own copy follows the chip (pwa-parity S6):
+            // the phone reads a chat's level from its entry, so a change made
+            // on the desktop must show up there at once.
+            if let Some(chat) = state.chats.foreground().cloned() {
+                state.chats.set_thinking_level(&chat, Some(level.clone()));
+            }
             send_to_foreground(
                 state,
                 RpcCommand::SetThinkingLevel {
@@ -182,6 +199,65 @@ fn read_job_output(state: &mut AppState, id: &str) -> Option<Effects> {
         chat,
         rpc: request.command(),
     }]))
+}
+
+/// Asks the named chat's child for its state, the models it offers and the
+/// thinking levels they support (pwa-parity S6). A chat the app does not hold
+/// is asked nothing.
+fn request_composer_of(state: &mut AppState, chat: &ChatId) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
+    }
+    vec![
+        ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::GetState,
+        },
+        ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::GetAvailableModels,
+        },
+        ChatCommand::Send {
+            chat: chat.clone(),
+            rpc: RpcCommand::GetAvailableThinkingLevels,
+        },
+    ]
+}
+
+/// The desktop's `SelectModel` for one named chat (pwa-parity S6): the manual
+/// pick is marked on that chat and the child is asked to switch.
+fn select_model_of(
+    state: &mut AppState,
+    chat: &ChatId,
+    provider: &str,
+    model_id: &str,
+) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
+    }
+    state.chats.note_manual_model(chat);
+    vec![ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: RpcCommand::SetModel {
+            provider: provider.to_owned(),
+            model_id: model_id.to_owned(),
+        },
+    }]
+}
+
+/// The desktop's `SelectThinkingLevel` for one named chat (pwa-parity S6): the
+/// level is recorded on that chat at once and the child is asked to apply it.
+fn select_thinking_level_of(state: &mut AppState, chat: &ChatId, level: &str) -> Vec<ChatCommand> {
+    if state.chats.state(chat).is_none() {
+        return Vec::new();
+    }
+    state.chats.set_thinking_level(chat, Some(level.to_owned()));
+    vec![ChatCommand::Send {
+        chat: chat.clone(),
+        rpc: RpcCommand::SetThinkingLevel {
+            level: level.to_owned(),
+        },
+    }]
 }
 
 fn for_chat(chat_commands: Vec<ChatCommand>) -> Effects {

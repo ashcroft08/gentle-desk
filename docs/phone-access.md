@@ -58,6 +58,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 | **Send** | Type in the composer and press **Send**. It reaches that chat as if you had typed it on the computer; the desktop does not switch chats because the phone acted. To send images or documents with it, pick them with the clip first — see **Attach** below. |
 | **Stop** | The button asks first — **Stop the run?** with **Stop**, **Keep working** and **Cancel**. Stopping ends what the agent is doing; what it already did stays. |
 | **Stop an agent** | On an agent's thread, the stop square stops that agent only — the desktop thread bar's own stop, for the agent this screen names. The chat keeps running and its other agents are untouched. An agent that already finished is not stopped: the tap is a no-op. |
+| **Model and effort** | Under the chat's thread a quiet line names the chat's model and thinking effort and, when its child reported one, its context use (**Context 12%**). Tapping it opens **Model and effort**: pick a model or an effort level for this chat (they are sent to this chat only — the desktop window stays on the chat it was on), or **Update options** to ask the chat's child for its lists again. **New chat** offers the same two choices before the first message (they come from the app's own composer catalog; **As on the computer** keeps the defaults), and they are applied before the first message goes out. |
 | **Rename chat** | In **Chat options**, **Rename** shows the chat's name in a field; **Save** writes it the way the desktop sidebar's rename does. A chat whose session file does not exist yet says so and nothing is written. |
 | **Delete chat** | In **Chat options**, **Delete chat** asks first and names the chat; **Delete** removes its session file and closes the chat, as the desktop's own delete does. It cannot be undone. |
 | **Answer** | When the agent asks, the question takes the composer's place: one question at a time, in the shape it came in (confirm, choose, type or edit). Answer, or **Edit** a free-text one first. |
@@ -67,7 +68,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 
 ### What you cannot do
 
-- **Nothing else on the computer.** No settings, no profiles, no files, no terminal, no model change: those are the actions, and no other request is reachable. A new chat picks a workspace the app already knows, or creates a new folder through the computer's own create-folder rule; the phone sends a folder **name**, never a path — the server picks the parent.
+- **Nothing else on the computer.** No settings, no profiles, no files, no terminal: those are the actions, and no other request is reachable. A new chat picks a workspace the app already knows, or creates a new folder through the computer's own create-folder rule; the phone sends a folder **name**, never a path — the server picks the parent.
 - **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
 - **Notifications only for the three moments below.** The phone shows what is live while you look at it, and can also notify you with the app closed — see **Notifications (Avisos)**.
 

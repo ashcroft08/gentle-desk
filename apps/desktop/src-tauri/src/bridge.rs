@@ -309,6 +309,12 @@ pub struct AppStateHolder {
     /// once, removed before the fold, so no duplicate completion can send it twice.
     /// It follows the chat across a rekey and is dropped if the chat closes.
     phone_new_prompts: Mutex<std::collections::BTreeMap<ChatId, String>>,
+    /// The model and thinking level a new chat created from the phone asked for
+    /// with its first message (pwa-parity S6): they wait beside that message,
+    /// keyed by the chat's id, and are folded with `SelectModelOf` /
+    /// `SelectThinkingLevelOf` just before the prompt goes out, once the chat's
+    /// child is up. Follows a rekey; dropped when the chat closes.
+    phone_new_options: Mutex<std::collections::BTreeMap<ChatId, phone::NewChatOptions>>,
     /// Old chat ids left behind by a rekey (`new-N` -> `session:<path>`), bounded
     /// and oldest-evicted (phone-new-chat S1, L7): the phone may still be streaming
     /// the old id or hold a draft on the old route, so snapshots and actions

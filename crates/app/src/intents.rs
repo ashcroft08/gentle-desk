@@ -158,6 +158,9 @@ fn single_chat(mut state: AppState, intent: Intent) -> (AppState, Vec<Command>) 
         | Intent::AbortChat(_)
         | Intent::AnswerDialogOf { .. }
         | Intent::StopHelperOf { .. }
+        | Intent::RequestComposerOf { .. }
+        | Intent::SelectModelOf { .. }
+        | Intent::SelectThinkingLevelOf { .. }
         | Intent::ReadJobOutput(_) => (state, Vec::new()),
     }
 }

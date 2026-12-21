@@ -1604,3 +1604,70 @@ fn t5_workspace_create_probe_boundary_names_and_budget() {
     assert_eq!(status_of(&two), 429, "`{two}`");
     assert!(!bbase.join("Dos").exists());
 }
+
+#[test]
+fn a_new_chat_first_message_carries_the_chosen_model_and_effort() {
+    let phone = Phone::start();
+    let folder = phone.dir.path().join("beta");
+    std::fs::create_dir_all(&folder).expect("the workspace folder");
+    phone.workspace(&folder);
+    let id = phone.workspace_id("beta");
+
+    let body = serde_json::json!({
+        "workspace": id,
+        "text": "hola",
+        "model": { "provider": "prov", "model_id": "m2" },
+        "effort": "high",
+    })
+    .to_string();
+    let answer = phone.post("/api/new", &body);
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let chat = json_of(&answer)["chat"]
+        .as_str()
+        .expect("the chat id")
+        .to_owned();
+    let chat_id = ChatId::of_text(&chat).expect("the chat id round-trips");
+    let _ = phone.taken();
+
+    phone.holder.fold_input(Input::ChatOpened {
+        chat: chat_id.clone(),
+    });
+    assert_eq!(
+        phone.taken(),
+        vec![
+            ChatCommand::Send {
+                chat: chat_id.clone(),
+                rpc: RpcCommand::SetModel {
+                    provider: "prov".to_owned(),
+                    model_id: "m2".to_owned(),
+                },
+            },
+            ChatCommand::Send {
+                chat: chat_id.clone(),
+                rpc: RpcCommand::SetThinkingLevel {
+                    level: "high".to_owned(),
+                },
+            },
+            ChatCommand::Send {
+                chat: chat_id.clone(),
+                rpc: RpcCommand::Prompt {
+                    message: "hola".to_owned(),
+                },
+            },
+        ],
+        "the model and effort go out before the first message"
+    );
+
+    for bad in [
+        serde_json::json!({ "workspace": id, "text": "hola", "model": { "provider": " ", "model_id": "m" } }),
+        serde_json::json!({ "workspace": id, "text": "hola", "effort": " " }),
+        serde_json::json!({ "workspace": id, "text": "hola", "model": { "provider": "a\tb", "model_id": "m" } }),
+        serde_json::json!({ "workspace": id, "text": "hola", "model": { "provider": "p", "model_id": "a\nb" } }),
+        serde_json::json!({ "workspace": id, "text": "hola", "effort": "a\rb" }),
+    ] {
+        let refused = phone.post("/api/new", &bad.to_string());
+        assert_eq!(status_of(&refused), 400, "`{bad}`: `{refused}`");
+        assert_eq!(body_of(&refused), "the body is not what this action takes");
+    }
+}

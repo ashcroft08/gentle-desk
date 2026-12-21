@@ -21,8 +21,10 @@
   import { get, type Read } from '../read'
   import { newChatCopy } from './copy'
   import NewChatComposer from './NewChatComposer.svelte'
+  import NewChatTune from './NewChatTune.svelte'
   import NewFolderFace from './NewFolderFace.svelte'
   import WorkspacePicker from './WorkspacePicker.svelte'
+  import type { CatalogModel } from '../composer/catalog'
   import {
     preselect,
     readLastWorkspace,
@@ -63,6 +65,10 @@
   /** The create-folder face is open (pwa-parity S5). */
   let creatingFolder = $state(false)
   let createFailure = $state<Failure | null>(null)
+  /** The model and effort the first message carries (pwa-parity S6), or null
+   *  for the computer's own defaults. */
+  let model = $state<CatalogModel | null>(null)
+  let effort = $state<string | null>(null)
 
   const chosen = $derived(workspaces?.find((workspace) => workspace.id === selected) ?? null)
   const canSend = $derived(
@@ -134,6 +140,8 @@
       workspace: selected,
       text,
       ...(ready.length > 0 ? { attachments: ready } : {}),
+      ...(model !== null ? { model: { provider: model.provider, model_id: model.model_id } } : {}),
+      ...(effort !== null ? { effort } : {}),
     })
     busy = false
     if (!outcome.ok) {
@@ -180,6 +188,7 @@
     <button class="pwa-act pwa-ghost" type="button" disabled={busy} onclick={openCreate}>
       {copy.newFolder}
     </button>
+    <NewChatTune {language} {read} bind:model bind:effort />
     <NewChatComposer
       {copy}
       {attachCopy}

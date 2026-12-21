@@ -45,6 +45,26 @@ pub enum Intent {
         chat: ChatId,
         helper_id: String,
     },
+    /// Ask one NAMED chat's child for the composer's data (pwa-parity S6): its
+    /// state, the models it offers and the thinking levels they support. The
+    /// chat travels in the intent, so the window never moves to it.
+    RequestComposerOf {
+        chat: ChatId,
+    },
+    /// Make a model the NAMED chat's model (pwa-parity S6): the desktop's
+    /// `SelectModel`, with the chat carried instead of read from the foreground.
+    SelectModelOf {
+        chat: ChatId,
+        provider: String,
+        model_id: String,
+    },
+    /// Set a NAMED chat's thinking level (pwa-parity S6): the desktop's
+    /// `SelectThinkingLevel`, with the chat carried instead of read from the
+    /// foreground; the level is recorded on that chat before the child answers.
+    SelectThinkingLevelOf {
+        chat: ChatId,
+        level: String,
+    },
     /// Back from a helper's thread to the helpers list.
     CloseHelper,
     /// Ask the child for the models it offers (the chip's dropdown).

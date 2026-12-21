@@ -102,6 +102,7 @@ use std::time::{Duration, Instant};
 use super::action::{Actions, Budget, Kind};
 use super::admission::{self, Hosts};
 use super::assets::page;
+use super::composer::ComposerCatalog;
 use super::head::Head;
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
@@ -159,6 +160,10 @@ pub enum Route {
     /// (pwa-parity S4): the opaque id the list carries, and `before` = how many
     /// of the newest messages the page skips (absent = 0, the newest page).
     Session { id: String, before: u32 },
+    /// `GET /<prefix>/api/composer`: the app's composer catalog for a NEW chat
+    /// (pwa-parity S6): the foreground chip's model list, thinking levels and
+    /// current values, so the new-chat sheet can offer them.
+    Composer,
     /// `GET /<prefix>/api/workspaces`: every workspace the app knows
     /// (phone-new-chat S2, T2), each behind the opaque id the sidebar's grouping
     /// already names, with no path in the answer.
@@ -193,6 +198,16 @@ pub enum Route {
     /// (pwa-parity S2) - the desktop sidebar's delete: its session file is
     /// removed, the chat leaves the open set and the session list is refreshed.
     ChatDelete,
+    /// `POST /<prefix>/api/chat/composer`: ask one open chat's child for its
+    /// composer data (pwa-parity S6) - its state, the models it offers and the
+    /// thinking levels they support. The answers arrive in the chat snapshot.
+    ChatComposer,
+    /// `POST /<prefix>/api/chat/model`: make one model the open chat's model
+    /// (pwa-parity S6).
+    ChatModel,
+    /// `POST /<prefix>/api/chat/effort`: set the open chat's thinking level
+    /// (pwa-parity S6).
+    ChatEffort,
     /// `POST /<prefix>/api/workspace/create`: make `<parent>/<name>` inside a
     /// known workspace (or the home folder when none is named) and add it to the
     /// app's workspaces (pwa-parity S5) - the desktop's "Create a new folder"
@@ -246,6 +261,7 @@ impl Route {
             | Self::Saved { .. }
             | Self::Session { .. }
             | Self::Workspaces
+            | Self::Composer
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -259,6 +275,9 @@ impl Route {
             | Self::ChatRename
             | Self::ChatDelete
             | Self::WorkspaceCreate
+            | Self::ChatComposer
+            | Self::ChatModel
+            | Self::ChatEffort
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -293,6 +312,9 @@ impl Route {
             Self::ChatRename => Some(Kind::ChatRename),
             Self::ChatDelete => Some(Kind::ChatDelete),
             Self::WorkspaceCreate => Some(Kind::WorkspaceCreate),
+            Self::ChatComposer => Some(Kind::ChatComposer),
+            Self::ChatModel => Some(Kind::ChatModel),
+            Self::ChatEffort => Some(Kind::ChatEffort),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -334,6 +356,8 @@ pub struct Access {
     /// sidebar grouping behind one closure, armed by the bridge, empty until it
     /// answers 503. The same source gives the new-chat action its path.
     workspaces: Arc<Workspaces>,
+    /// The app's composer catalog for a new chat (pwa-parity S6).
+    composer: Arc<ComposerCatalog>,
     /// How many actions this server has left to spend (T4's rate bound). One
     /// budget for the server, because the phone is one client.
     budget: Mutex<Budget>,
@@ -378,6 +402,7 @@ impl Access {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             workspaces: Arc::new(Workspaces::new()),
+            composer: Arc::new(ComposerCatalog::new()),
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
@@ -421,6 +446,12 @@ impl Access {
     /// (phone-new-chat S2, T2): one cell per run, shared across starts/stops.
     pub fn with_workspaces(mut self, workspaces: Arc<Workspaces>) -> Self {
         self.workspaces = workspaces;
+        self
+    }
+
+    /// The same admission over the app's composer catalog (pwa-parity S6).
+    pub fn with_composer(mut self, composer: Arc<ComposerCatalog>) -> Self {
+        self.composer = composer;
         self
     }
 
@@ -516,6 +547,7 @@ impl Access {
             ),
             Ok(Route::Session { id, before }) => json(self.saved.transcript(&id, before)),
             Ok(Route::Workspaces) => json(self.workspaces.list()),
+            Ok(Route::Composer) => json(self.composer.read()),
             Ok(Route::Asset(path)) => page(&path),
             Ok(route) if route.is_stream() => Response::event_stream(),
             Ok(Route::PushKey) => self.push_key_answer(),
@@ -542,6 +574,9 @@ impl Access {
             | Ok(Route::ChatRename)
             | Ok(Route::ChatDelete)
             | Ok(Route::WorkspaceCreate)
+            | Ok(Route::ChatComposer)
+            | Ok(Route::ChatModel)
+            | Ok(Route::ChatEffort)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -751,7 +786,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
     if !matches!(method, "GET" | "HEAD") {
         return match rest {
             "ping" | "inbox" | "chat" | "agent" | "saved" | "session" | "workspaces"
-            | "push/key" => Route::Method,
+            | "composer" | "push/key" => Route::Method,
             _ => Route::NotFound,
         };
     }
@@ -785,6 +820,7 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         // Every workspace the app knows (phone-new-chat S2, T2): bounded and
         // path-free, the opaque id is what the new-chat action takes back.
         "workspaces" => Route::Workspaces,
+        "composer" => Route::Composer,
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
         _ => Route::NotFound,
@@ -929,6 +965,9 @@ fn action_route(rest: &str) -> Option<Route> {
         "chat/rename" => Some(Route::ChatRename),
         "chat/delete" => Some(Route::ChatDelete),
         "workspace/create" => Some(Route::WorkspaceCreate),
+        "chat/composer" => Some(Route::ChatComposer),
+        "chat/model" => Some(Route::ChatModel),
+        "chat/effort" => Some(Route::ChatEffort),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,

@@ -46,6 +46,14 @@ export const WORKSPACE_CREATE_URL = 'api/workspace/create'
 export const CHAT_RENAME_URL = 'api/chat/rename'
 export const CHAT_DELETE_URL = 'api/chat/delete'
 
+/** The composer's options (pwa-parity S6): the app's catalog for a NEW chat
+ *  (one GET), and the three writes of an OPEN chat - ask its child for its
+ *  options, make a model its model, set its thinking level. */
+export const COMPOSER_URL = 'api/composer'
+export const CHAT_COMPOSER_URL = 'api/chat/composer'
+export const CHAT_MODEL_URL = 'api/chat/model'
+export const CHAT_EFFORT_URL = 'api/chat/effort'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'

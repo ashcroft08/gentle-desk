@@ -42,14 +42,22 @@ use gentle_core::rpc::UiAnswer;
 use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
-use crate::contract::{PhoneView, ViewState};
+use crate::contract::{PhoneComposerView, PhoneModelView, PhoneView, ViewState};
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
-    workspace, Action, Actor, Complaint, Files, KnownWorkspace, NewAttachment, Open, Outcome,
-    SavedFiles, SavedIndex, SavedIndexView, SavedSession, StoreOutcome, Topic, UploadKind,
-    WorkspaceIndex,
+    workspace, Action, Actor, Complaint, ComposerIndex, Files, KnownWorkspace, NewAttachment,
+    NewModel, Open, Outcome, SavedFiles, SavedIndex, SavedIndexView, SavedSession, StoreOutcome,
+    Topic, UploadKind, WorkspaceIndex,
 };
 use crate::workspace_remove::CloseFirst;
+
+/// What a new chat created from the phone waits to apply once its child is up
+/// (pwa-parity S6): the model and the thinking level its first message named.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NewChatOptions {
+    pub model: Option<NewModel>,
+    pub effort: Option<String>,
+}
 
 /// The S2 moments one fold detects, computed under the app-state lock while
 /// both the previous and the folded state are in hand (web-push T4).
@@ -156,6 +164,25 @@ pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
         }));
     arm_phone_saved(holder);
     arm_phone_workspaces(holder);
+    arm_phone_composer(holder);
+}
+
+/// Installs the app's composer catalog (pwa-parity S6): what the phone's
+/// new-chat sheet offers for a chat that does not exist yet - the foreground
+/// chip's model list and thinking levels, read live on every request.
+fn arm_phone_composer(holder: &Arc<AppStateHolder>) {
+    let composer = Arc::clone(holder.phone().composer());
+    let weak = Arc::downgrade(holder);
+    composer.arm(Arc::new(move || match weak.upgrade() {
+        Some(holder) => holder.phone_composer_defaults(),
+        None => PhoneComposerView {
+            model: None,
+            thinking_level: None,
+            thinking_levels: Vec::new(),
+            models: Vec::new(),
+            context: None,
+        },
+    }) as ComposerIndex);
 }
 
 /// Installs what the phone's saved-session routes read (phone-sessions S1, S2):
@@ -238,6 +265,10 @@ enum Fallback {
     /// nothing at all otherwise - the desktop rule that a helper which is not
     /// running cannot be stopped. `Stopped` or `Idle`, read from that command.
     HelperStopped,
+    /// The fold's answer is `{"ok":true}` whatever command it asked for (the
+    /// composer's refresh, model and effort, pwa-parity S6): the chat's own
+    /// snapshot carries what changed; a chat gone by then is still the 404.
+    Accepted,
     /// There was nothing to stop.
     Idle,
     /// The answer should have produced a command: if it did not, the question
@@ -275,13 +306,17 @@ enum Plan {
         text: String,
         restart: bool,
     },
-    /// A NEW chat in a known workspace (phone-new-chat S2, T2; phone-polish S7):
-    /// the path was resolved from the app's own workspace source, its validated
-    /// attachments are ready to attach, and the plan has not touched the state yet.
+    /// A NEW chat in a known workspace (phone-new-chat S2, T2; phone-polish S7;
+    /// pwa-parity S6): the path was resolved from the app's own workspace
+    /// source, its validated attachments are ready to attach, and the planned
+    /// model/effort wait to apply when the child is up. The plan has not touched
+    /// the state yet.
     New {
         path: String,
         text: String,
         attachments: Vec<NewAttachment>,
+        model: Option<NewModel>,
+        effort: Option<String>,
     },
     /// A forced close of a busy chat (phone-new-chat S5, T2b): the phone's
     /// confirm sheet accepted stopping it, so the app's working mark is released
@@ -320,6 +355,15 @@ enum Plan {
     /// Remove one pending attachment from the resolved chat, deleting its file
     /// when it is an owned document (phone-attachments T2, T3).
     RemoveImage { chat: ChatId, id: String },
+}
+
+/// One model choice in the contract's own shape (pwa-parity S6).
+fn model_view(choice: &gentle_app::ModelChoice) -> PhoneModelView {
+    PhoneModelView {
+        provider: choice.provider.clone(),
+        model_id: choice.model_id.clone(),
+        name: choice.name.clone(),
+    }
 }
 
 /// The desktop's Close chat for the holder alone (pwa-parity S2): the rename
@@ -381,7 +425,9 @@ impl AppStateHolder {
                 path,
                 text,
                 attachments,
-            } => return self.open_new_chat(&path, &text, attachments),
+                model,
+                effort,
+            } => return self.open_new_chat(&path, &text, attachments, model, effort),
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Rename { chat, name } => return self.rename_chat(&chat, &name),
             Plan::Delete { chat } => return self.delete_chat(&chat),
@@ -606,6 +652,41 @@ impl AppStateHolder {
             // known workspace's opaque id, or absent for the home folder. A
             // workspace this app does not know is the same bare 404 an unknown
             // route is.
+            // The phone's composer controls (pwa-parity S6): the desktop's own
+            // SelectModel / SelectThinkingLevel / chip asks, for the chat the
+            // phone names, so the window never moves to it.
+            Action::ChatComposer { chat } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::RequestComposerOf { chat },
+                    fallback: Fallback::Accepted,
+                })
+            }
+            Action::ChatModel {
+                chat,
+                provider,
+                model_id,
+            } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::SelectModelOf {
+                        chat,
+                        provider,
+                        model_id,
+                    },
+                    fallback: Fallback::Accepted,
+                })
+            }
+            Action::ChatEffort { chat, level } => {
+                let chat = self.phone_chat(&chat)?;
+                Ok(Plan::Act {
+                    chat: chat.clone(),
+                    intent: Intent::SelectThinkingLevelOf { chat, level },
+                    fallback: Fallback::Accepted,
+                })
+            }
             Action::WorkspaceCreate { workspace, name } => {
                 let parent = match workspace {
                     Some(id) => Some(
@@ -662,7 +743,9 @@ impl AppStateHolder {
                 workspace,
                 text,
                 attachments,
-            } => self.plan_new(&workspace, text, attachments),
+                model,
+                effort,
+            } => self.plan_new(&workspace, text, attachments, model, effort),
             // Closing one open chat (phone-new-chat S5, T2b): a busy chat refuses
             // unless the PWA's confirm sheet sent `force`.
             Action::Close { chat, force } => self.plan_close(&chat, force),
@@ -775,6 +858,20 @@ impl AppStateHolder {
             .collect()
     }
 
+    /// The app's composer catalog as it is right now (pwa-parity S6): the
+    /// foreground chip's current model and thinking level with the lists they
+    /// come from, for the phone's new-chat sheet. Read live on each request.
+    pub(super) fn phone_composer_defaults(&self) -> PhoneComposerView {
+        let app = lock(&self.app);
+        PhoneComposerView {
+            model: app.model.as_ref().map(model_view),
+            thinking_level: app.thinking_level.clone(),
+            thinking_levels: app.thinking_levels.clone(),
+            models: app.models.iter().map(model_view).collect(),
+            context: None,
+        }
+    }
+
     /// The folder path behind one opaque workspace id, or `None` when the id
     /// names no workspace the app knows. Searches the full known source, never
     /// the bounded read list, and rejects any id not shaped like one this app
@@ -797,6 +894,8 @@ impl AppStateHolder {
         workspace: &str,
         text: String,
         attachments: Vec<NewAttachment>,
+        model: Option<NewModel>,
+        effort: Option<String>,
     ) -> Result<Plan, Complaint> {
         let path = self
             .phone_workspace_path(workspace)
@@ -833,6 +932,8 @@ impl AppStateHolder {
             path,
             text,
             attachments,
+            model,
+            effort,
         })
     }
 
@@ -878,6 +979,8 @@ impl AppStateHolder {
         path: &str,
         text: &str,
         attachments: Vec<NewAttachment>,
+        model: Option<NewModel>,
+        effort: Option<String>,
     ) -> Result<Outcome, Complaint> {
         // Documents are written to the app-owned folder BEFORE any chat exists,
         // so a full or unavailable folder refuses without creating a chat and
@@ -993,6 +1096,7 @@ impl AppStateHolder {
             return Err(complaint);
         }
         self.queue_new_chat_prompt(&chat, text.to_owned());
+        self.queue_new_options(&chat, model, effort);
         self.note_folder_hint(path, Some(chat.as_str()));
         lock(&self.folders).clone().set(chat.as_str(), path);
         let (_, start_commands) = self.apply(gentle_app::Input::Intent(Intent::EnsureStarted(
@@ -1170,6 +1274,21 @@ impl AppStateHolder {
     /// Drops a queued first message, when its chat is closed.
     fn drop_new_chat_prompt(&self, chat: &ChatId) {
         lock(&self.phone_new_prompts).remove(chat);
+        lock(&self.phone_new_options).remove(chat);
+    }
+
+    /// Queues the model and thinking level a new chat's first message named
+    /// (pwa-parity S6), applied once its child is up and before the prompt.
+    fn queue_new_options(&self, chat: &ChatId, model: Option<NewModel>, effort: Option<String>) {
+        if model.is_none() && effort.is_none() {
+            return;
+        }
+        lock(&self.phone_new_options).insert(chat.clone(), NewChatOptions { model, effort });
+    }
+
+    /// Takes what a new chat waited to apply; `None` when it named nothing.
+    fn take_new_options(&self, chat: &ChatId) -> Option<NewChatOptions> {
+        lock(&self.phone_new_options).remove(chat)
     }
 
     /// Delivers every queued first message whose chat has left Opening through
@@ -1186,6 +1305,10 @@ impl AppStateHolder {
         if let Some((from, to)) = rekey {
             let moved = state.chats.state(&to).is_some() && state.chats.state(&from).is_none();
             if moved {
+                let mut options = lock(&self.phone_new_options);
+                if let Some(pending) = options.remove(&from) {
+                    options.entry(to.clone()).or_insert(pending);
+                }
                 let mut prompts = lock(&self.phone_new_prompts);
                 if let Some(text) = prompts.remove(&from) {
                     prompts.entry(to).or_insert(text);
@@ -1194,11 +1317,13 @@ impl AppStateHolder {
         }
         let ready: Vec<(ChatId, String)> = {
             let mut prompts = lock(&self.phone_new_prompts);
+            let mut options = lock(&self.phone_new_options);
             let chats: Vec<ChatId> = prompts.keys().cloned().collect();
             let mut ready = Vec::new();
             for chat in chats {
                 if state.chats.state(&chat).is_none() {
                     prompts.remove(&chat);
+                    options.remove(&chat);
                     continue;
                 }
                 if state.chats.is_opening(&chat) || state.chats.is_ended(&chat) {
@@ -1212,6 +1337,34 @@ impl AppStateHolder {
         };
         let mut commands = Vec::new();
         for (chat, text) in ready {
+            // The model and thinking level the first message named go first
+            // (pwa-parity S6): the child is up now, and the prompt below follows
+            // in the same batch, after them.
+            if let Some(options) = self.take_new_options(&chat) {
+                if let Some(model) = options.model {
+                    let (next, effects) = gentle_app::update_chats(
+                        std::mem::take(state),
+                        gentle_app::Input::Intent(gentle_app::Intent::SelectModelOf {
+                            chat: chat.clone(),
+                            provider: model.provider,
+                            model_id: model.model_id,
+                        }),
+                    );
+                    *state = next;
+                    commands.extend(effects.chat_commands);
+                }
+                if let Some(effort) = options.effort {
+                    let (next, effects) = gentle_app::update_chats(
+                        std::mem::take(state),
+                        gentle_app::Input::Intent(gentle_app::Intent::SelectThinkingLevelOf {
+                            chat: chat.clone(),
+                            level: effort,
+                        }),
+                    );
+                    *state = next;
+                    commands.extend(effects.chat_commands);
+                }
+            }
             let (next, effects) = gentle_app::update_chats(
                 std::mem::take(state),
                 gentle_app::Input::Intent(gentle_app::Intent::SendPromptTo {
@@ -1369,6 +1522,7 @@ impl AppStateHolder {
                 }
             }
             Fallback::Stopped => Ok(Outcome::Stopped),
+            Fallback::Accepted => Ok(Outcome::Synced),
             // The agent stop answers `Stopped` only when the fold really asked
             // that chat's child to cancel one helper (pwa-parity S1): the rule
             // is the reducer's, read off its own command.

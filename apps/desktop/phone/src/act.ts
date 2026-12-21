@@ -41,6 +41,10 @@ export type ActRequest =
       workspace: string
       text: string
       attachments?: NewAttachmentPayload[]
+      /** The model the new chat starts on (pwa-parity S6), optional. */
+      model?: { provider: string; model_id: string }
+      /** The thinking level the new chat starts on, optional. */
+      effort?: string
     }
   /** Close one open chat (phone-new-chat S5, T3): `force` is the confirm's yes. */
   | { kind: 'close'; chat: string; force: boolean }
@@ -56,6 +60,12 @@ export type ActRequest =
   /** Create a workspace folder inside the known workspace `workspace`, or inside
    *  the home folder when `workspace` is null (pwa-parity S5). */
   | { kind: 'workspaceCreate'; workspace: string | null; name: string }
+  /** Ask one open chat's child for its composer data (pwa-parity S6). */
+  | { kind: 'chatComposer'; chat: string }
+  /** Make one model that open chat's model (pwa-parity S6). */
+  | { kind: 'chatModel'; chat: string; provider: string; model_id: string }
+  /** Set that open chat's thinking level (pwa-parity S6). */
+  | { kind: 'chatEffort'; chat: string; level: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the

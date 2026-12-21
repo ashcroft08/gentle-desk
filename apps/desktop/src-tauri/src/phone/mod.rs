@@ -82,6 +82,11 @@
 //! - `POST /<prefix>/api/workspace/create` — make `<parent>/<name>` inside a
 //!   known workspace (or the home folder) and add it to the app's workspaces
 //!   (pwa-parity S5), answering its opaque id and label, never its path.
+//! - `POST /<prefix>/api/chat/composer` — ask one chat's child for its state,
+//!   its models and their thinking levels (pwa-parity S6); the answers arrive
+//!   in that chat's snapshot;
+//! - `POST /<prefix>/api/chat/model` — make one model that chat's model;
+//! - `POST /<prefix>/api/chat/effort` — set that chat's thinking level.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the
@@ -133,6 +138,7 @@ mod alias;
 mod appearance;
 mod assets;
 mod attachments;
+mod composer;
 mod head;
 mod live;
 mod prefix;
@@ -151,8 +157,8 @@ mod workspaces;
 
 pub use access::{Access, Route, MAX_QUERY_VALUE_BYTES, RE_READ};
 pub use action::{
-    Action, Actions, Actor, Budget, Complaint, Kind, NewAttachment, Open, Outcome, UploadKind,
-    ACTION_BURST, ACTION_REFILL, MAX_TEXT_CHARS,
+    Action, Actions, Actor, Budget, Complaint, Kind, NewAttachment, NewModel, Open, Outcome,
+    UploadKind, ACTION_BURST, ACTION_REFILL, MAX_TEXT_CHARS,
 };
 pub use admission::{
     body_length, content_type, host, login, peer, prefix_allows, route_body_length, samesite,
@@ -168,6 +174,7 @@ pub use attachments::{
     AttachmentError, Attachments, StoreOutcome, ATTACHMENTS_DIR, MAX_ATTACHMENT_FILES,
     MAX_ATTACHMENT_TOTAL,
 };
+pub use composer::{ComposerCatalog, ComposerIndex};
 pub use head::{parse_head, Head};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{

@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use gentle_app::{ChatCommand, ChatId, Input};
 use gentle_core::rpc::{
-    base64, decode_line, Decoded, ImageContent, RpcCommand, RpcEvent, UiRequest,
+    base64, decode_line, Decoded, ImageContent, RpcCommand, RpcEvent, RpcResponse, UiRequest,
 };
 use gentle_desk_lib::bridge::AppStateHolder;
 use gentle_desk_lib::config::ConfigSnapshot;
@@ -41,6 +41,23 @@ const B: &str = "C:/dev/gentle/b.json";
 /// Every wait of these tests: a fold, a recorder, a socket read.
 use std::time::Duration;
 const READ: Duration = Duration::from_secs(5);
+
+/// Folds one child response of `chat`, as its child's rpc answer would arrive.
+fn fold_response(
+    phone: &Phone,
+    chat: &ChatId,
+    command: &str,
+    outcome: Result<serde_json::Value, &str>,
+) {
+    phone.holder.fold_input(Input::ChatEvent {
+        chat: chat.clone(),
+        event: RpcEvent::Response(RpcResponse {
+            id: None,
+            command: command.to_owned(),
+            outcome: outcome.map_err(str::to_owned),
+        }),
+    });
+}
 
 /// The `gentle-agents` widget frame a child publishes: one task per pair, the
 /// same frame `chat_helper_stop.rs` opens its helpers with.
@@ -885,6 +902,15 @@ fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
             format!(r#"{{"chat":"{missing}","text":"hola"}}"#),
         ),
         ("/api/stop", format!(r#"{{"chat":"{missing}"}}"#)),
+        ("/api/chat/composer", format!(r#"{{"chat":"{missing}"}}"#)),
+        (
+            "/api/chat/model",
+            format!(r#"{{"chat":"{missing}","provider":"prov","model_id":"m2"}}"#),
+        ),
+        (
+            "/api/chat/effort",
+            format!(r#"{{"chat":"{missing}","level":"high"}}"#),
+        ),
         (
             "/api/agent/stop",
             format!(r#"{{"chat":"{missing}","agent":"a1"}}"#),
@@ -920,7 +946,15 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
 
-    for tail in ["/api/send", "/api/stop", "/api/answer", "/api/agent/stop"] {
+    for tail in [
+        "/api/send",
+        "/api/stop",
+        "/api/answer",
+        "/api/agent/stop",
+        "/api/chat/composer",
+        "/api/chat/model",
+        "/api/chat/effort",
+    ] {
         let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
         assert_eq!(body_of(&answer), "this path does not take that method");
@@ -1058,6 +1092,18 @@ fn the_body_is_read_strictly() {
         (
             "/api/answer",
             format!(r#"{{"chat":"{chat}","dialog":"ask-1","answer":"yes"}}"#),
+        ),
+        (
+            "/api/chat/model",
+            format!(r#"{{"chat":"{chat}","provider":"prov"}}"#),
+        ),
+        (
+            "/api/chat/effort",
+            format!(r#"{{"chat":"{chat}","level":"   "}}"#),
+        ),
+        (
+            "/api/chat/composer",
+            format!(r#"{{"chat":"{chat}","extra":1}}"#),
         ),
     ];
 
@@ -2128,4 +2174,162 @@ fn the_chat_option_paths_take_post_only_with_a_strict_body() {
         assert_eq!(status_of(&answer), 404, "`{tail}`: `{answer}`");
         assert_eq!(body_of(&answer), "not found");
     }
+}
+
+// --------------------------------------- composer controls (pwa-parity S6)
+
+#[test]
+fn the_composer_posts_reach_the_chat_they_name_and_never_move_the_window() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    let chat_b = ChatId::of_session(B);
+
+    let model = phone.post(
+        "/api/chat/model",
+        &format!(r#"{{"chat":"{b}","provider":"prov","model_id":"m2"}}"#),
+    );
+    assert_eq!(status_of(&model), 200, "`{model}`");
+    assert_eq!(body_of(&model), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat_b.clone(),
+            rpc: RpcCommand::SetModel {
+                provider: "prov".to_owned(),
+                model_id: "m2".to_owned(),
+            },
+        }]
+    );
+
+    let effort = phone.post(
+        "/api/chat/effort",
+        &format!(r#"{{"chat":"{b}","level":"high"}}"#),
+    );
+    assert_eq!(status_of(&effort), 200, "`{effort}`");
+    assert_eq!(body_of(&effort), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![ChatCommand::Send {
+            chat: chat_b.clone(),
+            rpc: RpcCommand::SetThinkingLevel {
+                level: "high".to_owned(),
+            },
+        }]
+    );
+
+    let ask = phone.post("/api/chat/composer", &format!(r#"{{"chat":"{b}"}}"#));
+    assert_eq!(status_of(&ask), 200, "`{ask}`");
+    assert_eq!(body_of(&ask), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.taken(),
+        vec![
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetState,
+            },
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetAvailableModels,
+            },
+            ChatCommand::Send {
+                chat: chat_b.clone(),
+                rpc: RpcCommand::GetAvailableThinkingLevels,
+            },
+        ]
+    );
+    assert_eq!(
+        phone.foreground().as_deref(),
+        Some(Phone::id(A).as_str()),
+        "the window keeps the chat it was on"
+    );
+}
+
+#[test]
+fn the_chat_snapshot_carries_its_own_composer_options_and_context() {
+    let phone = Phone::start();
+    let chat_b = ChatId::of_session(B);
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_state",
+        Ok(serde_json::json!({
+            "model": {"id": "m2", "name": "Model Two", "provider": "prov", "reasoning": true},
+            "thinkingLevel": "high",
+        })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_available_models",
+        Ok(serde_json::json!({
+            "models": [{"id": "m2", "name": "Model Two", "provider": "prov"}],
+        })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_available_thinking_levels",
+        Ok(serde_json::json!({ "levels": ["low", "high"] })),
+    );
+    fold_response(
+        &phone,
+        &chat_b,
+        "get_session_stats",
+        Ok(serde_json::json!({
+            "contextUsage": {"tokens": 24000, "contextWindow": 200000, "percent": 12.0},
+        })),
+    );
+
+    let snapshot = phone.snapshot(B);
+    assert_eq!(snapshot["composer"]["model"]["name"], "Model Two");
+    assert_eq!(snapshot["composer"]["model"]["provider"], "prov");
+    assert_eq!(snapshot["composer"]["model"]["model_id"], "m2");
+    assert_eq!(snapshot["composer"]["thinking_level"], "high");
+    assert_eq!(
+        snapshot["composer"]["thinking_levels"],
+        serde_json::json!(["low", "high"])
+    );
+    assert_eq!(snapshot["composer"]["models"][0]["model_id"], "m2");
+    assert_eq!(snapshot["composer"]["context"]["tokens"], 24000.0);
+    assert_eq!(snapshot["composer"]["context"]["window"], 200000.0);
+    assert_eq!(snapshot["composer"]["context"]["percent"], 12.0);
+
+    let other = phone.snapshot(A);
+    assert!(
+        other["composer"]["model"].is_null(),
+        "another chat's child never fills this chat's composer"
+    );
+}
+
+#[test]
+fn control_bytes_in_composer_names_are_refused_as_a_bad_body() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let chat = Phone::id(B);
+    for control in [
+        "\t", "\n", "\r", "\u{0000}", "\u{0007}", "\u{007f}", "\u{0085}",
+    ] {
+        let name = format!("a{control}b");
+        for (tail, body) in [
+            (
+                "/api/chat/model",
+                serde_json::json!({"chat": chat, "provider": name, "model_id": "m"}),
+            ),
+            (
+                "/api/chat/model",
+                serde_json::json!({"chat": chat, "provider": "p", "model_id": name}),
+            ),
+            (
+                "/api/chat/effort",
+                serde_json::json!({"chat": chat, "level": name}),
+            ),
+        ] {
+            let answer = phone.post(tail, &body.to_string());
+            assert_eq!(status_of(&answer), 400, "`{tail}` `{body}`: `{answer}`");
+            assert_eq!(body_of(&answer), "the body is not what this action takes");
+        }
+    }
+    assert_eq!(phone.taken(), Vec::new());
 }

@@ -522,3 +522,47 @@ describe('creating a workspace from the sheet (S5)', () => {
     ).toBe('Llena')
   })
 })
+
+describe('model and effort for a new chat (S6)', () => {
+  const CATALOG = {
+    model: null,
+    thinking_level: null,
+    thinking_levels: ['low', 'high'],
+    models: [{ provider: 'prov', model_id: 'm1', name: 'Model One' }],
+  }
+
+  function reading(catalog: unknown): Read<unknown> {
+    return async (url: string) =>
+      url === 'api/composer' ? { ok: true, data: catalog } : { ok: true, data: LIST }
+  }
+
+  it('offers the catalog choices and sends only what was picked with the new chat', async () => {
+    const { act, seen } = recorder(OPENED)
+    mount({ read: reading(CATALOG), act })
+    await settle()
+
+    await fireEvent.change(screen.getByLabelText('Modelo'), { target: { value: 'prov/m1' } })
+    await fireEvent.change(screen.getByLabelText('Esfuerzo'), { target: { value: 'high' } })
+    await type('hola')
+    await fireEvent.click(screen.getByRole('button', { name: ES.start }))
+    await settle()
+
+    expect(seen[0]).toEqual({
+      kind: 'new',
+      workspace: A.id,
+      text: 'hola',
+      model: { provider: 'prov', model_id: 'm1' },
+      effort: 'high',
+    })
+  })
+
+  it('draws no picker when the catalog has nothing to offer', async () => {
+    mount({
+      read: reading({ model: null, thinking_level: null, thinking_levels: [], models: [] }),
+    })
+    await settle()
+
+    expect(screen.queryByLabelText('Modelo')).toBeNull()
+    expect(screen.queryByLabelText('Esfuerzo')).toBeNull()
+  })
+})

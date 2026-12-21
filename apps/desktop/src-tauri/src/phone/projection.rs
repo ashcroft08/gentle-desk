@@ -36,15 +36,15 @@
 //! a follow-up of its own; a phone that opened such a chat would be the first
 //! reader that starts no child to answer it.
 
-use gentle_app::{AppState, ChatId};
+use gentle_app::{AppState, ChatId, ModelChoice};
 use gentle_core::chat::{ChatItem, ChatState};
 use gentle_runtime::app_config::folder_key;
 use gentle_runtime::clock::now_ms;
 
 use crate::contract::{
     ChatItemView, HelperRowView, PanelAgentClockView, PhoneAgentThreadView, PhoneAgentView,
-    PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView, PhoneInboxView,
-    MAX_PHONE_AGENTS, MAX_PHONE_CHATS,
+    PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView, PhoneComposerView,
+    PhoneContextView, PhoneInboxView, PhoneModelView, MAX_PHONE_AGENTS, MAX_PHONE_CHATS,
 };
 use crate::images::Images;
 use crate::phone::{appearance, workspace, Topic};
@@ -193,7 +193,35 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
         todo: thread
             .and_then(|chat| chat.panel.todo.as_ref())
             .map(state_view::todo_view),
+        composer: composer(state, chat),
         chrome: chrome(state),
+    }
+}
+
+/// One chat's composer options and context usage (pwa-parity S6): the model and
+/// thinking level that chat's OWN child reported, the lists it offers, and its
+/// context reading. Per chat, so the phone reads a chat the window is not on.
+fn composer(state: &AppState, chat: &ChatId) -> PhoneComposerView {
+    let context = state.chats.context(chat).map(|usage| PhoneContextView {
+        tokens: usage.tokens.map(|tokens| tokens as f64),
+        window: usage.context_window.map(|window| window as f64),
+        percent: usage.percent,
+    });
+    PhoneComposerView {
+        model: state.chats.model(chat).map(model_view),
+        thinking_level: state.chats.thinking_level(chat).map(str::to_owned),
+        thinking_levels: state.chats.thinking_levels(chat).to_vec(),
+        models: state.chats.models(chat).iter().map(model_view).collect(),
+        context,
+    }
+}
+
+/// One model choice in the contract's own shape (pwa-parity S6).
+fn model_view(choice: &ModelChoice) -> PhoneModelView {
+    PhoneModelView {
+        provider: choice.provider.clone(),
+        model_id: choice.model_id.clone(),
+        name: choice.name.clone(),
     }
 }
 

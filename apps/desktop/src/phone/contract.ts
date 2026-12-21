@@ -774,6 +774,11 @@ export type PhoneChatDetailView_Deserialize = {
 	 */
 	todo?: PanelTodoView_Deserialize | null,
 	/**
+	 *  This chat's composer options and context usage (pwa-parity S6): its
+	 *  model, thinking level, the lists its child offers and its context.
+	 */
+	composer: PhoneComposerView_Deserialize,
+	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat
 	 *  (a deep link, a reload) never asks for the inbox, and it must still draw
@@ -842,6 +847,11 @@ export type PhoneChatDetailView_Serialize = {
 	 *  items is an empty list, which the phone draws as its empty state.
 	 */
 	todo: PanelTodoView_Serialize | null,
+	/**
+	 *  This chat's composer options and context usage (pwa-parity S6): its
+	 *  model, thinking level, the lists its child offers and its context.
+	 */
+	composer: PhoneComposerView_Serialize,
 	/**
 	 *  The look and the words the phone's chrome draws with (S5). Carried by
 	 *  every snapshot, not only the inbox's: a page opened straight at a chat
@@ -993,6 +1003,90 @@ export type PhoneChromeView = {
 };
 
 /**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView = PhoneComposerView_Serialize | PhoneComposerView_Deserialize;
+
+/**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView_Deserialize = {
+	/**  The chat's current model, `None` until its child answered. */
+	model?: PhoneModelView | null,
+	/**  The chat's thinking level; `None` is unknown, not off. */
+	thinking_level?: string | null,
+	/**  The thinking levels the chat's model supports, as its child listed them. */
+	thinking_levels: string[],
+	/**
+	 *  The models the chat's child offers, empty until it answers
+	 *  `get_available_models` (`POST api/chat/composer` asks).
+	 */
+	models: PhoneModelView[],
+	/**  The chat's context usage, `None` until its child reported a reading. */
+	context?: PhoneContextView_Deserialize | null,
+};
+
+/**
+ *  One chat's composer options (pwa-parity S6): the model and thinking level the
+ *  chat's own child reported, the lists that child offers, and its context
+ *  usage. Per chat, so the phone can read and change them for a chat the desktop
+ *  window is not on.
+ */
+export type PhoneComposerView_Serialize = {
+	/**  The chat's current model, `None` until its child answered. */
+	model: PhoneModelView | null,
+	/**  The chat's thinking level; `None` is unknown, not off. */
+	thinking_level: string | null,
+	/**  The thinking levels the chat's model supports, as its child listed them. */
+	thinking_levels: string[],
+	/**
+	 *  The models the chat's child offers, empty until it answers
+	 *  `get_available_models` (`POST api/chat/composer` asks).
+	 */
+	models: PhoneModelView[],
+	/**  The chat's context usage, `None` until its child reported a reading. */
+	context: PhoneContextView_Serialize | null,
+};
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView = PhoneContextView_Serialize | PhoneContextView_Deserialize;
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView_Deserialize = {
+	/**  The tokens the context holds, when the child counted them. */
+	tokens?: number | null,
+	/**  The model's context window, the denominator of `percent`. */
+	window?: number | null,
+	/**  The share of the window in use, as the child computed it. */
+	percent?: number | null,
+};
+
+/**
+ *  One chat's context usage, as its child last reported it (pwa-parity S6). Each
+ *  reading is optional: a child that reports none leaves it null, never zero.
+ */
+export type PhoneContextView_Serialize = {
+	/**  The tokens the context holds, when the child counted them. */
+	tokens: number | null,
+	/**  The model's context window, the denominator of `percent`. */
+	window: number | null,
+	/**  The share of the window in use, as the child computed it. */
+	percent: number | null,
+};
+
+/**
  *  The inbox as one snapshot carries it (phone-access S4, T2): every chat this
  *  app has open, and when the snapshot was built.
  * 
@@ -1059,6 +1153,16 @@ export type PhoneInboxView_Serialize = {
 export type PhoneMarkView = 
 /**  Nothing running and nothing waiting to be read. */
 "Idle" | "Working" | "Queued" | "Opening" | "NewReply" | "NeedsAttention" | "Ended";
+
+/**
+ *  One model the phone may pick for a chat (pwa-parity S6): the provider and the
+ *  model id the action sends back, and the name the sheet draws.
+ */
+export type PhoneModelView = {
+	provider: string,
+	model_id: string,
+	name: string,
+};
 
 /**
  *  One saved session as the phone's list draws it (phone-sessions S1): a stored

@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use super::access::Access;
 use super::action::Actions;
 use super::attachments::{Attachments, ATTACHMENTS_DIR};
+use super::composer::ComposerCatalog;
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::push::{
@@ -107,6 +108,8 @@ pub struct Service {
     /// What lists every known workspace (phone-new-chat S2, T2): one cell per
     /// run, armed once by the bridge, shared across starts and stops.
     workspaces: Arc<Workspaces>,
+    /// The app's composer catalog for a new chat (pwa-parity S6).
+    composer: Arc<ComposerCatalog>,
     /// Whether the `phone_push` config flag is ON (web-push S3, T3). Shared with
     /// every `Access` this service builds, so changing it applies to the running
     /// server without a restart. OFF is the default and refuses every push route.
@@ -159,6 +162,7 @@ impl Service {
             actions: Arc::new(Actions::new()),
             saved: Arc::new(Saved::new()),
             workspaces: Arc::new(Workspaces::new()),
+            composer: Arc::new(ComposerCatalog::new()),
             push_enabled: Arc::new(AtomicBool::new(false)),
             prune_sink: Mutex::new(None),
             push_sender: Arc::new(Mutex::new(Arc::new(PushSender::new(Arc::new(
@@ -194,6 +198,11 @@ impl Service {
     }
 
     /// The cell that lists the known workspaces, shared by every server start.
+    /// The app's composer catalog (pwa-parity S6): one cell per run.
+    pub fn composer(&self) -> &Arc<ComposerCatalog> {
+        &self.composer
+    }
+
     pub fn workspaces(&self) -> &Arc<Workspaces> {
         &self.workspaces
     }
@@ -379,6 +388,7 @@ impl Service {
             .with_actions(Arc::clone(&self.actions))
             .with_saved(Arc::clone(&self.saved))
             .with_workspaces(Arc::clone(&self.workspaces))
+            .with_composer(Arc::clone(&self.composer))
             .with_push(push, Arc::clone(&self.push_enabled)),
         );
         match Server::start(self.config, access) {

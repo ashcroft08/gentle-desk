@@ -546,3 +546,44 @@ describe('creating a workspace (pwa-parity S5)', () => {
     })
   })
 })
+
+describe('model and effort (pwa-parity S6)', () => {
+  it('sends model and effort on new only when given', async () => {
+    answering(200, '{"chat":"new-1","state":"opened"}')
+    await perform({ kind: 'new', workspace: 'w', text: 'hola' })
+    expect(calls[0].init.body).toBe('{"workspace":"w","text":"hola"}')
+
+    answering(200, '{"chat":"new-1","state":"opened"}')
+    await perform({
+      kind: 'new',
+      workspace: 'w',
+      text: 'hola',
+      model: { provider: 'prov', model_id: 'm1' },
+      effort: 'high',
+    })
+    expect(calls[0].init.body).toBe(
+      '{"workspace":"w","text":"hola","model":{"provider":"prov","model_id":"m1"},"effort":"high"}',
+    )
+  })
+
+  it('posts the three chat composer actions to their routes', async () => {
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'chatComposer', chat: 'c' })).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+    })
+    expect(calls[0].url).toBe('api/chat/composer')
+    expect(calls[0].init.body).toBe('{"chat":"c"}')
+
+    answering(200, '{"ok":true}')
+    await perform({ kind: 'chatModel', chat: 'c', provider: 'prov', model_id: 'm1' })
+    expect(calls[0].url).toBe('api/chat/model')
+    expect(calls[0].init.body).toBe('{"chat":"c","provider":"prov","model_id":"m1"}')
+
+    answering(200, '{"ok":true}')
+    await perform({ kind: 'chatEffort', chat: 'c', level: 'high' })
+    expect(calls[0].url).toBe('api/chat/effort')
+    expect(calls[0].init.body).toBe('{"chat":"c","level":"high"}')
+  })
+})

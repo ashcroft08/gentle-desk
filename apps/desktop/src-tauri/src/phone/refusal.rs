@@ -105,6 +105,9 @@ pub enum Refusal {
     /// The app has not armed what lists the known workspaces yet (phone-new-chat
     /// S2, T2): an empty list would read as "you have no workspaces".
     WorkspacesUnavailable,
+    /// The app has not armed its composer catalog yet (pwa-parity S6): an empty
+    /// answer would read as "there are no models to choose from".
+    ComposerUnavailable,
     /// The Web Push switch is OFF (web-push S3, T3): the three push routes
     /// refuse and no key or subscription is generated or stored.
     PushOff,
@@ -165,7 +168,10 @@ impl Refusal {
             Self::TooManyActions => 429,
             Self::TooManyPushes => 429,
             Self::Busy | Self::Tailnet(_) | Self::NotReady => 503,
-            Self::SavedUnavailable | Self::WorkspacesUnavailable | Self::ReadBusy => 503,
+            Self::SavedUnavailable
+            | Self::WorkspacesUnavailable
+            | Self::ComposerUnavailable
+            | Self::ReadBusy => 503,
             Self::PushOff => 403,
             Self::PushUnavailable => 503,
         }
@@ -219,6 +225,9 @@ impl Refusal {
             Self::NotReady => "the app is not ready for the phone's actions yet",
             Self::SavedUnavailable => "the app is not ready for the phone's saved sessions yet",
             Self::WorkspacesUnavailable => "the app is not ready for the phone's workspaces yet",
+            Self::ComposerUnavailable => {
+                "the app is not ready for the phone's composer options yet"
+            }
             Self::PushOff => "web push is off on this computer",
             Self::PushUnavailable => "web push is not available on this computer right now",
             Self::ReadBusy => "the phone is reading as many saved sessions as it allows",

@@ -110,9 +110,51 @@ pub(crate) fn apply_event(
             }
         }
     }
+    // The per-chat composer data (pwa-parity S6): every chat's own child
+    // answers for THAT chat, whichever chat the window is on, so the phone can
+    // read and change a chat's model and thinking level without moving the
+    // desktop. The foreground chip below keeps its own fields as before.
+    let foreground = state.chats.foreground().as_ref() == Some(&&chat);
+    let mut extra: Vec<ChatCommand> = Vec::new();
+    if let RpcEvent::Response(response) = event {
+        match (&response.outcome, response.command.as_str()) {
+            (Ok(data), "get_state") => {
+                state.chats.set_thinking_level(
+                    &chat,
+                    data.get("thinkingLevel")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned),
+                );
+            }
+            (Ok(data), "get_available_models") => {
+                state.chats.set_models(&chat, chip::models_from(data));
+            }
+            (Ok(data), "get_available_thinking_levels") => {
+                state
+                    .chats
+                    .set_thinking_levels(&chat, chip::thinking_levels_from(data));
+            }
+            // The levels belong to the model: after a switch ask this chat's
+            // child again (the foreground branch below asks the same two).
+            (Ok(_), "set_model") if !foreground => {
+                extra.push(ChatCommand::Send {
+                    chat: chat.clone(),
+                    rpc: RpcCommand::GetState,
+                });
+                extra.push(ChatCommand::Send {
+                    chat: chat.clone(),
+                    rpc: RpcCommand::GetAvailableThinkingLevels,
+                });
+            }
+            (Err(_), "set_thinking_level") => {
+                state.chats.set_thinking_level(&chat, None);
+            }
+            _ => {}
+        }
+    }
     // The chip belongs to the foreground chat's child, so only its replies
     // fill the chip (0.1.11): the same parsing the one-child shell does.
-    if state.chats.foreground().as_ref() == Some(&&chat) {
+    if foreground {
         if let RpcEvent::Response(response) = event {
             match (&response.outcome, response.command.as_str()) {
                 (Ok(data), "set_model") => {
@@ -156,6 +198,8 @@ pub(crate) fn apply_event(
             }
         }
     }
+    let mut chat_commands = chat_commands;
+    chat_commands.extend(extra);
     (
         state,
         Effects {

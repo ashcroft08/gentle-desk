@@ -110,6 +110,15 @@ pub enum Kind {
     /// inside a known workspace (or the home folder) and add it to the app's
     /// workspaces. Answers the new workspace's opaque id and label.
     WorkspaceCreate,
+    /// `POST /<prefix>/api/chat/composer` (pwa-parity S6): ask one chat's child
+    /// for its state, models and thinking levels.
+    ChatComposer,
+    /// `POST /<prefix>/api/chat/model` (pwa-parity S6): make one model the
+    /// chat's model.
+    ChatModel,
+    /// `POST /<prefix>/api/chat/effort` (pwa-parity S6): set the chat's
+    /// thinking level.
+    ChatEffort,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -146,6 +155,10 @@ pub enum Action {
         workspace: String,
         text: String,
         attachments: Vec<NewAttachment>,
+        /// The model and thinking level the first message carries (pwa-parity
+        /// S6); both applied once the new chat's child is up, before the prompt.
+        model: Option<NewModel>,
+        effort: Option<String>,
     },
     /// Close the chat `chat` names (phone-new-chat S5, T2b). `force` is the PWA's
     /// confirmation that a working chat (or one with a pending question) may be
@@ -174,6 +187,19 @@ pub enum Action {
         workspace: Option<String>,
         name: String,
     },
+    /// Ask the open chat `chat` names for its composer data (pwa-parity S6):
+    /// its state, the models it offers and the thinking levels they support.
+    ChatComposer { chat: String },
+    /// Make `provider`/`model_id` the open chat's model (pwa-parity S6), the
+    /// desktop's `SelectModel` for the chat the phone names.
+    ChatModel {
+        chat: String,
+        provider: String,
+        model_id: String,
+    },
+    /// Set the open chat's thinking level to `level` (pwa-parity S6), the
+    /// desktop's `SelectThinkingLevel` for the chat the phone names.
+    ChatEffort { chat: String, level: String },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -195,6 +221,14 @@ pub enum Action {
     /// Take one pending attachment `id` off `chat` (phone-attachments S3, S4,
     /// S5; T2, T3).
     RemoveImage { chat: String, id: String },
+}
+
+/// One model a new chat's first message names (pwa-parity S6): the pair the
+/// desktop's own `SelectModel` takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewModel {
+    pub provider: String,
+    pub model_id: String,
 }
 
 /// One attachment a new chat carries on its first request (phone-polish S7):
@@ -270,6 +304,10 @@ pub enum Outcome {
     /// (pwa-parity S5): the opaque id the later `new` takes back, and the label
     /// the phone draws.
     Workspace { id: String, label: String },
+    /// An action was folded and its child commands are on their way (pwa-parity
+    /// S6: the composer's refresh, model and effort asks, whose answers arrive
+    /// in the chat snapshot): `{"ok":true}`.
+    Synced,
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -520,6 +558,34 @@ impl Kind {
             Self::ChatDelete => Ok(Action::ChatDelete {
                 chat: parse::<ChatDeleteBody>(body)?.chat,
             }),
+            Self::ChatComposer => Ok(Action::ChatComposer {
+                chat: parse::<StopBody>(body)?.chat,
+            }),
+            Self::ChatModel => {
+                let model: ChatModelBody = parse(body)?;
+                if !text_shaped(&model.provider)
+                    || !text_shaped(&model.model_id)
+                    || model.provider.chars().count() > 200
+                    || model.model_id.chars().count() > 200
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatModel {
+                    chat: model.chat,
+                    provider: model.provider,
+                    model_id: model.model_id,
+                })
+            }
+            Self::ChatEffort => {
+                let effort: ChatEffortBody = parse(body)?;
+                if !text_shaped(&effort.level) || effort.level.chars().count() > 40 {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::ChatEffort {
+                    chat: effort.chat,
+                    level: effort.level,
+                })
+            }
             Self::WorkspaceCreate => {
                 let create: WorkspaceCreateBody = parse(body)?;
                 let name = create.name;
@@ -594,10 +660,37 @@ impl Kind {
                     }
                 }
                 new_attachment_caps(attachments.len(), total)?;
+                let model = match new.model {
+                    Some(model) => {
+                        if !text_shaped(&model.provider)
+                            || !text_shaped(&model.model_id)
+                            || model.provider.chars().count() > 200
+                            || model.model_id.chars().count() > 200
+                        {
+                            return Err(Refusal::Body);
+                        }
+                        Some(NewModel {
+                            provider: model.provider,
+                            model_id: model.model_id,
+                        })
+                    }
+                    None => None,
+                };
+                let effort = match new.effort {
+                    Some(level) => {
+                        if !text_shaped(&level) || level.chars().count() > 40 {
+                            return Err(Refusal::Body);
+                        }
+                        Some(level)
+                    }
+                    None => None,
+                };
                 Ok(Action::New {
                     workspace: new.workspace,
                     text,
                     attachments,
+                    model,
+                    effort,
                 })
             }
             Self::Close => {
@@ -675,6 +768,7 @@ impl Outcome {
             Self::Workspace { id, label } => {
                 serde_json::json!({ "ok": true, "id": id, "label": label }).to_string()
             }
+            Self::Synced => r#"{"ok":true}"#.to_owned(),
         }
     }
 }
@@ -753,6 +847,35 @@ struct ChatDeleteBody {
     chat: String,
 }
 
+/// One `api/chat/model` body (pwa-parity S6): the chat and the model the
+/// desktop's own `SelectModel` takes. Provider and model id are names, not
+/// paths: bounded, non-blank and carried to the chat's child as they came.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatModelBody {
+    chat: String,
+    provider: String,
+    model_id: String,
+}
+
+/// One `api/chat/effort` body (pwa-parity S6): the chat and the thinking level
+/// the desktop's own `SelectThinkingLevel` takes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatEffortBody {
+    chat: String,
+    level: String,
+}
+
+/// Whether a short name (a provider, a model id, a thinking level) is non-blank
+/// without a control byte: what the composer's two selects take.
+fn text_shaped(text: &str) -> bool {
+    // Every control byte is refused, tab and newline included: a provider, a
+    // model id and a thinking level are names, and `has_control` (which lets
+    // \n\r\t through for prompts) is the wrong rule for them.
+    !text.trim().is_empty() && !text.chars().any(char::is_control)
+}
+
 /// One `api/workspace/create` body (pwa-parity S5): the parent workspace's opaque
 /// id (absent or null for the home folder) and the folder name. The name's own
 /// rule is checked here (not blank, no control byte); the Windows folder-name
@@ -792,6 +915,21 @@ struct NewBody {
     text: String,
     #[serde(default)]
     attachments: Vec<NewAttachmentBody>,
+    /// The model the new chat starts on (pwa-parity S6), optional.
+    #[serde(default)]
+    model: Option<NewModelBody>,
+    /// The thinking level the new chat starts on (pwa-parity S6), optional.
+    #[serde(default)]
+    effort: Option<String>,
+}
+
+/// The `model` object of one `api/new` body (pwa-parity S6): the pair the
+/// desktop's `SelectModel` takes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewModelBody {
+    provider: String,
+    model_id: String,
 }
 
 /// One `api/new` attachment (phone-polish S7): the same closed kind, display
@@ -1093,6 +1231,8 @@ mod tests {
             workspace,
             text,
             attachments,
+            model: _,
+            effort: _,
         } = parsed
         else {
             panic!("the action is a new chat");
