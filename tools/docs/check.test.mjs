@@ -307,6 +307,50 @@ test('checkProject skips templates and generated docs, checks front matter, link
   }
 })
 
+test('uncommitted sources count for staleness whether staged or untracked', () => {
+  const dir = scratch()
+  try {
+    initRepo(dir)
+    write(dir, 'src/app.ts', 'export const a = 1\n')
+    const sha = commit(dir, 'init')
+    write(
+      dir,
+      'docs/guide.md',
+      frontMatter({ title: 'Guide', verified: sha, sources: ['src/**'] }),
+    )
+
+    // A staged new source file (not committed yet) is a real change.
+    write(dir, 'src/staged.ts', 'export const b = 2\n')
+    git(dir, ['add', 'src/staged.ts'])
+    let result = checkProject({ root: dir, base: 'main' })
+    assert.ok(
+      result.findings.some(
+        (finding) => finding.doc === 'docs/guide.md' && finding.kind === 'stale',
+      ),
+    )
+    git(dir, ['reset', '-q', 'HEAD', '--', 'src/staged.ts'])
+    fs.rmSync(path.join(dir, 'src/staged.ts'))
+
+    // An untracked source file is a change too.
+    write(dir, 'src/loose.ts', 'export const c = 3\n')
+    result = checkProject({ root: dir, base: 'main' })
+    assert.ok(
+      result.findings.some(
+        (finding) => finding.doc === 'docs/guide.md' && finding.kind === 'stale',
+      ),
+    )
+    fs.rmSync(path.join(dir, 'src/loose.ts'))
+
+    result = checkProject({ root: dir, base: 'main' })
+    assert.equal(
+      result.findings.some((finding) => finding.kind === 'stale'),
+      false,
+    )
+  } finally {
+    remove(dir)
+  }
+})
+
 test('checkProject detects sources changed on a branch since merge-base with base', () => {
   const dir = scratch()
   try {

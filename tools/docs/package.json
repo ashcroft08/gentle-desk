@@ -2,5 +2,5 @@
   "name": "gentle-desk-docs-tools",
   "private": true,
   "type": "module",
-  "main": "check.test.mjs"
+  "main": "tests.mjs"
 }

@@ -288,34 +288,36 @@ export function collectChangedFiles(root, base = DEFAULT_BASE) {
     }
   }
 
-  const status = runGit(root, [
-    'status',
-    '--porcelain',
-    '--untracked-files=all',
-    '-z',
-  ])
-  if (status.status !== 0) {
+  // Tracked uncommitted changes come from `git diff HEAD` and untracked files
+  // from `git ls-files --others`, NOT `git status --porcelain`: a worktree file
+  // whose stat entry is dirty while its content is identical (Windows CRLF
+  // normalization) shows as modified in status but has no diff, and would mark
+  // every document naming it as stale forever.
+  const diff = runGit(root, ['diff', '--name-only', '-z', 'HEAD'])
+  if (diff.status !== 0) {
     problems.push(
-      `Could not list uncommitted changes: ${trimOutput(status) || 'unknown git error'}`,
+      `Could not list uncommitted changes: ${trimOutput(diff) || 'unknown git error'}`,
     )
   } else {
-    const tokens = status.stdout.split('\0')
-    for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i]
-      if (!token || token.length < 4) continue
-      const code = token.slice(0, 2)
-      const paths = [normalizeRepoPath(token.slice(3))]
-      if (code.includes('R') || code.includes('C')) {
-        const previous = tokens[i + 1]
-        if (previous) {
-          paths.push(normalizeRepoPath(previous))
-          i++
-        }
-      }
-      for (const changedPath of paths) {
-        changed.add(changedPath)
-        uncommitted.add(changedPath)
-      }
+    for (const entry of diff.stdout.split('\0')) {
+      if (!entry) continue
+      const changedPath = normalizeRepoPath(entry)
+      changed.add(changedPath)
+      uncommitted.add(changedPath)
+    }
+  }
+
+  const untracked = runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'])
+  if (untracked.status !== 0) {
+    problems.push(
+      `Could not list untracked files: ${trimOutput(untracked) || 'unknown git error'}`,
+    )
+  } else {
+    for (const entry of untracked.stdout.split('\0')) {
+      if (!entry) continue
+      const changedPath = normalizeRepoPath(entry)
+      changed.add(changedPath)
+      uncommitted.add(changedPath)
     }
   }
 
