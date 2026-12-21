@@ -105,6 +105,11 @@ pub fn parse_push_device_id(id: &str) -> Option<(String, f64)> {
     if at.is_empty() || !at.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+    // Canonical decimal only: the PWA writes `Math.trunc(created_at)`, so a
+    // padded timestamp like `0179` is not one of our ids.
+    if at.len() > 1 && at.starts_with('0') {
+        return None;
+    }
     let ms: u64 = at.parse().ok()?;
     Some((label.to_owned(), ms as f64))
 }
@@ -136,6 +141,7 @@ mod tests {
             "Android · Chrome|abc",
             "Android|Chrome|1",
             "Android · Chrome|1\u{0000}",
+            "Android · Chrome|01765000000000",
         ] {
             assert_eq!(parse_push_device_id(bad), None, "`{bad}`");
         }

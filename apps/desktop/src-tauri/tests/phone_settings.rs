@@ -856,6 +856,22 @@ fn settings_actions_are_post_only_admitted_and_budgeted() {
     assert_eq!(phone.holder.config_value().theme, Theme::System);
 }
 
+#[test]
+fn settings_import_refuses_a_document_with_duplicate_keys_and_changes_nothing() {
+    let phone = Phone::start();
+    let before = export_settings_from(&phone.holder.config_value()).expect("the export builds");
+    let duplicate_top = before.replace(r#""schema": 1,"#, r#""schema": 1, "schema": 1,"#);
+    let duplicate_nested = before.replace(r#""terminal": {"#, r#""terminal": { "font_size": 15,"#);
+    assert_ne!(duplicate_top, before);
+    assert_ne!(duplicate_nested, before);
+    for document in [duplicate_top, duplicate_nested] {
+        let answer = phone.post("/api/settings/import", &document);
+        assert_eq!(status_of(&answer), 400, "`{answer}`");
+        let after = export_settings_from(&phone.holder.config_value()).expect("the export builds");
+        assert_eq!(after, before, "a refused import changes nothing");
+    }
+}
+
 // ------------------------------------------------------------ export / import
 
 #[test]
