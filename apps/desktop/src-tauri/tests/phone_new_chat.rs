@@ -1271,3 +1271,336 @@ fn the_rekey_alias_map_is_bounded_and_evicts_the_oldest() {
         "the oldest alias was evicted at the cap"
     );
 }
+
+// --------------------------------------- creating a workspace (pwa-parity S5)
+
+#[test]
+fn a_workspace_created_from_the_phone_is_made_added_and_answered_by_its_id() {
+    let phone = Phone::start();
+    let base = phone.dir.path().join("t5-parent");
+    std::fs::create_dir_all(&base).expect("the parent folder");
+    phone.workspace(&base);
+    let parent_id = phone.workspace_id("t5-parent");
+    let foreground_before = phone.holder.push_view().foreground_chat;
+
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "Nueva Space" }).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    let body: serde_json::Value = serde_json::from_str(body_of(&answer)).expect("JSON");
+    assert_eq!(body["ok"].as_bool(), Some(true));
+    let created_id = body["id"].as_str().expect("the new id").to_owned();
+    assert_eq!(created_id.len(), 32, "a workspace id is 32 lowercase hex");
+    assert_eq!(body["label"].as_str(), Some("Nueva Space"));
+    let made = base.join("Nueva Space");
+    assert!(made.is_dir(), "the folder is created on the computer");
+    assert!(
+        phone
+            .holder
+            .config_value()
+            .workspace(&made.to_string_lossy())
+            .is_some(),
+        "the new folder is a workspace of the app"
+    );
+    assert!(
+        !body_of(&answer).contains(&base.to_string_lossy().to_string()),
+        "the answer carries no path: `{}`",
+        body_of(&answer)
+    );
+    let listed = phone.workspaces();
+    assert!(
+        listed["workspaces"]
+            .as_array()
+            .expect("a workspaces array")
+            .iter()
+            .any(|space| space["id"].as_str() == Some(created_id.as_str())
+                && space["label"].as_str() == Some("Nueva Space")),
+        "the workspaces read lists it with the id the answer carried"
+    );
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "no chat is allocated on the computer"
+    );
+    assert_eq!(
+        phone.holder.push_view().foreground_chat,
+        foreground_before,
+        "and the window keeps the chat it was on"
+    );
+
+    let started = phone.new_chat(&created_id, "hola");
+    assert_eq!(status_of(&started), 200, "a chat starts in it: `{started}`");
+}
+
+#[test]
+fn creating_a_workspace_refuses_what_the_desktop_refuses() {
+    // A burst of refusals: the rate bound has its own test.
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let base = phone.dir.path().join("t5-refusals");
+    std::fs::create_dir_all(&base).expect("the parent folder");
+    phone.workspace(&base);
+    let parent_id = phone.workspace_id("t5-refusals");
+
+    // A non-empty folder of that name is a conflict, and nothing is overwritten.
+    let full = base.join("Llena");
+    std::fs::create_dir_all(&full).expect("the folder");
+    std::fs::write(full.join("nota.txt"), "quedate").expect("the file");
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "Llena" }).to_string(),
+    );
+    assert_eq!(status_of(&answer), 409, "`{answer}`");
+    assert_eq!(
+        body_of(&answer),
+        "a folder with that name already exists and is not empty"
+    );
+    assert_eq!(
+        std::fs::read_to_string(full.join("nota.txt")).expect("the file"),
+        "quedate"
+    );
+
+    // A file of that name is a conflict too.
+    std::fs::write(base.join("archivo"), "x").expect("the file");
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "archivo" }).to_string(),
+    );
+    assert_eq!(status_of(&answer), 409, "`{answer}`");
+
+    // An EMPTY folder of that name is taken as the workspace (the desktop rule).
+    std::fs::create_dir_all(base.join("Vacia")).expect("the folder");
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "Vacia" }).to_string(),
+    );
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+
+    // A name this computer does not take: separator, trailing space, reserved.
+    for name in ["a/b", "nombre ", "CON"] {
+        let answer = phone.post(
+            "/api/workspace/create",
+            &serde_json::json!({ "workspace": parent_id, "name": name }).to_string(),
+        );
+        assert_eq!(status_of(&answer), 400, "`{name}`: `{answer}`");
+        assert_eq!(
+            body_of(&answer),
+            "that name cannot be a folder on this computer",
+            "`{name}`"
+        );
+    }
+    // A blank name is a body this action does not take.
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "   " }).to_string(),
+    );
+    assert_eq!(status_of(&answer), 400, "`{answer}`");
+    assert_eq!(body_of(&answer), "the body is not what this action takes");
+
+    // A parent the app does not know, or a malformed one, is the bare 404 and
+    // nothing is created.
+    for parent in ["0".repeat(32), "abc".to_owned()] {
+        let answer = phone.post(
+            "/api/workspace/create",
+            &serde_json::json!({ "workspace": parent, "name": "Otra" }).to_string(),
+        );
+        assert_eq!(status_of(&answer), 404, "`{parent}`: `{answer}`");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert!(!base.join("Otra").exists());
+
+    // POST only, and a body with an extra field is not taken.
+    let read = phone.get("/api/workspace/create");
+    assert_eq!(status_of(&read), 405, "`{read}`");
+    let extra = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "workspace": parent_id, "name": "Ok", "extra": 1 }).to_string(),
+    );
+    assert_eq!(status_of(&extra), 400, "`{extra}`");
+}
+
+#[test]
+fn a_workspace_created_without_a_parent_lands_in_the_home_folder() {
+    // The home folder is the server's own: the phone names no parent and the
+    // answer still carries only the new workspace's opaque id and label.
+    let home = tempfile::tempdir().expect("a temp home");
+    let saved_home = std::env::var_os("HOME");
+    let saved_profile = std::env::var_os("USERPROFILE");
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("USERPROFILE", home.path());
+    let phone = Phone::start();
+    let answer = phone.post(
+        "/api/workspace/create",
+        &serde_json::json!({ "name": "Home Space" }).to_string(),
+    );
+
+    assert_eq!(status_of(&answer), 200, "`{answer}`");
+    assert!(
+        home.path().join("Home Space").is_dir(),
+        "the folder is created inside the home folder"
+    );
+    assert!(
+        !body_of(&answer).contains(&home.path().to_string_lossy().to_string()),
+        "the answer carries no path: `{}`",
+        body_of(&answer)
+    );
+    let body: serde_json::Value = serde_json::from_str(body_of(&answer)).expect("JSON");
+    assert_eq!(body["label"].as_str(), Some("Home Space"));
+
+    match saved_home {
+        Some(value) => std::env::set_var("HOME", value),
+        None => std::env::remove_var("HOME"),
+    }
+    match saved_profile {
+        Some(value) => std::env::set_var("USERPROFILE", value),
+        None => std::env::remove_var("USERPROFILE"),
+    }
+}
+
+#[test]
+fn t5_workspace_create_probe_boundary_names_and_budget() {
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
+    let root = phone.dir.path().join("probe-root");
+    let base = root.join("parent");
+    std::fs::create_dir_all(&base).expect("parent");
+    phone.workspace(&base);
+    let id = phone.workspace_id("parent");
+    let head = ask(
+        phone.port,
+        &request("HEAD", &phone.path("/api/workspace/create"), &HEADERS),
+    );
+    assert_eq!(status_of(&head), 405);
+    for tail in [
+        "/api/workspace",
+        "/api/workspace/",
+        "/api/workspace/create/",
+        "/api/workspace/createx",
+        "/api/workspace/create%2F",
+    ] {
+        let answer = phone.get(tail);
+        assert_eq!(status_of(&answer), 404, "{tail}");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    let root_before = files_under(&root);
+    let base_before = files_under(&base);
+    for name in ["..", "a/b", "C:\\x", "CON", "nul.txt", "x.", "x "] {
+        let answer = phone.post(
+            "/api/workspace/create",
+            &serde_json::json!({"workspace": id, "name": name}).to_string(),
+        );
+        assert_eq!(status_of(&answer), 400, "{name}: {answer}");
+    }
+    assert_eq!(files_under(&root), root_before);
+    assert_eq!(files_under(&base), base_before);
+    for body in [
+        format!(r#"{{"workspace":"{id}","name":"Otra","extra":1}}"#),
+        r#"{"workspace":1,"name":"Otra"}"#.to_owned(),
+        format!(r#"{{"workspace":"{id}","workspace":"{id}","name":"Otra"}}"#),
+        format!(r#"{{"workspace":"{id}","name":"   "}}"#),
+        format!(
+            r#"{{"workspace":"{id}","name":"{}"}}"#,
+            "á".repeat(MAX_TEXT_CHARS + 1)
+        ),
+        format!(r#"{{"workspace":"{id}","name":"a\u0007b"}}"#),
+    ] {
+        let answer = phone.post("/api/workspace/create", &body);
+        assert_eq!(status_of(&answer), 400, "{body}");
+        assert_eq!(body_of(&answer), "the body is not what this action takes");
+    }
+    for bad in [
+        "0".repeat(32),
+        "abc".to_owned(),
+        id.to_uppercase(),
+        base.to_string_lossy().into_owned(),
+    ] {
+        let answer = phone.post(
+            "/api/workspace/create",
+            &serde_json::json!({"workspace": bad, "name": "Otra"}).to_string(),
+        );
+        assert_eq!(status_of(&answer), 404, "{bad}");
+        assert_eq!(body_of(&answer), "not found");
+    }
+    assert!(!base.join("Otra").exists());
+    let body = r#"{"name":"Adm"}"#;
+    let no_site = ask(
+        phone.port,
+        &format!(
+            "{}{body}",
+            request(
+                "POST",
+                &phone.path("/api/workspace/create"),
+                &[
+                    ("Host", DNS),
+                    ("Tailscale-User-Login", OWNER),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", "14"),
+                ]
+            )
+        ),
+    );
+    assert_eq!(status_of(&no_site), 403);
+    let bad_ct = ask(
+        phone.port,
+        &format!(
+            "{}{body}",
+            request(
+                "POST",
+                &phone.path("/api/workspace/create"),
+                &[
+                    ("Host", DNS),
+                    ("Tailscale-User-Login", OWNER),
+                    ("Sec-Fetch-Site", "same-origin"),
+                    ("Content-Type", "text/plain"),
+                    ("Content-Length", "14"),
+                ]
+            )
+        ),
+    );
+    assert_eq!(status_of(&bad_ct), 415);
+    let no_secret = ask(
+        phone.port,
+        &format!(
+            "{}{body}",
+            request(
+                "POST",
+                "/api/workspace/create",
+                &[
+                    ("Host", DNS),
+                    ("Tailscale-User-Login", OWNER),
+                    ("Sec-Fetch-Site", "same-origin"),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", "14"),
+                ]
+            )
+        ),
+    );
+    assert_eq!(status_of(&no_secret), 404);
+
+    let budget = Phone::with(Limits {
+        action_burst: 1,
+        action_refill: std::time::Duration::from_secs(3600),
+        ..Limits::default()
+    });
+    let bbase = budget.dir.path().join("bparent");
+    std::fs::create_dir_all(&bbase).expect("bparent");
+    budget.workspace(&bbase);
+    let bid = budget.workspace_id("bparent");
+    let one = budget.post(
+        "/api/workspace/create",
+        &serde_json::json!({"workspace": bid, "name": "Uno"}).to_string(),
+    );
+    assert_eq!(status_of(&one), 200, "`{one}`");
+    let two = budget.post(
+        "/api/workspace/create",
+        &serde_json::json!({"workspace": bid, "name": "Dos"}).to_string(),
+    );
+    assert_eq!(status_of(&two), 429, "`{two}`");
+    assert!(!bbase.join("Dos").exists());
+}

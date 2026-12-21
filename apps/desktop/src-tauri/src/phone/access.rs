@@ -193,6 +193,12 @@ pub enum Route {
     /// (pwa-parity S2) - the desktop sidebar's delete: its session file is
     /// removed, the chat leaves the open set and the session list is refreshed.
     ChatDelete,
+    /// `POST /<prefix>/api/workspace/create`: make `<parent>/<name>` inside a
+    /// known workspace (or the home folder when none is named) and add it to the
+    /// app's workspaces (pwa-parity S5) - the desktop's "Create a new folder"
+    /// without its dialog, for the phone. Answers the new workspace's opaque id
+    /// and label, never its path.
+    WorkspaceCreate,
     /// `POST /<prefix>/api/upload`: attach one image to a chat's pending images
     /// (phone-attachments S3, S5; T2). A route with a larger body bound.
     Upload,
@@ -252,6 +258,7 @@ impl Route {
             | Self::AgentStop
             | Self::ChatRename
             | Self::ChatDelete
+            | Self::WorkspaceCreate
             | Self::Upload
             | Self::UploadRemove
             | Self::PushKey
@@ -285,6 +292,7 @@ impl Route {
             Self::AgentStop => Some(Kind::AgentStop),
             Self::ChatRename => Some(Kind::ChatRename),
             Self::ChatDelete => Some(Kind::ChatDelete),
+            Self::WorkspaceCreate => Some(Kind::WorkspaceCreate),
             Self::Upload => Some(Kind::Upload),
             Self::UploadRemove => Some(Kind::UploadRemove),
             _ => None,
@@ -533,6 +541,7 @@ impl Access {
             | Ok(Route::AgentStop)
             | Ok(Route::ChatRename)
             | Ok(Route::ChatDelete)
+            | Ok(Route::WorkspaceCreate)
             | Ok(Route::Upload)
             | Ok(Route::UploadRemove) => Response::refusal(&Refusal::Method),
             Ok(_) => Response::not_found(),
@@ -919,6 +928,7 @@ fn action_route(rest: &str) -> Option<Route> {
         "agent/stop" => Some(Route::AgentStop),
         "chat/rename" => Some(Route::ChatRename),
         "chat/delete" => Some(Route::ChatDelete),
+        "workspace/create" => Some(Route::WorkspaceCreate),
         "upload" => Some(Route::Upload),
         "upload/remove" => Some(Route::UploadRemove),
         _ => None,

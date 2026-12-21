@@ -53,6 +53,16 @@ pub enum Refusal {
     /// The chat's session file could not be changed (pwa-parity S2): the disk
     /// refused the write and the file was left as it was. Answered 500.
     WriteFailed,
+    /// The folder name is not one this computer takes (pwa-parity S5): the
+    /// desktop's own `folder_name::check` refused it. Answered 400.
+    WorkspaceName,
+    /// A folder of that name already exists there and is not empty, or is a
+    /// file (pwa-parity S5): an existing folder is never overwritten. Answered
+    /// 409.
+    WorkspaceExists,
+    /// The folder could not be created (pwa-parity S5): the parent is gone or
+    /// the disk refused. Answered 500.
+    WorkspaceFailed,
     /// A question that chat is not waiting on: answered already, or another chat's
     /// (T4).
     StaleDialog,
@@ -137,8 +147,11 @@ impl Refusal {
             Self::StorageUnavailable => 503,
             Self::ChatBusy | Self::StaleDialog | Self::ChatCap => 409,
             Self::NoSessionFile => 409,
+            Self::WorkspaceExists => 409,
             Self::ChatWorking => 423,
             Self::WriteFailed => 500,
+            Self::WorkspaceFailed => 500,
+            Self::WorkspaceName => 400,
             Self::ContentType => 415,
             Self::OpenFailed => 502,
             Self::LengthRequired => 411,
@@ -186,6 +199,9 @@ impl Refusal {
             Self::ChatWorking => "the agent is working; try again when the turn ends",
             Self::NoSessionFile => "this chat has no session file yet",
             Self::WriteFailed => "the chat's session file could not be changed",
+            Self::WorkspaceName => "that name cannot be a folder on this computer",
+            Self::WorkspaceExists => "a folder with that name already exists and is not empty",
+            Self::WorkspaceFailed => "the folder could not be created on the computer",
             Self::StaleDialog => "that question is no longer waiting",
             Self::WrongAnswer => "the answer does not match the question",
             // One line, and the truth for a phone: from the phone a chat cannot be

@@ -501,3 +501,48 @@ describe('rename and delete a chat (pwa-parity S2)', () => {
     })
   })
 })
+
+describe('creating a workspace (pwa-parity S5)', () => {
+  it('posts the parent and name to workspace/create, or the name alone for home', async () => {
+    answering(200, '{"ok":true,"id":"a1b2c3","label":"Nueva"}')
+
+    const outcome = await perform({ kind: 'workspaceCreate', workspace: 'p1', name: 'Nueva' })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: 'a1b2c3', label: 'Nueva' },
+    })
+    expect(calls[0].url).toBe('api/workspace/create')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.body).toBe('{"workspace":"p1","name":"Nueva"}')
+
+    answering(200, '{"ok":true,"id":"a1b2c3","label":"Casa"}')
+    await perform({ kind: 'workspaceCreate', workspace: null, name: 'Casa' })
+    expect(calls[0].url).toBe('api/workspace/create')
+    expect(calls[0].init.body).toBe('{"name":"Casa"}')
+  })
+
+  it('maps the refusals: 400 name, 409 exists, 404 gone folder, 500 failed, bad 200 refused', async () => {
+    for (const [status, failure] of [
+      [400, 'workspaceName'],
+      [409, 'workspaceExists'],
+      [404, 'noWorkspace'],
+      [500, 'workspaceFailed'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'workspaceCreate', workspace: null, name: 'x' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+    }
+    answering(200, '{"ok":true,"id":"","label":"x"}')
+    expect(await perform({ kind: 'workspaceCreate', workspace: null, name: 'x' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: 200,
+    })
+  })
+})

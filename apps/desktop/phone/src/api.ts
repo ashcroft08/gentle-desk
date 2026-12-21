@@ -36,6 +36,11 @@ export const CLOSE_URL = 'api/close'
  *  agent's id, in one POST to the closed allowlist. */
 export const AGENT_STOP_URL = 'api/agent/stop'
 
+/** The new-chat sheet's workspace creation (pwa-parity S5): the desktop's
+ *  "Create a new folder" for the phone, under a known workspace or the home
+ *  folder. */
+export const WORKSPACE_CREATE_URL = 'api/workspace/create'
+
 /** The chat options sheet's two writes (pwa-parity S2): the desktop sidebar's own
  *  rename and delete, for the open chat the sheet names. */
 export const CHAT_RENAME_URL = 'api/chat/rename'

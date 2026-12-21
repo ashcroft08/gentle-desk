@@ -79,6 +79,9 @@
 //! - `POST /<prefix>/api/chat/delete` — delete the open chat `chat` names
 //!   (pwa-parity S2), the desktop sidebar's delete: the session file is removed
 //!   and the chat is closed, like the desktop's own Close chat.
+//! - `POST /<prefix>/api/workspace/create` — make `<parent>/<name>` inside a
+//!   known workspace (or the home folder) and add it to the app's workspaces
+//!   (pwa-parity S5), answering its opaque id and label, never its path.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the

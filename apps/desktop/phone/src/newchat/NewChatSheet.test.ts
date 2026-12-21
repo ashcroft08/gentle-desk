@@ -442,3 +442,83 @@ describe('no workspaces yet (F) and the failed read', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('creating a workspace from the sheet (S5)', () => {
+  const CREATED: ActOutcome = {
+    ok: true,
+    queued: false,
+    stopped: false,
+    workspace: { id: 'n1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Beta' },
+  }
+
+  it('creates a folder inside the chosen workspace, selects it and starts the chat there', async () => {
+    const { act, seen } = recorder(CREATED, OPENED)
+    mount({ act })
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.newFolder }))
+    await tick()
+    expect(screen.getByText(ES.parentLabel)).toBeTruthy()
+    expect(screen.getByText(A.label)).toBeTruthy()
+    await fireEvent.input(screen.getByRole('textbox', { name: ES.folderName }), {
+      target: { value: ' Beta ' },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: ES.create }))
+    await settle()
+
+    expect(seen[0]).toEqual({ kind: 'workspaceCreate', workspace: A.id, name: 'Beta' })
+    expect(screen.getByRole('button', { name: 'Workspace: Beta' })).toBeTruthy()
+    await type('hola')
+    await fireEvent.click(screen.getByRole('button', { name: ES.start }))
+    await settle()
+    expect(seen[1]).toEqual({
+      kind: 'new',
+      workspace: 'n1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
+      text: 'hola',
+    })
+  })
+
+  it('creates under the home folder when there are no workspace folders yet', async () => {
+    const made: ActOutcome = {
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: 'h1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', label: 'Casa' },
+    }
+    const { act, seen } = recorder(made, OPENED)
+    mount({ read: reader({ total: 0, workspaces: [] }), act })
+    await settle()
+
+    expect(screen.getByText(ES.noWorkspaces)).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: ES.newFolder }))
+    await tick()
+    expect(screen.getByText(ES.parentHome)).toBeTruthy()
+    await fireEvent.input(screen.getByRole('textbox', { name: ES.folderName }), {
+      target: { value: 'Casa' },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: ES.create }))
+    await settle()
+
+    expect(seen[0]).toEqual({ kind: 'workspaceCreate', workspace: null, name: 'Casa' })
+    expect(screen.getByRole('button', { name: 'Workspace: Casa' })).toBeTruthy()
+  })
+
+  it('shows the refusal and keeps the name when the folder is refused', async () => {
+    const { act } = recorder({ ok: false, failure: 'workspaceExists', status: 409 })
+    mount({ act })
+    await settle()
+
+    await fireEvent.click(screen.getByRole('button', { name: ES.newFolder }))
+    await tick()
+    await fireEvent.input(screen.getByRole('textbox', { name: ES.folderName }), {
+      target: { value: 'Llena' },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: ES.create }))
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toBe(COMPOSER.refusals.workspaceExists)
+    expect(
+      (screen.getByRole('textbox', { name: ES.folderName }) as HTMLInputElement).value,
+    ).toBe('Llena')
+  })
+})

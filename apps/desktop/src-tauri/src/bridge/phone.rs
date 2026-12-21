@@ -294,6 +294,13 @@ enum Plan {
     /// for the chat the phone names; the chat is then closed and the session
     /// list refreshed.
     Delete { chat: ChatId },
+    /// The phone's workspace creation (pwa-parity S5): the parent folder path
+    /// (resolved from the opaque workspace id, or `None` for the home folder)
+    /// and the folder name.
+    WorkspaceCreate {
+        parent: Option<String>,
+        name: String,
+    },
     /// Attach one validated image to the resolved chat's pending images
     /// (phone-attachments S3, S5; T2).
     Upload {
@@ -378,6 +385,9 @@ impl AppStateHolder {
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Rename { chat, name } => return self.rename_chat(&chat, &name),
             Plan::Delete { chat } => return self.delete_chat(&chat),
+            Plan::WorkspaceCreate { parent, name } => {
+                return self.create_workspace(parent.as_deref(), &name);
+            }
             Plan::Upload {
                 chat,
                 name,
@@ -591,6 +601,20 @@ impl AppStateHolder {
             Action::ChatDelete { chat } => {
                 let chat = self.phone_chat(&chat)?;
                 Ok(Plan::Delete { chat })
+            }
+            // The phone's workspace creation (pwa-parity S5): the parent is a
+            // known workspace's opaque id, or absent for the home folder. A
+            // workspace this app does not know is the same bare 404 an unknown
+            // route is.
+            Action::WorkspaceCreate { workspace, name } => {
+                let parent = match workspace {
+                    Some(id) => Some(
+                        self.phone_workspace_path(&id)
+                            .ok_or(Complaint::NoWorkspace)?,
+                    ),
+                    None => None,
+                };
+                Ok(Plan::WorkspaceCreate { parent, name })
             }
             Action::Answer {
                 chat,
@@ -1027,6 +1051,54 @@ impl AppStateHolder {
         let _ = self.apply(gentle_app::Input::Intent(Intent::RefreshSessions));
         self.push_phone();
         Ok(Outcome::Renamed)
+    }
+
+    /// Creates a workspace folder from the phone (pwa-parity S5).
+    ///
+    /// The desktop's own "Create a new folder" rule does the work: the name is
+    /// checked with `folder_name::check` and `new_folder::create_under` makes
+    /// `<parent>/<name>` (never overwriting: an empty folder of that name is
+    /// taken, a non-empty one or a file is refused), with the parent either the
+    /// known workspace the phone named by its opaque id or the user's home
+    /// folder when it named none. The folder is then added to the app's workspaces
+    /// (`remember_workspace`), and the answer carries the new workspace's opaque
+    /// id and the label the sidebar draws - never its path. No chat is allocated
+    /// on the computer: the phone starts its own new chat through `POST api/new`
+    /// with that id.
+    fn create_workspace(&self, parent: Option<&str>, name: &str) -> Result<Outcome, Complaint> {
+        let language = self.language();
+        let name =
+            crate::folder_name::check(language, name).map_err(|_| Complaint::WorkspaceName)?;
+        let parent = match parent {
+            Some(path) => std::path::PathBuf::from(path),
+            None => gentle_backend::home::HomeEnv::from_process()
+                .user_home
+                .ok_or(Complaint::WorkspaceFailed)?,
+        };
+        let target = match crate::new_folder::create_under(language, &parent, &name) {
+            Ok(target) => target,
+            Err(_) => {
+                // create_under refused: an existing non-empty folder or a file of
+                // that name is the conflict; anything else is the disk's failure.
+                let exists = parent.join(&name).exists();
+                return Err(if exists {
+                    Complaint::WorkspaceExists
+                } else {
+                    Complaint::WorkspaceFailed
+                });
+            }
+        };
+        let canonical = crate::workspace::remember_workspace(self, &target.to_string_lossy());
+        let key = gentle_runtime::app_config::folder_key(&canonical);
+        let id = workspace::id_of(&key).ok_or(Complaint::WorkspaceFailed)?;
+        let label = self
+            .phone_workspaces()
+            .into_iter()
+            .find(|space| space.id == id)
+            .map(|space| space.label)
+            .unwrap_or_else(|| workspace::label(&name));
+        self.push_phone();
+        Ok(Outcome::Workspace { id, label })
     }
 
     /// Deletes `chat` through the desktop's own rule (pwa-parity S2).

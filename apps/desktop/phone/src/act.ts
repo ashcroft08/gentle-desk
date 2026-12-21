@@ -17,17 +17,7 @@
 //   caller has one shape to handle and the typed text is never lost to a reject.
 
 import type { DialogAnswer } from '../../src/contract/bindings'
-import {
-  AGENT_STOP_URL,
-  ANSWER_URL,
-  CHAT_DELETE_URL,
-  CHAT_RENAME_URL,
-  CLOSE_URL,
-  CONTINUE_URL,
-  NEW_URL,
-  SEND_URL,
-  STOP_URL,
-} from './api'
+import { bodyOf, failureOf, readAnswer, urlOf } from './act-wire'
 
 /** One validated attachment on the new-chat request. */
 export interface NewAttachmentPayload {
@@ -63,6 +53,9 @@ export type ActRequest =
   /** Delete one open chat (pwa-parity S2): its session file is removed and the
    *  chat is closed, the desktop sidebar's own delete. */
   | { kind: 'chatDelete'; chat: string }
+  /** Create a workspace folder inside the known workspace `workspace`, or inside
+   *  the home folder when `workspace` is null (pwa-parity S5). */
+  | { kind: 'workspaceCreate'; workspace: string | null; name: string }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
@@ -84,6 +77,12 @@ export type Failure =
   /** The chat has no session file yet (pwa-parity S2): a fresh chat's name
    *  first reaches a file when its child stores the session. */
   | 'noSessionYet'
+  /** The folder name is not one the computer takes (pwa-parity S5). */
+  | 'workspaceName'
+  /** A folder of that name already exists there and is not empty (S5). */
+  | 'workspaceExists'
+  /** The folder could not be created on the computer (S5). */
+  | 'workspaceFailed'
   | 'tooLong'
   | 'tooMany'
   | 'unavailable'
@@ -107,6 +106,8 @@ export type ActOutcome =
       chat?: string
       /** Which of the three that action was. */
       state?: 'opened' | 'already_open' | 'closed'
+      /** The workspace a `workspaceCreate` made: its opaque id and label. */
+      workspace?: { id: string; label: string }
     }
   | { ok: false; failure: Failure; status: number | null }
 
@@ -140,141 +141,4 @@ export const perform: Act = async (request) => {
     return { ok: false, failure: failureOf(response.status, request.kind), status: response.status }
   }
   return readAnswer(response, request.kind)
-}
-
-/** The route one action posts to. */
-function urlOf(request: ActRequest): string {
-  switch (request.kind) {
-    case 'send':
-      return SEND_URL
-    case 'stop':
-      return STOP_URL
-    case 'answer':
-      return ANSWER_URL
-    case 'continue':
-      return CONTINUE_URL
-    case 'new':
-      return NEW_URL
-    case 'close':
-      return CLOSE_URL
-    case 'agentStop':
-      return AGENT_STOP_URL
-    case 'chatRename':
-      return CHAT_RENAME_URL
-    case 'chatDelete':
-      return CHAT_DELETE_URL
-  }
-}
-
-/** The body one action carries: the server's own four shapes, field for field. */
-function bodyOf(request: ActRequest): Record<string, unknown> {
-  switch (request.kind) {
-    case 'send':
-      return { chat: request.chat, text: request.text }
-    case 'stop':
-      return { chat: request.chat }
-    case 'answer':
-      return { chat: request.chat, dialog: request.dialog, answer: request.answer }
-    case 'continue':
-      return { id: request.session }
-    case 'new':
-      if (request.attachments === undefined || request.attachments.length === 0) {
-        return { workspace: request.workspace, text: request.text }
-      }
-      return {
-        workspace: request.workspace,
-        text: request.text,
-        attachments: request.attachments,
-      }
-    case 'close':
-      return { chat: request.chat, force: request.force }
-    case 'agentStop':
-      return { chat: request.chat, agent: request.agent }
-    case 'chatRename':
-      return { chat: request.chat, name: request.name }
-    case 'chatDelete':
-      return { chat: request.chat }
-  }
-}
-
-/**
- * The failure one refused status is. `busy`, `stale` and `cap` share 409 because
- * the server tells them apart by what was asked: a question that is no longer
- * waiting is stale, a chat that cannot take a prompt is busy, and a `continue`
- * with every live chat busy hit the cap (phone-sessions S5, L9). A working
- * agent is its own 423, so the screen can say it is working and when to try
- * again (phone-resume-dead S2, T1).
- */
-function failureOf(status: number, kind: ActRequest['kind']): Failure {
-  switch (status) {
-    case 403:
-      return 'forbidden'
-    case 404:
-      // Each route's own 404: a session that left the index, an unknown
-      // workspace, or an unknown chat, each with its own sentence.
-      if (kind === 'continue') return 'noSession'
-      if (kind === 'new') return 'noWorkspace'
-      return 'gone'
-    case 409:
-      if (kind === 'answer') return 'stale'
-      if (kind === 'chatRename' || kind === 'chatDelete') return 'noSessionYet'
-      return kind === 'continue' || kind === 'new' ? 'cap' : 'busy'
-    case 423:
-      return 'working'
-    case 413:
-      return 'tooLong'
-    case 429:
-      return 'tooMany'
-    case 503:
-      return 'unavailable'
-    default:
-      return 'refused'
-  }
-}
-
-/**
- * The answer a 200 carries: `{"ok":true,"queued":…,"stopped":…}`, and for
- * `continue` the chat it opened beside the state - `{"chat":"…","state":
- * "opened"|"already_open"}`. Anything else - a body that is not JSON, one
- * without `ok: true`, a `continue` that names no chat or a state this build does
- * not know - is `refused`, because this side has no evidence that anything was
- * done (and write-to-resume would have nowhere to send).
- */
-async function readAnswer(response: Response, kind: ActRequest['kind']): Promise<ActOutcome> {
-  const refused: ActOutcome = { ok: false, failure: 'refused', status: response.status }
-  let parsed: unknown
-  try {
-    parsed = await response.json()
-  } catch {
-    return refused
-  }
-  if (parsed === null || typeof parsed !== 'object') return refused
-  const body = parsed as { ok?: unknown; chat?: unknown; state?: unknown }
-  if (kind === 'continue') {
-    if (typeof body.chat !== 'string' || body.chat === '') return refused
-    if (body.state !== 'opened' && body.state !== 'already_open') return refused
-    return {
-      ok: true,
-      queued: false,
-      stopped: false,
-      chat: body.chat,
-      state: body.state,
-    }
-  }
-  if (kind === 'new') {
-    if (typeof body.chat !== 'string' || body.chat === '') return refused
-    if (body.state !== 'opened') return refused
-    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'opened' }
-  }
-  if (kind === 'close') {
-    if (typeof body.chat !== 'string' || body.chat === '') return refused
-    if (body.state !== 'closed') return refused
-    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'closed' }
-  }
-  if (body.ok !== true) return refused
-  return {
-    ok: true,
-    queued: (body as { queued?: unknown }).queued === true,
-    stopped: (body as { stopped?: unknown }).stopped === true,
-  }
 }

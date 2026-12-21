@@ -23,6 +23,17 @@ export interface NewChatCopy {
   noWorkspaces: string
   understand: string
   opened: string
+  /** Creating a workspace from the sheet (pwa-parity S5): the entry button, the
+   *  face's own title, its parent line (a known workspace or the home folder),
+   *  the folder-name field, the two buttons and the busy word. */
+  newFolder: string
+  newFolderTitle: string
+  parentLabel: string
+  parentHome: string
+  folderName: string
+  create: string
+  creating: string
+  cancel: string
   refusals: Record<Failure, string>
 }
 
@@ -39,10 +50,17 @@ const ENGLISH: NewChatCopy = {
   opening: 'Opening the chat on the computer…',
   hint: 'A new chat opens on the computer, in that folder, with your message.',
   loading: 'Loading folders…',
-  noWorkspaces:
-    'There are no folders yet. Open a folder in the computer app and then you can start chats there from the phone.',
+  noWorkspaces: 'There are no folders yet. Create one to start a chat.',
   understand: 'Got it',
   opened: 'Chat opened on the computer',
+  newFolder: 'New folder',
+  newFolderTitle: 'New folder',
+  parentLabel: 'Inside',
+  parentHome: 'Home folder',
+  folderName: 'Folder name',
+  create: 'Create',
+  creating: 'Creating…',
+  cancel: 'Cancel',
   refusals: {
     ...composerCopy('en').refusals,
     cap: 'There are already 6 chats open on the computer. Close one and try again.',
@@ -63,10 +81,17 @@ const SPANISH: typeof ENGLISH = {
   opening: 'Abriendo el chat en la computadora…',
   hint: 'Se abre un chat nuevo en la computadora, en esa carpeta, con tu mensaje.',
   loading: 'Cargando carpetas…',
-  noWorkspaces:
-    'Todavía no hay carpetas. Abrí una carpeta en la app de la computadora y después vas a poder empezar chats ahí desde el celular.',
+  noWorkspaces: 'Todavía no hay carpetas. Creá una para empezar un chat.',
   understand: 'Entendido',
   opened: 'Chat abierto en la computadora',
+  newFolder: 'Nueva carpeta',
+  newFolderTitle: 'Nueva carpeta',
+  parentLabel: 'Dentro de',
+  parentHome: 'Carpeta personal',
+  folderName: 'Nombre de la carpeta',
+  create: 'Crear',
+  creating: 'Creando…',
+  cancel: 'Cancelar',
   refusals: {
     ...composerCopy('es').refusals,
     cap: 'Ya hay 6 chats abiertos en la computadora. Cerrá uno y volvé a intentar.',

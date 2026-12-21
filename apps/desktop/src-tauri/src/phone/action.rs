@@ -106,6 +106,10 @@ pub enum Kind {
     /// `POST /<prefix>/api/chat/delete` (pwa-parity S2): delete the open chat
     /// `chat` names, the desktop sidebar's own delete; the chat is then closed.
     ChatDelete,
+    /// `POST /<prefix>/api/workspace/create` (pwa-parity S5): make a folder
+    /// inside a known workspace (or the home folder) and add it to the app's
+    /// workspaces. Answers the new workspace's opaque id and label.
+    WorkspaceCreate,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -161,6 +165,15 @@ pub enum Action {
     /// it (the desktop's own Close chat) so the app keeps no chat open for a
     /// file that is gone.
     ChatDelete { chat: String },
+    /// Create a workspace folder `name` inside the known workspace `workspace`
+    /// (its opaque id), or inside the user's home folder when `workspace` is
+    /// absent (pwa-parity S5). The desktop's "Create a new folder" rule makes the
+    /// folder and the new workspace answers its opaque id and label, never a
+    /// path.
+    WorkspaceCreate {
+        workspace: Option<String>,
+        name: String,
+    },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -253,6 +266,10 @@ pub enum Outcome {
     /// The chat's session file was removed and the chat left the open set
     /// (pwa-parity S2).
     Deleted,
+    /// A workspace folder was created and added to the app's workspaces
+    /// (pwa-parity S5): the opaque id the later `new` takes back, and the label
+    /// the phone draws.
+    Workspace { id: String, label: String },
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -336,6 +353,17 @@ pub enum Complaint {
     /// The chat's session file could not be changed (pwa-parity S2): the disk
     /// refused the write. Answered 500, and no OS text or path reaches the phone.
     WriteFailed,
+    /// The folder name is not one this computer takes (pwa-parity S5): the
+    /// desktop's own `folder_name::check` refused it (blank, a separator, a name
+    /// Windows reserves). Answered 400, and nothing is created.
+    WorkspaceName,
+    /// A folder of that name already exists there and is not empty - or is a
+    /// file (pwa-parity S5): the desktop's `new_folder::create_under` never
+    /// overwrites. Answered 409.
+    WorkspaceExists,
+    /// The folder could not be created (pwa-parity S5): the parent is gone or
+    /// the disk refused. Answered 500, and no OS text or path reaches the phone.
+    WorkspaceFailed,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -492,6 +520,20 @@ impl Kind {
             Self::ChatDelete => Ok(Action::ChatDelete {
                 chat: parse::<ChatDeleteBody>(body)?.chat,
             }),
+            Self::WorkspaceCreate => {
+                let create: WorkspaceCreateBody = parse(body)?;
+                let name = create.name;
+                if name.trim().is_empty()
+                    || name.chars().count() > MAX_TEXT_CHARS
+                    || has_control(&name)
+                {
+                    return Err(Refusal::Body);
+                }
+                Ok(Action::WorkspaceCreate {
+                    workspace: create.workspace,
+                    name,
+                })
+            }
             Self::Answer => {
                 let body: AnswerBody = parse(body)?;
                 let answer = ui_answer(body.answer);
@@ -630,6 +672,9 @@ impl Outcome {
             Self::Removed => r#"{"ok":true}"#.to_owned(),
             Self::Renamed => r#"{"ok":true}"#.to_owned(),
             Self::Deleted => r#"{"ok":true}"#.to_owned(),
+            Self::Workspace { id, label } => {
+                serde_json::json!({ "ok": true, "id": id, "label": label }).to_string()
+            }
         }
     }
 }
@@ -656,6 +701,9 @@ impl Complaint {
             Self::StorageUnavailable => Refusal::StorageUnavailable,
             Self::NoSessionFile => Refusal::NoSessionFile,
             Self::WriteFailed => Refusal::WriteFailed,
+            Self::WorkspaceName => Refusal::WorkspaceName,
+            Self::WorkspaceExists => Refusal::WorkspaceExists,
+            Self::WorkspaceFailed => Refusal::WorkspaceFailed,
         }
     }
 }
@@ -703,6 +751,18 @@ struct ChatRenameBody {
 #[serde(deny_unknown_fields)]
 struct ChatDeleteBody {
     chat: String,
+}
+
+/// One `api/workspace/create` body (pwa-parity S5): the parent workspace's opaque
+/// id (absent or null for the home folder) and the folder name. The name's own
+/// rule is checked here (not blank, no control byte); the Windows folder-name
+/// rules are the desktop's `folder_name::check`, applied by the actor.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkspaceCreateBody {
+    #[serde(default)]
+    workspace: Option<String>,
+    name: String,
 }
 
 /// One `api/answer` body: the answer is the desktop's own contract shape, so the

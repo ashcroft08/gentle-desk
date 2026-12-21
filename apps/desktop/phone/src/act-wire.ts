@@ -1,0 +1,178 @@
+// The wire half of the phone's actions (phone-access S6 P2, T4; pwa-parity
+// S1-S5): the route each action posts to, the body it carries, the failure one
+// refused status is, and the typed answer a 200 folds into. Everything here is
+// pure - no fetch, no state - so `act.ts` stays the one place an action is sent
+// and this module is the one place its shape is written down.
+
+import type { ActOutcome, ActRequest, Failure } from './act'
+import {
+  AGENT_STOP_URL,
+  ANSWER_URL,
+  CHAT_DELETE_URL,
+  CHAT_RENAME_URL,
+  CLOSE_URL,
+  CONTINUE_URL,
+  NEW_URL,
+  SEND_URL,
+  STOP_URL,
+  WORKSPACE_CREATE_URL,
+} from './api'
+
+/** The route one action posts to. */
+export function urlOf(request: ActRequest): string {
+  switch (request.kind) {
+    case 'send':
+      return SEND_URL
+    case 'stop':
+      return STOP_URL
+    case 'answer':
+      return ANSWER_URL
+    case 'continue':
+      return CONTINUE_URL
+    case 'new':
+      return NEW_URL
+    case 'close':
+      return CLOSE_URL
+    case 'agentStop':
+      return AGENT_STOP_URL
+    case 'chatRename':
+      return CHAT_RENAME_URL
+    case 'chatDelete':
+      return CHAT_DELETE_URL
+    case 'workspaceCreate':
+      return WORKSPACE_CREATE_URL
+  }
+}
+
+/** The body one action carries: the server's own four shapes, field for field. */
+export function bodyOf(request: ActRequest): Record<string, unknown> {
+  switch (request.kind) {
+    case 'send':
+      return { chat: request.chat, text: request.text }
+    case 'stop':
+      return { chat: request.chat }
+    case 'answer':
+      return { chat: request.chat, dialog: request.dialog, answer: request.answer }
+    case 'continue':
+      return { id: request.session }
+    case 'new':
+      if (request.attachments === undefined || request.attachments.length === 0) {
+        return { workspace: request.workspace, text: request.text }
+      }
+      return {
+        workspace: request.workspace,
+        text: request.text,
+        attachments: request.attachments,
+      }
+    case 'close':
+      return { chat: request.chat, force: request.force }
+    case 'agentStop':
+      return { chat: request.chat, agent: request.agent }
+    case 'chatRename':
+      return { chat: request.chat, name: request.name }
+    case 'chatDelete':
+      return { chat: request.chat }
+    case 'workspaceCreate':
+      return request.workspace === null
+        ? { name: request.name }
+        : { workspace: request.workspace, name: request.name }
+  }
+}
+
+/**
+ * The failure one refused status is. `busy`, `stale` and `cap` share 409 because
+ * the server tells them apart by what was asked: a question that is no longer
+ * waiting is stale, a chat that cannot take a prompt is busy, and a `continue`
+ * with every live chat busy hit the cap (phone-sessions S5, L9). A working
+ * agent is its own 423, so the screen can say it is working and when to try
+ * again (phone-resume-dead S2, T1).
+ */
+export function failureOf(status: number, kind: ActRequest['kind']): Failure {
+  switch (status) {
+    case 403:
+      return 'forbidden'
+    case 400:
+      return kind === 'workspaceCreate' ? 'workspaceName' : 'refused'
+    case 404:
+      // Each route's own 404: a session that left the index, an unknown
+      // workspace, or an unknown chat, each with its own sentence.
+      if (kind === 'continue') return 'noSession'
+      if (kind === 'new' || kind === 'workspaceCreate') return 'noWorkspace'
+      return 'gone'
+    case 409:
+      if (kind === 'answer') return 'stale'
+      if (kind === 'workspaceCreate') return 'workspaceExists'
+      if (kind === 'chatRename' || kind === 'chatDelete') return 'noSessionYet'
+      return kind === 'continue' || kind === 'new' ? 'cap' : 'busy'
+    case 500:
+      return kind === 'workspaceCreate' ? 'workspaceFailed' : 'refused'
+    case 423:
+      return 'working'
+    case 413:
+      return 'tooLong'
+    case 429:
+      return 'tooMany'
+    case 503:
+      return 'unavailable'
+    default:
+      return 'refused'
+  }
+}
+
+/**
+ * The answer a 200 carries: `{"ok":true,"queued":…,"stopped":…}`, and for
+ * `continue` the chat it opened beside the state - `{"chat":"…","state":
+ * "opened"|"already_open"}`. Anything else - a body that is not JSON, one
+ * without `ok: true`, a `continue` that names no chat or a state this build does
+ * not know - is `refused`, because this side has no evidence that anything was
+ * done (and write-to-resume would have nowhere to send).
+ */
+export async function readAnswer(response: Response, kind: ActRequest['kind']): Promise<ActOutcome> {
+  const refused: ActOutcome = { ok: false, failure: 'refused', status: response.status }
+  let parsed: unknown
+  try {
+    parsed = await response.json()
+  } catch {
+    return refused
+  }
+  if (parsed === null || typeof parsed !== 'object') return refused
+  const body = parsed as { ok?: unknown; chat?: unknown; state?: unknown }
+  if (kind === 'continue') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'opened' && body.state !== 'already_open') return refused
+    return {
+      ok: true,
+      queued: false,
+      stopped: false,
+      chat: body.chat,
+      state: body.state,
+    }
+  }
+  if (kind === 'new') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'opened') return refused
+    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'opened' }
+  }
+  if (kind === 'close') {
+    if (typeof body.chat !== 'string' || body.chat === '') return refused
+    if (body.state !== 'closed') return refused
+    return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'closed' }
+  }
+  if (kind === 'workspaceCreate') {
+    const made = body as { id?: unknown; label?: unknown }
+    if (typeof made.id !== 'string' || made.id === '') return refused
+    if (typeof made.label !== 'string' || made.label === '') return refused
+    return {
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: made.id, label: made.label },
+    }
+  }
+  if (body.ok !== true) return refused
+  return {
+    ok: true,
+    queued: (body as { queued?: unknown }).queued === true,
+    stopped: (body as { stopped?: unknown }).stopped === true,
+  }
+}
