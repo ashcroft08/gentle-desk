@@ -36,6 +36,11 @@ describe('the address of a screen', () => {
       chat: 'chat-one',
       view: 'files',
     })
+    expect(parseRoute('#/chat/chat-one/profile')).toEqual({
+      kind: 'chat',
+      chat: 'chat-one',
+      view: 'profile',
+    })
     expect(parseRoute('#/chat/chat-one/agents/h1')).toEqual({
       kind: 'agent',
       chat: 'chat-one',
@@ -52,6 +57,7 @@ describe('the address of a screen', () => {
       { kind: 'chat', chat: 'chat-one', view: 'agents' },
       { kind: 'chat', chat: 'chat-one', view: 'panel' },
       { kind: 'chat', chat: 'chat-one', view: 'files' },
+      { kind: 'chat', chat: 'chat-one', view: 'profile' },
       { kind: 'agent', chat: 'chat-one', agent: 'h1' },
       { kind: 'settings' },
     ] satisfies Route[]) {
@@ -88,10 +94,11 @@ describe('the arrow', () => {
     expect(parentOf(INBOX)).toEqual(INBOX)
   })
 
-  it('goes from the Tareas, Panel and Archivos tabs straight back to the inbox', () => {
+  it('goes from the Tareas, Panel, Archivos and Perfil tabs straight back to the inbox', () => {
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toEqual(INBOX)
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'panel' })).toEqual(INBOX)
     expect(parentOf({ kind: 'chat', chat: 'c', view: 'files' })).toEqual(INBOX)
+    expect(parentOf({ kind: 'chat', chat: 'c', view: 'profile' })).toEqual(INBOX)
     expect(parentOf({ kind: 'settings' })).toEqual(INBOX)
   })
 

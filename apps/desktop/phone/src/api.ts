@@ -107,6 +107,13 @@ export const SETTINGS_PUSH_URL = 'api/settings/push'
 export const SETTINGS_PUSH_REMOVE_URL = 'api/settings/push/remove'
 export const SETTINGS_PUSH_TEST_URL = 'api/settings/push/test'
 
+/** One chat's own per-chat profile (pwa-parity S11, T13c): the read ask, the
+ *  apply (session or default mode) and the confirmation resend whose token stays
+ *  Rust-side. */
+export const PROFILE_REFRESH_URL = 'api/profile/refresh'
+export const PROFILE_APPLY_URL = 'api/profile/apply'
+export const PROFILE_CONFIRM_URL = 'api/profile/confirm'
+
 /** One chat's stream, by the id the inbox carried. */
 export function chatUrl(chat: string): string {
   return `api/chat?id=${encodeURIComponent(chat)}`

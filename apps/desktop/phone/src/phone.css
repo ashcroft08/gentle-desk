@@ -308,7 +308,7 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  /* Five tabs on a narrow phone: the strip scrolls sideways instead of
+  /* Six tabs on a narrow phone: the strip scrolls sideways instead of
      squeezing a label or a count out of the row. */
   overflow-x: auto;
   scrollbar-width: none;
@@ -3610,4 +3610,269 @@ body {
 
 .pwa-settings-row {
   margin-top: 8px;
+}
+
+/* ------------------------------------------------------------ the Profile tab
+   pwa-parity S11, T13c: the chat's own read-only profile view and its apply
+   controls, reusing the Settings cards and records and the 44px touch target. */
+.pwa-profile {
+  padding: 0 16px 24px;
+}
+
+.pwa-profile-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 0 0;
+}
+
+.pwa-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.pwa-profile-h {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pwa-profile-name {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pwa-profile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.pwa-profile-quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pwa-profile-edit {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pwa-profile-list,
+.pwa-profile-pins {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-profile-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.pwa-profile-tag {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pwa-profile-pinrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pwa-profile-pinlabel {
+  flex: none;
+  width: 84px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pwa-profile-pindd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.pwa-profile-pinname {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pwa-profile-apply {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pwa-profile-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-profile-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pwa-profile-pick[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.pwa-profile-pick:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pwa-profile-pickname {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pwa-profile-picknote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pwa-profile-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pwa-profile-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pwa-profile-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.pwa-profile-quietbtn {
+  background: transparent;
+  color: var(--muted);
+}
+
+.pwa-profile-notice {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.pwa-profile-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.pwa-profile-note {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pwa-profile-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--warning);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.pwa-profile-confirm-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pwa-profile-confirm-msg {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.pwa-profile-confirm-row {
+  display: flex;
+  gap: 8px;
+}
+
+.pwa-profile-error {
+  margin: 8px 0;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.45;
 }

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The conversation screen's five tabs, Chat | Tareas | Agentes | Panel |
-  // Archivos (phone-redesign T3, S1; pwa-parity S9, S10): one tablist, the
-  // selected view marked for a screen reader, the task fraction and the agent
-  // count beside their words, and the keyboard walking the tabs as `role=tab`
-  // promises.
+  // The conversation screen's six tabs, Chat | Tareas | Agentes | Panel |
+  // Archivos | Perfil (phone-redesign T3, S1; pwa-parity S9, S10, S11): one
+  // tablist, the selected view marked for a screen reader, the task fraction and
+  // the agent count beside their words, and the keyboard walking the tabs as
+  // `role=tab` promises.
   import type {
     PanelTodoView_Serialize as Todo,
     PhoneAgentsView_Serialize as Agents,
@@ -43,15 +43,20 @@
   }
 
   function labelOf(tab: ChatView): string {
-    return tab === 'chat'
-      ? copy.chat
-      : tab === 'tasks'
-        ? copy.tasks
-        : tab === 'agents'
-          ? copy.agents
-          : tab === 'panel'
-            ? copy.panel
-            : copy.files
+    switch (tab) {
+      case 'chat':
+        return copy.chat
+      case 'tasks':
+        return copy.tasks
+      case 'agents':
+        return copy.agents
+      case 'panel':
+        return copy.panel
+      case 'files':
+        return copy.files
+      case 'profile':
+        return copy.profile
+    }
   }
 
   /** Walks the tablist with the keyboard, which is what `role=tab` promises. */

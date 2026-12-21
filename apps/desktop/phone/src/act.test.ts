@@ -793,6 +793,97 @@ describe('the review-mode switch (pwa-parity S9)', () => {
   })
 })
 
+describe('per-chat profiles (pwa-parity S11, T13c)', () => {
+  it('posts refresh, apply and confirm to their exact routes and bodies', async () => {
+    const cases: { request: ActRequest; url: string; body: string }[] = [
+      {
+        request: { kind: 'profileRefresh', chat: 'chat-one' },
+        url: 'api/profile/refresh',
+        body: '{"chat":"chat-one"}',
+      },
+      {
+        request: { kind: 'profileApply', chat: 'chat-one', profile: 'team', mode: 'default' },
+        url: 'api/profile/apply',
+        body: '{"chat":"chat-one","profile":"team","mode":"default"}',
+      },
+      {
+        request: { kind: 'profileApply', chat: 'chat-one', profile: 'fast', mode: 'session' },
+        url: 'api/profile/apply',
+        body: '{"chat":"chat-one","profile":"fast","mode":"session"}',
+      },
+      {
+        request: { kind: 'profileConfirm', chat: 'chat-one' },
+        url: 'api/profile/confirm',
+        body: '{"chat":"chat-one"}',
+      },
+    ]
+    for (const entry of cases) {
+      answering(200, '{"ok":true}')
+      expect(await perform(entry.request)).toEqual({ ok: true, queued: false, stopped: false })
+      expect(calls).toHaveLength(1)
+      expect(calls[0].url).toBe(entry.url)
+      expect(calls[0].init.method).toBe('POST')
+      expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+      expect(calls[0].init.body).toBe(entry.body)
+      expect(calls[0].init.body).not.toContain('token')
+    }
+  })
+
+  it('accepts a 200 only with ok:true, refusing every other body', async () => {
+    for (const body of ['{"ok":false}', '{}', '{"ok":"true"}', '{"ok":1}', 'not json']) {
+      for (const request of [
+        { kind: 'profileRefresh', chat: 'c' },
+        { kind: 'profileApply', chat: 'c', profile: 'team', mode: 'session' },
+        { kind: 'profileConfirm', chat: 'c' },
+      ] satisfies ActRequest[]) {
+        answering(200, body)
+        expect(await perform(request)).toEqual({ ok: false, failure: 'refused', status: 200 })
+      }
+    }
+  })
+
+  it('maps the profile routes refusals and a dropped connection', async () => {
+    for (const [status, failure] of [
+      [400, 'refused'],
+      [403, 'forbidden'],
+      [404, 'gone'],
+      [409, 'busy'],
+      [429, 'tooMany'],
+      [503, 'unavailable'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(
+        await perform({ kind: 'profileApply', chat: 'c', profile: 'team', mode: 'default' }),
+      ).toEqual({ ok: false, failure, status })
+    }
+    unreachable()
+    expect(await perform({ kind: 'profileRefresh', chat: 'c' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+
+  it('refuses to send an apply whose profile is blank or whose mode is not one of the two wire values', async () => {
+    answering(200, '{"ok":true}')
+    expect(await perform({ kind: 'profileApply', chat: 'c', profile: '   ', mode: 'session' })).toEqual({
+      ok: false,
+      failure: 'refused',
+      status: null,
+    })
+    expect(calls).toHaveLength(0)
+    expect(
+      await perform({
+        kind: 'profileApply',
+        chat: 'c',
+        profile: 'team',
+        mode: 'bogus' as 'session',
+      }),
+    ).toEqual({ ok: false, failure: 'refused', status: null })
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('the safe settings actions (pwa-parity S11, T13b)', () => {
   const TERMINAL = {
     shell: 'auto' as const,

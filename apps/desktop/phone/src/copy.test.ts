@@ -58,6 +58,13 @@ describe('the push offer copy', () => {
   })
 })
 
+describe('the profile tab label (pwa-parity S11, T13c)', () => {
+  it('names the sixth tab in both languages', () => {
+    expect(phoneCopy('es').profile).toBe('Perfil')
+    expect(phoneCopy('en').profile).toBe('Profile')
+  })
+})
+
 describe('the chat loading screen words (phone-chat-states T3/S6)', () => {
   it('has the artboard status and disabled-composer placeholder in both languages', () => {
     const es = phoneCopy('es')
