@@ -100,6 +100,10 @@
     overflow-y: auto;
   }
 
+  /* A job card must keep its content height: the list scrolls instead of
+     shrinking every card into a strip. */
+  .pop-list > :global(*) { flex: none; }
+
   .job-card {
     width: 100%;
     padding: 8px 10px;

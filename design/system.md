@@ -607,12 +607,12 @@ bubble and skeleton bubble), `16px 0 0 16px` (active chat open corner).
   edge: `right: calc(var(--status-w) + var(--rail-w) - 4px)` to account for the
   44px rail column.
 - **Composer dock**: `.composer-dock` is `width: min(var(--chat-max), calc(100% -
-  48px))` centred with `margin: 0 auto 20px`. `.composer` is a column with 6px
-  gap, 1px `--border`, radius 18px, `--surface`, `padding: 10px 12px 8px 16px`,
+  48px))` centred with `margin: 0 auto 20px`. `.composer` is a column with 4px
+  gap, 1px `--border`, radius 18px, `--surface`, `padding: 8px 12px 6px 16px`,
   and a 2px accent outline on `:focus-within`. The prompt box is `.msg-box`:
   `.msg-mirror` draws the same text with each `[img#N]` marker as an inline
   `.tok` chip (`--tint` fill, `--accent`, image glyph + `#N`), and the textarea
-  on top keeps transparent glyphs, `caret-color: --text`, the `--faint`
+  on top keeps transparent glyphs, `display: block`, `caret-color: --text`, the `--faint`
   placeholder, `padding: 4px 0`, 24px minimum to 120px maximum, `line-height:
   1.5`; a drag over it (`.over`) turns the border accent and the fill `--tint`.
   Attached images (`.shots`) sit inside the composer above the text as 64px

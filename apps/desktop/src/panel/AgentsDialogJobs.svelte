@@ -29,7 +29,8 @@
   const selected = $derived(jobs.find((job) => job.id === selectedId) ?? jobs[0] ?? null)
 </script>
 
-<div class="ag-jobs-view">
+<div class="ag-body">
+  <div class="ag-jobs-view">
   {#if jobs.length > 1}
     <div class="ag-job-pick" aria-label={copy.tabs.jobs}>
       {#each jobs as job (job.id)}
@@ -48,14 +49,15 @@
     </div>
   {/if}
   {#if selected !== null}
-    <div class="ag-job-detail">
-      <JobDetail job={selected} {output} {now} />
-    </div>
-  {/if}
+      <div class="ag-job-detail">
+        <JobDetail job={selected} {output} {now} />
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .ag-jobs-view { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .ag-jobs-view { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
   .ag-job-pick { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
   .ag-job-opt { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
   .ag-job-opt.selected { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); color: var(--text); }
