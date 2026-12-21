@@ -766,6 +766,13 @@ export type PhoneChatDetailView_Deserialize = {
 	 */
 	queued_prompts?: number,
 	/**
+	 *  The prompts waiting in this chat's queue, oldest first (pwa-parity S7):
+	 *  what the phone's queued rows draw, each with the id an edit or a drop
+	 *  names. Absent in a payload written before it existed, which reads as
+	 *  none.
+	 */
+	queued?: PhoneQueuedPromptView[],
+	/**
 	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
 	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes
 	 *  ([`PanelTodoView`]): the phone and the window show one list, never a
@@ -839,6 +846,13 @@ export type PhoneChatDetailView_Serialize = {
 	 *  as `0`.
 	 */
 	queued_prompts?: number,
+	/**
+	 *  The prompts waiting in this chat's queue, oldest first (pwa-parity S7):
+	 *  what the phone's queued rows draw, each with the id an edit or a drop
+	 *  names. Absent in a payload written before it existed, which reads as
+	 *  none.
+	 */
+	queued?: PhoneQueuedPromptView[],
 	/**
 	 *  The chat's own Tareas tab (phone-todo T1/S1), projected from the same
 	 *  `panel.todo` the desktop panel draws and in the desktop's own shapes
@@ -1162,6 +1176,15 @@ export type PhoneModelView = {
 	provider: string,
 	model_id: string,
 	name: string,
+};
+
+/**
+ *  One prompt waiting in a chat's queue (pwa-parity S7): the id the queue gave
+ *  it (the one `TakeQueuedPrompt` takes) and its text, verbatim.
+ */
+export type PhoneQueuedPromptView = {
+	id: number,
+	text: string,
 };
 
 /**

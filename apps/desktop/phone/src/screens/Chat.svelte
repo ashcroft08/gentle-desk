@@ -139,6 +139,7 @@
     working={detail.working}
     queued={detail.chat.mark === 'Queued'}
     queuedCount={detail.queued_prompts ?? 0}
+    queuedPrompts={detail.queued ?? []}
     language={detail.chrome.language}
     {act}
   />

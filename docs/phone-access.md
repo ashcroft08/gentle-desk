@@ -69,7 +69,7 @@ The arrow at the top goes up one level: agent's thread, its chat's agents, that 
 ### What you cannot do
 
 - **Nothing else on the computer.** No settings, no profiles, no files, no terminal: those are the actions, and no other request is reachable. A new chat picks a workspace the app already knows, or creates a new folder through the computer's own create-folder rule; the phone sends a folder **name**, never a path — the server picks the parent.
-- **No queue of its own.** While a chat is working, the composer is **Stop**, the text stays editable, and **Send** comes back when the turn ends — the same as on the desktop.
+- **A queue of up to two prompts.** While a chat is working, what you send waits in the chat's own queue (the same two prompts the desktop keeps). Each queued prompt is listed above the composer with **Edit** (takes it out of the queue and puts its text in the composer) and **Drop** (discards it).
 - **Notifications only for the three moments below.** The phone shows what is live while you look at it, and can also notify you with the app closed — see **Notifications (Avisos)**.
 
 ## Attach (Adjuntar)

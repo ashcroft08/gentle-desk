@@ -108,6 +108,7 @@ export function detail(
     agents: agents([]),
     todo: null,
     composer: { model: null, thinking_level: null, thinking_levels: [], models: [], context: null },
+    queued: [],
     chrome: chrome(),
     ...over,
   }

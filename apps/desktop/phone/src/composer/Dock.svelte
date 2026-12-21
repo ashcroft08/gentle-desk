@@ -21,7 +21,10 @@
   // Shift+Enter is a newline, and an Enter that commits an IME composition
   // belongs to the candidate list.
   import { onDestroy, untrack } from 'svelte'
-  import type { LanguageView } from '../../../src/phone/contract'
+  import type {
+    LanguageView,
+    PhoneQueuedPromptView as QueuedPrompt,
+  } from '../../../src/phone/contract'
   import { perform, type Act, type Failure } from '../act'
   import { attachmentCopy } from '../attachments/copy'
   import type { AttachmentHost } from '../attachments/queue.svelte'
@@ -32,6 +35,7 @@
     type UploadFn,
   } from '../attachments/upload'
   import ComposerEntry from './ComposerEntry.svelte'
+  import QueuedRows from './QueuedRows.svelte'
   import { composerCopy } from './copy'
   import { acquireDraft, releaseDraft, rekeyDraft, type HeldDraft } from './draftStore.svelte'
   import StopSheet from './StopSheet.svelte'
@@ -47,6 +51,7 @@
     remove,
     disabled = false,
     placeholder,
+    queuedPrompts = [],
   }: {
     /** The chat this dock sends to: the one the snapshot is about. */
     chat: string
@@ -66,6 +71,8 @@
     disabled?: boolean
     /** What the empty box says when this dock words it differently (S6). */
     placeholder?: string
+    /** The prompts waiting in this chat's queue (pwa-parity S7), oldest first. */
+    queuedPrompts?: QueuedPrompt[]
   } = $props()
 
   /** The words, in the language the desktop's config says (D4). */
@@ -102,6 +109,8 @@
 
   /** The action on the wire, so one tap cannot become two. */
   let busy = $state<'send' | 'stop' | null>(null)
+  /** The queued prompt id being taken or dropped right now, `null` when none. */
+  let queueBusy = $state<number | null>(null)
   /** Why the last action did not happen, one word the copy words. */
   let failure = $state<Failure | null>(null)
   /** Whether the Stop confirmation is open (artboard H). */
@@ -132,6 +141,30 @@
     target.attachments.clear()
   }
 
+  /** Takes one queued prompt out to edit it: its text lands in this draft. */
+  async function editQueued(id: number): Promise<void> {
+    if (queueBusy !== null || disabled) return
+    queueBusy = id
+    failure = null
+    const outcome = await act({ kind: 'queueTake', chat, id })
+    queueBusy = null
+    if (!outcome.ok) {
+      failure = outcome.failure
+      return
+    }
+    if (outcome.text !== undefined) entry.draft = outcome.text
+  }
+
+  /** Drops one queued prompt, nothing of its text kept. */
+  async function dropQueued(id: number): Promise<void> {
+    if (queueBusy !== null || disabled) return
+    queueBusy = id
+    failure = null
+    const outcome = await act({ kind: 'queueDrop', chat, id })
+    queueBusy = null
+    if (!outcome.ok) failure = outcome.failure
+  }
+
   /** Asks for the second tap, and only then stops the turn. */
   async function stop(): Promise<void> {
     asking = false
@@ -145,6 +178,13 @@
 </script>
 
 <div class="pwa-dock" class:pwa-off={disabled}>
+  <QueuedRows
+    items={queuedPrompts}
+    {copy}
+    disabled={queueBusy !== null || disabled}
+    onEdit={(id) => void editQueued(id)}
+    onDrop={(id) => void dropQueued(id)}
+  />
   <ComposerEntry
     {attachCopy}
     {attachments}

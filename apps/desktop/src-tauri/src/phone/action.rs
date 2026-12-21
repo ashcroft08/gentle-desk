@@ -119,6 +119,11 @@ pub enum Kind {
     /// `POST /<prefix>/api/chat/effort` (pwa-parity S6): set the chat's
     /// thinking level.
     ChatEffort,
+    /// `POST /<prefix>/api/queue/take` (pwa-parity S7): take one queued prompt
+    /// out and answer its text.
+    QueueTake,
+    /// `POST /<prefix>/api/queue/drop` (pwa-parity S7): drop one queued prompt.
+    QueueDrop,
     /// `POST /<prefix>/api/upload` (phone-attachments S3, S4, S5; T2, T3): attach
     /// one validated image or document to a chat's pending attachments.
     Upload,
@@ -200,6 +205,12 @@ pub enum Action {
     /// Set the open chat's thinking level to `level` (pwa-parity S6), the
     /// desktop's `SelectThinkingLevel` for the chat the phone names.
     ChatEffort { chat: String, level: String },
+    /// Take the queued prompt `id` out of the open chat `chat` names and answer
+    /// its text (pwa-parity S7): the desktop's own `TakeQueuedPrompt`.
+    QueueTake { chat: String, id: u32 },
+    /// Drop the queued prompt `id` of the open chat `chat` names (pwa-parity
+    /// S7): the same take, its text discarded.
+    QueueDrop { chat: String, id: u32 },
     /// Attach one image the phone uploaded to `chat`'s pending images
     /// (phone-attachments S3, S5; T2). The bytes already passed the strict
     /// base64 and magic-byte checks, and `name` is display text only.
@@ -308,6 +319,9 @@ pub enum Outcome {
     /// S6: the composer's refresh, model and effort asks, whose answers arrive
     /// in the chat snapshot): `{"ok":true}`.
     Synced,
+    /// A queued prompt was taken out of the chat's queue (pwa-parity S7): the
+    /// answer carries its text verbatim so the phone can put it in the composer.
+    QueuedTaken { text: String },
 }
 
 /// Whether a `continue` opened the chat or found it open (phone-sessions S4).
@@ -402,6 +416,10 @@ pub enum Complaint {
     /// The folder could not be created (pwa-parity S5): the parent is gone or
     /// the disk refused. Answered 500, and no OS text or path reaches the phone.
     WorkspaceFailed,
+    /// The queued prompt id is not in that chat's queue (pwa-parity S7): it
+    /// already went out or was taken. Answered as the same bare 404 an unknown
+    /// route is.
+    NoQueuedPrompt,
 }
 
 /// What runs one action: the bridge, which folds the reducer intent the desktop
@@ -575,6 +593,20 @@ impl Kind {
                     provider: model.provider,
                     model_id: model.model_id,
                 })
+            }
+            Self::QueueTake | Self::QueueDrop => {
+                let queued: QueueIdBody = parse(body)?;
+                if self == Self::QueueTake {
+                    Ok(Action::QueueTake {
+                        chat: queued.chat,
+                        id: queued.id,
+                    })
+                } else {
+                    Ok(Action::QueueDrop {
+                        chat: queued.chat,
+                        id: queued.id,
+                    })
+                }
             }
             Self::ChatEffort => {
                 let effort: ChatEffortBody = parse(body)?;
@@ -769,6 +801,9 @@ impl Outcome {
                 serde_json::json!({ "ok": true, "id": id, "label": label }).to_string()
             }
             Self::Synced => r#"{"ok":true}"#.to_owned(),
+            Self::QueuedTaken { text } => {
+                serde_json::json!({ "ok": true, "text": text }).to_string()
+            }
         }
     }
 }
@@ -798,6 +833,7 @@ impl Complaint {
             Self::WorkspaceName => Refusal::WorkspaceName,
             Self::WorkspaceExists => Refusal::WorkspaceExists,
             Self::WorkspaceFailed => Refusal::WorkspaceFailed,
+            Self::NoQueuedPrompt => Refusal::QueuedPrompt,
         }
     }
 }
@@ -865,6 +901,15 @@ struct ChatModelBody {
 struct ChatEffortBody {
     chat: String,
     level: String,
+}
+
+/// One `api/queue/take` or `api/queue/drop` body (pwa-parity S7): the chat and
+/// the queued prompt's id, as the chat snapshot carries it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QueueIdBody {
+    chat: String,
+    id: u32,
 }
 
 /// Whether a short name (a provider, a model id, a thinking level) is non-blank

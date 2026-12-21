@@ -66,6 +66,11 @@ export type ActRequest =
   | { kind: 'chatModel'; chat: string; provider: string; model_id: string }
   /** Set that open chat's thinking level (pwa-parity S6). */
   | { kind: 'chatEffort'; chat: string; level: string }
+  /** Take one queued prompt out of the chat's queue to edit it (pwa-parity S7):
+   *  the answer carries its text. */
+  | { kind: 'queueTake'; chat: string; id: number }
+  /** Drop one queued prompt of the chat (pwa-parity S7). */
+  | { kind: 'queueDrop'; chat: string; id: number }
 
 /**
  * Why an action did not happen, as the phone words it. The status codes are the
@@ -118,6 +123,8 @@ export type ActOutcome =
       state?: 'opened' | 'already_open' | 'closed'
       /** The workspace a `workspaceCreate` made: its opaque id and label. */
       workspace?: { id: string; label: string }
+      /** The text a `queueTake` took out of the queue, verbatim. */
+      text?: string
     }
   | { ok: false; failure: Failure; status: number | null }
 

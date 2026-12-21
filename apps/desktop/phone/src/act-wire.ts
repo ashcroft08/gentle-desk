@@ -16,6 +16,8 @@ import {
   CLOSE_URL,
   CONTINUE_URL,
   NEW_URL,
+  QUEUE_DROP_URL,
+  QUEUE_TAKE_URL,
   SEND_URL,
   STOP_URL,
   WORKSPACE_CREATE_URL,
@@ -50,6 +52,10 @@ export function urlOf(request: ActRequest): string {
       return CHAT_MODEL_URL
     case 'chatEffort':
       return CHAT_EFFORT_URL
+    case 'queueTake':
+      return QUEUE_TAKE_URL
+    case 'queueDrop':
+      return QUEUE_DROP_URL
   }
 }
 
@@ -91,6 +97,10 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, provider: request.provider, model_id: request.model_id }
     case 'chatEffort':
       return { chat: request.chat, level: request.level }
+    case 'queueTake':
+      return { chat: request.chat, id: request.id }
+    case 'queueDrop':
+      return { chat: request.chat, id: request.id }
   }
 }
 
@@ -172,6 +182,11 @@ export async function readAnswer(response: Response, kind: ActRequest['kind']): 
     if (typeof body.chat !== 'string' || body.chat === '') return refused
     if (body.state !== 'closed') return refused
     return { ok: true, queued: false, stopped: false, chat: body.chat, state: 'closed' }
+  }
+  if (kind === 'queueTake') {
+    const took = body as { text?: unknown }
+    if (body.ok !== true || typeof took.text !== 'string') return refused
+    return { ok: true, queued: false, stopped: false, text: took.text }
   }
   if (kind === 'workspaceCreate') {
     const made = body as { id?: unknown; label?: unknown }

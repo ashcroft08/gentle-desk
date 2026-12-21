@@ -25,6 +25,9 @@ export interface ComposerCopy {
   workingHint: string
   /** The line while this chat already holds a queued prompt (S3). */
   queuedHint: string
+  /** The queued row's two actions (pwa-parity S7): take it to edit, or drop it. */
+  editQueued: string
+  dropQueued: string
 
   // ------------------------------------------------- the dormant composer (S4)
   //
@@ -74,6 +77,8 @@ const ENGLISH: ComposerCopy = {
   hint: 'It goes to this chat, as if you typed it on the computer.',
   workingHint: 'The agent is working. Messages you send wait for the turn to end.',
   queuedHint: 'Message queued. It will be sent when the current turn ends.',
+  editQueued: 'Edit',
+  dropQueued: 'Drop',
   resumePlaceholder: 'Write a message…',
   resumeHint: 'Write a message to resume it.',
   resumeSend: 'Send and open',
@@ -122,6 +127,8 @@ const SPANISH: typeof ENGLISH = {
   hint: 'Se envía a este chat, como si escribieras en la computadora.',
   workingHint: 'El agente trabaja. Lo que envíes queda en cola hasta que termine el turno.',
   queuedHint: 'Mensaje en cola. Se enviará cuando termine el turno actual.',
+  editQueued: 'Editar',
+  dropQueued: 'Quitar',
   resumePlaceholder: 'Escribe un mensaje…',
   resumeHint: 'Escribí un mensaje para retomarlo.',
   resumeSend: 'Enviar y abrir',
