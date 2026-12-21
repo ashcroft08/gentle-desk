@@ -150,7 +150,11 @@ fn a_prompt_sent_to_a_working_chat_is_queued_for_that_chat() {
     );
     assert_eq!(state.chats.queued_count(&chat("b")), 1);
     assert!(state.chats.is_queued(&chat("b")));
-    assert_eq!(state.chats.activity(&chat("b")), Some(ChatActivity::Queued));
+    assert_eq!(
+        state.chats.activity(&chat("b")),
+        Some(ChatActivity::Working),
+        "the running turn keeps saying Working while the prompt waits (ui-polish S6)"
+    );
     assert_eq!(
         state.chats.foreground(),
         Some(&chat("a")),

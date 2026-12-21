@@ -34,12 +34,13 @@ pub enum ChatActivity {
 ///
 /// The order is: a dead child wins over everything (a pending dialog cannot be
 /// answered and a turn cannot finish once there is no process to talk to); then
-/// a waiting dialog, the one thing the user has to act on; then a queued prompt,
-/// which the user wrote and is waiting to run (S3), even while the current turn
-/// is still running; then a running turn; then the opening phase, which is the
-/// chat between a click and a live child; then a turn that ended elsewhere,
-/// which stays [`ChatActivity::FinishedUnread`] until the chat is opened — the
-/// chat the user is on never shows it.
+/// a waiting dialog, the one thing the user has to act on; then a running turn,
+/// which keeps saying Working even when a prompt is queued behind it (ui-polish
+/// S6: the status row keeps its clock and label while the turn runs); then a
+/// queued prompt, which the user wrote and is waiting to run (S3); then the
+/// opening phase, which is the chat between a click and a live child; then a
+/// turn that ended elsewhere, which stays [`ChatActivity::FinishedUnread`] until
+/// the chat is opened — the chat the user is on never shows it.
 pub(crate) fn activity_of(
     state: &ChatState,
     unread: bool,
@@ -52,10 +53,10 @@ pub(crate) fn activity_of(
         ChatActivity::Ended
     } else if !state.pending_dialogs.is_empty() {
         ChatActivity::NeedsAttention
-    } else if queued {
-        ChatActivity::Queued
     } else if state.working {
         ChatActivity::Working
+    } else if queued {
+        ChatActivity::Queued
     } else if opening {
         ChatActivity::Opening
     } else if !foreground && unread {

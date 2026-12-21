@@ -15,6 +15,8 @@ Branch: `fix/ui-polish` (from `main`).
   Pasting an image into the composer must not create an invisible gap/phantom space or misaligned caret: the rendered `[img#N]` chip row and the hidden textarea text stay metrically consistent, with no empty reserved area.
 - **S5 (L8 verbatim):** "[img#1]los jobs deberia poner minimizar y maximizar para ver lo que esta haciendo y mantener una altura coherente porque estoy en agentes y cambio a jobs y se hace mes pequeño"
   The Trabajos tab of the Agents modal gets minimize and maximize controls on the job detail (to collapse or expand the output and see what the job is doing), and the modal keeps a coherent height across the Agentes, Actividad and Trabajos tabs — switching to Trabajos must not make the modal smaller.
+- **S6 (L9 verbatim):** "[img#1]como ves que el mansaje quede abajo de los iconos? y el trabajando se desaparece"
+  The queued prompt row stays below the status row icons (the current dock order is right); while a turn is actually running with a queued prompt behind it, the status row keeps drawing the spinner + «Trabajando» + seconds (activity mark Working, not Queued); Queued stays for chats waiting without a running turn.
 
 ## Tasks
 
@@ -24,6 +26,7 @@ Branch: `fix/ui-polish` (from `main`).
 - T4 (S2) — review-mode design in the status popover: add a shield/icon chip in the status chips opening the «Modo de revisión» card (reusing ReviewSwitch design from the reference screenshot), wire review data from app state, copy EN/ES, styles, tests. Do NOT change the Revisión tab's null-data fallback (bare dash stays) nor its existing tests. Route: worker. Commit: 61b3251
 - T5 (S1-S4) — verification: affected frontend suites + cargo tests for gentle-core green, lint/svelte-check clean, independent verify if a high-risk item is named. Route: parent. Commit: this tracking commit
 - T6 (S5) — Jobs tab minimize/maximize and coherent modal height: give the Agents modal the same height across tabs (no shrink switching to Trabajos) and add minimize/maximize controls on the job detail so the output can be collapsed or expanded to inspect the job, with EN/ES copy, icons and tests. Route: worker. Commit: pending
+- T7 (S6) — keep «Trabajando» visible while a working chat has a queued prompt: activity precedence in crates/app/src/chats/activity.rs puts Working before Queued (Queued only for non-working chats waiting for a slot); update the pinned expectations in chat_queue_while_working.rs and phone_actions.rs. Route: inline. Commit: pending
 
 ## Log
 
@@ -35,3 +38,4 @@ Branch: `fix/ui-polish` (from `main`).
 - L6 (2026-12-21, T2-T4 evidence): composer suite 36 files / 334 tests (hidden .tok-sizer gives the chip the literal [img#N] footprint; failed previews show a fallback icon tile); profile suite 47 files / 480 tests (.pvready bounded column, .pvbanner flex:none, ProfileBody flex 1 1 0 without height:100%).
 - L7 (2026-12-21, T5 verification): after splitting StatusChips into StatusChips.svelte (184) + new thread/ReviewChip.svelte (191) for the max-lines 200 rule, eslint clean on the whole app; svelte-check 0 errors/0 warnings; focused 94 tests (StatusChips/WorkingLine/ChatPane/ReviewTab/StatePanel) green; earlier full affected run 179 files / 1611 tests green; ProfileApply 16/16 after the comment line trim. Revisión tab and ReviewSwitch untouched (L4). Slice boundary: UI-fix batch, 7 commits on fix/ui-polish (~800 authored lines), one PR when published.
 - L8 (2026-12-21, maintainer, verbatim): "[img#1]los jobs deberia poner minimizar y maximizar para ver lo que esta haciendo y mantener una altura coherente porque estoy en agentes y cambio a jobs y se hace mes pequeño"
+- L9 (2026-12-21, maintainer, verbatim): "[img#1]como ves que el mansaje quede abajo de los iconos? y el trabajando se desaparece" — root cause: crates/app/src/chats/activity.rs activity_of checked `queued` before `state.working`, so a running chat with a queued prompt reported Queued and WorkingLine hid the clock; fix: Working first (Queued only when not working). Queued row stays below the status icons (dock order unchanged). Tests: gentle-app suite green, gentle-runtime lib 483, chat_queue_while_working 9, phone_actions 13, chat_working_cap 13.
