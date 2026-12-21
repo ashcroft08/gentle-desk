@@ -1,5 +1,5 @@
 // The attachment rules the phone checks before it uploads anything
-// (phone-attachments T4, L7): 8 per message, documents up to 10 MB of the
+// (phone-attachments T4, L7; pwa-parity S8): 8 per message, documents up to 64 MiB of the
 // whitelisted extensions, and the pure size math the canvas downscale uses.
 
 import { describe, expect, it } from 'vitest'
@@ -32,7 +32,7 @@ describe('the attachment limits (L7)', () => {
     expect(documentExtension('trailing.')).toBeNull()
   })
 
-  it('refuses a document by type first, then by the 10 MB cap', () => {
+  it('refuses a document by type first, then by the 64 MiB cap', () => {
     expect(documentProblem({ name: 'ok.pdf', size: 10 })).toBeNull()
     expect(documentProblem({ name: 'big.pdf', size: MAX_DOCUMENT_BYTES })).toBeNull()
     expect(documentProblem({ name: 'big.pdf', size: MAX_DOCUMENT_BYTES + 1 })).toBe('size')
@@ -42,7 +42,7 @@ describe('the attachment limits (L7)', () => {
 
   it('writes a document size for the strip row', () => {
     expect(formatBytes(420 * 1024)).toBe('420 KB')
-    expect(formatBytes(10 * 1024 * 1024)).toBe('10 MB')
+    expect(formatBytes(64 * 1024 * 1024)).toBe('64 MB')
     expect(formatBytes(512)).toBe('512 B')
   })
 })

@@ -40,7 +40,7 @@ const ENGLISH: AttachmentCopy = {
   uploadingPct: (percent) => `Uploading ${percent}%`,
   short: {
     type: 'not allowed',
-    size: 'over 10 MB',
+    size: 'over 64 MB',
     count: 'over 8',
     upload: 'failed',
     network: 'offline',
@@ -48,7 +48,7 @@ const ENGLISH: AttachmentCopy = {
   },
   warnings: {
     type: 'That file type cannot be attached. Remove it to send the rest.',
-    size: 'The document is over 10 MB. Remove it to send the rest.',
+    size: 'The document is over 64 MB. Remove it to send the rest.',
     count: 'You cannot attach more than 8 attachments. Remove one to add another.',
     upload: 'The computer did not accept the attachment. Remove it to send the rest.',
     network: 'The attachment could not be uploaded. Check the connection.',
@@ -70,7 +70,7 @@ const SPANISH: typeof ENGLISH = {
   uploadingPct: (percent) => `Subiendo ${percent}%`,
   short: {
     type: 'no se puede',
-    size: 'más de 10 MB',
+    size: 'más de 64 MB',
     count: 'más de 8',
     upload: 'no se pudo',
     network: 'sin conexión',
@@ -78,7 +78,7 @@ const SPANISH: typeof ENGLISH = {
   },
   warnings: {
     type: 'Ese tipo de archivo no se puede adjuntar. Sacalo para mandar el resto.',
-    size: 'El documento pesa más de 10 MB. Sacalo para mandar el resto.',
+    size: 'El documento pesa más de 64 MB. Sacalo para mandar el resto.',
     count: 'No podés adjuntar más de 8 adjuntos. Sacá uno para agregar otro.',
     upload: 'La computadora no aceptó el adjunto. Sacalo para mandar el resto.',
     network: 'No se pudo subir el adjunto. Revisá la conexión.',

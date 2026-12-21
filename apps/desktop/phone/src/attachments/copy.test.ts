@@ -41,11 +41,11 @@ describe('the attachment copy', () => {
     const en = attachmentCopy('en')
 
     expect(es.warnings.type).toContain('Ese tipo de archivo no se puede adjuntar')
-    expect(es.warnings.size).toContain('más de 10 MB')
+    expect(es.warnings.size).toContain('más de 64 MB')
     expect(es.warnings.count).toContain('más de 8 adjuntos')
     expect(es.warnings.type).toContain('Sacalo')
     expect(en.warnings.type).toContain('That file type cannot be attached')
-    expect(en.warnings.size).toContain('over 10 MB')
+    expect(en.warnings.size).toContain('over 64 MB')
     expect(en.warnings.count).toContain('more than 8 attachments')
     expect(es.short.type).toBe('no se puede')
   })

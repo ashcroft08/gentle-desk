@@ -73,11 +73,12 @@ pub const MAX_HEADERS: usize = 64;
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
 /// How large a declared body may be on the phone route that carries ONE
-/// attachment: `POST api/upload` (phone-attachments S5; T2, T3). 16 MiB leaves
-/// room for one 10 MiB decoded document's base64 and the JSON fields around it,
-/// and every other route - `api/upload/remove` and a new chat without
-/// attachments included - keeps [`MAX_BODY_BYTES`].
-pub const MAX_UPLOAD_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// attachment: `POST api/upload` (phone-attachments S5; T2, T3). 90 MiB leaves
+/// room for one 64 MiB decoded attachment's base64 (about 85.3 MiB; pwa-parity
+/// S8, the desktop's own cap) and the JSON fields around it, and every other
+/// route - `api/upload/remove` and a new chat without attachments included -
+/// keeps [`MAX_BODY_BYTES`].
+pub const MAX_UPLOAD_BODY_BYTES: usize = 90 * 1024 * 1024;
 
 /// How large a declared body may be on a new chat that carries its attachments
 /// (phone-polish S7; T4): up to 8 attachments under the message's 64 MiB decoded

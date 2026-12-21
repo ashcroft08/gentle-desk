@@ -215,11 +215,11 @@ describe('client-side documents (S2, L7)', () => {
     expect((screen.getByRole('button', { name: ROWS.send }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('refuses a document over 10 MB with its own warning', async () => {
+  it('refuses a document over 64 MB with its own warning', async () => {
     const up = instantUpload()
     renderDock(recorder().act, { upload: up.upload })
     await openSheet()
-    await pick(DOCS, [file('grande.pdf', 'application/pdf', 10 * 1024 * 1024 + 1)])
+    await pick(DOCS, [file('grande.pdf', 'application/pdf', 64 * 1024 * 1024 + 1)])
 
     const list = screen.getByRole('list', { name: ES.strip })
     expect(list.textContent).toContain('grande.pdf')
