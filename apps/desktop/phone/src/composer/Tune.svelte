@@ -72,74 +72,78 @@
 </div>
 
 {#if open}
-  <Sheet labelledby="pwa-tune-title" onClose={() => (open = false)}>
+  <Sheet labelledby="pwa-tune-title" sheetClass="pwa-sheet-tune" onClose={() => (open = false)}>
     <h2 class="pwa-sheet-t" id="pwa-tune-title">{copy.label}</h2>
-    <div class="pwa-lbl">{copy.model}</div>
-    {#if composer.models.length === 0}
-      <p class="pwa-sheet-p">{copy.noModels}</p>
-    {:else}
-      <div class="pwa-wslist" role="radiogroup" aria-label={copy.model}>
-        {#each composer.models as choice (`${choice.provider}/${choice.model_id}`)}
-          <button
-            class="pwa-ws-row"
-            type="button"
-            role="radio"
-            aria-checked={isCurrent(choice.provider, choice.model_id)}
-            disabled={busy !== null}
-            onclick={() =>
-              void send(
-                'model',
-                {
-                  kind: 'chatModel',
-                  chat: detail.chat.id,
-                  provider: choice.provider,
-                  model_id: choice.model_id,
-                },
-                true,
-              )}
-          >
-            <span class="pwa-ws-label">{choice.name}</span>
-            {#if isCurrent(choice.provider, choice.model_id)}
-              <span class="pwa-check" aria-hidden="true"><Icon name="check" size={18} /></span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <div class="pwa-lbl">{copy.effort}</div>
-    {#if composer.thinking_levels.length === 0}
-      <p class="pwa-sheet-p">{copy.noLevels}</p>
-    {:else}
-      <div class="pwa-wslist" role="radiogroup" aria-label={copy.effort}>
-        {#each composer.thinking_levels as level (level)}
-          <button
-            class="pwa-ws-row"
-            type="button"
-            role="radio"
-            aria-checked={composer.thinking_level === level}
-            disabled={busy !== null}
-            onclick={() =>
-              void send('effort', { kind: 'chatEffort', chat: detail.chat.id, level }, true)}
-          >
-            <span class="pwa-ws-label">{level}</span>
-            {#if composer.thinking_level === level}
-              <span class="pwa-check" aria-hidden="true"><Icon name="check" size={18} /></span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    {#if failure !== null}
-      <p class="pwa-note-warn" role="alert">{words.refusals[failure]}</p>
-    {/if}
-    <button
-      class="pwa-opt"
-      type="button"
-      disabled={busy !== null}
-      onclick={() => void send('refresh', { kind: 'chatComposer', chat: detail.chat.id }, false)}
-    >
-      {busy === 'refresh' ? copy.refreshing : copy.refresh}
-    </button>
-    <button class="pwa-opt" type="button" onclick={() => (open = false)}>{copy.close}</button>
+    <div class="pwa-tune-body">
+      <div class="pwa-lbl">{copy.model}</div>
+      {#if composer.models.length === 0}
+        <p class="pwa-sheet-p">{copy.noModels}</p>
+      {:else}
+        <div class="pwa-wslist" role="radiogroup" aria-label={copy.model}>
+          {#each composer.models as choice (`${choice.provider}/${choice.model_id}`)}
+            <button
+              class="pwa-ws-row"
+              type="button"
+              role="radio"
+              aria-checked={isCurrent(choice.provider, choice.model_id)}
+              disabled={busy !== null}
+              onclick={() =>
+                void send(
+                  'model',
+                  {
+                    kind: 'chatModel',
+                    chat: detail.chat.id,
+                    provider: choice.provider,
+                    model_id: choice.model_id,
+                  },
+                  true,
+                )}
+            >
+              <span class="pwa-ws-label">{choice.name}</span>
+              {#if isCurrent(choice.provider, choice.model_id)}
+                <span class="pwa-check" aria-hidden="true"><Icon name="check" size={18} /></span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="pwa-lbl">{copy.effort}</div>
+      {#if composer.thinking_levels.length === 0}
+        <p class="pwa-sheet-p">{copy.noLevels}</p>
+      {:else}
+        <div class="pwa-wslist" role="radiogroup" aria-label={copy.effort}>
+          {#each composer.thinking_levels as level (level)}
+            <button
+              class="pwa-ws-row"
+              type="button"
+              role="radio"
+              aria-checked={composer.thinking_level === level}
+              disabled={busy !== null}
+              onclick={() =>
+                void send('effort', { kind: 'chatEffort', chat: detail.chat.id, level }, true)}
+            >
+              <span class="pwa-ws-label">{level}</span>
+              {#if composer.thinking_level === level}
+                <span class="pwa-check" aria-hidden="true"><Icon name="check" size={18} /></span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if failure !== null}
+        <p class="pwa-note-warn" role="alert">{words.refusals[failure]}</p>
+      {/if}
+    </div>
+    <div class="pwa-tune-acts">
+      <button
+        class="pwa-opt"
+        type="button"
+        disabled={busy !== null}
+        onclick={() => void send('refresh', { kind: 'chatComposer', chat: detail.chat.id }, false)}
+      >
+        {busy === 'refresh' ? copy.refreshing : copy.refresh}
+      </button>
+      <button class="pwa-opt" type="button" onclick={() => (open = false)}>{copy.close}</button>
+    </div>
   </Sheet>
 {/if}

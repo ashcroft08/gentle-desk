@@ -15,6 +15,7 @@ import THEME_CSS from '../../src/theme.css?raw'
 import INDEX from '../index.html?raw'
 import MANIFEST from '../public/manifest.webmanifest?raw'
 import PHONE_CSS from './phone.css?raw'
+import TUNE_SOURCE from './composer/Tune.svelte?raw'
 
 /** The body of the first rule whose selector is exactly `selector`. */
 function ruleIn(sheet: string, selector: string): string {
@@ -156,5 +157,41 @@ describe('the Tareas sections and cards', () => {
     expect(bar).toContain('var(--surface2)')
     expect(bar).toMatch(/border-radius:\s*999px/)
     expect(ruleIn(PHONE_CSS, '.pwa-task-bar i')).toContain('var(--accent)')
+  })
+})
+
+describe('the tuning sheet (pwa-parity S9 design)', () => {
+  it('layers the sheet and its scrim over the dock instead of under it', () => {
+    for (const selector of ['.pwa-scrim', '.pwa-sheet']) {
+      expect(ruleIn(PHONE_CSS, selector), selector).toContain('z-index: 20')
+    }
+  })
+
+  it('scrolls the tune body once and pins the footer out of the scroll', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-sheet-tune')).toContain('overflow: hidden')
+    expect(ruleIn(PHONE_CSS, '.pwa-sheet-tune > :not(.pwa-tune-body)')).toContain('flex: none')
+    const body = ruleIn(PHONE_CSS, '.pwa-tune-body')
+    expect(body).toContain('min-height: 0')
+    expect(body).toContain('overflow-y: auto')
+    expect(body).toContain('overscroll-behavior: contain')
+    // The list inside the tune body does not cap and scroll on its own, so no
+    // row is ever cut at a fixed height; the shared workspace picker keeps its cap.
+    expect(ruleIn(PHONE_CSS, '.pwa-tune-body .pwa-wslist')).toContain('max-height: none')
+    expect(ruleIn(PHONE_CSS, '.pwa-wslist')).toContain('max-height: 160px')
+    expect(ruleIn(PHONE_CSS, '.pwa-tune-acts')).toContain('display: grid')
+  })
+
+  it('aligns the tune bar with the dock inset and keeps a 44px touch target', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-tune')).toContain('padding: 2px 12px 6px')
+    expect(ruleIn(PHONE_CSS, '.pwa-tune-btn')).toContain('min-height: 44px')
+  })
+
+  it('renders the tune sheet with its body and footer around the dialog', () => {
+    const tune = TUNE_SOURCE
+    expect(tune).toContain('sheetClass="pwa-sheet-tune"')
+    expect(tune).toContain('class="pwa-tune-body"')
+    expect(tune).toContain('class="pwa-tune-acts"')
+    expect(tune.indexOf('pwa-tune-acts')).toBeGreaterThan(tune.indexOf('pwa-tune-body'))
+    expect(tune.indexOf('copy.close')).toBeGreaterThan(tune.indexOf('pwa-tune-acts'))
   })
 })

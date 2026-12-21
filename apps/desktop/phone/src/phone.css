@@ -1492,6 +1492,7 @@ body {
 .pwa-scrim {
   position: fixed;
   inset: 0;
+  z-index: 20;
   padding: 0;
   border: 0;
   background: rgba(0, 0, 0, 0.5);
@@ -1503,6 +1504,7 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1518,6 +1520,41 @@ body {
 
 .pwa-sheet:focus-visible {
   outline: none;
+}
+
+/* The tuning sheet's own scroll body and pinned footer (the GPUI PWA's sheet
+   pattern): labels and lists scroll once inside .pwa-tune-body, so no list
+   shrinks into a half row, and the footer buttons stay out of the scroll. */
+.pwa-sheet-tune {
+  overflow: hidden;
+}
+
+.pwa-sheet-tune > :not(.pwa-tune-body) {
+  flex: none;
+}
+
+.pwa-tune-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pwa-tune-body .pwa-wslist {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.pwa-tune-body .pwa-lbl {
+  margin-top: 8px;
+}
+
+.pwa-tune-acts {
+  display: grid;
+  gap: 8px;
 }
 
 .pwa-grip {
@@ -1693,12 +1730,13 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 16px 6px;
+  padding: 2px 12px 6px;
 }
 
 .pwa-tune-btn {
   min-width: 0;
-  padding: 6px 0;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--muted);
