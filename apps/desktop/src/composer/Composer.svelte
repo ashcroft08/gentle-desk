@@ -24,7 +24,7 @@
   import { language } from '../i18n/language.svelte'
   import { createComposerActions } from './actions'
   import { createDraftState, isRekey } from './draft-state.svelte'
-  import { createImageMarkers } from './image-markers'
+  import { createImageMarkers, markerOf } from './image-markers'
   import type { ComposerProps } from './props'
   import Icon from '../icons/Icon.svelte'
   import AttachButton from './AttachButton.svelte'
@@ -220,7 +220,10 @@
         <div class="msg-mirror" aria-hidden="true" bind:this={mirror}>
           {#each splitMarkers(text) as token, index (index)}
             {#if token.kind === 'image'}
-              <span class="tok"><Icon name="image" size={12} /><span>#{token.n}</span></span>
+              <span class="tok-wrap">
+                <span class="tok-sizer">{markerOf(token.n)}</span>
+                <span class="tok"><Icon name="image" size={12} /><span>#{token.n}</span></span>
+              </span>
             {:else}{token.value}{/if}
           {/each}
         </div>
