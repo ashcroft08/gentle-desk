@@ -356,8 +356,8 @@ fn only_the_upload_route_gets_the_large_body_bound() {
         );
     }
 
-    // The upload route accepts a ~10 MiB JSON body carrying one image under the
-    // 8 MiB decoded bound.
+    // The upload route accepts a ~10 MiB JSON body carrying one image, far over
+    // the small routes' 16 KiB bound and under the 64 MiB decoded cap.
     let decoded = 7_864_320; // 10 MiB of base64, ~7.5 MiB decoded
     let large = png_bytes(decoded);
     let body = upload_body(&chat, "image", "large.png", &large);
@@ -376,8 +376,8 @@ fn only_the_upload_route_gets_the_large_body_bound() {
     assert!(!uploaded_id(&accepted).is_empty());
     assert_eq!(phone.pending(B), 1);
 
-    // The upload's own bound is still finite, and large enough for a 10 MiB
-    // document's base64 plus its JSON fields (phone-attachments S4, T3).
+    // The upload's own bound is still finite, and large enough for one 64 MiB
+    // attachment's base64 plus its JSON fields (phone-attachments S4; S8).
     let over = phone.post_with(
         "/api/upload",
         "",
