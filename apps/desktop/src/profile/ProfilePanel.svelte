@@ -244,9 +244,8 @@
 
 <style>
   .pv { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--bg); }
-  /* The ready view is a bounded column: its notice banners own non-shrinking
-     in-flow rows at the top, and the profile body takes only the remaining
-     height, so a banner can never be squeezed or painted over the headers. */
+  /* The ready view is a bounded column: notice banners own non-shrinking in-flow
+     rows at the top and the profile body takes only the remaining height. */
   .pvready { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
   .pvsimple { position: relative; flex: 1 1 auto; min-height: 0; padding: 22px 24px 26px; overflow: auto; }
   .pvnotice { max-width: var(--chat-max); margin: 0 auto; }
