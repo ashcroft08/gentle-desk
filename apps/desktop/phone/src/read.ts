@@ -19,8 +19,11 @@
 //   to handle and no page dies on a reject.
 
 import type {
+  PhoneFoldersView_Serialize as FoldersView,
   PhoneSavedThreadView_Serialize as SavedThread,
   PhoneSavedView_Serialize as SavedView,
+  PhoneTreeView,
+  WorkspaceFileView,
 } from '../../src/phone/contract'
 
 /** Why a read did not answer. */
@@ -65,6 +68,81 @@ export const get: Read<unknown> = async (url) => {
   }
   if (parsed === null || typeof parsed !== 'object') return { ok: false, failure: 'refused' }
   return { ok: true, data: parsed }
+}
+
+/** The longest relative path or folder name the phone accepts, matching the
+ *  server's own path bound (pwa-parity S10). */
+const MAX_PATH_CHARS = 1024
+/** The most characters one preview body can carry: the server's 512 KiB cap. */
+const MAX_CONTENT_CHARS = 512 * 1024
+
+function objectOf(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function boundedString(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.length >= min && value.length <= max
+}
+
+/** Whether `value` is one workspace's bounded, relative file listing (S10). */
+export function treeViewOf(value: unknown): PhoneTreeView | null {
+  const view = objectOf(value)
+  if (view === null || !Array.isArray(view.files)) return null
+  if (typeof view.truncated !== 'boolean') return null
+  if (!view.files.every((entry) => boundedString(entry, 1, MAX_PATH_CHARS))) return null
+  return value as PhoneTreeView
+}
+
+/** Whether `value` is one bounded read-only file, with binary and truncation
+ *  flags instead of invented content (S10). */
+export function fileViewOf(value: unknown): WorkspaceFileView | null {
+  const view = objectOf(value)
+  if (view === null) return null
+  if (!boundedString(view.path, 1, MAX_PATH_CHARS)) return null
+  if (!boundedString(view.content, 0, MAX_CONTENT_CHARS)) return null
+  if (typeof view.size !== 'number' || !Number.isFinite(view.size) || view.size < 0) return null
+  if (typeof view.truncated !== 'boolean' || typeof view.binary !== 'boolean') return null
+  // The server's contract: a binary file carries no text at all.
+  if (view.binary && view.content !== '') return null
+  return value as WorkspaceFileView
+}
+
+/** Whether `value` is a bounded child-folder listing with relative paths only (S10). */
+export function foldersViewOf(value: unknown): FoldersView | null {
+  const view = objectOf(value)
+  if (view === null || !Array.isArray(view.folders)) return null
+  if (!boundedString(view.path, 0, MAX_PATH_CHARS)) return null
+  if (view.parent !== null && !boundedString(view.parent, 0, MAX_PATH_CHARS)) return null
+  if (typeof view.truncated !== 'boolean') return null
+  if (!view.folders.every((entry) => boundedString(entry, 1, MAX_PATH_CHARS))) return null
+  return value as FoldersView
+}
+
+/** One typed read result per new files GET (S10). */
+export type TreeRead = ReadResult<PhoneTreeView>
+export type FileRead = ReadResult<WorkspaceFileView>
+export type FoldersRead = ReadResult<FoldersView>
+
+/** Folds one tree read into its typed result, refusing an unreadable shape. */
+export function asTree(answer: ReadResult<unknown>): TreeRead {
+  if (!answer.ok) return answer
+  const view = treeViewOf(answer.data)
+  return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
+}
+
+/** Folds one file read into its typed result, refusing an unreadable shape. */
+export function asFile(answer: ReadResult<unknown>): FileRead {
+  if (!answer.ok) return answer
+  const view = fileViewOf(answer.data)
+  return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
+}
+
+/** Folds one folders read into its typed result, refusing an unreadable shape. */
+export function asFolders(answer: ReadResult<unknown>): FoldersRead {
+  if (!answer.ok) return answer
+  const view = foldersViewOf(answer.data)
+  return view === null ? { ok: false, failure: 'refused' } : { ok: true, data: view }
 }
 
 /** Whether `value` is an object with a `rows` list and a numeric `total`. */

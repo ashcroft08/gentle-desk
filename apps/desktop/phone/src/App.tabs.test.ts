@@ -108,6 +108,10 @@ function snapshot(row = ROW, items = ITEMS, tasks = TASKS, todo = TODO): string 
 beforeEach(() => {
   streams.length = 0
   wire.answers.clear()
+  wire.answers.set(`api/tree?workspace=${ROW.workspace_id}`, {
+    files: ['README.md', 'phone/src/views.ts'],
+    truncated: false,
+  })
   window.location.hash = '#/chat/chat-one'
 })
 
@@ -162,12 +166,12 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
       context: 'Curriculum \u00b7 Claude Sonnet 5.5',
       status: 'En línea',
     })
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel', 'Archivos'])
 
     await tab('Tareas 1/5')
     expect(window.location.hash).toBe('#/chat/chat-one/tasks')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel', 'Archivos'])
     expect(screen.getByRole('progressbar', { name: '1 de 5' })).toBeTruthy()
     expect(screen.getByText('Read it')).toBeTruthy()
     expect(document.querySelector('.pwa-task-current')?.textContent).toContain('Wire it')
@@ -177,7 +181,7 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     await tab('Agentes 3')
     expect(window.location.hash).toBe('#/chat/chat-one/agents')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel', 'Archivos'])
     expect(screen.getByRole('heading', { name: 'En marcha' })).toBeTruthy()
     expect(streams).toHaveLength(opened)
     expect(stream.stopped).toBe(false)
@@ -185,10 +189,18 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     await tab('Panel')
     expect(window.location.hash).toBe('#/chat/chat-one/panel')
     expect(chatHeader()).toEqual(before)
-    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel'])
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel', 'Archivos'])
     expect(screen.getByRole('heading', { name: 'Cambios' })).toBeTruthy()
     expect(screen.getByText('phone/src/views.ts')).toBeTruthy()
     expect(screen.getByText('Sin trabajos')).toBeTruthy()
+    expect(streams).toHaveLength(opened)
+    expect(stream.stopped).toBe(false)
+
+    await tab('Archivos')
+    expect(window.location.hash).toBe('#/chat/chat-one/files')
+    expect(chatHeader()).toEqual(before)
+    expect(tabLabels()).toEqual(['Chat', 'Tareas 1/5', 'Agentes 3', 'Panel', 'Archivos'])
+    expect(screen.getByText('README.md')).toBeTruthy()
     expect(streams).toHaveLength(opened)
     expect(stream.stopped).toBe(false)
 
@@ -209,7 +221,8 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     const tasksCard = container.querySelector('.pwa-task-sum') as HTMLElement
     const agentCard = container.querySelector('[data-agent-id="h1"]') as HTMLElement
     const panelCard = container.querySelector('.pwa-panel') as HTMLElement
-    expect(thread && scroller && box && tasksCard && agentCard && panelCard).toBeTruthy()
+    const filesCard = container.querySelector('.pwa-files') as HTMLElement
+    expect(thread && scroller && box && tasksCard && agentCard && panelCard && filesCard).toBeTruthy()
     scroller.scrollTop = 140
 
     await tab('Tareas 1/5')
@@ -225,6 +238,11 @@ describe('a chat tab switch keeps the chat (S1, S2)', () => {
     await tab('Panel')
     expect(panelCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(false)
     expect(agentCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
+    expect(thread.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
+
+    await tab('Archivos')
+    expect(filesCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(false)
+    expect(panelCard.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
     expect(thread.closest('.pwa-view')?.hasAttribute('hidden')).toBe(true)
 
     await tab('Chat')

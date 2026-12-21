@@ -60,6 +60,10 @@ export type ActRequest =
   /** Create a workspace folder inside the known workspace `workspace`, or inside
    *  the home folder when `workspace` is null (pwa-parity S5). */
   | { kind: 'workspaceCreate'; workspace: string | null; name: string }
+  /** Adopt an EXISTING folder as a workspace (pwa-parity S10): the base workspace
+   *  (or the home folder when omitted/null) and a relative subpath (empty/absent
+   *  for the base itself). The phone never sends an absolute path. */
+  | { kind: 'workspaceAdopt'; workspace?: string | null; path?: string }
   /** Ask one open chat's child for its composer data (pwa-parity S6). */
   | { kind: 'chatComposer'; chat: string }
   /** Make one model that open chat's model (pwa-parity S6). */
@@ -127,7 +131,8 @@ export type ActOutcome =
       chat?: string
       /** Which of the three that action was. */
       state?: 'opened' | 'already_open' | 'closed'
-      /** The workspace a `workspaceCreate` made: its opaque id and label. */
+      /** The workspace a `workspaceCreate` made or a `workspaceAdopt` adopted:
+       *  its opaque id and label. */
       workspace?: { id: string; label: string }
       /** The text a `queueTake` took out of the queue, verbatim. */
       text?: string

@@ -308,16 +308,24 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
+  /* Five tabs on a narrow phone: the strip scrolls sideways instead of
+     squeezing a label or a count out of the row. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pwa-seg::-webkit-scrollbar {
+  display: none;
 }
 
 .pwa-sg {
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0;
+  padding: 0 8px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -325,6 +333,7 @@ body {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -3135,4 +3144,153 @@ body {
   margin: 0;
   color: var(--danger);
   font-size: 12px;
+}
+
+/* ------------------------------------------------------------- the Files tab
+   pwa-parity S10: the workspace file list, the filtered count and the
+   read-only viewer (numbered plain text, markdown, notes), plus the adopt
+   folder face's current path. */
+.pwa-files {
+  padding: 0 16px 24px;
+}
+
+.pwa-files-search {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.pwa-files-search:focus-visible {
+  border-color: var(--accent);
+}
+
+.pwa-files-search::placeholder {
+  color: var(--muted);
+}
+
+.pwa-files-count {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-files-note {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pwa-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-file-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.pwa-file-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pwa-file-path {
+  margin: 0;
+  min-width: 0;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pwa-file-md {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.pwa-file-md .md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pwa-file-md .md pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.pwa-code {
+  padding: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-x: auto;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.pwa-code-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.pwa-code-n {
+  flex: none;
+  width: 2.5em;
+  color: var(--faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.pwa-code-l {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pwa-adopt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-adopt-path {
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }

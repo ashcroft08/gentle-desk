@@ -46,6 +46,14 @@ export const WORKSPACE_CREATE_URL = 'api/workspace/create'
 export const CHAT_RENAME_URL = 'api/chat/rename'
 export const CHAT_DELETE_URL = 'api/chat/delete'
 
+/** The files browser and folder picker of the phone (pwa-parity S10): one
+ *  workspace's relative file list, one read-only file, the child folders of a
+ *  base folder, and the write that adopts an existing folder as a workspace. */
+export const TREE_URL = 'api/tree'
+export const FILE_URL = 'api/file'
+export const FOLDERS_URL = 'api/folders'
+export const WORKSPACE_ADOPT_URL = 'api/workspace/adopt'
+
 /** The composer's options (pwa-parity S6): the app's catalog for a NEW chat
  *  (one GET), and the three writes of an OPEN chat - ask its child for its
  *  options, make a model its model, set its thinking level. */
@@ -116,6 +124,32 @@ export function savedUrl(
 export function sessionUrl(session: string, before = 0): string {
   const base = `api/session?id=${encodeURIComponent(session)}`
   return before > 0 ? `${base}&before=${before}` : base
+}
+
+/** One known workspace's relative file listing (pwa-parity S10), by its opaque id. */
+export function treeUrl(workspace: string): string {
+  return `${TREE_URL}?workspace=${encodeURIComponent(workspace)}`
+}
+
+/** One read-only file inside a workspace (pwa-parity S10): the opaque id and the
+ *  relative path, both escaped so a space or `#` in a name reaches the server whole. */
+export function fileUrl(workspace: string, path: string): string {
+  return `${FILE_URL}?workspace=${encodeURIComponent(workspace)}&path=${encodeURIComponent(path)}`
+}
+
+/** The child folders of a base folder (pwa-parity S10): `workspace` omitted or
+ *  null is the home folder, and an absent or empty `path` is the base itself.
+ *  The order is fixed (workspace, then path) so a test can name the exact URL. */
+export function foldersUrl(
+  options: { workspace?: string | null; path?: string } = {},
+): string {
+  const params: string[] = []
+  if (options.workspace !== undefined && options.workspace !== null && options.workspace !== '') {
+    params.push(`workspace=${encodeURIComponent(options.workspace)}`)
+  }
+  const path = options.path ?? ''
+  if (path !== '') params.push(`path=${encodeURIComponent(path)}`)
+  return params.length === 0 ? FOLDERS_URL : `${FOLDERS_URL}?${params.join('&')}`
 }
 
 /** The one stream the screen `route` names. The history's two screens do not

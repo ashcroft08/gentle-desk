@@ -5,6 +5,7 @@
 // and this module is the one place its shape is written down.
 
 import type { ActOutcome, ActRequest, Failure } from './act'
+import { adoptAnswer, adoptBody, adoptFailureOf } from './files/adopt-wire'
 import {
   AGENT_STOP_URL,
   ANSWER_URL,
@@ -22,6 +23,7 @@ import {
   REVIEW_MODE_URL,
   SEND_URL,
   STOP_URL,
+  WORKSPACE_ADOPT_URL,
   WORKSPACE_CREATE_URL,
 } from './api'
 
@@ -48,6 +50,8 @@ export function urlOf(request: ActRequest): string {
       return CHAT_DELETE_URL
     case 'workspaceCreate':
       return WORKSPACE_CREATE_URL
+    case 'workspaceAdopt':
+      return WORKSPACE_ADOPT_URL
     case 'chatComposer':
       return CHAT_COMPOSER_URL
     case 'chatModel':
@@ -97,6 +101,8 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return request.workspace === null
         ? { name: request.name }
         : { workspace: request.workspace, name: request.name }
+    case 'workspaceAdopt':
+      return adoptBody(request)
     case 'chatComposer':
       return { chat: request.chat }
     case 'chatModel':
@@ -123,6 +129,7 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
  * again (phone-resume-dead S2, T1).
  */
 export function failureOf(status: number, kind: ActRequest['kind']): Failure {
+  if (kind === 'workspaceAdopt') return adoptFailureOf(status)
   switch (status) {
     case 403:
       return 'forbidden'
@@ -209,6 +216,7 @@ export async function readAnswer(response: Response, kind: ActRequest['kind']): 
       workspace: { id: made.id, label: made.label },
     }
   }
+  if (kind === 'workspaceAdopt') return adoptAnswer(body, refused)
   if (body.ok !== true) return refused
   return {
     ok: true,

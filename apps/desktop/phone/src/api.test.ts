@@ -12,6 +12,10 @@ import {
   CHAT_RENAME_URL,
   CLOSE_URL,
   CONTINUE_URL,
+  FILE_URL,
+  fileUrl,
+  FOLDERS_URL,
+  foldersUrl,
   INBOX_URL,
   NEW_URL,
   PUSH_KEY_URL,
@@ -24,9 +28,12 @@ import {
   savedUrl,
   SAVED_URL,
   sessionUrl,
+  TREE_URL,
+  treeUrl,
   UPLOAD_REMOVE_URL,
   UPLOAD_URL,
   urlOf,
+  WORKSPACE_ADOPT_URL,
   WORKSPACE_CREATE_URL,
   WORKSPACES_URL,
 } from './api'
@@ -46,6 +53,7 @@ const ALL = [
   PUSH_UNSUBSCRIBE_URL,
   WORKSPACES_URL,
   WORKSPACE_CREATE_URL,
+  WORKSPACE_ADOPT_URL,
   NEW_URL,
   CLOSE_URL,
   SEND_URL,
@@ -59,6 +67,13 @@ const ALL = [
   REVIEW_CONFIRM_URL,
   UPLOAD_URL,
   UPLOAD_REMOVE_URL,
+  TREE_URL,
+  FILE_URL,
+  FOLDERS_URL,
+  treeUrl('4f2a9c1e5b7d8a3f'),
+  fileUrl('4f2a9c1e5b7d8a3f', 'src/a b.ts'),
+  foldersUrl(),
+  foldersUrl({ workspace: '4f2a9c1e5b7d8a3f', path: 'a b' }),
 ]
 
 describe("the phone's endpoints", () => {
@@ -94,6 +109,7 @@ describe("the phone's endpoints", () => {
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'tasks' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'agents' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'chat', chat: 'c', view: 'panel' })).toBe(chatUrl('c'))
+    expect(urlOf({ kind: 'chat', chat: 'c', view: 'files' })).toBe(chatUrl('c'))
     expect(urlOf({ kind: 'agent', chat: 'c', agent: 'h1' })).toBe(agentUrl('c', 'h1'))
   })
 
@@ -147,5 +163,31 @@ describe("the phone's endpoints", () => {
   it('names upload and upload/remove, relatively', () => {
     expect(UPLOAD_URL).toBe('api/upload')
     expect(UPLOAD_REMOVE_URL).toBe('api/upload/remove')
+  })
+
+  // The files browser and folder picker (pwa-parity S10, T10).
+  it('names the tree, file and folders reads with encoded queries', () => {
+    expect(TREE_URL).toBe('api/tree')
+    expect(treeUrl('4f2a')).toBe('api/tree?workspace=4f2a')
+    expect(treeUrl('a b&c')).toBe(`api/tree?workspace=${encodeURIComponent('a b&c')}`)
+
+    expect(FILE_URL).toBe('api/file')
+    expect(fileUrl('w1', 'src/a b.ts')).toBe(
+      `api/file?workspace=w1&path=${encodeURIComponent('src/a b.ts')}`,
+    )
+    expect(fileUrl('w1', 'a/b.md')).toBe('api/file?workspace=w1&path=a%2Fb.md')
+
+    expect(FOLDERS_URL).toBe('api/folders')
+    expect(foldersUrl()).toBe('api/folders')
+    expect(foldersUrl({ workspace: 'w1' })).toBe('api/folders?workspace=w1')
+    expect(foldersUrl({ path: 'a b' })).toBe(`api/folders?path=${encodeURIComponent('a b')}`)
+    expect(foldersUrl({ workspace: 'w1', path: 'a/b' })).toBe(
+      'api/folders?workspace=w1&path=a%2Fb',
+    )
+    expect(foldersUrl({ workspace: null, path: '' })).toBe('api/folders')
+  })
+
+  it('names the adopt workspace write, relatively', () => {
+    expect(WORKSPACE_ADOPT_URL).toBe('api/workspace/adopt')
   })
 })

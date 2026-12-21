@@ -547,6 +547,85 @@ describe('creating a workspace (pwa-parity S5)', () => {
   })
 })
 
+describe('adopting an existing folder (pwa-parity S10)', () => {
+  it('posts the base workspace and relative path to workspace/adopt, or only what was named', async () => {
+    answering(200, '{"ok":true,"id":"a1b2c3","label":"Docs"}')
+
+    const outcome = await perform({
+      kind: 'workspaceAdopt',
+      workspace: 'p1',
+      path: 'docs/sub',
+    })
+
+    expect(outcome).toEqual({
+      ok: true,
+      queued: false,
+      stopped: false,
+      workspace: { id: 'a1b2c3', label: 'Docs' },
+    })
+    expect(calls[0].url).toBe('api/workspace/adopt')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"workspace":"p1","path":"docs/sub"}')
+
+    answering(200, '{"ok":true,"id":"b2c3d4","label":"Home"}')
+    await perform({ kind: 'workspaceAdopt', workspace: null, path: '' })
+    expect(calls[0].url).toBe('api/workspace/adopt')
+    expect(calls[0].init.body).toBe('{}')
+
+    answering(200, '{"ok":true,"id":"c3d4e5","label":"Inside"}')
+    await perform({ kind: 'workspaceAdopt', workspace: 'p1' })
+    expect(calls[0].init.body).toBe('{"workspace":"p1"}')
+
+    answering(200, '{"ok":true,"id":"d4e5f6","label":"Home"}')
+    await perform({ kind: 'workspaceAdopt', path: 'docs' })
+    expect(calls[0].init.body).toBe('{"path":"docs"}')
+  })
+
+  it('accepts a 200 only with ok:true and non-empty id and label', async () => {
+    for (const body of [
+      '{"id":"a1b2c3","label":"Docs"}',
+      '{"ok":false,"id":"a1b2c3","label":"Docs"}',
+      '{"ok":"true","id":"a1b2c3","label":"Docs"}',
+      '{"ok":true,"id":"","label":"Docs"}',
+      '{"ok":true,"id":"a1b2c3","label":""}',
+      'not json',
+    ]) {
+      answering(200, body)
+      expect(await perform({ kind: 'workspaceAdopt', workspace: 'p1' })).toEqual({
+        ok: false,
+        failure: 'refused',
+        status: 200,
+      })
+    }
+  })
+
+  it('maps the refusals like workspace/create, plus a dropped connection', async () => {
+    for (const [status, failure] of [
+      [400, 'refused'],
+      [403, 'forbidden'],
+      [404, 'noWorkspace'],
+      [409, 'workspaceExists'],
+      [429, 'tooMany'],
+      [500, 'workspaceFailed'],
+      [503, 'unavailable'],
+    ] as const) {
+      answering(status, 'nope')
+      expect(await perform({ kind: 'workspaceAdopt', workspace: null })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+    }
+    unreachable()
+    expect(await perform({ kind: 'workspaceAdopt' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})
+
 describe('model and effort (pwa-parity S6)', () => {
   it('sends model and effort on new only when given', async () => {
     answering(200, '{"chat":"new-1","state":"opened"}')

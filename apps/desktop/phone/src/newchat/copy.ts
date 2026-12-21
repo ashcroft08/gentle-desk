@@ -34,6 +34,19 @@ export interface NewChatCopy {
   create: string
   creating: string
   cancel: string
+  /** Adopting an EXISTING folder as a workspace (pwa-parity S10): the entry
+   *  button, the face title, its current-path label, the folder list, its
+   *  loading/empty/truncated/error words and the two buttons. */
+  adoptExisting: string
+  adoptTitle: string
+  adoptCurrent: string
+  adoptUp: string
+  adoptUse: string
+  adoptUsing: string
+  adoptEmpty: string
+  adoptTruncated: string
+  adoptLoadFailed: string
+  adoptList: string
   refusals: Record<Failure, string>
 }
 
@@ -61,6 +74,16 @@ const ENGLISH: NewChatCopy = {
   create: 'Create',
   creating: 'Creating…',
   cancel: 'Cancel',
+  adoptExisting: 'Use an existing folder',
+  adoptTitle: 'Use an existing folder',
+  adoptCurrent: 'Current folder',
+  adoptUp: 'Up',
+  adoptUse: 'Use this folder',
+  adoptUsing: 'Adopting…',
+  adoptEmpty: 'No subfolders here',
+  adoptTruncated: 'Only the first folders are shown.',
+  adoptLoadFailed: 'The folders could not be read.',
+  adoptList: 'Subfolders',
   refusals: {
     ...composerCopy('en').refusals,
     cap: 'There are already 6 chats open on the computer. Close one and try again.',
@@ -92,6 +115,16 @@ const SPANISH: typeof ENGLISH = {
   create: 'Crear',
   creating: 'Creando…',
   cancel: 'Cancelar',
+  adoptExisting: 'Usar una carpeta existente',
+  adoptTitle: 'Usar una carpeta existente',
+  adoptCurrent: 'Carpeta actual',
+  adoptUp: 'Subir',
+  adoptUse: 'Usar esta carpeta',
+  adoptUsing: 'Usando…',
+  adoptEmpty: 'No hay subcarpetas aquí',
+  adoptTruncated: 'Solo se muestran las primeras carpetas.',
+  adoptLoadFailed: 'No se pudieron leer las carpetas.',
+  adoptList: 'Subcarpetas',
   refusals: {
     ...composerCopy('es').refusals,
     cap: 'Ya hay 6 chats abiertos en la computadora. Cerrá uno y volvé a intentar.',

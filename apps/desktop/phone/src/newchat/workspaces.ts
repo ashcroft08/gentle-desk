@@ -29,6 +29,17 @@ export function workspacesViewOf(value: unknown): WorkspacesView | null {
   return { total: view.total, workspaces: rows }
 }
 
+/** Adds a workspace the server made or adopted, replacing its row when already known. */
+export function mergeWorkspace(
+  workspaces: readonly KnownWorkspace[] | null,
+  workspace: KnownWorkspace,
+): KnownWorkspace[] {
+  const list = workspaces ?? []
+  return list.some((entry) => entry.id === workspace.id)
+    ? list.map((entry) => (entry.id === workspace.id ? workspace : entry))
+    : [...list, workspace]
+}
+
 /** The folder the sheet starts on: the chip filter, else the last used, else first. */
 export function preselect(
   workspaces: readonly KnownWorkspace[],

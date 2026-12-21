@@ -11,6 +11,7 @@ import { adoptLanguage } from '../../../src/i18n/language.svelte'
 import { attachmentCopy } from '../attachments/copy'
 import { composerCopy } from '../composer/copy'
 import { phoneCopy } from '../copy'
+import { filesCopy } from '../files/copy'
 import { chat, detail, message } from '../../../src/test-support/phone'
 import ChatBody from './ChatBody.svelte'
 
@@ -22,7 +23,7 @@ beforeEach(() => adoptLanguage('es'))
 
 afterEach(cleanup)
 
-function body(view: 'chat' | 'tasks' | 'agents' | 'panel', chatValue = null as ReturnType<typeof detail> | null, copy = ES, language: 'es' | 'en' = 'es') {
+function body(view: 'chat' | 'tasks' | 'agents' | 'panel' | 'files', chatValue = null as ReturnType<typeof detail> | null, copy = ES, language: 'es' | 'en' = 'es') {
   return render(ChatBody, {
     view,
     chat: chatValue,
@@ -79,8 +80,8 @@ describe('a chat that is still opening (S6)', () => {
     expect(box.getAttribute('placeholder')).toBe('Write a message...')
   })
 
-  it('shows the loading state on Tareas, Agentes and Panel too, never their stale empty text', () => {
-    for (const viewName of ['tasks', 'agents', 'panel'] as const) {
+  it('shows the loading state on Tareas, Agentes, Panel and Archivos too, never their stale empty text', () => {
+    for (const viewName of ['tasks', 'agents', 'panel', 'files'] as const) {
       body(viewName)
       expect(screen.queryByText(ES.emptyTasks)).toBeNull()
       expect(screen.queryByText(ES.emptyAgents)).toBeNull()
@@ -130,8 +131,8 @@ describe('a chat snapshot whose rows are still pending (S1, S6)', () => {
     expect(box.disabled).toBe(false)
   })
 
-  it('keeps the pending snapshot on tasks, agents and panel too', () => {
-    for (const viewName of ['tasks', 'agents', 'panel'] as const) {
+  it('keeps the pending snapshot on tasks, agents, panel and files too', () => {
+    for (const viewName of ['tasks', 'agents', 'panel', 'files'] as const) {
       body(viewName, detail(ROW, { chat: chat('chat-one', { mark: 'Idle' }), items: [], rows_loaded: false }))
       expect(screen.queryByText(ES.emptyTasks)).toBeNull()
       expect(screen.queryByText(ES.emptyAgents)).toBeNull()
@@ -160,5 +161,13 @@ describe('a chat that is loaded', () => {
     expect(view.container.querySelector('.pwa-load-sk')).toBeNull()
     const box = screen.getByRole('textbox') as HTMLTextAreaElement
     expect(box.disabled).toBe(false)
+  })
+
+  it('draws the Files view in the keep-alive host, with the chat\'s own copy', () => {
+    const row = chat('chat-one', { workspace_id: null })
+    const view = body('files', detail(row, { items: [], rows_loaded: true }))
+
+    expect(view.container.querySelector('.pwa-files')).toBeTruthy()
+    expect(screen.getByText(filesCopy('es').noWorkspace)).toBeTruthy()
   })
 })
