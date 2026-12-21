@@ -571,12 +571,14 @@ fn git_files(root: &Path, limit: usize) -> Option<(Vec<String>, bool)> {
 
 /// How many entries of the ignored-files listing the dotfile pass reads before
 /// it stops: enough to find the dotfiles people edit, bounded so a tree full of
-/// ignored dependency folders can never stall the drawer.
+/// ignored dependency folders can never stall the drawer. Ignored directories
+/// are collapsed by `--directory`, so they are never walked.
 const MAX_IGNORED_SCAN: usize = 50_000;
 
 /// The IGNORED dotfiles of a worktree: entries `git ls-files --others --ignored
-/// --exclude-standard` lists whose own file name starts with a dot. Plain
-/// ignored files are never returned.
+/// --exclude-standard --directory` lists whose own file name starts with a dot.
+/// Plain ignored files and ignored directories (listed with a trailing slash)
+/// are never returned.
 fn git_ignored_dotfiles(root: &Path, limit: usize) -> Vec<String> {
     if limit == 0 {
         return Vec::new();
@@ -591,6 +593,7 @@ fn git_ignored_dotfiles(root: &Path, limit: usize) -> Vec<String> {
             "--others",
             "--ignored",
             "--exclude-standard",
+            "--directory",
         ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -622,6 +625,9 @@ fn git_ignored_dotfiles(root: &Path, limit: usize) -> Vec<String> {
                 }
                 let text = String::from_utf8_lossy(&buffer);
                 let path = normalize_path(&text);
+                if path.ends_with('/') {
+                    continue;
+                }
                 if is_dotfile(&path) {
                     found.push(path);
                 }
@@ -749,6 +755,40 @@ mod tests {
         assert!(
             !files.contains(&"ignored.txt".to_owned()),
             "plain ignored files stay out: {files:?}"
+        );
+    }
+
+    #[test]
+    fn ignored_dirs_are_not_scanned_for_dotfiles() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(args)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .stdout(Stdio::null())
+                .status()
+                .expect("git runs");
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        fs::write(dir.path().join(".gitignore"), "deps/\n*.localenv\n").unwrap();
+        fs::create_dir_all(dir.path().join("deps")).unwrap();
+        fs::write(dir.path().join("deps").join(".hidden"), "x").unwrap();
+        fs::create_dir_all(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("sub").join(".localenv"), "x").unwrap();
+
+        let (files, _) = git_files(dir.path(), 100).expect("git answers");
+
+        assert!(
+            !files.iter().any(|f| f.starts_with("deps/") || f == "deps/"),
+            "an ignored directory and its contents stay out: {files:?}"
+        );
+        assert!(
+            files.contains(&"sub/.localenv".to_owned()),
+            "an ignored dotfile outside an ignored directory is listed: {files:?}"
         );
     }
 
