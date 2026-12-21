@@ -967,3 +967,62 @@ describe('the safe settings actions (pwa-parity S11, T13b)', () => {
     })
   })
 })
+
+describe('the diagram render action (pwa-parity S12, T14)', () => {
+  it('posts the exact source and theme to api/diagram and reads the SVG', async () => {
+    const source = 'client -> server: hola "ñ" \u2192 🚀\nserver -> db: save'
+    const svg = '<svg viewBox="0 0 10 10"><title>state</title></svg>'
+    answering(200, JSON.stringify({ ok: true, svg }))
+
+    const outcome = await perform({ kind: 'diagram', source, theme: 'dark' })
+
+    expect(outcome).toEqual({ ok: true, queued: false, stopped: false, svg })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toBe('api/diagram')
+    expect(calls[0].init.method).toBe('POST')
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(calls[0].init.body).toBe(JSON.stringify({ source, theme: 'dark' }))
+  })
+
+  it('accepts a 200 only with ok:true and a string svg', async () => {
+    for (const body of [
+      '{"ok":true}',
+      '{"ok":true,"svg":null}',
+      '{"ok":true,"svg":42}',
+      '{"ok":false,"svg":"<svg/>"}',
+      '{"svg":"<svg/>"}',
+      'not json',
+    ]) {
+      answering(200, body)
+      expect(await perform({ kind: 'diagram', source: 'a -> b', theme: 'light' })).toEqual({
+        ok: false,
+        failure: 'refused',
+        status: 200,
+      })
+    }
+  })
+
+  it('maps every diagram refusal status to its failure and reads a dropped connection', async () => {
+    for (const [status, failure] of [
+      [424, 'unavailable'],
+      [422, 'refused'],
+      [503, 'busy'],
+      [429, 'tooMany'],
+      [400, 'refused'],
+      [413, 'tooLong'],
+    ] as const) {
+      answering(status, 'a body the phone never shows')
+      expect(await perform({ kind: 'diagram', source: 'a -> b', theme: 'light' })).toEqual({
+        ok: false,
+        failure,
+        status,
+      })
+    }
+    unreachable()
+    expect(await perform({ kind: 'diagram', source: 'a -> b', theme: 'light' })).toEqual({
+      ok: false,
+      failure: 'network',
+      status: null,
+    })
+  })
+})

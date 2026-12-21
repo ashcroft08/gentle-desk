@@ -18,6 +18,7 @@ import {
   CHAT_RENAME_URL,
   CLOSE_URL,
   CONTINUE_URL,
+  DIAGRAM_URL,
   NEW_URL,
   QUEUE_DROP_URL,
   QUEUE_TAKE_URL,
@@ -37,6 +38,7 @@ export function urlOf(request: ActRequest): string {
     case 'stop': return STOP_URL
     case 'answer': return ANSWER_URL
     case 'continue': return CONTINUE_URL
+    case 'diagram': return DIAGRAM_URL
     case 'new': return NEW_URL
     case 'close': return CLOSE_URL
     case 'agentStop': return AGENT_STOP_URL
@@ -67,6 +69,8 @@ export function bodyOf(request: ActRequest): Record<string, unknown> {
       return { chat: request.chat, dialog: request.dialog, answer: request.answer }
     case 'continue':
       return { id: request.session }
+    case 'diagram':
+      return { source: request.source, theme: request.theme }
     case 'new': {
       const body: Record<string, unknown> = { workspace: request.workspace, text: request.text }
       if (request.attachments !== undefined && request.attachments.length > 0) {
@@ -143,8 +147,18 @@ export function failureOf(status: number, kind: ActRequest['kind']): Failure {
       return 'tooLong'
     case 429:
       return 'tooMany'
+    case 422:
+      // A diagram whose source or CLI output could not be rendered. Every other
+      // route's unprocessable body falls through to the same refusal.
+      return 'refused'
+    case 424:
+      // The diagram route's 424 is the computer's missing D2 CLI; invalid means
+      // not installed here, while other routes never answer 424.
+      return kind === 'diagram' ? 'unavailable' : 'refused'
     case 503:
-      return 'unavailable'
+      // For a diagram, 503 is the render slot or deadline being busy. Every
+      // other action reads 503 as the app not being ready yet.
+      return kind === 'diagram' ? 'busy' : 'unavailable'
     default:
       return 'refused'
   }
@@ -206,6 +220,11 @@ export async function readAnswer(response: Response, kind: ActRequest['kind']): 
     }
   }
   if (kind === 'workspaceAdopt') return adoptAnswer(body, refused)
+  if (kind === 'diagram') {
+    const drew = body as { svg?: unknown }
+    if (body.ok !== true || typeof drew.svg !== 'string') return refused
+    return { ok: true, queued: false, stopped: false, svg: drew.svg }
+  }
   if (body.ok !== true) return refused
   return {
     ok: true,

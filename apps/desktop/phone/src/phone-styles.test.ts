@@ -243,3 +243,13 @@ describe('the profile tab (pwa-parity S11, T13c)', () => {
     expect(ruleIn(PHONE_CSS, '.pwa-profile-answer')).toContain('var(--accent)')
   })
 })
+
+describe('the diagram card (pwa-parity S12, T14)', () => {
+  it('scrolls a wide SVG and source inside the phone width with a 44px retry', () => {
+    expect(ruleIn(PHONE_CSS, '.pwa-dg')).toContain('min-width: 0')
+    expect(ruleIn(PHONE_CSS, '.pwa-dg-svg')).toContain('overflow-x: auto')
+    expect(ruleIn(PHONE_CSS, '.pwa-dg-svg svg')).toContain('max-width: 100%')
+    expect(ruleIn(PHONE_CSS, '.pwa-dg .dg-src')).toContain('overflow-x: auto')
+    expect(ruleIn(PHONE_CSS, '.pwa-dg-retry')).toContain('min-height: 44px')
+  })
+})

@@ -3876,3 +3876,38 @@ body {
   font-size: 13px;
   line-height: 1.45;
 }
+
+
+/* The D2 diagram card on the phone (pwa-parity S12, T14): the desktop `.dg`
+   card's surface, with a scroll box for a wide SVG and a 44px retry target. */
+.pwa-dg {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pwa-dg-svg {
+  padding: 12px;
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.pwa-dg-svg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.pwa-dg .dg-src {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.pwa-dg-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+}

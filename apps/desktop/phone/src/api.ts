@@ -24,6 +24,9 @@ export const SEND_URL = 'api/send'
 export const STOP_URL = 'api/stop'
 export const ANSWER_URL = 'api/answer'
 export const CONTINUE_URL = 'api/continue'
+/** One D2 diagram drawn on the computer (pwa-parity S12, T14): the source and
+ *  the current appearance; the computer runs its installed D2 CLI. */
+export const DIAGRAM_URL = 'api/diagram'
 
 /** New chat and close chat (phone-new-chat S1, S5, T3): the known workspaces
  *  read, the action that starts a chat in one of them, and the one that closes a
