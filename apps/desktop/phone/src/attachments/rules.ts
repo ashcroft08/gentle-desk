@@ -1,13 +1,14 @@
 // The attachment limits the phone checks before it sends anything
-// (phone-attachments T4, L7): 8 attachments per message, documents up to 10 MB
-// of the seven whitelisted extensions. The server validates every byte again;
-// these rules keep an impossible file from ever leaving the phone.
+// (phone-attachments T4, L7; pwa-parity S8): 8 attachments per message,
+// documents up to the desktop's own 64 MiB cap of the seven whitelisted
+// extensions. The server validates every byte again; these rules keep an
+// impossible file from ever leaving the phone.
 
 /** How many pending attachments one message may carry, images and documents together. */
 export const MAX_ATTACHMENTS = 8
 
-/** The largest document the phone will try to upload: 10 MiB (L7). */
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+/** The largest document the phone will try to upload: 64 MiB (desktop cap, S8). */
+export const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024
 
 /** The document extensions the server accepts, lower-case. */
 export const DOCUMENT_EXTENSIONS = ['pdf', 'txt', 'md', 'csv', 'json', 'docx', 'xlsx'] as const
@@ -40,7 +41,7 @@ export function documentProblem(file: { name: string; size: number }): 'type' | 
   return null
 }
 
-/** A document's size for the strip row: `420 KB`, `10 MB`, `512 B`. */
+/** A document's size for the strip row: `420 KB`, `64 MB`, `512 B`. */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) {
     const mb = bytes / (1024 * 1024)

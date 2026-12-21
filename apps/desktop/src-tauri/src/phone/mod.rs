@@ -208,6 +208,6 @@ pub use server::{
 };
 pub use service::{PruneSink, Service};
 pub use tailnet::{parse_status, CliTailnet, Tailnet, TailnetFacts, TIMEOUT};
-pub use upload::MAX_DOCUMENT_BYTES;
+pub use upload::MAX_ATTACHMENT_BYTES;
 pub use workspace::{SEGMENT_JOIN, WORKSPACE_ID_BYTES, WORKSPACE_ID_HEX};
 pub use workspaces::{KnownWorkspace, WorkspaceIndex, Workspaces};

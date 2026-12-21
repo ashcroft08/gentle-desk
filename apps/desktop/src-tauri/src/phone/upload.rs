@@ -5,8 +5,8 @@
 //!
 //! - The base64 is strict RFC 4648 standard alphabet with exact padding and no
 //!   whitespace or non-canonical trailing bits. A malformed string is a 400; a
-//!   well-formed one whose decoded length is over its type's cap (8 MiB for an
-//!   image, 10 MiB for a document) is a 413.
+//!   well-formed one whose decoded length is over the desktop's own cap
+//!   ([`MAX_ATTACHMENT_BYTES`], 64 MiB) is a 413.
 //! - The declared type is proved by the decoded bytes, never trusted from the
 //!   name alone: an image must carry the PNG, JPEG or WebP magic bytes, and a
 //!   document must match its whitelisted extension's type - PDF `%PDF-`,
@@ -23,14 +23,11 @@ use crate::images::{DocumentType, Mime};
 
 use super::refusal::Refusal;
 
-/// The largest decoded image the phone may upload: 8 MiB. The body bound in
-/// [`super::server::MAX_UPLOAD_BODY_BYTES`] leaves room for one such image's
-/// base64 and the JSON fields around it.
-pub const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
-
-/// The largest decoded document the phone may upload: 10 MiB, the approved
-/// limit (phone-attachments L7).
-pub const MAX_DOCUMENT_BYTES: usize = 10 * 1024 * 1024;
+/// The largest decoded attachment the phone may upload, image or document:
+/// 64 MiB, the desktop's own cap ([`crate::images::MAX_TOTAL`]; pwa-parity
+/// S8). The body bound in [`super::server::MAX_UPLOAD_BODY_BYTES`] leaves room
+/// for one such attachment's base64 and the JSON fields around it.
+pub const MAX_ATTACHMENT_BYTES: usize = crate::images::MAX_TOTAL as usize;
 
 /// How old a stored document may get before retention deletes it: 7 days
 /// (phone-attachments L7).
@@ -47,11 +44,11 @@ pub fn decode_image(data: &str) -> Result<(Vec<u8>, Mime), Refusal> {
 /// Decode one document upload by its whitelisted extension, prove the decoded
 /// bytes match that type, and return the raw bytes with their [`DocumentType`].
 /// A name with no allowed extension, or bytes that do not match its type, are
-/// [`Refusal::Body`] (400); a decoded document over [`MAX_DOCUMENT_BYTES`] is
+/// [`Refusal::Body`] (400); a decoded document over [`MAX_ATTACHMENT_BYTES`] is
 /// [`Refusal::BodyTooLarge`] (413).
 pub fn decode_document(name: &str, data: &str) -> Result<(Vec<u8>, DocumentType), Refusal> {
     let document = document_type_of_name(name).ok_or(Refusal::Body)?;
-    let bytes = decode_base64_limited(data, MAX_DOCUMENT_BYTES)?;
+    let bytes = decode_base64_limited(data, MAX_ATTACHMENT_BYTES)?;
     if !document_bytes_match(document, &bytes) {
         return Err(Refusal::Body);
     }
@@ -92,7 +89,7 @@ fn document_bytes_match(document: DocumentType, bytes: &[u8]) -> bool {
 /// Strict standard base64 (RFC 4648) under the image cap, kept for existing
 /// callers.
 pub fn decode_base64(input: &str) -> Result<Vec<u8>, Refusal> {
-    decode_base64_limited(input, MAX_IMAGE_BYTES)
+    decode_base64_limited(input, MAX_ATTACHMENT_BYTES)
 }
 
 /// Strict standard base64 (RFC 4648): `A-Za-z0-9+/`, exact `=` padding, no

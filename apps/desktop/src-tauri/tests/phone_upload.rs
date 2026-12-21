@@ -418,15 +418,20 @@ fn magic_bytes_decide_the_type_and_everything_else_is_refused() {
 }
 
 #[test]
-fn a_decoded_image_over_eight_megabytes_is_refused_with_413() {
+fn a_decoded_image_over_the_desktop_cap_is_refused_with_413() {
     let phone = Phone::with(Limits {
         action_burst: 0,
-        body_deadline: Duration::from_secs(30),
+        body_deadline: Duration::from_secs(60),
         ..Limits::default()
     });
     let chat = Phone::id(B);
-    let too_big = png_bytes(8 * 1024 * 1024 + 1);
+    // pwa-parity S8: the desktop's own 64 MiB cap, not the phone's old 8 MiB.
+    let too_big = png_bytes(gentle_desk_lib::images::MAX_TOTAL as usize + 1);
     let body = upload_body(&chat, "image", "huge.png", &too_big);
+    assert!(
+        body.len() < gentle_desk_lib::phone::MAX_UPLOAD_BODY_BYTES,
+        "the body fits the route's bound so the decoded cap is what refuses it"
+    );
 
     let refused = phone.post("/api/upload", &body);
 
@@ -988,23 +993,25 @@ fn documents_are_validated_by_type_and_kept_as_raw_bytes() {
 }
 
 #[test]
-fn a_document_at_ten_megabytes_is_accepted_and_ten_plus_one_is_refused_with_413() {
+fn a_document_at_the_desktop_cap_is_accepted_and_one_byte_more_is_refused_with_413() {
     let phone = Phone::with(Limits {
         action_burst: 0,
-        body_deadline: Duration::from_secs(30),
+        body_deadline: Duration::from_secs(60),
         ..Limits::default()
     });
     let chat = Phone::id(B);
-    let limit = 10 * 1024 * 1024;
+    // pwa-parity S8: the desktop's own 64 MiB cap, not the phone's old 10 MiB.
+    let limit = gentle_desk_lib::images::MAX_TOTAL as usize;
+    assert_eq!(limit, 64 * 1024 * 1024);
 
     let exact = pdf_bytes(limit - 9);
     assert_eq!(exact.len(), limit);
-    let accepted = phone.upload_document(&chat, "ten.pdf", &exact);
+    let accepted = phone.upload_document(&chat, "cap.pdf", &exact);
     assert_eq!(status_of(&accepted), 200, "`{accepted}`");
 
     let over = pdf_bytes(limit - 9 + 1);
     assert_eq!(over.len(), limit + 1);
-    let refused = phone.upload_document(&chat, "eleven.pdf", &over);
+    let refused = phone.upload_document(&chat, "over.pdf", &over);
     assert_eq!(status_of(&refused), 413, "`{refused}`");
     assert_eq!(
         body_of(&refused),
