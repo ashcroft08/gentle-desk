@@ -86,6 +86,10 @@ pub enum Refusal {
     /// A pending attachment id is not in the chat it was asked of
     /// (phone-attachments T2). Answered as the same bare 404 an unknown route is.
     Attachment,
+    /// A queued prompt id is not in the chat's queue (pwa-parity S7): the prompt
+    /// already went out or was taken. Answered as the same bare 404 an unknown
+    /// route is.
+    QueuedPrompt,
     /// The app-owned attachments folder is at its file or byte cap
     /// (phone-attachments S4; T3). Answered 507, and nothing is evicted.
     StorageFull,
@@ -144,6 +148,7 @@ impl Refusal {
             Self::Chat => 404,
             Self::Workspace => 404,
             Self::Attachment => 404,
+            Self::QueuedPrompt => 404,
             Self::AttachmentCap => 409,
             Self::AttachmentTooLarge => 413,
             Self::StorageFull => 507,
@@ -188,6 +193,7 @@ impl Refusal {
             Self::Login => "this is not the owner of the tailnet",
             Self::Prefix => "not found",
             Self::Attachment => "not found",
+            Self::QueuedPrompt => "not found",
             Self::SameSite => "a change must come from this page",
             Self::Origin => "a change must come from this page",
             Self::ContentType => "a body must be JSON",

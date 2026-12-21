@@ -749,6 +749,14 @@ pub struct PhoneComposerView {
     pub context: Option<PhoneContextView>,
 }
 
+/// One prompt waiting in a chat's queue (pwa-parity S7): the id the queue gave
+/// it (the one `TakeQueuedPrompt` takes) and its text, verbatim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneQueuedPromptView {
+    pub id: u32,
+    pub text: String,
+}
+
 /// One chat as the phone's chat screen draws it (phone-access S4, T2; artboard
 /// screens B and C): the same row the inbox lists, its live thread window, the
 /// question it waits on, and its agents.
@@ -794,6 +802,13 @@ pub struct PhoneChatDetailView {
     #[serde(default)]
     #[specta(optional)]
     pub queued_prompts: u32,
+    /// The prompts waiting in this chat's queue, oldest first (pwa-parity S7):
+    /// what the phone's queued rows draw, each with the id an edit or a drop
+    /// names. Absent in a payload written before it existed, which reads as
+    /// none.
+    #[serde(default)]
+    #[specta(optional)]
+    pub queued: Vec<PhoneQueuedPromptView>,
     /// The chat's own Tareas tab (phone-todo T1/S1), projected from the same
     /// `panel.todo` the desktop panel draws and in the desktop's own shapes
     /// ([`PanelTodoView`]): the phone and the window show one list, never a

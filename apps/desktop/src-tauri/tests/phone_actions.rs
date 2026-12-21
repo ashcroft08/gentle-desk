@@ -893,7 +893,11 @@ fn an_answer_of_the_wrong_shape_for_that_question_is_refused_with_400() {
 
 #[test]
 fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
-    let phone = Phone::start();
+    // Every route once: the rate bound has its own test.
+    let phone = Phone::with(Limits {
+        action_burst: 0,
+        ..Limits::default()
+    });
     let missing = Phone::id("C:/dev/gentle/nope.json");
 
     for (tail, body) in [
@@ -910,6 +914,14 @@ fn an_unknown_chat_is_the_same_bare_404_on_all_three() {
         (
             "/api/chat/effort",
             format!(r#"{{"chat":"{missing}","level":"high"}}"#),
+        ),
+        (
+            "/api/queue/take",
+            format!(r#"{{"chat":"{missing}","id":1}}"#),
+        ),
+        (
+            "/api/queue/drop",
+            format!(r#"{{"chat":"{missing}","id":1}}"#),
         ),
         (
             "/api/agent/stop",
@@ -954,6 +966,8 @@ fn a_get_of_an_action_path_is_refused_with_405() {
         "/api/chat/composer",
         "/api/chat/model",
         "/api/chat/effort",
+        "/api/queue/take",
+        "/api/queue/drop",
     ] {
         let answer = phone.ask(&request("GET", &phone.path(tail), &pairs));
         assert_eq!(status_of(&answer), 405, "`{tail}`: `{answer}`");
@@ -1105,6 +1119,15 @@ fn the_body_is_read_strictly() {
             "/api/chat/composer",
             format!(r#"{{"chat":"{chat}","extra":1}}"#),
         ),
+        (
+            "/api/queue/take",
+            format!(r#"{{"chat":"{chat}","id":"1"}}"#),
+        ),
+        (
+            "/api/queue/take",
+            format!(r#"{{"chat":"{chat}","id":1,"extra":1}}"#),
+        ),
+        ("/api/queue/drop", format!(r#"{{"chat":"{chat}"}}"#)),
     ];
 
     for (tail, body) in cases {
@@ -2332,4 +2355,109 @@ fn control_bytes_in_composer_names_are_refused_as_a_bad_body() {
         }
     }
     assert_eq!(phone.taken(), Vec::new());
+}
+
+// --------------------------------------- queued prompts (pwa-parity S7)
+
+#[test]
+fn a_queued_prompt_is_listed_taken_and_dropped_from_the_phone() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    phone.working(B);
+    for text in ["primero", "segundo"] {
+        let answer = phone.post("/api/send", &format!(r#"{{"chat":"{b}","text":"{text}"}}"#));
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+        assert_eq!(body_of(&answer), r#"{"ok":true,"queued":true}"#);
+    }
+    let _ = phone.taken();
+
+    let snapshot = phone.snapshot(B);
+    assert_eq!(snapshot["queued_prompts"], 2);
+    let queued = snapshot["queued"].as_array().expect("the queued list");
+    assert_eq!(queued.len(), 2);
+    assert_eq!(queued[0]["text"], "primero");
+    assert_eq!(queued[1]["text"], "segundo");
+    let first = queued[0]["id"].as_u64().expect("an id");
+    let second = queued[1]["id"].as_u64().expect("an id");
+
+    let taken = phone.post(
+        "/api/queue/take",
+        &format!(r#"{{"chat":"{b}","id":{first}}}"#),
+    );
+    assert_eq!(status_of(&taken), 200, "`{taken}`");
+    assert_eq!(body_of(&taken), r#"{"ok":true,"text":"primero"}"#);
+    let snapshot = phone.snapshot(B);
+    assert_eq!(snapshot["queued"].as_array().map(Vec::len), Some(1));
+    assert_eq!(snapshot["queued"][0]["text"], "segundo");
+
+    let dropped = phone.post(
+        "/api/queue/drop",
+        &format!(r#"{{"chat":"{b}","id":{second}}}"#),
+    );
+    assert_eq!(status_of(&dropped), 200, "`{dropped}`");
+    assert_eq!(body_of(&dropped), r#"{"ok":true}"#);
+    assert_eq!(
+        phone.snapshot(B)["queued"].as_array().map(Vec::len),
+        Some(0)
+    );
+
+    // The same id again is the bare 404, and nothing of the child moved: a
+    // queued prompt is taken in the app, never sent.
+    let again = phone.post(
+        "/api/queue/take",
+        &format!(r#"{{"chat":"{b}","id":{first}}}"#),
+    );
+    assert_eq!(status_of(&again), 404, "`{again}`");
+    assert_eq!(body_of(&again), "not found");
+    assert_eq!(phone.taken(), Vec::new());
+}
+
+#[test]
+fn a_taken_or_dropped_prompt_is_not_dispatched_when_the_turn_ends() {
+    let phone = Phone::start();
+    let b = Phone::id(B);
+    phone.working(B);
+    for text in ["primero", "segundo"] {
+        let answer = phone.post("/api/send", &format!(r#"{{"chat":"{b}","text":"{text}"}}"#));
+        assert_eq!(status_of(&answer), 200, "`{answer}`");
+    }
+    let snapshot = phone.snapshot(B);
+    let first = snapshot["queued"][0]["id"].as_u64().expect("an id");
+
+    let taken = phone.post(
+        "/api/queue/take",
+        &format!(r#"{{"chat":"{b}","id":{first}}}"#),
+    );
+    assert_eq!(status_of(&taken), 200, "`{taken}`");
+    assert_eq!(
+        phone.taken(),
+        Vec::new(),
+        "a take sends nothing to the child"
+    );
+
+    let (_, released) = phone.holder.fold_event(Input::ChatEvent {
+        chat: ChatId::of_session(B),
+        event: RpcEvent::AgentEnd { will_retry: None },
+    });
+
+    assert!(
+        released.contains(&ChatCommand::Send {
+            chat: ChatId::of_session(B),
+            rpc: RpcCommand::Prompt {
+                message: "segundo".to_owned()
+            },
+        }),
+        "the prompt left in the queue goes out: {released:?}"
+    );
+    assert!(
+        !released.iter().any(|command| matches!(
+            command,
+            ChatCommand::Send {
+                rpc: RpcCommand::Prompt { message },
+                ..
+            } if message == "primero"
+        )),
+        "the taken prompt never goes out: {released:?}"
+    );
+    assert_eq!(phone.said(B), vec!["segundo".to_owned()]);
 }

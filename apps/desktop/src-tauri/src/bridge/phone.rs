@@ -329,6 +329,9 @@ enum Plan {
     /// for the chat the phone names; the chat is then closed and the session
     /// list refreshed.
     Delete { chat: ChatId },
+    /// The phone's queued-prompt take or drop (pwa-parity S7): the chat, the
+    /// queued prompt's id and whether its text is discarded (`drop`).
+    QueueTake { chat: ChatId, id: u32, drop: bool },
     /// The phone's workspace creation (pwa-parity S5): the parent folder path
     /// (resolved from the opaque workspace id, or `None` for the home folder)
     /// and the folder name.
@@ -431,6 +434,7 @@ impl AppStateHolder {
             Plan::ForceClose { chat } => return self.force_close_chat(&chat),
             Plan::Rename { chat, name } => return self.rename_chat(&chat, &name),
             Plan::Delete { chat } => return self.delete_chat(&chat),
+            Plan::QueueTake { chat, id, drop } => return self.take_queued(&chat, id, drop),
             Plan::WorkspaceCreate { parent, name } => {
                 return self.create_workspace(parent.as_deref(), &name);
             }
@@ -687,6 +691,11 @@ impl AppStateHolder {
                     fallback: Fallback::Accepted,
                 })
             }
+            // The phone's queued prompt edit and drop (pwa-parity S7): only an id
+            // that is in that chat's queue right now is taken; anything else is
+            // the bare 404 an unknown route is.
+            Action::QueueTake { chat, id } => self.plan_queue_take(&chat, id, false),
+            Action::QueueDrop { chat, id } => self.plan_queue_take(&chat, id, true),
             Action::WorkspaceCreate { workspace, name } => {
                 let parent = match workspace {
                     Some(id) => Some(
@@ -1116,10 +1125,54 @@ impl AppStateHolder {
         })
     }
 
-    /// A forced close of a busy chat (phone-new-chat S5, T2b): release the
-    /// working mark through the app's expected-close fold so the desktop close
-    /// intent's own guard admits the close, then replay that close and deliver
-    /// its `CloseProcess` (and any queue release the freed slot earned).
+    /// The phone's queued prompt take or drop (pwa-parity S7): the chat must be
+    /// open and the id must be one of its queued prompts right now.
+    fn plan_queue_take(&self, id: &str, prompt: u32, drop: bool) -> Result<Plan, Complaint> {
+        let chat = self.phone_chat(id)?;
+        let queued = {
+            let app = lock(&self.app);
+            app.chats
+                .queued_prompts(&chat)
+                .into_iter()
+                .any(|(queued, _)| queued == prompt)
+        };
+        if !queued {
+            return Err(Complaint::NoQueuedPrompt);
+        }
+        Ok(Plan::QueueTake {
+            chat,
+            id: prompt,
+            drop,
+        })
+    }
+
+    /// Takes one queued prompt out of `chat`'s queue through the app's own
+    /// `TakeQueuedPrompt` (pwa-parity S7): its text is answered, or discarded
+    /// by a drop, and nothing is sent to the child.
+    fn take_queued(&self, chat: &ChatId, id: u32, drop: bool) -> Result<Outcome, Complaint> {
+        let text = {
+            let app = lock(&self.app);
+            app.chats
+                .queued_prompts(chat)
+                .into_iter()
+                .find(|(queued, _)| *queued == id)
+                .map(|(_, text)| text)
+        };
+        let Some(text) = text else {
+            return Err(Complaint::NoQueuedPrompt);
+        };
+        let (_, commands) = self.apply(gentle_app::Input::Intent(Intent::TakeQueuedPrompt {
+            chat: chat.clone(),
+            id,
+        }));
+        self.push_phone();
+        self.deliver_chat_commands(commands);
+        if drop {
+            return Ok(Outcome::Synced);
+        }
+        Ok(Outcome::QueuedTaken { text })
+    }
+
     /// Renames `chat` through the desktop's own rule (pwa-parity S2).
     ///
     /// The chat id the phone holds resolves to its session file the same way
@@ -1241,6 +1294,10 @@ impl AppStateHolder {
         Ok(Outcome::Deleted)
     }
 
+    /// A forced close of a busy chat (phone-new-chat S5, T2b): release the
+    /// working mark through the app's expected-close fold so the desktop close
+    /// intent's own guard admits the close, then replay that close and deliver
+    /// its `CloseProcess` (and any queue release the freed slot earned).
     fn force_close_chat(&self, chat: &ChatId) -> Result<Outcome, Complaint> {
         let (_, released) = self.apply(gentle_app::Input::ChatClosed {
             chat: chat.clone(),

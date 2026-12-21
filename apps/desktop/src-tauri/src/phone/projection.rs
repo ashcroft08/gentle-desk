@@ -44,7 +44,8 @@ use gentle_runtime::clock::now_ms;
 use crate::contract::{
     ChatItemView, HelperRowView, PanelAgentClockView, PhoneAgentThreadView, PhoneAgentView,
     PhoneAgentsView, PhoneChatDetailView, PhoneChatView, PhoneChromeView, PhoneComposerView,
-    PhoneContextView, PhoneInboxView, PhoneModelView, MAX_PHONE_AGENTS, MAX_PHONE_CHATS,
+    PhoneContextView, PhoneInboxView, PhoneModelView, PhoneQueuedPromptView, MAX_PHONE_AGENTS,
+    MAX_PHONE_CHATS,
 };
 use crate::images::Images;
 use crate::phone::{appearance, workspace, Topic};
@@ -187,6 +188,14 @@ fn chat_detail(state: &AppState, images: &Images, chat: &ChatId) -> PhoneChatDet
             .queued_count(chat)
             .try_into()
             .unwrap_or(u32::MAX),
+        // The queued prompts themselves (pwa-parity S7): text and id, oldest
+        // first, so the phone can show them and ask for an edit or a drop.
+        queued: state
+            .chats
+            .queued_prompts(chat)
+            .into_iter()
+            .map(|(id, text)| PhoneQueuedPromptView { id, text })
+            .collect(),
         // The very projection the desktop's Tareas tab draws (state-panel S4):
         // one mapping for both screens, so a phone never counts a list the
         // window counts differently (phone-todo S1).

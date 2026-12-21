@@ -87,6 +87,9 @@
 //!   in that chat's snapshot;
 //! - `POST /<prefix>/api/chat/model` — make one model that chat's model;
 //! - `POST /<prefix>/api/chat/effort` — set that chat's thinking level.
+//! - `POST /<prefix>/api/queue/take` — take one queued prompt out of a chat's
+//!   queue and answer its text (pwa-parity S7);
+//! - `POST /<prefix>/api/queue/drop` — drop one queued prompt of a chat.
 //!
 //! Nothing else is reachable: no generic intent, no command name in a body, and no
 //! route that touches the config, a profile, a credential, a file, a terminal, the

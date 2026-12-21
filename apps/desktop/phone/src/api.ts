@@ -54,6 +54,11 @@ export const CHAT_COMPOSER_URL = 'api/chat/composer'
 export const CHAT_MODEL_URL = 'api/chat/model'
 export const CHAT_EFFORT_URL = 'api/chat/effort'
 
+/** The queued prompts of an open chat (pwa-parity S7): take one out to edit it
+ *  (its text is answered) or drop it. */
+export const QUEUE_TAKE_URL = 'api/queue/take'
+export const QUEUE_DROP_URL = 'api/queue/drop'
+
 /** Phone attachments (phone-attachments S3-S5, T4): the upload route with its
  *  larger body bound, and the remove route that takes one pending item back off. */
 export const UPLOAD_URL = 'api/upload'

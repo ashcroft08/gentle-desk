@@ -808,6 +808,50 @@ body {
    E and F of the phase-2 artboard: the box grows with what is typed, one button
    that is Send or Stop - never both - and one quiet line under it. Every target
    is 44px tall or taller: on a phone a target is a thumb. */
+.pwa-queued {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.pwa-queued-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.pwa-queued-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-queued-act {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.pwa-queued-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .pwa-dock {
   flex: none;
   padding: 8px 12px 6px;

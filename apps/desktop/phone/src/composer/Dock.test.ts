@@ -265,3 +265,84 @@ describe('a refusal is one quiet line, and the draft stays', () => {
     expect(screen.queryByText(ES.refusals.busy)).toBeNull()
   })
 })
+
+describe('the queued prompts above the dock (pwa-parity S7)', () => {
+  const QUEUED = [
+    { id: 3, text: 'primero' },
+    { id: 4, text: 'segundo' },
+  ]
+
+  it('draws the queued prompts with Edit and Drop', () => {
+    render(Dock, {
+      chat: 'chat-one',
+      working: true,
+      queued: true,
+      queuedCount: 2,
+      queuedPrompts: QUEUED,
+      language: 'es',
+      act: recorder().act,
+    })
+
+    expect(screen.getByText('primero')).toBeTruthy()
+    expect(screen.getByText('segundo')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: ES.editQueued })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: ES.dropQueued })).toHaveLength(2)
+  })
+
+  it('takes a queued prompt out into the draft on Edit', async () => {
+    const { act, seen } = recorder({ ok: true, queued: false, stopped: false, text: 'primero' })
+    render(Dock, {
+      chat: 'chat-one',
+      working: true,
+      queued: true,
+      queuedCount: 2,
+      queuedPrompts: QUEUED,
+      language: 'es',
+      act,
+    })
+
+    await fireEvent.click(screen.getAllByRole('button', { name: ES.editQueued })[0])
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'queueTake', chat: 'chat-one', id: 3 }])
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('primero')
+  })
+
+  it('drops a queued prompt on Drop and never touches the draft', async () => {
+    const { act, seen } = recorder()
+    render(Dock, {
+      chat: 'chat-one',
+      working: true,
+      queued: true,
+      queuedCount: 2,
+      queuedPrompts: QUEUED,
+      language: 'es',
+      act,
+    })
+
+    await fireEvent.click(screen.getAllByRole('button', { name: ES.dropQueued })[1])
+    await settle()
+
+    expect(seen).toEqual([{ kind: 'queueDrop', chat: 'chat-one', id: 4 }])
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('shows the refusal sentence when the take is refused and keeps the text box empty', async () => {
+    const { act } = recorder({ ok: false, failure: 'gone', status: 404 })
+    render(Dock, {
+      chat: 'chat-one',
+      working: true,
+      queued: true,
+      queuedCount: 2,
+      queuedPrompts: QUEUED,
+      language: 'es',
+      act,
+    })
+
+    await fireEvent.click(screen.getAllByRole('button', { name: ES.editQueued })[0])
+    await settle()
+
+    expect(screen.getByRole('status').textContent).toBe(ES.refusals.gone)
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+})
