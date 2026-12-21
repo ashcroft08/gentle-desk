@@ -907,7 +907,9 @@ export function checkGeneratedDocs(root = process.cwd()) {
       findings.push({ path: doc.path, reason: 'missing' })
       continue
     }
-    const current = fs.readFileSync(absolute, 'utf8')
+    // Windows checkouts (core.autocrlf) turn the committed LF into CRLF on
+    // disk; compare normalized so --check is platform independent.
+    const current = fs.readFileSync(absolute, 'utf8').replace(/\r\n/g, '\n')
     if (current !== doc.content) {
       findings.push({ path: doc.path, reason: 'stale' })
     }

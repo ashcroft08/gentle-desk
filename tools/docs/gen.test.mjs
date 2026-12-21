@@ -314,3 +314,25 @@ test('--check reports missing and stale files and write regenerates them in a te
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('--check accepts CRLF checkouts of the generated docs (Windows autocrlf)', () => {
+  const root = makeTempRoot()
+  try {
+    assert.equal(runCli(root).status, 0)
+    for (const relative of [
+      'docs/api/ipc-contract.md',
+      'docs/api/phone-http.md',
+    ]) {
+      const file = path.join(root, relative)
+      fs.writeFileSync(
+        file,
+        fs.readFileSync(file, 'utf8').replace(/\n/g, '\r\n'),
+        'utf8',
+      )
+    }
+    const result = runCli(root, ['--check'])
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

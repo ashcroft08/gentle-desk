@@ -530,7 +530,7 @@ test('the repository ships the required templates and the UML preference file', 
   for (const name of templates) {
     const file = path.join(REPO_ROOT, 'docs', '_templates', name)
     assert.ok(fs.existsSync(file), `missing template ${name}`)
-    const content = fs.readFileSync(file, 'utf8')
+    const content = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
     assert.match(content, /^---\n/, `${name} must carry a front matter skeleton`)
     assert.doesNotMatch(content, /```\s*mermaid/i, `${name} must not use Mermaid`)
   }
