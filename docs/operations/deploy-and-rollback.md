@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src/update/state.ts
   - tools/runtime/prepare.mjs
   - odd/tasks/updater.md
-verified: b095bbc
+verified: 4e51960
 status: current
 ---
 

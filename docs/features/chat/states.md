@@ -7,7 +7,7 @@ sources:
   - crates/app/src/chats/queue.rs
   - crates/app/src/chats/apply.rs
   - crates/app/src/chats/inputs.rs
-verified: b095bbc
+verified: 4e51960
 status: current
 ---
 

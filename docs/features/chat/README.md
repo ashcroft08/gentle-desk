@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/chat_rename.rs
   - apps/desktop/src-tauri/src/chat_delete.rs
   - apps/desktop/src-tauri/src/bridge/thread.rs
-verified: b095bbc
+verified: 4e51960
 status: current
 ---
 
@@ -38,7 +38,7 @@ See [components.d2](components.d2).
 | Header | `apps/desktop/src/chat/Header.svelte` | Title, sidebar toggle and inline rename pencil (commits through the sidebar's rename command). |
 | Thread | `apps/desktop/src/thread/Thread.svelte` | Renders transcript rows (messages, reasoning rows, tool cards), the user-message rail and history window, activity line, scroll-follow and jump-to-latest. |
 | Composer | `apps/desktop/src/composer/**` | Owns sending, model/effort/context chips and the queued prompts; see [../composer/README.md](../composer/README.md). |
-| Status row / review chip | `apps/desktop/src/thread/{WorkingLine,StatusChips,ReviewChip}.svelte` | The dock status row: Working clock, helpers/jobs chips and the RDD chip — an eye/eye-off icon reporting whether review mode (RDD) is enabled/disabled/unknown for this repository, opening the single-card «Modo de revisión» switch popover; RDD's reviews live in the Revisión panel tab. |
+| Status row / review chip | `apps/desktop/src/thread/{WorkingLine,StatusChips,ReviewChip}.svelte` | The dock status row: Working clock, helpers/jobs chips and the RDD chip — an icon-only eye/eye-off chip reporting whether review mode (RDD) is enabled/disabled/unknown for this repository (no visible text; the state lives in the accessible name and title tooltip), opening the single-card «Modo de revisión» switch popover; RDD's reviews live in the Revisión panel tab. |
 | Dialogs | `apps/desktop/src/dialogs/Dialogs.svelte` | Draws the first pending extension dialog one at a time. |
 | App chat model | `crates/app/src/chats/**` | Per-chat entries, foreground chat, activity mark, queue, opening/ended/fresh flags (`store.rs`, `lifecycle.rs`, `queue.rs`, `intents.rs`, `apply.rs`). |
 | Chat reducer | `crates/gentle-core/src/chat/**` | Pure fold of decoded RPC events into `ChatState` (transcript rows, working flag, dialogs, helpers widget, panel snapshot, voice state). |

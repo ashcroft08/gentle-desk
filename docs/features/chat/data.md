@@ -6,7 +6,7 @@ sources:
   - crates/app/src/chats/**
   - apps/desktop/src-tauri/src/chat_rename.rs
   - apps/desktop/src-tauri/src/chat_delete.rs
-verified: b095bbc
+verified: 4e51960
 status: current
 ---
 
