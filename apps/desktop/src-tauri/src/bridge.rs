@@ -1746,7 +1746,7 @@ impl PanelRefresh {
         use gentle_core::rpc::panel::PanelMethod::{Changes, Review, Snapshot};
         match self {
             Self::Switched => &[Snapshot, Changes, Review],
-            Self::Settled => &[Snapshot, Changes],
+            Self::Settled => &[Snapshot, Changes, Review],
         }
     }
 }
@@ -2204,7 +2204,7 @@ mod tests {
 
         assert_eq!(
             panel_methods(&commands),
-            ["get_snapshot", "get_changes"],
+            ["get_snapshot", "get_changes", "get_review_mode"],
             "a settled turn refetches the sections the work can move: {commands:?}"
         );
         assert!(
@@ -2226,7 +2226,10 @@ mod tests {
             now_ms: 1_765_000_000_000,
         });
 
-        assert_eq!(panel_methods(&commands), ["get_snapshot", "get_changes"]);
+        assert_eq!(
+            panel_methods(&commands),
+            ["get_snapshot", "get_changes", "get_review_mode"]
+        );
     }
 
     #[test]
@@ -2393,6 +2396,39 @@ mod tests {
             &commands[0],
             ChatCommand::Send { chat: asked, .. } if *asked == chat
         ));
+    }
+
+    #[test]
+    fn a_review_mode_answer_leaves_the_modes_effective_source_and_scopes_in_the_panel() {
+        use gentle_core::rpc::panel::{ReviewEffective, ReviewScopeState, ReviewSource};
+
+        let (holder, chat) = opened();
+        let answer = panel_answer(
+            "desk-panel-get_review_mode-1",
+            serde_json::json!({
+                "effective": "enabled",
+                "source": "clone",
+                "scopes": {"global": "unset", "clone": "enabled"}
+            }),
+        );
+
+        holder.fold_input(Input::ChatEvent {
+            chat: chat.clone(),
+            event: answer,
+        });
+
+        let app = lock(&holder.app);
+        let review = app
+            .chats
+            .state(&chat)
+            .expect("the chat stays open")
+            .panel
+            .review
+            .expect("the get_review_mode answer lands in the panel");
+        assert_eq!(review.effective, ReviewEffective::Enabled);
+        assert_eq!(review.source, ReviewSource::Clone);
+        assert_eq!(review.global, ReviewScopeState::Unset);
+        assert_eq!(review.clone, ReviewScopeState::Enabled);
     }
 
     #[test]
