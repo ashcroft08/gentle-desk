@@ -17,12 +17,15 @@
     now,
     selectedId = null,
     output = null,
+    canCancel = false,
     onSelect = () => {},
   }: {
     jobs: Job[]
     now: number
     selectedId?: string | null
     output?: JobOutput | null
+    /** Whether the chat's child advertises `cancel_job` (panel view). */
+    canCancel?: boolean
     onSelect?: (id: string) => void
   } = $props()
 
@@ -51,7 +54,7 @@
   {/if}
   {#if selected !== null}
       <div class="ag-job-detail">
-        <JobDetail job={selected} {output} {now} />
+        <JobDetail job={selected} {output} {now} {canCancel} />
       </div>
     {/if}
   </div>

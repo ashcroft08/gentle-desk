@@ -13,8 +13,14 @@
 use std::sync::Arc;
 
 use gentle_app::ChatId;
+use gentle_core::rpc::panel::CancelJobOutcome;
+use gentle_core::rpc::{NoAnswer, SCHEMA};
+use serde_json::{json, Value};
 
-use super::{open, runtime};
+use super::fake::Reply;
+use super::open;
+use super::profile::{answering, stored_chat, wire, Asked};
+use super::runtime;
 
 #[test]
 fn one_chat_keeps_one_desktop_client_and_another_chat_gets_its_own() {
@@ -96,4 +102,102 @@ fn a_chat_the_host_never_opened_has_no_desktop_client() {
         runtime.desktop_client(&ChatId::fresh()).is_none(),
         "no child, no channel: the stop degrades to nothing (S7)"
     );
+}
+
+fn capabilities(methods: &[&str]) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "gentle:desktop",
+        "widget": "gentle-desktop-rpc",
+        "methods": methods,
+        "events": ["jobs_update"],
+    })
+}
+
+fn stopped_job() -> Value {
+    json!({
+        "id": "job-1",
+        "label": "CI",
+        "status": "stopped",
+        "startedAt": 1000,
+        "endedAt": 2000,
+    })
+}
+
+#[test]
+fn cancel_job_writes_the_desks_request_when_the_child_advertises_it() {
+    let (rt, spawner, _events) =
+        answering(Arc::new(|method: &str, _params: &Value| match method {
+            "capabilities" => Reply::Data(capabilities(&["capabilities", "cancel_job"])),
+            "cancel_job" => Reply::Data(json!({ "job": stopped_job() })),
+            other => panic!("cancel never asks {other}"),
+        }));
+    let (chat, key) = stored_chat();
+    rt.execute(open(&chat));
+
+    let outcome = rt.cancel_job(&chat, "job-1");
+
+    let CancelJobOutcome::Cancelled { job } = outcome else {
+        panic!("the documented cancel answer is a cancel: {outcome:?}");
+    };
+    assert_eq!(job.id, "job-1");
+    assert_eq!(job.status, "stopped");
+    assert_eq!(
+        wire(&spawner, &key),
+        vec![
+            Asked::of("desktop-1", "capabilities", json!({})),
+            Asked::of(
+                "desk-job-cancel-1",
+                "cancel_job",
+                json!({ "id": "job-1" })
+            ),
+        ],
+        "capabilities once, then the desk's own cancel request"
+    );
+}
+
+#[test]
+fn cancel_job_is_not_written_when_the_child_does_not_advertise_it() {
+    let (rt, spawner, _events) =
+        answering(Arc::new(|method: &str, _params: &Value| match method {
+            "capabilities" => Reply::Data(capabilities(&["capabilities"])),
+            other => panic!("nothing past capabilities is written, got {other}"),
+        }));
+    let (chat, key) = stored_chat();
+    rt.execute(open(&chat));
+
+    assert_eq!(rt.cancel_job(&chat, "job-1"), CancelJobOutcome::Unsupported);
+    assert_eq!(
+        wire(&spawner, &key),
+        vec![Asked::of("desktop-1", "capabilities", json!({}))],
+        "support is never inferred"
+    );
+}
+
+#[test]
+fn cancel_job_of_a_chat_without_a_child_is_not_connected() {
+    let (rt, _spawner) = runtime();
+    let chat = ChatId::fresh();
+
+    assert_eq!(
+        rt.cancel_job(&chat, "job-1"),
+        CancelJobOutcome::NoAnswer(NoAnswer::NotConnected)
+    );
+}
+
+#[test]
+fn a_refused_cancel_is_the_owners_own_code() {
+    let (rt, _spawner, _events) =
+        answering(Arc::new(|method: &str, _params: &Value| match method {
+            "capabilities" => Reply::Data(capabilities(&["capabilities", "cancel_job"])),
+            "cancel_job" => Reply::Refused { code: "not_found" },
+            other => panic!("cancel never asks {other}"),
+        }));
+    let (chat, _key) = stored_chat();
+    rt.execute(open(&chat));
+
+    match rt.cancel_job(&chat, "ghost") {
+        CancelJobOutcome::Rejected(error) => assert_eq!(error.code, "not_found"),
+        other => panic!("a refusal is typed: {other:?}"),
+    }
 }

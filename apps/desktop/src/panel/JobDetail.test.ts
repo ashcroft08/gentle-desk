@@ -82,6 +82,40 @@ describe('the job detail', () => {
     expect(screen.queryByRole('button', { name: /Minimizar trabajo|Maximizar trabajo|Restaurar trabajo/i })).toBeNull()
   })
 
+  it('shows the cancel control only while running with cancel_job advertised (S3/L3)', async () => {
+    setHandler('cancel_job', () => ({
+      id: 'j1',
+      label: 'cargo test',
+      status: 'stopped',
+      started_at: 1_000,
+      ended_at: 2_000,
+      exit_code: null,
+    }))
+    setLanguage('en')
+    const { rerender } = render(JobDetail, {
+      props: { job: JOB, output: output(), canCancel: false },
+    })
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+
+    await rerender({ job: JOB, output: output(), canCancel: true })
+    const stop = screen.getByRole('button', { name: 'Stop job' })
+    expect(stop.getAttribute('title')).toBe('Stop job')
+    await fireEvent.click(stop)
+    expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }])
+
+    // A finished job never offers cancel, even when the child advertises it.
+    await rerender({
+      job: { ...JOB, status: 'exited', ended_at: 2_000, exit_code: 0 },
+      output: output(),
+      canCancel: true,
+    })
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+
+    setLanguage('es')
+    await rerender({ job: JOB, output: output(), canCancel: true })
+    expect(screen.getByRole('button', { name: 'Detener trabajo' })).toBeTruthy()
+  })
+
   it('collapses the output while keeping the header and facts, and expands back (S1)', async () => {
     const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
     expect(screen.getByLabelText('Output')).toBeTruthy()

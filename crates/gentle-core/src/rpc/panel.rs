@@ -31,7 +31,8 @@ use super::answer::{
     required_str, AnswerError,
 };
 use super::desktop::{
-    DesktopChannel, DesktopClient, DesktopError, DesktopOutcome, NoAnswer, RequestError,
+    DesktopCapabilities, DesktopChannel, DesktopClient, DesktopError, DesktopOutcome, NoAnswer,
+    RequestError,
 };
 
 /// The method that answers the requested feed sections.
@@ -42,6 +43,8 @@ pub const GET_CHANGES: &str = "get_changes";
 pub const LIST_JOBS: &str = "list_jobs";
 /// The method that answers one job's bounded output tail.
 pub const GET_JOB_OUTPUT: &str = "get_job_output";
+/// The method that cancels one running background job.
+pub const CANCEL_JOB: &str = "cancel_job";
 /// The method that answers the receipt-driven-development mode in effect.
 pub const GET_REVIEW_MODE: &str = "get_review_mode";
 
@@ -80,6 +83,10 @@ const REQUEST_PREFIX: &str = "desk-panel";
 const JOB_OUTPUT_PREFIX: &str = "desk-job-output";
 /// The one sequence number a job-output read uses (one chat, serialized client).
 const JOB_OUTPUT_SEQ: u64 = 1;
+/// The prefix of the desk request that cancels one job.
+const JOB_CANCEL_PREFIX: &str = "desk-job-cancel";
+/// The one sequence number a job cancel uses (one chat, serialized client).
+const JOB_CANCEL_SEQ: u64 = 1;
 
 /// The sequence number a desk read uses. It is fixed on purpose: one chat has
 /// one serialized client, so two reads of the same method never overlap, and the
@@ -97,6 +104,9 @@ pub enum PanelMethod {
     Jobs,
     /// `get_review_mode {}`.
     Review,
+    /// `capabilities {}`: what the child advertises, so the panel knows which
+    /// controls the channel supports (for example `cancel_job`).
+    Capabilities,
 }
 
 impl PanelMethod {
@@ -107,15 +117,16 @@ impl PanelMethod {
             Self::Changes => GET_CHANGES,
             Self::Jobs => LIST_JOBS,
             Self::Review => GET_REVIEW_MODE,
+            Self::Capabilities => super::desktop::CAPABILITIES,
         }
     }
 
     /// The params the channel accepts: the four sections for a snapshot read, an
-    /// empty object for the other three (any other key is `invalid_request`).
+    /// empty object for the other reads (any other key is `invalid_request`).
     pub fn params(self) -> Value {
         match self {
             Self::Snapshot => json!({ "sections": PANEL_SECTIONS }),
-            Self::Changes | Self::Jobs | Self::Review => json!({}),
+            Self::Changes | Self::Jobs | Self::Review | Self::Capabilities => json!({}),
         }
     }
 
@@ -140,6 +151,7 @@ impl PanelMethod {
             GET_CHANGES => Some(Self::Changes),
             LIST_JOBS => Some(Self::Jobs),
             GET_REVIEW_MODE => Some(Self::Review),
+            super::desktop::CAPABILITIES => Some(Self::Capabilities),
             _ => None,
         }
     }
@@ -455,6 +467,93 @@ pub fn is_job_output_request_id(id: &str) -> bool {
         return false;
     };
     !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// The desk request that cancels one background job: `cancel_job { id }`.
+///
+/// The params are exactly the job id (`cancel_job` and `get_job_output` share
+/// the channel's strict `{ id }` shape), and the desk names its own request id
+/// so the answer is recognisable in the chat's own frame stream.
+pub fn cancel_job_request(job_id: &str) -> Result<super::desktop::DesktopRequest, RequestError> {
+    super::desktop::DesktopRequest::new(
+        format!("{JOB_CANCEL_PREFIX}-{JOB_CANCEL_SEQ}"),
+        CANCEL_JOB,
+        json!({ "id": job_id }),
+    )
+}
+
+/// Whether a request id names the desk's job cancel.
+pub fn is_cancel_job_request_id(id: &str) -> bool {
+    let Some(rest) = id
+        .strip_prefix(JOB_CANCEL_PREFIX)
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// What one `cancel_job` attempt came to.
+///
+/// The answer carries the job's actual post-action projection (`{ job: ... }`),
+/// never an echo of the request. A job that was already terminal answers its
+/// unchanged terminal state (with no `jobs_update` event); a running one stops
+/// and the child follows the response with one `jobs_update`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CancelJobOutcome {
+    /// The child accepted the cancel and answered the post-action job.
+    Cancelled { job: JobRow },
+    /// The child refused (`not_found`, `jobs_unavailable`, `invalid_request`, ...).
+    Rejected(DesktopError),
+    /// The child's `capabilities` does not list `cancel_job`: nothing was written.
+    Unsupported,
+    /// No usable answer: an inactive host, a timeout, a closed child, or no
+    /// resolved contract.
+    NoAnswer(NoAnswer),
+    /// The request broke a contract limit and never left.
+    InvalidRequest(RequestError),
+    /// The child answered `ok`, but not this contract's answer.
+    UnexpectedAnswer(AnswerError),
+}
+
+/// Asks one chat's child to cancel `job_id`, through a client that keeps that
+/// chat's own cached capabilities.
+///
+/// Support is never inferred: the client's `capabilities` is asked first when it
+/// has none, and a child that does not advertise `cancel_job` answers
+/// [`CancelJobOutcome::Unsupported`] without writing the cancel. The request
+/// itself is [`cancel_job_request`], written under the desk's own request id.
+pub fn cancel_job<C: DesktopChannel>(
+    client: &mut DesktopClient<C>,
+    job_id: &str,
+) -> CancelJobOutcome {
+    if client.capabilities().is_none() {
+        client.connect();
+    }
+    if client.capabilities().is_some() && !client.supports(CANCEL_JOB) {
+        return CancelJobOutcome::Unsupported;
+    }
+    let request = match cancel_job_request(job_id) {
+        Ok(request) => request,
+        Err(error) => return CancelJobOutcome::InvalidRequest(error),
+    };
+    match client.ask_as(request.request_id(), CANCEL_JOB, request.params().clone()) {
+        DesktopOutcome::Data { data, .. } => match parse_cancel_job(&data) {
+            Ok(job) => CancelJobOutcome::Cancelled { job },
+            Err(error) => CancelJobOutcome::UnexpectedAnswer(error),
+        },
+        DesktopOutcome::Rejected { error, .. } => CancelJobOutcome::Rejected(error),
+        DesktopOutcome::Unsupported { .. } => CancelJobOutcome::Unsupported,
+        DesktopOutcome::NoAnswer(reason) => CancelJobOutcome::NoAnswer(reason),
+        DesktopOutcome::Invalid(error) => CancelJobOutcome::InvalidRequest(error),
+    }
+}
+
+/// Reads the `cancel_job` answer: `{ job: <DesktopJobEntry> }`.
+fn parse_cancel_job(data: &Value) -> Result<JobRow, AnswerError> {
+    let object = as_object(data, "cancel_job")?;
+    let job = required_member(object, "job")?;
+    JobRow::of(job, false)
 }
 
 /// The session's background jobs (S6), display only.
@@ -918,6 +1017,11 @@ pub struct PanelSnapshot {
     /// in the Revisión tab): the confirmation a human must see, the applied
     /// result, or the refusal. `None` until the desk asked for a change.
     pub review_change: Option<ReviewChangeOutcome>,
+    /// What the child's last `capabilities` answer advertised, when the desk
+    /// asked for it (the panel asks once whenever a chat comes to the front).
+    /// `None` until one answered, so support is never inferred from an older
+    /// child or a payload written before this field existed.
+    pub capabilities: Option<DesktopCapabilities>,
 }
 
 impl PanelSnapshot {
@@ -984,6 +1088,11 @@ impl PanelSnapshot {
             }
             PanelMethod::Review => {
                 self.review = Some(ReviewPanel::of(data)?);
+                Ok(())
+            }
+            PanelMethod::Capabilities => {
+                as_object(data, "capabilities")?;
+                self.capabilities = DesktopCapabilities::from_data(data);
                 Ok(())
             }
         }

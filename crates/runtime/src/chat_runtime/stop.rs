@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 use gentle_app::ChatId;
 use gentle_backend::chat_host::HostDesktopChannel;
 use gentle_core::rpc::helper_stop::{stop_helper, StopOutcome};
+use gentle_core::rpc::panel::{cancel_job as ask_cancel_job, CancelJobOutcome};
 use gentle_core::rpc::permission::{
     read_permission, write_permission, PermissionOutcome, SessionMode,
 };
@@ -64,6 +65,25 @@ impl ChatRuntime {
                 false
             }
         }
+    }
+
+    /// Asks `chat`'s own child to cancel one background job (jobs-controls T3):
+    /// the request travels over that chat's [`DesktopClient`] as `cancel_job`,
+    /// gated by the child's own advertised `cancel_job` capability, and the
+    /// answer carries the job's actual post-action projection.
+    ///
+    /// Blocking: the exchange waits for the child's answer under the channel's
+    /// own deadline (5 s), so the shell runs it off the window's thread. A chat
+    /// the host does not know has no child and answers the not-connected reason
+    /// without writing anything.
+    pub fn cancel_job(&self, chat: &ChatId, job_id: &str) -> CancelJobOutcome {
+        let Some(client) = self.desktop_client(chat) else {
+            return CancelJobOutcome::NoAnswer(NoAnswer::NotConnected);
+        };
+        // One exchange per chat at a time, which is what makes its request ids
+        // meaningful; another chat's cancel runs in parallel.
+        let mut client = lock(&client);
+        ask_cancel_job(&mut client, job_id)
     }
 
     /// Reads `chat`'s session permission mode, or asks that chat's own child to

@@ -265,6 +265,13 @@ export const commands = {
 	 */
 	confirmReviewMode: () => typedError<ViewState_Serialize, string>(__TAURI_INVOKE("confirm_review_mode")),
 	/**
+	 *  Cancels one background job over the chat's own desktop client (jobs-controls
+	 *  T3). `chat_id` defaults to the chat on screen; the job id is the one the
+	 *  Trabajos tab carries. The answer is the job's post-action state or a typed
+	 *  refusal code; the child's `jobs_update` event updates the list on its own.
+	 */
+	cancelJob: (jobId: string, chatId: string | null) => typedError<PanelJobView_Serialize, string>(__TAURI_INVOKE("cancel_job", { jobId, chatId })),
+	/**
 	 *  What the composer's mic needs before its first click (voice-dictation T2,
 	 *  S2): the child's own status, asked once, when the button is used and not
 	 *  before.
@@ -3313,6 +3320,13 @@ export type PanelView_Deserialize = {
 	 *  snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
 	 */
 	agent_details?: PanelAgentsView_Deserialize | null,
+	/**
+	 *  Whether the chat's child advertises the desktop channel's `cancel_job`
+	 *  method, as its last `capabilities` answer reported (jobs-controls T3).
+	 *  `None` until one answered, and for a payload written before this field
+	 *  existed; the Agents modal shows a job's cancel control only on `Some(true)`.
+	 */
+	jobs_can_cancel?: boolean | null,
 };
 
 export type PanelView_Serialize = {
@@ -3340,6 +3354,13 @@ export type PanelView_Serialize = {
 	 *  snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
 	 */
 	agent_details: PanelAgentsView_Serialize | null,
+	/**
+	 *  Whether the chat's child advertises the desktop channel's `cancel_job`
+	 *  method, as its last `capabilities` answer reported (jobs-controls T3).
+	 *  `None` until one answered, and for a payload written before this field
+	 *  existed; the Agents modal shows a job's cancel control only on `Some(true)`.
+	 */
+	jobs_can_cancel?: boolean | null,
 };
 
 /**

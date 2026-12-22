@@ -1826,7 +1826,7 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
 ///
 /// Unlike [`AppStateHolder::fold_input`] - the seed entry point, which drops the
 /// fold's ordinary commands - this keeps the panel reads a `ChatOpened` asks for
-/// (`get_snapshot`, `get_changes`, `get_review_mode`) and every other per-chat
+/// (`get_snapshot`, `get_changes`, `get_review_mode`, `capabilities`) and every other per-chat
 /// command the fold answered. The fold returns the commands without running
 /// them, so this is their only runner; nothing can be delivered twice.
 fn fold_input_and_deliver(holder: &AppStateHolder, emit: &Emit, input: gentle_app::Input) {
@@ -2591,8 +2591,9 @@ mod tests {
 
     /// The production open path: `fold_and_push` folds the `ChatOpened` a
     /// command answered through `fold_input_and_deliver`, which delivers the
-    /// fold's per-chat commands to the runner sink. The panel's three reads ride
-    /// that delivery, including the review-mode read the status popover needs.
+    /// fold's per-chat commands to the runner sink. The panel's reads ride that
+    /// delivery, including the review-mode read the status popover needs and
+    /// capabilities for the job cancel control.
     #[test]
     fn the_open_command_path_delivers_the_panels_reads_including_review_mode() {
         let holder = Arc::new(AppStateHolder::default());
@@ -2630,11 +2631,15 @@ mod tests {
             .iter()
             .filter_map(|request| request["method"].as_str())
             .collect();
-        assert_eq!(methods, ["get_snapshot", "get_changes", "get_review_mode"]);
+        assert_eq!(
+            methods,
+            ["get_snapshot", "get_changes", "get_review_mode", "capabilities"]
+        );
         assert_eq!(requests[2]["requestId"], "desk-panel-get_review_mode-1");
+        assert_eq!(requests[3]["requestId"], "desk-panel-capabilities-1");
         assert_eq!(
             commands.len(),
-            3,
+            4,
             "the open's panel reads are delivered once each: {commands:?}"
         );
     }

@@ -101,6 +101,17 @@ describe('the Jobs tab views (jobs-controls S1, S2)', () => {
     expect(label).toContain('text-overflow: ellipsis')
   })
 
+  it('forwards the cancel availability to the job detail header (jobs-controls S3)', async () => {
+    const jobs = [jobView('j1', { status: 'running' })]
+    const { rerender } = render(AgentsDialogJobs, {
+      props: { jobs, now: Date.now(), canCancel: false },
+    })
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+
+    await rerender({ jobs, now: Date.now(), canCancel: true })
+    expect(screen.getByRole('button', { name: 'Stop job' })).toBeTruthy()
+  })
+
   it('renders no picker for a single job', () => {
     const { container } = render(AgentsDialogJobs, {
       props: { jobs: [jobView('j1')], now: Date.now() },

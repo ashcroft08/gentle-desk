@@ -11,16 +11,19 @@
   import { language } from '../i18n/language.svelte'
   import Icon from '../icons/Icon.svelte'
   import { agentsCopy } from './agents-copy'
-  import { jobTime, statusTone } from './agents-view'
+  import { cancelJob, jobTime, statusTone } from './agents-view'
 
   let {
     job,
     output = null,
     now = Date.now(),
+    canCancel = false,
   }: {
     job: Job
     output?: JobOutput | null
     now?: number
+    /** Whether the chat's child advertises `cancel_job` in its capabilities. */
+    canCancel?: boolean
   } = $props()
 
   const copy = $derived(agentsCopy(language.current))
@@ -33,6 +36,7 @@
   )
   let collapsed = $state(false)
   const toggleLabel = $derived(collapsed ? copy.jobExpand : copy.jobCollapse)
+  const showCancel = $derived(jobRunning && canCancel)
 
   /** Collapses or expands the output tail only; the header and facts stay. */
   function toggle(): void {
@@ -42,6 +46,11 @@
   /** Asks the foreground chat's child for this job's tail. */
   function refresh(id: string): void {
     void dispatchIntent({ type: 'ReadJobOutput', data: { job_id: id } })
+  }
+
+  /** Cancels this running job over the foreground chat's desktop channel. */
+  function stopJob(): void {
+    void cancelJob(jobId)
   }
 
   $effect(() => {
@@ -58,6 +67,17 @@
     <span class="jd-label" title={job.label}>{job.label}</span>
     <span class="jd-badge {statusTone(job.status)}">{job.status}</span>
     <div class="jd-controls">
+      {#if showCancel}
+        <button
+          type="button"
+          class="jd-ctl stop"
+          aria-label={copy.stopJob}
+          title={copy.stopJob}
+          onclick={stopJob}
+        >
+          <Icon name="stop" size={11} />
+        </button>
+      {/if}
       <button
         type="button"
         class="jd-ctl"
@@ -99,6 +119,7 @@
   .jd-controls { flex: none; display: inline-flex; align-items: center; gap: 6px; }
   .jd-ctl { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--text); cursor: pointer; }
   .jd-ctl:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
+  .jd-ctl.stop:hover { background: color-mix(in srgb, var(--danger) 14%, var(--surface2)); }
   .jd-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .jd-ic { display: inline-flex; transition: transform 120ms ease; }
   .jd-ic.up { transform: rotate(180deg); }

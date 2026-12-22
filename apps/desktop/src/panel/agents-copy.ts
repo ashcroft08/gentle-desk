@@ -37,6 +37,7 @@ export interface AgentsCopy {
   backToAgents: string
   backToAgentsAction: string
   stop: string
+  stopJob: string
   closeAgents: string
   filterPrefix: string
   filterMenuLabel: string
@@ -80,6 +81,7 @@ const ENGLISH: AgentsCopy = {
   backToAgents: 'Agents',
   backToAgentsAction: 'Back to agents',
   stop: 'Stop',
+  stopJob: 'Stop job',
   closeAgents: 'Close agents',
   filterPrefix: 'Filter:',
   filterMenuLabel: 'Filter agents',
@@ -129,6 +131,7 @@ const SPANISH: AgentsCopy = {
   backToAgents: 'Agentes',
   backToAgentsAction: 'Volver a los agentes',
   stop: 'Detener',
+  stopJob: 'Detener trabajo',
   closeAgents: 'Cerrar agentes',
   filterPrefix: 'Filtro:',
   filterMenuLabel: 'Filtrar agentes',

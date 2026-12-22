@@ -33,14 +33,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gentle_app::{ChatId, Command, SessionItem};
 use gentle_core::i18n::Language;
+use gentle_core::rpc::panel::CancelJobOutcome;
 use gentle_core::rpc::voice::VoiceMethod;
 use gentle_runtime::app_config::{self, folder_key};
 use gentle_runtime::clock::now_ms;
 
 use crate::config::{ConfigSnapshot, ConfigWriter};
 use crate::contract::{
-    AuthView, BranchView, ChatProfileView, SessionsWindow, UiIntent, UpdatesView, UsageView,
-    ViewState,
+    AuthView, BranchView, ChatProfileView, PanelJobView, SessionsWindow, UiIntent, UpdatesView,
+    UsageView, ViewState,
 };
 use crate::images::Images;
 use crate::pending::PendingFolders;
@@ -1153,6 +1154,22 @@ impl AppStateHolder {
             .and_then(|chat| chat.session_path().map(str::to_owned))
     }
 
+    /// The chat a job cancel targets: an explicit id only when the app holds it,
+    /// and the chat on screen when none is named. `None` for no such chat, so a
+    /// command naming an unknown chat asks no child.
+    pub(crate) fn cancel_target(&self, named: Option<&str>) -> Option<ChatId> {
+        let app = lock(&self.app);
+        match named {
+            Some(text) => app
+                .chats
+                .ids()
+                .into_iter()
+                .find(|chat| chat.as_str() == text)
+                .cloned(),
+            None => app.chats.foreground().cloned(),
+        }
+    }
+
     /// The branch the foreground chat's folder is on (design/composer-dock S2,
     /// R3, R4), from the cache the one read left.
     ///
@@ -1741,11 +1758,15 @@ impl PanelRefresh {
     /// `changes` and `review` members are other shapes and are deliberately
     /// ignored (`gentle_core::rpc::panel::PanelSnapshot::answer`). `list_jobs` is
     /// never asked here: the snapshot's own jobs section and the child's
-    /// `jobs_update` events are the Trabajos tab's sources.
+    /// `jobs_update` events are the Trabajos tab's sources. A chat that comes to
+    /// the front also asks `capabilities` once, which tells the panel whether the
+    /// child offers controls it may draw (`cancel_job` for a running job); the
+    /// capabilities belong to the child that reported them and do not change
+    /// while a turn settles, so `Settled` does not ask again.
     fn methods(self) -> &'static [gentle_core::rpc::panel::PanelMethod] {
-        use gentle_core::rpc::panel::PanelMethod::{Changes, Review, Snapshot};
+        use gentle_core::rpc::panel::PanelMethod::{Capabilities, Changes, Review, Snapshot};
         match self {
-            Self::Switched => &[Snapshot, Changes, Review],
+            Self::Switched => &[Snapshot, Changes, Review, Capabilities],
             Self::Settled => &[Snapshot, Changes, Review],
         }
     }
@@ -1920,6 +1941,45 @@ pub fn send_review_confirmation(holder: &AppStateHolder) -> ViewState {
         send_review_confirmation_to(holder, &chat);
     }
     view
+}
+
+/// What one `cancel_job` attempt turned into for the page: the job's actual
+/// post-action projection, or the child's refusal code (`not_found`,
+/// `jobs_unavailable`, `invalid_request`, ...), `unsupported` when the child
+/// does not advertise the method, or `no_answer` when no child answered.
+fn cancelled_job(outcome: CancelJobOutcome) -> Result<PanelJobView, String> {
+    match outcome {
+        CancelJobOutcome::Cancelled { job } => Ok(crate::state_view::job_view(&job)),
+        CancelJobOutcome::Rejected(error) => Err(error.code),
+        CancelJobOutcome::Unsupported => Err("unsupported".to_owned()),
+        CancelJobOutcome::NoAnswer(_)
+        | CancelJobOutcome::InvalidRequest(_)
+        | CancelJobOutcome::UnexpectedAnswer(_) => Err("no_answer".to_owned()),
+    }
+}
+
+/// Cancels one background job over the chat's own desktop client (jobs-controls
+/// T3). `chat_id` defaults to the chat on screen; the job id is the one the
+/// Trabajos tab carries. The answer is the job's post-action state or a typed
+/// refusal code; the child's `jobs_update` event updates the list on its own.
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_job(
+    job_id: String,
+    chat_id: Option<String>,
+    bridge: tauri::State<'_, crate::commands::Bridge>,
+) -> Result<PanelJobView, String> {
+    bridge.accepting_work()?;
+    let Some(chat) = bridge.holder.cancel_target(chat_id.as_deref()) else {
+        return Err("no_answer".to_owned());
+    };
+    let Some(runtime) = bridge.pump.runtime() else {
+        return Err("no_answer".to_owned());
+    };
+    let outcome = tauri::async_runtime::spawn_blocking(move || runtime.cancel_job(&chat, &job_id))
+        .await
+        .map_err(|error| format!("the job cancel could not run: {error}"))?;
+    cancelled_job(outcome)
 }
 
 /// Changes the receipt-driven-development switch for one scope (the Revisión
@@ -2112,10 +2172,11 @@ mod tests {
 
         // A snapshot carries the todo list and the feed's jobs; the changed files
         // and the review mode have their own methods, because a snapshot's
-        // `changes`/`review` members are other shapes (S5, S7).
+        // `changes`/`review` members are other shapes (S5, S7); capabilities
+        // tells the panel which controls the child supports (jobs-controls T3).
         assert_eq!(
             panel_methods(&commands),
-            ["get_snapshot", "get_changes", "get_review_mode"],
+            ["get_snapshot", "get_changes", "get_review_mode", "capabilities"],
             "each tab asks the one source that answers it: {commands:?}"
         );
         let asked = panel_requests(&commands);
@@ -2134,11 +2195,17 @@ mod tests {
             serde_json::json!({}),
             "get_review_mode takes {{}}"
         );
+        assert_eq!(
+            asked[3]["params"],
+            serde_json::json!({}),
+            "capabilities takes {{}}"
+        );
         // Each read names its OWN request id, which is what tells the answers
         // apart in the fold: an answer carries no method.
         assert_eq!(asked[0]["requestId"], "desk-panel-get_snapshot-1");
         assert_eq!(asked[1]["requestId"], "desk-panel-get_changes-1");
         assert_eq!(asked[2]["requestId"], "desk-panel-get_review_mode-1");
+        assert_eq!(asked[3]["requestId"], "desk-panel-capabilities-1");
         assert!(
             commands.iter().all(|command| matches!(
                 command,
@@ -2162,7 +2229,7 @@ mod tests {
             chat: first.clone(),
         });
 
-        assert_eq!(panel_methods(&commands).len(), 3);
+        assert_eq!(panel_methods(&commands).len(), 4);
         assert!(
             commands
                 .iter()
@@ -2452,6 +2519,52 @@ mod tests {
             "no chat asks nothing: {:?}",
             lock(&sent)
         );
+    }
+
+    #[test]
+    fn a_cancel_target_is_the_foreground_chat_or_an_open_chat_named_explicitly() {
+        let (holder, chat) = opened();
+        assert_eq!(holder.cancel_target(None), Some(chat.clone()));
+        assert_eq!(
+            holder.cancel_target(Some(chat.as_str())),
+            Some(chat.clone())
+        );
+        assert_eq!(
+            holder.cancel_target(Some("session:/sessions/unknown.jsonl")),
+            None,
+            "a chat the app does not hold is never invented"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_job_answers_its_projection_and_failures_keep_their_code() {
+        let job = gentle_core::rpc::panel::JobRow {
+            id: "job-1".into(),
+            label: "CI".into(),
+            status: "stopped".into(),
+            started_at: 1_000,
+            ended_at: Some(2_000),
+            exit_code: None,
+        };
+        let view = cancelled_job(CancelJobOutcome::Cancelled { job }).expect("the job view");
+        assert_eq!(view.id, "job-1");
+        assert_eq!(view.status, "stopped");
+        assert_eq!(
+            cancelled_job(CancelJobOutcome::Unsupported).unwrap_err(),
+            "unsupported"
+        );
+        assert_eq!(
+            cancelled_job(CancelJobOutcome::NoAnswer(
+                gentle_core::rpc::NoAnswer::TimedOut
+            ))
+            .unwrap_err(),
+            "no_answer"
+        );
+        let refused = CancelJobOutcome::Rejected(gentle_core::rpc::DesktopError {
+            code: "not_found".into(),
+            message: "No background job with that id in this session".into(),
+        });
+        assert_eq!(cancelled_job(refused).unwrap_err(), "not_found");
     }
 
     #[test]
