@@ -8,11 +8,12 @@
 // whose cards shrink instead of scrolling).
 
 import '../test-support/dom-env'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { APP_CSS } from '../styles/sheet'
 import { jobView } from '../test-support/panel'
 import AgentsDialogJobs from './AgentsDialogJobs.svelte'
+import AGENTS_JOBS from './AgentsDialogJobs.svelte?raw'
 import JOBS_POPOVER from '../thread/JobsPopover.svelte?raw'
 import HELPERS_POPOVER from '../thread/HelpersPopover.svelte?raw'
 
@@ -54,18 +55,64 @@ describe('the Agents modal keeps a coherent height across tabs (ui-polish S5)', 
   })
 })
 
-describe('the Jobs tab views', () => {
-  it('hides the job picker while the detail is maximized and restores it', async () => {
+describe('the Jobs tab views (jobs-controls S1, S2)', () => {
+  it('renders each job as an enclosed card and reports the picked job', async () => {
+    const onSelect = vi.fn()
+    const { container } = render(AgentsDialogJobs, {
+      props: {
+        jobs: [
+          jobView('j1', { label: 'cargo test', status: 'running' }),
+          jobView('j2', { label: 'npm run build', status: 'exited', exit_code: 0 }),
+        ],
+        now: Date.now(),
+        onSelect,
+      },
+    })
+
+    expect(container.querySelector('.ag-job-pick')).toBeTruthy()
+    const cards = Array.from(container.querySelectorAll<HTMLElement>('.ag-job-pick .ag-job-opt'))
+    expect(cards).toHaveLength(2)
+    for (const card of cards) {
+      expect(card.querySelector('.dot')).toBeTruthy()
+      expect(card.querySelector('.ag-job-opt-label')).toBeTruthy()
+      expect(card.querySelector('.ag-job-opt-meta')).toBeTruthy()
+    }
+    expect(cards[0].textContent).toContain('cargo test')
+    expect(cards[1].textContent).toContain('npm run build')
+    expect(cards[1].textContent).toContain('exited')
+    expect(cards[0].getAttribute('aria-pressed')).toBe('true')
+    expect(cards[0].classList.contains('selected')).toBe(true)
+    expect(cards[1].getAttribute('aria-pressed')).toBe('false')
+
+    await fireEvent.click(cards[1])
+    expect(onSelect).toHaveBeenCalledWith('j2')
+  })
+
+  it('styles the picker as stacked, enclosed, full-width job cards with truncating labels', () => {
+    const picker = ruleIn(AGENTS_JOBS, '.ag-job-pick')
+    expect(picker).toContain('flex-direction: column')
+    const card = ruleIn(AGENTS_JOBS, '.ag-job-opt')
+    expect(card).toContain('width: 100%')
+    expect(card).toContain('border')
+    expect(card).toContain('border-radius')
+    expect(card).toContain('padding')
+    const label = ruleIn(AGENTS_JOBS, '.ag-job-opt-label')
+    expect(label).toContain('min-width: 0')
+    expect(label).toContain('text-overflow: ellipsis')
+  })
+
+  it('renders no picker for a single job', () => {
+    const { container } = render(AgentsDialogJobs, {
+      props: { jobs: [jobView('j1')], now: Date.now() },
+    })
+    expect(container.querySelector('.ag-job-pick')).toBeNull()
+  })
+
+  it('keeps the picker visible when the job detail output collapses', async () => {
     const { container } = render(AgentsDialogJobs, {
       props: { jobs: [jobView('j1'), jobView('j2')], now: Date.now() },
     })
-    expect(container.querySelector('.ag-job-pick')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
-    expect(container.querySelector('.ag-job-pick')).toBeNull()
-    expect(container.querySelector('.ag-jobs-view.maximized')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Collapse output' }))
     expect(container.querySelector('.ag-job-pick')).toBeTruthy()
     expect(container.querySelector('.ag-jobs-view.maximized')).toBeNull()
   })

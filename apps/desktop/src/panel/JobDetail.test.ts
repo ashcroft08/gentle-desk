@@ -62,61 +62,46 @@ describe('the job detail', () => {
     expect(intents).toContainEqual({ type: 'ReadJobOutput', data: { job_id: 'j1' } })
   })
 
-  it('names the minimize and maximize controls in English and Spanish (ui-polish S5)', () => {
+  it('renders one icon-only collapse/expand toggle with names in English and Spanish (jobs-controls S1)', () => {
     setLanguage('en')
     const english = render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByRole('button', { name: 'Minimize job' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximize job' })).toBeTruthy()
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(1)
+    const toggle = screen.getByRole('button', { name: 'Collapse output' })
+    expect(toggle.textContent?.trim()).toBe('')
+    expect(toggle.getAttribute('title')).toBe('Collapse output')
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('button', { name: /Minimize job|Maximize job|Restore job/i })).toBeNull()
     english.unmount()
 
     setLanguage('es')
     render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByRole('button', { name: 'Minimizar trabajo' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximizar trabajo' })).toBeTruthy()
+    const esToggle = screen.getByRole('button', { name: 'Plegar salida' })
+    expect(esToggle.textContent?.trim()).toBe('')
+    expect(esToggle.getAttribute('title')).toBe('Plegar salida')
+    expect(screen.queryByRole('button', { name: /Minimizar trabajo|Maximizar trabajo|Restaurar trabajo/i })).toBeNull()
   })
 
-  it('minimizes to the header and facts, hiding the output, and restores it (S5)', async () => {
+  it('collapses the output while keeping the header and facts, and expands back (S1)', async () => {
     const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
     expect(screen.getByLabelText('Output')).toBeTruthy()
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Minimize job' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Collapse output' }))
     expect(screen.queryByLabelText('Output')).toBeNull()
-    expect(container.querySelector('.jd.minimized')).toBeTruthy()
+    expect(container.querySelector('.jd.collapsed')).toBeTruthy()
+    expect(container.querySelector('.jd.maximized')).toBeNull()
+    expect(container.querySelector('.jd-head')).toBeTruthy()
+    expect(screen.getByText('cargo test')).toBeTruthy()
     expect(screen.getByText('Time')).toBeTruthy()
     expect(screen.getByText('Exit')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Restore job' })).toBeTruthy()
+    const expand = screen.getByRole('button', { name: 'Expand output' })
+    expect(expand.getAttribute('aria-expanded')).toBe('false')
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
+    await fireEvent.click(expand)
     expect(screen.getByLabelText('Output')).toBeTruthy()
-    expect(container.querySelector('.jd.minimized')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Minimize job' })).toBeTruthy()
-  })
-
-  it('maximizes the output and restores the normal view (S5)', async () => {
-    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
-    expect(container.querySelector('.jd.maximized')).toBeTruthy()
-    expect(container.querySelector('.jd-facts')).toBeNull()
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Restore job' })).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
+    expect(container.querySelector('.jd.collapsed')).toBeNull()
     expect(container.querySelector('.jd.maximized')).toBeNull()
-    expect(container.querySelector('.jd-facts')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximize job' })).toBeTruthy()
-  })
-
-  it('keeps minimize and maximize mutually exclusive (S5)', async () => {
-    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Minimize job' }))
-    expect(container.querySelector('.jd.minimized')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
-    expect(container.querySelector('.jd.maximized')).toBeTruthy()
-    expect(container.querySelector('.jd.minimized')).toBeNull()
-    expect(screen.getByLabelText('Output')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Collapse output' })).toBeTruthy()
   })
 
   it('stops polling once the job ended', () => {

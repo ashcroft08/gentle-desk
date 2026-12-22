@@ -253,11 +253,11 @@ describe('the Agents modal', () => {
     expect(dialog.textContent).toContain('✓ lint')
     expect(dialog.textContent).toContain('✓ typecheck')
     expect(dialog.textContent).toContain('Earlier output was truncated.')
-    expect(within(dialog).getByRole('button', { name: 'Minimize job' })).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Maximize job' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Collapse output' })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Maximize job' })).toBeNull()
   })
 
-  it('minimizes and restores the job detail from the Jobs tab (ui-polish S5)', async () => {
+  it('collapses and expands the job detail output from the Jobs tab (jobs-controls S1)', async () => {
     const withOutput = panelView({
       ...PANEL,
       job_output: { job: PANEL.jobs!.jobs[0], output: 'running tests', truncated: false },
@@ -267,9 +267,9 @@ describe('the Agents modal', () => {
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
 
     expect(within(dialog).getByLabelText('Output')).toBeTruthy()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Minimize job' }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Collapse output' }))
     expect(within(dialog).queryByLabelText('Output')).toBeNull()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Restore job' }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Expand output' }))
     expect(within(dialog).getByLabelText('Output')).toBeTruthy()
   })
 
