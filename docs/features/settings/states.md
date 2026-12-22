@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/settings/snapshot.svelte.ts
   - apps/desktop/src/settings/updates.ts
   - apps/desktop/src/settings/data-bridge.ts
-verified: 4e51960
+verified: 07f2ea2
 status: current
 ---
 

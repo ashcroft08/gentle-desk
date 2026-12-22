@@ -22,7 +22,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 4e51960
+verified: 07f2ea2
 status: current
 ---
 
@@ -56,7 +56,7 @@ See [components.d2](components.d2).
 | Cambios tab | `panel/ChangesTab.svelte`, `panel/changes-rows.ts` | Workspace explorer + changed-file marks and totals; the file tree/preview rules live in the files feature. |
 | Tasks tab | `panel/TasksTab.svelte` | `todo` summary (done/total bar) and task groups by mark. |
 | Agents tab | `panel/AgentsTab.svelte` | Helpers cards plus the child's agent clocks; helper data belongs to [../agents/README.md](../agents/README.md). |
-| Jobs tab / detail | `panel/JobsTab.svelte`, `panel/JobDetail.svelte` | Only running jobs are listed (finished/stopped hidden; empty line when none runs) with a job's live output tail polled once per second, always visible (no collapse/expand); the detail header offers a cancel control for a running job only when `jobs_can_cancel` is true. |
+| Jobs tab / detail | `panel/JobsTab.svelte`, `panel/JobDetail.svelte` | Only running jobs are listed (finished/stopped hidden; empty line when none runs) with the job's live output tail polled once per second and drawn only when there is output (no empty box/placeholder, no collapse/expand); the detail header offers a cancel control for a running job only when `jobs_can_cancel` is true. |
 | Review tab / switch | `panel/ReviewTab.svelte`, `panel/ReviewSwitch.svelte`, `panel/review-mode.ts` | Live review state, effective mode and deciding layer, stored clone/global settings, and the confirmation-gated switch. |
 | Panel fold | `crates/gentle-core/src/chat/panel.rs`, `crates/gentle-core/src/rpc/panel.rs` | Pure fold of widget answers and events into `PanelSnapshot`; typed panel requests and outcomes. |
 | Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use (delivered through `fold_input_and_deliver`), forwards `set_review_mode` / confirmation and `cancel_job`, builds `PanelView` (including `jobs_can_cancel` from the folded `capabilities` read) and `ReadJobOutput`. |
