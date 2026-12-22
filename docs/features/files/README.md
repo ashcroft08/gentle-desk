@@ -17,7 +17,7 @@ sources:
   - apps/desktop/src/panel/FileDrawer.svelte
   - apps/desktop/src-tauri/src/workspace_files.rs
   - apps/desktop/src-tauri/src/workspace_search.rs
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

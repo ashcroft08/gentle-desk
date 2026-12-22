@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src-tauri/src/bridge/phone.rs
   - apps/desktop/phone/src/live.ts
   - apps/desktop/src-tauri/src/phone/push/send.rs
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/terminal_commands.rs
   - crates/term/**
   - apps/desktop/src/App.svelte
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

@@ -5,7 +5,7 @@ sources:
   - crates/gentle-core/src/helpers/**
   - crates/gentle-core/src/rpc/helper_stop.rs
   - apps/desktop/src/panel/agents-view.ts
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

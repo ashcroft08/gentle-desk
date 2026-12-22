@@ -23,7 +23,7 @@ sources:
   - apps/desktop/src-tauri/src/phone/refusal.rs
   - apps/desktop/src-tauri/src/contract.rs
   - .github/workflows/release.yml
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

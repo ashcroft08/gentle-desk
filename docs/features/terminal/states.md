@@ -5,7 +5,7 @@ sources:
   - apps/desktop/src/panel/terminal-model.ts
   - apps/desktop/src/panel/terminal-state.svelte.ts
   - apps/desktop/src-tauri/src/terminal_session.rs
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 

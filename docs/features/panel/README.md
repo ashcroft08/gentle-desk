@@ -22,7 +22,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 
@@ -56,19 +56,21 @@ See [components.d2](components.d2).
 | Cambios tab | `panel/ChangesTab.svelte`, `panel/changes-rows.ts` | Workspace explorer + changed-file marks and totals; the file tree/preview rules live in the files feature. |
 | Tasks tab | `panel/TasksTab.svelte` | `todo` summary (done/total bar) and task groups by mark. |
 | Agents tab | `panel/AgentsTab.svelte` | Helpers cards plus the child's agent clocks; helper data belongs to [../agents/README.md](../agents/README.md). |
-| Jobs tab / detail | `panel/JobsTab.svelte`, `panel/JobDetail.svelte` | Job rows (label, status word, times, exit code) and a job's live output tail polled once per second while running. |
+| Jobs tab / detail | `panel/JobsTab.svelte`, `panel/JobDetail.svelte` | Job rows (label, status word, times, exit code) and a job's live output tail polled once per second while running; the detail collapses/expands its output with an icon-only chevron and offers a header cancel control for a running job only when `jobs_can_cancel` is true. |
 | Review tab / switch | `panel/ReviewTab.svelte`, `panel/ReviewSwitch.svelte`, `panel/review-mode.ts` | Live review state, effective mode and deciding layer, stored clone/global settings, and the confirmation-gated switch. |
 | Panel fold | `crates/gentle-core/src/chat/panel.rs`, `crates/gentle-core/src/rpc/panel.rs` | Pure fold of widget answers and events into `PanelSnapshot`; typed panel requests and outcomes. |
-| Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use, forwards `set_review_mode` / confirmation, builds `PanelView` and `ReadJobOutput`. |
+| Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use (delivered through `fold_input_and_deliver`), forwards `set_review_mode` / confirmation and `cancel_job`, builds `PanelView` (including `jobs_can_cancel` from the folded `capabilities` read) and `ReadJobOutput`. |
 
 ## External dependencies and contracts
 
 - **gentle-desktop-rpc widget** — the child answers `get_snapshot`,
-  `get_changes`, `list_jobs`, `get_job_output`, `get_review_mode` and
-  `set_review_mode`, and emits `session_snapshot`, `jobs_update`,
-  `review_mode_changed`. See [../../api/ipc-contract.md](../../api/ipc-contract.md).
+  `get_changes`, `list_jobs`, `get_job_output`, `get_review_mode`, `capabilities`,
+  `cancel_job` and `set_review_mode`, and emits `session_snapshot`, `jobs_update`,
+  `review_mode_changed`. `ChatOpened` reads are delivered to the child (the
+  fold keeps their commands); `Settled` refreshes snapshot, changes and review.
+  See [../../api/ipc-contract.md](../../api/ipc-contract.md).
 - **Tauri IPC** — `dispatch_intent` (`ReadJobOutput`), `set_review_mode`,
-  `confirm_review_mode`; pushed `ViewState.panel`.
+  `confirm_review_mode`, `cancel_job`; pushed `ViewState.panel`.
 - Containers: [../architecture/c4-containers.md](../../architecture/c4-containers.md).
 
 ## Documents in this folder

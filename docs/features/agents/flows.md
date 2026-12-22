@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src/panel/AgentsDialog.svelte
   - apps/desktop/src/helpers/ThreadDrawer.svelte
   - crates/gentle-core/src/rpc/helper_stop.rs
-verified: 6ec87e4
+verified: 13538b0
 status: current
 ---
 
