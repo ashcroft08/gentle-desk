@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src-tauri/src/terminal_session.rs
   - apps/desktop/src-tauri/src/terminal.rs
   - apps/desktop/src-tauri/src/terminal_commands.rs
-verified: 59ae786
+verified: c49ee24
 status: current
 ---
 
