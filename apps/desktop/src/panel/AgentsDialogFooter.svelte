@@ -1,9 +1,8 @@
 <script lang="ts">
   // The Agents modal footer (gentle-shell-gpui actions, adapted to gentle-desk):
-  // Stop is AGENT-ONLY (jobs-controls S3/L3) - shown on Agentes/Actividad only
-  // when a running agent is selected, and never on Trabajos - plus the status
-  // filter menu, Close and the Back to agents primary action while on
-  // Activity/Jobs. All hover states are filled backgrounds (no border lines).
+  // Stop is AGENT-ONLY - shown when a running agent is selected - plus the
+  // status filter menu, Close and the Back to agents primary action on Activity.
+  // All hover states are filled backgrounds (no border lines).
   import { tick } from 'svelte'
   import type { HelperRowView_Serialize as HelperRow } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
@@ -22,7 +21,7 @@
   }: {
     selected: HelperRow | null
     filter: AgentsFilter
-    tab: 'agents' | 'activity' | 'jobs'
+    tab: 'agents' | 'activity'
     onStop?: () => void
     onFilter?: (next: AgentsFilter) => void
     onBack?: () => void
@@ -30,9 +29,9 @@
   } = $props()
 
   const copy = $derived(agentsCopy(language.current))
-  // Detener belongs to agents alone: hidden on Trabajos and whenever no running
-  // agent is selected, so it can never stop an unrelated agent from another tab.
-  const showStop = $derived(tab !== 'jobs' && selected?.status === 'Running')
+  // Detener belongs to agents alone: hidden whenever no running agent is
+  // selected, so it can never stop an unrelated agent.
+  const showStop = $derived(selected?.status === 'Running')
   let filterOpen = $state(false)
   let filterBox = $state<HTMLElement | null>(null)
   let filterBtn = $state<HTMLButtonElement | null>(null)

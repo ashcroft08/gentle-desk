@@ -37,8 +37,8 @@
     helpers = null,
     jobs = null,
     review = null,
+    jobsCanCancel = false,
     onOpenAgents = () => {},
-    onOpenJob = () => {},
     onOpenActivity = () => {},
   }: {
     mark?: ChatActivityMark | null
@@ -52,10 +52,10 @@
     jobs?: Job[] | null
     /** The chat's review-mode slice for the status row popover. */
     review?: Review | null
+    /** Whether the child advertises `cancel_job` for the jobs popover. */
+    jobsCanCancel?: boolean
     /** Opens the Agents modal from the helpers popover. */
     onOpenAgents?: () => void
-    /** Opens one background job's detail from the jobs popover. */
-    onOpenJob?: (id: string) => void
     onOpenActivity?: (id: string) => void
   } = $props()
 
@@ -91,5 +91,5 @@
     <span class="t">{copy.working}</span>
     <span class="n" aria-hidden="true">{seconds}s</span>
   {/if}
-  <StatusChips {helpers} {jobs} {review} {onOpenAgents} {onOpenJob} {onOpenActivity} />
+  <StatusChips {helpers} {jobs} {review} {jobsCanCancel} {onOpenAgents} {onOpenActivity} />
 </SessionModeControl>

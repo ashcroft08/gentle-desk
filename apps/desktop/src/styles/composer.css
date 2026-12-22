@@ -198,8 +198,10 @@
 .composer .row,
 .composer .row:hover {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  row-gap: 6px;
   min-width: 0;
   height: auto;
   padding: 0;
@@ -277,7 +279,7 @@
 }
 
 .composer .row .folder .t {
-  min-width: 0;
+  min-width: 32px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -355,6 +357,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The model label never collapses to just its glyph: it truncates down to a
+   readable floor, and the row wraps instead of hiding controls. */
+.pill-select .pill-value {
+  min-width: 48px;
 }
 
 .pill .ic {

@@ -491,42 +491,41 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     expect(fixture.intents()).toContainEqual({ type: 'SelectHelper', data: { helper_id: 'h1' } })
   })
 
-  it('opens a clicked job from the jobs popover, asks its output and shows the tail (S1)', async () => {
-    const job = jobView('j1', {
+  it('lists only running jobs in the popover and cancels without opening the modal (S1-S3)', async () => {
+    const running = jobView('j1', {
       label: 'prueba job 5 segundos',
       status: 'running',
       started_at: 1_000,
       ended_at: null,
       exit_code: null,
     })
-    const fixture = serveSidebar({
-      view: open({ panel: panelView({ jobs: jobsView([job]) }) }),
+    const finished = jobView('j2', {
+      label: 'finished job',
+      status: 'exited',
+      started_at: 1_000,
+      ended_at: 2_000,
+      exit_code: 0,
     })
+    const fixture = serveSidebar({
+      view: open({
+        panel: panelView({ jobs: jobsView([running, finished]), jobs_can_cancel: true }),
+      }),
+    })
+    setHandler('cancel_job', () => ({ ...running, status: 'stopped', ended_at: 2_000 }))
     render(App)
     await waitFor(() => expect(screen.getByRole('button', { name: /Background jobs/ })).toBeTruthy())
 
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
-    await fireEvent.click(screen.getByRole('button', { name: /prueba job 5 segundos/ }))
+    const pop = await screen.findByRole('dialog', { name: 'Background jobs' })
+    expect(pop.textContent).toContain('prueba job 5 segundos')
+    expect(pop.textContent).not.toContain('finished job')
+    await fireEvent.click(within(pop).getByRole('button', { name: 'Stop job' }))
+    await waitFor(() => expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }]))
 
-    // The existing Agents modal opens on its Trabajos tab, like gentle-gpui.
-    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Agents' }))
-    expect(within(dialog).getByRole('tab', { name: 'Jobs' }).getAttribute('aria-selected')).toBe('true')
-    expect(dialog.textContent).toContain('prueba job 5 segundos')
-    expect(dialog.textContent).toContain('Reading job output')
-    expect(fixture.intents()).toContainEqual({
-      type: 'ReadJobOutput',
-      data: { job_id: 'j1' },
-    })
-
-    fixture.view = open({
-      panel: panelView({
-        jobs: jobsView([job]),
-        job_output: { job, output: '✓ lint\n✓ tests', truncated: false },
-      }),
-    })
-    fixture.push()
-    await waitFor(() => expect(dialog.textContent).toContain('✓ tests'))
-    expect(screen.queryByRole('dialog', { name: 'Background jobs' })).toBeNull()
+    // No modal, no job output poll: the popover is the jobs surface (S1-S2).
+    expect(screen.queryByRole('dialog', { name: 'Agents' })).toBeNull()
+    expect(fixture.intents().some((intent) => intent.type === 'ReadJobOutput')).toBe(false)
+    expect(screen.getByRole('dialog', { name: 'Background jobs' })).toBeTruthy()
   })
 
   it('keeps the panel open across a push that moves no panel slice (S8)', async () => {

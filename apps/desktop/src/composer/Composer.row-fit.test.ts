@@ -47,11 +47,21 @@ describe('the composer row fits a narrow pane without overlap', () => {
     expect(value).toContain('text-overflow: ellipsis')
   })
 
+  it('keeps a readable floor on the model label so it never collapses to its glyph', () => {
+    expect(rule('.pill-select .pill-value')).toContain('min-width: 48px')
+  })
+
   it('truncates the folder name with an ellipsis inside its button', () => {
     const name = rule('.composer .row .folder .t')
 
-    expect(name).toContain('min-width: 0')
+    expect(name).toContain('min-width: 32px')
     expect(name).toContain('text-overflow: ellipsis')
+  })
+
+  it('wraps the row instead of hiding its controls when the pane is narrower than their floors', () => {
+    const row = rule('.composer .row:hover')
+    expect(row).toContain('flex-wrap: wrap')
+    expect(row).toContain('row-gap: 6px')
   })
 
   it('keeps the effort label at its size beside the shrinking model value', () => {

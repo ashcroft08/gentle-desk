@@ -1,6 +1,7 @@
 // The Agents modal's words (shell-rail-pickers-modal T4; gentle-shell-gpui's
-// Agents modal): header summary, the two tabs (Agents and Jobs; no Activity),
-// table headers, detail cards and usage rows, in both languages.
+// Agents modal): header summary, the two tabs (Agents and Activity), table
+// headers, detail cards and usage rows, in both languages. Jobs live only in
+// the composer's jobs popover (jobs-popover-only S1).
 import type { LanguageView } from '../contract/bindings'
 import type { AgentsFilter } from './agents-filter'
 
@@ -8,7 +9,7 @@ export interface AgentsCopy {
   title: string
   close: string
   openThread: string
-  tabs: { agents: string; activity: string; jobs: string }
+  tabs: { agents: string; activity: string }
   tabsLabel: string
   summary: (
     running: number,
@@ -20,7 +21,6 @@ export interface AgentsCopy {
   ) => string
   columns: { agent: string; status: string; time: string; turns: string; tools: string }
   emptyAgents: string
-  emptyJobs: string
   model: string
   cost: string
   time: string
@@ -37,33 +37,24 @@ export interface AgentsCopy {
   backToAgents: string
   backToAgentsAction: string
   stop: string
-  stopJob: string
   closeAgents: string
   filterPrefix: string
   filterMenuLabel: string
   filters: Record<AgentsFilter, string>
   emptyFiltered: string
   unknown: string
-  jobColumns: { label: string; status: string; time: string; exit: string }
-  jobDetails: string
-  jobOutput: string
-  jobLoading: string
-  jobNoOutput: string
-  jobTruncated: string
-  emptyRunningJobs: string
 }
 
 const ENGLISH: AgentsCopy = {
   title: 'Agents',
   close: 'Close',
   openThread: 'Open thread',
-  tabs: { agents: 'Agents', activity: 'Activity', jobs: 'Jobs' },
+  tabs: { agents: 'Agents', activity: 'Activity' },
   tabsLabel: 'Agents views',
   summary: (running, waiting, queued, finished, turns, tools) =>
     `${running} running \u00b7 ${waiting} waiting \u00b7 ${queued} queued \u00b7 ${finished} finished \u00b7 ${turns} turns \u00b7 ${tools} tools`,
   columns: { agent: 'Agent', status: 'Status', time: 'Time', turns: 'Turns', tools: 'Tools' },
   emptyAgents: 'No agents in this chat',
-  emptyJobs: 'No background jobs in this chat',
   model: 'Model',
   cost: 'Cost',
   time: 'Time',
@@ -80,7 +71,6 @@ const ENGLISH: AgentsCopy = {
   backToAgents: 'Agents',
   backToAgentsAction: 'Back to agents',
   stop: 'Stop',
-  stopJob: 'Stop job',
   closeAgents: 'Close agents',
   filterPrefix: 'Filter:',
   filterMenuLabel: 'Filter agents',
@@ -93,26 +83,18 @@ const ENGLISH: AgentsCopy = {
   },
   emptyFiltered: 'No agents match this filter',
   unknown: '\u2014',
-  jobColumns: { label: 'Job', status: 'Status', time: 'Time', exit: 'Exit' },
-  jobDetails: 'Job details',
-  jobOutput: 'Output',
-  jobLoading: 'Reading job output\u2026',
-  jobNoOutput: 'No output yet.',
-  jobTruncated: 'Earlier output was truncated.',
-  emptyRunningJobs: 'No background jobs running in this chat',
 }
 
 const SPANISH: AgentsCopy = {
   title: 'Agentes',
   close: 'Cerrar',
   openThread: 'Abrir hilo',
-  tabs: { agents: 'Agentes', activity: 'Actividad', jobs: 'Trabajos' },
+  tabs: { agents: 'Agentes', activity: 'Actividad' },
   tabsLabel: 'Vistas de agentes',
   summary: (running, waiting, queued, finished, turns, tools) =>
     `${running} en curso \u00b7 ${waiting} en espera \u00b7 ${queued} en cola \u00b7 ${finished} terminado \u00b7 ${turns} turnos \u00b7 ${tools} herramientas`,
   columns: { agent: 'Agente', status: 'Estado', time: 'Tiempo', turns: 'Turnos', tools: 'Herramientas' },
   emptyAgents: 'No hay agentes en este chat',
-  emptyJobs: 'No hay trabajos en segundo plano en este chat',
   model: 'Modelo',
   cost: 'Costo',
   time: 'Tiempo',
@@ -129,7 +111,6 @@ const SPANISH: AgentsCopy = {
   backToAgents: 'Agentes',
   backToAgentsAction: 'Volver a los agentes',
   stop: 'Detener',
-  stopJob: 'Detener trabajo',
   closeAgents: 'Cerrar agentes',
   filterPrefix: 'Filtro:',
   filterMenuLabel: 'Filtrar agentes',
@@ -142,13 +123,6 @@ const SPANISH: AgentsCopy = {
   },
   emptyFiltered: 'No hay agentes con este filtro',
   unknown: '\u2014',
-  jobColumns: { label: 'Trabajo', status: 'Estado', time: 'Tiempo', exit: 'Salida' },
-  jobDetails: 'Detalles del trabajo',
-  jobOutput: 'Salida',
-  jobLoading: 'Leyendo la salida\u2026',
-  jobNoOutput: 'Todav\u00eda no hay salida.',
-  jobTruncated: 'La salida anterior se trunc\u00f3.',
-  emptyRunningJobs: 'No hay trabajos en curso en este chat',
 }
 
 export function agentsCopy(language: LanguageView): AgentsCopy {

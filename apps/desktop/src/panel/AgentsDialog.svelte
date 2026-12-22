@@ -1,15 +1,16 @@
 <script lang="ts">
   // The Agents modal (shell-rail-pickers-modal T4; gentle-shell-gpui's modal):
-  // one wide modal with two tabs - Agentes and Trabajos, never Actividad. The
+  // one wide modal with two tabs - Agentes and Actividad. The
   // left table lists the chat's helpers with their clocks and counts; the right
   // pane shows the selected agent's cards (model, cost, time, turns, tools),
   // usage tokens, reasoning effort and last step. Rich per-agent fields come from
   // the child's snapshot `agents` section (panel.agent_details), matched by id.
+  // Background jobs live only in the composer's jobs popover (jobs-popover-only
+  // S1: no Trabajos tab, no job detail, no output).
   import type {
     HelperRowView_Serialize as HelperRow,
     HelpersView_Serialize as Helpers,
     PanelAgentClockView_Serialize as AgentClock,
-    PanelJobView_Serialize as Job,
     PanelView_Serialize as PanelView,
   } from '../contract/bindings'
   import { dispatchIntent } from '../bridge'
@@ -19,7 +20,6 @@
   import AgentsDialogActivity from './AgentsDialogActivity.svelte'
   import AgentsDialogFooter from './AgentsDialogFooter.svelte'
   import AgentsDialogHeader from './AgentsDialogHeader.svelte'
-  import AgentsDialogJobs from './AgentsDialogJobs.svelte'
   import AgentsDialogTable from './AgentsDialogTable.svelte'
   import { filterTasks, type AgentsFilter } from './agents-filter'
 
@@ -28,7 +28,6 @@
     helpers = null,
     panel = null,
     onClose = () => {},
-    focusJob = null,
     focusActivity = null,
     helperThread = null,
     onSelectHelper = () => {},
@@ -41,8 +40,6 @@
     panel?: PanelView | null
     /** Called once the modal asks to close. */
     onClose?: () => void
-    /** The job to open when the modal is asked to show a job detail. */
-    focusJob?: string | null
     /** The helper whose activity tab opens with the modal. */
     focusActivity?: string | null
     /** The selected helper's thread, shown as its activity in the detail pane. */
@@ -52,31 +49,23 @@
 
   const copy = $derived(agentsCopy(language.current))
   const tasks = $derived<HelperRow[]>(helpers?.tasks ?? [])
-  const jobs = $derived<Job[]>(panel?.jobs?.jobs ?? [])
   const detailItems = $derived(panel?.agent_details?.items ?? [])
   const clocks = $derived<AgentClock[]>(panel?.agents ?? [])
 
-  let tab = $state<'agents' | 'activity' | 'jobs'>('agents')
+  let tab = $state<'agents' | 'activity'>('agents')
   let selectedId = $state<string | null>(null)
-  let selectedJobId = $state<string | null>(null)
   let filter = $state<AgentsFilter>('all')
   const visibleTasks = $derived(filterTasks(tasks, filter))
   const selectedTask = $derived(tasks.find((task) => task.id === selectedId) ?? null)
 
-  // Each opening starts on the agents list unless a job was clicked from the
-  // composer's jobs popover, which opens the Jobs tab with that job selected.
+  // Each opening starts on the agents list unless a helper's activity was
+  // clicked from the helpers popover, which opens the Activity tab on it.
   let wasOpen = false
-  let lastFocus: string | null = null
   let focus: string | null = null
   $effect(() => {
     if (open && !wasOpen) {
-      tab = focusActivity !== null ? 'activity' : focusJob === null ? 'agents' : 'jobs'
+      tab = focusActivity !== null ? 'activity' : 'agents'
       selectedId = focusActivity
-      selectedJobId = focusJob
-    }
-    if (open && focusJob !== null && focusJob !== lastFocus) {
-      tab = 'jobs'
-      selectedJobId = focusJob
     }
     if (open && focusActivity !== null && focusActivity !== focus) {
       tab = 'activity'
@@ -84,7 +73,6 @@
       focus = focusActivity
     }
     wasOpen = open
-    lastFocus = focusJob
   })
 
   // Keep a valid selection: the chosen agent if it is still listed, else the
@@ -106,7 +94,7 @@
       askedAgent = null
       return
     }
-    if (tab === 'jobs' || selectedId === null || selectedId === askedAgent) return
+    if (selectedId === null || selectedId === askedAgent) return
     askedAgent = selectedId
     onSelectHelper(selectedId)
   })
@@ -114,9 +102,7 @@
   /** A clock that ticks while the modal shows something running. */
   let now = $state(Date.now())
   const ticking = $derived(
-    open &&
-      (tasks.some((task) => task.status === 'Running' || task.status === 'Waiting') ||
-        jobs.some((job) => job.status === 'running')),
+    open && tasks.some((task) => task.status === 'Running' || task.status === 'Waiting'),
   )
   $effect(() => {
     if (!ticking) return
@@ -142,8 +128,8 @@
   }
 
   function stopSelected(): void {
-    // Detener is agent-only; from Trabajos it never asks to stop an agent.
-    if (tab === 'jobs' || selectedTask === null || selectedTask.status !== 'Running') return
+    // Detener is agent-only: it only asks to stop a running selected agent.
+    if (selectedTask === null || selectedTask.status !== 'Running') return
     void dispatchIntent({ type: 'StopHelper', data: { helper_id: selectedTask.id } })
   }
 </script>
@@ -176,7 +162,7 @@
           }}
         />
       {/if}
-    {:else if tab === 'activity'}
+    {:else}
       {#if visibleTasks.length === 0}
         <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
       {:else}
@@ -187,19 +173,6 @@
           {clocks}
           {now}
           thread={helperThread !== null && helperThread.id === selectedId ? helperThread : null}
-        />
-      {/if}
-    {:else}
-      {#if jobs.length === 0}
-        <p class="ag-empty">{copy.emptyJobs}</p>
-      {:else}
-        <AgentsDialogJobs
-          {jobs}
-          {now}
-          selectedId={selectedJobId}
-          output={panel?.job_output ?? null}
-          canCancel={panel?.jobs_can_cancel === true}
-          onSelect={(id) => (selectedJobId = id)}
         />
       {/if}
     {/if}

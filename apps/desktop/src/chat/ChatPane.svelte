@@ -39,7 +39,6 @@
     visible = true,
     scrollTop = $bindable(0),
     onOpenAgents = () => {},
-    onOpenJob = () => {},
     onOpenActivity = () => {},
     onOpenFile = null,
   }: {
@@ -53,8 +52,6 @@
     scrollTop?: number
     /** Opens the Agents modal from the helpers popover. */
     onOpenAgents?: () => void
-    /** Opens one background job's detail from the jobs popover. */
-    onOpenJob?: (id: string) => void
     onOpenActivity?: (id: string) => void
     /** Opens a workspace document clicked in the thread in the preview drawer. */
     onOpenFile?: ((path: string) => void) | null
@@ -274,8 +271,8 @@
         helpers={chat.helpers}
         jobs={chat.panel?.jobs?.jobs ?? null}
         review={chat.panel?.review ?? null}
+        jobsCanCancel={chat.panel?.jobs_can_cancel === true}
         {onOpenAgents}
-        {onOpenJob}
         {onOpenActivity}
       />
     </div>
