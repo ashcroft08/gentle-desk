@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/attachments.rs
   - apps/desktop/src-tauri/src/images.rs
   - crates/gentle-core/src/chat/voice.rs
-verified: 13538b0
+verified: 59ae786
 status: current
 ---
 

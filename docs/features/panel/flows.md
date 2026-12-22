@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/bridge.rs
   - crates/app/src/chats/intents.rs
-verified: 13538b0
+verified: 59ae786
 status: current
 ---
 
@@ -44,9 +44,10 @@ reopen by itself.
 ## Job output tail and cancel
 
 Opening a job sends `ReadJobOutput { job_id }`; while the job's status is
-`running`, `JobDetail.svelte` re-asks once per second. The answer lands in
-`panel.job_output` only when it names the same job id; a truncated tail is
-flagged.
+`running`, `JobDetail.svelte` re-asks once per second, and the output tail is
+always visible (the Trabajos tab lists only running jobs; no collapse/expand
+control). The answer lands in `panel.job_output` only when it names the same
+job id; a truncated tail is flagged.
 
 A running job shows a cancel control in the detail header only when
 `PanelView.jobs_can_cancel` is true (the child advertised `cancel_job` in its
