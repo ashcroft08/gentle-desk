@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src-tauri/src/attachments.rs
   - apps/desktop/src-tauri/src/images.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 9321058
+verified: 8d84ae7
 status: current
 ---
 

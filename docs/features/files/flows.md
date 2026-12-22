@@ -10,7 +10,7 @@ sources:
   - apps/desktop/src/panel/WorkspaceSearch.svelte
   - apps/desktop/src-tauri/src/workspace_files.rs
   - apps/desktop/src-tauri/src/workspace_search.rs
-verified: 9321058
+verified: 8d84ae7
 status: current
 ---
 
