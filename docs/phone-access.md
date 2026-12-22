@@ -12,7 +12,7 @@ sources:
   - apps/desktop/src/settings/PhonePushCard.svelte
   - apps/desktop/src/settings/phone-copy.ts
   - apps/desktop/src/settings/phone-slice.ts
-verified: 71401c2
+verified: a4f8732
 status: current
 ---
 
