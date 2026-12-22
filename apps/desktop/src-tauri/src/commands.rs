@@ -2633,7 +2633,12 @@ mod tests {
             .collect();
         assert_eq!(
             methods,
-            ["get_snapshot", "get_changes", "get_review_mode", "capabilities"]
+            [
+                "get_snapshot",
+                "get_changes",
+                "get_review_mode",
+                "capabilities"
+            ]
         );
         assert_eq!(requests[2]["requestId"], "desk-panel-get_review_mode-1");
         assert_eq!(requests[3]["requestId"], "desk-panel-capabilities-1");

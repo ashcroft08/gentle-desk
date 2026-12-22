@@ -2176,7 +2176,12 @@ mod tests {
         // tells the panel which controls the child supports (jobs-controls T3).
         assert_eq!(
             panel_methods(&commands),
-            ["get_snapshot", "get_changes", "get_review_mode", "capabilities"],
+            [
+                "get_snapshot",
+                "get_changes",
+                "get_review_mode",
+                "capabilities"
+            ],
             "each tab asks the one source that answers it: {commands:?}"
         );
         let asked = panel_requests(&commands);

@@ -146,11 +146,7 @@ fn cancel_job_writes_the_desks_request_when_the_child_advertises_it() {
         wire(&spawner, &key),
         vec![
             Asked::of("desktop-1", "capabilities", json!({})),
-            Asked::of(
-                "desk-job-cancel-1",
-                "cancel_job",
-                json!({ "id": "job-1" })
-            ),
+            Asked::of("desk-job-cancel-1", "cancel_job", json!({ "id": "job-1" })),
         ],
         "capabilities once, then the desk's own cancel request"
     );

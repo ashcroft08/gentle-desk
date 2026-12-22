@@ -494,10 +494,10 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
   it('opens a clicked job from the jobs popover, asks its output and shows the tail (S1)', async () => {
     const job = jobView('j1', {
       label: 'prueba job 5 segundos',
-      status: 'exited',
+      status: 'running',
       started_at: 1_000,
-      ended_at: 6_000,
-      exit_code: 0,
+      ended_at: null,
+      exit_code: null,
     })
     const fixture = serveSidebar({
       view: open({ panel: panelView({ jobs: jobsView([job]) }) }),

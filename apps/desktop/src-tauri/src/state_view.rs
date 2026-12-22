@@ -15,8 +15,8 @@
 
 use gentle_app::{AppState, ChatActivity, ModelsStatus};
 use gentle_core::chat::{ChatMessage, ChatState};
-use gentle_core::rpc::panel::CANCEL_JOB;
 use gentle_core::i18n::Language;
+use gentle_core::rpc::panel::CANCEL_JOB;
 use gentle_runtime::app_config::{Notifications, Theme};
 use gentle_runtime::badge::{Badge, BadgeMark};
 
