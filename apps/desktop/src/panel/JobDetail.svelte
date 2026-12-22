@@ -34,14 +34,7 @@
   const exit = $derived(
     job.exit_code === null || job.exit_code === undefined ? copy.unknown : String(job.exit_code),
   )
-  let collapsed = $state(false)
-  const toggleLabel = $derived(collapsed ? copy.jobExpand : copy.jobCollapse)
   const showCancel = $derived(jobRunning && canCancel)
-
-  /** Collapses or expands the output tail only; the header and facts stay. */
-  function toggle(): void {
-    collapsed = !collapsed
-  }
 
   /** Asks the foreground chat's child for this job's tail. */
   function refresh(id: string): void {
@@ -61,7 +54,7 @@
   })
 </script>
 
-<div class="jd" class:collapsed>
+<div class="jd">
   <div class="jd-head">
     <span class="jd-dot {statusTone(job.status)}" aria-hidden="true"></span>
     <span class="jd-label" title={job.label}>{job.label}</span>
@@ -78,28 +71,16 @@
           <Icon name="stop" size={11} />
         </button>
       {/if}
-      <button
-        type="button"
-        class="jd-ctl"
-        aria-label={toggleLabel}
-        title={toggleLabel}
-        aria-expanded={!collapsed}
-        onclick={toggle}
-      >
-        <span class="jd-ic" class:up={!collapsed}><Icon name="chevronDown" size={13} /></span>
-      </button>
     </div>
   </div>
   <dl class="jd-facts">
     <div><dt>{copy.jobColumns.time}</dt><dd>{time}</dd></div>
     <div><dt>{copy.jobColumns.exit}</dt><dd>{exit}</dd></div>
   </dl>
-  {#if !collapsed}
-    <div class="jd-output">
-      <pre class="jd-out" aria-label={copy.jobOutput}>{#if matching === null}{copy.jobLoading}{:else if matching.output.length === 0}{copy.jobNoOutput}{:else}{#if matching.truncated}<span class="jd-note">{copy.jobTruncated}</span>
+  <div class="jd-output">
+    <pre class="jd-out" aria-label={copy.jobOutput}>{#if matching === null}{copy.jobLoading}{:else if matching.output.length === 0}{copy.jobNoOutput}{:else}{#if matching.truncated}<span class="jd-note">{copy.jobTruncated}</span>
 {/if}{matching.output}{/if}</pre>
-    </div>
-  {/if}
+  </div>
 </div>
 
 <style>
@@ -121,8 +102,6 @@
   .jd-ctl:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
   .jd-ctl.stop:hover { background: color-mix(in srgb, var(--danger) 14%, var(--surface2)); }
   .jd-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .jd-ic { display: inline-flex; transition: transform 120ms ease; }
-  .jd-ic.up { transform: rotate(180deg); }
   .jd-facts { flex: none; display: flex; gap: 16px; margin: 0; }
   .jd-facts div { display: flex; gap: 6px; align-items: baseline; }
   .jd-facts dt { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.03em; }

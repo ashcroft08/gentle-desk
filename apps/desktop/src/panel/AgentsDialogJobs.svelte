@@ -1,8 +1,9 @@
 <script lang="ts">
   // The Agents modal's Trabajos tab (shell-rail-pickers-modal T4, gentle-shell-gpui):
-  // the selected job's detail in full width with its live output tail. With more
-  // than one job, an enclosed card per job chooses the one shown below
-  // (jobs-controls S2); the detail only collapses/expands its own output.
+  // the selected job's detail in full width with its live output tail. Only the
+  // jobs that are running are listed (jobs-controls S4): finished/stopped ones
+  // are not shown. With more than one running job, an enclosed card per job
+  // chooses the one shown below (S2); the output is always visible, no expand.
   import type {
     PanelJobOutputView_Serialize as JobOutput,
     PanelJobView_Serialize as Job,
@@ -30,29 +31,34 @@
   } = $props()
 
   const copy = $derived(agentsCopy(language.current))
-  const selected = $derived(jobs.find((job) => job.id === selectedId) ?? jobs[0] ?? null)
+  /** Only the jobs actually running right now (jobs-controls S4). */
+  const active = $derived(jobs.filter((job) => job.status === 'running'))
+  const selected = $derived(active.find((job) => job.id === selectedId) ?? active[0] ?? null)
 </script>
 
 <div class="ag-body">
   <div class="ag-jobs-view">
-  {#if jobs.length > 1}
-    <div class="ag-job-pick" aria-label={copy.tabs.jobs}>
-      {#each jobs as job (job.id)}
-        <button
-          type="button"
-          class="ag-job-opt"
-          class:selected={selected?.id === job.id}
-          aria-pressed={selected?.id === job.id}
-          onclick={() => onSelect(job.id)}
-        >
-          <span class="dot {statusTone(job.status)}" aria-hidden="true"></span>
-          <span class="ag-job-opt-label">{job.label}</span>
-          <span class="ag-job-opt-meta">{job.status} · {jobTime(job, now, copy.unknown)}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
-  {#if selected !== null}
+    {#if active.length === 0}
+      <p class="ag-empty">{copy.emptyRunningJobs}</p>
+    {/if}
+    {#if active.length > 1}
+      <div class="ag-job-pick" aria-label={copy.tabs.jobs}>
+        {#each active as job (job.id)}
+          <button
+            type="button"
+            class="ag-job-opt"
+            class:selected={selected?.id === job.id}
+            aria-pressed={selected?.id === job.id}
+            onclick={() => onSelect(job.id)}
+          >
+            <span class="dot {statusTone(job.status)}" aria-hidden="true"></span>
+            <span class="ag-job-opt-label">{job.label}</span>
+            <span class="ag-job-opt-meta">{job.status} · {jobTime(job, now, copy.unknown)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if selected !== null}
       <div class="ag-job-detail">
         <JobDetail job={selected} {output} {now} {canCancel} />
       </div>
@@ -73,4 +79,5 @@
   .dot.failed { color: var(--danger); }
   .dot.waiting { color: var(--warning); }
   .ag-job-detail { flex: 1 1 0; min-width: 0; min-height: 0; }
+  .ag-empty { margin: 0; padding: 18px 2px; }
 </style>

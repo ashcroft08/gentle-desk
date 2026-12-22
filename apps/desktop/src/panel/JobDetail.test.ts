@@ -62,24 +62,15 @@ describe('the job detail', () => {
     expect(intents).toContainEqual({ type: 'ReadJobOutput', data: { job_id: 'j1' } })
   })
 
-  it('renders one icon-only collapse/expand toggle with names in English and Spanish (jobs-controls S1)', () => {
-    setLanguage('en')
-    const english = render(JobDetail, { props: { job: JOB, output: output() } })
-    const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(1)
-    const toggle = screen.getByRole('button', { name: 'Collapse output' })
-    expect(toggle.textContent?.trim()).toBe('')
-    expect(toggle.getAttribute('title')).toBe('Collapse output')
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.queryByRole('button', { name: /Minimize job|Maximize job|Restore job/i })).toBeNull()
-    english.unmount()
-
-    setLanguage('es')
-    render(JobDetail, { props: { job: JOB, output: output() } })
-    const esToggle = screen.getByRole('button', { name: 'Plegar salida' })
-    expect(esToggle.textContent?.trim()).toBe('')
-    expect(esToggle.getAttribute('title')).toBe('Plegar salida')
-    expect(screen.queryByRole('button', { name: /Minimizar trabajo|Maximizar trabajo|Restaurar trabajo/i })).toBeNull()
+  it('always draws the output tail and offers no collapse/expand control (jobs-controls S4)', () => {
+    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
+    expect(screen.getByLabelText('Output').textContent).toContain('running tests 100%')
+    expect(container.querySelector('.jd-output')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('.jd-head')).toBeTruthy()
+    expect(screen.getByText('cargo test')).toBeTruthy()
+    expect(screen.getByText('Time')).toBeTruthy()
+    expect(screen.getByText('Exit')).toBeTruthy()
   })
 
   it('shows the cancel control only while running with cancel_job advertised (S3/L3)', async () => {
@@ -116,26 +107,15 @@ describe('the job detail', () => {
     expect(screen.getByRole('button', { name: 'Detener trabajo' })).toBeTruthy()
   })
 
-  it('collapses the output while keeping the header and facts, and expands back (S1)', async () => {
-    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse output' }))
-    expect(screen.queryByLabelText('Output')).toBeNull()
-    expect(container.querySelector('.jd.collapsed')).toBeTruthy()
-    expect(container.querySelector('.jd.maximized')).toBeNull()
-    expect(container.querySelector('.jd-head')).toBeTruthy()
-    expect(screen.getByText('cargo test')).toBeTruthy()
-    expect(screen.getByText('Time')).toBeTruthy()
-    expect(screen.getByText('Exit')).toBeTruthy()
-    const expand = screen.getByRole('button', { name: 'Expand output' })
-    expect(expand.getAttribute('aria-expanded')).toBe('false')
-
-    await fireEvent.click(expand)
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-    expect(container.querySelector('.jd.collapsed')).toBeNull()
-    expect(container.querySelector('.jd.maximized')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Collapse output' })).toBeTruthy()
+  it('keeps the output visible while the cancel control is the only header button (S4)', async () => {
+    const { container } = render(JobDetail, {
+      props: { job: JOB, output: output(), canCancel: true },
+    })
+    expect(container.querySelector('.jd-output')).toBeTruthy()
+    expect(screen.getByLabelText('Output').textContent).toContain('running tests 100%')
+    expect(screen.queryByRole('button', { name: /Collapse output|Expand output|Plegar salida|Desplegar salida/ })).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Stop job' })).toBeTruthy()
   })
 
   it('stops polling once the job ended', () => {

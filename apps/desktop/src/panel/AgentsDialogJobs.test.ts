@@ -55,14 +55,14 @@ describe('the Agents modal keeps a coherent height across tabs (ui-polish S5)', 
   })
 })
 
-describe('the Jobs tab views (jobs-controls S1, S2)', () => {
-  it('renders each job as an enclosed card and reports the picked job', async () => {
+describe('the Jobs tab views (jobs-controls S1, S2, S4)', () => {
+  it('renders each running job as an enclosed card and reports the picked job', async () => {
     const onSelect = vi.fn()
     const { container } = render(AgentsDialogJobs, {
       props: {
         jobs: [
           jobView('j1', { label: 'cargo test', status: 'running' }),
-          jobView('j2', { label: 'npm run build', status: 'exited', exit_code: 0 }),
+          jobView('j2', { label: 'npm run build', status: 'running' }),
         ],
         now: Date.now(),
         onSelect,
@@ -79,7 +79,7 @@ describe('the Jobs tab views (jobs-controls S1, S2)', () => {
     }
     expect(cards[0].textContent).toContain('cargo test')
     expect(cards[1].textContent).toContain('npm run build')
-    expect(cards[1].textContent).toContain('exited')
+    expect(cards[1].textContent).toContain('running')
     expect(cards[0].getAttribute('aria-pressed')).toBe('true')
     expect(cards[0].classList.contains('selected')).toBe(true)
     expect(cards[1].getAttribute('aria-pressed')).toBe('false')
@@ -119,13 +119,39 @@ describe('the Jobs tab views (jobs-controls S1, S2)', () => {
     expect(container.querySelector('.ag-job-pick')).toBeNull()
   })
 
-  it('keeps the picker visible when the job detail output collapses', async () => {
+  it('shows only the running jobs and hides finished or stopped ones (S4)', () => {
     const { container } = render(AgentsDialogJobs, {
-      props: { jobs: [jobView('j1'), jobView('j2')], now: Date.now() },
+      props: {
+        jobs: [
+          jobView('j1', { label: 'cargo test', status: 'running' }),
+          jobView('j2', { label: 'npm run build', status: 'exited', exit_code: 0 }),
+          jobView('j3', { label: 'old deploy', status: 'stopped' }),
+        ],
+        now: Date.now(),
+      },
     })
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse output' }))
-    expect(container.querySelector('.ag-job-pick')).toBeTruthy()
-    expect(container.querySelector('.ag-jobs-view.maximized')).toBeNull()
+
+    expect(container.querySelector('.ag-job-pick')).toBeNull()
+    expect(container.querySelector('.ag-job-detail')?.textContent).toContain('cargo test')
+    expect(container.textContent).not.toContain('npm run build')
+    expect(container.textContent).not.toContain('old deploy')
+  })
+
+  it('shows a quiet empty line when no job is running (S4)', () => {
+    const { container } = render(AgentsDialogJobs, {
+      props: {
+        jobs: [
+          jobView('j2', { label: 'npm run build', status: 'exited', exit_code: 0 }),
+          jobView('j3', { label: 'old deploy', status: 'failed' }),
+        ],
+        now: Date.now(),
+      },
+    })
+
+    expect(container.querySelector('.ag-job-detail')).toBeNull()
+    expect(container.querySelector('.ag-empty')?.textContent).toBe(
+      'No background jobs running in this chat',
+    )
   })
 })
 

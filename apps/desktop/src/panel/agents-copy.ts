@@ -50,8 +50,7 @@ export interface AgentsCopy {
   jobLoading: string
   jobNoOutput: string
   jobTruncated: string
-  jobCollapse: string
-  jobExpand: string
+  emptyRunningJobs: string
 }
 
 const ENGLISH: AgentsCopy = {
@@ -100,8 +99,7 @@ const ENGLISH: AgentsCopy = {
   jobLoading: 'Reading job output\u2026',
   jobNoOutput: 'No output yet.',
   jobTruncated: 'Earlier output was truncated.',
-  jobCollapse: 'Collapse output',
-  jobExpand: 'Expand output',
+  emptyRunningJobs: 'No background jobs running in this chat',
 }
 
 const SPANISH: AgentsCopy = {
@@ -150,8 +148,7 @@ const SPANISH: AgentsCopy = {
   jobLoading: 'Leyendo la salida\u2026',
   jobNoOutput: 'Todav\u00eda no hay salida.',
   jobTruncated: 'La salida anterior se trunc\u00f3.',
-  jobCollapse: 'Plegar salida',
-  jobExpand: 'Desplegar salida',
+  emptyRunningJobs: 'No hay trabajos en curso en este chat',
 }
 
 export function agentsCopy(language: LanguageView): AgentsCopy {

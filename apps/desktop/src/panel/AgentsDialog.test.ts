@@ -231,11 +231,20 @@ describe('the Agents modal', () => {
     expect(dialog.querySelector('.ag-detail .ag-agent-name')?.textContent).toBe('gentle-ai-verify')
   })
 
-  it('switches to the Jobs tab, lists the background jobs and shows the selected job output', async () => {
+  it('switches to the Jobs tab, lists the running job and shows its output directly', async () => {
+    const runningJob = {
+      id: 'j-run',
+      label: 'cargo test --workspace',
+      status: 'running' as const,
+      started_at: NOW - 1_420_000,
+      ended_at: null,
+      exit_code: null,
+    }
     const withOutput = panelView({
       ...PANEL,
+      jobs: { jobs: [runningJob] },
       job_output: {
-        job: PANEL.jobs!.jobs[0],
+        job: runningJob,
         output: '✓ lint\n\n✓ typecheck',
         truncated: true,
       },
@@ -244,33 +253,39 @@ describe('the Agents modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
 
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-    // The Trabajos tab is a full-width job detail like gentle-gpui: label,
-    // status, time, exit code and the selected job's output tail.
-    expect(dialog.textContent).toContain('Tauri dev app with composer redesign')
-    expect(dialog.textContent).toContain('exited')
-    expect(dialog.textContent).toContain('23m 39s')
-    expect(dialog.textContent).toContain('0')
+    // The Trabajos tab lists only running jobs and draws the live tail directly:
+    // no collapse/expand control, no finished jobs.
+    expect(dialog.textContent).toContain('cargo test --workspace')
+    expect(dialog.textContent).toContain('running')
     expect(dialog.textContent).toContain('✓ lint')
     expect(dialog.textContent).toContain('✓ typecheck')
     expect(dialog.textContent).toContain('Earlier output was truncated.')
-    expect(within(dialog).getByRole('button', { name: 'Collapse output' })).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Output')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Maximize job' })).toBeNull()
+    expect(dialog.textContent).not.toContain('Tauri dev app with composer redesign')
   })
 
-  it('collapses and expands the job detail output from the Jobs tab (jobs-controls S1)', async () => {
+  it('shows the running job output without any expand step (jobs-controls S4)', async () => {
+    const runningJob = {
+      id: 'j-run',
+      label: 'cargo test',
+      status: 'running' as const,
+      started_at: NOW - 5_000,
+      ended_at: null,
+      exit_code: null,
+    }
     const withOutput = panelView({
       ...PANEL,
-      job_output: { job: PANEL.jobs!.jobs[0], output: 'running tests', truncated: false },
+      jobs: { jobs: [runningJob] },
+      job_output: { job: runningJob, output: 'running tests', truncated: false },
     })
     render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: withOutput } })
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
 
-    expect(within(dialog).getByLabelText('Output')).toBeTruthy()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Collapse output' }))
-    expect(within(dialog).queryByLabelText('Output')).toBeNull()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Expand output' }))
-    expect(within(dialog).getByLabelText('Output')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Output').textContent).toContain('running tests')
+    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
   })
 
   it('shows Stop only for a running selected agent on Agentes/Actividad and never on Trabajos (S3/L3)', async () => {
