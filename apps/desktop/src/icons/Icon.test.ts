@@ -43,6 +43,10 @@ const NAMES: IconName[] = [
   'brain',
   // The Engram viewer's delete actions: Lucide's `trash-2`.
   'trash',
+  // The status popover's review-mode chip (rdd-status S2): the open eye and
+  // the crossed-out eye.
+  'eye',
+  'eyeOff',
 ]
 
 describe('Icon', () => {
@@ -112,6 +116,20 @@ describe('Icon', () => {
       [...container.querySelectorAll('path')].map((path) => path.getAttribute('d')),
     ).toEqual(['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'])
     expect(container.querySelector('rect')).toBeNull()
+  })
+
+  it('draws the review-mode chip eyes: eye and crossed eye-off (rdd-status S2)', () => {
+    const eye = render(Icon, { props: { name: 'eye' } })
+    expect([...eye.container.querySelectorAll('path')].map((path) => path.getAttribute('d'))).toEqual([
+      'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0',
+    ])
+    expect(eye.container.querySelector('circle')?.getAttribute('r')).toBe('3')
+    eye.unmount()
+
+    const off = render(Icon, { props: { name: 'eyeOff' } })
+    const paths = [...off.container.querySelectorAll('path')].map((path) => path.getAttribute('d'))
+    expect(paths).toHaveLength(4)
+    expect(paths[3]).toBe('m2 2 20 20')
   })
 
   it('draws the plus of the design artboard exactly', () => {    const { container } = render(Icon, { props: { name: 'plus' } })
