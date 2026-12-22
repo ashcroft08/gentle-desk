@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "gentle-desk-app"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "arboard",
  "base64 0.21.7",
