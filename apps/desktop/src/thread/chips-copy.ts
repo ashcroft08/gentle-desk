@@ -10,7 +10,7 @@ export interface ChipsCopy {
   noHelpers: string
   helpersChip: (running: number, total: number) => string
   jobsTitle: string
-  jobsChip: (running: number) => string
+  jobsChip: (running: number, total: number) => string
   noJobs: string
   noRunningJobs: string
   stopJob: string
@@ -26,7 +26,7 @@ const ENGLISH: ChipsCopy = {
   noHelpers: 'No helpers in this chat',
   helpersChip: (running, total) => `${running}/${total}`,
   jobsTitle: 'Background jobs',
-  jobsChip: (running) => `${running} running`,
+  jobsChip: (running, total) => `${running}/${total}`,
   noJobs: 'No background jobs',
   noRunningJobs: 'No background jobs running in this chat',
   stopJob: 'Stop job',
@@ -43,7 +43,7 @@ const SPANISH: ChipsCopy = {
   noHelpers: 'Sin ayudantes en este chat',
   helpersChip: (running, total) => `${running}/${total}`,
   jobsTitle: 'Trabajos en segundo plano',
-  jobsChip: (running) => `${running} en curso`,
+  jobsChip: (running, total) => `${running}/${total}`,
   noJobs: 'Sin trabajos en segundo plano',
   noRunningJobs: 'No hay trabajos en curso en este chat',
   stopJob: 'Detener trabajo',

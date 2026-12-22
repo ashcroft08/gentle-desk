@@ -120,18 +120,18 @@
       </span>
     {/if}
 
-    {#if jobs !== null && runningJobs > 0}
+    {#if jobs !== null && jobList.length > 0}
       <span class="chip-wrap">
         <button
           type="button"
           class="chip-btn"
           aria-haspopup="dialog"
           aria-expanded={open === 'jobs'}
-          aria-label={`${copy.jobsTitle}: ${copy.jobsChip(runningJobs)}`}
+          aria-label={`${copy.jobsTitle}: ${copy.jobsChip(runningJobs, jobList.length)}`}
           onclick={() => toggle('jobs')}
         >
           <Icon name="activity" size={13} />
-          <span>{copy.jobsChip(runningJobs)}</span>
+          <span>{copy.jobsChip(runningJobs, jobList.length)}</span>
         </button>
         {#if open === 'jobs'}
           <JobsPopover {jobList} {now} canCancel={jobsCanCancel} />

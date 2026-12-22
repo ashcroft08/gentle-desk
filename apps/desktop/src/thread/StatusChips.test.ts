@@ -84,13 +84,15 @@ describe('the status row chips', () => {
     const jobs = buttons.find((button) => /Background jobs/.test(button.getAttribute('aria-label') ?? ''))
     expect(helpers).toBeTruthy()
     expect(jobs).toBeTruthy()
-    expect(jobs?.getAttribute('aria-label')).toBe('Background jobs: 1 running')
-    expect(jobs?.textContent).toContain('1 running')
+    expect(jobs?.getAttribute('aria-label')).toBe('Background jobs: 1/1')
+    expect(jobs?.textContent).toContain('1/1')
     cleanup()
 
-    // Finished jobs alone draw no chip: the row reflects running jobs only (S3).
+    // The chip keeps the running/total count as before the release: a finished
+    // job alone reads 0/1 (the popover then lists no running job).
     render(WorkingLine, { props: { mark: null, chatId: 'c1', jobs: [job()] } })
-    expect(screen.queryByRole('button', { name: /Background jobs/ })).toBeNull()
+    const finishedChip = screen.getByRole('button', { name: /Background jobs/ })
+    expect(finishedChip.textContent).toContain('0/1')
     cleanup()
 
     render(WorkingLine, { props: { mark: null, chatId: 'c1', helpers: null, jobs: null } })
@@ -124,7 +126,6 @@ describe('the status row chips', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
     const pop = screen.getByRole('dialog', { name: 'Background jobs' })
-    expect(pop.textContent).toContain('1 running')
     expect(pop.textContent).toContain('Tauri dev app with composer redesign')
     expect(pop.textContent).toContain('running')
     expect(pop.textContent).not.toContain('finished job')

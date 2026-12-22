@@ -35,7 +35,7 @@
 <div class="chips-pop jobs-pop" role="dialog" aria-label={copy.jobsTitle}>
   <header class="pop-head">
     <span class="pop-title"><Icon name="activity" size={14} /><span>{copy.jobsTitle}</span></span>
-    <span class="pop-count">{copy.jobsChip(running.length)}</span>
+    <span class="pop-count">{copy.jobsChip(running.length, jobList.length)}</span>
   </header>
   {#if running.length === 0}
     <p class="pop-empty">{copy.noRunningJobs}</p>
