@@ -20,7 +20,7 @@ sources:
   - crates/backend/src/engram/mod.rs
   - crates/backend/src/process.rs
   - crates/runtime/src/app_config/store.rs
-verified: 8d84ae7
+verified: 33cd203
 status: current
 ---
 

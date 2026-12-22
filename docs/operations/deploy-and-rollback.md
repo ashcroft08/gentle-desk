@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src/update/state.ts
   - tools/runtime/prepare.mjs
   - odd/tasks/updater.md
-verified: 8d84ae7
+verified: 33cd203
 status: current
 ---
 

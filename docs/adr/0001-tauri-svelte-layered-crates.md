@@ -11,7 +11,7 @@ sources:
   - crates/app/src/lib.rs
   - crates/runtime/src/lib.rs
   - odd/tasks/tauri-migration-m19.md
-verified: 8d84ae7
+verified: 33cd203
 status: current
 ---
 

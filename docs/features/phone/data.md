@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src-tauri/src/phone/projection.rs
   - apps/desktop/src-tauri/src/contract.rs
   - crates/runtime/src/app_config/phone.rs
-verified: 8d84ae7
+verified: 33cd203
 status: current
 ---
 

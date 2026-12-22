@@ -5,7 +5,7 @@ sources:
   - crates/runtime/src/app_config/**
   - apps/desktop/src-tauri/src/settings_commands.rs
   - apps/desktop/src-tauri/src/settings_snapshot.rs
-verified: 8d84ae7
+verified: 33cd203
 status: current
 ---
 
