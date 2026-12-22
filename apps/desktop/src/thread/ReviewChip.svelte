@@ -49,12 +49,12 @@
     aria-haspopup="dialog"
     aria-expanded={open}
     aria-label={`${mode.heading}: ${label}`}
+    title={`${mode.heading}: ${mode.chip[effective]}`}
     onclick={() => (open = !open)}
   >
     <span class="chip-eye {effective}">
       <Icon name={icon} size={13} />
     </span>
-    <span>{mode.chip[effective]}</span>
   </button>
   {#if open}
     <div class="review-pop" role="dialog" aria-label={mode.heading}>
