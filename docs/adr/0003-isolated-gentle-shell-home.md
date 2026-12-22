@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/settings/paths.rs
   - odd/tasks/gentle-shell-only.md
   - odd/tasks/gentle-shell-machine.md
-verified: 33cd203
+verified: 71401c2
 status: current
 ---
 

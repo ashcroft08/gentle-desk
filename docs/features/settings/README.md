@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/settings.rs
   - apps/desktop/src-tauri/src/settings/**
   - apps/desktop/src-tauri/src/bridge/settings.rs
-verified: 33cd203
+verified: 71401c2
 status: current
 ---
 

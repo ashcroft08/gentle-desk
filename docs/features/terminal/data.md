@@ -7,7 +7,7 @@ sources:
   - apps/desktop/src-tauri/src/contract.rs
   - crates/runtime/src/app_config/terminal.rs
   - crates/term/src/args.rs
-verified: 33cd203
+verified: 71401c2
 status: current
 ---
 

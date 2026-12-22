@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src/panel/workspace-search.ts
   - apps/desktop/src/panel/ChangesTab.svelte
   - apps/desktop/src/panel/file-modes.ts
-verified: 33cd203
+verified: 71401c2
 status: current
 ---
 
