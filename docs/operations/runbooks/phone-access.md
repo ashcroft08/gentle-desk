@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src/settings/PhonePane.svelte
   - apps/desktop/src/settings/phone-copy.ts
   - crates/runtime/src/app_config/config.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 

@@ -17,7 +17,7 @@ sources:
   - apps/desktop/src/panel/FileDrawer.svelte
   - apps/desktop/src-tauri/src/workspace_files.rs
   - apps/desktop/src-tauri/src/workspace_search.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 
@@ -45,7 +45,7 @@ See [components.d2](components.d2).
 | --- | --- | --- |
 | Workspace explorer | `panel/ChangesTab.svelte`, `ChangesTree.svelte`, `changes-rows.ts`, `file-tree.ts`, `tree-copy.ts` | Bounded tree from Rust, 26 px virtualized rows, change dots, local file-name filter, Files \| Code switch, branch/totals footer. |
 | Code search | `panel/WorkspaceSearch.svelte`, `workspace-search.ts` | Debounced (200 ms) literal search grouped by file; opening a match opens the preview at path and line. |
-| File drawer | `panel/FileDrawer.svelte`, `FileTabs.svelte`, `FileHeader.svelte`, `FileModeToggle.svelte`, `FindBar.svelte`, `file-tabs.ts`, `file-target.ts` | Multi-tab drawer: open/focus/close tabs, path line targets, in-file find, copy absolute path, open externally. |
+| File drawer | `panel/FileDrawer.svelte`, `FileTabs.svelte`, `FileHeader.svelte`, `FileModeToggle.svelte`, `FindBar.svelte`, `file-tabs.ts`, `file-target.ts` | Multi-tab drawer: open/focus/close tabs, path line targets, in-file find, copy absolute path, open externally. At narrow drawer widths the preview header wraps (title keeps a 64 px floor, toolbar controls never shrink) so the actions stay visible. |
 | Preview / editor | `panel/MarkdownDocument.svelte`, `FilePlainBody.svelte`, `FileBinaryBody.svelte`, `FileMedia.svelte`, `PdfView.svelte`, `OfficeDocument.svelte`, `office-*.ts`, `FileEditor.svelte` | Markdown render, highlighted plain text, binary notice, images/PDF over `gentle-media` (Range), local OOXML preview, editor with preview/edit/split modes. |
 | Drawer state | `panel/file-content.svelte.ts`, `file-content-ops.ts`, `file-cache.ts`, `file-drafts.ts`, `file-find*.ts`, `file-modes.ts` | Per-path bounded LRU cache and draft LRU, loading/saving state, EOL preservation, find state. |
 | Rust file ops | `apps/desktop/src-tauri/src/workspace_files.rs` | `tree` (git-aware or walk, 20k cap), `read_file` (512 KiB cap, binary probe), `write_file` (existing UTF-8 text only, 512 KiB cap), tokenized media serving over `gentle-media`. |

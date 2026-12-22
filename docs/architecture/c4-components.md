@@ -14,7 +14,7 @@ sources:
   - crates/backend/src/chat_host.rs
   - crates/backend/src/session_index.rs
   - crates/runtime/src/chat_runtime.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 

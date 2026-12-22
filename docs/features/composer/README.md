@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src-tauri/src/attachments.rs
   - apps/desktop/src-tauri/src/images.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 
@@ -37,7 +37,7 @@ See [components.d2](components.d2).
 | --- | --- | --- |
 | Composer | `apps/desktop/src/composer/Composer.svelte` | Box, send/stop button, hint line, queued-prompt rows, focus, paste/drop handlers. |
 | Composer state | `composer/state.ts`, `composer/draft-state.svelte.ts` | Pure send/stop/disabled rule per `ChatActivityMark`; per-chat text and chip drafts (moved across rekey). |
-| Chips | `composer/ModelChip.svelte`, `EffortPicker.svelte`, `ContextChip.svelte`, `FolderChip.svelte` | Model and thinking-level controls, context usage percent, workspace folder; each reads the pushed `ViewState` slice. |
+| Chips | `composer/ModelChip.svelte`, `EffortPicker.svelte`, `ContextChip.svelte`, `FolderChip.svelte` | Model and thinking-level controls, context usage percent, workspace folder; each reads the pushed `ViewState` slice. At narrow widths the model and folder labels keep minimum floors (ellipsized, never collapsed to only their icons) and the composer row wraps onto a second line instead of hiding controls. |
 | Attachments | `composer/attach.ts`, `attachment-draft.ts`, `AttachButton.svelte`, `Attachments.svelte` | Clip and drops classify paths through `describe_attachments`; images go to `attach_images`, other files become chips appended to the prompt. |
 | Dictation | `composer/voice.ts`, `voice.svelte.ts`, `MicButton.svelte`, `VoiceCard.svelte`, `DictationRow.svelte` | Draws the child's voice slice and inserts the one-shot transcript at the caret; never sends a prompt. |
 | Backend attachments | `apps/desktop/src-tauri/src/attachments.rs`, `images.rs` | Classifies paths (image/file/rejected), reads images once, serves thumbnails over `gentle-image`, caps 8 images / 64 MB per message. |

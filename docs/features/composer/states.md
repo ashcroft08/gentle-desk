@@ -7,7 +7,7 @@ sources:
   - crates/app/src/chats/queue.rs
   - crates/gentle-core/src/rpc/voice.rs
   - apps/desktop/src-tauri/src/images.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 

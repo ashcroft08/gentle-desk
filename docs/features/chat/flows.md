@@ -9,7 +9,7 @@ sources:
   - crates/app/src/chats/queue.rs
   - apps/desktop/src-tauri/src/chat_rename.rs
   - apps/desktop/src-tauri/src/chat_delete.rs
-verified: 07f2ea2
+verified: 9321058
 status: current
 ---
 
