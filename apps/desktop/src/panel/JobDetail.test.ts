@@ -43,12 +43,19 @@ afterEach(() => {
 })
 
 describe('the job detail', () => {
-  it('shows loading before an answer, the output tail when it arrives, and ignores another job answer', () => {
-    const { rerender } = render(JobDetail, { props: { job: JOB, output: null } })
-    expect(screen.getByLabelText('Output').textContent).toBe('Reading job output…')
+  it('draws no output box until there is output; ignores another job answer and shows the tail when it arrives', () => {
+    const { container, rerender } = render(JobDetail, { props: { job: JOB, output: null } })
+    // No output yet: no empty box, no placeholder text at all (jobs-controls S6).
+    expect(screen.queryByLabelText('Output')).toBeNull()
+    expect(container.querySelector('.jd-output')).toBeNull()
+    expect(container.textContent).not.toContain('No output yet.')
+    expect(container.textContent).not.toContain('Reading job output')
 
     rerender({ job: JOB, output: output({ job: { ...JOB, id: 'other' } }) })
-    expect(screen.getByLabelText('Output').textContent).toBe('Reading job output…')
+    expect(screen.queryByLabelText('Output')).toBeNull()
+
+    rerender({ job: JOB, output: output({ output: '', truncated: false }) })
+    expect(container.querySelector('.jd-output')).toBeNull()
 
     rerender({ job: JOB, output: output({ truncated: true }) })
     const out = screen.getByLabelText('Output').textContent ?? ''

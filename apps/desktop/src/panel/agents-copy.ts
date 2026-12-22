@@ -47,8 +47,6 @@ export interface AgentsCopy {
   jobColumns: { label: string; status: string; time: string; exit: string }
   jobDetails: string
   jobOutput: string
-  jobLoading: string
-  jobNoOutput: string
   jobTruncated: string
   emptyRunningJobs: string
 }
@@ -96,8 +94,6 @@ const ENGLISH: AgentsCopy = {
   jobColumns: { label: 'Job', status: 'Status', time: 'Time', exit: 'Exit' },
   jobDetails: 'Job details',
   jobOutput: 'Output',
-  jobLoading: 'Reading job output\u2026',
-  jobNoOutput: 'No output yet.',
   jobTruncated: 'Earlier output was truncated.',
   emptyRunningJobs: 'No background jobs running in this chat',
 }
@@ -145,8 +141,6 @@ const SPANISH: AgentsCopy = {
   jobColumns: { label: 'Trabajo', status: 'Estado', time: 'Tiempo', exit: 'Salida' },
   jobDetails: 'Detalles del trabajo',
   jobOutput: 'Salida',
-  jobLoading: 'Leyendo la salida\u2026',
-  jobNoOutput: 'Todav\u00eda no hay salida.',
   jobTruncated: 'La salida anterior se trunc\u00f3.',
   emptyRunningJobs: 'No hay trabajos en curso en este chat',
 }

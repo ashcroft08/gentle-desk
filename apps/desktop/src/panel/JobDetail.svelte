@@ -77,10 +77,12 @@
     <div><dt>{copy.jobColumns.time}</dt><dd>{time}</dd></div>
     <div><dt>{copy.jobColumns.exit}</dt><dd>{exit}</dd></div>
   </dl>
-  <div class="jd-output">
-    <pre class="jd-out" aria-label={copy.jobOutput}>{#if matching === null}{copy.jobLoading}{:else if matching.output.length === 0}{copy.jobNoOutput}{:else}{#if matching.truncated}<span class="jd-note">{copy.jobTruncated}</span>
-{/if}{matching.output}{/if}</pre>
-  </div>
+  {#if matching !== null && matching.output.length > 0}
+    <div class="jd-output">
+      <pre class="jd-out" aria-label={copy.jobOutput}>{#if matching.truncated}<span class="jd-note">{copy.jobTruncated}</span>
+{/if}{matching.output}</pre>
+    </div>
+  {/if}
 </div>
 
 <style>
