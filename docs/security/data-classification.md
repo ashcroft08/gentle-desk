@@ -16,7 +16,7 @@ sources:
   - apps/desktop/src-tauri/src/phone/settings.rs
   - apps/desktop/src-tauri/src/phone/projection.rs
   - apps/desktop/src-tauri/src/settings_commands.rs
-verified: 71401c2
+verified: a4f8732
 status: current
 ---
 

@@ -12,7 +12,7 @@ sources:
   - crates/runtime/src/helper_text.rs
   - apps/desktop/src-tauri/src/helpers.rs
   - apps/desktop/src-tauri/src/helper_thread.rs
-verified: 71401c2
+verified: a4f8732
 status: current
 ---
 
@@ -51,7 +51,7 @@ See [components.d2](components.d2).
 - **gentle-desktop-rpc channel** — `cancel_subagent` (`{id}`) over the chat's
   child; an accepted cancel is reported asynchronously in a later
   `agents_update`. Requires the child's capability; otherwise `Unsupported`.
-- **Status panel jobs** — the composer's Trabajos popover lists ONLY the running jobs (status dot, label, running · time), with a quiet empty line when none runs and a cancel button per job gated on the child advertising `cancel_job` (`PanelView.jobs_can_cancel`); the jobs chip appears only while jobs are running. See [../panel/README.md](../panel/README.md) and [../panel/data.md](../panel/data.md).
+- **Status panel jobs** — the composer's Trabajos popover lists ONLY the running jobs (status dot, label, running · time), with a quiet empty line when none runs and a cancel button per job gated on the child advertising `cancel_job` (`PanelView.jobs_can_cancel`); the jobs chip shows the running/total count (e.g. 1/1) while the chat has jobs. See [../panel/README.md](../panel/README.md) and [../panel/data.md](../panel/data.md).
 - Container view: [../architecture/c4-containers.md](../../architecture/c4-containers.md).
 
 ## Documents in this folder
