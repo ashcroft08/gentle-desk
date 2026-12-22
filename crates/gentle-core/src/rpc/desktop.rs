@@ -46,7 +46,7 @@ pub const MAX_REQUEST_ID_CHARS: usize = 128;
 pub const MAX_METHOD_CHARS: usize = 64;
 
 /// The method that reports what the child implements.
-const CAPABILITIES: &str = "capabilities";
+pub const CAPABILITIES: &str = "capabilities";
 
 /// One `/gentle:desktop` request, validated against the contract's own limits.
 #[derive(Debug, Clone, PartialEq)]

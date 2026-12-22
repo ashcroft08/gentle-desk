@@ -1,17 +1,10 @@
 // The Agents modal's display helpers (shell-rail-pickers-modal T4): the status
 // tones, elapsed times and token/cost formats shared by its table, detail and
 // jobs components.
-import type {
-  HelperRowView_Serialize as HelperRow,
-  PanelAgentClockView_Serialize as AgentClock,
-  PanelJobView_Serialize as Job,
-} from '../contract/bindings'
+import { commands, type HelperRowView_Serialize as HelperRow, type PanelAgentClockView_Serialize as AgentClock, type PanelJobView_Serialize as Job } from '../contract/bindings'
 import { elapsed, span } from './format'
 
 export type StatusTone = 'done' | 'failed' | 'running' | 'waiting'
-
-/** The job detail's three view states (ui-polish S5). */
-export type JobView = 'normal' | 'minimized' | 'maximized'
 
 export function statusTone(status: HelperRow['status'] | string): StatusTone {
   if (status === 'Done' || status === 'completed' || status === 'exited') return 'done'
@@ -45,4 +38,18 @@ export function formatTokens(count: number): string {
 
 export function formatCost(cost: number): string {
   return `$${cost.toFixed(4)}`
+}
+
+/**
+ * Cancels one running background job over the foreground chat's own desktop
+ * channel (jobs-controls T3). A refusal is silent here: the child's typed code
+ * is irrelevant to the view, and the `jobs_update` event is what refreshes the
+ * list; nothing is guessed locally.
+ */
+export async function cancelJob(jobId: string): Promise<void> {
+  try {
+    await commands.cancelJob(jobId, null)
+  } catch {
+    // The list stays as it was; the child's own event is the truth.
+  }
 }

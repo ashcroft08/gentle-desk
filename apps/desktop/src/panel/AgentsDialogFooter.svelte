@@ -1,8 +1,9 @@
 <script lang="ts">
   // The Agents modal footer (gentle-shell-gpui actions, adapted to gentle-desk):
-  // Stop for the selected running agent, a status filter menu, Close and the
-  // Back to agents primary action while on Activity/Jobs. All hover states are
-  // filled backgrounds (no border lines).
+  // Stop is AGENT-ONLY (jobs-controls S3/L3) - shown on Agentes/Actividad only
+  // when a running agent is selected, and never on Trabajos - plus the status
+  // filter menu, Close and the Back to agents primary action while on
+  // Activity/Jobs. All hover states are filled backgrounds (no border lines).
   import { tick } from 'svelte'
   import type { HelperRowView_Serialize as HelperRow } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
@@ -29,7 +30,9 @@
   } = $props()
 
   const copy = $derived(agentsCopy(language.current))
-  const canStop = $derived(selected?.status === 'Running')
+  // Detener belongs to agents alone: hidden on Trabajos and whenever no running
+  // agent is selected, so it can never stop an unrelated agent from another tab.
+  const showStop = $derived(tab !== 'jobs' && selected?.status === 'Running')
   let filterOpen = $state(false)
   let filterBox = $state<HTMLElement | null>(null)
   let filterBtn = $state<HTMLButtonElement | null>(null)
@@ -83,17 +86,18 @@
 
 <footer class="ag-foot">
   <div class="ag-foot-group">
-    <button
-      type="button"
-      class="ag-btn stop"
-      disabled={!canStop}
-      aria-label={copy.stop}
-      title={copy.stop}
-      onclick={onStop}
-    >
-      <Icon name="stop" size={11} />
-      <span>{copy.stop}</span>
-    </button>
+    {#if showStop}
+      <button
+        type="button"
+        class="ag-btn stop"
+        aria-label={copy.stop}
+        title={copy.stop}
+        onclick={onStop}
+      >
+        <Icon name="stop" size={11} />
+        <span>{copy.stop}</span>
+      </button>
+    {/if}
     <div class="ag-filter" bind:this={filterBox}>
       <button
         bind:this={filterBtn}

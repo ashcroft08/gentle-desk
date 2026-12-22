@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src/contract/bindings.ts
   - apps/desktop/src/phone/contract.ts
   - odd/tasks/tauri-contract-proof.md
-verified: 6ec87e4
+verified: c49ee24
 status: current
 ---
 

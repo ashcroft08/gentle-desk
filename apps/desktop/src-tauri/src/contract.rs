@@ -3699,6 +3699,13 @@ pub struct PanelView {
     /// The live subagents with model, thinking and spend from the child's
     /// snapshot `agents` section, when it sent one (shell-rail-pickers-modal T1).
     pub agent_details: Option<PanelAgentsView>,
+    /// Whether the chat's child advertises the desktop channel's `cancel_job`
+    /// method, as its last `capabilities` answer reported (jobs-controls T3).
+    /// `None` until one answered, and for a payload written before this field
+    /// existed; the Agents modal shows a job's cancel control only on `Some(true)`.
+    #[serde(default)]
+    #[specta(optional)]
+    pub jobs_can_cancel: Option<bool>,
 }
 
 /// The failure the child's voice slice reported (voice-dictation S2), as its own

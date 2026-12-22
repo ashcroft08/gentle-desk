@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src-tauri/src/settings_commands.rs
   - crates/runtime/src/app_config/store.rs
   - apps/desktop/src-tauri/src/bridge/settings.rs
-verified: 6ec87e4
+verified: c49ee24
 status: current
 ---
 

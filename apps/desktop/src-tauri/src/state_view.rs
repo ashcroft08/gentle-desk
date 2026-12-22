@@ -16,6 +16,7 @@
 use gentle_app::{AppState, ChatActivity, ModelsStatus};
 use gentle_core::chat::{ChatMessage, ChatState};
 use gentle_core::i18n::Language;
+use gentle_core::rpc::panel::CANCEL_JOB;
 use gentle_runtime::app_config::{Notifications, Theme};
 use gentle_runtime::badge::{Badge, BadgeMark};
 
@@ -495,30 +496,10 @@ pub(crate) fn panel_of(chat: &ChatState) -> PanelView {
             counts_pending: changes.counts_pending,
         }),
         jobs: panel.jobs.as_ref().map(|jobs| PanelJobsView {
-            jobs: jobs
-                .jobs
-                .iter()
-                .map(|job| PanelJobView {
-                    id: job.id.clone(),
-                    label: job.label.clone(),
-                    status: job.status.clone(),
-                    // The wire refuses a 64-bit integer; an epoch millisecond and
-                    // an exit code are exact in a double.
-                    started_at: job.started_at as f64,
-                    ended_at: job.ended_at.map(|ended| ended as f64),
-                    exit_code: job.exit_code.map(|code| code as f64),
-                })
-                .collect(),
+            jobs: jobs.jobs.iter().map(job_view).collect(),
         }),
         job_output: panel.job_output.as_ref().map(|out| PanelJobOutputView {
-            job: PanelJobView {
-                id: out.job.id.clone(),
-                label: out.job.label.clone(),
-                status: out.job.status.clone(),
-                started_at: out.job.started_at as f64,
-                ended_at: out.job.ended_at.map(|ended| ended as f64),
-                exit_code: out.job.exit_code.map(|code| code as f64),
-            },
+            job: job_view(&out.job),
             output: out.output.clone(),
             truncated: out.truncated,
         }),
@@ -546,6 +527,25 @@ pub(crate) fn panel_of(chat: &ChatState) -> PanelView {
             tokens: agents.tokens,
             cost: agents.cost,
         }),
+        jobs_can_cancel: panel
+            .capabilities
+            .as_ref()
+            .map(|capabilities| capabilities.supports(CANCEL_JOB)),
+    }
+}
+
+/// One background job as the contract carries it, shared by the jobs list, the
+/// job output and a cancelled job's answer.
+pub(crate) fn job_view(job: &gentle_core::rpc::panel::JobRow) -> PanelJobView {
+    PanelJobView {
+        id: job.id.clone(),
+        label: job.label.clone(),
+        status: job.status.clone(),
+        // The wire refuses a 64-bit integer; an epoch millisecond and an exit
+        // code are exact in a double.
+        started_at: job.started_at as f64,
+        ended_at: job.ended_at.map(|ended| ended as f64),
+        exit_code: job.exit_code.map(|code| code as f64),
     }
 }
 
@@ -1091,6 +1091,34 @@ mod tests {
         })
     }
 
+    /// One answer of the desk's own `capabilities` read, as the channel reports
+    /// it: what the child advertises.
+    fn capabilities(methods: &[&str]) -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "response",
+            "requestId": "desk-panel-capabilities-1", "ok": true,
+            "data": {
+                "schema": "gentle-shell.desktop-rpc/v1",
+                "command": "gentle:desktop",
+                "widget": "gentle-desktop-rpc",
+                "methods": methods,
+                "events": ["jobs_update"],
+            }
+        })
+    }
+
+    /// A `jobs_update` event carrying one stopped job, the follow-up a changed
+    /// `cancel_job` gets from the child.
+    fn stopped_job_event() -> Value {
+        serde_json::json!({
+            "schema": "gentle-shell.desktop-rpc/v1", "kind": "event", "seq": 2,
+            "event": "jobs_update",
+            "data": {"jobs": [
+                {"id": "job-1", "label": "cargo test", "status": "stopped", "startedAt": 1765000000000i64, "endedAt": 1765000001000i64}
+            ]}
+        })
+    }
+
     /// A holder with one chat open, whose child answered `answers` in order.
     fn opened(session: &str, answers: Vec<Value>) -> (AppStateHolder, ChatId) {
         let holder = AppStateHolder::default();
@@ -1199,6 +1227,46 @@ mod tests {
         assert_eq!(review.state.as_deref(), Some("ready"));
         assert_eq!(review.label.as_deref(), Some("Not reviewed yet"));
         assert_eq!(review.scope.as_deref(), Some("Candidate scope unavailable"));
+    }
+
+    #[test]
+    fn jobs_can_cancel_comes_only_from_the_childs_own_capabilities() {
+        let (holder, _) = opened(FIRST, Vec::new());
+        assert_eq!(
+            holder.view().panel.jobs_can_cancel,
+            None,
+            "before an answer the panel claims no support"
+        );
+
+        let (holder, _) = opened(
+            FIRST,
+            vec![capabilities(&["capabilities", "list_jobs", "cancel_job"])],
+        );
+        assert_eq!(holder.view().panel.jobs_can_cancel, Some(true));
+
+        let (holder, _) = opened(FIRST, vec![capabilities(&["capabilities", "list_jobs"])]);
+        assert_eq!(
+            holder.view().panel.jobs_can_cancel,
+            Some(false),
+            "a resolved contract that does not advertise cancel_job offers no cancel control"
+        );
+    }
+
+    #[test]
+    fn a_jobs_update_after_a_cancel_moves_the_panel_row_to_stopped() {
+        let (holder, chat) = opened(FIRST, vec![snapshot()]);
+        assert_eq!(
+            holder.view().panel.jobs.expect("rows").jobs[0].status,
+            "running"
+        );
+
+        holder.fold_input(Input::ChatEvent {
+            chat,
+            event: widget(stopped_job_event()),
+        });
+        let jobs = holder.view().panel.jobs.expect("rows");
+        assert_eq!(jobs.jobs[0].status, "stopped");
+        assert_eq!(jobs.jobs[0].ended_at, Some(1_765_000_001_000.0));
     }
 
     #[test]

@@ -20,7 +20,7 @@ sources:
   - crates/backend/src/engram/mod.rs
   - crates/backend/src/process.rs
   - crates/runtime/src/app_config/store.rs
-verified: 6ec87e4
+verified: c49ee24
 status: current
 ---
 
@@ -50,6 +50,7 @@ gentle-desk has no application log file and no crash reporter. Errors are pushed
 | Terminal exit | `TerminalExitView`: exit code, or the error when it could not be observed; terminal start/close failures arrive as command errors/last event. | `apps/desktop/src-tauri/src/terminal_session.rs`; `apps/desktop/src-tauri/src/contract.rs` |
 | Engram errors | Closed vocabulary `EngramError`: unreachable, unauthorized, unsupported, not found, binary_missing, refused, failed; mapped to `EngramErrorView` kinds. Destructive calls require `confirmed = true`. | `crates/backend/src/engram/mod.rs`; `apps/desktop/src-tauri/src/engram_commands.rs` |
 | Dialogs / extension refusals | Blocking extension questions (confirm/select/input/editor) draw the extension's own title/message; review/profile confirmation prompts appear verbatim while their tokens remain Rust-side. | contract `DialogView`, `ChatProfileApplyConfirmationView`, `PanelReviewView`; `apps/desktop/src-tauri/src/bridge.rs` |
+| Job cancel refusals | `cancel_job` returns a typed outcome: `unsupported` when the child does not advertise `cancel_job` in its capabilities, `no_answer` when the child did not respond, `not_found` or the child's own refusal code otherwise; the desk refreshes the job list from the child's `jobs_update` event. | `crates/gentle-core/src/rpc/panel.rs` (`CancelJobOutcome`); `apps/desktop/src-tauri/src/bridge.rs`; `apps/desktop/src/panel/JobDetail.svelte` |
 | Process-level diagnostics | `eprintln!` lines: close steps that miss deadlines, watcher/emit failures, config writer failure, clipboard/theme failures, child command thread unavailable. Bounded and not user-visible unless a slice/notice carries them. | `apps/desktop/src-tauri/src/close/flow.rs`; `apps/desktop/src-tauri/src/config/writer.rs`; `apps/desktop/src-tauri/src/commands.rs`; etc. |
 
 ## Patterns

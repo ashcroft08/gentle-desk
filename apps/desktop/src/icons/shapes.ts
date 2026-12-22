@@ -133,6 +133,9 @@ export type IconName =
   | 'git-branch'
   | 'panel-arrow'
   | 'panel-right-arrow' | 'terminal'
+  // The status popover's review-mode chip (rdd-status S2): Lucide's `eye` when
+  // RDD is on or unknown, and its crossed `eyeOff` when it is off.
+  | 'eye' | 'eyeOff'
 
 const FOLDER = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
 const FOLDER_OPEN =
@@ -229,6 +232,10 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   shield: [path('M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z')],
   // The check a finished agent's card wears: Lucide's `check`.
   check: [path('M20 6 9 17l-5-5')],
+  // Lucide's `eye`: the open eye with its pupil ring (rdd-status S2).
+  eye: [path('M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'), circle(12, 12, 3)],
+  // Lucide's `eyeOff`: the same eye crossed out, for RDD off (rdd-status S2).
+  eyeOff: [path('M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49'), path('M14.084 14.158a3 3 0 0 1-4.242-4.242'), path('M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'), path('m2 2 20 20')],
   // The composer's minimalist marks: Lucide's `zap`, `flame`, `image`, `pencil`.
   zap: [path('M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z')],
   flame: [path('M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z')],
@@ -252,10 +259,7 @@ export const ICON_SHAPES: Record<IconName, IconShape[]> = {
   // The rail's Celular entry (phone-access T1b): Lucide's `smartphone` verbatim -
   // the handset's rounded body with its screen's rounded edge and the home
   // button's line.
-  smartphone: [
-    path('M12 18h.01'),
-    path('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z'),
-  ],
+  smartphone: [path('M12 18h.01'), path('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z')],
   // The footer's Engram button (engram-view, S1): Lucide's `brain` verbatim -
   // both lobes and the inner fold, outline only.
   brain: [

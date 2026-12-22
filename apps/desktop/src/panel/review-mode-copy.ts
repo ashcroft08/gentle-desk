@@ -7,6 +7,8 @@ import type { LanguageView } from '../contract/bindings'
 export interface ReviewModeCopy {
   /** The switch block's heading. */
   heading: string
+  /** The status popover chip's compact label for the effective state (rdd-status S2). */
+  chip: Record<'enabled' | 'disabled' | 'unknown', string>
   /** The effective state line under the mode: on/off/unknown for this repo. */
   effective: Record<'enabled' | 'disabled' | 'unknown', string>
   /** The two stored settings: this repository's and the machine-wide one. */
@@ -26,6 +28,7 @@ export interface ReviewModeCopy {
 
 const ENGLISH: ReviewModeCopy = {
   heading: 'Review mode',
+  chip: { enabled: 'Review on', disabled: 'Review off', unknown: 'Review ?' },
   effective: {
     enabled: 'On for this repository.',
     disabled: 'Off for this repository.',
@@ -48,6 +51,7 @@ const ENGLISH: ReviewModeCopy = {
 
 const SPANISH: typeof ENGLISH = {
   heading: 'Modo de revisión',
+  chip: { enabled: 'Revisión activada', disabled: 'Revisión desactivada', unknown: 'Revisión ?' },
   effective: {
     enabled: 'Activada para este repositorio.',
     disabled: 'Desactivada para este repositorio.',

@@ -121,15 +121,19 @@ describe('the status row chips', () => {
   })
 })
 
-describe('the review-mode chip and card (ui-polish S2)', () => {
-  it('draws the shield chip and opens the Modo de revisión card', async () => {
+describe('the review-mode chip and card (ui-polish S2, rdd-status S1-S3)', () => {
+  it('draws the eye chip and opens the Modo de revisión card (rdd-status S1-S2)', async () => {
     render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
     const chip = screen.getByRole('button', { name: 'Review mode: On' })
-    const shape = ICON_SHAPES.shield[0]
+    // rdd-status S2: the status chip reports RDD on/off with an eye, not the
+    // Revisión panel's shield; enabled draws the normal eye.
+    const shape = ICON_SHAPES.eye[0]
     expect(shape.kind).toBe('path')
     expect(chip.querySelector('svg path')?.getAttribute('d')).toBe(
       shape.kind === 'path' ? shape.d : '',
     )
+    expect(chip.textContent?.trim()).toBe('Review on')
+    expect(chip.querySelector('.chip-eye')?.classList.contains('enabled')).toBe(true)
 
     await fireEvent.click(chip)
     const pop = screen.getByRole('dialog', { name: 'Review mode' })
@@ -204,10 +208,69 @@ describe('the review-mode chip and card (ui-polish S2)', () => {
     expect(handlerArgs('set_review_mode')).toEqual([])
   })
 
-  it('speaks both languages for the shield chip and the card', async () => {
+  it('drives the chip icon from the effective RDD state (rdd-status S2)', () => {
+    const renderChip = (review: Review | null) => {
+      cleanup()
+      // The chip is drawn when any status slice exists (the unknown state keeps
+      // the design over helpers, as the existing unknown test does).
+      render(WorkingLine, { props: { mark: null, chatId: 'c1', helpers: HELPERS, review } })
+      return screen.getByRole('button', { name: /Review mode:/ })
+    }
+    const disabled = renderChip({ ...REVIEW, effective: 'disabled' })
+    expect(disabled.querySelector('svg path')?.getAttribute('d')).toBe(
+      ICON_SHAPES.eyeOff[0].kind === 'path' ? ICON_SHAPES.eyeOff[0].d : '',
+    )
+    expect(disabled.querySelector('.chip-eye')?.classList.contains('disabled')).toBe(true)
+
+    const unknown = renderChip({ ...REVIEW, effective: 'unknown' })
+    expect(unknown.querySelector('svg path')?.getAttribute('d')).toBe(
+      ICON_SHAPES.eye[0].kind === 'path' ? ICON_SHAPES.eye[0].d : '',
+    )
+    expect(unknown.querySelector('.chip-eye')?.classList.contains('unknown')).toBe(true)
+
+    const absent = renderChip(null)
+    expect(absent.querySelector('svg path')?.getAttribute('d')).toBe(
+      ICON_SHAPES.eye[0].kind === 'path' ? ICON_SHAPES.eye[0].d : '',
+    )
+    expect(absent.querySelector('.chip-eye')?.classList.contains('unknown')).toBe(true)
+  })
+
+  it('labels the chip in English for every effective state (rdd-status S2)', () => {
+    const cases = [
+      ['enabled', 'Review mode: On', 'Review on'],
+      ['disabled', 'Review mode: Off', 'Review off'],
+      ['unknown', 'Review mode: Unknown', 'Review ?'],
+    ] as const
+    for (const [effective, name, text] of cases) {
+      cleanup()
+      render(WorkingLine, {
+        props: { mark: null, chatId: 'c1', review: { ...REVIEW, effective } },
+      })
+      expect(screen.getByRole('button', { name }).textContent?.trim()).toBe(text)
+    }
+  })
+
+  it('labels the chip in Spanish for every effective state (rdd-status S2)', () => {
+    adoptLanguage('es')
+    const cases = [
+      ['enabled', 'Modo de revisión: Activada', 'Revisión activada'],
+      ['disabled', 'Modo de revisión: Desactivada', 'Revisión desactivada'],
+      ['unknown', 'Modo de revisión: Sin datos', 'Revisión ?'],
+    ] as const
+    for (const [effective, name, text] of cases) {
+      cleanup()
+      render(WorkingLine, {
+        props: { mark: null, chatId: 'c1', review: { ...REVIEW, effective } },
+      })
+      expect(screen.getByRole('button', { name }).textContent?.trim()).toBe(text)
+    }
+  })
+
+  it('speaks both languages for the eye chip and the card (rdd-status S2)', async () => {
     adoptLanguage('es')
     render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
     const chip = screen.getByRole('button', { name: 'Modo de revisión: Activada' })
+    expect(chip.textContent?.trim()).toBe('Revisión activada')
 
     await fireEvent.click(chip)
     const pop = screen.getByRole('dialog', { name: 'Modo de revisión' })

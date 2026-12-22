@@ -231,11 +231,20 @@ describe('the Agents modal', () => {
     expect(dialog.querySelector('.ag-detail .ag-agent-name')?.textContent).toBe('gentle-ai-verify')
   })
 
-  it('switches to the Jobs tab, lists the background jobs and shows the selected job output', async () => {
+  it('switches to the Jobs tab, lists the running job and shows its output directly', async () => {
+    const runningJob = {
+      id: 'j-run',
+      label: 'cargo test --workspace',
+      status: 'running' as const,
+      started_at: NOW - 1_420_000,
+      ended_at: null,
+      exit_code: null,
+    }
     const withOutput = panelView({
       ...PANEL,
+      jobs: { jobs: [runningJob] },
       job_output: {
-        job: PANEL.jobs!.jobs[0],
+        job: runningJob,
         output: '✓ lint\n\n✓ typecheck',
         truncated: true,
       },
@@ -244,41 +253,48 @@ describe('the Agents modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
 
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-    // The Trabajos tab is a full-width job detail like gentle-gpui: label,
-    // status, time, exit code and the selected job's output tail.
-    expect(dialog.textContent).toContain('Tauri dev app with composer redesign')
-    expect(dialog.textContent).toContain('exited')
-    expect(dialog.textContent).toContain('23m 39s')
-    expect(dialog.textContent).toContain('0')
+    // The Trabajos tab lists only running jobs and draws the live tail directly:
+    // no collapse/expand control, no finished jobs.
+    expect(dialog.textContent).toContain('cargo test --workspace')
+    expect(dialog.textContent).toContain('running')
     expect(dialog.textContent).toContain('✓ lint')
     expect(dialog.textContent).toContain('✓ typecheck')
     expect(dialog.textContent).toContain('Earlier output was truncated.')
-    expect(within(dialog).getByRole('button', { name: 'Minimize job' })).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Maximize job' })).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Output')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Maximize job' })).toBeNull()
+    expect(dialog.textContent).not.toContain('Tauri dev app with composer redesign')
   })
 
-  it('minimizes and restores the job detail from the Jobs tab (ui-polish S5)', async () => {
+  it('shows the running job output without any expand step (jobs-controls S4)', async () => {
+    const runningJob = {
+      id: 'j-run',
+      label: 'cargo test',
+      status: 'running' as const,
+      started_at: NOW - 5_000,
+      ended_at: null,
+      exit_code: null,
+    }
     const withOutput = panelView({
       ...PANEL,
-      job_output: { job: PANEL.jobs!.jobs[0], output: 'running tests', truncated: false },
+      jobs: { jobs: [runningJob] },
+      job_output: { job: runningJob, output: 'running tests', truncated: false },
     })
     render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: withOutput } })
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
     await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
 
-    expect(within(dialog).getByLabelText('Output')).toBeTruthy()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Minimize job' }))
-    expect(within(dialog).queryByLabelText('Output')).toBeNull()
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Restore job' }))
-    expect(within(dialog).getByLabelText('Output')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Output').textContent).toContain('running tests')
+    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
   })
 
-  it('stops the selected running agent from the footer and disables Stop otherwise', async () => {
+  it('shows Stop only for a running selected agent on Agentes/Actividad and never on Trabajos (S3/L3)', async () => {
     resetTauriMock()
     setHandler('dispatch_intent', () => viewState())
     render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
 
+    // Agentes, with the running h1 selected: Stop is shown and asks StopHelper.
     const stop = within(dialog).getByRole('button', { name: 'Stop' }) as HTMLButtonElement
     expect(stop.disabled).toBe(false)
     await fireEvent.click(stop)
@@ -286,8 +302,77 @@ describe('the Agents modal', () => {
       { type: 'StopHelper', data: { helper_id: 'h1' } },
     ])
 
+    // Selecting the finished h2 hides it on Actividad and back on Agentes.
     await fireEvent.click(within(dialog).getByRole('button', { name: /verify composer queued redesign/ }))
-    expect((within(dialog).getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Agents' }))
+    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
+
+    // Selecting the running h1 opens Actividad with Stop shown again.
+    await fireEvent.click(within(dialog).getByRole('button', { name: /verify changes tree viewer/ }))
+    expect(within(dialog).getByRole('button', { name: 'Stop' })).toBeTruthy()
+
+    // Trabajos never shows Detener, even with a running agent selected, and
+    // never asks to stop that agent.
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
+    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
+    const stoppedHelpers = handlerArgs('dispatch_intent').filter(
+      (args) => (args.intent as { type?: string }).type === 'StopHelper',
+    )
+    expect(stoppedHelpers).toHaveLength(1)
+  })
+
+  it('cancels the selected running job from the job detail header only when cancel_job is advertised (S3/L3)', async () => {
+    resetTauriMock()
+    setHandler('dispatch_intent', () => viewState())
+    setHandler('cancel_job', () => ({
+      id: 'j1',
+      label: 'cargo test',
+      status: 'stopped',
+      started_at: NOW - 1_000,
+      ended_at: NOW,
+      exit_code: null,
+    }))
+    const runningPanel = panelView({
+      jobs: {
+        jobs: [
+          {
+            id: 'j1',
+            label: 'cargo test',
+            status: 'running',
+            started_at: NOW - 1_000,
+            ended_at: null,
+            exit_code: null,
+          },
+        ],
+      },
+      jobs_can_cancel: true,
+    })
+    const { rerender } = render(AgentsDialog, {
+      props: { open: true, helpers: HELPERS, panel: runningPanel },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
+
+    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
+    const stopJob = within(dialog).getByRole('button', { name: 'Stop job' })
+    expect(stopJob.getAttribute('title')).toBe('Stop job')
+    await fireEvent.click(stopJob)
+    expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }])
+    expect(
+      handlerArgs('dispatch_intent').some(
+        (args) => (args.intent as { type?: string }).type === 'StopHelper',
+      ),
+    ).toBe(false)
+
+    // A child that does not advertise cancel_job draws no cancel control.
+    await rerender({
+      open: true,
+      helpers: HELPERS,
+      panel: panelView({ ...runningPanel, jobs_can_cancel: false }),
+    })
+    expect(within(dialog).queryByRole('button', { name: 'Stop job' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
   it('filters the agents by status and restores them with All', async () => {

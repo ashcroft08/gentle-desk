@@ -14,19 +14,27 @@ beforeEach(() => setLanguage('en'))
 afterEach(cleanup)
 
 describe('the Agents footer', () => {
-  it('enables Stop only for a running selected agent', async () => {
+  it('shows Stop only for a running selected agent outside Trabajos (jobs-controls S3)', async () => {
     const onStop = vi.fn()
     const { rerender } = render(AgentsDialogFooter, {
       props: { selected: task('Done'), filter: 'all', tab: 'agents', onStop },
     })
     await tick()
-    expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
 
     await rerender({ selected: task('Running'), filter: 'all', tab: 'agents', onStop })
     const stop = screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement
     expect(stop.disabled).toBe(false)
     await fireEvent.click(stop)
     expect(onStop).toHaveBeenCalledOnce()
+
+    await rerender({ selected: task('Running'), filter: 'all', tab: 'activity', onStop })
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+
+    // Detener is agent-only: never shown on the Trabajos tab, even with a
+    // running agent selected.
+    await rerender({ selected: task('Running'), filter: 'all', tab: 'jobs', onStop })
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
   it('opens the filter menu, picks a filter and closes with Escape', async () => {
@@ -74,13 +82,16 @@ describe('the Agents footer', () => {
 
   it('speaks Spanish when the app language is Spanish', async () => {
     setLanguage('es')
-    render(AgentsDialogFooter, {
+    const { rerender } = render(AgentsDialogFooter, {
       props: { selected: task('Running'), filter: 'finished', tab: 'jobs' },
     })
     await tick()
-    expect(screen.getByRole('button', { name: 'Detener' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Detener' })).toBeNull()
     expect(screen.getByRole('button', { name: /Filtro: Terminados/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Volver a los agentes/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cerrar agentes' })).toBeTruthy()
+
+    await rerender({ selected: task('Running'), filter: 'finished', tab: 'activity' })
+    expect(screen.getByRole('button', { name: 'Detener' })).toBeTruthy()
   })
 })

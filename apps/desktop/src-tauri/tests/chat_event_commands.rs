@@ -27,8 +27,8 @@ fn panel(chat: &gentle_app::ChatId, method: PanelMethod) -> ChatCommand {
 }
 
 /// The commands one settled turn of `chat` asks for, in order: the context
-/// reading it always asked (0.1.12, S5) and the two panel reads the working tree
-/// makes worth refetching (status-panel S5, S8).
+/// reading it always asked (0.1.12, S5) and the three panel reads the working
+/// tree makes worth refetching (status-panel S5, S8).
 fn settled_commands(chat: &gentle_app::ChatId) -> Vec<ChatCommand> {
     vec![
         ChatCommand::Send {
@@ -37,6 +37,7 @@ fn settled_commands(chat: &gentle_app::ChatId) -> Vec<ChatCommand> {
         },
         panel(chat, PanelMethod::Snapshot),
         panel(chat, PanelMethod::Changes),
+        panel(chat, PanelMethod::Review),
     ]
 }
 

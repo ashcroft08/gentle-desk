@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The review-mode chip in the status row (ui-polish S2): the same shield the
-  // Revisión tab wears, opening the switch card over the composer. With no
-  // review slice the card still draws the design in its unknown state and every
-  // action stays disabled: nothing is sent without data.
+  // The review-mode chip in the status row (ui-polish S2, rdd-status S2): an eye
+  // reporting whether RDD is on or off (crossed when off), opening the switch
+  // card over the composer. With no review slice the card still draws the design
+  // in its unknown state and every action stays disabled: nothing is sent
+  // without data.
   import type { PanelReviewView as Review } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
@@ -12,7 +13,9 @@
   let { review = null }: { review?: Review | null } = $props()
 
   const mode = $derived(reviewModeCopy(language.current))
-  const label = $derived(mode.states[review?.effective ?? 'unknown'])
+  const effective = $derived(review?.effective ?? 'unknown')
+  const label = $derived(mode.states[effective])
+  const icon = $derived(effective === 'disabled' ? 'eyeOff' : 'eye')
 
   let open = $state(false)
   let root = $state<HTMLElement | null>(null)
@@ -48,8 +51,10 @@
     aria-label={`${mode.heading}: ${label}`}
     onclick={() => (open = !open)}
   >
-    <Icon name="shield" size={13} />
-    <span>{label}</span>
+    <span class="chip-eye {effective}">
+      <Icon name={icon} size={13} />
+    </span>
+    <span>{mode.chip[effective]}</span>
   </button>
   {#if open}
     <div class="review-pop" role="dialog" aria-label={mode.heading}>
@@ -100,6 +105,22 @@
     color: var(--text);
   }
 
+  .chip-eye {
+    display: inline-flex;
+  }
+
+  .chip-eye.enabled {
+    color: var(--muted);
+  }
+
+  .chip-eye.disabled {
+    color: var(--warning);
+  }
+
+  .chip-eye.unknown {
+    color: var(--faint);
+  }
+
   .chip-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -122,14 +143,19 @@
     z-index: 31;
   }
 
+  /* rdd-status S1: no inner frame; the outer .review-pop is the only card. */
   .review-unknown {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface2);
+  }
+
+  /* rdd-status S1: the embedded ReviewSwitch card contributes no frame either. */
+  .review-pop :global(.sp-review-switch) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
   }
 
   .ru-heading {

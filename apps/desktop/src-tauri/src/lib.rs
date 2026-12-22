@@ -134,6 +134,7 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             // never a chat open, so the pinned open list is untouched.
             bridge::set_review_mode,
             bridge::confirm_review_mode,
+            bridge::cancel_job,
             bridge::voice_status,
             bridge::voice_install,
             bridge::voice_start,

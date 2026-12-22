@@ -142,7 +142,8 @@
   }
 
   function stopSelected(): void {
-    if (selectedTask === null || selectedTask.status !== 'Running') return
+    // Detener is agent-only; from Trabajos it never asks to stop an agent.
+    if (tab === 'jobs' || selectedTask === null || selectedTask.status !== 'Running') return
     void dispatchIntent({ type: 'StopHelper', data: { helper_id: selectedTask.id } })
   }
 </script>
@@ -197,6 +198,7 @@
           {now}
           selectedId={selectedJobId}
           output={panel?.job_output ?? null}
+          canCancel={panel?.jobs_can_cancel === true}
           onSelect={(id) => (selectedJobId = id)}
         />
       {/if}

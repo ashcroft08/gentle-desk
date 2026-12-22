@@ -11,10 +11,11 @@ use std::sync::{Arc, Mutex};
 
 use gentle_core::chat::fold_panel;
 use gentle_core::rpc::panel::{
-    is_job_output_request_id, job_output_request, read_changes, read_jobs, read_review_mode,
-    read_snapshot, ChangeMark, PanelMethod, PanelOutcome, PanelSnapshot, ReviewEffective,
-    ReviewSource, TodoMark, GET_CHANGES, GET_REVIEW_MODE, GET_SNAPSHOT, JOBS_UPDATE_EVENT,
-    LIST_JOBS, PANEL_SECTIONS, REVIEW_MODE_CHANGED_EVENT, SESSION_SNAPSHOT_EVENT,
+    cancel_job, cancel_job_request, is_cancel_job_request_id, is_job_output_request_id,
+    job_output_request, read_changes, read_jobs, read_review_mode, read_snapshot, CancelJobOutcome,
+    ChangeMark, PanelMethod, PanelOutcome, PanelSnapshot, ReviewEffective, ReviewSource, TodoMark,
+    CANCEL_JOB, GET_CHANGES, GET_REVIEW_MODE, GET_SNAPSHOT, JOBS_UPDATE_EVENT, LIST_JOBS,
+    PANEL_SECTIONS, REVIEW_MODE_CHANGED_EVENT, SESSION_SNAPSHOT_EVENT,
 };
 use gentle_core::rpc::{
     ChannelReply, DesktopChannel, DesktopClient, DesktopRequest, NoAnswer, SCHEMA,
@@ -114,6 +115,7 @@ fn the_desk_names_its_own_requests_so_an_answer_tells_which_read_it_answers() {
         PanelMethod::Changes,
         PanelMethod::Jobs,
         PanelMethod::Review,
+        PanelMethod::Capabilities,
     ] {
         let request = method.request(3).expect("the desk's own request");
         assert_eq!(
@@ -613,4 +615,139 @@ fn a_job_output_read_carries_the_id_and_its_response_folds_into_the_panel() {
     assert_eq!(output.job.label, "prueba job 5 segundos");
     assert_eq!(output.output, "hola\nmundo");
     assert!(output.truncated);
+}
+
+#[test]
+fn a_capabilities_read_names_the_method_and_folds_the_advertised_methods_into_the_panel() {
+    let request = PanelMethod::Capabilities
+        .request(1)
+        .expect("the desk's own request");
+    assert_eq!(request.method(), "capabilities");
+    assert_eq!(request.params(), &json!({}));
+    assert_eq!(request.request_id(), "desk-panel-capabilities-1");
+    assert_eq!(
+        PanelMethod::of_request_id(request.request_id()),
+        Some(PanelMethod::Capabilities)
+    );
+
+    let payload = json!({
+        "schema": SCHEMA,
+        "kind": "response",
+        "requestId": request.request_id(),
+        "ok": true,
+        "data": frame("capabilities")["data"],
+    });
+    let raw = json!({
+        "widgetKey": "gentle-desktop-rpc",
+        "widgetLines": [payload.to_string()]
+    });
+    let folded = fold_panel(PanelSnapshot::default(), &raw);
+    let capabilities = folded.capabilities.expect("the capabilities answer");
+    assert!(capabilities.supports("cancel_job"));
+    assert!(capabilities.supports(GET_SNAPSHOT));
+    assert!(!capabilities.supports("not_a_method"));
+}
+
+#[test]
+fn a_cancel_job_read_carries_the_id_and_checks_the_advertised_capability() {
+    let request = cancel_job_request("job-9").expect("a valid request");
+    assert_eq!(request.method(), "cancel_job");
+    assert_eq!(request.params(), &json!({ "id": "job-9" }));
+    assert_eq!(request.request_id(), "desk-job-cancel-1");
+    assert!(is_cancel_job_request_id(request.request_id()));
+    assert!(!is_cancel_job_request_id("desk-panel-cancel_job-1"));
+
+    let answer = json!({
+        "schema": SCHEMA,
+        "kind": "response",
+        "requestId": request.request_id(),
+        "ok": true,
+        "data": {
+            "job": {
+                "id": "job-9",
+                "label": "cargo test",
+                "status": "stopped",
+                "startedAt": 1000,
+                "endedAt": 2000
+            }
+        }
+    });
+    let channel = FakeChannel::answering(vec![
+        capabilities(),
+        ChannelReply::Widget(answer.to_string()),
+    ]);
+    let mut client = client(&channel);
+
+    let CancelJobOutcome::Cancelled { job } = cancel_job(&mut client, "job-9") else {
+        panic!("the documented cancel answer is a cancel");
+    };
+    assert_eq!(job.id, "job-9");
+    assert_eq!(job.status, "stopped");
+    assert_eq!(job.ended_at, Some(2000));
+
+    let sent = channel.sent();
+    assert_eq!(sent.len(), 2, "capabilities, then the cancel itself");
+    assert_eq!(sent[0].method(), "capabilities");
+    assert_eq!(sent[1].request_id(), "desk-job-cancel-1");
+    assert_eq!(sent[1].method(), CANCEL_JOB);
+    assert_eq!(sent[1].params(), &json!({ "id": "job-9" }));
+}
+
+#[test]
+fn a_cancel_job_the_child_does_not_advertise_is_never_written() {
+    let answer = json!({
+        "schema": SCHEMA, "kind": "response", "requestId": "desktop-1",
+        "ok": true, "data": {"schema": SCHEMA, "methods": ["capabilities"], "events": []}
+    });
+    let channel = FakeChannel::answering(vec![ChannelReply::Widget(answer.to_string())]);
+    let mut client = client(&channel);
+
+    assert_eq!(
+        cancel_job(&mut client, "job-1"),
+        CancelJobOutcome::Unsupported
+    );
+    let sent = channel.sent();
+    assert_eq!(sent.len(), 1, "nothing past capabilities was written");
+    assert_eq!(sent[0].method(), "capabilities");
+}
+
+#[test]
+fn a_refused_cancel_is_the_childs_own_code() {
+    let answer = json!({
+        "schema": SCHEMA, "kind": "response", "requestId": "desk-job-cancel-1",
+        "ok": false,
+        "error": {"code": "not_found", "message": "No background job with that id in this session"}
+    });
+    let channel = FakeChannel::answering(vec![
+        capabilities(),
+        ChannelReply::Widget(answer.to_string()),
+    ]);
+    let mut client = client(&channel);
+
+    match cancel_job(&mut client, "ghost") {
+        CancelJobOutcome::Rejected(error) => assert_eq!(error.code, "not_found"),
+        other => panic!("a refusal is typed: {other:?}"),
+    }
+}
+
+#[test]
+fn a_jobs_update_after_a_cancel_reflects_the_stopped_row() {
+    let mut panel = PanelSnapshot::default();
+    assert!(panel.apply_event(
+        JOBS_UPDATE_EVENT,
+        &json!({"jobs": [
+            {"id": "job-1", "label": "CI", "status": "running", "startedAt": 1000}
+        ]})
+    ));
+    assert_eq!(panel.jobs.as_ref().expect("rows").jobs[0].status, "running");
+
+    assert!(panel.apply_event(
+        JOBS_UPDATE_EVENT,
+        &json!({"jobs": [
+            {"id": "job-1", "label": "CI", "status": "stopped", "startedAt": 1000, "endedAt": 2000}
+        ]})
+    ));
+    let job = &panel.jobs.expect("rows").jobs[0];
+    assert_eq!(job.status, "stopped");
+    assert_eq!(job.ended_at, Some(2000));
 }

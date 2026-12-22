@@ -1706,7 +1706,7 @@ pub fn fold_spawn_failure(
 /// of a fresh child against the same state and the same emit seam.
 fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
     for input in ran.inputs {
-        push(emit, holder.fold_input(input));
+        fold_input_and_deliver(holder, emit, input);
     }
     // One chat's profile configuration is the shell's own view, noted on its
     // own (profiles-editor T2b-2, L11-1). Every read of the run is
@@ -1816,10 +1816,23 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
         let holder = Arc::clone(holder);
         let emit = Arc::clone(emit);
         effects::opening_net(chat, move |input| {
-            let view = holder.fold_input(input);
-            let _ = emit(&view);
+            fold_input_and_deliver(&holder, &emit, input);
         });
     }
+}
+
+/// Folds one command-outcome input, pushes its slice and delivers the per-chat
+/// commands the fold asked for through the same sink the child-event pump uses.
+///
+/// Unlike [`AppStateHolder::fold_input`] - the seed entry point, which drops the
+/// fold's ordinary commands - this keeps the panel reads a `ChatOpened` asks for
+/// (`get_snapshot`, `get_changes`, `get_review_mode`, `capabilities`) and every other per-chat
+/// command the fold answered. The fold returns the commands without running
+/// them, so this is their only runner; nothing can be delivered twice.
+fn fold_input_and_deliver(holder: &AppStateHolder, emit: &Emit, input: gentle_app::Input) {
+    let (view, commands) = holder.fold_event(input);
+    push(emit, view);
+    holder.deliver_chat_commands(commands);
 }
 
 /// The push through the installed seam, as the result an intent path answers
@@ -2573,6 +2586,66 @@ mod tests {
         assert!(
             holder.view().chat_profile.is_none(),
             "the late read installed no view for the closed chat"
+        );
+    }
+
+    /// The production open path: `fold_and_push` folds the `ChatOpened` a
+    /// command answered through `fold_input_and_deliver`, which delivers the
+    /// fold's per-chat commands to the runner sink. The panel's reads ride that
+    /// delivery, including the review-mode read the status popover needs and
+    /// capabilities for the job cancel control.
+    #[test]
+    fn the_open_command_path_delivers_the_panels_reads_including_review_mode() {
+        let holder = Arc::new(AppStateHolder::default());
+        let chat = ChatId::of_session("/sessions/a.jsonl");
+        holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
+        let delivered: Arc<Mutex<Vec<ChatCommand>>> = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&delivered);
+        holder.arm_chat_commands(Arc::new(move |commands| {
+            kept.lock().expect("commands mutex").extend(commands);
+        }));
+        let (emit, _pushed) = recorder();
+
+        fold_and_push(
+            &holder,
+            &emit,
+            Ran {
+                inputs: vec![Input::ChatOpened { chat: chat.clone() }],
+                ..Ran::default()
+            },
+        );
+
+        let commands = delivered.lock().expect("commands mutex").clone();
+        let requests: Vec<serde_json::Value> = commands
+            .iter()
+            .filter_map(|command| {
+                let ChatCommand::Send { rpc, .. } = command else {
+                    return None;
+                };
+                let message = rpc.prompt_text()?;
+                let body = message.strip_prefix("/gentle:desktop ")?;
+                serde_json::from_str(body).ok()
+            })
+            .collect();
+        let methods: Vec<&str> = requests
+            .iter()
+            .filter_map(|request| request["method"].as_str())
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "get_snapshot",
+                "get_changes",
+                "get_review_mode",
+                "capabilities"
+            ]
+        );
+        assert_eq!(requests[2]["requestId"], "desk-panel-get_review_mode-1");
+        assert_eq!(requests[3]["requestId"], "desk-panel-capabilities-1");
+        assert_eq!(
+            commands.len(),
+            4,
+            "the open's panel reads are delivered once each: {commands:?}"
         );
     }
 

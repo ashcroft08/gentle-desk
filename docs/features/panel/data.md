@@ -5,7 +5,7 @@ sources:
   - crates/gentle-core/src/rpc/panel.rs
   - crates/gentle-core/src/chat/panel.rs
   - apps/desktop/src-tauri/src/contract.rs
-verified: 6ec87e4
+verified: c49ee24
 status: current
 ---
 
@@ -33,6 +33,7 @@ See [panel-data.d2](panel-data.d2).
 | `agents` | `AgentsPanel?` / `PanelAgentClockView[]?` | Child's live subagents section / one clock per helper id |
 | `agent_details` | `PanelAgentsView?` | Live subagents with model, thinking, tokens, cost |
 | `review` | `ReviewPanel?` | Receipt-driven-development mode |
+| `capabilities` | `DesktopCapabilities` | Methods the child advertised (e.g. `cancel_job`) |
 | `review_status` | `ReviewStatus?` | Live review progress from snapshots/events |
 | `review_change` | `ReviewChangeOutcome?` | Answer of the desk's last review-mode change |
 
@@ -92,6 +93,7 @@ A job is stopped from the child, never from the panel (`JobsTab.svelte`).
 | `effective` | `ReviewEffective` | `enabled`, `disabled`, `unknown` |
 | `source` | `ReviewSource` | `default`, `global`, `clone`, `unknown` |
 | `global`, `clone` | `ReviewScopeState` | `enabled`, `disabled`, `unset`, `unknown` |
+| `jobs_can_cancel` | bool? | Whether the child advertised `cancel_job` for this chat (`PanelView`) |
 | `review_status.state`, `label`, `scope` | string | Live review progress, drawn verbatim |
 | `review_change.status` | string | `confirmation-required`, `applied`, `refused` |
 | `review_change.title`, `message` | string? | Confirmation text, verbatim; the token is never sent to the page |

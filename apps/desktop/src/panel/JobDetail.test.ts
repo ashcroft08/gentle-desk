@@ -62,61 +62,60 @@ describe('the job detail', () => {
     expect(intents).toContainEqual({ type: 'ReadJobOutput', data: { job_id: 'j1' } })
   })
 
-  it('names the minimize and maximize controls in English and Spanish (ui-polish S5)', () => {
-    setLanguage('en')
-    const english = render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByRole('button', { name: 'Minimize job' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximize job' })).toBeTruthy()
-    english.unmount()
-
-    setLanguage('es')
-    render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByRole('button', { name: 'Minimizar trabajo' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximizar trabajo' })).toBeTruthy()
-  })
-
-  it('minimizes to the header and facts, hiding the output, and restores it (S5)', async () => {
+  it('always draws the output tail and offers no collapse/expand control (jobs-controls S4)', () => {
     const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Minimize job' }))
-    expect(screen.queryByLabelText('Output')).toBeNull()
-    expect(container.querySelector('.jd.minimized')).toBeTruthy()
+    expect(screen.getByLabelText('Output').textContent).toContain('running tests 100%')
+    expect(container.querySelector('.jd-output')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('.jd-head')).toBeTruthy()
+    expect(screen.getByText('cargo test')).toBeTruthy()
     expect(screen.getByText('Time')).toBeTruthy()
     expect(screen.getByText('Exit')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Restore job' })).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-    expect(container.querySelector('.jd.minimized')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Minimize job' })).toBeTruthy()
   })
 
-  it('maximizes the output and restores the normal view (S5)', async () => {
-    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
+  it('shows the cancel control only while running with cancel_job advertised (S3/L3)', async () => {
+    setHandler('cancel_job', () => ({
+      id: 'j1',
+      label: 'cargo test',
+      status: 'stopped',
+      started_at: 1_000,
+      ended_at: 2_000,
+      exit_code: null,
+    }))
+    setLanguage('en')
+    const { rerender } = render(JobDetail, {
+      props: { job: JOB, output: output(), canCancel: false },
+    })
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
-    expect(container.querySelector('.jd.maximized')).toBeTruthy()
-    expect(container.querySelector('.jd-facts')).toBeNull()
-    expect(screen.getByLabelText('Output')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Restore job' })).toBeTruthy()
+    await rerender({ job: JOB, output: output(), canCancel: true })
+    const stop = screen.getByRole('button', { name: 'Stop job' })
+    expect(stop.getAttribute('title')).toBe('Stop job')
+    await fireEvent.click(stop)
+    expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }])
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Restore job' }))
-    expect(container.querySelector('.jd.maximized')).toBeNull()
-    expect(container.querySelector('.jd-facts')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Maximize job' })).toBeTruthy()
+    // A finished job never offers cancel, even when the child advertises it.
+    await rerender({
+      job: { ...JOB, status: 'exited', ended_at: 2_000, exit_code: 0 },
+      output: output(),
+      canCancel: true,
+    })
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+
+    setLanguage('es')
+    await rerender({ job: JOB, output: output(), canCancel: true })
+    expect(screen.getByRole('button', { name: 'Detener trabajo' })).toBeTruthy()
   })
 
-  it('keeps minimize and maximize mutually exclusive (S5)', async () => {
-    const { container } = render(JobDetail, { props: { job: JOB, output: output() } })
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Minimize job' }))
-    expect(container.querySelector('.jd.minimized')).toBeTruthy()
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Maximize job' }))
-    expect(container.querySelector('.jd.maximized')).toBeTruthy()
-    expect(container.querySelector('.jd.minimized')).toBeNull()
-    expect(screen.getByLabelText('Output')).toBeTruthy()
+  it('keeps the output visible while the cancel control is the only header button (S4)', async () => {
+    const { container } = render(JobDetail, {
+      props: { job: JOB, output: output(), canCancel: true },
+    })
+    expect(container.querySelector('.jd-output')).toBeTruthy()
+    expect(screen.getByLabelText('Output').textContent).toContain('running tests 100%')
+    expect(screen.queryByRole('button', { name: /Collapse output|Expand output|Plegar salida|Desplegar salida/ })).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Stop job' })).toBeTruthy()
   })
 
   it('stops polling once the job ended', () => {
