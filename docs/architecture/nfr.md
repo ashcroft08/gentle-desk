@@ -18,7 +18,7 @@ sources:
   - crates/gentle-core/src/session.rs
   - crates/app/src/chats/store.rs
   - apps/desktop/src-tauri/src/helper_thread.rs
-verified: 8d84ae7
+verified: 71401c2
 status: current
 ---
 

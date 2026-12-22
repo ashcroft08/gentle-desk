@@ -81,6 +81,8 @@ export interface PanelCopy {
   reviewModes: Record<PanelReviewEffective, string>
   /** The layer that decided that mode (S7). */
   reviewSources: Record<PanelReviewSource, string>
+  /** Quiet line in the Revisión tab when RDD has not reported a review status. */
+  reviewIdle: string
 }
 
 /**
@@ -164,6 +166,7 @@ const ENGLISH: PanelCopy = {
       .join(` ${DOT} `),
   reviewModes: { enabled: 'Enabled', disabled: 'Disabled', unknown: 'Unknown' },
   reviewSources: { default: 'default', global: 'global', clone: 'clone', unknown: 'unknown' },
+  reviewIdle: 'No review in progress.',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, accents kept. */
@@ -224,6 +227,7 @@ const SPANISH: typeof ENGLISH = {
       .join(` ${DOT} `),
   reviewModes: { enabled: 'Activada', disabled: 'Desactivada', unknown: 'Desconocida' },
   reviewSources: { default: 'por defecto', global: 'global', clone: 'del clon', unknown: 'desconocida' },
+  reviewIdle: 'No hay revisiones en curso.',
 }
 
 /** The panel's own words in `language`, the whole dictionary at once (D4). */

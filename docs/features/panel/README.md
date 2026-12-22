@@ -22,7 +22,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 8d84ae7
+verified: 71401c2
 status: current
 ---
 
@@ -57,7 +57,7 @@ See [components.d2](components.d2).
 | Tasks tab | `panel/TasksTab.svelte` | `todo` summary (done/total bar) and task groups by mark. |
 | Agents tab | `panel/AgentsTab.svelte` | Helpers cards plus the child's agent clocks; helper data belongs to [../agents/README.md](../agents/README.md). |
 | Jobs | `thread/JobsPopover.svelte` (composer popover), `panel/agents-view.ts` | Only the running jobs are listed (finished/stopped hidden; quiet empty line when none runs) with status dot, label and running · time; each running job has a cancel control only when `jobs_can_cancel` is true. The Agents modal's Trabajos tab and job detail were removed; the jobs chip shows only while jobs are running. |
-| Review tab / switch | `panel/ReviewTab.svelte`, `panel/ReviewSwitch.svelte`, `panel/review-mode.ts` | Live review state, effective mode and deciding layer, stored clone/global settings, and the confirmation-gated switch. |
+| Review tab | `panel/ReviewTab.svelte`, `panel/review-mode.ts` | The live review state the session reports (label and scope verbatim, state-driven emphasis: active states accent, consent warning, closed/approved success, quiet muted), a quiet idle line when no review is in progress, and the mode/source line as context; the RDD on/off switch (ReviewSwitch) lives in the status-popover ReviewChip, not here. |
 | Panel fold | `crates/gentle-core/src/chat/panel.rs`, `crates/gentle-core/src/rpc/panel.rs` | Pure fold of widget answers and events into `PanelSnapshot`; typed panel requests and outcomes. |
 | Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use (delivered through `fold_input_and_deliver`), forwards `set_review_mode` / confirmation and `cancel_job`, builds `PanelView` (including `jobs_can_cancel` from the folded `capabilities` read) and `ReadJobOutput`. |
 
