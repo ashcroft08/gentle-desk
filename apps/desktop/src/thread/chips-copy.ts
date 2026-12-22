@@ -10,8 +10,10 @@ export interface ChipsCopy {
   noHelpers: string
   helpersChip: (running: number, total: number) => string
   jobsTitle: string
-  jobsChip: (running: number, total: number) => string
+  jobsChip: (running: number) => string
   noJobs: string
+  noRunningJobs: string
+  stopJob: string
   jobMeta: (status: string) => string
   agentCounts: (turns: number, tools: number) => string
 }
@@ -24,8 +26,10 @@ const ENGLISH: ChipsCopy = {
   noHelpers: 'No helpers in this chat',
   helpersChip: (running, total) => `${running}/${total}`,
   jobsTitle: 'Background jobs',
-  jobsChip: (running, total) => `${running}/${total}`,
+  jobsChip: (running) => `${running} running`,
   noJobs: 'No background jobs',
+  noRunningJobs: 'No background jobs running in this chat',
+  stopJob: 'Stop job',
   jobMeta: (status) => status,
   agentCounts: (turns, tools) =>
     `${turns} ${turns === 1 ? 'turn' : 'turns'} \u00b7 ${tools} ${tools === 1 ? 'tool' : 'tools'}`,
@@ -39,8 +43,10 @@ const SPANISH: ChipsCopy = {
   noHelpers: 'Sin ayudantes en este chat',
   helpersChip: (running, total) => `${running}/${total}`,
   jobsTitle: 'Trabajos en segundo plano',
-  jobsChip: (running, total) => `${running}/${total}`,
+  jobsChip: (running) => `${running} en curso`,
   noJobs: 'Sin trabajos en segundo plano',
+  noRunningJobs: 'No hay trabajos en curso en este chat',
+  stopJob: 'Detener trabajo',
   jobMeta: (status) => status,
   agentCounts: (turns, tools) =>
     `${turns} ${turns === 1 ? 'turno' : 'turnos'} \u00b7 ${tools} ${tools === 1 ? 'herramienta' : 'herramientas'}`,

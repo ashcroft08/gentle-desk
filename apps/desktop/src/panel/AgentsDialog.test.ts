@@ -1,9 +1,11 @@
 // The Agents modal (shell-rail-pickers-modal T4; gentle-shell-gpui's modal):
-// header summary, Agentes and Trabajos tabs (no Actividad), the agent table,
-// selected detail cards with model/cost/tokens/reasoning/last step, and jobs.
+// header summary, Agentes and Actividad tabs, the agent table and selected
+// detail cards with model/cost/tokens/reasoning/last step. Jobs live only in
+// the composer's jobs popover (jobs-popover-only S1).
 import '../test-support/dom-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { APP_CSS } from '../styles/sheet'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import { panelView } from '../test-support/panel'
@@ -65,21 +67,16 @@ const PANEL = panelView({
     tokens: 350_100,
     cost: 0.0421,
   },
-  jobs: {
-    jobs: [
-      {
-        id: 'j1',
-        label: 'Tauri dev app with composer redesign',
-        status: 'exited',
-        started_at: NOW - 1_420_000,
-        ended_at: NOW - 1_000,
-        exit_code: 0,
-      },
-    ],
-  },
 })
 
 afterEach(cleanup)
+
+/** The body of the rule whose selector is `selector`, in `sheet`. */
+function ruleIn(sheet: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
 
 describe('the Agents modal', () => {
   it('draws the gpui header summary, the two tabs and the agents table', async () => {
@@ -92,8 +89,9 @@ describe('the Agents modal', () => {
     expect(dialog.textContent).toContain('21 turns')
     expect(dialog.textContent).toContain('23 tools')
     const tabs = within(dialog).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Agents', 'Activity', 'Jobs'])
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Agents', 'Activity'])
     expect(within(dialog).getByRole('tab', { name: 'Activity' })).toBeTruthy()
+    expect(within(dialog).queryByRole('tab', { name: 'Jobs' })).toBeNull()
     expect(dialog.textContent).toContain('verify changes tree viewer')
     expect(dialog.textContent).toContain('verify composer queued redesign')
   })
@@ -231,64 +229,7 @@ describe('the Agents modal', () => {
     expect(dialog.querySelector('.ag-detail .ag-agent-name')?.textContent).toBe('gentle-ai-verify')
   })
 
-  it('switches to the Jobs tab, lists the running job and shows its output directly', async () => {
-    const runningJob = {
-      id: 'j-run',
-      label: 'cargo test --workspace',
-      status: 'running' as const,
-      started_at: NOW - 1_420_000,
-      ended_at: null,
-      exit_code: null,
-    }
-    const withOutput = panelView({
-      ...PANEL,
-      jobs: { jobs: [runningJob] },
-      job_output: {
-        job: runningJob,
-        output: '✓ lint\n\n✓ typecheck',
-        truncated: true,
-      },
-    })
-    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: withOutput } })
-    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
-
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-    // The Trabajos tab lists only running jobs and draws the live tail directly:
-    // no collapse/expand control, no finished jobs.
-    expect(dialog.textContent).toContain('cargo test --workspace')
-    expect(dialog.textContent).toContain('running')
-    expect(dialog.textContent).toContain('✓ lint')
-    expect(dialog.textContent).toContain('✓ typecheck')
-    expect(dialog.textContent).toContain('Earlier output was truncated.')
-    expect(within(dialog).queryByLabelText('Output')).toBeTruthy()
-    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
-    expect(within(dialog).queryByRole('button', { name: 'Maximize job' })).toBeNull()
-    expect(dialog.textContent).not.toContain('Tauri dev app with composer redesign')
-  })
-
-  it('shows the running job output without any expand step (jobs-controls S4)', async () => {
-    const runningJob = {
-      id: 'j-run',
-      label: 'cargo test',
-      status: 'running' as const,
-      started_at: NOW - 5_000,
-      ended_at: null,
-      exit_code: null,
-    }
-    const withOutput = panelView({
-      ...PANEL,
-      jobs: { jobs: [runningJob] },
-      job_output: { job: runningJob, output: 'running tests', truncated: false },
-    })
-    render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: withOutput } })
-    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-
-    expect(within(dialog).getByLabelText('Output').textContent).toContain('running tests')
-    expect(within(dialog).queryByRole('button', { name: /Collapse output|Expand output/ })).toBeNull()
-  })
-
-  it('shows Stop only for a running selected agent on Agentes/Actividad and never on Trabajos (S3/L3)', async () => {
+  it('shows Stop only for a running selected agent on Agentes and Actividad (S3/L3)', async () => {
     resetTauriMock()
     setHandler('dispatch_intent', () => viewState())
     render(AgentsDialog, { props: { open: true, helpers: HELPERS, panel: PANEL } })
@@ -311,68 +252,10 @@ describe('the Agents modal', () => {
     // Selecting the running h1 opens Actividad with Stop shown again.
     await fireEvent.click(within(dialog).getByRole('button', { name: /verify changes tree viewer/ }))
     expect(within(dialog).getByRole('button', { name: 'Stop' })).toBeTruthy()
-
-    // Trabajos never shows Detener, even with a running agent selected, and
-    // never asks to stop that agent.
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
     const stoppedHelpers = handlerArgs('dispatch_intent').filter(
       (args) => (args.intent as { type?: string }).type === 'StopHelper',
     )
     expect(stoppedHelpers).toHaveLength(1)
-  })
-
-  it('cancels the selected running job from the job detail header only when cancel_job is advertised (S3/L3)', async () => {
-    resetTauriMock()
-    setHandler('dispatch_intent', () => viewState())
-    setHandler('cancel_job', () => ({
-      id: 'j1',
-      label: 'cargo test',
-      status: 'stopped',
-      started_at: NOW - 1_000,
-      ended_at: NOW,
-      exit_code: null,
-    }))
-    const runningPanel = panelView({
-      jobs: {
-        jobs: [
-          {
-            id: 'j1',
-            label: 'cargo test',
-            status: 'running',
-            started_at: NOW - 1_000,
-            ended_at: null,
-            exit_code: null,
-          },
-        ],
-      },
-      jobs_can_cancel: true,
-    })
-    const { rerender } = render(AgentsDialog, {
-      props: { open: true, helpers: HELPERS, panel: runningPanel },
-    })
-    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-
-    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
-    const stopJob = within(dialog).getByRole('button', { name: 'Stop job' })
-    expect(stopJob.getAttribute('title')).toBe('Stop job')
-    await fireEvent.click(stopJob)
-    expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }])
-    expect(
-      handlerArgs('dispatch_intent').some(
-        (args) => (args.intent as { type?: string }).type === 'StopHelper',
-      ),
-    ).toBe(false)
-
-    // A child that does not advertise cancel_job draws no cancel control.
-    await rerender({
-      open: true,
-      helpers: HELPERS,
-      panel: panelView({ ...runningPanel, jobs_can_cancel: false }),
-    })
-    expect(within(dialog).queryByRole('button', { name: 'Stop job' })).toBeNull()
-    expect(within(dialog).queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
   it('filters the agents by status and restores them with All', async () => {
@@ -407,13 +290,29 @@ describe('the Agents modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Agents' })
     expect(within(dialog).getByText('No agents in this chat')).toBeTruthy()
 
-    await fireEvent.click(within(dialog).getByRole('tab', { name: 'Jobs' }))
-    expect(within(dialog).getByText('No background jobs in this chat')).toBeTruthy()
-
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalled()
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Close agents' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('the Agents modal keeps a coherent height across tabs (ui-polish S5)', () => {
+  it('pins the Agents modal to the shared view-modal height instead of sizing to content', () => {
+    const modal = ruleIn(APP_CSS, '.dlg.view-modal.agents-wide')
+
+    expect(modal).toContain('height: min(680px, calc(100vh - 48px))')
+    expect(modal).toContain('max-height: calc(100vh - 48px)')
+    expect(modal).not.toContain('height: auto')
+  })
+
+  it('lets every tab body fill the card and scroll inside it', () => {
+    const body = ruleIn(APP_CSS, '.ag-body')
+
+    expect(body).toContain('flex: 1 1 0')
+    expect(body).toContain('min-height: 0')
+    expect(body).not.toContain('max-height')
+    expect(ruleIn(APP_CSS, '.dlg.view-modal.agents-wide .vm-body')).toContain('flex: 1 1 0')
   })
 })

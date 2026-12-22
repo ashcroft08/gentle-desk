@@ -21,8 +21,8 @@
     helpers = null,
     jobs = null,
     review = null,
+    jobsCanCancel = false,
     onOpenAgents = () => {},
-    onOpenJob = () => {},
     onOpenActivity = () => {},
   }: {
     /** The chat's helpers, as Rust pushes them, or `null` before any frame. */
@@ -31,10 +31,10 @@
     jobs?: Job[] | null
     /** The chat's review-mode slice, or `null` when none was reported. */
     review?: Review | null
+    /** Whether the child advertises `cancel_job` for the jobs popover. */
+    jobsCanCancel?: boolean
     /** Opens the Agents modal from the helpers card's button. */
     onOpenAgents?: () => void
-    /** Opens one job's detail from the jobs card. */
-    onOpenJob?: (id: string) => void
     /** Opens one helper's activity tab in the Agents modal. */
     onOpenActivity?: (id: string) => void
   } = $props()
@@ -120,21 +120,21 @@
       </span>
     {/if}
 
-    {#if jobs !== null && jobList.length > 0}
+    {#if jobs !== null && runningJobs > 0}
       <span class="chip-wrap">
         <button
           type="button"
           class="chip-btn"
           aria-haspopup="dialog"
           aria-expanded={open === 'jobs'}
-          aria-label={`${copy.jobsTitle}: ${copy.jobsChip(runningJobs, jobList.length)}`}
+          aria-label={`${copy.jobsTitle}: ${copy.jobsChip(runningJobs)}`}
           onclick={() => toggle('jobs')}
         >
           <Icon name="activity" size={13} />
-          <span>{copy.jobsChip(runningJobs, jobList.length)}</span>
+          <span>{copy.jobsChip(runningJobs)}</span>
         </button>
         {#if open === 'jobs'}
-          <JobsPopover {jobList} {now} {runningJobs} onOpenJob={(id) => { open = null; onOpenJob(id) }} />
+          <JobsPopover {jobList} {now} canCancel={jobsCanCancel} />
         {/if}
       </span>
     {/if}

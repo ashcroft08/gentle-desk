@@ -12,6 +12,9 @@ import { adoptLanguage } from '../i18n/language.svelte'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { helperRow, helpersPanel } from '../test-support/helpers'
 import WorkingLine from './WorkingLine.svelte'
+import JobsPopover from './JobsPopover.svelte'
+import JOBS_POPOVER from './JobsPopover.svelte?raw'
+import HELPERS_POPOVER from './HelpersPopover.svelte?raw'
 
 vi.mock('@tauri-apps/api/core', () => import('../test-support/tauri-mock').then((m) => m.coreModule()))
 vi.mock('@tauri-apps/api/event', () => import('../test-support/tauri-mock').then((m) => m.eventModule()))
@@ -45,6 +48,13 @@ const REVIEW: Review = {
   clone: 'enabled',
 }
 
+/** The body of the rule whose selector is `selector`, in `sheet`. */
+function ruleIn(sheet: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = sheet.match(new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  return match?.[1] ?? ''
+}
+
 beforeEach(() => {
   resetTauriMock()
   setHandler('dispatch_intent', () => viewState())
@@ -58,9 +68,14 @@ afterEach(() => {
 })
 
 describe('the status row chips', () => {
-  it('draws helpers and jobs counts, with no chip when a slice is absent', () => {
+  it('draws helpers and running jobs counts, with no chip when a slice is absent', () => {
     const { container } = render(WorkingLine, {
-      props: { mark: null, chatId: 'c1', helpers: HELPERS, jobs: [job()] },
+      props: {
+        mark: null,
+        chatId: 'c1',
+        helpers: HELPERS,
+        jobs: [job({ status: 'running', ended_at: null })],
+      },
     })
     expect(container.querySelector('.work-chips')?.textContent).toContain('0/1')
 
@@ -69,6 +84,13 @@ describe('the status row chips', () => {
     const jobs = buttons.find((button) => /Background jobs/.test(button.getAttribute('aria-label') ?? ''))
     expect(helpers).toBeTruthy()
     expect(jobs).toBeTruthy()
+    expect(jobs?.getAttribute('aria-label')).toBe('Background jobs: 1 running')
+    expect(jobs?.textContent).toContain('1 running')
+    cleanup()
+
+    // Finished jobs alone draw no chip: the row reflects running jobs only (S3).
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', jobs: [job()] } })
+    expect(screen.queryByRole('button', { name: /Background jobs/ })).toBeNull()
     cleanup()
 
     render(WorkingLine, { props: { mark: null, chatId: 'c1', helpers: null, jobs: null } })
@@ -93,24 +115,92 @@ describe('the status row chips', () => {
     expect(screen.queryByRole('dialog', { name: 'Helpers' })).toBeNull()
   })
 
-  it('opens the jobs popover with its list and opens a clicked job', async () => {
-    const onOpenJob = vi.fn()
-    render(WorkingLine, { props: { mark: null, chatId: 'c1', jobs: [job()], onOpenJob } })
+  it('opens the jobs popover listing only running jobs, never as navigation buttons', async () => {
+    const running = job({ status: 'running', ended_at: null })
+    const finished = job({ id: 'j2', label: 'finished job', status: 'exited' })
+    render(WorkingLine, {
+      props: { mark: null, chatId: 'c1', jobs: [running, finished] },
+    })
 
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
     const pop = screen.getByRole('dialog', { name: 'Background jobs' })
-    expect(pop.textContent).toContain('0/1')
+    expect(pop.textContent).toContain('1 running')
     expect(pop.textContent).toContain('Tauri dev app with composer redesign')
-    expect(pop.textContent).toContain('exited')
-    expect(pop.textContent).toContain('24m 59s')
+    expect(pop.textContent).toContain('running')
+    expect(pop.textContent).not.toContain('finished job')
+    // A job card is no longer a navigation button (S1/S3).
+    expect(within(pop).queryByRole('button', { name: /Tauri dev app/ })).toBeNull()
+  })
 
-    await fireEvent.click(screen.getByRole('button', { name: /Tauri dev app/ }))
-    expect(onOpenJob).toHaveBeenCalledWith('j1')
-    expect(screen.queryByRole('dialog', { name: 'Background jobs' })).toBeNull()
+  it('shows the running job status and elapsed time and a quiet empty line (S2)', async () => {
+    const running = job({ status: 'running', ended_at: null })
+    const { rerender, container } = render(JobsPopover, {
+      props: { jobList: [running], now: 1_501_000, canCancel: false },
+    })
+    expect(container.textContent).toContain('Tauri dev app with composer redesign')
+    expect(container.textContent).toContain('running \u00b7 25m 00s')
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+
+    // A slice with no running job draws the quiet empty line and no cards.
+    await rerender({
+      jobList: [job({ status: 'exited' })],
+      now: 1_501_000,
+      canCancel: true,
+    })
+    expect(container.textContent).toContain('No background jobs running in this chat')
+    expect(container.textContent).not.toContain('Tauri dev app with composer redesign')
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+  })
+
+  it('cancels a running job only when the child advertises cancel_job (S2)', async () => {
+    setHandler('cancel_job', () => job({ status: 'stopped', ended_at: 1_500_000 }))
+    const running = job({ status: 'running', ended_at: null })
+    render(WorkingLine, {
+      props: { mark: null, chatId: 'c1', jobs: [running], jobsCanCancel: true },
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
+    const pop = screen.getByRole('dialog', { name: 'Background jobs' })
+    const cancel = within(pop).getByRole('button', { name: 'Stop job' })
+    expect(cancel.getAttribute('title')).toBe('Stop job')
+    await fireEvent.click(cancel)
+    await waitFor(() => expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }]))
+    expect(
+      handlerArgs('dispatch_intent').some(
+        (args) => (args.intent as { type?: string }).type === 'StopHelper',
+      ),
+    ).toBe(false)
+    cleanup()
+
+    // A child that does not advertise cancel_job draws no cancel control.
+    render(WorkingLine, {
+      props: { mark: null, chatId: 'c1', jobs: [running], jobsCanCancel: false },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
+    expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull()
+  })
+
+  it('speaks English and Spanish for the jobs popover and its cancel control (S2)', async () => {
+    adoptLanguage('es')
+    const running = job({ status: 'running', ended_at: null })
+    render(WorkingLine, {
+      props: { mark: null, chatId: 'c1', jobs: [running], jobsCanCancel: true },
+    })
+    await fireEvent.click(screen.getByRole('button', { name: /Trabajos en segundo plano/ }))
+    const pop = screen.getByRole('dialog', { name: 'Trabajos en segundo plano' })
+    const cancel = within(pop).getByRole('button', { name: 'Detener trabajo' })
+    expect(cancel.getAttribute('title')).toBe('Detener trabajo')
+    cleanup()
+
+    render(JobsPopover, { props: { jobList: [job()], now: 1_501_000, canCancel: false } })
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'No hay trabajos en curso en este chat',
+    )
   })
 
   it('closes the popover on Escape and on a click outside', async () => {
-    render(WorkingLine, { props: { mark: null, chatId: 'c1', jobs: [job()] } })
+    const running = job({ status: 'running', ended_at: null })
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', jobs: [running] } })
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
     await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -118,6 +208,16 @@ describe('the status row chips', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
     await fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('the job and helper popover lists scroll instead of crushing their cards', () => {
+  it('stops the jobs popover list from shrinking its cards', () => {
+    expect(ruleIn(JOBS_POPOVER, '.pop-list > :global(*)')).toContain('flex: none')
+  })
+
+  it('stops the helpers popover list from shrinking its cards', () => {
+    expect(ruleIn(HELPERS_POPOVER, '.pop-list > :global(*)')).toContain('flex: none')
   })
 })
 

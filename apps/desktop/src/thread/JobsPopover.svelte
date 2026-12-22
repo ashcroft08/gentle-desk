@@ -1,52 +1,68 @@
 <script lang="ts">
-  // The background-jobs popover over the composer status row
-  // (shell-rail-pickers-modal S1): each job's label, status and elapsed time.
+  // The background-jobs popover over the composer status row (shell-rail-pickers-modal
+  // S1; jobs-popover-only S2): the single jobs surface. It lists ONLY running jobs
+  // - each card with its status dot, label and status · elapsed time - and a
+  // cancel button per job when the chat's child advertises `cancel_job`. No output
+  // tail is shown anywhere, and cards are not navigation buttons.
   import type { PanelJobView_Serialize as Job } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
-  import { elapsed, span } from '../panel/format'
+  import { cancelJob, jobTime } from '../panel/agents-view'
   import { jobTone } from './chips-view'
   import { chipsCopy } from './chips-copy'
 
   let {
     jobList,
     now,
-    runningJobs,
-    onOpenJob = () => {},
+    canCancel = false,
   }: {
     jobList: Job[]
     now: number
-    runningJobs: number
-    onOpenJob?: (id: string) => void
+    /** Whether the chat's child advertises `cancel_job` (PanelView). */
+    canCancel?: boolean
   } = $props()
 
   const copy = $derived(chipsCopy(language.current))
+  const running = $derived(jobList.filter((job) => job.status === 'running'))
 
-  function jobTime(job: Job): string | null {
-    const at = span(job.started_at ?? null, job.ended_at ?? null, now)
-    return at === null ? null : elapsed(at.ms)
+  function jobMeta(job: Job): string {
+    const time = jobTime(job, now, '')
+    const status = copy.jobMeta(job.status)
+    return time === '' ? status : `${status} · ${time}`
   }
 </script>
 
 <div class="chips-pop jobs-pop" role="dialog" aria-label={copy.jobsTitle}>
   <header class="pop-head">
     <span class="pop-title"><Icon name="activity" size={14} /><span>{copy.jobsTitle}</span></span>
-    <span class="pop-count">{copy.jobsChip(runningJobs, jobList.length)}</span>
+    <span class="pop-count">{copy.jobsChip(running.length)}</span>
   </header>
-  <div class="pop-list">
-    {#each jobList as job (job.id)}
-      <button type="button" class="job-card" onclick={() => onOpenJob(job.id)}>
-        <p class="helper-top">
+  {#if running.length === 0}
+    <p class="pop-empty">{copy.noRunningJobs}</p>
+  {:else}
+    <div class="pop-list">
+      {#each running as job (job.id)}
+        <div class="job-card">
           <span class="dot {jobTone(job.status)}" aria-hidden="true"></span>
-          <span class="helper-name">{job.label}</span>
-          <span class="helper-status {jobTone(job.status)}">{copy.jobMeta(job.status)}</span>
-        </p>
-        {#if jobTime(job) !== null}
-          <p class="job-time">{jobTime(job)}</p>
-        {/if}
-      </button>
-    {/each}
-  </div>
+          <span class="job-main">
+            <span class="helper-name">{job.label}</span>
+            <span class="job-meta">{jobMeta(job)}</span>
+          </span>
+          {#if canCancel}
+            <button
+              type="button"
+              class="job-cancel"
+              aria-label={copy.stopJob}
+              title={copy.stopJob}
+              onclick={() => void cancelJob(job.id)}
+            >
+              <Icon name="stop" size={11} />
+            </button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -92,6 +108,12 @@
     font-size: 11px;
   }
 
+  .pop-empty {
+    margin: 4px 2px 0;
+    color: var(--faint);
+    font-size: 12px;
+  }
+
   .pop-list {
     display: flex;
     flex-direction: column;
@@ -105,30 +127,27 @@
   .pop-list > :global(*) { flex: none; }
 
   .job-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
+    min-width: 0;
     padding: 8px 10px;
     border-radius: 10px;
     background: var(--surface2);
     border: 1px solid var(--border);
-    color: inherit;
-    font: inherit;
     text-align: left;
-    cursor: pointer;
   }
-  .job-card:hover { background: var(--surface2); }
-  .job-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-  .helper-top {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
+  .job-main {
+    flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .helper-name {
-    flex: 1;
-    min-width: 0;
     color: var(--text);
     font-size: 12.5px;
     font-weight: 600;
@@ -137,31 +156,30 @@
     white-space: nowrap;
   }
 
-  .helper-status {
-    flex: none;
-    font-size: 11px;
+  .job-meta {
     color: var(--muted);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .helper-status.done,
-  .dot.done {
-    color: var(--success);
+  .job-cancel {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface2);
+    color: var(--text);
+    cursor: pointer;
   }
-
-  .helper-status.running,
-  .dot.running {
-    color: var(--accent);
-  }
-
-  .helper-status.failed,
-  .dot.failed {
-    color: var(--danger);
-  }
-
-  .helper-status.waiting,
-  .dot.waiting {
-    color: var(--warning);
-  }
+  .job-cancel:hover { background: color-mix(in srgb, var(--danger) 14%, var(--surface2)); }
+  .job-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   .dot {
     flex: none;
@@ -171,12 +189,19 @@
     background: currentColor;
   }
 
-  .job-time {
-    margin: 4px 0 0 12px;
-    color: var(--muted);
-    font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .dot.done {
+    color: var(--success);
+  }
+
+  .dot.running {
+    color: var(--accent);
+  }
+
+  .dot.failed {
+    color: var(--danger);
+  }
+
+  .dot.waiting {
+    color: var(--warning);
   }
 </style>

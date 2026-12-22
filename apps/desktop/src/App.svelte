@@ -74,13 +74,7 @@
   // open as modal dialogs and the selected agent's thread opens in a lateral
   // drawer. Neither state is Rust's, so both survive a push and a chat switch.
   const surfaces = createViewSurfaces()
-  /** The job whose detail the Agents modal opens on (from the jobs popover). */
-  let jobFocusId = $state<string | null>(null)
   let activityFocusId = $state<string | null>(null)
-  function openJob(id: string): void {
-    jobFocusId = id
-    shell.state.agentsOpen = true
-  }
   function openActivity(id: string): void {
     activityFocusId = id
     void dispatchIntent({ type: 'SelectHelper', data: { helper_id: id } })
@@ -198,7 +192,7 @@
           <!-- One pair per line: the header's props are a list, not a paragraph. -->
           <ChatHeader title={chat.title ?? ''} collapsed={shell.sidebarCollapsed} onToggleSidebar={shell.toggleSidebar} onRename={renameChat} canRename={chat.chat !== null} />
           <!-- One tree for both faces of a chat: never a second composer. -->
-          <ChatPane chat={chat} thread={model} visible={true} bind:scrollTop={threadScroll} onOpenAgents={shell.openAgents} onOpenJob={openJob} onOpenActivity={openActivity} onOpenFile={shell.openInPanel} />
+          <ChatPane chat={chat} thread={model} visible={true} bind:scrollTop={threadScroll} onOpenAgents={shell.openAgents} onOpenActivity={openActivity} onOpenFile={shell.openInPanel} />
         </div>
         {#if openFile !== null}
           <!-- The workspace file preview, opened from Cambios (changes-tree-viewer T3):
@@ -232,10 +226,9 @@
 </div>
 {#if model.chat !== null}
   <!-- The Agents modal: picking an agent opens its thread in the lateral drawer. -->
-  <AgentsDialog bind:open={shell.state.agentsOpen} helpers={chat.helpers} panel={chat.panel} focusJob={jobFocusId} focusActivity={activityFocusId} helperThread={chat.helperThread} onSelectHelper={(id) => {
+  <AgentsDialog bind:open={shell.state.agentsOpen} helpers={chat.helpers} panel={chat.panel} focusActivity={activityFocusId} helperThread={chat.helperThread} onSelectHelper={(id) => {
     void dispatchIntent({ type: 'SelectHelper', data: { helper_id: id } })
   }} onClose={() => {
-    jobFocusId = null
     activityFocusId = null
   }} />
 {/if}

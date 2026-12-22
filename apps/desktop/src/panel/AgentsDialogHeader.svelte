@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Agents modal header (icon, title, summary, close) and its three tabs;
+  // The Agents modal header (icon, title, summary, close) and its two tabs;
   // split out of AgentsDialog to keep that component under the 200-line cap.
   import { language } from '../i18n/language.svelte'
   import Icon from '../icons/Icon.svelte'
@@ -12,8 +12,8 @@
     onClose = () => {},
   }: {
     summary: string
-    tab: 'agents' | 'activity' | 'jobs'
-    onTab?: (next: 'agents' | 'activity' | 'jobs') => void
+    tab: 'agents' | 'activity'
+    onTab?: (next: 'agents' | 'activity') => void
     onClose?: () => void
   } = $props()
 
@@ -32,7 +32,7 @@
 </header>
 
 <div class="ag-tabs" role="tablist" aria-label={copy.tabsLabel}>
-  {#each (['agents', 'activity', 'jobs'] as const) as entry (entry)}
+  {#each (['agents', 'activity'] as const) as entry (entry)}
     <button
       type="button"
       role="tab"

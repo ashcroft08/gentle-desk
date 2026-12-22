@@ -13,12 +13,12 @@
 // Composer.dock.test.ts read theirs, and the feel is reported as unverified.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import type { ViewState_Serialize } from '../contract/bindings'
 import { APP_CSS } from '../styles/sheet'
 import { setLanguage } from '../i18n/language.svelte'
 import { mediaWindow } from '../test-support/media'
-import { panelView } from '../test-support/panel'
+import { jobView, jobsView, panelView } from '../test-support/panel'
 import { handlerArgs, resetTauriMock, setHandler, viewState } from '../test-support/tauri-mock'
 import { threadOf } from '../thread/view'
 import ChatPane from './ChatPane.svelte'
@@ -266,6 +266,41 @@ describe('the review-mode slice in the status row (ui-polish S2)', () => {
     })
 
     expect(screen.queryByRole('button', { name: /Review mode/ })).toBeNull()
+  })
+})
+
+describe('the background jobs popover wiring (jobs-popover-only S2)', () => {
+  it('passes jobs and jobs_can_cancel down and cancels through cancel_job', async () => {
+    setHandler('cancel_job', () => jobView('j1', { status: 'stopped', ended_at: 2_000 }))
+    const job = jobView('j1', {
+      label: 'cargo test --workspace',
+      status: 'running',
+      started_at: 1_000,
+      ended_at: null,
+    })
+    const { rerender } = render(ChatPane, {
+      props: slices({
+        foreground_chat: STORED,
+        items: ITEMS,
+        panel: panelView({ jobs: jobsView([job]), jobs_can_cancel: true }),
+      }),
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: /Background jobs/ }))
+    const pop = screen.getByRole('dialog', { name: 'Background jobs' })
+    expect(pop.textContent).toContain('cargo test --workspace')
+    await fireEvent.click(within(pop).getByRole('button', { name: 'Stop job' }))
+    await waitFor(() => expect(handlerArgs('cancel_job')).toEqual([{ jobId: 'j1', chatId: null }]))
+
+    // A child without cancel_job draws no cancel control.
+    await rerender(
+      slices({
+        foreground_chat: STORED,
+        items: ITEMS,
+        panel: panelView({ jobs: jobsView([job]), jobs_can_cancel: false }),
+      }),
+    )
+    expect(within(screen.getByRole('dialog', { name: 'Background jobs' })).queryByRole('button', { name: 'Stop job' })).toBeNull()
   })
 })
 
