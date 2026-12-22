@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src-tauri/src/settings/paths.rs
   - apps/desktop/src-tauri/tauri.conf.json
   - Cargo.toml
-verified: c49ee24
+verified: b095bbc
 status: current
 ---
 
