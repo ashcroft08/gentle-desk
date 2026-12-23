@@ -2193,6 +2193,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_default_holder_constructs_with_the_hub_fields_defaulted() {
+        let holder = AppStateHolder::default();
+
+        assert!(holder.hub_dir.lock().expect("hub_dir").is_none());
+        assert!(holder
+            .hub_forwarder
+            .lock()
+            .expect("hub_forwarder")
+            .is_none());
+        assert!(holder.hub_notices.lock().expect("hub_notices").is_empty());
+    }
+
     /// A holder with `FIRST` open and confirmed, ready for a turn's events.
     fn opened() -> (AppStateHolder, ChatId) {
         let holder = AppStateHolder::default();
