@@ -450,6 +450,20 @@ fn serve(
                 LINGER,
             );
         }
+        // The agent-to-hub moment report (phone-hub T4): a bounded body read
+        // without spending the phone's action budget.
+        Ok(route) if route.is_hub_moment() => {
+            let answer = action_answer(
+                &mut stream,
+                access,
+                peer,
+                &head,
+                &leftover,
+                &route,
+                Spend::None,
+            );
+            respond(&mut stream, &answer.bytes(), LINGER);
+        }
         // The actions of S6 P2 (T4) and `continue` are the routes that read a
         // bounded body and SPEND the action budget; Web Push's two writes also
         // read a bounded body (same length, deadline and connection bounds) but
@@ -490,6 +504,8 @@ enum Spend {
     /// One Web Push write (web-push S3, T3): the push writes' own bucket, 429
     /// when spent and never touching the actions' burst.
     Push,
+    /// A hub moment report (phone-hub T4): bounded body only, no app budget.
+    None,
 }
 
 /// Answer one action (S6 P2, T4) or push write (web-push S3, T3): the budget,
@@ -513,7 +529,7 @@ fn action_answer(
     let spent = match spend {
         Spend::Actions if !access.spend_action() => Some(Refusal::TooManyActions),
         Spend::Push if !access.spend_push_write() => Some(Refusal::TooManyPushes),
-        _ => None,
+        Spend::Actions | Spend::Push | Spend::None => None,
     };
     if let Some(refusal) = spent {
         return Response::refusal(&refusal);

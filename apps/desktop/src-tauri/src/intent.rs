@@ -73,7 +73,9 @@ pub fn to_intent(state: &gentle_app::AppState, intent: &UiIntent) -> Option<gent
         | UiIntent::GenerateHubAgentToken
         | UiIntent::ClearHubAgentToken
         | UiIntent::AddHubMachine { .. }
-        | UiIntent::RemoveHubMachine { .. } => return None,
+        | UiIntent::RemoveHubMachine { .. }
+        | UiIntent::SaveHubClient { .. }
+        | UiIntent::ClearHubClient => return None,
         // The clipboard is the shell's own (`clipboard::copy_off_thread`, the
         // same seam the thread's Copy writes through), so the command layer
         // answers it before asking this.

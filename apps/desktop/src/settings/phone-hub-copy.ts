@@ -10,6 +10,13 @@ export interface PhoneHubCopy {
   generateToken: string
   clearToken: string
   tokenHint: string
+  clientTitle: string
+  clientHint: string
+  clientUrlLabel: string
+  saveClient: string
+  clearClient: string
+  clientConnected: string
+  clientDisconnected: string
   hubTitle: string
   hubHint: string
   emptyMachines: string
@@ -31,8 +38,17 @@ const ENGLISH: PhoneHubCopy = {
   generateToken: 'Generate pairing token',
   clearToken: 'Clear',
   tokenHint: "Paste this token in the hub's Add machine form.",
+  clientTitle: 'Report to a hub',
+  clientHint:
+    'When this computer is paired as an agent, save the hub events URL so finished replies reach the hub and its phone notifications.',
+  clientUrlLabel: 'Hub events URL',
+  saveClient: 'Save',
+  clearClient: 'Clear',
+  clientConnected: 'Connected to a hub',
+  clientDisconnected: 'Not connected to a hub',
   hubTitle: 'Paired machines',
-  hubHint: 'This computer works as the hub for these machines.',
+  hubHint:
+    'This computer works as the hub for these machines and sends the phone notifications for their finished replies.',
   emptyMachines: 'No machines are paired yet.',
   online: 'Online',
   offline: 'Offline',
@@ -52,8 +68,17 @@ const SPANISH: typeof ENGLISH = {
   generateToken: 'Generar token de emparejamiento',
   clearToken: 'Borrar',
   tokenHint: 'Pega este token en el formulario Agregar máquina del hub.',
+  clientTitle: 'Informar a un hub',
+  clientHint:
+    'Cuando esta computadora está emparejada como agente, guarda la URL de eventos del hub para que sus respuestas terminadas lleguen al hub y a las notificaciones del teléfono.',
+  clientUrlLabel: 'URL de eventos del hub',
+  saveClient: 'Guardar',
+  clearClient: 'Borrar',
+  clientConnected: 'Conectada a un hub',
+  clientDisconnected: 'Sin conexión con un hub',
   hubTitle: 'Máquinas emparejadas',
-  hubHint: 'Esta computadora funciona como hub para estas máquinas.',
+  hubHint:
+    'Esta computadora funciona como hub para estas máquinas y envía las notificaciones del teléfono cuando terminan sus respuestas.',
   emptyMachines: 'Todavía no hay máquinas emparejadas.',
   online: 'En línea',
   offline: 'Sin conexión',

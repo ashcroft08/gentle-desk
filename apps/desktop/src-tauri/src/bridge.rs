@@ -1671,6 +1671,8 @@ impl AppStateHolder {
                 token,
             } => Some(self.add_hub_machine(name, base_url, token)),
             UiIntent::RemoveHubMachine { id } => Some(self.remove_hub_machine(id)),
+            UiIntent::SaveHubClient { events_url } => Some(self.save_hub_client(events_url)),
+            UiIntent::ClearHubClient => Some(self.clear_hub_client()),
             UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => {
                 Some(self.push_view())
             }

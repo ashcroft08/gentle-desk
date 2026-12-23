@@ -3664,6 +3664,17 @@ export type PhoneView_Deserialize = {
 	 *  remains without the URL.
 	 */
 	hub_machines?: PhoneHubMachineView_Deserialize[],
+	/**
+	 *  Whether this machine is connected to a hub as an agent (phone-hub T4):
+	 *  a valid owner-only `hub-client.json` exists and its token is usable. The
+	 *  pairing token itself never travels in the view.
+	 */
+	hub_client_connected?: boolean,
+	/**
+	 *  The hub events URL this agent reports finished replies to (phone-hub
+	 *  T4), when connected; `None` otherwise. Never the pairing token.
+	 */
+	hub_client_url?: string | null,
 };
 
 /**
@@ -3750,6 +3761,17 @@ export type PhoneView_Serialize = {
 	 *  remains without the URL.
 	 */
 	hub_machines?: PhoneHubMachineView_Serialize[],
+	/**
+	 *  Whether this machine is connected to a hub as an agent (phone-hub T4):
+	 *  a valid owner-only `hub-client.json` exists and its token is usable. The
+	 *  pairing token itself never travels in the view.
+	 */
+	hub_client_connected?: boolean,
+	/**
+	 *  The hub events URL this agent reports finished replies to (phone-hub
+	 *  T4), when connected; `None` otherwise. Never the pairing token.
+	 */
+	hub_client_url?: string | null,
 };
 
 /**  How one provider's `auth check` stands: the four states the shell reports. */
@@ -5427,6 +5449,24 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
 	id: string,
 } } | 
 /**
+ *  Connect this machine to a hub as an agent (phone-hub T4): validate the
+ *  hub events URL, copy this machine's own pairing token (the value
+ *  `hub-agent-token` holds) beside it in the owner-only `hub-client.json`
+ *  and refresh the slice with [`PhoneView::hub_client_connected`] and
+ *  [`PhoneView::hub_client_url`]. Without an agent token, an invalid URL or
+ *  an invalid existing file, a localized typed notice is pushed and storage
+ *  is left untouched.
+ */
+{ type: "SaveHubClient"; data: {
+	events_url: string,
+} } | 
+/**
+ *  Disconnect this machine from its hub (phone-hub T4): remove
+ *  `hub-client.json`; an absent file is a successful no-op. The pairing
+ *  token is left alone.
+ */
+{ type: "ClearHubClient" } | 
+/**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone
  *  opens.
@@ -6235,6 +6275,24 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
 { type: "RemoveHubMachine"; data: {
 	id: string,
 } } | 
+/**
+ *  Connect this machine to a hub as an agent (phone-hub T4): validate the
+ *  hub events URL, copy this machine's own pairing token (the value
+ *  `hub-agent-token` holds) beside it in the owner-only `hub-client.json`
+ *  and refresh the slice with [`PhoneView::hub_client_connected`] and
+ *  [`PhoneView::hub_client_url`]. Without an agent token, an invalid URL or
+ *  an invalid existing file, a localized typed notice is pushed and storage
+ *  is left untouched.
+ */
+{ type: "SaveHubClient"; data: {
+	events_url: string,
+} } | 
+/**
+ *  Disconnect this machine from its hub (phone-hub T4): remove
+ *  `hub-client.json`; an absent file is a successful no-op. The pairing
+ *  token is left alone.
+ */
+{ type: "ClearHubClient" } | 
 /**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone

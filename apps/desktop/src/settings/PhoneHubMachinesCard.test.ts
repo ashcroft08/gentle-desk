@@ -85,6 +85,8 @@ describe('the paired machines card', () => {
     expect(panel.textContent).toContain('Desktop')
     expect(panel.textContent).toContain(EN.offline)
     expect(panel.textContent).toContain(EN.lastSeen('2m'))
+    expect(panel.textContent).toContain(EN.hubHint)
+    expect(EN.hubHint).toContain('notifications')
 
     const removes = within(panel).getAllByRole('button', { name: EN.removeMachine })
     expect(removes).toHaveLength(2)

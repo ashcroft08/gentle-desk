@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 
 use super::head::Head;
 use super::hub_agent::HUB_PATH_PREFIX;
-use super::prefix::write_atomic;
+use super::prefix::{constant_time_eq, write_atomic};
 use super::response::Response;
 
 /// The longest display name the directory accepts.
@@ -240,6 +240,14 @@ pub trait HubDirectory: Send + Sync {
 
     /// Resolve one opaque id to its callable target at `now`.
     fn resolve(&self, id: &MachineId, now: Timestamp) -> Result<HubTarget, HubLookupError>;
+
+    /// The display name of the paired machine whose stored pairing token equals
+    /// `token` in constant time, or `None` for an unknown token. The default is
+    /// no machine, so a directory that is not the production registry admits
+    /// nothing on the hub events entry point unless it opt in.
+    fn machine_for_token(&self, _token: &str) -> Option<String> {
+        None
+    }
 }
 
 /// One forwarded request as the transport seam sees it. `Debug` never reveals
@@ -722,6 +730,23 @@ impl HubDirectory for FileHubDirectory {
             online: is_online(machine.last_seen, now),
         })
     }
+
+    fn machine_for_token(&self, token: &str) -> Option<String> {
+        let machines = self.load().ok()?;
+        let mut matched = None;
+        for machine in machines {
+            if !machine.paired {
+                continue;
+            }
+            let Some(stored) = machine.token else {
+                continue;
+            };
+            if constant_time_eq(stored.expose(), token) && matched.is_none() {
+                matched = Some(machine.name);
+            }
+        }
+        matched
+    }
 }
 
 /// The production [`HubForwarder`]: the app's existing blocking reqwest client
@@ -884,6 +909,12 @@ impl HubProxy {
             forwarder,
             timeout: self.timeout,
         }
+    }
+
+    /// The display name of the paired machine whose stored token equals `token`
+    /// in constant time, or `None`.
+    pub fn machine_for_token(&self, token: &str) -> Option<String> {
+        self.directory.machine_for_token(token)
     }
 
     /// `GET api/machines`: the paired machines' public view model as a JSON

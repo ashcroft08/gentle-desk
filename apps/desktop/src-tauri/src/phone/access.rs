@@ -170,10 +170,11 @@ use super::diagram::Diagram;
 use super::files;
 use super::head::Head;
 use super::hub_agent::{is_hub_path, HubAuth, HUB_PATH_PREFIX};
+use super::hub_events::{self, is_hub_events_path, HUB_MOMENT_MAX_BODY_BYTES};
 use super::hub_proxy::{HubDirectory, HubForwarder, HubProxy};
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
-use super::push::{PushError, PushStore};
+use super::push::{HttpTransport, Moment, MomentKind, PushError, PushSender, PushStore};
 use super::refusal::Refusal;
 use super::response::Response;
 use super::saved::{self, Saved};
@@ -220,6 +221,9 @@ pub enum Route {
     /// `api/m/<machine-id>/<rest>`: one paired machine's agent surface, proxied
     /// with that machine's pairing token and a bounded deadline (ADR 0006, T3).
     MachineProxy { method: String, target: String },
+    /// `POST /hub-events/v1/moment`: one paired agent's finished-reply report
+    /// (ADR 0006, T4), carrying the display name the hub registry vouches for.
+    HubMoment { machine: String },
     /// `GET /<prefix>/api/saved`: the stored sessions the app does not hold open
     /// (phone-sessions S1), optionally filtered to one workspace by `workspace`
     /// (S8), searched by `q` over every stored session and paged by `offset`
@@ -408,6 +412,7 @@ impl Route {
             | Self::SettingsAction(_)
             | Self::Machines
             | Self::MachineProxy { .. }
+            | Self::HubMoment { .. }
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -459,6 +464,13 @@ impl Route {
         matches!(self, Self::PushSubscribe | Self::PushUnsubscribe)
     }
 
+    /// Whether this route is the agent-to-hub moment report (phone-hub T4): a
+    /// bounded JSON write of its own, independent of the phone actions' budget
+    /// and of the phone's secret prefix.
+    pub fn is_hub_moment(&self) -> bool {
+        matches!(self, Self::HubMoment { .. })
+    }
+
     /// Which action this route is, `None` for every reading route.
     pub fn action(&self) -> Option<Kind> {
         match self {
@@ -500,6 +512,7 @@ impl Route {
             Self::Upload => MAX_UPLOAD_BODY_BYTES,
             Self::New => MAX_NEW_BODY_BYTES,
             Self::MachineProxy { target, .. } => proxy_body_limit(target, limits),
+            Self::HubMoment { .. } => HUB_MOMENT_MAX_BODY_BYTES,
             _ => limits.max_body_bytes,
         }
     }
@@ -546,6 +559,10 @@ pub struct Access {
     /// admission state built without one (every unit test that is not about
     /// push).
     push: Option<Arc<PushStore>>,
+    /// The hub's one push sender (phone-hub T4), shared with the service so the
+    /// hub-events endpoint uses the same transport seam and 429 backoff as the
+    /// agent's own moments.
+    push_sender: Arc<Mutex<Arc<PushSender>>>,
     /// Whether the `phone_push` config flag is ON. Shared with the service so a
     /// later toggle answers on the same running server without a restart.
     push_enabled: Arc<AtomicBool>,
@@ -591,6 +608,9 @@ impl Access {
             budget: Mutex::new(Budget::new(limits.action_burst)),
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
+            push_sender: Arc::new(Mutex::new(Arc::new(PushSender::new(Arc::new(
+                HttpTransport::new(),
+            ))))),
             push_enabled: Arc::new(AtomicBool::new(false)),
             hub_agent,
             hub,
@@ -639,6 +659,13 @@ impl Access {
     pub fn with_push(mut self, push: Arc<PushStore>, enabled: Arc<AtomicBool>) -> Self {
         self.push = Some(push);
         self.push_enabled = enabled;
+        self
+    }
+
+    /// Share the service's push sender with this admission (phone-hub T4), so
+    /// the hub-events endpoint sends through the same transport seam.
+    pub fn with_push_sender(mut self, sender: Arc<Mutex<Arc<PushSender>>>) -> Self {
+        self.push_sender = sender;
         self
     }
 
@@ -742,7 +769,9 @@ impl Access {
     /// body's type and its route's length bound. What survives all of them
     /// reaches a route.
     pub fn check(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
-        if is_hub_path(head.path()) {
+        if is_hub_events_path(head.path()) {
+            self.check_hub_events(peer, head)
+        } else if is_hub_path(head.path()) {
             self.check_hub(peer, head)
         } else {
             self.check_phone(peer, head)
@@ -768,6 +797,34 @@ impl Access {
         // The route is known before the body's bound is applied, so only the
         // upload route gets the larger one (phone-attachments S5, T2).
         let route = route(head.method(), head.path(), query_of(head), &prefix);
+        admission::route_body_length(head, &route, &self.limits)?;
+
+        Ok(route)
+    }
+
+    /// The agent-to-hub moment admission (ADR 0006, T4). The Bearer token is
+    /// authenticated against the hub's paired machine registry before any
+    /// tailnet read or host check, so a missing, malformed or unknown token is
+    /// always the phone's bare 404 and touches nothing. After authenticating,
+    /// the request passes the same loopback, Host, owner, content type and
+    /// route-bound layers as the phone.
+    pub fn check_hub_events(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
+        let Some(token) = hub_events::bearer_token(head) else {
+            return Err(Refusal::Prefix);
+        };
+        let Some(machine) = self.hub.machine_for_token(token) else {
+            return Err(Refusal::Prefix);
+        };
+        admission::peer(peer)?;
+
+        let facts = self.facts()?;
+        let hosts = Hosts::new(&facts.dns_name);
+
+        admission::host(head, &hosts)?;
+        admission::login(head, &facts.login)?;
+
+        admission::content_type(head)?;
+        let route = hub_events::route(head.method(), head.path(), query_of(head), machine)?;
         admission::route_body_length(head, &route, &self.limits)?;
 
         Ok(route)
@@ -856,6 +913,7 @@ impl Access {
             // An action answered here is an action whose body was never read, which
             // the server never does: the route's own method is what it is told.
             Ok(Route::Method)
+            | Ok(Route::HubMoment { .. })
             | Ok(Route::Send)
             | Ok(Route::Stop)
             | Ok(Route::Answer)
@@ -912,6 +970,7 @@ impl Access {
             }
         }
         match route {
+            Route::HubMoment { machine } => return self.hub_moment(&machine, body),
             Route::PushSubscribe => return self.push_subscribe(head, body),
             Route::PushUnsubscribe => return self.push_unsubscribe(body),
             _ => {}
@@ -993,6 +1052,36 @@ impl Access {
             return Response::not_found();
         };
         json(self.search.search(&path, query))
+    }
+
+    /// `POST /hub-events/v1/moment` (phone-hub T4): parse the strict bounded
+    /// body, and while this hub's phone push is on send ONE `done` moment to the
+    /// hub's own push subscriptions with the title naming the machine and the
+    /// chat. While push is off the answer is 200 and nothing is sent.
+    fn hub_moment(&self, machine: &str, body: &str) -> Response {
+        let chat_title = match hub_events::parse_moment(body) {
+            Ok(title) => title,
+            Err(refusal) => return Response::refusal(&refusal),
+        };
+        if !self.push_enabled() {
+            return Response::action(r#"{"ok":true}"#.to_owned());
+        }
+        let Some(store) = self.push.as_ref() else {
+            return Response::refusal(&Refusal::PushUnavailable);
+        };
+        let sender = lock(&self.push_sender).clone();
+        let moment = Moment {
+            kind: MomentKind::Done,
+            chat_id: String::new(),
+            title: format!("{machine}: {chat_title}"),
+            workspace: None,
+            message: None,
+        };
+        match sender.send_moment(store, &moment) {
+            Ok(()) => Response::action(r#"{"ok":true}"#.to_owned()),
+            Err(PushError::Invalid) => Response::refusal(&Refusal::Body),
+            Err(PushError::Storage(_)) => Response::refusal(&Refusal::PushUnavailable),
+        }
     }
 
     /// `GET api/push/key`: the VAPID public key as JSON, or the OFF/unavailable

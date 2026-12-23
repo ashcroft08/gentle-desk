@@ -49,12 +49,13 @@ use crate::contract::{
 };
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
-    accounts_of, clear_agent_token, generate_agent_token, probe_machine, read_agent_token,
-    save_agent_token, validate_machine_input, verify_machine, workspace, Action, Actor, Complaint,
-    ComposerIndex, FileHubDirectory, Files, HubForwarder, HubMachinesError, KnownWorkspace,
-    NewAttachment, NewModel, Open, Outcome, Refusal, ReqwestForwarder, SavedFiles, SavedIndex,
-    SavedIndexView, SavedSession, SettingsExport, SettingsRead, StoreOutcome, Topic, UploadKind,
-    WorkspaceIndex, HUB_MACHINES_FILE,
+    accounts_of, clear_agent_token, clear_hub_client as clear_hub_client_store, connect_hub_client,
+    generate_agent_token, probe_machine, read_agent_token, read_hub_client, save_agent_token,
+    save_hub_client as save_hub_client_store, validate_machine_input, verify_machine, workspace,
+    Action, Actor, Complaint, ComposerIndex, FileHubDirectory, Files, HubClientError, HubForwarder,
+    HubMachinesError, KnownWorkspace, NewAttachment, NewModel, Open, Outcome, Refusal,
+    ReqwestForwarder, SavedFiles, SavedIndex, SavedIndexView, SavedSession, SettingsExport,
+    SettingsRead, StoreOutcome, Topic, UploadKind, WorkspaceIndex, HUB_MACHINES_FILE,
 };
 use crate::settings::{FileRead, ProviderProbe, SettingsSeams};
 use crate::workspace_remove::CloseFirst;
@@ -2240,20 +2241,31 @@ impl AppStateHolder {
             Err(_) => return self.note_hub_error(hub_token_generate_failed(language)),
         };
         match save_agent_token(&dir, &token) {
-            Ok(()) => self.push_view(),
+            Ok(()) => {
+                // Keep a configured hub connection carrying the same token value
+                // (phone-hub T4): the token is the one from hub-agent-token.
+                if let Some(existing) = read_hub_client(&dir) {
+                    let _ = save_hub_client_store(&dir, &existing.events_url, &token);
+                }
+                self.push_view()
+            }
             Err(_) => self.note_hub_error(hub_token_save_failed(language)),
         }
     }
 
     /// Clear this machine's hub agent pairing token (phone-hub T5b): the agent
     /// entry point stops admitting the old token and the slice says `None`.
+    /// A configured hub connection depends on that token, so it is cleared too.
     pub fn clear_hub_agent_token(&self) -> ViewState {
         let language = self.language();
         let Some(dir) = self.hub_dir() else {
             return self.note_hub_error(hub_no_folder(language));
         };
         match clear_agent_token(&dir) {
-            Ok(()) => self.push_view(),
+            Ok(()) => {
+                let _ = clear_hub_client_store(&dir);
+                self.push_view()
+            }
             Err(_) => self.note_hub_error(hub_token_clear_failed(language)),
         }
     }
@@ -2325,6 +2337,35 @@ impl AppStateHolder {
         }
     }
 
+    /// Connect this machine to a hub as an agent (phone-hub T4): validate the
+    /// events URL and copy this machine's own pairing token into the owner-only
+    /// `hub-client.json`, then re-emit the slice. Any refusal pushes a localized
+    /// typed notice and leaves storage untouched.
+    pub fn save_hub_client(&self, events_url: &str) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        match connect_hub_client(&dir, events_url.trim()) {
+            Ok(()) => self.push_view(),
+            Err(error) => self.note_hub_error(hub_client_error(language, error)),
+        }
+    }
+
+    /// Disconnect this machine from its hub (phone-hub T4): remove the
+    /// owner-only `hub-client.json` and re-emit the slice. Clearing an absent
+    /// connection is a successful no-op.
+    pub fn clear_hub_client(&self) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        match clear_hub_client_store(&dir) {
+            Ok(()) => self.push_view(),
+            Err(error) => self.note_hub_error(hub_client_error(language, error)),
+        }
+    }
+
     /// The slice's phone part, from the switch the config holds and what the
     /// service is doing.
     pub fn phone_view(&self) -> PhoneView {
@@ -2335,9 +2376,14 @@ impl AppStateHolder {
         if let Some(dir) = self.hub_dir() {
             view.hub_agent_token = read_agent_token(&dir).map(|token| token.expose().to_owned());
             view.hub_machines = hub_machine_views(&dir);
+            let hub_client = read_hub_client(&dir);
+            view.hub_client_connected = hub_client.is_some();
+            view.hub_client_url = hub_client.map(|client| client.events_url);
         } else {
             view.hub_agent_token = None;
             view.hub_machines = Vec::new();
+            view.hub_client_connected = false;
+            view.hub_client_url = None;
         }
         view
     }
@@ -2441,6 +2487,48 @@ fn hub_token_clear_failed(language: Language) -> String {
     match language {
         Language::En => "The agent token could not be cleared.".to_owned(),
         Language::Es => "No se pudo borrar el token del agente.".to_owned(),
+    }
+}
+
+fn hub_client_error(language: Language, error: HubClientError) -> String {
+    match language {
+        Language::En => match error {
+            HubClientError::InvalidUrl => {
+                "The hub events URL must be an https address ending in /hub-events/v1/moment."
+                    .to_owned()
+            }
+            HubClientError::InvalidToken => "The pairing token is invalid.".to_owned(),
+            HubClientError::MissingToken => {
+                "Generate this computer's pairing token first.".to_owned()
+            }
+            HubClientError::FileInvalid => {
+                "The saved hub connection is invalid; clear it and save again.".to_owned()
+            }
+            HubClientError::FileUnreadable => {
+                "The saved hub connection could not be read.".to_owned()
+            }
+            HubClientError::WriteFailed => "The hub connection could not be saved.".to_owned(),
+        },
+        Language::Es => match error {
+            HubClientError::InvalidUrl => {
+                "La URL de eventos del hub debe ser una dirección https terminada en /hub-events/v1/moment."
+                    .to_owned()
+            }
+            HubClientError::InvalidToken => "El token de emparejamiento no es válido.".to_owned(),
+            HubClientError::MissingToken => {
+                "Primero genera el token de emparejamiento de esta computadora.".to_owned()
+            }
+            HubClientError::FileInvalid => {
+                "La conexión guardada con el hub no es válida; bórrala y vuelve a guardarla."
+                    .to_owned()
+            }
+            HubClientError::FileUnreadable => {
+                "No se pudo leer la conexión guardada con el hub.".to_owned()
+            }
+            HubClientError::WriteFailed => {
+                "No se pudo guardar la conexión con el hub.".to_owned()
+            }
+        },
     }
 }
 

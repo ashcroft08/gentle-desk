@@ -179,6 +179,8 @@ mod diagram;
 mod files;
 mod head;
 mod hub_agent;
+mod hub_client;
+mod hub_events;
 mod hub_proxy;
 mod live;
 mod prefix;
@@ -227,6 +229,15 @@ pub use head::{parse_head, Head};
 pub use hub_agent::{
     clear_agent_token, generate_agent_token, is_hub_path, read_agent_token, save_agent_token,
     HubAuth, HUB_AGENT_TOKEN_FILE, HUB_PATH_PREFIX,
+};
+pub use hub_client::{
+    clear_hub_client, connect_hub_client, read_hub_client, save_hub_client, HttpHubMomentTransport,
+    HubClient, HubClientError, HubMomentPost, HubMomentReporter, HubMomentTransport,
+    HUB_CLIENT_FILE, HUB_CLIENT_REPORT_TIMEOUT, HUB_CLIENT_VERSION, MAX_HUB_CLIENT_FILE_BYTES,
+};
+pub use hub_events::{
+    is_hub_events_path, HUB_EVENTS_MOMENT_PATH, HUB_EVENTS_PATH_PREFIX, HUB_MOMENT_MAX_BODY_BYTES,
+    MAX_HUB_MOMENT_CHAT_TITLE_CHARS,
 };
 pub use hub_proxy::{
     probe_machine, validate_machine_input, verify_machine, FileHubDirectory, ForwardError,

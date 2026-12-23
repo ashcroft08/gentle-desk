@@ -17,6 +17,7 @@ const PORT = 47480
 const PREFIX = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const COMMAND = `tailscale serve --bg http://127.0.0.1:${PORT}/${PREFIX}`
 const TOKEN = 'a'.repeat(64)
+const CLIENT_URL = 'https://pc.tail.ts.net/hub-events/v1/moment'
 const EN = phoneHubCopy('en')
 const ES = phoneHubCopy('es')
 
@@ -94,12 +95,48 @@ describe('the hub agent card', () => {
     expect(panel.textContent).not.toContain(`tailscale serve --bg --set-path`)
   })
 
-  it('renders the card in Spanish too', () => {
+  it('saves the trimmed hub events URL through SaveHubClient', async () => {
+    const panel = draw(view())
+    const input = within(panel).getByLabelText(EN.clientUrlLabel) as HTMLInputElement
+    const save = within(panel).getByRole('button', { name: EN.saveClient }) as HTMLButtonElement
+
+    expect(save.disabled).toBe(true)
+    await fireEvent.input(input, { target: { value: ` ${CLIENT_URL} ` } })
+    expect(save.disabled).toBe(false)
+    await fireEvent.click(save)
+    await tick()
+
+    expect(sent()).toEqual([
+      { type: 'SaveHubClient', data: { events_url: CLIENT_URL } },
+    ])
+  })
+
+  it('shows the configured URL and dispatches ClearHubClient', async () => {
+    const panel = draw(
+      view({ hub_client_connected: true, hub_client_url: CLIENT_URL }),
+    )
+
+    expect(
+      (within(panel).getByLabelText(EN.clientUrlLabel) as HTMLInputElement).value,
+    ).toBe(CLIENT_URL)
+    expect(panel.textContent).toContain(EN.clientConnected)
+    await fireEvent.click(
+      within(panel).getByRole('button', { name: EN.clearClient }),
+    )
+    await tick()
+
+    expect(sent()).toEqual([{ type: 'ClearHubClient' }])
+  })
+
+  it('renders the card and hub client fields in Spanish too', () => {
     setLanguage('es')
     const panel = draw(view({ hub_agent_token: TOKEN }))
 
     expect(panel.textContent).toContain(ES.agentTitle)
     expect(panel.textContent).toContain(ES.tokenHint)
+    expect(panel.textContent).toContain(ES.clientTitle)
+    expect(within(panel).getByLabelText(ES.clientUrlLabel)).toBeTruthy()
     expect(within(panel).getByRole('button', { name: ES.clearToken })).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: ES.saveClient })).toBeTruthy()
   })
 })

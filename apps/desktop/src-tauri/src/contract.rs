@@ -525,6 +525,17 @@ pub struct PhoneView {
     #[serde(default)]
     #[specta(optional)]
     pub hub_machines: Vec<PhoneHubMachineView>,
+    /// Whether this machine is connected to a hub as an agent (phone-hub T4):
+    /// a valid owner-only `hub-client.json` exists and its token is usable. The
+    /// pairing token itself never travels in the view.
+    #[serde(default)]
+    #[specta(optional)]
+    pub hub_client_connected: bool,
+    /// The hub events URL this agent reports finished replies to (phone-hub
+    /// T4), when connected; `None` otherwise. Never the pairing token.
+    #[serde(default)]
+    #[specta(optional)]
+    pub hub_client_url: Option<String>,
 }
 
 impl Default for PhoneView {
@@ -546,6 +557,8 @@ impl Default for PhoneView {
             push_devices: Vec::new(),
             hub_agent_token: None,
             hub_machines: Vec::new(),
+            hub_client_connected: false,
+            hub_client_url: None,
         }
     }
 }
@@ -1868,6 +1881,20 @@ pub enum UiIntent {
     RemoveHubMachine {
         id: String,
     },
+    /// Connect this machine to a hub as an agent (phone-hub T4): validate the
+    /// hub events URL, copy this machine's own pairing token (the value
+    /// `hub-agent-token` holds) beside it in the owner-only `hub-client.json`
+    /// and refresh the slice with [`PhoneView::hub_client_connected`] and
+    /// [`PhoneView::hub_client_url`]. Without an agent token, an invalid URL or
+    /// an invalid existing file, a localized typed notice is pushed and storage
+    /// is left untouched.
+    SaveHubClient {
+        events_url: String,
+    },
+    /// Disconnect this machine from its hub (phone-hub T4): remove
+    /// `hub-client.json`; an absent file is a successful no-op. The pairing
+    /// token is left alone.
+    ClearHubClient,
     /// Put one exact string on the system clipboard (T1b): what the phone
     /// section's Copy buttons send - the serve line, and the address the phone
     /// opens.
