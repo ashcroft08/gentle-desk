@@ -9,7 +9,7 @@ sources:
   - crates/term/src/**
   - apps/desktop/src-tauri/src/**
   - apps/desktop/phone/src/**
-verified: fc4e8d5
+verified: 39319f0
 status: current
 ---
 
