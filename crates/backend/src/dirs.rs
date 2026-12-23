@@ -123,9 +123,7 @@ pub fn roaming_data_root() -> Option<PathBuf> {
 }
 
 fn legacy(value: Option<&OsStr>) -> Option<PathBuf> {
-    value
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+    value.filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
 #[cfg(test)]

@@ -55,9 +55,6 @@ mod xdg_tests {
             ..DirEnv::default()
         };
         let path = cache_file(env.cache_root().map(PathBuf::into_os_string)).unwrap();
-        assert_eq!(
-            path,
-            legacy.join("gentle-desk").join("session-index.json")
-        );
+        assert_eq!(path, legacy.join("gentle-desk").join("session-index.json"));
     }
 }
