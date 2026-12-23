@@ -178,6 +178,7 @@ mod composer;
 mod diagram;
 mod files;
 mod head;
+mod hub_agent;
 mod live;
 mod prefix;
 mod projection;
@@ -222,6 +223,7 @@ pub use diagram::{
 };
 pub use files::{folders, home, read, relative_path, resolve_in, tree, Resolved, MAX_PATH_BYTES};
 pub use head::{parse_head, Head};
+pub use hub_agent::{is_hub_path, HubAuth, HUB_AGENT_TOKEN_FILE, HUB_PATH_PREFIX};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{
     constant_time_eq, fresh_prefix, random_bytes, state_dir, PrefixStore, PREFIX_BYTES,

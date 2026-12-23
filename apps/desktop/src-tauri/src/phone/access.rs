@@ -169,6 +169,7 @@ use super::composer::ComposerCatalog;
 use super::diagram::Diagram;
 use super::files;
 use super::head::Head;
+use super::hub_agent::{is_hub_path, HubAuth, HUB_PATH_PREFIX};
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
 use super::push::{PushError, PushStore};
@@ -533,6 +534,8 @@ pub struct Access {
     /// Whether the `phone_push` config flag is ON. Shared with the service so a
     /// later toggle answers on the same running server without a restart.
     push_enabled: Arc<AtomicBool>,
+    /// Where the hub entry point's pairing token comes from (ADR 0006, T2).
+    hub_agent: HubAuth,
 }
 
 impl Access {
@@ -553,6 +556,7 @@ impl Access {
         prefix: Arc<PrefixStore>,
         limits: Limits,
     ) -> Self {
+        let hub_agent = HubAuth::from_prefix(&prefix);
         Self {
             tailnet,
             prefix,
@@ -570,7 +574,15 @@ impl Access {
             push_budget: Mutex::new(Budget::new(limits.push_burst)),
             push: None,
             push_enabled: Arc::new(AtomicBool::new(false)),
+            hub_agent,
         }
+    }
+
+    /// The same admission over an injected hub pairing token source (ADR 0006,
+    /// T2), so tests name the token without touching the real phone folder.
+    pub fn with_hub_agent(mut self, hub_agent: HubAuth) -> Self {
+        self.hub_agent = hub_agent;
+        self
     }
 
     /// The same admission over the phone's Web Push store (web-push S3, T3).
@@ -682,6 +694,16 @@ impl Access {
     /// body's type and its route's length bound. What survives all of them
     /// reaches a route.
     pub fn check(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
+        if is_hub_path(head.path()) {
+            self.check_hub(peer, head)
+        } else {
+            self.check_phone(peer, head)
+        }
+    }
+
+    /// The phone's admission layers: peer, tailnet facts, `Host`, owner, secret
+    /// prefix, same-site, content type and the body bound.
+    fn check_phone(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
         admission::peer(peer)?;
 
         let facts = self.facts()?;
@@ -698,6 +720,34 @@ impl Access {
         // The route is known before the body's bound is applied, so only the
         // upload route gets the larger one (phone-attachments S5, T2).
         let route = route(head.method(), head.path(), query_of(head), &prefix);
+        admission::route_body_length(head, &route, &self.limits)?;
+
+        Ok(route)
+    }
+
+    /// The agent's machine-to-machine admission (ADR 0006, T2): the pairing
+    /// token replaces the phone's secret prefix, and after authenticating the
+    /// request the very same closed dispatch and admission layers as the phone
+    /// run against the path with [`HUB_PATH_PREFIX`] stripped.
+    ///
+    /// The token is checked before any tailnet read or host check, so a missing,
+    /// malformed or unknown token is always the phone's bare 404 and touches
+    /// nothing.
+    pub fn check_hub(&self, peer: IpAddr, head: &Head) -> Result<Route, Refusal> {
+        if !self.hub_agent.authorized(head) {
+            return Err(Refusal::Prefix);
+        }
+        admission::peer(peer)?;
+
+        let facts = self.facts()?;
+        let hosts = Hosts::new(&facts.dns_name);
+
+        admission::host(head, &hosts)?;
+        admission::login(head, &facts.login)?;
+
+        admission::samesite(head, &hosts)?;
+        admission::content_type(head)?;
+        let route = route_under(head.method(), head.path(), query_of(head), HUB_PATH_PREFIX);
         admission::route_body_length(head, &route, &self.limits)?;
 
         Ok(route)
@@ -994,7 +1044,12 @@ impl Access {
 /// what it names after the prefix is a LOOKUP in the embedded table (`assets`),
 /// so `..` and an absolute path resolve to nothing rather than to a file.
 fn route(method: &str, path: &str, query: &str, prefix: &str) -> Route {
-    let under = format!("/{prefix}");
+    route_under(method, path, query, &format!("/{prefix}"))
+}
+
+/// The same closed routing table under any base path: the phone's `/<prefix>`
+/// or the agent's [`HUB_PATH_PREFIX`]. One dispatcher serves both entry points.
+fn route_under(method: &str, path: &str, query: &str, under: &str) -> Route {
     // The whole `api` subtree belongs to the API, and never to a file the bundle
     // could be built with: a name under it that is no route is the same bare 404,
     // whatever the bundle holds.
