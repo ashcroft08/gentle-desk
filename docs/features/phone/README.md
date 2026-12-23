@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/phone/contract.ts
   - apps/desktop/src/settings/PhonePane.svelte
   - apps/desktop/src/settings/PhonePushCard.svelte
-verified: 2e07dfa
+verified: 55fd7be
 status: current
 ---
 
