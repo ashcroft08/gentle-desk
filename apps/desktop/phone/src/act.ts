@@ -28,6 +28,7 @@ import type {
   ThemeView,
 } from '../../src/phone/contract'
 import { bodyOf, failureOf, readAnswer, urlOf } from './act-wire'
+import { apiFetch } from './request'
 import { validRequest } from './profile/wire'
 
 /** One validated attachment on the new-chat request. */
@@ -198,7 +199,7 @@ export const perform: Act = async (request) => {
   if (!validRequest(request)) return { ok: false, failure: 'refused', status: null }
   let response: Response
   try {
-    response = await globalThis.fetch(urlOf(request), {
+    response = await apiFetch(urlOf(request), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(bodyOf(request)),

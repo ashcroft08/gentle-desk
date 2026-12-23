@@ -12,6 +12,7 @@
   // T2).
   import type { Snippet } from 'svelte'
   import type { PhoneCopy } from '../copy'
+  import MachineSwitcher from './MachineSwitcher.svelte'
 
   let {
     title,
@@ -58,6 +59,7 @@
       <p class="pwa-ctx">{subtitle}</p>
     {/if}
   </div>
+  <MachineSwitcher {copy} />
   {#if actions}
     {@render actions()}
   {/if}

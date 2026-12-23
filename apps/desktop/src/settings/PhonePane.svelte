@@ -26,6 +26,8 @@
   import { language } from '../i18n/language.svelte'
   import { forwardableHref } from '../thread/links'
   import { GUIDE_URL, REVOKE_COMMAND, phoneCopy } from './phone-copy'
+  import PhoneHubAgentCard from './PhoneHubAgentCard.svelte'
+  import PhoneHubMachinesCard from './PhoneHubMachinesCard.svelte'
   import PhonePushCard from './PhonePushCard.svelte'
 
   let { phone }: { phone: PhoneView } = $props()
@@ -176,6 +178,9 @@
     onRemoveDevice={removeDevice}
     onTest={testPush} />
 {/if}
+
+<PhoneHubAgentCard {phone} />
+<PhoneHubMachinesCard {phone} />
 
 <p class="ph-limits">
   {copy.limits}

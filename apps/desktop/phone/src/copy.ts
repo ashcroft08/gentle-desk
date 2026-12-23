@@ -106,6 +106,11 @@ export interface PhoneCopy extends PushCopy, HistoryCopy, FilesCopy {
   /** The settings row in the inbox and the settings screen's header (T13b). */
   settings: string
   openSettings: string
+  /** The header machine selector and a selected machine's fixed 503/504 lines. */
+  machineLabel: string
+  thisMachine: string
+  machineOffline: string
+  machineTimeout: string
 
   // ------------------------------------------------- the workspace chips (S8)
   /** The chip that filters nothing. */
@@ -172,6 +177,10 @@ const ENGLISH: BaseCopy = {
   landedSent: 'It opened on your computer and your message was sent',
   settings: 'Settings',
   openSettings: 'Open settings',
+  machineLabel: 'Machine',
+  thisMachine: 'This machine',
+  machineOffline: 'That machine is offline or not paired.',
+  machineTimeout: 'That machine did not answer in time.',
 
   all: 'All',
   filterBy: 'Filter by workspace',
@@ -233,6 +242,10 @@ const SPANISH: typeof ENGLISH = {
   landedSent: 'Se abrió en tu computadora y tu mensaje se envió',
   settings: 'Ajustes',
   openSettings: 'Abrir los ajustes',
+  machineLabel: 'Computadora',
+  thisMachine: 'Esta computadora',
+  machineOffline: 'Esa computadora está sin conexión o no está emparejada.',
+  machineTimeout: 'Esa computadora no respondió a tiempo.',
 
   all: 'Todos',
   filterBy: 'Filtrar por proyecto',

@@ -6,6 +6,7 @@
 // value, never a throw, so the offer card words every refusal in its own language.
 
 import { PUSH_KEY_URL, PUSH_SUBSCRIBE_URL, PUSH_UNSUBSCRIBE_URL } from '../api'
+import { apiFetch } from '../request'
 
 /** The three permission states a browser reports. */
 export type PushPermission = 'default' | 'granted' | 'denied'
@@ -97,7 +98,7 @@ interface Answer {
 async function call(url: string, init: RequestInit): Promise<Answer | { failure: PushFailure }> {
   let response: Response
   try {
-    response = await globalThis.fetch(url, init)
+    response = await apiFetch(url, init)
   } catch {
     return { failure: 'network' }
   }

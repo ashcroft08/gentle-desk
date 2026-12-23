@@ -4,6 +4,7 @@
 // endpoint of this build (`api.ts`).
 
 import { UPLOAD_REMOVE_URL, UPLOAD_URL } from '../api'
+import { apiFetch, apiRequest, finishRequest } from '../request'
 import type { AttachmentKind, AttachmentProblem } from './rules'
 
 /** One attachment to upload: the chat, its kind, its display name and its bytes. */
@@ -72,9 +73,10 @@ export const uploadAttachment: UploadFn = async (task, onProgress) => {
   } catch {
     return { ok: false, failure: 'upload', status: null }
   }
+  const request = apiRequest(UPLOAD_URL)
   return new Promise<UploadResult>((resolve) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', UPLOAD_URL)
+    xhr.open('POST', request.url)
     xhr.setRequestHeader('Content-Type', 'application/json')
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable || event.total <= 0) return
@@ -83,6 +85,7 @@ export const uploadAttachment: UploadFn = async (task, onProgress) => {
     xhr.onerror = () => resolve({ ok: false, failure: 'network', status: null })
     xhr.onabort = () => resolve({ ok: false, failure: 'upload', status: null })
     xhr.onload = () => {
+      finishRequest(request.machine, xhr.status)
       if (xhr.status < 200 || xhr.status >= 300) {
         resolve({ ok: false, failure: uploadFailureOf(xhr.status), status: xhr.status })
         return
@@ -109,7 +112,7 @@ export const uploadAttachment: UploadFn = async (task, onProgress) => {
 /** Takes one pending attachment off the chat on the server; never throws. */
 export const removeAttachment: RemoveFn = async (chat, id) => {
   try {
-    const response = await globalThis.fetch(UPLOAD_REMOVE_URL, {
+    const response = await apiFetch(UPLOAD_REMOVE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat, id }),

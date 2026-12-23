@@ -17,6 +17,7 @@
   //
   // Every one of them is called ONCE, during this component's init, so their state
   // and their effects belong to this page and end with it.
+  import { onMount } from 'svelte'
   import type { PhoneChatView_Serialize as Chat } from '../../src/phone/contract'
   import Band from './chrome/Band.svelte'
   import Chips from './chrome/Chips.svelte'
@@ -28,6 +29,7 @@
   import { optionsCopy } from './options/copy'
   import { headOf } from './head'
   import { createLanding } from './landing.svelte'
+  import { loadMachines } from './machines.svelte'
   import { createLook } from './look.svelte'
   import PushBell from './push/PushBell.svelte'
   import { createReads } from './reads.svelte'
@@ -42,6 +44,7 @@
   import { createShell } from './shell.svelte'
 
   const shell = createShell()
+  onMount(() => void loadMachines())
   let optionsFor = $state<Chat | null>(null)
   let closed = $state<string[]>([])
   let closedToast = $state<string | null>(null)
