@@ -156,6 +156,10 @@ struct FakeInstall {
     /// Set to `true` by a successful install: the launcher this machine lacked
     /// is there once npm is done.
     provides: Option<Arc<AtomicBool>>,
+    /// When set, the install waits on this barrier before answering, so the
+    /// test can observe the synchronous Running answer first (the worker thread
+    /// would otherwise race the dispatch on a fast machine).
+    gate: Option<Arc<std::sync::Barrier>>,
 }
 
 impl FakeInstall {
@@ -164,6 +168,7 @@ impl FakeInstall {
             outcome,
             runs: Arc::clone(runs),
             provides: None,
+            gate: None,
         })
     }
 
@@ -178,6 +183,22 @@ impl FakeInstall {
             outcome,
             runs: Arc::clone(runs),
             provides: Some(Arc::clone(launcher_found)),
+            gate: None,
+        })
+    }
+
+    /// The same install, held behind `gate` until the test releases it.
+    fn gated(
+        outcome: Result<(), String>,
+        runs: &Arc<AtomicUsize>,
+        launcher_found: &Arc<AtomicBool>,
+        gate: &Arc<std::sync::Barrier>,
+    ) -> Arc<dyn Installer> {
+        Arc::new(Self {
+            outcome,
+            runs: Arc::clone(runs),
+            provides: Some(Arc::clone(launcher_found)),
+            gate: Some(Arc::clone(gate)),
         })
     }
 }
@@ -185,6 +206,9 @@ impl FakeInstall {
 impl Installer for FakeInstall {
     fn install(&self, _language: Language) -> Result<(), String> {
         self.runs.fetch_add(1, Ordering::SeqCst);
+        if let Some(gate) = self.gate.as_ref() {
+            gate.wait();
+        }
         if self.outcome.is_ok() {
             if let Some(found) = self.provides.as_ref() {
                 found.store(true, Ordering::SeqCst);
@@ -242,13 +266,14 @@ fn an_install_reaches_the_web_as_running_then_done_and_the_completion_probe_runs
     // `Bridge::new` asks it, and once more only when the install ends well.
     let probes = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&probes);
+    let gate = Arc::new(std::sync::Barrier::new(2));
     let bridge = Bridge::new()
         .with_emit(emit)
         .with_launcher(Arc::new(move || {
             counted.fetch_add(1, Ordering::SeqCst);
             probe.load(Ordering::SeqCst)
         }))
-        .with_installer(FakeInstall::providing(Ok(()), &runs, &found));
+        .with_installer(FakeInstall::gated(Ok(()), &runs, &found, &gate));
 
     let answer = bridge
         .dispatch(UiIntent::InstallShell)
@@ -259,6 +284,8 @@ fn an_install_reaches_the_web_as_running_then_done_and_the_completion_probe_runs
         "the answer to the click says the install is running"
     );
     assert_eq!(last(&views).shell.install, InstallView::Running);
+    // Let the held install finish now that Running was observed.
+    gate.wait();
 
     // The install ends on its own thread; a SUCCESSFUL one re-probes the
     // launcher, so the screen the user is looking at moves on by itself.
