@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src-tauri/src/attachments.rs
   - apps/desktop/src-tauri/src/images.rs
   - apps/desktop/src-tauri/src/contract.rs
-verified: 6897973
+verified: 5197460
 status: current
 ---
 

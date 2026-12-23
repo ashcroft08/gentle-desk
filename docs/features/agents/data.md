@@ -7,7 +7,7 @@ sources:
   - apps/desktop/src-tauri/src/helpers.rs
   - apps/desktop/src-tauri/src/helper_thread.rs
   - apps/desktop/src-tauri/src/contract.rs
-verified: 6897973
+verified: 5197460
 status: current
 ---
 
