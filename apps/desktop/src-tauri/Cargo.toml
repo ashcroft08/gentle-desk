@@ -15,13 +15,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 gentle-app = { path = "../../../crates/app" }
 gentle-backend = { path = "../../../crates/backend" }
 gentle-runtime = { path = "../../../crates/runtime" }
-# The session list tests read a temporary pi home, never the user's.
-tempfile = "3"
-# The updater signature guard verifies a committed fixture the way
-# `tauri-plugin-updater` does at run time. `minisign-verify` is the verifier that
-# plugin already locks, so it adds no new package; it is dev-only and nothing
-# links it into the app.
-minisign-verify = "0.3"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -109,6 +102,14 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The Linux package update downloads its asset and detached signature into a
+# temporary directory that is removed when the command ends. tempfile is already
+# locked for the session-list tests, so naming it here adds no package.
+tempfile = "3"
+# The Linux package update verifies the downloaded .rpm/.deb against the updater's
+# configured minisign public key with the same verifier `tauri-plugin-updater`
+# runs at update time; promoting it from a dev-dependency adds no package.
+minisign-verify = "0.3"
 # The opaque workspace id of the phone's saved sessions (phone-sessions S8). sha2
 # 0.10.9 is already locked transitively (tauri-codegen, through the build the app
 # already has), so naming it here adds no package; a hand-written digest would be

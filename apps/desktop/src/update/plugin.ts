@@ -6,6 +6,8 @@
 // and an unverifiable update is exactly what S1 forbids.
 
 import { check, type Update } from '@tauri-apps/plugin-updater'
+import { currentUpdateRoute, installLinuxPackage } from './install'
+import { INSTALLING_MARKER } from './state'
 
 /**
  * What one check of the release server answered, as plain data: the release it
@@ -71,11 +73,21 @@ export async function checkForUpdate(): Promise<CheckResult> {
   return found.kind === 'available' ? { kind: 'available', version: found.update.version } : found
 }
 
-/** Reads what the plugin reports while it downloads and installs. */
+/**
+ * Installs the release: on a Linux package install the Rust package command
+ * (download, verify, pkexec), otherwise the plugin's own downloadAndInstall
+ * (Windows, macOS and an AppImage keep today's flow unchanged).
+ */
 export async function downloadAndInstall(
   update: Update,
   onProgress: (done: number, total: number | null) => void,
 ): Promise<void> {
+  if ((await currentUpdateRoute()) === 'linux-package') {
+    onProgress(INSTALLING_MARKER, null)
+    const result = await installLinuxPackage(update.version)
+    if (!result.ok) throw new Error(result.message)
+    return
+  }
   let done = 0
   let total: number | null = null
   await update.downloadAndInstall((event) => {

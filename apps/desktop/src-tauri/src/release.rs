@@ -44,6 +44,22 @@ pub(crate) fn endpoint_of(updater: Option<&serde_json::Value>) -> Option<String>
         .map(str::to_owned)
 }
 
+/// The updater's configured minisign public key: the trust anchor the detached
+/// signature of a Linux package update is checked against.
+pub fn updater_pubkey(app: &tauri::AppHandle<tauri::Wry>) -> Option<String> {
+    updater_pubkey_of(app.config().plugins.0.get("updater"))
+}
+
+/// The `pubkey` of one `plugins.updater` entry, or `None` when the build names
+/// none. Pure, so the config shape is pinned without a window.
+pub(crate) fn updater_pubkey_of(updater: Option<&serde_json::Value>) -> Option<String> {
+    updater?
+        .get("pubkey")?
+        .as_str()
+        .filter(|key| !key.is_empty())
+        .map(str::to_owned)
+}
+
 /// The real fetcher the what's-new step is given.
 pub fn fetcher() -> Fetcher {
     Arc::new(fetch)
@@ -138,6 +154,19 @@ mod tests {
             endpoint.ends_with("/latest.json"),
             "the endpoint is the release manifest, got {endpoint}"
         );
+    }
+
+    #[test]
+    fn the_config_of_this_build_names_the_updater_key() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("the app config is JSON");
+        let key = updater_pubkey_of(
+            config
+                .get("plugins")
+                .and_then(|plugins| plugins.get("updater")),
+        )
+        .expect("the app config names an updater pubkey");
+        assert!(key.starts_with("dW50cnVzdGVkIGNvbW1lbnQ6"));
     }
 
     #[test]

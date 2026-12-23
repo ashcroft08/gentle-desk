@@ -30,6 +30,7 @@ pub mod intent;
 pub mod link;
 pub mod link_commands;
 pub mod link_opener;
+pub mod linux_update;
 pub mod new_folder;
 pub mod notification_commands;
 pub mod notification_sound;
@@ -108,6 +109,10 @@ pub fn contract_builder() -> Builder<tauri::Wry> {
             commands::describe_attachments,
             commands::store_last_run_version,
             commands::show_whats_new,
+            // Linux package updates (.rpm/.deb): the route selector and the
+            // install command that bypasses the plugin's AppImage-only path.
+            linux_update::update_route,
+            linux_update::install_linux_package_update,
             commands::settings_snapshot,
             // The Data & backup section's commands (settings-improvements T1):
             // open the config folder, export and import the safe preferences.
