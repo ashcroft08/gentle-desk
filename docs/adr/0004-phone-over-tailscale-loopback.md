@@ -13,7 +13,7 @@ sources:
   - apps/desktop/src-tauri/src/bridge/phone.rs
   - apps/desktop/src-tauri/src/contract.rs
   - odd/tasks/phone-access.md
-verified: 76e8a3d
+verified: 2e07dfa
 status: current
 ---
 
