@@ -1270,6 +1270,7 @@ dependencies = [
  "gentle-app",
  "gentle-backend",
  "gentle-core",
+ "gentle-hub",
  "gentle-runtime",
  "getrandom 0.4.3",
  "httparse",
@@ -1296,6 +1297,13 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "url",
+]
+
+[[package]]
+name = "gentle-hub"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
 ]
 
 [[package]]

@@ -294,6 +294,17 @@ pub struct AppStateHolder {
     /// Installed once at startup: what pushes the slice after one of the phone's
     /// reads answered (`bridge::phone`).
     phone_push: Mutex<Option<PhonePush>>,
+    /// The phone state folder the hub/agent settings are read and written in
+    /// (phone-hub T5b): `None` until the phone service is armed, so an
+    /// unconfigured holder reads no disk and carries the default empty slice.
+    hub_dir: Mutex<Option<std::path::PathBuf>>,
+    /// The transport the AddHubMachine probe uses (phone-hub T5b): production
+    /// uses [`crate::phone::ReqwestForwarder`], tests inject a stub through
+    /// `set_hub_forwarder`.
+    hub_forwarder: Mutex<Option<Arc<dyn crate::phone::HubForwarder>>>,
+    /// Typed notices completed by hub worker threads (phone-hub T5b), drained
+    /// into the app notice list on the next built view.
+    hub_notices: Arc<Mutex<Vec<phone::HubNotice>>>,
     /// The branch each working directory was on, read once per directory off the
     /// window's thread and reused by every push after it (`crate::git`), with
     /// the push a late answer travels on.
@@ -1117,6 +1128,7 @@ impl AppStateHolder {
     }
 
     fn build_view(&self, push: bool) -> ViewState {
+        self.drain_hub_notices();
         let state = self.state();
         let shell = self.shell_parts();
         // The thread's own parts are derived from the state this push carries, so
@@ -1126,6 +1138,23 @@ impl AppStateHolder {
         let mut held = lock(&self.thread);
         let parts = thread::parts(&mut held, &state, push);
         view_state(&state, self.sessions_revision(), shell, parts)
+    }
+
+    /// Drains the typed notices hub worker threads completed (phone-hub T5b)
+    /// into the app's own notice list, before the slice is copied, so the very
+    /// next view carries them.
+    fn drain_hub_notices(&self) {
+        let notices = {
+            let mut queued = lock(&self.hub_notices);
+            if queued.is_empty() {
+                return;
+            }
+            std::mem::take(&mut *queued)
+        };
+        let mut app = lock(&self.app);
+        for notice in notices {
+            app.push_shell_notice(notice.level, notice.text);
+        }
     }
 
     /// The activity the reducer holds for the chat stored at `session` (S4): the
@@ -1634,6 +1663,16 @@ impl AppStateHolder {
                 Some(self.remove_phone_push_device(label, *created_at))
             }
             UiIntent::TestPhonePush => Some(self.test_phone_push()),
+            UiIntent::GenerateHubAgentToken => Some(self.generate_hub_agent_token()),
+            UiIntent::ClearHubAgentToken => Some(self.clear_hub_agent_token()),
+            UiIntent::AddHubMachine {
+                name,
+                base_url,
+                token,
+            } => Some(self.add_hub_machine(name, base_url, token)),
+            UiIntent::RemoveHubMachine { id } => Some(self.remove_hub_machine(id)),
+            UiIntent::SaveHubClient { events_url } => Some(self.save_hub_client(events_url)),
+            UiIntent::ClearHubClient => Some(self.clear_hub_client()),
             UiIntent::NewChatInWorkspace { path } if path.trim().is_empty() => {
                 Some(self.push_view())
             }
@@ -2154,6 +2193,19 @@ mod tests {
             Decoded::Event(event) => event,
             Decoded::Unknown(raw) => panic!("not an event: {raw}"),
         }
+    }
+
+    #[test]
+    fn a_default_holder_constructs_with_the_hub_fields_defaulted() {
+        let holder = AppStateHolder::default();
+
+        assert!(holder.hub_dir.lock().expect("hub_dir").is_none());
+        assert!(holder
+            .hub_forwarder
+            .lock()
+            .expect("hub_forwarder")
+            .is_none());
+        assert!(holder.hub_notices.lock().expect("hub_notices").is_empty());
     }
 
     /// A holder with `FIRST` open and confirmed, ready for a turn's events.

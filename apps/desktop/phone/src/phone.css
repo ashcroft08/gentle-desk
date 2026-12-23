@@ -295,6 +295,34 @@ body {
   background: var(--warning);
 }
 
+.pwa-machine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  min-width: 0;
+}
+
+.pwa-machine-select {
+  max-width: 110px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.pwa-machine-note {
+  max-width: 180px;
+  margin: 0;
+  color: var(--warning);
+  font-size: 10.5px;
+  line-height: 1.3;
+  text-align: right;
+}
+
 .pwa-band {
   display: flex;
   align-items: center;

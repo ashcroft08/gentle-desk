@@ -11,6 +11,8 @@
   import HelperWorkingLine from '../helpers/HelperWorkingLine.svelte'
   import { language } from '../i18n/language.svelte'
   import { createMarkdownCache } from '../thread/markdown'
+  import JumpLatest from '../thread/JumpLatest.svelte'
+  import { nearBottom, nextScrollTop } from '../thread/scroll'
   import { agentsCopy } from './agents-copy'
   import { helpersCopy } from '../helpers/copy'
 
@@ -39,6 +41,50 @@
     if (thread === null) return
     cache.retain(rows.map((_, index) => `${thread.id}:${index}`))
   })
+
+  // The feed scrolls like the chat thread: it follows the bottom while the
+  // reader is there (new rows included) and leaves them alone while they read
+  // above it, where the jump-to-latest arrow brings them back. The rule is the
+  // thread's own (`thread/scroll.ts`), never a second one.
+  let feed = $state<HTMLElement | null>(null)
+  let stick = $state(true)
+  let away = $state(false)
+
+  function onScroll(): void {
+    if (feed === null) return
+    const atBottom = nearBottom(feed.scrollTop, feed.scrollHeight, feed.clientHeight)
+    stick = atBottom
+    away = !atBottom
+  }
+
+  function jump(): void {
+    if (feed === null) return
+    feed.scrollTop = Math.max(0, feed.scrollHeight - feed.clientHeight)
+    stick = true
+    away = false
+  }
+
+  // A new row (or the working line) while the reader is at the bottom.
+  $effect(() => {
+    void rows.length
+    void thread?.items.length
+    void thread?.status
+    if (feed === null || !stick) return
+    const target = nextScrollTop(feed, true)
+    if (target !== null) feed.scrollTop = target
+  })
+
+  // Another thread opens at its own latest row: the away state belongs to the
+  // thread the reader was on, never carried over to the next one.
+  let shownThread: string | null = null
+  $effect(() => {
+    const id = thread?.id ?? null
+    if (id === shownThread) return
+    shownThread = id
+    stick = true
+    away = false
+    if (feed !== null) feed.scrollTop = Math.max(0, feed.scrollHeight - feed.clientHeight)
+  })
 </script>
 
 <section class="ag-activity full">
@@ -48,7 +94,7 @@
       <span>{copy.activityLoading}</span>
     </div>
   {:else}
-    <div class="ag-activity-feed">
+    <div class="ag-activity-feed" bind:this={feed} onscroll={onScroll}>
       {#key thread.id}
         <HelperPrompt prompt={thread.prompt} id={thread.id} cut={thread.prompt_cut} />
       {/key}
@@ -65,11 +111,14 @@
         <HelperWorkingLine {startedAt} />
       {/if}
     </div>
+    {#if away}
+      <JumpLatest onpress={jump} />
+    {/if}
   {/if}
 </section>
 
 <style>
-  .ag-activity.full { display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; }
+  .ag-activity.full { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1 1 0; }
   .ag-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 6px 12px 0; display: flex; flex-direction: column; gap: 10px; }
   /* A tool card has `overflow: hidden`, so its flex minimum height is 0: without
      this the feed shrinks every card to a couple of pixels (only its borders)

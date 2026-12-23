@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The status panel beside the chat (status-panel S1): one column, five sections,
+  // The status panel beside the chat (status-panel S1): one column, four sections,
   // each drawn by the component that owns it. The panel keeps which section is
   // open and nothing else - no storage, no shortcut (S9) - and the shell mounts it
   // only while the chat is open and the header's icon says so (S3).
@@ -14,7 +14,6 @@
   import ChangesTab from './ChangesTab.svelte'
   import JobsTab from './JobsTab.svelte'
   import PanelTabs from './PanelTabs.svelte'
-  import ReviewTab from './ReviewTab.svelte'
   import TasksTab from './TasksTab.svelte'
   import { startTicking } from './clock'
   import { panelCopy } from './copy'
@@ -111,10 +110,8 @@
           {selected}
           {onShowChat}
         />
-      {:else if item === 'jobs'}
-        <JobsTab {panel} {now} />
       {:else}
-        <ReviewTab {panel} />
+        <JobsTab {panel} {now} />
       {/if}
     </div>
   {/each}

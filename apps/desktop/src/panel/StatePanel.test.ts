@@ -1,8 +1,8 @@
 // The status panel beside the chat (status-panel S1, S2, S4-S7), one test per
-// state the approved artboard draws: the five tabs with their icons and counts,
-// the Agents cards and the thread a card's click opens, and the four tabs the
-// child fills from `get_snapshot`/`get_changes`/`list_jobs`/`get_review_mode`,
-// each with the line it draws when its answer is absent.
+// state the approved artboard draws: the four tabs with their icons and counts,
+// the Agents cards and the thread a card's click opens, and the tabs the child
+// fills from `get_snapshot`/`get_changes`/`list_jobs`, each with the line it
+// draws when its answer is absent.
 import '../test-support/dom-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
@@ -181,13 +181,12 @@ afterEach(() => {
 })
 
 describe('the panel tablist (S1)', () => {
-  it('draws the five sections with their icon and their count', () => {
+  it('draws the four sections with their icon and their count', () => {
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
 
-    expect(within(tabs()).getAllByRole('tab')).toHaveLength(5)
-    // The count sits BESIDE its word, in its own pill (S13) - and Revisión, which
-    // has no count at all, draws nothing: the dash is gone.
-    expect(tabWords()).toEqual(['Changes 2', 'Tasks 3/6', 'Agents 3', 'Jobs 1', 'Review'])
+    expect(within(tabs()).getAllByRole('tab')).toHaveLength(4)
+    expect(tabWords()).toEqual(['Changes 2', 'Tasks 3/6', 'Agents 3', 'Jobs 1'])
+    expect(within(tabs()).queryByRole('tab', { name: /Review|Revisión/ })).toBeNull()
     // Each tab is an icon AND its count: the icon is drawn, the count is text.
     for (const tab of within(tabs()).getAllByRole('tab')) {
       expect(tab.querySelector('svg')).not.toBeNull()
@@ -198,8 +197,8 @@ describe('the panel tablist (S1)', () => {
     render(StatePanel, { props: { panel: panelView(), helpers: null } })
 
     // No pill, no dash and no gap: each word stands alone (S13).
-    expect(tabWords()).toEqual(['Changes', 'Tasks', 'Agents', 'Jobs', 'Review'])
-    expect(pills()).toEqual([null, null, null, null, null])
+    expect(tabWords()).toEqual(['Changes', 'Tasks', 'Agents', 'Jobs'])
+    expect(pills()).toEqual([null, null, null, null])
   })
 
   it('underlines the open section and keeps one tab stop', async () => {
@@ -227,7 +226,7 @@ describe('the panel tablist (S1)', () => {
     expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Tasks/ }))
 
     await fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
-    expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Review/ }))
+    expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Jobs/ }))
 
     await fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
     expect(document.activeElement).toBe(within(tabs()).getByRole('tab', { name: /^Changes/ }))
@@ -256,9 +255,8 @@ describe('the count beside the tab word (S13)', () => {
   it('draws a pill only where there is something to count', () => {
     render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
 
-    // Cambios 2, Tareas 3/6, Agentes 3, Trabajos 1 - and Revisión draws nothing:
-    // its dash is not a zero, it is the absence of an answer.
-    expect(pills()).toEqual(['2', '3/6', '3', '1', null])
+    // Cambios 2, Tareas 3/6, Agentes 3, Trabajos 1.
+    expect(pills()).toEqual(['2', '3/6', '3', '1'])
   })
 
   it('draws no pill for a zero, and keeps a fraction that has a total', () => {
@@ -276,8 +274,8 @@ describe('the count beside the tab word (S13)', () => {
     // Nothing changed, nothing runs, no agent: no pill and no reserved space, so
     // «Trabajos» reads alone (the maintainer's «no se muestre nada»). «0/3» stays:
     // it is progress, and the only information the Tareas tab has.
-    expect(pills()).toEqual([null, '0/3', null, null, null])
-    expect(tabWords()).toEqual(['Changes', 'Tasks 0/3', 'Agents', 'Jobs', 'Review'])
+    expect(pills()).toEqual([null, '0/3', null, null])
+    expect(tabWords()).toEqual(['Changes', 'Tasks 0/3', 'Agents', 'Jobs'])
   })
 
   it('draws no pill for a fraction of nothing', () => {
@@ -285,7 +283,7 @@ describe('the count beside the tab word (S13)', () => {
       props: { panel: panelView({ todo: todoView({ done: 0, total: 0 }) }), helpers: null },
     })
 
-    expect(pills()).toEqual([null, null, null, null, null])
+    expect(pills()).toEqual([null, null, null, null])
   })
 
   it('gives the open tab the accent pill, and leaves the others quiet', async () => {
@@ -296,10 +294,10 @@ describe('the count beside the tab word (S13)', () => {
         .map((tab) => tab.querySelector('.sp-tab-count')?.classList.contains('sp-tab-count-on') ?? false)
 
     // The artboard opens on the agents.
-    expect(accented()).toEqual([false, false, true, false, false])
+    expect(accented()).toEqual([false, false, true, false])
 
     await open(/^Tasks/)
-    expect(accented()).toEqual([false, true, false, false, false])
+    expect(accented()).toEqual([false, true, false, false])
   })
 })
 
@@ -313,14 +311,14 @@ describe('the name every tab answers to (S13)', () => {
     expect(within(list).getByRole('tab', { name: 'Agents 3' })).toBeTruthy()
     // The fraction is said in the app's own words: no reader hears a slash.
     expect(within(list).getByRole('tab', { name: 'Tasks, 3 of 6' })).toBeTruthy()
-    expect(within(list).getByRole('tab', { name: 'Review, no data' })).toBeTruthy()
+    expect(within(list).queryByRole('tab', { name: /Review|Revisión/ })).toBeNull()
 
     setLanguage('es')
     await tick()
 
     expect(within(list).getByRole('tab', { name: 'Agentes 3' })).toBeTruthy()
     expect(within(list).getByRole('tab', { name: 'Tareas, 3 de 6' })).toBeTruthy()
-    expect(within(list).getByRole('tab', { name: 'Revisión, sin datos' })).toBeTruthy()
+    expect(within(list).queryByRole('tab', { name: /Review|Revisión/ })).toBeNull()
   })
 
   it('says a tab with nothing to count has none, in both languages', async () => {
@@ -331,13 +329,11 @@ describe('the name every tab answers to (S13)', () => {
 
     // The pill is gone, so the NAME carries what it no longer draws.
     expect(within(list).getByRole('tab', { name: 'Jobs, none' })).toBeTruthy()
-    expect(within(list).getByRole('tab', { name: 'Review, no data' })).toBeTruthy()
 
     setLanguage('es')
     await tick()
 
     expect(within(list).getByRole('tab', { name: 'Trabajos, ninguno' })).toBeTruthy()
-    expect(within(list).getByRole('tab', { name: 'Revisión, sin datos' })).toBeTruthy()
   })
 })
 
@@ -731,17 +727,8 @@ describe('the clocks the cards and the rows draw (S10)', () => {
   })
 })
 
-describe('the Revisión tab (S7)', () => {
-  it('draws the mode in effect and the layer that decided it', async () => {
-    render(StatePanel, { props: { panel: filled(), helpers: threeAgents() } })
-
-    await open(/^Review/)
-
-    expect(within(body()).getByText(copy.reviewModes.enabled)).toBeTruthy()
-    expect(within(body()).getByText(copy.reviewSources.global)).toBeTruthy()
-  })
-
-  it('draws the live review state, label and scope alongside the mode (S1)', async () => {
+describe('the removed Revisión section (reviews live in the status chip)', () => {
+  it('draws no Revisión tab or section while a review is reported', () => {
     render(StatePanel, {
       props: {
         panel: panelView({
@@ -757,59 +744,10 @@ describe('the Revisión tab (S7)', () => {
       },
     })
 
-    await open(/^Review/)
-
-    expect(within(body()).getByText('Review in progress')).toBeTruthy()
-    expect(within(body()).getByText('status-panel.md')).toBeTruthy()
-    expect(within(body()).getByText(copy.reviewModes.enabled)).toBeTruthy()
-    expect(within(body()).getByText(copy.reviewSources.global)).toBeTruthy()
-  })
-
-  it('draws a snapshot that only reported review state, never the empty dash (S1)', async () => {
-    render(StatePanel, {
-      props: {
-        panel: panelView({
-          review: reviewView({
-            effective: 'unknown',
-            source: 'unknown',
-            state: 'running',
-            label: 'Reviewers running\u2026',
-            scope: null,
-          }),
-        }),
-        helpers: null,
-      },
-    })
-
-    await open(/^Review/)
-
-    expect(within(body()).getByText('Reviewers running\u2026')).toBeTruthy()
-    expect(within(body()).queryByText(copy.dash)).toBeNull()
-  })
-
-  it('draws neither a mode nor a guess while the child did not answer', async () => {
-    render(StatePanel, { props: { panel: panelView(), helpers: null } })
-
-    await open(/^Review/)
-
-    expect(within(body()).getByText(copy.dash)).toBeTruthy()
-    expect(within(body()).queryByText(copy.reviewModes.enabled)).toBeNull()
-  })
-
-  it('draws an answer this build does not know as unknown, never as enabled', async () => {
-    render(StatePanel, {
-      props: {
-        panel: panelView({ review: reviewView({ effective: 'unknown', source: 'unknown' }) }),
-        helpers: null,
-      },
-    })
-
-    await open(/^Review/)
-
-    expect(
-      within(body()).getByText(copy.reviewModes.unknown, { selector: '.sp-review-mode' }),
-    ).toBeTruthy()
-    expect(within(body()).getByText(copy.reviewSources.unknown)).toBeTruthy()
+    expect(within(tabs()).queryByRole('tab', { name: /Review|Revisión/ })).toBeNull()
+    expect(within(panel()).queryByText('Review in progress')).toBeNull()
+    expect(within(panel()).queryByText('status-panel.md')).toBeNull()
+    expect(within(panel()).queryByText('Enabled')).toBeNull()
   })
 })
 

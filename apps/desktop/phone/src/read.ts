@@ -18,6 +18,7 @@
 //   session that left the index are three typed values, so a screen has one shape
 //   to handle and no page dies on a reject.
 
+import { apiFetch } from './request'
 import { oneOf, SETTINGS_SHAPE } from './settings/validate'
 import type {
   PhoneFoldersView_Serialize as FoldersView,
@@ -56,7 +57,7 @@ export type Read<T> = (url: string) => Promise<ReadResult<T>>
 export const get: Read<unknown> = async (url) => {
   let response: Response
   try {
-    response = await globalThis.fetch(url, { method: 'GET' })
+    response = await apiFetch(url, { method: 'GET' })
   } catch {
     return { ok: false, failure: 'network' }
   }

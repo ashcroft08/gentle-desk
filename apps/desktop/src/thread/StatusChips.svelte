@@ -139,7 +139,9 @@
       </span>
     {/if}
 
-    <ReviewChip {review} />
+    {#if review !== null}
+      <ReviewChip {review} />
+    {/if}
   </span>
 {/if}
 

@@ -1,0 +1,11 @@
+[package]
+name = "gentle-hub"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Pure hub core for the phone hub: machine registry, pairing codes, route resolution and the merged machine view (ADR 0006, T1)."
+
+[dependencies]
+# Capability tokens and pairing codes come from the OS CSPRNG. getrandom 0.4.3
+# is already locked through the Tauri stack, so naming it adds no package.
+getrandom = "0.4"

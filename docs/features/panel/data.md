@@ -5,7 +5,7 @@ sources:
   - crates/gentle-core/src/rpc/panel.rs
   - crates/gentle-core/src/chat/panel.rs
   - apps/desktop/src-tauri/src/contract.rs
-verified: d4e59ed
+verified: 9b6837e
 status: current
 ---
 

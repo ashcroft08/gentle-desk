@@ -1,17 +1,15 @@
 // The status panel's own words (status-panel S1-S7): the aside's name, the
-// tablist's name, the five section words, the one line each empty section draws,
-// the counted lines beside the cards and the tasks, a job's line, and the
-// Revisión tab's mode and source words. One dictionary per language and a builder
-// that answers the whole object, exactly as the chat header and the helpers panel
-// do (0.2.0, S3, D4), so a parametrized entry stays a function and a drawn panel
-// follows a language change in the same tick.
+// tablist's name, the four section words, the one line each empty section draws,
+// and the counted lines beside the cards and the tasks, plus a job's line. One
+// dictionary per language and a builder that answers the whole object, exactly
+// as the chat header and the helpers panel do (0.2.0, S3, D4), so a parametrized
+// entry stays a function and a drawn panel follows a language change in the same
+// tick.
 //
 // What does NOT move: the child's own content - a job's label and status word, a
 // changed file's path, a task's title and note, a helper's status label (D7) - is
 // drawn exactly as it arrives, and the counts are numbers.
 import type {
-  PanelReviewEffective,
-  PanelReviewSource,
   PanelTodoMark,
   LanguageView,
 } from '../contract/bindings'
@@ -77,12 +75,6 @@ export interface PanelCopy {
   worktrees: (labels: string[]) => string
   /** One job's line: the child's status, when it ran and the code it left (S6). */
   jobLine: (status: string, started: string | null, took: string | null, exit: number | null) => string
-  /** The review mode in effect (S7). */
-  reviewModes: Record<PanelReviewEffective, string>
-  /** The layer that decided that mode (S7). */
-  reviewSources: Record<PanelReviewSource, string>
-  /** Quiet line in the Revisión tab when RDD has not reported a review status. */
-  reviewIdle: string
 }
 
 /**
@@ -112,7 +104,7 @@ function nameOf(copy: PanelCopy, tab: PanelTab, count: TabCount): string {
 const ENGLISH: PanelCopy = {
   label: 'Status panel',
   tabsLabel: 'Panel sections',
-  tabs: { changes: 'Changes', tasks: 'Tasks', agents: 'Agents', jobs: 'Jobs', review: 'Review' },
+  tabs: { changes: 'Changes', tasks: 'Tasks', agents: 'Agents', jobs: 'Jobs' },
   tabName: (tab, count) => nameOf(ENGLISH, tab, count),
   countNone: 'none',
   countNoData: 'no data',
@@ -121,7 +113,6 @@ const ENGLISH: PanelCopy = {
     tasks: 'No tasks in this chat',
     agents: 'No agents for this chat',
     jobs: 'No jobs',
-    review: '\u2014',
   },
   dash: '\u2014',
   agentsSummary: (total, running) =>
@@ -164,16 +155,13 @@ const ENGLISH: PanelCopy = {
     ]
       .filter((part) => part !== '')
       .join(` ${DOT} `),
-  reviewModes: { enabled: 'Enabled', disabled: 'Disabled', unknown: 'Unknown' },
-  reviewSources: { default: 'default', global: 'global', clone: 'clone', unknown: 'unknown' },
-  reviewIdle: 'No review in progress.',
 }
 
 /** Neutral Spanish: no voseo, no regionalisms, accents kept. */
 const SPANISH: typeof ENGLISH = {
   label: 'Panel de estado',
   tabsLabel: 'Secciones del panel',
-  tabs: { changes: 'Cambios', tasks: 'Tareas', agents: 'Agentes', jobs: 'Trabajos', review: 'Revisión' },
+  tabs: { changes: 'Cambios', tasks: 'Tareas', agents: 'Agentes', jobs: 'Trabajos' },
   tabName: (tab, count) => nameOf(SPANISH, tab, count),
   countNone: 'ninguno',
   countNoData: 'sin datos',
@@ -182,7 +170,6 @@ const SPANISH: typeof ENGLISH = {
     tasks: 'Sin tareas en este chat',
     agents: 'Este chat no tiene agentes',
     jobs: 'Sin trabajos',
-    review: '\u2014',
   },
   dash: '\u2014',
   agentsSummary: (total, running) =>
@@ -225,9 +212,6 @@ const SPANISH: typeof ENGLISH = {
     ]
       .filter((part) => part !== '')
       .join(` ${DOT} `),
-  reviewModes: { enabled: 'Activada', disabled: 'Desactivada', unknown: 'Desconocida' },
-  reviewSources: { default: 'por defecto', global: 'global', clone: 'del clon', unknown: 'desconocida' },
-  reviewIdle: 'No hay revisiones en curso.',
 }
 
 /** The panel's own words in `language`, the whole dictionary at once (D4). */

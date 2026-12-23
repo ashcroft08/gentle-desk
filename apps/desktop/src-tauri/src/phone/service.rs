@@ -29,6 +29,11 @@ use super::access::Access;
 use super::action::Actions;
 use super::attachments::{Attachments, ATTACHMENTS_DIR};
 use super::composer::ComposerCatalog;
+use super::hub_agent::read_agent_token;
+use super::hub_client::{
+    read_hub_client, HttpHubMomentTransport, HubMomentReporter, HubMomentTransport,
+};
+use super::hub_proxy::{FileHubDirectory, HUB_MACHINES_FILE};
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::push::{
@@ -41,8 +46,8 @@ use super::server::{Config, Server};
 use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
 use super::workspaces::Workspaces;
 use crate::contract::{
-    PhonePushDeviceView, PhonePushLastResultView, PhonePushNetworkView, PhonePushOutcomeView,
-    PhoneTailnetView, PhoneView,
+    PhoneHubMachineView, PhonePushDeviceView, PhonePushLastResultView, PhonePushNetworkView,
+    PhonePushOutcomeView, PhoneTailnetView, PhoneView,
 };
 
 /// What the service tells when retention deletes stored documents, so the
@@ -125,6 +130,10 @@ pub struct Service {
     /// current finished turn). Cleared when a turn starts or retries, set when
     /// the done moment fired, so AgentEnd + AgentSettled push once.
     push_done: Mutex<HashSet<String>>,
+    /// The agent-to-hub reporter (phone-hub T4): the injectable transport seam
+    /// and bounded timeout. Replaced only by [`Service::set_hub_moment_transport`]
+    /// (tests); the default is [`HttpHubMomentTransport`].
+    hub_moment_reporter: Arc<Mutex<Arc<HubMomentReporter>>>,
     inner: Mutex<Inner>,
 }
 
@@ -140,6 +149,12 @@ impl Service {
             Arc::new(CliServe::new()),
             Config::default(),
         )
+    }
+
+    /// The phone state folder this service keeps the prefix, token and hub
+    /// machines in, `None` when this machine has no settings folder.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
     }
 
     /// The same service over the pieces a test names: the folder the prefix is
@@ -170,6 +185,9 @@ impl Service {
                 HttpTransport::new(),
             ))))),
             push_done: Mutex::new(HashSet::new()),
+            hub_moment_reporter: Arc::new(Mutex::new(Arc::new(HubMomentReporter::new(Arc::new(
+                HttpHubMomentTransport::new(),
+            ))))),
             inner: Mutex::new(Inner::default()),
         }
     }
@@ -259,6 +277,12 @@ impl Service {
         *lock(&self.push_sender) = Arc::new(PushSender::new(transport));
     }
 
+    /// Replace the transport the agent-to-hub moment reporter uses (phone-hub
+    /// T4, tests). The production default is [`HttpHubMomentTransport`].
+    pub fn set_hub_moment_transport(&self, transport: Arc<dyn HubMomentTransport>) {
+        *lock(&self.hub_moment_reporter) = Arc::new(HubMomentReporter::new(transport));
+    }
+
     /// Apply the S2 moments one fold detected (web-push T4). Runs on the
     /// folding thread and never waits for the network: the store check is a
     /// cached read, and the actual POSTs run on a worker thread.
@@ -285,6 +309,18 @@ impl Service {
                 to_send.push(moment);
             }
         }
+        // The agent-to-hub report of a done moment (phone-hub T4) runs even
+        // while this machine's own phone push is off: it is the hub's push that
+        // notifies the phone. Nothing is started when no hub client is
+        // configured, so single-machine behaviour is unchanged.
+        let done_titles: Vec<String> = to_send
+            .iter()
+            .filter(|moment| moment.kind == MomentKind::Done)
+            .map(|moment| moment.title.clone())
+            .collect();
+        if !done_titles.is_empty() {
+            self.report_done_to_hub(done_titles);
+        }
         if to_send.is_empty() || !self.push_enabled() {
             return;
         }
@@ -307,6 +343,26 @@ impl Service {
                 let _ = sender.send_moment(&store, &moment);
             }
         });
+    }
+
+    /// Report each finished reply to the configured hub on a worker thread
+    /// (phone-hub T4). The config is read once; an unconfigured or invalid
+    /// client starts no thread. Failures are silent and never touch a chat turn.
+    fn report_done_to_hub(&self, titles: Vec<String>) {
+        let Some(dir) = self.dir.as_deref() else {
+            return;
+        };
+        let Some(client) = read_hub_client(dir) else {
+            return;
+        };
+        let reporter = lock(&self.hub_moment_reporter).clone();
+        let _ = std::thread::Builder::new()
+            .name("hub-moment-report".to_owned())
+            .spawn(move || {
+                for title in titles {
+                    let _ = reporter.report_done(&client, &title);
+                }
+            });
     }
 
     /// Send the Settings test notification (kind `done`, chat title
@@ -390,7 +446,8 @@ impl Service {
             .with_saved(Arc::clone(&self.saved))
             .with_workspaces(Arc::clone(&self.workspaces))
             .with_composer(Arc::clone(&self.composer))
-            .with_push(push, Arc::clone(&self.push_enabled)),
+            .with_push(push, Arc::clone(&self.push_enabled))
+            .with_push_sender(Arc::clone(&self.push_sender)),
         );
         match Server::start(self.config, access) {
             Ok(server) => {
@@ -540,6 +597,36 @@ impl Service {
             }
             None => (None, None),
         };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let hub_agent_token = self
+            .dir
+            .as_deref()
+            .and_then(read_agent_token)
+            .map(|token| token.expose().to_owned());
+        let hub_machines = self
+            .dir
+            .as_deref()
+            .map(|dir| {
+                FileHubDirectory::new(dir.join(HUB_MACHINES_FILE))
+                    .desktop_rows(now)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|machine| PhoneHubMachineView {
+                        id: machine.id.as_str().to_owned(),
+                        name: machine.name,
+                        base_url: machine.base_url,
+                        online: machine.online,
+                        last_seen: machine.last_seen.map(|seen| seen as f64),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let hub_client = self.dir.as_deref().and_then(read_hub_client);
+        let hub_client_url = hub_client.as_ref().map(|client| client.events_url.clone());
+        let hub_client_connected = hub_client.is_some();
         PhoneView {
             on,
             running: inner.running.is_some(),
@@ -553,6 +640,10 @@ impl Service {
             notice: inner.notice.clone(),
             push,
             push_devices,
+            hub_agent_token,
+            hub_machines,
+            hub_client_connected,
+            hub_client_url,
         }
     }
 

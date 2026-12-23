@@ -405,8 +405,10 @@ describe('the status panel beside the chat (status-panel S1-S3, S11)', () => {
     expect(aside.querySelector('.changes')).not.toBeNull()
     expect(document.querySelector('[data-rail="files"]')?.getAttribute('aria-pressed')).toBe('true')
 
-    await fireEvent.click(document.querySelector('[data-rail="review"]') as HTMLElement)
-    expect(document.querySelector('[data-rail="review"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(document.querySelector('[data-rail="review"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
+    await fireEvent.click(document.querySelector('[data-rail="tasks"]') as HTMLElement)
+    expect(document.querySelector('[data-rail="tasks"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(panelAside().querySelector('.sp-body:not([hidden]) .changes')).toBeNull()
 
     await fireEvent.click(toggle)

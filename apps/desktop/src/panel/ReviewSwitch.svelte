@@ -41,8 +41,20 @@
     { key: 'global' as const, label: mode.globalRow, state: review.global ?? 'unknown' },
   ])
 
-  /** Asks for the opposite of the stored state: off -> on, on -> off, unset ->
-   *  on (an explicit setting at that layer). */
+  /** The state a row's button acts on: an explicit setting is its own; an unset
+   *  clone follows the machine-wide setting, so its button turns off what is
+   *  actually in effect. Without this, with "All repositories" On and this
+   *  repository Not set, the popover only offered Turn on and there was no way
+   *  to turn this repository off from here. */
+  function actionState(scope: 'clone' | 'global', state: string): string {
+    if (state === 'enabled' || state === 'disabled') return state
+    if (scope === 'clone' && (review.global === 'enabled' || review.global === 'disabled')) {
+      return review.global
+    }
+    return review.effective ?? 'unknown'
+  }
+
+  /** Asks for the opposite of the state the button stands for. */
   async function toggle(scope: 'clone' | 'global', state: string): Promise<void> {
     if (sending) return
     sending = true
@@ -67,6 +79,7 @@
   <h3 class="sp-review-heading">{mode.heading}</h3>
   <p class="sp-review-effective">{mode.effective[review.effective]}</p>
   {#each rows as row (row.key)}
+    {@const action = actionState(row.key, row.state)}
     <div class="sp-review-row">
       <span class="sp-review-row-label">{row.label}</span>
       <span class="sp-review-state">{mode.states[row.state]}</span>
@@ -74,9 +87,9 @@
         class="sp-review-btn"
         type="button"
         disabled={sending}
-        onclick={() => void toggle(row.key, row.state)}
+        onclick={() => void toggle(row.key, action)}
       >
-        {row.state === 'enabled' ? mode.disable : mode.enable}
+        {action === 'enabled' ? mode.disable : mode.enable}
       </button>
     </div>
   {/each}

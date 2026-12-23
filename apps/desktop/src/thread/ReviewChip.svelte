@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The review-mode chip in the status row (ui-polish S2, rdd-status S2): an eye
-  // reporting whether RDD is on or off (crossed when off), opening the switch
-  // card over the composer. With no review slice the card still draws the design
-  // in its unknown state and every action stays disabled: nothing is sent
-  // without data.
+  // The review chip in the status row (ui-polish S2, rdd-status S2): the ONE
+  // review entry of a chat, an eye reporting whether RDD is on or off (crossed
+  // when off). It is drawn only while the chat reports a review slice, exactly
+  // like the Jobs chip, and its popover carries the live review status card and
+  // the mode switch over the composer.
   import type { PanelReviewView as Review } from '../contract/bindings'
   import Icon from '../icons/Icon.svelte'
   import { language } from '../i18n/language.svelte'
+  import ReviewStatus from '../panel/ReviewTab.svelte'
   import ReviewSwitch from '../panel/ReviewSwitch.svelte'
   import { reviewModeCopy } from '../panel/review-mode-copy'
 
@@ -19,6 +20,10 @@
 
   let open = $state(false)
   let root = $state<HTMLElement | null>(null)
+
+  $effect(() => {
+    if (review === null) open = false
+  })
 
   $effect(() => {
     if (!open) return
@@ -42,41 +47,29 @@
   })
 </script>
 
-<span class="chip-wrap" bind:this={root}>
-  <button
-    type="button"
-    class="chip-btn"
-    aria-haspopup="dialog"
-    aria-expanded={open}
-    aria-label={`${mode.heading}: ${label}`}
-    title={`${mode.heading}: ${mode.chip[effective]}`}
-    onclick={() => (open = !open)}
-  >
-    <span class="chip-eye {effective}">
-      <Icon name={icon} size={13} />
-    </span>
-  </button>
-  {#if open}
-    <div class="review-pop" role="dialog" aria-label={mode.heading}>
-      {#if review !== null}
+{#if review !== null}
+  <span class="chip-wrap" bind:this={root}>
+    <button
+      type="button"
+      class="chip-btn"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={`${mode.heading}: ${label}`}
+      title={`${mode.heading}: ${mode.chip[effective]}`}
+      onclick={() => (open = !open)}
+    >
+      <span class="chip-eye {effective}">
+        <Icon name={icon} size={13} />
+      </span>
+    </button>
+    {#if open}
+      <div class="review-pop" role="dialog" aria-label={mode.heading}>
+        <ReviewStatus {review} />
         <ReviewSwitch {review} />
-      {:else}
-        <div class="review-unknown">
-          <h3 class="ru-heading">{mode.heading}</h3>
-          <p class="ru-effective">{mode.effective.unknown}</p>
-          {#each [{ key: 'clone', label: mode.cloneRow }, { key: 'global', label: mode.globalRow }] as row (row.key)}
-            <div class="ru-row">
-              <span class="ru-label">{row.label}</span>
-              <span class="ru-state">{mode.states.unknown}</span>
-              <button class="ru-btn" type="button" disabled>{mode.enable}</button>
-            </div>
-          {/each}
-          <p class="ru-hint">{mode.hint}</p>
-        </div>
-      {/if}
-    </div>
-  {/if}
-</span>
+      </div>
+    {/if}
+  </span>
+{/if}
 
 <style>
   .chip-wrap {
@@ -126,8 +119,8 @@
     outline-offset: 2px;
   }
 
-  /* The switch card's own frame over the composer: wide enough for both rows
-     and scrollable when the window is short. */
+  /* The popover's own frame over the composer, anchored like the Jobs popover:
+     wide enough for both rows and scrollable when the window is short. */
   .review-pop {
     position: absolute;
     right: 0;
@@ -135,6 +128,9 @@
     width: min(360px, calc(100vw - 32px));
     max-height: min(70vh, 440px);
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     padding: 10px;
     border: 1px solid var(--border);
     border-radius: 14px;
@@ -143,75 +139,11 @@
     z-index: 31;
   }
 
-  /* rdd-status S1: no inner frame; the outer .review-pop is the only card. */
-  .review-unknown {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
   /* rdd-status S1: the embedded ReviewSwitch card contributes no frame either. */
   .review-pop :global(.sp-review-switch) {
     border: 0;
     border-radius: 0;
     background: transparent;
     padding: 0;
-  }
-
-  .ru-heading {
-    margin: 0;
-    color: var(--faint);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .ru-effective {
-    margin: 0;
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .ru-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: var(--surface);
-  }
-
-  .ru-label {
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .ru-state {
-    color: var(--faint);
-    font-size: 12px;
-    margin-right: auto;
-  }
-
-  .ru-btn {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface2);
-    color: var(--text);
-    font-size: 12px;
-    font-weight: 600;
-    padding: 5px 10px;
-  }
-
-  .ru-btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .ru-hint {
-    margin: 0;
-    color: var(--faint);
-    font-size: 12px;
   }
 </style>

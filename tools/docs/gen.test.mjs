@@ -100,14 +100,16 @@ test('parseBindings extracts commands, events, intents and types from the real b
 
 test('parsePhoneAccess extracts routes, admission pipeline, limits and constants from access.rs', () => {
   const source = fs.readFileSync(ACCESS, 'utf8')
-  const parsed = parsePhoneAccess(source)
+  const parsed = parsePhoneAccess(source, { hubPathPrefix: '/hub/v1' })
   const readPaths = parsed.routes.reads.map((route) => route.path)
 
+  assert.equal(parsed.hubPathPrefix, '/hub/v1')
   assert.ok(readPaths.includes('/<prefix>/api/ping'))
   assert.ok(readPaths.includes('/<prefix>/api/chat?id=<chat>'))
   assert.ok(readPaths.includes('/<prefix>/api/session?id=<opaque>&before=<n>'))
   assert.ok(readPaths.includes('/<prefix>/api/settings/export'))
   assert.ok(readPaths.includes('/<prefix>/api/push/key'))
+  assert.ok(readPaths.includes('/<prefix>/api/machines'))
   assert.deepEqual(
     parsed.routes.actions.find(
       (route) => route.path === '/<prefix>/api/send',
@@ -125,6 +127,13 @@ test('parsePhoneAccess extracts routes, admission pipeline, limits and constants
     parsed.routes.pushWrites.map((route) => route.path),
     ['/<prefix>/api/push/subscribe', '/<prefix>/api/push/unsubscribe'],
   )
+  assert.deepEqual(parsed.routes.proxies, [
+    {
+      methods: ['GET', 'HEAD', 'POST'],
+      path: '/<prefix>/api/m/<machine-id>/<rest>',
+      variant: 'MachineProxy',
+    },
+  ])
   assert.deepEqual(parsed.routes.assets, [
     { method: 'GET', path: '/<prefix>/<path>', variant: 'Asset' },
   ])
@@ -132,7 +141,8 @@ test('parsePhoneAccess extracts routes, admission pipeline, limits and constants
     parsed.routes.totalApi,
     parsed.routes.reads.length +
       parsed.routes.actions.length +
-      parsed.routes.pushWrites.length,
+      parsed.routes.pushWrites.length +
+      parsed.routes.proxies.length,
   )
   assert.deepEqual(parsed.admissionPipeline, [
     'admission::peer',
@@ -143,6 +153,17 @@ test('parsePhoneAccess extracts routes, admission pipeline, limits and constants
     'admission::samesite',
     'admission::content_type',
     'route()',
+    'admission::route_body_length',
+  ])
+  assert.deepEqual(parsed.hubAdmissionPipeline, [
+    'hub_agent.authorized()',
+    'admission::peer',
+    'self.facts()',
+    'admission::host',
+    'admission::login',
+    'admission::samesite',
+    'admission::content_type',
+    'route_under(HUB_PATH_PREFIX)',
     'admission::route_body_length',
   ])
   assert.ok(
@@ -158,6 +179,18 @@ test('parsePhoneAccess extracts routes, admission pipeline, limits and constants
         limit.route === 'Self::New' && limit.limit === 'MAX_NEW_BODY_BYTES',
     ),
   )
+  assert.ok(
+    parsed.bodyLimits.some(
+      (limit) =>
+        limit.route === 'Self::MachineProxy { target, .. }' &&
+        limit.limit === 'proxy_body_limit(target, limits)',
+    ),
+  )
+  assert.deepEqual(parsed.proxyBodyLimits, [
+    { target: 'api/upload', limit: 'MAX_UPLOAD_BODY_BYTES' },
+    { target: 'api/new', limit: 'MAX_NEW_BODY_BYTES' },
+    { target: '_', limit: 'limits.max_body_bytes' },
+  ])
   assert.ok(
     parsed.constants.some(
       (constant) =>
@@ -214,22 +247,32 @@ test('buildGeneratedDocs renders marker, regeneration command, sources and known
   )
 
   const phone = docs[1].content
-  const access = parsePhoneAccess(fs.readFileSync(ACCESS, 'utf8'))
+  const access = parsePhoneAccess(fs.readFileSync(ACCESS, 'utf8'), {
+    hubPathPrefix: '/hub/v1',
+  })
   const contractTypes = extractExportedTypes(
     fs.readFileSync(CONTRACT, 'utf8'),
   )
   assert.equal(phone.split('\n')[0], GENERATED_MARKER)
   assert.ok(phone.includes('node tools/docs/gen.mjs'))
   assert.ok(phone.includes(SOURCE_PATHS.phoneAccess))
+  assert.ok(phone.includes(SOURCE_PATHS.hubAgent))
   assert.ok(phone.includes(SOURCE_PATHS.phoneContract))
   assert.ok(phone.includes('`GET`'))
   assert.ok(phone.includes('/<prefix>/api/ping'))
   assert.ok(phone.includes('/<prefix>/api/chat?id=<chat>'))
+  assert.ok(phone.includes('/<prefix>/api/machines'))
+  assert.ok(phone.includes('/<prefix>/api/m/<machine-id>/<rest>'))
   assert.ok(phone.includes('/<prefix>/api/send'))
   assert.ok(phone.includes('/<prefix>/api/settings/push/test'))
   assert.ok(phone.includes('/<prefix>/api/push/subscribe'))
   assert.ok(phone.includes('/<prefix>/<path>'))
+  assert.ok(phone.includes('/hub/v1'))
+  assert.ok(phone.includes('GET /hub/v1/api/machines'))
+  assert.ok(phone.includes('MachineProxy'))
   assert.ok(phone.includes('admission::route_body_length'))
+  assert.ok(phone.includes('hub_agent.authorized'))
+  assert.ok(phone.includes('route_under(HUB_PATH_PREFIX)'))
   assert.ok(phone.includes('MAX_UPLOAD_BODY_BYTES'))
   assert.ok(phone.includes('MAX_QUERY_VALUE_BYTES'))
   assert.ok(

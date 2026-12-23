@@ -7,7 +7,7 @@ sources:
   - apps/desktop/src/panel/ReviewSwitch.svelte
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/contract.rs
-verified: d4e59ed
+verified: 9b6837e
 status: current
 ---
 

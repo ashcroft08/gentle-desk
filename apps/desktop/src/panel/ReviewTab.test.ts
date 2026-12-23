@@ -1,41 +1,33 @@
-// The Revisión tab shows the LIVE review state the session reports (label and
-// scope verbatim, with state-driven emphasis) — the reviews RDD produces while
-// it runs. The RDD on/off switch lives in the status-popover eye chip, so this
-// tab no longer draws a duplicate switch card.
+// The review status card the eye chip's popover draws: the LIVE review state the
+// session reports (label and scope verbatim, with state-driven emphasis), and no
+// mode/source line beside it because the switch already states the mode.
 
 import '../test-support/dom-env'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { PanelReviewView, PanelView_Serialize as PanelView } from '../contract/bindings'
-import { adoptLanguage } from '../i18n/language.svelte'
-import ReviewTab from './ReviewTab.svelte'
+import type { PanelReviewView } from '../contract/bindings'
+import ReviewStatus from './ReviewTab.svelte'
 
 afterEach(cleanup)
 
-function panelWith(review: Partial<PanelReviewView> | null): PanelView {
+function review(over: Partial<PanelReviewView> = {}): PanelReviewView {
   return {
-    review:
-      review === null
-        ? null
-        : {
-            effective: 'disabled',
-            source: 'clone',
-            global: 'enabled',
-            clone: 'disabled',
-            change: null,
-            state: null,
-            label: null,
-            scope: null,
-            ...review,
-          },
-  } as unknown as PanelView
+    effective: 'disabled',
+    source: 'clone',
+    global: 'enabled',
+    clone: 'disabled',
+    change: null,
+    state: null,
+    label: null,
+    scope: null,
+    ...over,
+  } as unknown as PanelReviewView
 }
 
-describe('the Revisión tab shows the live review state (reviews when RDD runs)', () => {
+describe('the review status card shows the live review state', () => {
   it('draws the session label and scope verbatim with active emphasis while a review runs', () => {
-    adoptLanguage('en')
-    const { container } = render(ReviewTab, {
-      panel: panelWith({
+    const { container } = render(ReviewStatus, {
+      review: review({
         effective: 'enabled',
         source: 'clone',
         state: 'reviewing',
@@ -50,9 +42,8 @@ describe('the Revisión tab shows the live review state (reviews when RDD runs)'
   })
 
   it('marks a review that needs the user with warning emphasis', () => {
-    adoptLanguage('en')
-    const { container } = render(ReviewTab, {
-      panel: panelWith({ state: 'consent', label: 'Needs your consent', scope: null }),
+    const { container } = render(ReviewStatus, {
+      review: review({ state: 'consent', label: 'Needs your consent', scope: null }),
     })
 
     expect(container.querySelector('.sp-review-status')?.classList.contains('attention')).toBe(true)
@@ -60,56 +51,46 @@ describe('the Revisión tab shows the live review state (reviews when RDD runs)'
   })
 
   it('marks finished and quiet states with their own tones', () => {
-    adoptLanguage('en')
-    const done = render(ReviewTab, {
-      panel: panelWith({ state: 'closed', label: '✓ Approved', scope: null }),
+    const done = render(ReviewStatus, {
+      review: review({ state: 'approved', label: '✓ Approved', scope: null }),
     })
     expect(done.container.querySelector('.sp-review-status')?.classList.contains('done')).toBe(true)
     done.unmount()
 
-    const quiet = render(ReviewTab, {
-      panel: panelWith({ state: 'declined', label: 'Review declined', scope: null }),
+    const quiet = render(ReviewStatus, {
+      review: review({ state: 'declined', label: 'Review declined', scope: null }),
     })
     expect(quiet.container.querySelector('.sp-review-status')?.classList.contains('quiet')).toBe(true)
   })
 
-  it('keeps the mode and deciding layer as quiet context beside the live review', () => {
-    adoptLanguage('en')
-    const { container } = render(ReviewTab, {
-      panel: panelWith({ effective: 'enabled', source: 'global', state: 'in_review', label: 'Review in progress' }),
+  it('keeps no mode/source line beside the live review', () => {
+    const { container } = render(ReviewStatus, {
+      review: review({
+        effective: 'enabled',
+        source: 'clone',
+        state: 'in_review',
+        label: 'Review in progress',
+      }),
     })
 
-    expect(screen.getByText('Enabled')).toBeTruthy()
-    expect(screen.getByText('global')).toBeTruthy()
-    expect(container.querySelector('.sp-review-mode-line')).toBeTruthy()
+    expect(container.querySelector('.sp-review-mode-line')).toBeNull()
+    expect(screen.queryByText('Enabled')).toBeNull()
+    expect(screen.queryByText('default')).toBeNull()
+    expect(screen.queryByText('clone')).toBeNull()
   })
 
-  it('draws no duplicate mode switch: the RDD switch belongs to the popover chip', () => {
-    adoptLanguage('es')
-    const { container } = render(ReviewTab, { panel: panelWith({}) })
+  it('draws nothing when only the mode was reported, and no switch of its own', () => {
+    const { container } = render(ReviewStatus, { review: review({}) })
 
+    expect(container.textContent?.trim()).toBe('')
     expect(container.querySelector('button')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Modo de revisión' })).toBeNull()
-    expect(screen.queryByText('Este repositorio')).toBeNull()
-    expect(screen.queryByText('Todos los repositorios')).toBeNull()
-    expect(screen.queryByText('Te pedimos que confirmes antes de que cambie algo.')).toBeNull()
   })
 
-  it('says there is no review in progress when only the mode was reported (EN/ES)', () => {
-    adoptLanguage('en')
-    const english = render(ReviewTab, { panel: panelWith({}) })
-    expect(screen.getByText('No review in progress.')).toBeTruthy()
-    english.unmount()
+  it('draws nothing when no review slice was reported', () => {
+    const { container } = render(ReviewStatus, { review: null })
 
-    adoptLanguage('es')
-    render(ReviewTab, { panel: panelWith({}) })
-    expect(screen.getByText('No hay revisiones en curso.')).toBeTruthy()
-  })
-
-  it('draws the dash and no guess while the child reported neither mode nor review', () => {
-    const { container } = render(ReviewTab, { panel: panelWith(null) })
-
-    expect(container.textContent?.trim()).toBe('—')
-    expect(container.querySelector('.sp-review')).toBeNull()
+    expect(container.textContent?.trim()).toBe('')
+    expect(container.querySelector('.sp-review-status')).toBeNull()
   })
 })

@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/bridge.rs
   - crates/app/src/chats/intents.rs
-verified: d4e59ed
+verified: 9b6837e
 status: current
 ---
 
@@ -35,9 +35,10 @@ unsupported method is not sent after capabilities say so (`PanelOutcome::Unsuppo
 The status-popover eye chip/card (ReviewChip + ReviewSwitch) asks through
 `set_review_mode`; when the child answers `confirmation_required` the card shows
 the child's title and message verbatim and only Confirm resends the change with
-the token. See [flow-review-mode.d2](flow-review-mode.d2). The Revisión panel tab
-shows the live review status (label + scope + state tone) reported by the session
-while RDD runs; it draws no switch.
+the token. See [flow-review-mode.d2](flow-review-mode.d2). The status-row eye chip
+(`thread/ReviewChip.svelte`) is drawn only while the session reports a review
+slice and its popover shows the live review status (label + scope + state tone)
+together with the switch; there is no Revisión panel tab.
 
 Failure paths: a refused or unavailable child shows one worded refusal; the
 confirmation token never reaches the page; a declined confirmation does not

@@ -1,8 +1,8 @@
 // The status panel's own words (status-panel S1-S7): the aside's name, the
-// tablist's name, the five tab words, the one line each empty tab draws, the
-// labels a task's mark and a job's timestamps carry, and the Revisión tab's
-// mode/source words. Written in one language-keyed dictionary beside the panel
-// that draws them, exactly as the chat header and the helpers panel do.
+// tablist's name, the four tab words, the one line each empty tab draws, and the
+// labels a task's mark and a job's timestamps carry. Written in one
+// language-keyed dictionary beside the panel that draws them, exactly as the
+// chat header and the helpers panel do.
 import { describe, expect, it } from 'vitest'
 import { DOT, panelCopy } from './copy'
 
@@ -15,14 +15,12 @@ const ENGLISH = {
     tasks: 'Tasks',
     agents: 'Agents',
     jobs: 'Jobs',
-    review: 'Review',
   },
   empty: {
     changes: 'No changes in this worktree',
     tasks: 'No tasks in this chat',
     agents: 'No agents for this chat',
     jobs: 'No jobs',
-    review: '\u2014',
   },
   dash: '\u2014',
 }
@@ -36,14 +34,12 @@ const SPANISH = {
     tasks: 'Tareas',
     agents: 'Agentes',
     jobs: 'Trabajos',
-    review: 'Revisión',
   },
   empty: {
     changes: 'Sin cambios en este árbol',
     tasks: 'Sin tareas en este chat',
     agents: 'Este chat no tiene agentes',
     jobs: 'Sin trabajos',
-    review: '\u2014',
   },
   dash: '\u2014',
 }
@@ -82,38 +78,8 @@ describe('the status panel copy', () => {
     // The dash is a mark, not a word: it is the same in both columns.
     expect(spanish.dash).toBe(english.dash)
     for (const tab of Object.keys(english.empty) as (keyof typeof english.empty)[]) {
-      if (tab === 'review') {
-        expect(spanish.empty.review, tab).toBe(english.empty.review)
-        continue
-      }
       expect(spanish.empty[tab], tab).not.toBe(english.empty[tab])
     }
-  })
-
-  it('names the mode in effect and the layer that decided it (S7)', () => {
-    expect(panelCopy('en').reviewModes).toEqual({
-      enabled: 'Enabled',
-      disabled: 'Disabled',
-      unknown: 'Unknown',
-    })
-    expect(panelCopy('en').reviewSources).toEqual({
-      default: 'default',
-      global: 'global',
-      clone: 'clone',
-      unknown: 'unknown',
-    })
-    expect(panelCopy('es').reviewModes).toEqual({
-      enabled: 'Activada',
-      disabled: 'Desactivada',
-      unknown: 'Desconocida',
-    })
-    // "global" is the same layer word in both languages, on purpose.
-    expect(panelCopy('es').reviewSources).toEqual({
-      default: 'por defecto',
-      global: 'global',
-      clone: 'del clon',
-      unknown: 'desconocida',
-    })
   })
 
   it('writes the task marks in both languages, singular and plural lines included', () => {
@@ -184,8 +150,8 @@ describe('the status panel copy', () => {
     // The count a hidden pill no longer draws is still in the NAME.
     expect(panelCopy('en').tabName('jobs', none)).toBe('Jobs, none')
     expect(panelCopy('es').tabName('jobs', none)).toBe('Trabajos, ninguno')
-    expect(panelCopy('en').tabName('review', missing)).toBe('Review, no data')
-    expect(panelCopy('es').tabName('review', missing)).toBe('Revisión, sin datos')
+    expect(panelCopy('en').tabName('jobs', missing)).toBe('Jobs, no data')
+    expect(panelCopy('es').tabName('jobs', missing)).toBe('Trabajos, sin datos')
     // A fraction is said in the app's own words: a reader never hears a slash.
     expect(panelCopy('en').tabName('tasks', fraction)).toBe('Tasks, 0 of 3')
     expect(panelCopy('es').tabName('tasks', fraction)).toBe('Tareas, 0 de 3')

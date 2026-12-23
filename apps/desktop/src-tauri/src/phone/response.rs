@@ -33,6 +33,8 @@
 //! another origin may read an answer of this bridge, and the same-site rule that
 //! gates changes is the other half of that (S3).
 
+use std::borrow::Cow;
+
 use super::refusal::Refusal;
 
 /// The policy of an answer a browser never draws: the API's JSON, an event
@@ -75,7 +77,7 @@ pub const PLACEHOLDER_POLICY: &str =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
     status: u16,
-    content_type: &'static str,
+    content_type: Cow<'static, str>,
     body: Vec<u8>,
     send_body: bool,
     /// The `Cache-Control` this answer states. `no-store` unless a static file of
@@ -93,9 +95,26 @@ impl Response {
     pub fn new(status: u16, content_type: &'static str, body: Vec<u8>) -> Self {
         Self {
             status,
-            content_type,
+            content_type: Cow::Borrowed(content_type),
             body,
             send_body: true,
+            cache: "no-store",
+            policy: API_POLICY,
+            stream: false,
+        }
+    }
+
+    /// One answer relayed from an agent machine (ADR 0006, T3): its status,
+    /// its own media type and its bounded body, with the same hardening headers
+    /// and CSP as every other API answer. `204` and `304` are relayed with no
+    /// body at all.
+    pub fn upstream(status: u16, content_type: String, body: Vec<u8>) -> Self {
+        let bodyless = matches!(status, 204 | 304);
+        Self {
+            status,
+            content_type: Cow::Owned(content_type),
+            body: if bodyless { Vec::new() } else { body },
+            send_body: !bodyless,
             cache: "no-store",
             policy: API_POLICY,
             stream: false,
@@ -144,7 +163,7 @@ impl Response {
     pub fn event_stream() -> Self {
         Self {
             status: 200,
-            content_type: "text/event-stream",
+            content_type: Cow::Borrowed("text/event-stream"),
             body: Vec::new(),
             send_body: false,
             cache: "no-store",
@@ -180,8 +199,8 @@ impl Response {
     }
 
     /// The media type stated in the head.
-    pub fn content_type(&self) -> &'static str {
-        self.content_type
+    pub fn content_type(&self) -> &str {
+        self.content_type.as_ref()
     }
 
     /// The `Cache-Control` this answer states.
@@ -214,7 +233,7 @@ impl Response {
             format!("HTTP/1.1 {} {}\r\n", self.status, phrase(self.status)).as_bytes(),
         );
         out.extend_from_slice(format!("Content-Type: {}\r\n", self.content_type).as_bytes());
-        if !self.stream {
+        if !self.stream && !matches!(self.status, 204 | 304) {
             out.extend_from_slice(format!("Content-Length: {}\r\n", self.body.len()).as_bytes());
         }
         out.extend_from_slice(b"Connection: close\r\n");
@@ -245,6 +264,8 @@ impl Response {
 fn phrase(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        204 => "No Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
@@ -258,6 +279,7 @@ fn phrase(status: u16) -> &'static str {
         431 => "Request Header Fields Too Large",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
+        504 => "Gateway Timeout",
         _ => "Error",
     }
 }
