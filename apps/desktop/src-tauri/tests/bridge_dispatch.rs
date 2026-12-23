@@ -172,22 +172,9 @@ impl FakeInstall {
         })
     }
 
-    /// The same install, which also makes the launcher resolve: what a real
-    /// `npm install -g gentle-pi` does to the machine.
-    fn providing(
-        outcome: Result<(), String>,
-        runs: &Arc<AtomicUsize>,
-        launcher_found: &Arc<AtomicBool>,
-    ) -> Arc<dyn Installer> {
-        Arc::new(Self {
-            outcome,
-            runs: Arc::clone(runs),
-            provides: Some(Arc::clone(launcher_found)),
-            gate: None,
-        })
-    }
-
-    /// The same install, held behind `gate` until the test releases it.
+    /// The same install, which also makes the launcher resolve (what a real
+    /// `npm install -g gentle-pi` does to the machine), held behind `gate`
+    /// until the test releases it.
     fn gated(
         outcome: Result<(), String>,
         runs: &Arc<AtomicUsize>,
