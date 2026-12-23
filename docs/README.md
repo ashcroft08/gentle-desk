@@ -7,7 +7,7 @@ sources:
   - apps/desktop/package.json
   - apps/desktop/src-tauri/tauri.conf.json
   - crates/*/src/lib.rs
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 
