@@ -22,7 +22,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: cd82cb3
+verified: d4e59ed
 status: current
 ---
 
