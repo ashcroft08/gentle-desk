@@ -262,6 +262,59 @@ describe('the review-mode chip and card (ui-polish S2, rdd-status S1-S3)', () =>
     )
   })
 
+  it('asks to change the machine-wide scope from its own row', async () => {
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: REVIEW } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+
+    await fireEvent.click(within(pop).getByRole('button', { name: 'Turn on' }))
+
+    await waitFor(() =>
+      expect(handlerArgs('set_review_mode')).toEqual([{ enabled: true, scope: 'global' }]),
+    )
+  })
+
+  it('shows the live review status card beside the switch, with no mode/source line', async () => {
+    const running: Review = {
+      ...REVIEW,
+      effective: 'enabled',
+      source: 'clone',
+      state: 'reviewing',
+      label: 'Reviewers running…',
+      scope: 'a.ts +1 file',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: running } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Review mode: On' }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+
+    expect(within(pop).getByText('Reviewers running…')).toBeTruthy()
+    expect(within(pop).getByText('a.ts +1 file')).toBeTruthy()
+    expect(pop.querySelector('.sp-review-status')?.classList.contains('active')).toBe(true)
+    expect(within(pop).getByRole('button', { name: 'Turn off' })).toBeTruthy()
+    expect(pop.querySelector('.sp-review-mode-line')).toBeNull()
+    expect(pop.textContent).not.toContain('Enabled')
+    expect(pop.textContent).not.toContain('default')
+    expect(pop.textContent).not.toContain('clone')
+    expect(screen.getAllByRole('dialog', { name: 'Review mode' })).toHaveLength(1)
+    cleanup()
+
+    const approved: Review = {
+      ...REVIEW,
+      state: 'approved',
+      label: '✓ Approved',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: approved } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Review mode: On' }))
+    const done = screen.getByRole('dialog', { name: 'Review mode' })
+
+    expect(within(done).getByText('✓ Approved')).toBeTruthy()
+    expect(done.querySelector('.sp-review-status')?.classList.contains('done')).toBe(true)
+    expect(within(done).getByRole('button', { name: 'Turn off' })).toBeTruthy()
+    expect(done.querySelector('.sp-review-mode-line')).toBeNull()
+    expect(done.textContent).not.toContain('Disabled')
+    expect(done.textContent).not.toContain('clone')
+  })
+
   it('offers Turn off for this repository when it is not set and the machine-wide mode is on', async () => {
     const inherited: Review = {
       effective: 'enabled',
@@ -307,54 +360,35 @@ describe('the review-mode chip and card (ui-polish S2, rdd-status S1-S3)', () =>
     await waitFor(() => expect(handlerArgs('confirm_review_mode')).toHaveLength(1))
   })
 
-  it('shows the design in its unknown state when no review data landed, and sends nothing', async () => {
+  it('draws no review chip while no review slice was reported', () => {
     render(WorkingLine, {
       props: { mark: null, chatId: 'c1', helpers: HELPERS, review: null },
     })
-    const chip = screen.getByRole('button', { name: 'Review mode: Unknown' })
 
-    await fireEvent.click(chip)
-    const pop = screen.getByRole('dialog', { name: 'Review mode' })
-    expect(pop.textContent).toContain('Unknown for this repository.')
-    expect(pop.textContent).toContain('This repository')
-    expect(pop.textContent).toContain('All repositories')
-    expect(within(pop).getAllByText('Unknown')).toHaveLength(2)
-    expect(pop.textContent).toContain('The app asks you to confirm before anything changes.')
-
-    const buttons = within(pop).getAllByRole('button')
-    expect(buttons).toHaveLength(2)
-    for (const button of buttons) {
-      expect((button as HTMLButtonElement).disabled).toBe(true)
-      await fireEvent.click(button)
-    }
-    expect(handlerArgs('set_review_mode')).toEqual([])
+    expect(screen.queryByRole('button', { name: /Review mode/ })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Review mode' })).toBeNull()
   })
 
   it('drives the chip icon from the effective RDD state (rdd-status S2)', () => {
     const renderChip = (review: Review | null) => {
       cleanup()
-      // The chip is drawn when any status slice exists (the unknown state keeps
-      // the design over helpers, as the existing unknown test does).
       render(WorkingLine, { props: { mark: null, chatId: 'c1', helpers: HELPERS, review } })
-      return screen.getByRole('button', { name: /Review mode:/ })
+      return screen.queryByRole('button', { name: /Review mode:/ })
     }
     const disabled = renderChip({ ...REVIEW, effective: 'disabled' })
-    expect(disabled.querySelector('svg path')?.getAttribute('d')).toBe(
+    expect(disabled?.querySelector('svg path')?.getAttribute('d')).toBe(
       ICON_SHAPES.eyeOff[0].kind === 'path' ? ICON_SHAPES.eyeOff[0].d : '',
     )
-    expect(disabled.querySelector('.chip-eye')?.classList.contains('disabled')).toBe(true)
+    expect(disabled?.querySelector('.chip-eye')?.classList.contains('disabled')).toBe(true)
 
     const unknown = renderChip({ ...REVIEW, effective: 'unknown' })
-    expect(unknown.querySelector('svg path')?.getAttribute('d')).toBe(
+    expect(unknown?.querySelector('svg path')?.getAttribute('d')).toBe(
       ICON_SHAPES.eye[0].kind === 'path' ? ICON_SHAPES.eye[0].d : '',
     )
-    expect(unknown.querySelector('.chip-eye')?.classList.contains('unknown')).toBe(true)
+    expect(unknown?.querySelector('.chip-eye')?.classList.contains('unknown')).toBe(true)
 
     const absent = renderChip(null)
-    expect(absent.querySelector('svg path')?.getAttribute('d')).toBe(
-      ICON_SHAPES.eye[0].kind === 'path' ? ICON_SHAPES.eye[0].d : '',
-    )
-    expect(absent.querySelector('.chip-eye')?.classList.contains('unknown')).toBe(true)
+    expect(absent).toBeNull()
   })
 
   it('labels the chip in English for every effective state (rdd-status S2)', () => {

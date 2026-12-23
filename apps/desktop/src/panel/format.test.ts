@@ -16,6 +16,7 @@ import {
   noteOf,
   pillOf,
   reviewStatus,
+  reviewTone,
   shares,
   span,
   tabCount,
@@ -36,7 +37,7 @@ describe('the tab counts', () => {
   it('draws the dash while the child has answered for no tab', () => {
     const panel = panelView()
 
-    for (const tab of ['changes', 'tasks', 'agents', 'jobs', 'review'] as const) {
+    for (const tab of ['changes', 'tasks', 'agents', 'jobs'] as const) {
       expect(tabCount(tab, panel, null)).toBe(DASH)
     }
   })
@@ -57,10 +58,6 @@ describe('the tab counts', () => {
 
   it('counts the jobs the child listed (S6)', () => {
     expect(tabCount('jobs', panelView({ jobs: jobsView([jobView('j1')]) }), null)).toBe('1')
-  })
-
-  it('draws a dash for the review mode, which is no count (S7)', () => {
-    expect(tabCount('review', panelView({ review: reviewView() }), null)).toBe(DASH)
   })
 })
 
@@ -99,6 +96,17 @@ describe('the live review status (S1)', () => {
     expect(reviewStatus(reviewView({ state: null, label: null, scope: null }))).toBeNull()
     expect(reviewStatus(null)).toBeNull()
   })
+
+  it('tones the live review state like the terminal bar', () => {
+    for (const state of ['reviewing', 'in_review', 'checking', 'correction', 'forecast', 'ready']) {
+      expect(reviewTone(state), state).toBe('active')
+    }
+    expect(reviewTone('consent')).toBe('attention')
+    for (const state of ['closed', 'approved']) expect(reviewTone(state), state).toBe('done')
+    for (const state of ['declined', 'invalidated', 'unavailable', 'unknown', 'other', null, undefined]) {
+      expect(reviewTone(state), String(state)).toBe('quiet')
+    }
+  })
 })
 
 describe('the pill a tab draws, and when it draws nothing (S13)', () => {
@@ -118,7 +126,7 @@ describe('the pill a tab draws, and when it draws nothing (S13)', () => {
   it('draws no pill while the child has not answered for the section', () => {
     const panel = panelView()
 
-    for (const tab of ['changes', 'tasks', 'agents', 'jobs', 'review'] as const) {
+    for (const tab of ['changes', 'tasks', 'agents', 'jobs'] as const) {
       expect(tabPill(tab, panel, null)).toEqual({ kind: 'missing' })
     }
   })

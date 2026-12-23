@@ -1,23 +1,23 @@
 // Which section of the status panel is open, and the ids its tablist and bodies
 // name each other by (status-panel S1). The order is the approved artboard's
-// (design/status-panel/01-panel.html): Cambios, Tareas, Agentes, Trabajos,
-// Revisión. Plain data, so jsdom can test the walk itself while the component
+// (design/status-panel/01-panel.html): Cambios, Tareas, Agentes, Trabajos. The
+// Revisión section lives in the status row's eye chip instead of taking column
+// space here. Plain data, so jsdom can test the walk itself while the component
 // only draws a decision - the rule `chat/tabs.ts` already follows.
 import type { IconName } from '../icons/shapes'
 import type { RailPanelView } from './PanelRail.svelte'
 
-/** The five sections of the panel. */
-export type PanelTab = 'changes' | 'tasks' | 'agents' | 'jobs' | 'review'
+/** The four sections of the panel. */
+export type PanelTab = 'changes' | 'tasks' | 'agents' | 'jobs'
 
-/** The status-panel section the rail's Files / Review / Tasks views draw. */
+/** The status-panel section the rail's Files / Tasks views draw. */
 export function panelTabOf(view: RailPanelView): PanelTab {
   if (view === 'files') return 'changes'
-  if (view === 'review') return 'review'
   return 'tasks'
 }
 
 /** The sections in the order the tablist draws them. */
-export const PANEL_TABS: PanelTab[] = ['changes', 'tasks', 'agents', 'jobs', 'review']
+export const PANEL_TABS: PanelTab[] = ['changes', 'tasks', 'agents', 'jobs']
 
 /** The id of each tab, so its body can name it with `aria-labelledby`. */
 export const PANEL_TAB_IDS: Record<PanelTab, string> = {
@@ -25,7 +25,6 @@ export const PANEL_TAB_IDS: Record<PanelTab, string> = {
   tasks: 'sp-t-tasks',
   agents: 'sp-t-agents',
   jobs: 'sp-t-jobs',
-  review: 'sp-t-review',
 }
 
 /** The id of each body, so its tab can point at it with `aria-controls`. */
@@ -34,7 +33,6 @@ export const PANEL_BODY_IDS: Record<PanelTab, string> = {
   tasks: 'sp-p-tasks',
   agents: 'sp-p-agents',
   jobs: 'sp-p-jobs',
-  review: 'sp-p-review',
 }
 
 /** The glyph each section wears, from the artboard's own symbols. */
@@ -43,7 +41,6 @@ export const PANEL_TAB_ICONS: Record<PanelTab, IconName> = {
   tasks: 'list-checks',
   agents: 'clock',
   jobs: 'cog',
-  review: 'shield',
 }
 
 /**

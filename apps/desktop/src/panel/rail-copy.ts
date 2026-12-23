@@ -7,7 +7,6 @@ export interface RailCopy {
   hidePanel: string
   showPanel: string
   files: string
-  review: string
   tasks: string
   terminal: string
   agents: string
@@ -22,7 +21,6 @@ const ENGLISH: RailCopy = {
   hidePanel: 'Hide panel',
   showPanel: 'Show panel',
   files: 'Files and changes',
-  review: 'Review',
   tasks: 'Tasks',
   terminal: 'Terminal',
   agents: 'Agents',
@@ -37,7 +35,6 @@ const SPANISH: RailCopy = {
   hidePanel: 'Ocultar panel',
   showPanel: 'Mostrar panel',
   files: 'Archivos y cambios',
-  review: 'Revisión',
   tasks: 'Tareas',
   terminal: 'Terminal',
   agents: 'Agentes',

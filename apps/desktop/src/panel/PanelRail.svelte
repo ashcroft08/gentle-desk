@@ -1,9 +1,9 @@
 <script lang="ts">
   // The vertical navigation rail on the right edge (shell-rail-pickers-modal T5;
   // gentle-shell-gpui's activity rail): the arrow toggles the right panel, the
-  // Files / Review / Tasks buttons switch its view, Agents opens the Agents
-  // modal, Usage and Profile open their modals, and Engram and Settings live at
-  // the bottom. Settings and Engram moved here from the sidebar footer.
+  // Files / Tasks buttons switch its view, Agents opens the Agents modal, Usage
+  // and Profile open their modals, and Engram and Settings live at the bottom.
+  // Settings and Engram moved here from the sidebar footer.
   import type { IconName } from '../icons/shapes'
   import { language } from '../i18n/language.svelte'
   import RailButton from './RailButton.svelte'
@@ -12,7 +12,7 @@
   import { sidebarCopy } from '../sidebar/copy'
   import { settingsCopy } from '../settings/copy'
 
-  export type RailPanelView = 'files' | 'review' | 'tasks' | 'terminal'
+  export type RailPanelView = 'files' | 'tasks' | 'terminal'
 
   let {
     chatOpen = false,
@@ -60,7 +60,6 @@
 
   const views: { view: RailPanelView; icon: IconName; label: string }[] = $derived([
     { view: 'files', icon: 'files', label: copy.files },
-    { view: 'review', icon: 'shield', label: copy.review },
     { view: 'tasks', icon: 'list-checks', label: copy.tasks },
     { view: 'terminal', icon: 'terminal', label: copy.terminal },
   ])

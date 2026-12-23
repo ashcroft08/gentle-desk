@@ -24,22 +24,22 @@ function draw(over: Record<string, unknown> = {}) {
 
 describe('the right rail', () => {
   it('draws the arrow and the chat views with the selected one pressed', () => {
-    draw({ view: 'review' })
+    draw({ view: 'tasks' })
 
     expect(screen.getByRole('navigation', { name: 'Navigation' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hide panel' }).getAttribute('aria-pressed')).toBe(
       'true',
     )
-    expect(screen.getByRole('button', { name: 'Review' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Tasks' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Files and changes' }).getAttribute('aria-pressed')).toBe(
       'false',
     )
-    expect(screen.getByRole('button', { name: 'Tasks' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Agents' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Usage' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Profile' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Engram' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
   })
 
   it('reports every action with its own callback', async () => {
@@ -81,7 +81,7 @@ describe('the right rail', () => {
 
     const terminal = screen.getByRole('button', { name: 'Terminal' })
     expect(terminal.querySelector('path[d="m4 17 6-6-6-6"]')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'Review' }).querySelector('path[d^="M20 13c0 5"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
     expect(terminal.getAttribute('aria-pressed')).toBe('false')
     await fireEvent.click(terminal)
     expect(handlers.onSelectView.mock.calls).toEqual([['terminal']])
@@ -90,9 +90,10 @@ describe('the right rail', () => {
   it('with no chat open keeps Engram and Settings and hides chat-only controls', () => {
     draw({ chatOpen: false })
 
-    for (const name of ['Files and changes', 'Review', 'Tasks', 'Terminal', 'Agents', 'Usage', 'Profile']) {
+    for (const name of ['Files and changes', 'Tasks', 'Terminal', 'Agents', 'Usage', 'Profile']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Engram' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
   })
