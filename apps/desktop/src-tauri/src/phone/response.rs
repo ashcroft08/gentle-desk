@@ -106,13 +106,15 @@ impl Response {
 
     /// One answer relayed from an agent machine (ADR 0006, T3): its status,
     /// its own media type and its bounded body, with the same hardening headers
-    /// and CSP as every other API answer.
+    /// and CSP as every other API answer. `204` and `304` are relayed with no
+    /// body at all.
     pub fn upstream(status: u16, content_type: String, body: Vec<u8>) -> Self {
+        let bodyless = matches!(status, 204 | 304);
         Self {
             status,
             content_type: Cow::Owned(content_type),
-            body,
-            send_body: true,
+            body: if bodyless { Vec::new() } else { body },
+            send_body: !bodyless,
             cache: "no-store",
             policy: API_POLICY,
             stream: false,
@@ -231,7 +233,7 @@ impl Response {
             format!("HTTP/1.1 {} {}\r\n", self.status, phrase(self.status)).as_bytes(),
         );
         out.extend_from_slice(format!("Content-Type: {}\r\n", self.content_type).as_bytes());
-        if !self.stream {
+        if !self.stream && !matches!(self.status, 204 | 304) {
             out.extend_from_slice(format!("Content-Length: {}\r\n", self.body.len()).as_bytes());
         }
         out.extend_from_slice(b"Connection: close\r\n");
@@ -262,6 +264,8 @@ impl Response {
 fn phrase(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        204 => "No Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",

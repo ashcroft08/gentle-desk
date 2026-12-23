@@ -18,8 +18,9 @@
 //!
 //! Unknown machine ids and malformed routes are the phone's same bare 404. A
 //! known machine that is offline, unpaired or has no usable token answers a
-//! fixed typed 503, a transport timeout a fixed typed 504 and an over-sized
-//! answer a fixed 502; none of them names the machine, its URL or the error.
+//! fixed typed 503, a transport timeout a fixed typed 504, an over-sized answer
+//! or a non-final status a fixed 502 (each with its own fixed line); none of
+//! them names the machine, its URL or the error.
 //!
 //! Single-machine mode is simply a missing or empty `hub-machines.json`: the
 //! directory is empty, `api/machines` answers `[]`, every machine route is an
@@ -88,6 +89,11 @@ pub const MACHINE_TIMEOUT_BODY: &str = "the machine did not answer in time";
 pub const MACHINE_RESPONSE_TOO_LARGE_STATUS: u16 = 502;
 pub const MACHINE_RESPONSE_TOO_LARGE_BODY: &str =
     "the machine answered with more than this hub accepts";
+
+/// The fixed refusal when the agent's answer carries a status that is not a
+/// final HTTP status (an interim 1xx or a value outside 100..=599).
+pub const MACHINE_INVALID_RESPONSE_STATUS: u16 = 502;
+pub const MACHINE_INVALID_RESPONSE_BODY: &str = "the machine answered with an invalid status";
 
 /// Why a directory mutation, list or probe was refused. `Display` carries a
 /// fixed message: never a filesystem path, base URL or token.
@@ -637,12 +643,28 @@ impl HubDirectory for FileHubDirectory {
 /// The production [`HubForwarder`]: the app's existing blocking reqwest client
 /// (rustls + ring), no redirects, a bounded timeout and a bounded answer body.
 /// It runs on the phone connection's own thread, never on the app's thread.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct ReqwestForwarder;
+#[derive(Debug, Clone, Copy)]
+pub struct ReqwestForwarder {
+    timeout: Duration,
+}
+
+impl Default for ReqwestForwarder {
+    fn default() -> Self {
+        Self {
+            timeout: FORWARD_TIMEOUT,
+        }
+    }
+}
 
 impl ReqwestForwarder {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// The forwarder with its own deadline. Nothing ships with anything but
+    /// [`FORWARD_TIMEOUT`]; tests name a short one to reach the timeout path.
+    pub fn with_timeout(timeout: Duration) -> Self {
+        Self { timeout }
     }
 }
 
@@ -650,7 +672,7 @@ impl HubForwarder for ReqwestForwarder {
     fn forward(&self, request: &ForwardRequest) -> Result<ForwardResponse, ForwardError> {
         crate::release::install_tls_provider();
         let client = reqwest::blocking::Client::builder()
-            .timeout(request.timeout)
+            .timeout(request.timeout.min(self.timeout))
             // Security: never follow a redirect; the bearer token is bound to
             // the paired machine and must never travel to a redirect target.
             .redirect(reqwest::redirect::Policy::none())
@@ -837,15 +859,21 @@ impl HubProxy {
         );
         match self.forwarder.forward(&request) {
             Ok(response) => {
-                if response.body.len() > MAX_FORWARD_RESPONSE_BYTES
-                    || !(100..=599).contains(&response.status)
-                {
+                if !(200..=599).contains(&response.status) {
+                    return response_invalid_status();
+                }
+                if response.body.len() > MAX_FORWARD_RESPONSE_BYTES {
                     return response_too_large();
                 }
+                let body = if matches!(response.status, 204 | 304) {
+                    Vec::new()
+                } else {
+                    response.body
+                };
                 Response::upstream(
                     response.status,
                     upstream_content_type(&response.content_type),
-                    response.body,
+                    body,
                 )
             }
             Err(ForwardError::Timeout) => machine_timeout(),
@@ -900,15 +928,10 @@ fn build_forward_request(
     timeout: Duration,
 ) -> ForwardRequest {
     let body_method = !matches!(method, "GET" | "HEAD");
-    let host = base_url
-        .strip_prefix("https://")
-        .unwrap_or(base_url)
-        .split('/')
-        .next()
-        .unwrap_or_default();
+    let host = forwarded_host(base_url);
     let login = head.header("tailscale-user-login").unwrap_or_default();
     let mut headers = vec![
-        ("Host".to_owned(), host.to_owned()),
+        ("Host".to_owned(), host),
         ("Tailscale-User-Login".to_owned(), login.to_owned()),
         ("Authorization".to_owned(), format!("Bearer {token}")),
     ];
@@ -967,6 +990,29 @@ fn response_too_large() -> Response {
         "text/plain; charset=utf-8",
         MACHINE_RESPONSE_TOO_LARGE_BODY.as_bytes().to_vec(),
     )
+}
+
+fn response_invalid_status() -> Response {
+    Response::new(
+        MACHINE_INVALID_RESPONSE_STATUS,
+        "text/plain; charset=utf-8",
+        MACHINE_INVALID_RESPONSE_BODY.as_bytes().to_vec(),
+    )
+}
+
+/// The authority of a validated base URL, with a canonical trailing dot
+/// stripped from the host (a port, when present, is kept).
+fn forwarded_host(base_url: &str) -> String {
+    let authority = base_url
+        .strip_prefix("https://")
+        .unwrap_or(base_url)
+        .split('/')
+        .next()
+        .unwrap_or_default();
+    match authority.split_once(':') {
+        Some((host, port)) => format!("{}:{}", host.trim_end_matches('.'), port),
+        None => authority.trim_end_matches('.').to_owned(),
+    }
 }
 
 #[cfg(test)]

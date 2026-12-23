@@ -1,13 +1,14 @@
 use super::{
     verify_machine, FileHubDirectory, ForwardError, ForwardRequest, ForwardResponse, HubDirectory,
-    HubForwarder, HubLookupError, HubMachinesError, HubProxy, HubTarget, HUB_MACHINES_FILE,
-    MACHINE_RESPONSE_TOO_LARGE_BODY, MACHINE_RESPONSE_TOO_LARGE_STATUS, MACHINE_TIMEOUT_BODY,
-    MACHINE_TIMEOUT_STATUS, MACHINE_UNAVAILABLE_BODY, MACHINE_UNAVAILABLE_STATUS,
-    MAX_FORWARD_RESPONSE_BYTES,
+    HubForwarder, HubLookupError, HubMachinesError, HubProxy, HubTarget, ReqwestForwarder,
+    FORWARD_TIMEOUT, HUB_MACHINES_FILE, MACHINE_INVALID_RESPONSE_BODY,
+    MACHINE_INVALID_RESPONSE_STATUS, MACHINE_RESPONSE_TOO_LARGE_BODY,
+    MACHINE_RESPONSE_TOO_LARGE_STATUS, MACHINE_TIMEOUT_BODY, MACHINE_TIMEOUT_STATUS,
+    MACHINE_UNAVAILABLE_BODY, MACHINE_UNAVAILABLE_STATUS, MAX_FORWARD_RESPONSE_BYTES,
 };
 use crate::phone::{
     parse_head, Access, Head, HubAuth, Limits, PrefixStore, Refusal, Response, Route, Tailnet,
-    TailnetFacts, HUB_PATH_PREFIX,
+    TailnetFacts, HUB_PATH_PREFIX, MAX_NEW_BODY_BYTES, MAX_UPLOAD_BODY_BYTES,
 };
 use gentle_hub::{MachineId, MachineRow, Timestamp};
 use std::collections::HashMap;
@@ -514,6 +515,116 @@ fn timeout_is_504_and_offline_is_503_without_leaking_anything() {
 }
 
 #[test]
+fn reqwest_forwarder_relays_status_and_body_from_a_local_listener() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut head = [0u8; 2048];
+        let read = stream.read(&mut head).expect("request head");
+        assert!(read > 0);
+        stream
+            .write_all(
+                b"HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+            )
+            .expect("response");
+    });
+    let forwarder = ReqwestForwarder::new();
+    let request = ForwardRequest {
+        method: "GET".to_owned(),
+        base_url: format!("http://{addr}"),
+        agent_path: "/api/ping".to_owned(),
+        headers: vec![("Host".to_owned(), addr.to_string())],
+        body: Vec::new(),
+        timeout: FORWARD_TIMEOUT,
+    };
+
+    let response = forwarder.forward(&request).expect("a real loopback answer");
+
+    assert_eq!(response.status, 201);
+    assert_eq!(response.content_type, "application/json");
+    assert_eq!(response.body, br#"{"ok":true}"#);
+    server.join().expect("server thread");
+}
+
+#[test]
+fn reqwest_forwarder_connection_refused_maps_to_the_offline_503() {
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    drop(listener);
+    let directory = Arc::new(StubDirectory::with(Lookup::Found(HubTarget {
+        base_url: format!("https://{addr}"),
+        ..online_target()
+    })));
+    let proxy = HubProxy::new(directory, Arc::new(ReqwestForwarder::new()))
+        .with_timeout(Duration::from_millis(500));
+    let (access, _dir, secret) = access_with(proxy, HUB_DNS);
+
+    let response = access.answer(
+        loopback(),
+        &phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping")),
+    );
+
+    assert_eq!(response.status(), MACHINE_UNAVAILABLE_STATUS);
+    assert_eq!(response.body(), MACHINE_UNAVAILABLE_BODY.as_bytes());
+}
+
+#[test]
+fn reqwest_forwarder_stalled_listener_maps_to_the_504_timeout_in_milliseconds() {
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Instant;
+
+    assert_eq!(ReqwestForwarder::new().timeout, FORWARD_TIMEOUT);
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr");
+    let (accepted_tx, accepted_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let server = thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        accepted_tx.send(()).expect("accepted signal");
+        let _ = release_rx.recv();
+        drop(stream);
+    });
+    let directory = Arc::new(StubDirectory::with(Lookup::Found(HubTarget {
+        base_url: format!("https://{addr}"),
+        ..online_target()
+    })));
+    let proxy = HubProxy::new(
+        directory,
+        Arc::new(ReqwestForwarder::with_timeout(Duration::from_millis(100))),
+    )
+    .with_timeout(FORWARD_TIMEOUT);
+    let (access, _dir, secret) = access_with(proxy, HUB_DNS);
+
+    let started = Instant::now();
+    let response = access.answer(
+        loopback(),
+        &phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping")),
+    );
+    let elapsed = started.elapsed();
+    accepted_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the listener accepted the connection");
+    let _ = release_tx.send(());
+    server.join().expect("server thread");
+
+    assert_eq!(response.status(), MACHINE_TIMEOUT_STATUS);
+    assert_eq!(response.body(), MACHINE_TIMEOUT_BODY.as_bytes());
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "the injected 100 ms deadline bounds the request, took {elapsed:?}"
+    );
+}
+
+#[test]
 fn an_oversized_agent_answer_is_refused_instead_of_relayed() {
     let directory = Arc::new(StubDirectory::with(Lookup::Found(online_target())));
     let forwarder = RecordingForwarder::new(Ok(ForwardResponse {
@@ -528,6 +639,174 @@ fn an_oversized_agent_answer_is_refused_instead_of_relayed() {
 
     assert_eq!(response.status(), MACHINE_RESPONSE_TOO_LARGE_STATUS);
     assert_eq!(response.body(), MACHINE_RESPONSE_TOO_LARGE_BODY.as_bytes());
+}
+
+#[test]
+fn invalid_and_interim_agent_statuses_get_their_own_refusal() {
+    for status in [99, 100, 101, 199, 600, 65535] {
+        let directory = Arc::new(StubDirectory::with(Lookup::Found(online_target())));
+        let forwarder = RecordingForwarder::new(Ok(ForwardResponse {
+            status,
+            content_type: "application/json".to_owned(),
+            body: b"{\"ok\":true}".to_vec(),
+        }));
+        let (access, _dir, secret) = proxy_access(directory, forwarder);
+        let head = phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping"));
+
+        let response = access.answer(loopback(), &head);
+
+        assert_eq!(
+            response.status(),
+            MACHINE_INVALID_RESPONSE_STATUS,
+            "{status}"
+        );
+        assert_eq!(
+            response.body(),
+            MACHINE_INVALID_RESPONSE_BODY.as_bytes(),
+            "{status}"
+        );
+        assert_ne!(
+            response.body(),
+            MACHINE_RESPONSE_TOO_LARGE_BODY.as_bytes(),
+            "{status} must not claim the answer was too large"
+        );
+        assert_eq!(response.content_type(), "text/plain; charset=utf-8");
+    }
+}
+
+#[test]
+fn no_content_and_not_modified_are_relayed_without_a_body() {
+    for status in [204, 304] {
+        let directory = Arc::new(StubDirectory::with(Lookup::Found(online_target())));
+        let forwarder = RecordingForwarder::new(Ok(ForwardResponse {
+            status,
+            content_type: "application/json".to_owned(),
+            body: b"this body must not be relayed".to_vec(),
+        }));
+        let (access, _dir, secret) = proxy_access(directory, forwarder);
+        let head = phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping"));
+
+        let response = access.answer(loopback(), &head);
+
+        assert_eq!(response.status(), status);
+        assert!(response.body().is_empty(), "{status} relays no body");
+        let bytes = String::from_utf8(response.bytes()).expect("UTF-8");
+        assert!(
+            !bytes.contains("this body must not be relayed"),
+            "{status} must not send the upstream body"
+        );
+    }
+}
+
+#[test]
+fn trailing_dot_base_url_forwards_a_dotless_host_header() {
+    let cases = [
+        ("https://laptop.tail1234.ts.net.", AGENT_DNS),
+        (
+            "https://laptop.tail1234.ts.net.:8443",
+            "laptop.tail1234.ts.net:8443",
+        ),
+    ];
+    for (base_url, expected_host) in cases {
+        let directory = Arc::new(StubDirectory::with(Lookup::Found(HubTarget {
+            base_url: base_url.to_owned(),
+            ..online_target()
+        })));
+        let forwarder = RecordingForwarder::new(Ok(ForwardResponse {
+            status: 200,
+            content_type: "application/json".to_owned(),
+            body: b"{}".to_vec(),
+        }));
+        let (access, _dir, secret) = proxy_access(directory, forwarder.clone());
+        let head = phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping"));
+
+        let response = access.answer(loopback(), &head);
+
+        assert_eq!(response.status(), 200, "{base_url}");
+        let requests = forwarder.requests();
+        assert_eq!(requests.len(), 1, "{base_url}");
+        assert_eq!(header(&requests[0], "Host"), Some(expected_host));
+    }
+}
+
+#[test]
+fn production_access_reads_real_hub_machines_file_beside_the_prefix() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let prefix = Arc::new(PrefixStore::open(dir.path()).expect("a prefix"));
+    let secret = prefix.current();
+    let now = now_secs();
+    let valid = serde_json::json!({
+        "version": 1,
+        "machines": [{
+            "id": MACHINE_ID,
+            "name": "Laptop",
+            "base_url": AGENT_URL,
+            "token": MACHINE_TOKEN,
+            "paired": true,
+            "last_seen": now
+        }]
+    });
+    owner_only_write(
+        &dir.path().join(HUB_MACHINES_FILE),
+        &serde_json::to_vec(&valid).expect("JSON"),
+    );
+    let access = Access::new(
+        Arc::new(AnsweringTailnet {
+            dns: HUB_DNS,
+            login: OWNER,
+        }),
+        prefix,
+        Limits::default(),
+    );
+
+    let response = access.answer(loopback(), &phone_get(&format!("/{secret}/api/machines")));
+
+    assert_eq!(response.status(), 200);
+    let parsed: serde_json::Value = serde_json::from_slice(response.body()).expect("JSON");
+    assert_eq!(
+        parsed,
+        serde_json::json!([{
+            "id": MACHINE_ID,
+            "name": "Laptop",
+            "online": true,
+            "last_seen": now
+        }])
+    );
+}
+
+#[test]
+fn proxy_body_limit_keeps_larger_caps_only_for_upload_and_new_tails() {
+    let limits = Limits::default();
+    let limit = |target: &str| {
+        Route::MachineProxy {
+            method: "POST".to_owned(),
+            target: target.to_owned(),
+        }
+        .body_limit(&limits)
+    };
+    let upload = format!("api/m/{MACHINE_ID}/api/upload");
+    assert_eq!(limit(&upload), MAX_UPLOAD_BODY_BYTES);
+    assert_eq!(
+        limit(&format!("{upload}?chat=chat1&x=2")),
+        MAX_UPLOAD_BODY_BYTES
+    );
+    let new = format!("api/m/{MACHINE_ID}/api/new");
+    assert_eq!(limit(&new), MAX_NEW_BODY_BYTES);
+    assert_eq!(limit(&format!("{new}?workspace=abc")), MAX_NEW_BODY_BYTES);
+    for target in [
+        format!("api/m/{MACHINE_ID}/api/upload/remove"),
+        format!("api/m/{MACHINE_ID}/api/upload/"),
+        format!("api/m/{MACHINE_ID}/api/new/"),
+        format!("api/m/{MACHINE_ID}//api/upload"),
+        format!("api/m//{MACHINE_ID}/api/upload"),
+        format!("api/m/{MACHINE_ID}/api/other"),
+    ] {
+        assert_eq!(
+            limit(&target),
+            limits.max_body_bytes,
+            "{target} does not match the exact upload or new tail"
+        );
+    }
 }
 
 #[test]
