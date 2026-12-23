@@ -146,18 +146,22 @@ pub fn d2_cli() -> D2CliView {
         ToolAnswer::Unreadable => read_env(&program, &[], TOOL_TIMEOUT, &["version"], d2_version),
         other => other,
     };
+    let command = crate::d2_commands::display_command().to_owned();
     match answer {
         ToolAnswer::Installed(version) if !version.trim().is_empty() => D2CliView {
             state: ToolState::Installed,
             version: Some(version.trim().to_owned()),
+            command,
         },
         ToolAnswer::Installed(_) | ToolAnswer::Unreadable => D2CliView {
             state: ToolState::Unreadable,
             version: None,
+            command,
         },
         ToolAnswer::Missing => D2CliView {
             state: ToolState::Missing,
             version: None,
+            command,
         },
     }
 }
@@ -740,6 +744,7 @@ mod tests {
             ToolAnswer::Installed(version) if !version.trim().is_empty() => D2CliView {
                 state: ToolState::Installed,
                 version: Some(version.trim().to_owned()),
+                command: crate::d2_commands::display_command().to_owned(),
             },
             _ => unreachable!(),
         };
@@ -748,7 +753,8 @@ mod tests {
         assert_eq!(
             D2CliView {
                 state: ToolState::Missing,
-                version: None
+                version: None,
+                command: crate::d2_commands::display_command().to_owned(),
             }
             .state,
             ToolState::Missing

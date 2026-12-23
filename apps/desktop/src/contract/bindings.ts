@@ -1485,6 +1485,11 @@ export type D2CliView = D2CliView_Serialize | D2CliView_Deserialize;
 export type D2CliView_Deserialize = {
 	state: ToolState,
 	version?: string | null,
+	/**
+	 *  The install command line of this machine's route (winget, brew or the
+	 *  official script): the very line the Install button runs.
+	 */
+	command: string,
 };
 
 /**
@@ -1495,6 +1500,11 @@ export type D2CliView_Deserialize = {
 export type D2CliView_Serialize = {
 	state: ToolState,
 	version: string | null,
+	/**
+	 *  The install command line of this machine's route (winget, brew or the
+	 *  official script): the very line the Install button runs.
+	 */
+	command: string,
 };
 
 /**

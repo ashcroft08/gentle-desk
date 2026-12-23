@@ -12,6 +12,8 @@
   .ag-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* Every tab shares one bounded body inside the modal's fixed height (ui-polish S5). */
   .ag-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; border-top: 1px solid var(--border); }
+  /* An empty tab fills the same bounded body as a populated one, so the footer stays at the bottom. */
+  .ag-body-empty { align-items: center; justify-content: center; }
   .ag-empty { margin: 0; padding: 30px 18px; color: var(--muted); font-size: 12.5px; text-align: center; }
   .ag-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); }
   .ag-foot-group { display: flex; align-items: center; gap: 8px; min-width: 0; }

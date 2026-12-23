@@ -2656,6 +2656,9 @@ pub enum ToolState {
 pub struct D2CliView {
     pub state: ToolState,
     pub version: Option<String>,
+    /// The install command line of this machine's route (winget, brew or the
+    /// official script): the very line the Install button runs.
+    pub command: String,
 }
 
 /// One row of the environment check (0.9.0 general S2): the tool, how it
