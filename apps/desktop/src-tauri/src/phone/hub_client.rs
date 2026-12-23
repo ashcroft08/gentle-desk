@@ -389,13 +389,20 @@ mod tests {
             token.expose()
         );
         write_owner_only(&path, valid.as_bytes());
+        // The group/other-readable refusal is a Unix rule; Windows has no POSIX
+        // mode bits to widen, so the case only exists there.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
                 .expect("wide mode");
+            assert_eq!(read_hub_client(dir.path()), None);
         }
-        assert_eq!(read_hub_client(dir.path()), None);
+        #[cfg(not(unix))]
+        assert!(
+            read_hub_client(dir.path()).is_some(),
+            "owner-only stays readable"
+        );
     }
 
     #[test]
