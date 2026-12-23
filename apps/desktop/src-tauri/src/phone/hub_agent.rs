@@ -12,14 +12,22 @@
 //! format): 64 lowercase hex characters. Tests inject it through [`HubAuth`];
 //! the app loads it from `<phone folder>/hub-agent-token`, the owner-only file
 //! beside the secret prefix, through [`HubAuth::from_prefix`].
+//!
+//! The agent's own token lifecycle is here too: [`generate_agent_token`] draws
+//! 32 bytes from the OS CSPRNG in the same 64-hex format, [`save_agent_token`]
+//! writes it atomically and owner-only to `<phone folder>/hub-agent-token`,
+//! [`read_agent_token`] reads it through [`gentle_hub::PairingToken`] (redacted
+//! from `Debug`, parsed strictly), and [`clear_agent_token`] removes it.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gentle_hub::{HubError, PairingToken};
+
 use super::admission;
 use super::head::Head;
-use super::prefix::{constant_time_eq, PrefixStore, PREFIX_LEN};
+use super::prefix::{constant_time_eq, write_atomic, PrefixStore, PREFIX_LEN};
 
 /// The path prefix of the machine-to-machine surface. It never overlaps the
 /// phone's secret prefix: the latter is 64 hex characters, this is literal.
@@ -116,6 +124,42 @@ pub fn is_hub_path(path: &str) -> bool {
         || path
             .strip_prefix(HUB_PATH_PREFIX)
             .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Draw a fresh agent pairing token from the OS CSPRNG: 32 bytes as 64
+/// lowercase hex characters. Its `Debug` never reveals the value; show it once
+/// with [`PairingToken::expose`] and store it with [`save_agent_token`].
+pub fn generate_agent_token() -> Result<PairingToken, HubError> {
+    PairingToken::generate()
+}
+
+/// Save `token` to `<dir>/hub-agent-token` atomically and owner-only, the file
+/// [`HubAuth::from_prefix`] already reads. A failed write leaves the previous
+/// token intact and returns a fixed message without the path or token.
+pub fn save_agent_token(dir: &Path, token: &PairingToken) -> Result<(), String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|_| "the hub agent token could not be saved".to_owned())?;
+    write_atomic(
+        &dir.join(HUB_AGENT_TOKEN_FILE),
+        format!("{}\n", token.expose()).as_bytes(),
+        "hub agent token",
+    )
+    .map_err(|_| "the hub agent token could not be saved".to_owned())
+}
+
+/// Read the stored agent token from `<dir>/hub-agent-token`, or `None` when the
+/// file is missing, damaged or not one 64-hex token.
+pub fn read_agent_token(dir: &Path) -> Option<PairingToken> {
+    load_token(&dir.join(HUB_AGENT_TOKEN_FILE)).and_then(|raw| PairingToken::parse(&raw).ok())
+}
+
+/// Remove `<dir>/hub-agent-token`; clearing an absent token is not an error.
+pub fn clear_agent_token(dir: &Path) -> Result<(), String> {
+    match std::fs::remove_file(dir.join(HUB_AGENT_TOKEN_FILE)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("the hub agent token could not be cleared".to_owned()),
+    }
 }
 
 /// One stored token, or `None` when the file is missing or damaged. Only a
@@ -632,5 +676,59 @@ mod tests {
         assert_eq!(status(&answer), 200);
         assert_eq!(body(&answer), r#"{"ok":true}"#);
         server.stop();
+    }
+
+    #[test]
+    fn agent_token_generate_save_read_and_clear_roundtrip_owner_only() {
+        let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+        let prefix = Arc::new(PrefixStore::open(dir.path()).expect("a prefix"));
+
+        let token = super::generate_agent_token().expect("a generated token");
+        let other = super::generate_agent_token().expect("another generated token");
+        assert_ne!(token.expose(), other.expose());
+        assert_eq!(token.expose().len(), 64);
+        assert!(token
+            .expose()
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+        assert!(
+            !format!("{token:?}").contains(token.expose()),
+            "Debug never reveals the token"
+        );
+
+        let path = dir.path().join(HUB_AGENT_TOKEN_FILE);
+        super::save_agent_token(dir.path(), &token).expect("the token is saved");
+        assert!(path.is_file());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path)
+                .expect("the token file exists")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        assert_eq!(super::read_agent_token(dir.path()), Some(token.clone()));
+
+        let auth = HubAuth::from_prefix(&prefix);
+        let head = crate::phone::parse_head(
+            format!(
+                "GET {HUB_PATH_PREFIX}/api/ping HTTP/1.1\r\nHost: {DNS}\r\nTailscale-User-Login: {OWNER}\r\nAuthorization: Bearer {}\r\n\r\n",
+                token.expose()
+            )
+            .as_bytes(),
+            &Limits::default(),
+        )
+        .expect("a valid head")
+        .expect("a complete head")
+        .0;
+        assert!(auth.authorized(&head));
+
+        super::clear_agent_token(dir.path()).expect("the token is cleared");
+        assert!(!path.exists());
+        assert_eq!(super::read_agent_token(dir.path()), None);
+        assert!(!auth.authorized(&head));
+        super::clear_agent_token(dir.path()).expect("clearing an absent token is fine");
     }
 }

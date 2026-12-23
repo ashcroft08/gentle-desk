@@ -35,7 +35,7 @@ use std::fmt;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gentle_hub::time::{is_online, Timestamp};
@@ -46,7 +46,15 @@ use serde::{Deserialize, Serialize};
 
 use super::head::Head;
 use super::hub_agent::HUB_PATH_PREFIX;
+use super::prefix::write_atomic;
 use super::response::Response;
+
+/// The longest display name the directory accepts.
+const MAX_MACHINE_NAME_CHARS: usize = 80;
+
+/// Serializes the read-modify-write mutations of every directory instance in
+/// this process so two pairings cannot lose each other's write.
+static MACHINE_MUTATIONS: Mutex<()> = Mutex::new(());
 
 /// The owner-only file the hub's paired machine directory lives in, inside the
 /// phone state folder beside the secret prefix and the agent token.
@@ -80,6 +88,85 @@ pub const MACHINE_TIMEOUT_BODY: &str = "the machine did not answer in time";
 pub const MACHINE_RESPONSE_TOO_LARGE_STATUS: u16 = 502;
 pub const MACHINE_RESPONSE_TOO_LARGE_BODY: &str =
     "the machine answered with more than this hub accepts";
+
+/// Why a directory mutation, list or probe was refused. `Display` carries a
+/// fixed message: never a filesystem path, base URL or token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubMachinesError {
+    /// The display name is empty, too long or carries a control character.
+    InvalidName,
+    /// The base URL is not an `https://` origin without a path.
+    InvalidBaseUrl,
+    /// The token is not 64 lowercase hex characters.
+    InvalidToken,
+    /// Another machine already carries this host.
+    DuplicateHost,
+    /// No machine carries this id.
+    UnknownMachine,
+    /// The directory already holds [`MAX_HUB_MACHINES`].
+    TooManyMachines,
+    /// The probe did not confirm the machine.
+    ProbeFailed,
+    /// The existing file is not the strict schema, not owner-only or not a
+    /// bounded regular file; a mutation never overwrites it with an empty one.
+    FileInvalid,
+    /// The existing file could not be read.
+    FileUnreadable,
+    /// This directory has no state folder to persist to.
+    StoreUnavailable,
+    /// Writing the directory file failed.
+    WriteFailed,
+    /// The OS CSPRNG could not produce a machine id.
+    RandomUnavailable,
+}
+
+impl HubMachinesError {
+    /// The fixed English wording of this refusal.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::InvalidName => "machine name is empty or invalid",
+            Self::InvalidBaseUrl => "machine base url must be an https origin",
+            Self::InvalidToken => "invalid pairing token",
+            Self::DuplicateHost => "a machine with this host is already paired",
+            Self::UnknownMachine => "unknown machine",
+            Self::TooManyMachines => "too many paired machines",
+            Self::ProbeFailed => "the machine did not answer the probe",
+            Self::FileInvalid => "the hub machines file is invalid",
+            Self::FileUnreadable => "the hub machines file could not be read",
+            Self::StoreUnavailable => "no phone folder is configured",
+            Self::WriteFailed => "the hub machines file could not be written",
+            Self::RandomUnavailable => "the operating system random source is unavailable",
+        }
+    }
+}
+
+impl fmt::Display for HubMachinesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl std::error::Error for HubMachinesError {}
+
+/// One paired machine as the hub's own views see it: no base URL and no token.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HubMachineView {
+    pub id: MachineId,
+    pub name: String,
+    pub paired: bool,
+    pub last_seen: Option<Timestamp>,
+}
+
+impl fmt::Debug for HubMachineView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HubMachineView")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("paired", &self.paired)
+            .field("last_seen", &self.last_seen)
+            .finish()
+    }
+}
 
 /// Why one machine id did not resolve to a callable target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,14 +289,14 @@ where
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct MachinesFile {
     version: u32,
     machines: Vec<MachineEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct MachineEntry {
     id: String,
@@ -272,63 +359,169 @@ impl FileHubDirectory {
         }
     }
 
-    fn load(&self) -> Result<Vec<LoadedMachine>, String> {
+    /// Pair one new machine and persist the directory atomically and
+    /// owner-only. The existing file is loaded strictly first: an unreadable or
+    /// invalid file answers a typed error and is never overwritten with an
+    /// empty one. A host already paired is refused.
+    pub fn add_machine(
+        &self,
+        name: &str,
+        base_url: &str,
+        token: &str,
+    ) -> Result<MachineId, HubMachinesError> {
+        let name = valid_machine_name(name)?;
+        let base_url = machine_origin(base_url)?;
+        let token = PairingToken::parse(token).map_err(|_| HubMachinesError::InvalidToken)?;
+        let _guard = lock_mutations();
+        self.require_path()?;
+        let mut machines = self.load()?;
+        if machines.len() >= MAX_HUB_MACHINES {
+            return Err(HubMachinesError::TooManyMachines);
+        }
+        let candidate_host = host_key(base_url.as_str());
+        if machines
+            .iter()
+            .any(|machine| host_key(machine.base_url.as_str()) == candidate_host)
+        {
+            return Err(HubMachinesError::DuplicateHost);
+        }
+        let id = loop {
+            let candidate =
+                MachineId::generate().map_err(|_| HubMachinesError::RandomUnavailable)?;
+            if !machines.iter().any(|machine| machine.id == candidate) {
+                break candidate;
+            }
+        };
+        machines.push(LoadedMachine {
+            id: id.clone(),
+            name,
+            base_url,
+            token: Some(token),
+            paired: true,
+            last_seen: None,
+        });
+        self.write(&machines)?;
+        Ok(id)
+    }
+
+    /// Remove one paired machine by its opaque id and persist the directory.
+    /// Unknown ids and an unreadable or invalid file are typed refusals that
+    /// leave the file untouched.
+    pub fn remove_machine(&self, id: &MachineId) -> Result<(), HubMachinesError> {
+        let _guard = lock_mutations();
+        self.require_path()?;
+        let mut machines = self.load()?;
+        let Some(index) = machines.iter().position(|machine| &machine.id == id) else {
+            return Err(HubMachinesError::UnknownMachine);
+        };
+        machines.remove(index);
+        self.write(&machines)
+    }
+
+    /// The paired machines' safe view: id, display name, paired flag and last
+    /// seen, never a base URL or token. An invalid existing file is a typed
+    /// error instead of silently reading as empty.
+    pub fn list(&self) -> Result<Vec<HubMachineView>, HubMachinesError> {
+        let mut machines = self.load()?;
+        machines.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(machines
+            .into_iter()
+            .map(|machine| HubMachineView {
+                id: machine.id,
+                name: machine.name,
+                paired: machine.paired,
+                last_seen: machine.last_seen,
+            })
+            .collect())
+    }
+
+    fn load(&self) -> Result<Vec<LoadedMachine>, HubMachinesError> {
         let Some(path) = &self.path else {
             return Ok(Vec::new());
         };
         let metadata = match fs::metadata(path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => return Err("the hub machines file could not be read".to_owned()),
+            Err(_) => return Err(HubMachinesError::FileUnreadable),
         };
         if !metadata.is_file() || metadata.len() > MAX_HUB_MACHINES_FILE_BYTES as u64 {
-            return Err("the hub machines file is not a bounded regular file".to_owned());
+            return Err(HubMachinesError::FileInvalid);
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             if metadata.permissions().mode() & 0o077 != 0 {
-                return Err("the hub machines file must be owner-only".to_owned());
+                return Err(HubMachinesError::FileInvalid);
             }
         }
-        let text = fs::read_to_string(path)
-            .map_err(|_| "the hub machines file could not be read".to_owned())?;
+        let text = fs::read_to_string(path).map_err(|_| HubMachinesError::FileUnreadable)?;
         parse_machines(&text)
+    }
+
+    fn require_path(&self) -> Result<&PathBuf, HubMachinesError> {
+        self.path.as_ref().ok_or(HubMachinesError::StoreUnavailable)
+    }
+
+    fn write(&self, machines: &[LoadedMachine]) -> Result<(), HubMachinesError> {
+        let path = self.require_path()?;
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|_| HubMachinesError::WriteFailed)?;
+            }
+        }
+        let file = MachinesFile {
+            version: HUB_MACHINES_VERSION,
+            machines: machines
+                .iter()
+                .map(|machine| MachineEntry {
+                    id: machine.id.as_str().to_owned(),
+                    name: machine.name.clone(),
+                    base_url: machine.base_url.as_str().to_owned(),
+                    token: machine
+                        .token
+                        .as_ref()
+                        .map(|token| token.expose().to_owned()),
+                    paired: machine.paired,
+                    last_seen: machine.last_seen,
+                })
+                .collect(),
+        };
+        let mut bytes = serde_json::to_vec(&file).map_err(|_| HubMachinesError::WriteFailed)?;
+        bytes.push(b'\n');
+        write_atomic(path, &bytes, "hub machines").map_err(|_| HubMachinesError::WriteFailed)
     }
 }
 
-fn parse_machines(text: &str) -> Result<Vec<LoadedMachine>, String> {
-    let file: MachinesFile = serde_json::from_str(text)
-        .map_err(|_| "the hub machines file is not the strict schema".to_owned())?;
+fn parse_machines(text: &str) -> Result<Vec<LoadedMachine>, HubMachinesError> {
+    let file: MachinesFile =
+        serde_json::from_str(text).map_err(|_| HubMachinesError::FileInvalid)?;
     if file.version != HUB_MACHINES_VERSION {
-        return Err("the hub machines file has an unknown version".to_owned());
+        return Err(HubMachinesError::FileInvalid);
     }
     if file.machines.len() > MAX_HUB_MACHINES {
-        return Err("the hub machines file has too many machines".to_owned());
+        return Err(HubMachinesError::FileInvalid);
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut loaded = Vec::with_capacity(file.machines.len());
     for entry in file.machines {
-        let id = MachineId::parse(&entry.id)
-            .map_err(|_| "the hub machines file has an invalid id".to_owned())?;
+        let id = MachineId::parse(&entry.id).map_err(|_| HubMachinesError::FileInvalid)?;
         if !seen.insert(id.clone()) {
-            return Err("the hub machines file repeats a machine id".to_owned());
+            return Err(HubMachinesError::FileInvalid);
         }
         if entry.name.chars().any(char::is_control) {
-            return Err("the hub machines file has an invalid name".to_owned());
+            return Err(HubMachinesError::FileInvalid);
         }
         let name = entry.name.trim();
-        if name.is_empty() || name.chars().count() > 80 {
-            return Err("the hub machines file has an invalid name".to_owned());
+        if name.is_empty() || name.chars().count() > MAX_MACHINE_NAME_CHARS {
+            return Err(HubMachinesError::FileInvalid);
         }
-        let base_url = TailnetUrl::parse(&entry.base_url)
-            .map_err(|_| "the hub machines file has an invalid base url".to_owned())?;
+        let base_url =
+            TailnetUrl::parse(&entry.base_url).map_err(|_| HubMachinesError::FileInvalid)?;
         let token = match entry.token {
             None => None,
-            Some(raw) => Some(
-                PairingToken::parse(&raw)
-                    .map_err(|_| "the hub machines file has an invalid token".to_owned())?,
-            ),
+            Some(raw) => {
+                Some(PairingToken::parse(&raw).map_err(|_| HubMachinesError::FileInvalid)?)
+            }
         };
         loaded.push(LoadedMachine {
             id,
@@ -340,6 +533,64 @@ fn parse_machines(text: &str) -> Result<Vec<LoadedMachine>, String> {
         });
     }
     Ok(loaded)
+}
+
+fn lock_mutations() -> std::sync::MutexGuard<'static, ()> {
+    MACHINE_MUTATIONS
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn valid_machine_name(name: &str) -> Result<String, HubMachinesError> {
+    if name.chars().any(char::is_control) {
+        return Err(HubMachinesError::InvalidName);
+    }
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_MACHINE_NAME_CHARS {
+        return Err(HubMachinesError::InvalidName);
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Validate a machine's tailnet origin: `https://<host>` (optional port) with no
+/// path, query, fragment or credentials.
+fn machine_origin(raw: &str) -> Result<TailnetUrl, HubMachinesError> {
+    let url = TailnetUrl::parse(raw).map_err(|_| HubMachinesError::InvalidBaseUrl)?;
+    let authority = url.as_str().strip_prefix("https://").unwrap_or_default();
+    if authority.is_empty() || authority.contains('/') {
+        return Err(HubMachinesError::InvalidBaseUrl);
+    }
+    Ok(url)
+}
+
+/// The host of a validated tailnet URL, lowercased and without a terminal dot,
+/// so duplicate detection ignores spelling of the same host.
+fn host_key(url: &str) -> String {
+    let authority = url
+        .strip_prefix("https://")
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or_default();
+    let host = authority.split(':').next().unwrap_or(authority);
+    host.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Validate one agent's base URL and pairing token and ask `probe` whether the
+/// machine answers. The seam never performs network IO: the settings wiring
+/// supplies the real probe and tests a stub. Nothing is stored here; a failed
+/// probe answers [`HubMachinesError::ProbeFailed`] and leaves storage untouched.
+pub fn verify_machine(
+    base_url: &str,
+    token: &str,
+    probe: impl Fn(&str, &str) -> bool,
+) -> Result<(), HubMachinesError> {
+    let url = machine_origin(base_url)?;
+    let token = PairingToken::parse(token).map_err(|_| HubMachinesError::InvalidToken)?;
+    if !probe(url.as_str(), token.expose()) {
+        return Err(HubMachinesError::ProbeFailed);
+    }
+    Ok(())
 }
 
 impl HubDirectory for FileHubDirectory {

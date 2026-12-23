@@ -1,8 +1,9 @@
 use super::{
-    FileHubDirectory, ForwardError, ForwardRequest, ForwardResponse, HubDirectory, HubForwarder,
-    HubLookupError, HubProxy, HubTarget, HUB_MACHINES_FILE, MACHINE_RESPONSE_TOO_LARGE_BODY,
-    MACHINE_RESPONSE_TOO_LARGE_STATUS, MACHINE_TIMEOUT_BODY, MACHINE_TIMEOUT_STATUS,
-    MACHINE_UNAVAILABLE_BODY, MACHINE_UNAVAILABLE_STATUS, MAX_FORWARD_RESPONSE_BYTES,
+    verify_machine, FileHubDirectory, ForwardError, ForwardRequest, ForwardResponse, HubDirectory,
+    HubForwarder, HubLookupError, HubMachinesError, HubProxy, HubTarget, HUB_MACHINES_FILE,
+    MACHINE_RESPONSE_TOO_LARGE_BODY, MACHINE_RESPONSE_TOO_LARGE_STATUS, MACHINE_TIMEOUT_BODY,
+    MACHINE_TIMEOUT_STATUS, MACHINE_UNAVAILABLE_BODY, MACHINE_UNAVAILABLE_STATUS,
+    MAX_FORWARD_RESPONSE_BYTES,
 };
 use crate::phone::{
     parse_head, Access, Head, HubAuth, Limits, PrefixStore, Refusal, Response, Route, Tailnet,
@@ -21,6 +22,8 @@ const MACHINE_ID: &str = "0123456789abcdef0123456789abcdef";
 const MISSING_ID: &str = "fedcba9876543210fedcba9876543210";
 const MACHINE_TOKEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const AGENT_URL: &str = "https://laptop.tail1234.ts.net";
+const SECOND_HOST: &str = "https://other.tail1234.ts.net";
+const SECOND_TOKEN: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct AnsweringTailnet {
     dns: &'static str,
@@ -690,4 +693,335 @@ fn request_and_targets_redact_the_connection_in_debug() {
     assert!(!debug.contains(MACHINE_TOKEN));
     assert!(!debug.contains(AGENT_URL));
     assert!(!debug.contains("secret-body"));
+}
+
+fn owner_only_write(path: &std::path::Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).expect("write");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).expect("owner-only");
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock")
+        .as_secs()
+}
+
+#[test]
+fn hub_machine_writer_roundtrips_through_the_existing_loader() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+
+    let id = directory
+        .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+        .expect("a valid machine is added");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .expect("the machines file exists")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let views = directory.list().expect("the list reads");
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].id, id);
+    assert_eq!(views[0].name, "Laptop");
+    assert!(views[0].paired);
+    assert_eq!(views[0].last_seen, None);
+    let debug = format!("{views:?}");
+    assert!(!debug.contains(MACHINE_TOKEN));
+    assert!(!debug.contains(AGENT_URL));
+
+    let now = now_secs();
+    let rows = directory.rows(now);
+    assert_eq!(rows.len(), 1, "the loader lists the paired machine");
+    assert_eq!(rows[0].id, id);
+    assert_eq!(rows[0].name, "Laptop");
+    let target = directory
+        .resolve(&id, now)
+        .expect("the existing loader resolves it");
+    assert_eq!(target.name, "Laptop");
+    assert_eq!(target.base_url, AGENT_URL);
+    assert_eq!(target.token.as_deref(), Some(MACHINE_TOKEN));
+
+    let reopened = FileHubDirectory::new(&path);
+    assert_eq!(reopened.list().expect("the list reads"), views);
+    assert_eq!(
+        reopened
+            .resolve(&id, now)
+            .expect("a fresh loader resolves it")
+            .token
+            .as_deref(),
+        Some(MACHINE_TOKEN)
+    );
+}
+
+#[test]
+fn add_rejects_duplicate_hosts_and_remove_manages_entries() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+
+    let laptop = directory
+        .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+        .expect("first machine");
+    let desktop = directory
+        .add_machine("Desktop", SECOND_HOST, SECOND_TOKEN)
+        .expect("second machine");
+    assert_ne!(laptop, desktop);
+
+    let before = std::fs::read(&path).expect("the file is readable");
+    for duplicate in [
+        AGENT_URL.to_owned(),
+        format!("{AGENT_URL}/"),
+        "https://LAPTOP.tail1234.ts.net".to_owned(),
+        "https://laptop.tail1234.ts.net.".to_owned(),
+    ] {
+        let error = directory
+            .add_machine("Again", &duplicate, SECOND_TOKEN)
+            .expect_err("a duplicate host is refused");
+        assert_eq!(error, HubMachinesError::DuplicateHost, "`{duplicate}`");
+        assert_eq!(
+            std::fs::read(&path).expect("the file is readable"),
+            before,
+            "a refused duplicate leaves the file untouched"
+        );
+        assert!(!error
+            .to_string()
+            .contains(&path.to_string_lossy().to_string()));
+    }
+    assert_eq!(directory.list().expect("list").len(), 2);
+
+    directory.remove_machine(&laptop).expect("remove laptop");
+    let remaining = directory.list().expect("list");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, desktop);
+
+    let before = std::fs::read(&path).expect("the file is readable");
+    let error = directory
+        .remove_machine(&laptop)
+        .expect_err("removing an absent id is refused");
+    assert_eq!(error, HubMachinesError::UnknownMachine);
+    assert_eq!(std::fs::read(&path).expect("the file is readable"), before);
+
+    directory.remove_machine(&desktop).expect("remove desktop");
+    assert!(directory.list().expect("list").is_empty());
+    let now = now_secs();
+    assert!(directory.rows(now).is_empty());
+    assert_eq!(
+        directory.resolve(&desktop, now),
+        Err(HubLookupError::Unknown)
+    );
+}
+
+#[test]
+fn invalid_machine_inputs_are_rejected_and_leave_storage_untouched() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+
+    let cases: [(&str, &str, &str, HubMachinesError); 8] = [
+        ("", AGENT_URL, MACHINE_TOKEN, HubMachinesError::InvalidName),
+        (
+            "Laptop\n",
+            AGENT_URL,
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidName,
+        ),
+        (
+            "   ",
+            AGENT_URL,
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidName,
+        ),
+        (
+            "Laptop",
+            "http://laptop.tail1234.ts.net",
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidBaseUrl,
+        ),
+        (
+            "Laptop",
+            "https://laptop.tail1234.ts.net/api",
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidBaseUrl,
+        ),
+        (
+            "Laptop",
+            "https://user@laptop.tail1234.ts.net",
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidBaseUrl,
+        ),
+        (
+            "Laptop",
+            AGENT_URL,
+            "not-a-token",
+            HubMachinesError::InvalidToken,
+        ),
+        (
+            "Laptop",
+            "https://laptop.tail1234.ts.net:bad",
+            MACHINE_TOKEN,
+            HubMachinesError::InvalidBaseUrl,
+        ),
+    ];
+    for (name, url, token, expected) in cases {
+        let error = directory
+            .add_machine(name, url, token)
+            .expect_err("invalid input is refused");
+        assert_eq!(error, expected, "{name:?} {url} {token}");
+        assert!(!path.exists(), "invalid input must not create the file");
+        assert!(!error.to_string().contains(token));
+    }
+
+    directory
+        .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+        .expect("add a valid machine");
+    let before = std::fs::read(&path).expect("the file is readable");
+    let upper = MACHINE_TOKEN.to_uppercase();
+    let error = directory
+        .add_machine("Laptop", SECOND_HOST, &upper)
+        .expect_err("an uppercase token is refused");
+    assert_eq!(error, HubMachinesError::InvalidToken);
+    let error = directory
+        .add_machine("Laptop", SECOND_HOST, "short")
+        .expect_err("a short token is refused");
+    assert_eq!(error, HubMachinesError::InvalidToken);
+    assert_eq!(std::fs::read(&path).expect("the file is readable"), before);
+    assert_eq!(directory.list().expect("list").len(), 1);
+}
+
+#[test]
+fn corrupt_existing_file_fails_closed_and_is_not_overwritten() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+    let id = MachineId::parse(MACHINE_ID).expect("id");
+
+    let corrupt = b"{ not the strict schema";
+    owner_only_write(&path, corrupt);
+    assert_eq!(
+        directory
+            .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+            .expect_err("a corrupt file refuses the mutation"),
+        HubMachinesError::FileInvalid
+    );
+    assert_eq!(std::fs::read(&path).expect("the file is readable"), corrupt);
+    assert_eq!(
+        directory
+            .remove_machine(&id)
+            .expect_err("a corrupt file refuses removal"),
+        HubMachinesError::FileInvalid
+    );
+    assert_eq!(std::fs::read(&path).expect("the file is readable"), corrupt);
+    assert_eq!(
+        directory
+            .list()
+            .expect_err("a corrupt file refuses listing"),
+        HubMachinesError::FileInvalid
+    );
+
+    let as_dir = dir.path().join("not-a-file");
+    std::fs::create_dir(&as_dir).expect("a directory");
+    let directory = FileHubDirectory::new(&as_dir);
+    assert_eq!(
+        directory
+            .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+            .expect_err("a directory is not a machines file"),
+        HubMachinesError::FileInvalid
+    );
+    assert!(as_dir.is_dir());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = FileHubDirectory::new(&path);
+        let valid = serde_json::json!({
+            "version": 1,
+            "machines": [{
+                "id": MACHINE_ID,
+                "name": "Laptop",
+                "base_url": AGENT_URL,
+                "token": MACHINE_TOKEN,
+                "paired": true,
+                "last_seen": null
+            }]
+        });
+        std::fs::write(&path, serde_json::to_vec(&valid).expect("JSON")).expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+            .expect("world readable");
+        let before = std::fs::read(&path).expect("the file is readable");
+        assert_eq!(
+            directory
+                .add_machine("Other", SECOND_HOST, SECOND_TOKEN)
+                .expect_err("a group-readable file is refused"),
+            HubMachinesError::FileInvalid
+        );
+        assert_eq!(std::fs::read(&path).expect("the file is readable"), before);
+    }
+}
+
+#[test]
+fn verify_probes_without_storing_and_probe_failure_adds_nothing() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+
+    let seen = Mutex::new(Vec::<(String, String)>::new());
+    let result = verify_machine(AGENT_URL, MACHINE_TOKEN, |url, token| {
+        seen.lock()
+            .expect("not poisoned")
+            .push((url.to_owned(), token.to_owned()));
+        false
+    });
+    assert_eq!(result, Err(HubMachinesError::ProbeFailed));
+    assert_eq!(
+        seen.lock().expect("not poisoned").as_slice(),
+        [(AGENT_URL.to_owned(), MACHINE_TOKEN.to_owned())]
+    );
+    assert!(!path.exists(), "a failed probe adds nothing");
+    assert!(directory.list().expect("list").is_empty());
+
+    let called = std::sync::atomic::AtomicUsize::new(0);
+    let result = verify_machine(AGENT_URL, MACHINE_TOKEN, |url, token| {
+        assert_eq!(url, AGENT_URL);
+        assert_eq!(token, MACHINE_TOKEN);
+        called.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        true
+    });
+    assert_eq!(result, Ok(()));
+    assert_eq!(called.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(!path.exists(), "verify itself stores nothing");
+
+    assert_eq!(
+        verify_machine(
+            "http://laptop.tail1234.ts.net",
+            MACHINE_TOKEN,
+            |_, _| panic!("the probe is not called for an invalid url")
+        ),
+        Err(HubMachinesError::InvalidBaseUrl)
+    );
+    assert_eq!(
+        verify_machine(AGENT_URL, "not-a-token", |_, _| panic!(
+            "the probe is not called for an invalid token"
+        )),
+        Err(HubMachinesError::InvalidToken)
+    );
+
+    let id = directory
+        .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+        .expect("explicit add after the failed probe");
+    let views = directory.list().expect("list");
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].id, id);
 }
