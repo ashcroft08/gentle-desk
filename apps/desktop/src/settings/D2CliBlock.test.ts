@@ -24,7 +24,7 @@ const COMMAND =
   'winget install -e --id Terrastruct.D2 --accept-source-agreements --accept-package-agreements'
 
 function cli(over: Partial<D2CliView> = {}): D2CliView {
-  return { state: 'Missing', version: null, ...over }
+  return { state: 'Missing', version: null, command: COMMAND, ...over }
 }
 
 function run(over: Partial<UpdateRunView> = {}): UpdateRunView {
@@ -64,7 +64,7 @@ describe('the optional D2 CLI card', () => {
 
     await waitFor(() => expect(screen.getByText(COPY.state.Missing)).toBeTruthy())
     expect(handlerArgs('d2_cli_status')).toHaveLength(1)
-    expect(screen.getByText(COPY.command)).toBeTruthy()
+    expect(screen.getByText(COMMAND)).toBeTruthy()
     expect(screen.getByRole('button', { name: COPY.install })).toBeTruthy()
     expect(screen.getByText(COPY.consent)).toBeTruthy()
     // Nothing was installed by merely opening the card.
@@ -173,7 +173,7 @@ describe('the optional D2 CLI card', () => {
 
     const spanish = d2CliCopy('es')
     expect(screen.getByText(spanish.title)).toBeTruthy()
-    expect(screen.getByText(spanish.command)).toBeTruthy()
+    expect(screen.getByText(COMMAND)).toBeTruthy()
     expect(screen.getByRole('button', { name: spanish.recheck })).toBeTruthy()
   })
 
@@ -182,7 +182,7 @@ describe('the optional D2 CLI card', () => {
     render(D2CliBlock)
 
     await waitFor(() => expect(screen.getByText(COPY.state.Unreadable)).toBeTruthy())
-    expect(screen.getByText(COPY.command)).toBeTruthy()
+    expect(screen.getByText(COMMAND)).toBeTruthy()
     expect(screen.getByRole('button', { name: COPY.recheck })).toBeTruthy()
   })
 })

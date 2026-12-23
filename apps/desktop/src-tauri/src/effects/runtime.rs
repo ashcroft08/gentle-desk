@@ -519,7 +519,10 @@ fn spawner(language: Language, forwarded: Option<Vec<OsString>>) -> Result<Proce
     );
     // The bundled D2 skill rides on every child (odd/tasks/diagram-tool.md, S4):
     // pi advertises it in every chat so diagrams come out as D2 blocks.
-    let args = crate::skills::with_bundled_skills(args, std::env::var_os("LOCALAPPDATA"));
+    let args = crate::skills::with_bundled_skills(
+        args,
+        gentle_backend::dirs::data_root().map(|dir| dir.into_os_string()),
+    );
     let launcher = launcher::resolve(&LauncherEnv::from_process()).map_err(|error| {
         // Logged once, here: a notice saying "not available" is for the user,
         // the reason is for whoever reads the bridge's output.

@@ -148,7 +148,9 @@
 
     {#if tab === 'agents'}
       {#if visibleTasks.length === 0}
-        <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
+        <div class="ag-body ag-body-empty">
+          <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
+        </div>
       {:else}
         <AgentsDialogTable
           tasks={visibleTasks}
@@ -164,7 +166,9 @@
       {/if}
     {:else}
       {#if visibleTasks.length === 0}
-        <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
+        <div class="ag-body ag-body-empty">
+          <p class="ag-empty">{tasks.length === 0 ? copy.emptyAgents : copy.emptyFiltered}</p>
+        </div>
       {:else}
         <AgentsDialogActivity
           tasks={visibleTasks}

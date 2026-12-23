@@ -10,7 +10,7 @@ sources:
   - Cargo.lock
   - RELEASE_NOTES-*.md
   - tools/runtime/prepare.mjs
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 

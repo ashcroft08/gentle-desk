@@ -11,7 +11,7 @@ sources:
   - apps/desktop/src/settings/PhonePane.svelte
   - apps/desktop/src/settings/phone-copy.ts
   - crates/runtime/src/app_config/config.rs
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 
@@ -42,8 +42,8 @@ Done when:
 
 ## What the desktop writes and where
 
-- `config.json`: `phone_access` (and `phone_push` for notifications) under `<roaming app data>/gentle-desk/`.
-- `<roaming app data>/gentle-desk/phone/prefix`: the 64-hex secret path, generated once from the OS CSPRNG and reused across restarts; rotating it changes the serve line and invalidates the old serve entry (`phone/prefix.rs`).
+- `config.json`: `phone_access` (and `phone_push` for notifications) under `<roaming app data>/gentle-desk/` (`%APPDATA%` on Windows; `$XDG_CONFIG_HOME` else `$HOME/.config` on Linux).
+- `<roaming app data>/gentle-desk/phone/prefix`: the 64-hex secret path, generated once from the OS CSPRNG and reused across restarts; rotating it changes the serve line and invalidates the old serve entry (`phone/prefix.rs`). On Linux the phone state folder follows the XDG data root (`$XDG_DATA_HOME` else `$HOME/.local/share`; `crates/backend/src/dirs.rs`).
 - `phone/vapid-key` and `phone/push-subscriptions.json` exist only when Web Push is enabled (`phone/push/mod.rs`).
 - `phone/attachments/` is created on the first accepted document (≤ 32 files, ≤ 200 MiB, 7-day retention).
 

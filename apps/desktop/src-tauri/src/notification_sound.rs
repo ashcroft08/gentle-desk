@@ -109,24 +109,11 @@ fn play_reserved(sound: &str) -> Result<(), PlaybackError> {
 }
 
 fn cache_dir() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(dir) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir).join("gentle-desk").join("sounds");
-        }
+    if let Some(root) = gentle_backend::dirs::cache_root() {
+        return root.join("gentle-desk").join("sounds");
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        if let Some(dir) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir).join("gentle-desk").join("sounds");
-        }
-        if let Some(dir) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir)
-                .join(".cache")
-                .join("gentle-desk")
-                .join("sounds");
-        }
-    }
+    // No cache base at all (Windows without `LOCALAPPDATA`, or Unix without
+    // `XDG_CACHE_HOME`/`HOME`): the temp folder is the last resort, as before.
     std::env::temp_dir().join("gentle-desk").join("sounds")
 }
 

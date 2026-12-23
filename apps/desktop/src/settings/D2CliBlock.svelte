@@ -1,7 +1,8 @@
 <script lang="ts">
   // The optional D2 CLI card of the General pane (odd/tasks/diagram-tool.md, T4):
-  // the probe's state and version, the exact winget command, and the two
-  // actions. Reading is a bounded `d2 version`; installing runs winget IN-APP
+  // the probe's state and version, the install command of this machine's OS
+  // (Rust decides it; the probe's view carries it), and the two actions.
+  // Reading is a bounded `d2 version`; installing runs that command IN-APP
   // with captured output into the shared update_run slice, drawn as the same
   // bash block Updates uses - never a terminal window, never automatic.
   import { onMount, untrack } from 'svelte'
@@ -43,7 +44,7 @@
     checking = true
     try {
       const answer = await d2CliStatus()
-      view = answer ?? { state: 'Unreadable', version: null }
+      view = answer ?? { state: 'Unreadable', version: null, command: '' }
     } finally {
       checking = false
       if (queued) {
@@ -53,7 +54,7 @@
     }
   }
 
-  /** Starts the in-app winget run; the bash block below streams its output. */
+  /** Starts the in-app install run; the bash block below streams its output. */
   function install(): void {
     if (installRun?.running === true) return
     void dispatchIntent({ type: 'RunUpdateAction', data: { action: 'InstallD2' } })
@@ -106,7 +107,9 @@
     <p class="d2cl-ver">{view.version}</p>
   {/if}
   <p class="d2cl-hint">{copy.hint}</p>
-  <code class="d2cl-cmd">{copy.command}</code>
+  {#if view !== null && view.command !== ''}
+    <code class="d2cl-cmd">{view.command}</code>
+  {/if}
   <div class="d2cl-acts">
     {#if view !== null && view.state !== 'Installed'}
       <button

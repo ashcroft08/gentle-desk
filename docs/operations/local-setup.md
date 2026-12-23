@@ -15,7 +15,7 @@ sources:
   - apps/desktop/src-tauri/build.rs
   - apps/desktop/src-tauri/tests/contract_bindings.rs
   - apps/desktop/src-tauri/tests/phone_contract_bindings.rs
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 
@@ -102,7 +102,7 @@ node tools/docs/gen.mjs --check
 
 ## How `gentle-shell` and its home are resolved
 
-1. **Launcher**: `GENTLE_SHELL_BIN` when set and non-empty; otherwise `PATH` folders; otherwise the npm global folder (`%APPDATA%\npm` on Windows). A Windows `.cmd` shim is resolved to `node` plus the JS entry it points at, falling back to `cmd.exe /c` only if the shim cannot be parsed (`crates/backend/src/launcher.rs`).
+1. **Launcher**: `GENTLE_SHELL_BIN` when set and non-empty; otherwise `PATH` folders; otherwise the npm global folder (`%APPDATA%\npm` on Windows; on Linux `GENTLE_SHELL_BIN` and `PATH` are the only sources). A Windows `.cmd` shim is resolved to `node` plus the JS entry it points at, falling back to `cmd.exe /c` only if the shim cannot be parsed (`crates/backend/src/launcher.rs`; `crates/backend/src/dirs.rs`).
 2. **Bundled Node runtime**: `runtime/shell` beside the running executable, or `GENTLE_DESK_BUNDLED_RUNTIME` when set; detected when `node/node.exe` exists (`crates/backend/src/launcher.rs`). It supplies `PATH` (node dir first) and `npm_config_prefix` to children; it is the tool that installs/updates the machine's global `gentle-shell`, not a private agent copy.
 3. **Home**: every desk-launched `gentle-shell` gets `--home <GENTLE_SHELL_HOME>` when that variable is set, otherwise `--isolated`, which resolves to `<user home>/.gentle-shell/agent`; `~/.pi/agent` is never touched (`crates/backend/src/home.rs`).
 4. **Missing shell**: the repair screen starts `npm install -g gentle-pi` automatically into the global npm prefix, puts `node.exe` beside the shims and adds the prefix to the user `PATH`; failure output is bounded and a retry button is offered (`apps/desktop/src-tauri/src/shell_install.rs`; `apps/desktop/src/install/MissingShell.svelte`).

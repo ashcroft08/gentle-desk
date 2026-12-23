@@ -13,6 +13,7 @@ use std::sync::Arc;
 use gentle_backend::chat_host::{
     ChatHost, Clock, Limits, ProcessSpawner, Spawner, SystemClock, TaggedEvent,
 };
+use gentle_backend::dirs;
 use gentle_backend::home::{agent_dir, with_home_flag, HomeEnv};
 use gentle_backend::launcher::{self, LauncherEnv};
 use gentle_backend::session_cache;
@@ -54,7 +55,8 @@ pub struct Started {
 pub fn start() -> Started {
     let home_env = HomeEnv::from_process();
     let args = with_home_flag(std::env::args_os().skip(1).collect(), &home_env);
-    let cache_path = cache_path::cache_file(std::env::var_os("LOCALAPPDATA"));
+    let cache_path =
+        cache_path::cache_file(dirs::cache_root().map(|dir| dir.into_os_string()));
     let agent = agent_dir(&args, &home_env);
     let sessions_dir = agent.map(|dir| dir.join("sessions"));
     let index = sessions_dir.clone().map(|sessions| {

@@ -1,11 +1,17 @@
 name: release
 
-# Builds the Windows installer from this repository. The build is automated,
-# so a release is reproducible and its binary is traceable to this repository.
+# Builds the Windows installer and the Linux packages from this repository. The
+# build is automated, so a release is reproducible and its binary is traceable
+# to this repository.
 #
-#   - on a v* tag: builds the installer and attaches it to that tag's release.
-#   - by hand (workflow_dispatch): builds the installer and keeps it as a run
-#     artifact only. Nothing is published.
+#   - on a v* tag: builds both and attaches them to that tag's release.
+#   - by hand (workflow_dispatch): builds both and keeps them as run artifacts
+#     only. Nothing is published.
+#
+# The Linux job (ubuntu-22.04, the oldest supported glibc) ships .deb, .rpm and
+# .AppImage; with the updater key set it also adds the `linux-x86_64` entry to
+# the same latest.json the Windows job writes (Tauri's Linux updater updates the
+# AppImage).
 #
 # Update signing (the Tauri updater's own key pair, not Windows code signing):
 # when the TAURI_SIGNING_PRIVATE_KEY secret has content, the build also signs the
@@ -234,3 +240,149 @@ jobs:
           if ($release.isDraft -or $release.assets.Count -lt $files.Count) {
             throw "release $tag is not published with its $($files.Count) files"
           }
+
+  linux-bundles:
+    needs: windows-installer
+    runs-on: ubuntu-22.04
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install the Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libxdo-dev libssl-dev patchelf rpm \
+            build-essential curl wget file
+
+      - name: Check the tag names the version of the app
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "the tag is ${GITHUB_REF_NAME} but the app version is $version" >&2
+            exit 1
+          fi
+
+      - name: Build the frontend and the Linux bundles
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "update signing: ON"
+            config="$RUNNER_TEMP/updater.json"
+            echo '{"bundle":{"targets":["deb","rpm","appimage"],"createUpdaterArtifacts":true}}' > "$config"
+            npx tauri build --config "$config"
+          else
+            echo "update signing: OFF (no TAURI_SIGNING_PRIVATE_KEY)"
+            config="$RUNNER_TEMP/targets.json"
+            echo '{"bundle":{"targets":["deb","rpm","appimage"]}}' > "$config"
+            npx tauri build --config "$config"
+          fi
+
+      - name: Stage the release files
+        id: stage
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage"
+          for f in target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm target/release/bundle/appimage/*.AppImage; do
+            [ -f "$f" ] || continue
+            cp "$f" "$stage/$(basename "$f" | tr ' ' '.')"
+          done
+          # The updater archive is what latest.json points at; it travels with the
+          # plain AppImage so a manual install and an in-app update both work.
+          update_name=""
+          signature=""
+          for archive in target/release/bundle/appimage/*.AppImage.tar.gz; do
+            [ -f "$archive" ] || continue
+            base="$(basename "$archive" | tr ' ' '.')"
+            cp "$archive" "$stage/$base"
+            if [ -f "$archive.sig" ]; then
+              cp "$archive.sig" "$stage/$base.sig"
+              update_name="$base"
+              signature="$(tr -d '\n' < "$archive.sig")"
+            fi
+          done
+          (cd "$stage" && sha256sum ./* > SHA256SUMS)
+          if [ -z "$update_name" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "a signing key was set but no signed Linux updater archive was produced" >&2
+            exit 1
+          fi
+          {
+            echo "dir=$stage"
+            echo "update_name=$update_name"
+            echo "signature=$signature"
+          } >> "$GITHUB_OUTPUT"
+          ls -l "$stage"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-bundles-${{ github.sha }}
+          path: ${{ steps.stage.outputs.dir }}
+          if-no-files-found: error
+
+      - name: Publish the Linux packages
+        id: publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          attempt_upload() {
+            for attempt in 1 2 3 4 5 6; do
+              if gh release upload "$tag" "$@"; then return 0; fi
+              echo "gh release upload failed (attempt $attempt of 6), retrying"
+              sleep $((10 * attempt))
+            done
+            return 1
+          }
+          files=()
+          for f in "${{ steps.stage.outputs.dir }}"/*; do files+=("$f"); done
+
+          # A Linux build only runs when a Windows job ran first: the release
+          # exists or the Windows job created it, and the manifest (when signed)
+          # is already on the release. Only the two rows this job owns are added.
+          gh release view "$tag" > /dev/null
+          attempt_upload --clobber "${files[@]}"
+
+          update_name="${{ steps.stage.outputs.update_name }}"
+          if [ -n "$update_name" ]; then
+            dir="$(mktemp -d)"
+            attempt_download() {
+              for attempt in 1 2 3 4 5 6; do
+                if gh release download "$tag" -p latest.json -D "$dir"; then return 0; fi
+                echo "gh release download latest.json failed (attempt $attempt of 6), retrying"
+                sleep $((10 * attempt))
+              done
+              return 1
+            }
+            attempt_download
+            version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+            signature='${{ steps.stage.outputs.signature }}'
+            jq --arg sig "$signature" \
+               --arg url "https://github.com/${{ github.repository }}/releases/download/v${version}/${update_name}" \
+               '.platforms["linux-x86_64"] = {"signature": $sig, "url": $url}' \
+               "$dir/latest.json" > "$dir/merged.json"
+            mv "$dir/merged.json" "$dir/latest.json"
+            attempt_upload --clobber "$dir/latest.json"
+          fi
+
+          release=$(gh release view "$tag" --json assets --jq '.assets | length')
+          if [ "$release" -lt 4 ]; then
+            echo "release $tag holds only $release assets" >&2
+            exit 1
+          fi

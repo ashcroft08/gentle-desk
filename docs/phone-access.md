@@ -12,7 +12,7 @@ sources:
   - apps/desktop/src/settings/PhonePushCard.svelte
   - apps/desktop/src/settings/phone-copy.ts
   - apps/desktop/src/settings/phone-slice.ts
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 
@@ -133,7 +133,7 @@ A `d2` fenced block in a chat renders as its diagram on the phone instead of onl
 - **Pick.** The clip beside the text box opens three tiles: **Fotos**, **Cámara** and **Documento**. They use the phone's own pickers — no new permissions.
 - **Limits.** Up to 8 attachments per message, images and documents together, matching the desktop's own caps: each document and the whole message at most 64 MB. Documents must be PDF, txt, md, csv, json, docx or xlsx; photos are downscaled on the phone to at most 1600 px and re-encoded as JPEG before they travel.
 - **Strip.** Each chosen item uploads right away: images show a `foto N` thumbnail and documents their name and size, each with its own progress bar and an **✕** to remove it. Send waits until every upload has finished and no refused item remains; a refusal says why under the composer and keeps the rest.
-- **Send.** Once uploads finish, **Send** attaches the pending items to the message. If the send is refused, the text and the strip stay where they were. Documents live only in the app's own folder on the computer (`%APPDATA%\gentle-desk\phone\attachments`) and each one is deleted after 7 days.
+- **Send.** Once uploads finish, **Send** attaches the pending items to the message. If the send is refused, the text and the strip stay where they were. Documents live only in the app's own folder on the computer (`%APPDATA%\gentle-desk\phone\attachments` on Windows; `$XDG_DATA_HOME/gentle-desk/phone/attachments` or `~/.local/share/gentle-desk/phone/attachments` on Linux) and each one is deleted after 7 days.
 
 ## New chat and close chat (Nuevo chat y cerrar chat)
 

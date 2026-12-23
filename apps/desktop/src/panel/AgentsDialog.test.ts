@@ -307,6 +307,14 @@ describe('the Agents modal keeps a coherent height across tabs (ui-polish S5)', 
     expect(modal).not.toContain('height: auto')
   })
 
+  it('draws the empty state inside the tab body so the footer stays at the bottom', async () => {
+    render(AgentsDialog, { props: { open: true, helpers: null, panel: null } })
+    const dialog = await screen.findByRole('dialog', { name: 'Agents' })
+    const empty = within(dialog).getByText('No agents in this chat')
+
+    expect(empty.closest('.ag-body')).toBeTruthy()
+  })
+
   it('lets every tab body fill the card and scroll inside it', () => {
     const body = ruleIn(APP_CSS, '.ag-body')
 

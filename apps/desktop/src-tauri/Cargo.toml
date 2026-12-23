@@ -1,6 +1,6 @@
 [package]
 name = "gentle-desk-app"
-version = "0.26.2"
+version = "0.27.0"
 edition = "2021"
 license = "MIT"
 
@@ -77,10 +77,11 @@ portable-pty = "0.9"
 # would be the one piece of this server nobody has fuzzed.
 httparse = "1"
 # The native folder picker of "Choose an existing folder" (Q1 option A, W3c):
-# rfd's Win32 IFileDialog. Its `default` features (xdg-portal, wayland) are the
-# Linux backends and its `common-controls-v6` feature is the only one that pulls
-# comctl32 v6's TaskDialogIndirect into a test binary, so neither is on.
-rfd = { version = "0.17", default-features = false }
+# rfd's Win32 IFileDialog on Windows and its gtk3 dialog on Linux. Its `default`
+# features (xdg-portal, wayland) are the other Linux backends and its
+# `common-controls-v6` feature is the only one that pulls comctl32 v6's
+# TaskDialogIndirect into a test binary, so neither is on. rfd refuses to build
+# on Linux with no backend selected, so the crate is named per target below.
 # The Settings files' watcher (rpc-settings-sync T3b-1): the same platform
 # watcher the session list already uses through `gentle-backend`, and the same
 # version, so the build keeps one file-watching stack and no second one.
@@ -120,6 +121,11 @@ tauri-specta = { version = "2.0.0-rc.24", features = ["typescript"] }
 # arboard's image feature - or the image-decoding tree under it - into the build.
 [target."cfg(windows)".dependencies]
 clipboard-win = "5"
+rfd = { version = "0.17", default-features = false }
+
+# Linux's rfd needs a backend; gtk3 reuses the GTK the Tauri stack already locks.
+[target."cfg(target_os = \"linux\")".dependencies]
+rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
 
 # Closing a terminal session kills the shell's whole process group on Unix
 # (portable-pty's child.kill reaches only the session leader). libc is already

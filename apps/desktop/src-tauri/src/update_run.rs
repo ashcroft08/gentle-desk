@@ -53,7 +53,7 @@ pub fn terminal_action(action: UpdateRunActionView) -> TerminalActionView {
 /// `gentle-shell update --extensions`.
 pub fn command_line(action: UpdateRunActionView) -> String {
     if action == UpdateRunActionView::InstallD2 {
-        return crate::d2_commands::DISPLAY_COMMAND.to_owned();
+        return crate::d2_commands::display_command().to_owned();
     }
     if action == UpdateRunActionView::InstallPackage {
         return "gentle-shell install".to_owned();
@@ -272,9 +272,16 @@ pub fn command_for_action(
     language: Language,
 ) -> Result<CommandRun, String> {
     if action == UpdateRunActionView::InstallD2 {
-        let program = crate::d2_commands::winget_program()
-            .ok_or_else(|| crate::d2_commands::winget_missing(language))?;
-        let mut run = CommandRun::new(program, crate::d2_commands::winget_args());
+        let platform = crate::d2_commands::current_platform();
+        let spec = crate::d2_commands::install_spec(platform);
+        let program = match platform {
+            crate::d2_commands::D2Platform::Windows => crate::d2_commands::winget_program()
+                .ok_or_else(|| crate::d2_commands::winget_missing(language))?,
+            _ => crate::d2_commands::path_program(spec.program)
+                .ok_or_else(|| crate::d2_commands::installer_missing(language, platform))?,
+        };
+        let args: Vec<OsString> = spec.args.iter().map(OsString::from).collect();
+        let mut run = CommandRun::new(program, args);
         if let Some(home) = home_dir() {
             run = run.with_cwd(home);
         }

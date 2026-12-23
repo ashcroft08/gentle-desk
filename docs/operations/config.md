@@ -6,12 +6,13 @@ sources:
   - crates/runtime/src/cache_path.rs
   - crates/runtime/src/profiles.rs
   - apps/desktop/src-tauri/src/config.rs
+  - crates/backend/src/dirs.rs
   - crates/backend/src/home.rs
   - crates/backend/src/launcher.rs
   - apps/desktop/src-tauri/src/settings/paths.rs
   - apps/desktop/src-tauri/tauri.conf.json
   - Cargo.toml
-verified: cd82cb3
+verified: fc4e8d5
 status: current
 ---
 
@@ -21,13 +22,15 @@ status: current
 
 | What | Path | Grounding |
 | --- | --- | --- |
-| App config | `<roaming app data>/gentle-desk/config.json` (`%APPDATA%\gentle-desk\config.json`) | `crates/runtime/src/app_config/paths.rs`; `apps/desktop/src-tauri/src/config.rs` |
+| App config | `<roaming app data>/gentle-desk/config.json` (`%APPDATA%\gentle-desk\config.json`; on Linux `$XDG_CONFIG_HOME/gentle-desk/config.json` else `~/.config/gentle-desk/config.json`) | `crates/runtime/src/app_config/paths.rs`; `apps/desktop/src-tauri/src/config.rs`; `crates/backend/src/dirs.rs` |
 | Corrupt config aside | `<roaming app data>/gentle-desk/config.json.corrupt-<unix seconds>` | `crates/runtime/src/app_config/store.rs` |
-| Session index cache | `<local app data>/gentle-desk/session-index.json` (`%LOCALAPPDATA%\gentle-desk\session-index.json`) | `crates/runtime/src/cache_path.rs`; `crates/backend/src/session_cache.rs` |
-| Phone state folder | `<roaming app data>/gentle-desk/phone/` | `apps/desktop/src-tauri/src/phone/prefix.rs` (`state_dir`) |
+| Session index cache | `<local app data>/gentle-desk/session-index.json` (`%LOCALAPPDATA%\gentle-desk\session-index.json`; on Linux `$XDG_CACHE_HOME/gentle-desk/session-index.json` else `~/.cache/gentle-desk/session-index.json`) | `crates/runtime/src/cache_path.rs`; `crates/backend/src/dirs.rs`; `crates/backend/src/session_cache.rs` |
+| Bundled D2 skill | `<local data>/gentle-desk/skills/d2-diagrams/SKILL.md` (`%LOCALAPPDATA%` on Windows; on Linux `$XDG_DATA_HOME` else `~/.local/share`) | `apps/desktop/src-tauri/src/skills.rs`; `crates/backend/src/dirs.rs` |
+| Phone state folder | `<roaming app data>/gentle-desk/phone/` (`%APPDATA%` on Windows; on Linux `$XDG_DATA_HOME/gentle-desk/phone/` else `~/.local/share/gentle-desk/phone/`) | `apps/desktop/src-tauri/src/phone/prefix.rs` (`state_dir`); `apps/desktop/src-tauri/src/phone/service.rs`; `crates/backend/src/dirs.rs` |
 | Phone secret prefix | `<roaming app data>/gentle-desk/phone/prefix` (64 hex) | `apps/desktop/src-tauri/src/phone/prefix.rs` |
 | Web Push key + subscriptions | `<roaming app data>/gentle-desk/phone/vapid-key`, `push-subscriptions.json` | `apps/desktop/src-tauri/src/phone/push/mod.rs` |
 | Phone-uploaded documents | `<roaming app data>/gentle-desk/phone/attachments/<uuid>.<ext>` | `apps/desktop/src-tauri/src/phone/attachments.rs` |
+| Synthesized notification tones | `<cache root>/gentle-desk/sounds/<id>.wav` (`%LOCALAPPDATA%` on Windows; on Linux `$XDG_CACHE_HOME` else `~/.cache`; system temp folder when no cache root exists) | `apps/desktop/src-tauri/src/notification_sound.rs`; `crates/backend/src/dirs.rs` |
 | gentle-shell agent directory | `~/.gentle-shell/agent` by default; `GENTLE_SHELL_HOME` sets `--home`; `--home` in app args also honoured | `crates/backend/src/home.rs` |
 | Pi sessions | `<agent dir>/sessions/--<encoded-cwd>--/*.jsonl` | `crates/backend/src/session_index.rs`; `apps/desktop/src-tauri/src/settings/paths.rs` |
 | Provider auth store | `<agent dir>/auth.json` | `apps/desktop/src-tauri/src/settings/paths.rs` |
@@ -59,7 +62,7 @@ status: current
 | `skipped_update` | `null` or strict `x.y.z` version | Unknown/incomparable reads as `None`. |
 | `workspaces` | Ordered list of workspace entries (canonical folder path + collapsed state) | Grouped by `folder_key`; the same folder added twice is one workspace. |
 
-- Missing config file = normal empty config, no notice. Missing `APPDATA` (no config path) = in-memory empty config and `NO_PATH_NOTICE` shown once; nothing is persisted that run (`apps/desktop/src-tauri/src/config.rs`).
+- Missing config file = normal empty config, no notice. Missing settings root (no config path: `APPDATA` absent on Windows, or no `XDG_CONFIG_HOME`/`HOME` fallback on Linux) = in-memory empty config and `NO_PATH_NOTICE` shown once; nothing is persisted that run (`apps/desktop/src-tauri/src/config.rs`; `crates/backend/src/dirs.rs`).
 - Saves are atomic (temp file in the same directory, then rename over the target) through one writer (`ConfigWriter`); a failed save leaves the change in memory only and reports it (`apps/desktop/src-tauri/src/config/writer.rs`).
 - Safe settings export/import: kind `gentle-desk-settings`, schema `1`, carries only `theme`, `font`, `font_size`, `language`, `notifications`, `terminal`, `editor`; unknown keys, duplicate keys, wrong types/enums and out-of-range values are refused (`apps/desktop/src-tauri/src/settings_commands.rs`).
 
@@ -67,9 +70,12 @@ status: current
 
 | Variable | Effect | Grounding |
 | --- | --- | --- |
-| `APPDATA` | Root of roaming app data: `gentle-desk/config.json` and `gentle-desk/phone/`. | `apps/desktop/src-tauri/src/config.rs`; `apps/desktop/src-tauri/src/phone/service.rs` |
-| `LOCALAPPDATA` | Root of local app data: `gentle-desk/session-index.json`; also used to locate the D2 install (`Programs\D2\d2.exe`) and terminal/D2 aliases. | `apps/desktop/src-tauri/src/sessions/startup.rs`; `apps/desktop/src-tauri/src/d2_commands.rs`; `apps/desktop/src-tauri/src/terminal.rs` |
-| `USERPROFILE` / `HOME` | User home used for the isolated home (`~/.gentle-shell/agent`) and phone home-folder browsing. | `crates/backend/src/home.rs`; `apps/desktop/src-tauri/src/phone/files.rs` |
+| `APPDATA` | Legacy roaming app data root: `gentle-desk/config.json` and `gentle-desk/phone/`. When set and non-empty it wins on any OS; absent on Linux falls back to `$XDG_CONFIG_HOME` (config) or `$XDG_DATA_HOME` (phone state); absent on Windows stays `None`. | `crates/backend/src/dirs.rs`; `apps/desktop/src-tauri/src/config.rs`; `apps/desktop/src-tauri/src/phone/service.rs` |
+| `LOCALAPPDATA` | Legacy local app data root: `gentle-desk/session-index.json`, bundled skills and notification sound cache; also used to locate the D2 install (`Programs\D2\d2.exe`) and terminal/D2 aliases (platform-specific, no XDG fallback). When set and non-empty it wins on any OS; absent on Linux falls back to `$XDG_CACHE_HOME` (cache files) or `$XDG_DATA_HOME` (skills); absent on Windows stays `None` (notification sounds fall back to the system temp folder). | `crates/backend/src/dirs.rs`; `apps/desktop/src-tauri/src/sessions/startup.rs`; `apps/desktop/src-tauri/src/skills.rs`; `apps/desktop/src-tauri/src/notification_sound.rs`; `apps/desktop/src-tauri/src/d2_commands.rs`; `apps/desktop/src-tauri/src/terminal.rs` |
+| `XDG_CONFIG_HOME` | Non-Windows config root when `APPDATA` is unset/empty; `gentle-desk/config.json`. Empty/unset uses `$HOME/.config`. | `crates/backend/src/dirs.rs` |
+| `XDG_CACHE_HOME` | Non-Windows cache root when `LOCALAPPDATA` is unset/empty; session index cache and notification tones. Empty/unset uses `$HOME/.cache`. | `crates/backend/src/dirs.rs` |
+| `XDG_DATA_HOME` | Non-Windows data root when the legacy variable is unset/empty; bundled skills and phone state. Empty/unset uses `$HOME/.local/share`. | `crates/backend/src/dirs.rs` |
+| `USERPROFILE` / `HOME` | User home used for the isolated home (`~/.gentle-shell/agent`), phone home-folder browsing, and the Linux XDG fallback base (`$HOME/.config`, `$HOME/.cache`, `$HOME/.local/share`). | `crates/backend/src/home.rs`; `crates/backend/src/dirs.rs`; `apps/desktop/src-tauri/src/phone/files.rs` |
 | `PATH` | Launcher search after `GENTLE_SHELL_BIN` and before the npm global folder; also read for tool probes and terminal shell discovery. | `crates/backend/src/launcher.rs`; `apps/desktop/src-tauri/src/terminal_session.rs` |
 | `GENTLE_SHELL_BIN` | Overrides launcher resolution: a JS entry, shim or directly executable file; wins over `PATH` and npm global folder; a non-existent path is a launcher error. | `crates/backend/src/launcher.rs` |
 | `GENTLE_SHELL_HOME` | Developer override: children get `--home <dir>` instead of `--isolated`; also determines the agent dir and config home base. | `crates/backend/src/home.rs`; `crates/runtime/src/profiles.rs` |

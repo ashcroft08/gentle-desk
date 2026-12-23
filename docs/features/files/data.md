@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/panel/file-cache.ts
   - apps/desktop/src/panel/file-drafts.ts
   - apps/desktop/src/panel/file-target.ts
-verified: cd82cb3
+verified: d4e59ed
 status: current
 ---
 

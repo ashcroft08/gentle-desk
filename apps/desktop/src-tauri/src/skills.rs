@@ -16,7 +16,9 @@ use std::path::PathBuf;
 pub const D2_SKILL_DIR: &str = "d2-diagrams";
 pub const D2_SKILL: &str = include_str!("../skills/d2-diagrams/SKILL.md");
 
-/// Where the app keeps its bundled skills under local app data.
+/// Where the app keeps its bundled skills under the local data root
+/// (`LOCALAPPDATA` on Windows, `$XDG_DATA_HOME` / `$HOME/.local/share` on Unix
+/// through [`gentle_backend::dirs::data_root`]).
 pub fn skill_root(local_app_data: Option<OsString>) -> Option<PathBuf> {
     let root = local_app_data.filter(|value| !value.is_empty())?;
     Some(PathBuf::from(root).join("gentle-desk").join("skills"))
@@ -123,6 +125,40 @@ mod tests {
         // A second pass finds the same flag + directory and adds nothing.
         let again = with_bundled_skills(with.clone(), local_data(&dir));
         assert_eq!(again, with);
+    }
+
+    fn env_os(dir: &std::path::Path) -> Option<OsString> {
+        Some(dir.as_os_str().to_os_string())
+    }
+
+    #[test]
+    fn skills_resolve_under_the_xdg_data_dir_when_legacy_is_unset() {
+        let root = tempfile::tempdir().unwrap();
+        let xdg_data = root.path().join("data");
+        let env = gentle_backend::dirs::DirEnv {
+            local_app_data: None,
+            xdg_data_home: env_os(&xdg_data),
+            home: env_os(&root.path().join("home")),
+            windows: false,
+            ..Default::default()
+        };
+        let resolved = skill_root(env.data_root().map(|path| path.into_os_string())).unwrap();
+        assert_eq!(resolved, xdg_data.join("gentle-desk").join("skills"));
+    }
+
+    #[test]
+    fn skills_keep_using_the_legacy_local_app_data_when_set() {
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join("localappdata");
+        let env = gentle_backend::dirs::DirEnv {
+            local_app_data: env_os(&legacy),
+            xdg_data_home: env_os(&root.path().join("data")),
+            home: env_os(&root.path().join("home")),
+            windows: false,
+            ..Default::default()
+        };
+        let resolved = skill_root(env.data_root().map(|path| path.into_os_string())).unwrap();
+        assert_eq!(resolved, legacy.join("gentle-desk").join("skills"));
     }
 
     #[test]
