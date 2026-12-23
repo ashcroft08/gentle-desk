@@ -608,7 +608,12 @@ fn valid_machine_name(name: &str) -> Result<String, HubMachinesError> {
 fn machine_origin(raw: &str) -> Result<TailnetUrl, HubMachinesError> {
     let url = TailnetUrl::parse(raw).map_err(|_| HubMachinesError::InvalidBaseUrl)?;
     let authority = url.as_str().strip_prefix("https://").unwrap_or_default();
-    if authority.is_empty() || authority.contains('/') {
+    if authority.is_empty()
+        || authority.contains('/')
+        || authority.contains('?')
+        || authority.contains('#')
+        || authority.ends_with(':')
+    {
         return Err(HubMachinesError::InvalidBaseUrl);
     }
     Ok(url)
@@ -720,17 +725,22 @@ impl HubDirectory for FileHubDirectory {
 }
 
 /// The production [`HubForwarder`]: the app's existing blocking reqwest client
-/// (rustls + ring), no redirects, a bounded timeout and a bounded answer body.
-/// It runs on the phone connection's own thread, never on the app's thread.
+/// (rustls + ring), no redirects, the request's own deadline and a bounded
+/// answer body. It runs on the phone connection's own thread, never on the
+/// app's thread.
 #[derive(Debug, Clone, Copy)]
 pub struct ReqwestForwarder {
+    /// An additional deadline of the forwarder itself. `Duration::MAX` means no
+    /// cap beyond the request's own timeout, so the production proxy's
+    /// [`FORWARD_TIMEOUT`] request deadline is kept and an explicitly configured
+    /// longer proxy deadline is not truncated.
     timeout: Duration,
 }
 
 impl Default for ReqwestForwarder {
     fn default() -> Self {
         Self {
-            timeout: FORWARD_TIMEOUT,
+            timeout: Duration::MAX,
         }
     }
 }
@@ -740,8 +750,9 @@ impl ReqwestForwarder {
         Self::default()
     }
 
-    /// The forwarder with its own deadline. Nothing ships with anything but
-    /// [`FORWARD_TIMEOUT`]; tests name a short one to reach the timeout path.
+    /// The forwarder with its own deadline that caps every request. The default
+    /// forwarder has no deadline of its own and uses each request's timeout;
+    /// tests name a short one here to reach the timeout path without waiting.
     pub fn with_timeout(timeout: Duration) -> Self {
         Self { timeout }
     }

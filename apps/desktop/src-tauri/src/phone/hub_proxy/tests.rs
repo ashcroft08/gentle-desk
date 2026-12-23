@@ -576,13 +576,57 @@ fn reqwest_forwarder_connection_refused_maps_to_the_offline_503() {
 }
 
 #[test]
+fn default_forwarder_does_not_truncate_a_longer_request_timeout() {
+    let longer = FORWARD_TIMEOUT + Duration::from_secs(20);
+    assert_eq!(
+        longer.min(ReqwestForwarder::new().timeout),
+        longer,
+        "the default forwarder must not cap an explicit request deadline at {}s",
+        FORWARD_TIMEOUT.as_secs()
+    );
+    let own = Duration::from_millis(250);
+    assert_eq!(
+        longer.min(ReqwestForwarder::with_timeout(own).timeout),
+        own,
+        "an explicitly configured forwarder deadline still bounds the request"
+    );
+}
+
+#[test]
+fn default_proxy_still_bounds_requests_at_ten_seconds() {
+    let directory = Arc::new(StubDirectory::with(Lookup::Found(online_target())));
+    let forwarder = RecordingForwarder::new(Ok(ForwardResponse {
+        status: 200,
+        content_type: "application/json".to_owned(),
+        body: b"{}".to_vec(),
+    }));
+    let (access, _dir, secret) = proxy_access(directory, forwarder.clone());
+
+    let response = access.answer(
+        loopback(),
+        &phone_get(&format!("/{secret}/api/m/{MACHINE_ID}/api/ping")),
+    );
+
+    assert_eq!(response.status(), 200);
+    let requests = forwarder.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(FORWARD_TIMEOUT, Duration::from_secs(10));
+    assert_eq!(requests[0].timeout, FORWARD_TIMEOUT);
+    assert_eq!(
+        requests[0].timeout.min(ReqwestForwarder::new().timeout),
+        FORWARD_TIMEOUT,
+        "the default forwarder keeps the proxy's 10 s request deadline"
+    );
+}
+
+#[test]
 fn reqwest_forwarder_stalled_listener_maps_to_the_504_timeout_in_milliseconds() {
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::thread;
     use std::time::Instant;
 
-    assert_eq!(ReqwestForwarder::new().timeout, FORWARD_TIMEOUT);
+    assert_eq!(ReqwestForwarder::new().timeout, Duration::MAX);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
     let addr = listener.local_addr().expect("local addr");
     let (accepted_tx, accepted_rx) = mpsc::channel();
@@ -691,6 +735,13 @@ fn no_content_and_not_modified_are_relayed_without_a_body() {
         assert_eq!(response.status(), status);
         assert!(response.body().is_empty(), "{status} relays no body");
         let bytes = String::from_utf8(response.bytes()).expect("UTF-8");
+        let head = bytes.split("\r\n\r\n").next().expect("a head");
+        assert!(
+            !head
+                .lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("content-length:")),
+            "{status} must not state Content-Length: {head}"
+        );
         assert!(
             !bytes.contains("this body must not be relayed"),
             "{status} must not send the upstream body"
@@ -1177,6 +1228,44 @@ fn invalid_machine_inputs_are_rejected_and_leave_storage_untouched() {
         .expect_err("a short token is refused");
     assert_eq!(error, HubMachinesError::InvalidToken);
     assert_eq!(std::fs::read(&path).expect("the file is readable"), before);
+    assert_eq!(directory.list().expect("list").len(), 1);
+}
+
+#[test]
+fn query_fragment_and_empty_authority_base_urls_are_rejected_and_leave_the_file_untouched() {
+    let dir = tempfile::tempdir().expect("a temp dir outside the worktree");
+    let path = dir.path().join(HUB_MACHINES_FILE);
+    let directory = FileHubDirectory::new(&path);
+    directory
+        .add_machine("Laptop", AGENT_URL, MACHINE_TOKEN)
+        .expect("add a valid machine");
+    let before = std::fs::read(&path).expect("the file is readable");
+
+    for bad in [
+        "https://other.tail1234.ts.net?x=1",
+        "https://other.tail1234.ts.net?",
+        "https://other.tail1234.ts.net/?x=1",
+        "https://other.tail1234.ts.net#frag",
+        "https://other.tail1234.ts.net#",
+        "https://other.tail1234.ts.net/#frag",
+        "https://",
+        "https://other.tail1234.ts.net:",
+    ] {
+        let error = directory
+            .add_machine("Other", bad, SECOND_TOKEN)
+            .expect_err("a query, fragment or empty authority is refused");
+        assert_eq!(error, HubMachinesError::InvalidBaseUrl, "`{bad}`");
+        assert_eq!(
+            std::fs::read(&path).expect("the file is readable"),
+            before,
+            "`{bad}` leaves the file untouched"
+        );
+        assert_eq!(
+            super::validate_machine_input("Other", bad, SECOND_TOKEN),
+            Err(HubMachinesError::InvalidBaseUrl),
+            "`{bad}` is rejected before any probe"
+        );
+    }
     assert_eq!(directory.list().expect("list").len(), 1);
 }
 
