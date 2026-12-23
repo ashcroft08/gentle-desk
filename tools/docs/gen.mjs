@@ -23,6 +23,7 @@ export const GENERATED_MARKER =
 export const SOURCE_PATHS = {
   bindings: 'apps/desktop/src/contract/bindings.ts',
   phoneAccess: 'apps/desktop/src-tauri/src/phone/access.rs',
+  hubAgent: 'apps/desktop/src-tauri/src/phone/hub_agent.rs',
   phoneContract: 'apps/desktop/src/phone/contract.ts',
 }
 
@@ -346,9 +347,21 @@ function parseRouteEnum(lines) {
     if (variantMatch) {
       const docText = docs.join(' ')
       const templateMatch = docText.match(/`(GET|POST|HEAD)\s+(\/<prefix>[^`]+)`/)
+      let pathHint = null
+      if (!templateMatch) {
+        const hintMatch = docText.match(
+          /`(?:GET|POST|HEAD\s+)?((?:api\/|\/<prefix>\/)[^`]+)`/,
+        )
+        if (hintMatch) {
+          pathHint = hintMatch[1].startsWith('api/')
+            ? `/<prefix>/${hintMatch[1]}`
+            : hintMatch[1]
+        }
+      }
       variants.set(variantMatch[1], {
         method: templateMatch ? templateMatch[1] : null,
         template: templateMatch ? templateMatch[2] : null,
+        pathHint,
       })
       docs = []
       continue
@@ -370,7 +383,37 @@ function parseRustMatchArms(lines, functionName, pattern) {
   return arms
 }
 
-export function parsePhoneAccess(source) {
+function extractAdmissionPipeline(lines, functionName) {
+  const pipeline = []
+  for (const raw of findFunctionLines(lines, functionName)) {
+    const line = raw.trim()
+    if (/self\.hub_agent\.authorized\(/.test(line)) {
+      pipeline.push('hub_agent.authorized()')
+    }
+    for (const match of line.matchAll(/admission::([a-z_]+)\(/g)) {
+      pipeline.push(`admission::${match[1]}`)
+    }
+    if (line.includes('self.facts()')) pipeline.push('self.facts()')
+    const routeCall = line.match(/let route = (route_under|route)\((.*)$/)
+    if (routeCall) {
+      if (routeCall[1] === 'route') pipeline.push('route()')
+      else if (routeCall[2].includes('HUB_PATH_PREFIX')) {
+        pipeline.push('route_under(HUB_PATH_PREFIX)')
+      } else pipeline.push('route_under()')
+    }
+  }
+  return pipeline
+}
+
+export function parseHubPathPrefix(source) {
+  const match = String(source).match(
+    /^pub const HUB_PATH_PREFIX:\s*&(?:'static\s+)?str\s*=\s*"([^"]+)";/m,
+  )
+  if (!match) throw new Error('gen: missing HUB_PATH_PREFIX constant')
+  return match[1]
+}
+
+export function parsePhoneAccess(source, { hubPathPrefix = 'HUB_PATH_PREFIX' } = {}) {
   const lines = String(source).split(/\r?\n/)
   const enumVariants = parseRouteEnum(lines)
   const templateByPath = new Map()
@@ -437,6 +480,7 @@ export function parsePhoneAccess(source) {
     const arm = apiLines[i].match(/^ {8}"([^"]+)"\s*=>/)
     if (arm) readRest.push(arm[1])
   }
+  const apiText = apiLines.join('\n')
   const reads = readRest.map((rest) => {
     const codePath = `/<prefix>/api/${rest}`
     const known = templateByPath.get(codePath)
@@ -445,6 +489,40 @@ export function parsePhoneAccess(source) {
     }
     return { method: known.method, path: known.template, variant: known.variant }
   })
+  if (
+    /if rest == "machines"/.test(apiText) &&
+    !readRest.includes('machines')
+  ) {
+    const machines = enumVariants.get('Machines')
+    if (!machines || !machines.method || !machines.template) {
+      throw new Error('gen: Machines route has no Route variant template')
+    }
+    reads.unshift({
+      method: machines.method,
+      path: machines.template,
+      variant: 'Machines',
+    })
+  }
+
+  const proxies = []
+  const proxyAt = apiText.indexOf('Route::MachineProxy')
+  if (proxyAt !== -1) {
+    const methodMatches = [
+      ...apiText.slice(0, proxyAt).matchAll(/matches!\(method,\s*([^)]*)\)/g),
+    ]
+    const lastMethodMatch = methodMatches.at(-1)
+    const methods = lastMethodMatch
+      ? [...lastMethodMatch[1].matchAll(/"([A-Z]+)"/g)].map(
+          (match) => match[1],
+        )
+      : []
+    const machineProxy = enumVariants.get('MachineProxy')
+    const proxyPath = machineProxy?.template ?? machineProxy?.pathHint
+    if (!proxyPath || methods.length === 0) {
+      throw new Error('gen: MachineProxy route has no Route variant or methods')
+    }
+    proxies.push({ methods, path: proxyPath, variant: 'MachineProxy' })
+  }
 
   const assets = []
   const asset = enumVariants.get('Asset')
@@ -456,26 +534,33 @@ export function parsePhoneAccess(source) {
     })
   }
 
-  const checkLines = findFunctionLines(lines, 'pub fn check(').join('\n')
-  const admissionPipeline = []
-  const stepRe =
-    /admission::([a-z_]+)\(|self\.facts\(\)|let route = route\(/g
-  for (const match of checkLines.matchAll(stepRe)) {
-    if (match[1]) admissionPipeline.push(`admission::${match[1]}`)
-    else if (match[0].startsWith('self.facts')) {
-      admissionPipeline.push('self.facts()')
-    } else if (match[0].startsWith('let route')) {
-      admissionPipeline.push('route()')
-    }
-  }
+  const admissionPipeline = extractAdmissionPipeline(lines, 'fn check_phone(')
+  const hubAdmissionPipeline = extractAdmissionPipeline(
+    lines,
+    'pub fn check_hub(',
+  )
 
   const bodyLimitLines = findFunctionLines(lines, 'pub fn body_limit(').join(
     '\n',
   )
   const bodyLimits = []
-  const limitRe = /^\s*(Self::[A-Za-z0-9_]+|_)\s*=>\s*(.+?),\s*$/gm
+  const limitRe =
+    /^\s*(Self::[A-Za-z0-9_]+(?:\s*\{[^}]*\})?|_)\s*=>\s*(.+?),\s*$/gm
   for (const match of bodyLimitLines.matchAll(limitRe)) {
     bodyLimits.push({ route: match[1], limit: match[2].trim() })
+  }
+
+  const proxyLimitLines = findFunctionLines(
+    lines,
+    'fn proxy_body_limit(',
+  ).join('\n')
+  const proxyBodyLimits = []
+  const proxyLimitRe = /^\s*(?:"([^"]+)"|_)\s*=>\s*(.+?),\s*$/gm
+  for (const match of proxyLimitLines.matchAll(proxyLimitRe)) {
+    proxyBodyLimits.push({
+      target: match[1] ?? '_',
+      limit: match[2].trim(),
+    })
   }
 
   const constants = [
@@ -489,15 +574,20 @@ export function parsePhoneAccess(source) {
   }))
 
   return {
+    hubPathPrefix,
     routes: {
       reads,
       actions,
       pushWrites,
+      proxies,
       assets,
-      totalApi: reads.length + actions.length + pushWrites.length,
+      totalApi:
+        reads.length + actions.length + pushWrites.length + proxies.length,
     },
     admissionPipeline,
+    hubAdmissionPipeline,
     bodyLimits,
+    proxyBodyLimits,
     constants,
   }
 }
@@ -679,6 +769,7 @@ export function renderPhoneHttp(access, contractTypes) {
   lines.push('')
   lines.push('Generated by `node tools/docs/gen.mjs` from:')
   lines.push(`- \`${SOURCE_PATHS.phoneAccess}\``)
+  lines.push(`- \`${SOURCE_PATHS.hubAgent}\``)
   lines.push(`- \`${SOURCE_PATHS.phoneContract}\``)
   lines.push('')
   lines.push(
@@ -708,7 +799,10 @@ export function renderPhoneHttp(access, contractTypes) {
   )
   lines.push(`| GET reading routes (\`api\`) | ${routes.reads.length} |`)
   lines.push(
-    `| GET static asset routes (\`route\`) | ${routes.assets.length} |`,
+    `| Machine proxy routes (\`api/m/...\`) | ${routes.proxies.length} |`,
+  )
+  lines.push(
+    `| GET static asset routes (\`route_under\`) | ${routes.assets.length} |`,
   )
   lines.push(
     `| Total API routes (\`/<prefix>/api/...\`) | ${routes.totalApi} |`,
@@ -719,7 +813,7 @@ export function renderPhoneHttp(access, contractTypes) {
   lines.push('## Reading routes (`GET`, `HEAD`)')
   lines.push('')
   lines.push(
-    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`api\`, \`Route\`). Each template is taken from the matching \`Route\` variant comment.`,
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route_under\`, \`api\`, \`Route\`). Each template is taken from the matching \`Route\` variant comment.`,
   )
   lines.push('')
   lines.push('| Method | Path template | Route variant |')
@@ -761,10 +855,26 @@ export function renderPhoneHttp(access, contractTypes) {
   }
   lines.push('')
 
+  lines.push('## Machine proxy routes (`GET`, `HEAD`, `POST`)')
+  lines.push('')
+  lines.push(
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route_under\`, \`api\`, \`Route::MachineProxy\`). One paired machine's agent surface, proxied with that machine's pairing token and a bounded deadline; \`GET\`/\`HEAD\` stays on the read answer path and \`POST\` carries a body through the action path.`,
+  )
+  lines.push('')
+  lines.push('| Methods | Path template | Route variant |')
+  lines.push('| --- | --- | --- |')
+  for (const route of routes.proxies) {
+    const methods = route.methods.map((method) => `\`${method}\``).join(', ')
+    lines.push(
+      `| ${methods} | ${codeCell(route.path)} | ${codeCell(route.variant)} |`,
+    )
+  }
+  lines.push('')
+
   lines.push('## Static shell route')
   lines.push('')
   lines.push(
-    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route\`, \`Route::Asset\`).`,
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route_under\`, \`route\`, \`Route::Asset\`).`,
   )
   lines.push('')
   lines.push('| Method | Path template | Route variant |')
@@ -776,13 +886,36 @@ export function renderPhoneHttp(access, contractTypes) {
   }
   lines.push('')
 
+  lines.push(`## Hub entry point (\`${access.hubPathPrefix}\`)`)
+  lines.push('')
+  lines.push(
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`check\`, \`check_hub\`, \`route_under\`), \`${SOURCE_PATHS.hubAgent}\` (\`HUB_PATH_PREFIX\`).`,
+  )
+  lines.push('')
+  lines.push(
+    `\`Access::check\` sends a path equal to \`${access.hubPathPrefix}\` or under \`${access.hubPathPrefix}/\` to \`Access::check_hub\` and every other path to \`Access::check_phone\`. Both entry points call the same \`route_under\` dispatcher, so every routing-table path above also resolves with \`${access.hubPathPrefix}\` in place of \`/<prefix>\` (for example \`GET ${access.hubPathPrefix}/api/machines\` and \`${access.hubPathPrefix}/api/m/<machine-id>/<rest>\`). Hub requests authenticate with the machine pairing token (\`hub_agent.authorized\`) before the shared admission layers and do not run \`admission::prefix_allows\`; the phone's secret prefix and the hub token are separate credentials, and the hub entry enforces the same closed allowlist.`,
+  )
+  lines.push('')
+
   lines.push('## Admission pipeline')
   lines.push('')
   lines.push(
-    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`Access::check\`). The layers run in this order:`,
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`Access::check\`, \`Access::check_phone\`, \`Access::check_hub\`).`,
   )
   lines.push('')
+  lines.push('### Phone entry (`/<prefix>`)')
+  lines.push('')
+  lines.push('The layers run in this order:')
+  lines.push('')
   access.admissionPipeline.forEach((step, index) => {
+    lines.push(`${index + 1}. \`${escapeCell(step)}\``)
+  })
+  lines.push('')
+  lines.push(`### Hub entry (\`${access.hubPathPrefix}\`)`)
+  lines.push('')
+  lines.push('The layers run in this order:')
+  lines.push('')
+  access.hubAdmissionPipeline.forEach((step, index) => {
     lines.push(`${index + 1}. \`${escapeCell(step)}\``)
   })
   lines.push('')
@@ -790,7 +923,7 @@ export function renderPhoneHttp(access, contractTypes) {
   lines.push('## Method and routing rules')
   lines.push('')
   lines.push(
-    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route\`, \`api\`, \`Route\`, \`push_store\`).`,
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`route_under\`, \`api\`, \`Route\`, \`push_store\`).`,
   )
   lines.push('')
   lines.push(
@@ -800,10 +933,13 @@ export function renderPhoneHttp(access, contractTypes) {
     `- The ${routes.reads.length} reading paths accept \`GET\` or \`HEAD\`; any other method on a listed reading path resolves to \`Route::Method\` (405), and any other path resolves to \`Route::NotFound\` (the \`Route::NotFound\` comment documents a bare 404).`,
   )
   lines.push(
-    '- Non-API paths under the prefix serve the embedded PWA bundle as `Route::Asset` for `GET`/`HEAD` only; any other method resolves to `Route::NotFound`. The prefix itself and `/<prefix>/` both resolve to `Route::Asset("")`.',
+    `- The ${routes.proxies.length} machine proxy route (\`api/m/<machine-id>/<rest>\`) accepts \`GET\`, \`HEAD\` or \`POST\`; any other method resolves to \`Route::NotFound\`.`,
   )
   lines.push(
-    '- The exact path `/<prefix>/api` resolves to `Route::NotFound`.',
+    '- Non-API paths under either entry base serve the embedded PWA bundle as `Route::Asset` for `GET`/`HEAD` only; any other method resolves to `Route::NotFound`. The base itself and `<base>/` both resolve to `Route::Asset("")`.',
+  )
+  lines.push(
+    `- The exact path \`/<prefix>/api\` and \`${access.hubPathPrefix}/api\` resolves to \`Route::NotFound\`.`,
   )
   lines.push(
     '- `push_store` returns `None` unless the `phone_push` flag is enabled; the push routes then refuse with `Refusal::PushOff`.',
@@ -822,6 +958,22 @@ export function renderPhoneHttp(access, contractTypes) {
     const route =
       limit.route === '_' ? '_ (all other routes)' : `\`${limit.route}\``
     lines.push(`| ${route} | \`${escapeCell(limit.limit)}\` |`)
+  }
+  lines.push('')
+  lines.push('### Machine proxy target limits')
+  lines.push('')
+  lines.push(
+    `Source: \`${SOURCE_PATHS.phoneAccess}\` (\`proxy_body_limit\`).`,
+  )
+  lines.push('')
+  lines.push('| Target suffix | Body limit |')
+  lines.push('| --- | --- |')
+  for (const limit of access.proxyBodyLimits) {
+    const target =
+      limit.target === '_'
+        ? '_ (all other targets)'
+        : `\`${escapeCell(limit.target)}\``
+    lines.push(`| ${target} | \`${escapeCell(limit.limit)}\` |`)
   }
   lines.push('')
 
@@ -869,12 +1021,18 @@ export function buildGeneratedDocs(root = process.cwd()) {
     path.join(root, SOURCE_PATHS.phoneAccess),
     'utf8',
   )
+  const hubAgentSource = fs.readFileSync(
+    path.join(root, SOURCE_PATHS.hubAgent),
+    'utf8',
+  )
   const contractSource = fs.readFileSync(
     path.join(root, SOURCE_PATHS.phoneContract),
     'utf8',
   )
   const bindings = parseBindings(bindingsSource)
-  const access = parsePhoneAccess(accessSource)
+  const access = parsePhoneAccess(accessSource, {
+    hubPathPrefix: parseHubPathPrefix(hubAgentSource),
+  })
   const contractTypes = extractExportedTypes(contractSource)
   return [
     {
@@ -941,7 +1099,7 @@ Options:
 
 Outputs:
   ${OUTPUT_PATHS.ipcContract}  (source: ${SOURCE_PATHS.bindings})
-  ${OUTPUT_PATHS.phoneHttp}  (sources: ${SOURCE_PATHS.phoneAccess}, ${SOURCE_PATHS.phoneContract})
+  ${OUTPUT_PATHS.phoneHttp}  (sources: ${SOURCE_PATHS.phoneAccess}, ${SOURCE_PATHS.hubAgent}, ${SOURCE_PATHS.phoneContract})
 
 Exit code: 0 when written or current, 1 when --check finds missing/stale files, 2 on invalid arguments.
 `
