@@ -51,6 +51,9 @@ impl TailnetUrl {
 /// empty label, and every label carrying at least one alphanumeric (`.` or `-`
 /// alone is not a routable hostname).
 fn valid_host(host: &str) -> bool {
+    // A canonical absolute name may end in one dot (`laptop.tailnet.ts.net.`);
+    // it is the same host, so the terminal dot is not a label.
+    let host = host.strip_suffix('.').unwrap_or(host);
     !host.is_empty()
         && host.split('.').all(|label| {
             !label.is_empty()

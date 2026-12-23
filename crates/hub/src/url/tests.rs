@@ -67,3 +67,13 @@ fn rejects_hosts_with_no_alphanumeric_label() {
         );
     }
 }
+
+#[test]
+fn accepts_a_canonical_trailing_dot_host() {
+    let base = TailnetUrl::parse("https://laptop.tailnet.ts.net./").expect("url");
+    assert_eq!(base.as_str(), "https://laptop.tailnet.ts.net.");
+    assert_eq!(
+        TailnetUrl::parse("https://laptop.tailnet.ts.net.."),
+        Err(HubError::InvalidTailnetUrl)
+    );
+}
