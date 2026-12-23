@@ -69,6 +69,7 @@ describe('the update copy', () => {
     )
     expect(updateCopy('en').downloading('0.2.0', 40)).toBe('Downloading version 0.2.0: 40%.')
     expect(updateCopy('en').downloading('0.2.0', null)).toBe('Downloading version 0.2.0.')
+    expect(updateCopy('en').installing('0.2.0')).toBe('Installing version 0.2.0.')
     expect(updateCopy('en').ready('0.2.0')).toBe(
       'Version 0.2.0 is installed. Open the app again to use it.',
     )
@@ -78,6 +79,7 @@ describe('the update copy', () => {
     )
     expect(updateCopy('es').downloading('0.2.0', 40)).toBe('Descargando la versión 0.2.0: 40%.')
     expect(updateCopy('es').downloading('0.2.0', null)).toBe('Descargando la versión 0.2.0.')
+    expect(updateCopy('es').installing('0.2.0')).toBe('Instalando la versión 0.2.0.')
     expect(updateCopy('es').ready('0.2.0')).toBe(
       'La versión 0.2.0 está instalada. Abre la app de nuevo para usarla.',
     )

@@ -29,7 +29,7 @@
   )
 </script>
 
-{#if state.kind === 'available' || state.kind === 'downloading' || state.kind === 'ready' || state.kind === 'failed'}
+{#if state.kind === 'available' || state.kind === 'downloading' || state.kind === 'installing' || state.kind === 'ready' || state.kind === 'failed'}
   <div class="update" role="status">
     {#if state.kind === 'available'}
       <span class="update-m">{copy.found(version ?? '')}</span>
@@ -40,6 +40,8 @@
       {#if percent !== null}
         <progress class="update-bar" max="100" value={percent}></progress>
       {/if}
+    {:else if state.kind === 'installing'}
+      <span class="update-m">{copy.installing(version ?? '')}</span>
     {:else if state.kind === 'ready'}
       <span class="update-m">{copy.ready(version ?? '')}</span>
     {:else if state.kind === 'failed'}

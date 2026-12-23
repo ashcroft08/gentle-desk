@@ -20,6 +20,8 @@ export interface UpdateCopy {
   found: (version: string) => string
   /** The download, with its percentage when the server sent one. */
   downloading: (version: string, percent: number | null) => string
+  /** The Linux package install, with no progress percentage to report. */
+  installing: (version: string) => string
   /** Downloaded and verified: the next start runs it. */
   ready: (version: string) => string
   /** The install failed; `version` is null when no release was ever named. */
@@ -43,6 +45,7 @@ const ENGLISH: UpdateCopy = {
     percent === null
       ? `Downloading version ${version}.`
       : `Downloading version ${version}: ${percent}%.`,
+  installing: (version) => `Installing version ${version}.`,
   ready: (version) => `Version ${version} is installed. Open the app again to use it.`,
   failed: (version, message) =>
     `The update${version === null ? '' : ` to version ${version}`} could not be installed: ${message}`,
@@ -60,6 +63,7 @@ const SPANISH: typeof ENGLISH = {
     percent === null
       ? `Descargando la versión ${version}.`
       : `Descargando la versión ${version}: ${percent}%.`,
+  installing: (version) => `Instalando la versión ${version}.`,
   ready: (version) => `La versión ${version} está instalada. Abre la app de nuevo para usarla.`,
   failed: (version, message) =>
     `No se pudo instalar la actualización${version === null ? '' : ` a la versión ${version}`}: ${message}`,

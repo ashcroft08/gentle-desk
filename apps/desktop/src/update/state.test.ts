@@ -3,7 +3,16 @@
 // of this needs a window or a network.
 
 import { describe, expect, it } from 'vitest'
-import { available, dismissed, downloading, failed, ready, stillIdle } from './state'
+import {
+  INSTALLING_MARKER,
+  available,
+  dismissed,
+  downloading,
+  failed,
+  installing,
+  ready,
+  stillIdle,
+} from './state'
 
 describe('the update notice', () => {
   it('says nothing while there is no newer version', () => {
@@ -24,6 +33,16 @@ describe('the update notice', () => {
 
     const unknown = downloading(started, 50)
     expect(unknown).toMatchObject({ done: 50, total: null })
+  })
+
+  it('says it is installing without claiming it is ready yet', () => {
+    expect(installing(available('0.2.0'))).toEqual({ kind: 'installing', version: '0.2.0' })
+    expect(installing(stillIdle()).kind).toBe('idle')
+    expect(downloading(available('0.2.0'), INSTALLING_MARKER, undefined)).toEqual({
+      kind: 'installing',
+      version: '0.2.0',
+    })
+    expect(ready(installing(available('0.2.0')))).toEqual({ kind: 'ready', version: '0.2.0' })
   })
 
   it('says it is ready and never claims that while still downloading', () => {
@@ -48,5 +67,6 @@ describe('the update notice', () => {
     expect(dismissed(available('0.2.0'))).toEqual({ kind: 'dismissed' })
     expect(dismissed(downloading(available('0.2.0'))).kind).toBe('downloading')
     expect(dismissed(ready(available('0.2.0'))).kind).toBe('ready')
+    expect(dismissed(installing(available('0.2.0'))).kind).toBe('installing')
   })
 })

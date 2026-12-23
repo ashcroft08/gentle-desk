@@ -4759,6 +4759,44 @@ impl EngramErrorView {
     }
 }
 
+/// Where this run installs the desk's own update from: the updater plugin on
+/// Windows, macOS and an AppImage, or the Linux package command (rpm/deb) for a
+/// package install that the plugin cannot hand to itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateRouteView {
+    Plugin,
+    LinuxPackage,
+}
+
+/// The closed failure vocabulary of the Linux package update command, so the
+/// page can tell a cancelled password prompt from a failed install without
+/// parsing prose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LinuxPackageInstallErrorKind {
+    UnknownPackageKind,
+    DownloadFailed,
+    SignatureRejected,
+    Cancelled,
+    InstallFailed,
+}
+
+/// One refused Linux package update: the kind and the message in the app's own
+/// language. No temp path or raw installer output travels with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct LinuxPackageInstallErrorView {
+    pub kind: LinuxPackageInstallErrorKind,
+    pub message: String,
+}
+
+/// What a successful Linux package update answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LinuxPackageInstallResultView {
+    Updated,
+}
+
 /// Sample contract command. Trivial by design: it exists so the generator
 /// proves that command names, camel-cased argument names and return types are
 /// typed over the same Rust definition, not re-declared by hand.

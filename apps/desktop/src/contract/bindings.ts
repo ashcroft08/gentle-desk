@@ -195,6 +195,14 @@ export const commands = {
 	 *  itself runs off the window's thread.
 	 */
 	showWhatsNew: () => typedError<WhatsNewRead, string>(__TAURI_INVOKE("show_whats_new")),
+	/**  The route this build installs through (frontend selection). */
+	updateRoute: () => __TAURI_INVOKE<UpdateRouteView>("update_route"),
+	/**
+	 *  The Linux package update command (`install_linux_package_update { version }`):
+	 *  runs off the window's thread and answers `Updated` or a typed localized
+	 *  refusal.
+	 */
+	installLinuxPackageUpdate: (version: string) => typedError<LinuxPackageInstallResultView, LinuxPackageInstallErrorView>(__TAURI_INVOKE("install_linux_package_update", { version })),
 	/**
 	 *  The Settings dialog's one read (settings-snapshot): every page's data in
 	 *  one plain object, asked once when the dialog opens.
@@ -2270,6 +2278,25 @@ export type InstallView = { type: "Idle" } | { type: "Running" } | { type: "Done
  *  so no side translates a language's own name.
  */
 export type LanguageView = "en" | "es";
+
+/**
+ *  The closed failure vocabulary of the Linux package update command, so the
+ *  page can tell a cancelled password prompt from a failed install without
+ *  parsing prose.
+ */
+export type LinuxPackageInstallErrorKind = "unknown_package_kind" | "download_failed" | "signature_rejected" | "cancelled" | "install_failed";
+
+/**
+ *  One refused Linux package update: the kind and the message in the app's own
+ *  language. No temp path or raw installer output travels with it.
+ */
+export type LinuxPackageInstallErrorView = {
+	kind: LinuxPackageInstallErrorKind,
+	message: string,
+};
+
+/**  What a successful Linux package update answered. */
+export type LinuxPackageInstallResultView = "updated";
 
 /**
  *  How complete the session list is, matching `gentle_app::ListStatus` one to
@@ -6371,6 +6398,13 @@ export type UpdateReasonView =
  *  clause.
  */
 "InstalledUnreadable";
+
+/**
+ *  Where this run installs the desk's own update from: the updater plugin on
+ *  Windows, macOS and an AppImage, or the Linux package command (rpm/deb) for a
+ *  package install that the plugin cannot hand to itself.
+ */
+export type UpdateRouteView = "plugin" | "linux_package";
 
 /**
  *  One update action the Updates pane runs IN-APP with captured output

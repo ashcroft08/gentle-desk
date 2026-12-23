@@ -2,10 +2,14 @@
 // exists, while it downloads it, and when something goes wrong. Pure, so the
 // rules are testable without a window, a network or a running app.
 
+/** The progress marker the plugin seam sends before the Linux package command runs. */
+export const INSTALLING_MARKER = -1
+
 export type UpdateState =
   | { kind: 'idle' }
   | { kind: 'available'; version: string }
   | { kind: 'downloading'; version: string; done: number; total: number | null }
+  | { kind: 'installing'; version: string }
   | { kind: 'ready'; version: string }
   | { kind: 'failed'; version: string | null; message: string }
   | { kind: 'dismissed' }
@@ -22,9 +26,19 @@ export function available(version: string): UpdateState {
 
 /** The install started, or moved: `total` is `null` when the server sent no size. */
 export function downloading(state: UpdateState, done = 0, total?: number): UpdateState {
+  if (done === INSTALLING_MARKER && (total === undefined || total === null)) {
+    return installing(state)
+  }
   const version = state.kind === 'downloading' ? state.version : 'version' in state ? state.version : null
   if (version === null) return state
   return { kind: 'downloading', version, done, total: total ?? null }
+}
+
+/** The Linux package install started (download, verify and install in Rust). */
+export function installing(state: UpdateState): UpdateState {
+  const version = 'version' in state ? state.version : null
+  if (version === null) return state
+  return { kind: 'installing', version }
 }
 
 /** Downloaded and verified by the plugin's own signature check. */
@@ -42,6 +56,6 @@ export function failed(state: UpdateState, message: string): UpdateState {
 
 /** Put the notice away for this run; a download in flight or a finished one keeps it. */
 export function dismissed(state: UpdateState): UpdateState {
-  if (state.kind === 'downloading' || state.kind === 'ready') return state
+  if (state.kind === 'downloading' || state.kind === 'installing' || state.kind === 'ready') return state
   return { kind: 'dismissed' }
 }

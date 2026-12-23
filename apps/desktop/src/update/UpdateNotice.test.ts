@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import UpdateNotice from './UpdateNotice.svelte'
-import { available, downloading, failed, ready, stillIdle } from './state'
+import { available, downloading, failed, installing, ready, stillIdle } from './state'
 
 afterEach(cleanup)
 
@@ -51,6 +51,13 @@ describe('the update line', () => {
     draw(downloading(available('0.2.0'), 50, 100))
 
     expect(screen.getByRole('status').textContent).toContain('50%')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('says it is installing a package, with no buttons while it runs', () => {
+    draw(installing(available('0.2.0')))
+
+    expect(screen.getByRole('status').textContent).toContain('Installing version 0.2.0.')
     expect(screen.queryByRole('button')).toBeNull()
   })
 

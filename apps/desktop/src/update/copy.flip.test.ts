@@ -47,6 +47,18 @@ describe('a drawn update line', () => {
     setLanguage('en')
   })
 
+  it('flips the installing line in the same tick', async () => {
+    setLanguage('en')
+    draw({ kind: 'installing', version: '0.2.0' })
+    expect(screen.getByText('Installing version 0.2.0.')).toBeTruthy()
+
+    setLanguage('es')
+    await tick()
+    expect(screen.getByText('Instalando la versión 0.2.0.')).toBeTruthy()
+
+    setLanguage('en')
+  })
+
   it('flips the failure and its retry, leaving the updater message alone', async () => {
     const message = 'signature check failed'
 
