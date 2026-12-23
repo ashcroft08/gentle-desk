@@ -1,0 +1,55 @@
+//! The tailnet base URL of an agent machine: `https` only, no credentials, no
+//! query or fragment, no control characters.
+
+use crate::error::HubError;
+
+/// A validated tailnet base URL, normalized without a trailing slash.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TailnetUrl(String);
+
+impl TailnetUrl {
+    /// Validate and normalize an `https://` base URL.
+    pub fn parse(raw: &str) -> Result<Self, HubError> {
+        let invalid = HubError::InvalidTailnetUrl;
+        if raw.is_empty() || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err(invalid);
+        }
+        let rest = raw.strip_prefix("https://").ok_or(invalid)?;
+        if rest.is_empty() || rest.contains('@') || rest.contains('?') || rest.contains('#') {
+            return Err(invalid);
+        }
+        let authority = rest.split('/').next().unwrap_or("");
+        let (host, port) = match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        };
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        {
+            return Err(invalid);
+        }
+        if let Some(port) = port {
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(invalid);
+            }
+        }
+        let path = &rest[authority.len()..];
+        if path
+            .split('/')
+            .any(|segment| segment == ".." || segment == ".")
+        {
+            return Err(invalid);
+        }
+        Ok(Self(raw.trim_end_matches('/').to_owned()))
+    }
+
+    /// The URL with no trailing slash.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+mod tests;
