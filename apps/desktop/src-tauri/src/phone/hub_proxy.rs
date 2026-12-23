@@ -174,6 +174,31 @@ impl fmt::Debug for HubMachineView {
     }
 }
 
+/// One paired machine as the DESKTOP Settings page draws it (phone-hub T5b):
+/// unlike the phone's [`MachineRow`], it carries the tailnet base URL the user
+/// may inspect. The pairing token never enters this shape, and `Debug` still
+/// redacts the URL.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HubMachineSummary {
+    pub id: MachineId,
+    pub name: String,
+    pub base_url: String,
+    pub online: bool,
+    pub last_seen: Option<Timestamp>,
+}
+
+impl fmt::Debug for HubMachineSummary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HubMachineSummary")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("base_url", &"<redacted>")
+            .field("online", &self.online)
+            .field("last_seen", &self.last_seen)
+            .finish()
+    }
+}
+
 /// Why one machine id did not resolve to a callable target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HubLookupError {
@@ -441,6 +466,26 @@ impl FileHubDirectory {
             .collect())
     }
 
+    /// The paired machines as the desktop Settings page draws them: id, name,
+    /// base URL, online (derived from `last_seen` at `now`) and last seen. Only
+    /// paired rows are listed, the token never travels, and an invalid file is
+    /// the same typed error as [`list`](Self::list).
+    pub fn desktop_rows(&self, now: Timestamp) -> Result<Vec<HubMachineSummary>, HubMachinesError> {
+        let mut machines = self.load()?;
+        machines.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(machines
+            .into_iter()
+            .filter(|machine| machine.paired)
+            .map(|machine| HubMachineSummary {
+                id: machine.id,
+                name: machine.name,
+                base_url: machine.base_url.as_str().to_owned(),
+                online: is_online(machine.last_seen, now),
+                last_seen: machine.last_seen,
+            })
+            .collect())
+    }
+
     fn load(&self) -> Result<Vec<LoadedMachine>, HubMachinesError> {
         let Some(path) = &self.path else {
             return Ok(Vec::new());
@@ -582,6 +627,21 @@ fn host_key(url: &str) -> String {
     host.trim_end_matches('.').to_ascii_lowercase()
 }
 
+/// Validate one new machine's inputs without touching storage: the display name,
+/// the tailnet origin (`https://<host>` only) and the 64-hex pairing token. The
+/// desktop's AddMachine action checks this before probing so invalid input never
+/// waits on a network round trip or touches the file.
+pub fn validate_machine_input(
+    name: &str,
+    base_url: &str,
+    token: &str,
+) -> Result<(), HubMachinesError> {
+    valid_machine_name(name)?;
+    machine_origin(base_url)?;
+    PairingToken::parse(token).map_err(|_| HubMachinesError::InvalidToken)?;
+    Ok(())
+}
+
 /// Validate one agent's base URL and pairing token and ask `probe` whether the
 /// machine answers. The seam never performs network IO: the settings wiring
 /// supplies the real probe and tests a stub. Nothing is stored here; a failed
@@ -597,6 +657,25 @@ pub fn verify_machine(
         return Err(HubMachinesError::ProbeFailed);
     }
     Ok(())
+}
+
+/// Probe one machine's agent endpoint through the existing [`HubForwarder`]
+/// seam: `GET <base_url>/hub/v1/api/ping` with `Authorization: Bearer <token>`,
+/// the machine's own Host, and the bounded [`FORWARD_TIMEOUT`]. Only a `200`
+/// confirms the machine; every transport failure or other status is `false`.
+pub fn probe_machine(forwarder: &dyn HubForwarder, base_url: &str, token: &str) -> bool {
+    let request = ForwardRequest {
+        method: "GET".to_owned(),
+        base_url: base_url.trim_end_matches('/').to_owned(),
+        agent_path: "/api/ping".to_owned(),
+        headers: vec![
+            ("Host".to_owned(), forwarded_host(base_url)),
+            ("Authorization".to_owned(), format!("Bearer {token}")),
+        ],
+        body: Vec::new(),
+        timeout: FORWARD_TIMEOUT,
+    };
+    matches!(forwarder.forward(&request), Ok(response) if response.status == 200)
 }
 
 impl HubDirectory for FileHubDirectory {

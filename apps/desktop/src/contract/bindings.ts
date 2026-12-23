@@ -3389,6 +3389,47 @@ export type PanelWidthsView = {
 };
 
 /**
+ *  One paired machine of the hub's directory as the desktop's Settings › Phone
+ *  draws it (phone-hub T5b, S1-S3): the opaque id, display name, tailnet base
+ *  URL, derived online state and last seen (epoch seconds, as an `f64` like
+ *  every other timestamp on this wire). The pairing token never travels here,
+ *  and the phone's own `api/machines` route stays without the base URL.
+ */
+export type PhoneHubMachineView = PhoneHubMachineView_Serialize | PhoneHubMachineView_Deserialize;
+
+/**
+ *  One paired machine of the hub's directory as the desktop's Settings › Phone
+ *  draws it (phone-hub T5b, S1-S3): the opaque id, display name, tailnet base
+ *  URL, derived online state and last seen (epoch seconds, as an `f64` like
+ *  every other timestamp on this wire). The pairing token never travels here,
+ *  and the phone's own `api/machines` route stays without the base URL.
+ */
+export type PhoneHubMachineView_Deserialize = {
+	id: string,
+	name: string,
+	base_url: string,
+	online: boolean,
+	/**  Epoch seconds of the last observed seen moment, `None` until one exists. */
+	last_seen?: number | null,
+};
+
+/**
+ *  One paired machine of the hub's directory as the desktop's Settings › Phone
+ *  draws it (phone-hub T5b, S1-S3): the opaque id, display name, tailnet base
+ *  URL, derived online state and last seen (epoch seconds, as an `f64` like
+ *  every other timestamp on this wire). The pairing token never travels here,
+ *  and the phone's own `api/machines` route stays without the base URL.
+ */
+export type PhoneHubMachineView_Serialize = {
+	id: string,
+	name: string,
+	base_url: string,
+	online: boolean,
+	/**  Epoch seconds of the last observed seen moment, `None` until one exists. */
+	last_seen: number | null,
+};
+
+/**
  *  One stored Web Push subscription as Settings › Phone draws it (web-push S3,
  *  T5): the fixed-vocabulary device label, the two times the store records and
  *  the outcome of its last send attempt. The endpoint and the browser keys never
@@ -3611,6 +3652,18 @@ export type PhoneView_Deserialize = {
 	 *  while notifications are off or no device has subscribed yet.
 	 */
 	push_devices: PhonePushDeviceView_Deserialize[],
+	/**
+	 *  This machine's hub agent pairing token, shown on its own Settings like the
+	 *  secret prefix is (phone-hub T5b, S2, S3): `None` until one is generated.
+	 *  It travels only over the local Tauri bridge, never to the phone.
+	 */
+	hub_agent_token?: string | null,
+	/**
+	 *  The hub's paired machines as the desktop draws them (phone-hub T5b): id,
+	 *  name, base URL, online and last seen. The phone's own `api/machines` view
+	 *  remains without the URL.
+	 */
+	hub_machines?: PhoneHubMachineView_Deserialize[],
 };
 
 /**
@@ -3685,6 +3738,18 @@ export type PhoneView_Serialize = {
 	 *  while notifications are off or no device has subscribed yet.
 	 */
 	push_devices: PhonePushDeviceView_Serialize[],
+	/**
+	 *  This machine's hub agent pairing token, shown on its own Settings like the
+	 *  secret prefix is (phone-hub T5b, S2, S3): `None` until one is generated.
+	 *  It travels only over the local Tauri bridge, never to the phone.
+	 */
+	hub_agent_token?: string | null,
+	/**
+	 *  The hub's paired machines as the desktop draws them (phone-hub T5b): id,
+	 *  name, base URL, online and last seen. The phone's own `api/machines` view
+	 *  remains without the URL.
+	 */
+	hub_machines?: PhoneHubMachineView_Serialize[],
 };
 
 /**  How one provider's `auth check` stands: the four states the shell reports. */
@@ -5331,6 +5396,37 @@ export type UiIntent_Deserialize = { type: "SendPrompt"; data: {
  */
 { type: "TestPhonePush" } | 
 /**
+ *  Generate this machine's hub agent pairing token (phone-hub T5b, S2, S3):
+ *  32 bytes from the OS CSPRNG stored owner-only beside the secret prefix,
+ *  answering the slice with [`PhoneView::hub_agent_token`].
+ */
+{ type: "GenerateHubAgentToken" } | 
+/**
+ *  Clear this machine's hub agent pairing token (phone-hub T5b): the agent
+ *  entry point stops admitting the old token and the slice says `None`.
+ */
+{ type: "ClearHubAgentToken" } | 
+/**
+ *  Pair one hub machine (phone-hub T5b, S1-S3): validate the name, tailnet
+ *  base URL and pairing token, probe `/hub/v1/api/ping` with the Bearer token
+ *  through the forwarder seam off the window thread, then save it through the
+ *  owner-only directory store. A refusal pushes a localized typed notice and
+ *  changes nothing on disk.
+ */
+{ type: "AddHubMachine"; data: {
+	name: string,
+	base_url: string,
+	token: string,
+} } | 
+/**
+ *  Unpair one hub machine by its opaque id (phone-hub T5b): remove its row
+ *  and refresh the slice. An unknown id pushes a localized notice and changes
+ *  nothing on disk.
+ */
+{ type: "RemoveHubMachine"; data: {
+	id: string,
+} } | 
+/**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone
  *  opens.
@@ -6108,6 +6204,37 @@ export type UiIntent_Serialize = { type: "SendPrompt"; data: {
  *  directly with kind `done` and the chat title `gentle-desk`.
  */
 { type: "TestPhonePush" } | 
+/**
+ *  Generate this machine's hub agent pairing token (phone-hub T5b, S2, S3):
+ *  32 bytes from the OS CSPRNG stored owner-only beside the secret prefix,
+ *  answering the slice with [`PhoneView::hub_agent_token`].
+ */
+{ type: "GenerateHubAgentToken" } | 
+/**
+ *  Clear this machine's hub agent pairing token (phone-hub T5b): the agent
+ *  entry point stops admitting the old token and the slice says `None`.
+ */
+{ type: "ClearHubAgentToken" } | 
+/**
+ *  Pair one hub machine (phone-hub T5b, S1-S3): validate the name, tailnet
+ *  base URL and pairing token, probe `/hub/v1/api/ping` with the Bearer token
+ *  through the forwarder seam off the window thread, then save it through the
+ *  owner-only directory store. A refusal pushes a localized typed notice and
+ *  changes nothing on disk.
+ */
+{ type: "AddHubMachine"; data: {
+	name: string,
+	base_url: string,
+	token: string,
+} } | 
+/**
+ *  Unpair one hub machine by its opaque id (phone-hub T5b): remove its row
+ *  and refresh the slice. An unknown id pushes a localized notice and changes
+ *  nothing on disk.
+ */
+{ type: "RemoveHubMachine"; data: {
+	id: string,
+} } | 
 /**
  *  Put one exact string on the system clipboard (T1b): what the phone
  *  section's Copy buttons send - the serve line, and the address the phone

@@ -445,6 +445,21 @@ pub struct PhonePushDeviceView {
     pub last_result: Option<PhonePushLastResultView>,
 }
 
+/// One paired machine of the hub's directory as the desktop's Settings › Phone
+/// draws it (phone-hub T5b, S1-S3): the opaque id, display name, tailnet base
+/// URL, derived online state and last seen (epoch seconds, as an `f64` like
+/// every other timestamp on this wire). The pairing token never travels here,
+/// and the phone's own `api/machines` route stays without the base URL.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct PhoneHubMachineView {
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+    pub online: bool,
+    /// Epoch seconds of the last observed seen moment, `None` until one exists.
+    pub last_seen: Option<f64>,
+}
+
 /// The Settings section's whole slice (phone-access T1b, S2, S3, S7, S8): the
 /// switch, what the server is listening on, the facts Tailscale reports, whether
 /// the access is already published, and the copyable lines.
@@ -498,6 +513,18 @@ pub struct PhoneView {
     /// The devices currently subscribed, as the push store holds them. Empty
     /// while notifications are off or no device has subscribed yet.
     pub push_devices: Vec<PhonePushDeviceView>,
+    /// This machine's hub agent pairing token, shown on its own Settings like the
+    /// secret prefix is (phone-hub T5b, S2, S3): `None` until one is generated.
+    /// It travels only over the local Tauri bridge, never to the phone.
+    #[serde(default)]
+    #[specta(optional)]
+    pub hub_agent_token: Option<String>,
+    /// The hub's paired machines as the desktop draws them (phone-hub T5b): id,
+    /// name, base URL, online and last seen. The phone's own `api/machines` view
+    /// remains without the URL.
+    #[serde(default)]
+    #[specta(optional)]
+    pub hub_machines: Vec<PhoneHubMachineView>,
 }
 
 impl Default for PhoneView {
@@ -517,6 +544,8 @@ impl Default for PhoneView {
             notice: None,
             push: false,
             push_devices: Vec::new(),
+            hub_agent_token: None,
+            hub_machines: Vec::new(),
         }
     }
 }
@@ -1816,6 +1845,29 @@ pub enum UiIntent {
     /// Send one test notification now (web-push T5): the sender is called
     /// directly with kind `done` and the chat title `gentle-desk`.
     TestPhonePush,
+    /// Generate this machine's hub agent pairing token (phone-hub T5b, S2, S3):
+    /// 32 bytes from the OS CSPRNG stored owner-only beside the secret prefix,
+    /// answering the slice with [`PhoneView::hub_agent_token`].
+    GenerateHubAgentToken,
+    /// Clear this machine's hub agent pairing token (phone-hub T5b): the agent
+    /// entry point stops admitting the old token and the slice says `None`.
+    ClearHubAgentToken,
+    /// Pair one hub machine (phone-hub T5b, S1-S3): validate the name, tailnet
+    /// base URL and pairing token, probe `/hub/v1/api/ping` with the Bearer token
+    /// through the forwarder seam off the window thread, then save it through the
+    /// owner-only directory store. A refusal pushes a localized typed notice and
+    /// changes nothing on disk.
+    AddHubMachine {
+        name: String,
+        base_url: String,
+        token: String,
+    },
+    /// Unpair one hub machine by its opaque id (phone-hub T5b): remove its row
+    /// and refresh the slice. An unknown id pushes a localized notice and changes
+    /// nothing on disk.
+    RemoveHubMachine {
+        id: String,
+    },
     /// Put one exact string on the system clipboard (T1b): what the phone
     /// section's Copy buttons send - the serve line, and the address the phone
     /// opens.

@@ -29,7 +29,7 @@
 //! intents act on the foreground one, and the window may not move because the
 //! phone acted), and it answers what happened instead of a slice.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -39,18 +39,22 @@ use gentle_backend::chat_host::{ChatKey, Limits as HostLimits};
 use gentle_core::chat::Dialog;
 use gentle_core::i18n::Language;
 use gentle_core::rpc::UiAnswer;
+use gentle_hub::MachineId;
 use gentle_runtime::workspaces;
 
 use super::{lock, AppStateHolder};
 use crate::contract::{
-    ApplyModeView, NotificationsMode, PhoneComposerView, PhoneModelView, PhonePushSettingsView,
-    PhoneSettingsView, PhoneView, ViewState,
+    ApplyModeView, NotificationsMode, PhoneComposerView, PhoneHubMachineView, PhoneModelView,
+    PhonePushSettingsView, PhoneSettingsView, PhoneView, ViewState,
 };
 use crate::images::{AttachError, AttachmentKind, DocumentType, Mime, MAX_IMAGES, MAX_TOTAL};
 use crate::phone::{
-    accounts_of, workspace, Action, Actor, Complaint, ComposerIndex, Files, KnownWorkspace,
-    NewAttachment, NewModel, Open, Outcome, Refusal, SavedFiles, SavedIndex, SavedIndexView,
-    SavedSession, SettingsExport, SettingsRead, StoreOutcome, Topic, UploadKind, WorkspaceIndex,
+    accounts_of, clear_agent_token, generate_agent_token, probe_machine, read_agent_token,
+    save_agent_token, validate_machine_input, verify_machine, workspace, Action, Actor, Complaint,
+    ComposerIndex, FileHubDirectory, Files, HubForwarder, HubMachinesError, KnownWorkspace,
+    NewAttachment, NewModel, Open, Outcome, Refusal, ReqwestForwarder, SavedFiles, SavedIndex,
+    SavedIndexView, SavedSession, SettingsExport, SettingsRead, StoreOutcome, Topic, UploadKind,
+    WorkspaceIndex, HUB_MACHINES_FILE,
 };
 use crate::settings::{FileRead, ProviderProbe, SettingsSeams};
 use crate::workspace_remove::CloseFirst;
@@ -61,6 +65,14 @@ use crate::workspace_remove::CloseFirst;
 pub(crate) struct NewChatOptions {
     pub model: Option<NewModel>,
     pub effort: Option<String>,
+}
+
+/// One typed notice completed by a hub worker thread (phone-hub T5b), drained
+/// into the app's own notice list on the next built view.
+#[derive(Debug, Clone)]
+pub(crate) struct HubNotice {
+    pub level: gentle_app::NoticeLevel,
+    pub text: String,
 }
 
 /// The S2 moments one fold detects, computed under the app-state lock while
@@ -158,6 +170,7 @@ pub(super) fn fold_push_moments(
 /// question the phone module can answer alone (the app's index and the run's
 /// session-file seam are both here).
 pub fn arm_phone_live(holder: &Arc<AppStateHolder>) {
+    *lock(&holder.hub_dir) = holder.phone().dir().map(Path::to_path_buf);
     let weak = Arc::downgrade(holder);
     holder
         .phone()
@@ -2120,8 +2133,17 @@ impl AppStateHolder {
 
     /// The service a test drives, instead of the one this run built from the
     /// environment: nothing of a test starts a real CLI or opens a real port.
+    /// Its phone folder becomes the hub/agent settings folder as well.
     pub fn set_phone_service(&self, service: Arc<crate::phone::Service>) {
+        *lock(&self.hub_dir) = service.dir().map(Path::to_path_buf);
         *lock(&self.phone) = service;
+    }
+
+    /// The transport the hub AddMachine probe uses (phone-hub T5b), replacing
+    /// the production reqwest forwarder; tests name a stub so no test reaches
+    /// the network.
+    pub fn set_hub_forwarder(&self, forwarder: Arc<dyn HubForwarder>) {
+        *lock(&self.hub_forwarder) = Some(forwarder);
     }
 
     /// Turn the phone's access on or off (S2): the config edit first, then the
@@ -2205,6 +2227,104 @@ impl AppStateHolder {
         self.apply_phone_switch();
     }
 
+    /// Generate this machine's hub agent pairing token (phone-hub T5b): the T5a
+    /// CSPRNG lifecycle, saved owner-only beside the prefix, then the slice is
+    /// re-emitted with the token visible.
+    pub fn generate_hub_agent_token(&self) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        let token = match generate_agent_token() {
+            Ok(token) => token,
+            Err(_) => return self.note_hub_error(hub_token_generate_failed(language)),
+        };
+        match save_agent_token(&dir, &token) {
+            Ok(()) => self.push_view(),
+            Err(_) => self.note_hub_error(hub_token_save_failed(language)),
+        }
+    }
+
+    /// Clear this machine's hub agent pairing token (phone-hub T5b): the agent
+    /// entry point stops admitting the old token and the slice says `None`.
+    pub fn clear_hub_agent_token(&self) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        match clear_agent_token(&dir) {
+            Ok(()) => self.push_view(),
+            Err(_) => self.note_hub_error(hub_token_clear_failed(language)),
+        }
+    }
+
+    /// Pair one hub machine (phone-hub T5b): validate synchronously, then probe
+    /// `/hub/v1/api/ping` through the forwarder seam on a worker thread with the
+    /// bounded timeout, and only on a confirmed `200` save it through the T5a
+    /// directory store. Any refusal pushes a typed notice in the app's language
+    /// and changes nothing on disk.
+    pub fn add_hub_machine(&self, name: &str, base_url: &str, token: &str) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        if let Err(error) = validate_machine_input(name, base_url, token) {
+            return self.note_hub_error(hub_machine_error(language, error));
+        }
+        let forwarder = self
+            .hub_forwarder()
+            .unwrap_or_else(|| Arc::new(ReqwestForwarder::new()));
+        let notices = Arc::clone(&self.hub_notices);
+        let push = lock(&self.phone_push).clone();
+        let name = name.to_owned();
+        let base_url = base_url.to_owned();
+        let token = token.to_owned();
+        let spawned = std::thread::Builder::new()
+            .name("hub-add-machine".to_owned())
+            .spawn(move || {
+                let probe =
+                    |url: &str, secret: &str| probe_machine(forwarder.as_ref(), url, secret);
+                let outcome = verify_machine(&base_url, &token, probe).and_then(|()| {
+                    FileHubDirectory::new(dir.join(HUB_MACHINES_FILE))
+                        .add_machine(&name, &base_url, &token)
+                        .map(|_| ())
+                });
+                if let Err(error) = outcome {
+                    lock(&notices).push(HubNotice {
+                        level: gentle_app::NoticeLevel::Error,
+                        text: hub_machine_error(language, error),
+                    });
+                }
+                if let Some(push) = push {
+                    push();
+                }
+            });
+        if spawned.is_err() {
+            return self.note_hub_error(hub_token_generate_failed(language));
+        }
+        self.push_view()
+    }
+
+    /// Unpair one hub machine by its opaque id (phone-hub T5b): remove its row
+    /// through the T5a store and re-emit the slice. An invalid or unknown id
+    /// pushes a typed notice and leaves the file untouched.
+    pub fn remove_hub_machine(&self, id: &str) -> ViewState {
+        let language = self.language();
+        let Some(dir) = self.hub_dir() else {
+            return self.note_hub_error(hub_no_folder(language));
+        };
+        let Ok(machine_id) = MachineId::parse(id) else {
+            return self.note_hub_error(hub_machine_error(
+                language,
+                HubMachinesError::UnknownMachine,
+            ));
+        };
+        match FileHubDirectory::new(dir.join(HUB_MACHINES_FILE)).remove_machine(&machine_id) {
+            Ok(()) => self.push_view(),
+            Err(error) => self.note_hub_error(hub_machine_error(language, error)),
+        }
+    }
+
     /// The slice's phone part, from the switch the config holds and what the
     /// service is doing.
     pub fn phone_view(&self) -> PhoneView {
@@ -2212,7 +2332,35 @@ impl AppStateHolder {
         let push = self.config_snapshot().config.phone_push;
         let mut view = self.phone().view(on);
         view.push = push;
+        if let Some(dir) = self.hub_dir() {
+            view.hub_agent_token = read_agent_token(&dir).map(|token| token.expose().to_owned());
+            view.hub_machines = hub_machine_views(&dir);
+        } else {
+            view.hub_agent_token = None;
+            view.hub_machines = Vec::new();
+        }
         view
+    }
+
+    /// The phone folder the hub settings live in, `None` until a phone service
+    /// is armed (production arms it at startup; tests through `set_phone_service`).
+    fn hub_dir(&self) -> Option<std::path::PathBuf> {
+        lock(&self.hub_dir).clone()
+    }
+
+    /// The hub probe transport: the test stub when one was installed, else the
+    /// app's blocking reqwest forwarder.
+    fn hub_forwarder(&self) -> Option<Arc<dyn HubForwarder>> {
+        lock(&self.hub_forwarder).clone()
+    }
+
+    /// Push one typed notice in the app's language and answer the slice with it.
+    fn note_hub_error(&self, text: String) -> ViewState {
+        {
+            let mut app = lock(&self.app);
+            app.push_shell_notice(gentle_app::NoticeLevel::Error, text);
+        }
+        self.push_view()
     }
 
     /// Start or stop the server to match the saved switch, and start the read
@@ -2245,6 +2393,97 @@ impl AppStateHolder {
             }
         });
     }
+}
+
+/// One machine summary read from the hub directory for the desktop Settings
+/// view: no token ever enters it, and an unreadable file reads as an empty list.
+fn hub_machine_views(dir: &Path) -> Vec<PhoneHubMachineView> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    FileHubDirectory::new(dir.join(HUB_MACHINES_FILE))
+        .desktop_rows(now)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|machine| PhoneHubMachineView {
+            id: machine.id.as_str().to_owned(),
+            name: machine.name,
+            base_url: machine.base_url,
+            online: machine.online,
+            last_seen: machine.last_seen.map(|seen| seen as f64),
+        })
+        .collect()
+}
+
+fn hub_no_folder(language: Language) -> String {
+    match language {
+        Language::En => "No phone folder is configured for the hub settings.".to_owned(),
+        Language::Es => "No hay una carpeta del teléfono para los ajustes del hub.".to_owned(),
+    }
+}
+
+fn hub_token_generate_failed(language: Language) -> String {
+    match language {
+        Language::En => "The agent token could not be generated.".to_owned(),
+        Language::Es => "No se pudo generar el token del agente.".to_owned(),
+    }
+}
+
+fn hub_token_save_failed(language: Language) -> String {
+    match language {
+        Language::En => "The agent token could not be saved.".to_owned(),
+        Language::Es => "No se pudo guardar el token del agente.".to_owned(),
+    }
+}
+
+fn hub_token_clear_failed(language: Language) -> String {
+    match language {
+        Language::En => "The agent token could not be cleared.".to_owned(),
+        Language::Es => "No se pudo borrar el token del agente.".to_owned(),
+    }
+}
+
+fn hub_machine_error(language: Language, error: HubMachinesError) -> String {
+    match language {
+        Language::En => match error {
+            HubMachinesError::InvalidName => "The machine name is empty or invalid.",
+            HubMachinesError::InvalidBaseUrl => "The machine address must be an https origin.",
+            HubMachinesError::InvalidToken => "The pairing token is not valid.",
+            HubMachinesError::DuplicateHost => "A machine with this address is already paired.",
+            HubMachinesError::UnknownMachine => "That machine is not paired.",
+            HubMachinesError::TooManyMachines => {
+                "The maximum number of paired machines was reached."
+            }
+            HubMachinesError::ProbeFailed => "The machine did not answer the check.",
+            HubMachinesError::FileInvalid => "The hub machines file is not valid.",
+            HubMachinesError::FileUnreadable => "The hub machines file could not be read.",
+            HubMachinesError::StoreUnavailable => "No phone folder is configured.",
+            HubMachinesError::WriteFailed => "The hub machines file could not be written.",
+            HubMachinesError::RandomUnavailable => {
+                "The operating system random source is unavailable."
+            }
+        },
+        Language::Es => match error {
+            HubMachinesError::InvalidName => "El nombre de la máquina está vacío o no es válido.",
+            HubMachinesError::InvalidBaseUrl => {
+                "La dirección de la máquina debe ser un origen https."
+            }
+            HubMachinesError::InvalidToken => "El token de emparejamiento no es válido.",
+            HubMachinesError::DuplicateHost => "Ya hay una máquina emparejada con esta dirección.",
+            HubMachinesError::UnknownMachine => "Esa máquina no está emparejada.",
+            HubMachinesError::TooManyMachines => "Se alcanzó el máximo de máquinas emparejadas.",
+            HubMachinesError::ProbeFailed => "La máquina no respondió a la comprobación.",
+            HubMachinesError::FileInvalid => "El archivo de máquinas del hub no es válido.",
+            HubMachinesError::FileUnreadable => "No se pudo leer el archivo de máquinas del hub.",
+            HubMachinesError::StoreUnavailable => "No hay una carpeta del teléfono configurada.",
+            HubMachinesError::WriteFailed => "No se pudo escribir el archivo de máquinas del hub.",
+            HubMachinesError::RandomUnavailable => {
+                "La fuente aleatoria del sistema operativo no está disponible."
+            }
+        },
+    }
+    .to_owned()
 }
 
 /// The host key of one chat, as `gentle_runtime::chat_keys` builds it: a stored

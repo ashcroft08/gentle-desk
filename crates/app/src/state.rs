@@ -129,6 +129,12 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Appends one typed notice the shell words in the app's language (phone-hub
+    /// T5b): the same bounded list, dedupe and id rule every reducer notice uses.
+    pub fn push_shell_notice(&mut self, level: NoticeLevel, text: String) {
+        crate::notices::push_notice(self, level, text);
+    }
+
     /// The language this state's own words are written in: the shell's choice,
     /// or English while there is none (D2: nothing here detects a locale).
     pub fn language(&self) -> Language {

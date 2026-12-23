@@ -224,10 +224,14 @@ pub use diagram::{
 };
 pub use files::{folders, home, read, relative_path, resolve_in, tree, Resolved, MAX_PATH_BYTES};
 pub use head::{parse_head, Head};
-pub use hub_agent::{is_hub_path, HubAuth, HUB_AGENT_TOKEN_FILE, HUB_PATH_PREFIX};
+pub use hub_agent::{
+    clear_agent_token, generate_agent_token, is_hub_path, read_agent_token, save_agent_token,
+    HubAuth, HUB_AGENT_TOKEN_FILE, HUB_PATH_PREFIX,
+};
 pub use hub_proxy::{
-    FileHubDirectory, ForwardError, ForwardRequest, ForwardResponse, HubDirectory, HubForwarder,
-    HubLookupError, HubProxy, HubTarget, ReqwestForwarder, FORWARD_TIMEOUT, HUB_MACHINES_FILE,
+    probe_machine, validate_machine_input, verify_machine, FileHubDirectory, ForwardError,
+    ForwardRequest, ForwardResponse, HubDirectory, HubForwarder, HubLookupError, HubMachineSummary,
+    HubMachinesError, HubProxy, HubTarget, ReqwestForwarder, FORWARD_TIMEOUT, HUB_MACHINES_FILE,
     HUB_MACHINES_VERSION, MACHINE_RESPONSE_TOO_LARGE_BODY, MACHINE_RESPONSE_TOO_LARGE_STATUS,
     MACHINE_TIMEOUT_BODY, MACHINE_TIMEOUT_STATUS, MACHINE_UNAVAILABLE_BODY,
     MACHINE_UNAVAILABLE_STATUS, MAX_FORWARD_RESPONSE_BYTES, MAX_HUB_MACHINES,

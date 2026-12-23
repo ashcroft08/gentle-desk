@@ -29,6 +29,8 @@ use super::access::Access;
 use super::action::Actions;
 use super::attachments::{Attachments, ATTACHMENTS_DIR};
 use super::composer::ComposerCatalog;
+use super::hub_agent::read_agent_token;
+use super::hub_proxy::{FileHubDirectory, HUB_MACHINES_FILE};
 use super::live::Live;
 use super::prefix::{state_dir, PrefixStore};
 use super::push::{
@@ -41,8 +43,8 @@ use super::server::{Config, Server};
 use super::tailnet::{CliTailnet, Tailnet, TailnetFacts};
 use super::workspaces::Workspaces;
 use crate::contract::{
-    PhonePushDeviceView, PhonePushLastResultView, PhonePushNetworkView, PhonePushOutcomeView,
-    PhoneTailnetView, PhoneView,
+    PhoneHubMachineView, PhonePushDeviceView, PhonePushLastResultView, PhonePushNetworkView,
+    PhonePushOutcomeView, PhoneTailnetView, PhoneView,
 };
 
 /// What the service tells when retention deletes stored documents, so the
@@ -140,6 +142,12 @@ impl Service {
             Arc::new(CliServe::new()),
             Config::default(),
         )
+    }
+
+    /// The phone state folder this service keeps the prefix, token and hub
+    /// machines in, `None` when this machine has no settings folder.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
     }
 
     /// The same service over the pieces a test names: the folder the prefix is
@@ -540,6 +548,33 @@ impl Service {
             }
             None => (None, None),
         };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let hub_agent_token = self
+            .dir
+            .as_deref()
+            .and_then(read_agent_token)
+            .map(|token| token.expose().to_owned());
+        let hub_machines = self
+            .dir
+            .as_deref()
+            .map(|dir| {
+                FileHubDirectory::new(dir.join(HUB_MACHINES_FILE))
+                    .desktop_rows(now)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|machine| PhoneHubMachineView {
+                        id: machine.id.as_str().to_owned(),
+                        name: machine.name,
+                        base_url: machine.base_url,
+                        online: machine.online,
+                        last_seen: machine.last_seen.map(|seen| seen as f64),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         PhoneView {
             on,
             running: inner.running.is_some(),
@@ -553,6 +588,8 @@ impl Service {
             notice: inner.notice.clone(),
             push,
             push_devices,
+            hub_agent_token,
+            hub_machines,
         }
     }
 
