@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src-tauri/src/phone/push/**
   - apps/desktop/src-tauri/src/phone/access.rs
   - apps/desktop/src-tauri/src/phone/refusal.rs
-verified: d1fc489
+verified: 9b6837e
 status: current
 ---
 

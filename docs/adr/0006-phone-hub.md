@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/phone/prefix.rs
   - apps/desktop/src-tauri/src/phone/push/mod.rs
   - apps/desktop/src-tauri/src/contract.rs
-verified: d1fc489
+verified: 9b6837e
 status: draft
 ---
 

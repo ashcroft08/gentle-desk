@@ -171,6 +171,7 @@ Source: `apps/desktop/src-tauri/src/phone/access.rs` (`Route::body_limit`).
 | `Self::Upload` | `MAX_UPLOAD_BODY_BYTES` |
 | `Self::New` | `MAX_NEW_BODY_BYTES` |
 | `Self::MachineProxy { target, .. }` | `proxy_body_limit(target, limits)` |
+| `Self::HubMoment { .. }` | `HUB_MOMENT_MAX_BODY_BYTES` |
 | _ (all other routes) | `limits.max_body_bytes` |
 
 ### Machine proxy target limits
