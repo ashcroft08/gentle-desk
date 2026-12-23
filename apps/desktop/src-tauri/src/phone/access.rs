@@ -170,6 +170,7 @@ use super::diagram::Diagram;
 use super::files;
 use super::head::Head;
 use super::hub_agent::{is_hub_path, HubAuth, HUB_PATH_PREFIX};
+use super::hub_proxy::{HubDirectory, HubForwarder, HubProxy};
 use super::live::{Live, Topic};
 use super::prefix::PrefixStore;
 use super::push::{PushError, PushStore};
@@ -213,6 +214,12 @@ pub enum Route {
     /// `GET /<prefix>/api/agent?chat=<chat>&agent=<agent>`: one agent's thread
     /// (S4).
     Agent { chat: String, agent: String },
+    /// `GET /<prefix>/api/machines`: the paired machines' public view model
+    /// (ADR 0006, T3), never a path, URL, prefix or token.
+    Machines,
+    /// `api/m/<machine-id>/<rest>`: one paired machine's agent surface, proxied
+    /// with that machine's pairing token and a bounded deadline (ADR 0006, T3).
+    MachineProxy { method: String, target: String },
     /// `GET /<prefix>/api/saved`: the stored sessions the app does not hold open
     /// (phone-sessions S1), optionally filtered to one workspace by `workspace`
     /// (S8), searched by `q` over every stored session and paged by `offset`
@@ -399,6 +406,8 @@ impl Route {
             | Self::Settings
             | Self::SettingsExport
             | Self::SettingsAction(_)
+            | Self::Machines
+            | Self::MachineProxy { .. }
             | Self::Asset(_)
             | Self::NotFound
             | Self::Method
@@ -435,7 +444,12 @@ impl Route {
     /// Whether this route is one of the actions: the only routes that read a body,
     /// and the only ones that can change anything.
     pub fn is_action(&self) -> bool {
-        self.action().is_some()
+        match self {
+            // A machine proxy that carries a body is read through the action
+            // path; its GET/HEAD stays with the one-write answers.
+            Self::MachineProxy { method, .. } => !matches!(method.as_str(), "GET" | "HEAD"),
+            _ => self.action().is_some(),
+        }
     }
 
     /// Whether this route is one of Web Push's two writes: it reads a bounded
@@ -485,6 +499,7 @@ impl Route {
         match self {
             Self::Upload => MAX_UPLOAD_BODY_BYTES,
             Self::New => MAX_NEW_BODY_BYTES,
+            Self::MachineProxy { target, .. } => proxy_body_limit(target, limits),
             _ => limits.max_body_bytes,
         }
     }
@@ -536,6 +551,8 @@ pub struct Access {
     push_enabled: Arc<AtomicBool>,
     /// Where the hub entry point's pairing token comes from (ADR 0006, T2).
     hub_agent: HubAuth,
+    /// The hub's phone-facing machine directory and transport (ADR 0006, T3).
+    hub: Arc<HubProxy>,
 }
 
 impl Access {
@@ -557,6 +574,7 @@ impl Access {
         limits: Limits,
     ) -> Self {
         let hub_agent = HubAuth::from_prefix(&prefix);
+        let hub = Arc::new(HubProxy::production(prefix.path().parent()));
         Self {
             tailnet,
             prefix,
@@ -575,7 +593,37 @@ impl Access {
             push: None,
             push_enabled: Arc::new(AtomicBool::new(false)),
             hub_agent,
+            hub,
         }
+    }
+
+    /// The same admission over an injected hub directory and transport (ADR
+    /// 0006, T3), so tests name machines and answers without a real network.
+    pub fn with_hub_proxy(mut self, hub: HubProxy) -> Self {
+        self.hub = Arc::new(hub);
+        self
+    }
+
+    /// The same admission over injected hub seams (ADR 0006, T3).
+    pub fn with_hub_seams(
+        mut self,
+        directory: Arc<dyn HubDirectory>,
+        forwarder: Arc<dyn HubForwarder>,
+    ) -> Self {
+        self.hub = Arc::new(HubProxy::new(directory, forwarder));
+        self
+    }
+
+    /// The same admission over an injected hub machine directory (ADR 0006, T3).
+    pub fn with_hub_directory(mut self, directory: Arc<dyn HubDirectory>) -> Self {
+        self.hub = Arc::new(self.hub.with_directory(directory));
+        self
+    }
+
+    /// The same admission over an injected hub transport (ADR 0006, T3).
+    pub fn with_hub_forwarder(mut self, forwarder: Arc<dyn HubForwarder>) -> Self {
+        self.hub = Arc::new(self.hub.with_forwarder(forwarder));
+        self
     }
 
     /// The same admission over an injected hub pairing token source (ADR 0006,
@@ -761,6 +809,18 @@ impl Access {
     pub fn answer(&self, peer: IpAddr, head: &Head) -> Response {
         let response = match self.check(peer, head) {
             Ok(Route::Ping) => Response::ping(),
+            Ok(Route::Machines) => self.hub.machines_response(),
+            Ok(route @ Route::MachineProxy { .. }) => match route {
+                Route::MachineProxy { method, .. }
+                    if !matches!(method.as_str(), "GET" | "HEAD") =>
+                {
+                    Response::refusal(&Refusal::Method)
+                }
+                Route::MachineProxy { method, target } => {
+                    self.hub.forward_answer(&method, &target, head, &[])
+                }
+                _ => Response::not_found(),
+            },
             Ok(Route::Saved {
                 workspace,
                 offset,
@@ -844,6 +904,13 @@ impl Access {
             Ok(route) => route,
             Err(refusal) => return Response::refusal(&refusal),
         };
+        if let Route::MachineProxy { method, target } = &route {
+            if !matches!(method.as_str(), "GET" | "HEAD") {
+                return self
+                    .hub
+                    .forward_answer(method, target, head, body.as_bytes());
+            }
+        }
         match route {
             Route::PushSubscribe => return self.push_subscribe(head, body),
             Route::PushUnsubscribe => return self.push_unsubscribe(body),
@@ -1077,6 +1144,31 @@ fn route_under(method: &str, path: &str, query: &str, under: &str) -> Route {
 
 /// One API route, by its name under `/<prefix>/api/`, and the method it takes.
 fn api(rest: &str, query: &str, method: &str) -> Route {
+    // The hub's phone-facing machine routes (ADR 0006, T3). `api/machines` is a
+    // reading route; `api/m/...` takes the phone's normal methods and is
+    // resolved against the injected directory when it is answered.
+    if rest == "machines" {
+        return if matches!(method, "GET" | "HEAD") {
+            Route::Machines
+        } else {
+            Route::Method
+        };
+    }
+    if rest == "m" || rest.starts_with("m/") {
+        return if matches!(method, "GET" | "HEAD" | "POST") {
+            let mut target = format!("api/{rest}");
+            if !query.is_empty() {
+                target.push('?');
+                target.push_str(query);
+            }
+            Route::MachineProxy {
+                method: method.to_owned(),
+                target,
+            }
+        } else {
+            Route::NotFound
+        };
+    }
     // The actions of S6 P2 and `continue`, and the closed set of what can change
     // anything.
     if let Some(route) = action_route(rest) {
@@ -1148,6 +1240,23 @@ fn api(rest: &str, query: &str, method: &str) -> Route {
         // The app's own VAPID public key (web-push S3, T3).
         "push/key" => Route::PushKey,
         _ => Route::NotFound,
+    }
+}
+
+/// The phone's own body bound for a proxied machine route (ADR 0006, T3): the
+/// upload and new-chat routes keep the larger caps every other phone route
+/// already gives them, and every other machine route keeps the small one.
+fn proxy_body_limit(target: &str, limits: &Limits) -> usize {
+    let path = target.split('?').next().unwrap_or(target);
+    let rest = path
+        .strip_prefix("api/m/")
+        .and_then(|rest| rest.split_once('/'))
+        .map(|(_id, tail)| tail)
+        .unwrap_or_default();
+    match rest {
+        "api/upload" => MAX_UPLOAD_BODY_BYTES,
+        "api/new" => MAX_NEW_BODY_BYTES,
+        _ => limits.max_body_bytes,
     }
 }
 

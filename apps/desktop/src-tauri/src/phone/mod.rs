@@ -179,6 +179,7 @@ mod diagram;
 mod files;
 mod head;
 mod hub_agent;
+mod hub_proxy;
 mod live;
 mod prefix;
 mod projection;
@@ -224,6 +225,14 @@ pub use diagram::{
 pub use files::{folders, home, read, relative_path, resolve_in, tree, Resolved, MAX_PATH_BYTES};
 pub use head::{parse_head, Head};
 pub use hub_agent::{is_hub_path, HubAuth, HUB_AGENT_TOKEN_FILE, HUB_PATH_PREFIX};
+pub use hub_proxy::{
+    FileHubDirectory, ForwardError, ForwardRequest, ForwardResponse, HubDirectory, HubForwarder,
+    HubLookupError, HubProxy, HubTarget, ReqwestForwarder, FORWARD_TIMEOUT, HUB_MACHINES_FILE,
+    HUB_MACHINES_VERSION, MACHINE_RESPONSE_TOO_LARGE_BODY, MACHINE_RESPONSE_TOO_LARGE_STATUS,
+    MACHINE_TIMEOUT_BODY, MACHINE_TIMEOUT_STATUS, MACHINE_UNAVAILABLE_BODY,
+    MACHINE_UNAVAILABLE_STATUS, MAX_FORWARD_RESPONSE_BYTES, MAX_HUB_MACHINES,
+    MAX_HUB_MACHINES_FILE_BYTES,
+};
 pub use live::{Build, Live, Next, Published, Stream, Topic, COALESCE, STREAM_SLOTS};
 pub use prefix::{
     constant_time_eq, fresh_prefix, random_bytes, state_dir, PrefixStore, PREFIX_BYTES,

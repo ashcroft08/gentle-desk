@@ -50,6 +50,9 @@ gentle-backend = { path = "../../../crates/backend" }
 # The chat state the bridge slices are read from: its message roles are mapped
 # to the contract's names in `view`, and nothing of it leaves this crate.
 gentle-core = { path = "../../../crates/gentle-core" }
+# The pure hub core (ADR 0006, T1): machine registry types, route resolution
+# and the merged view model the phone hub (T3) projects.
+gentle-hub = { path = "../../../crates/hub" }
 gentle-runtime = { path = "../../../crates/runtime" }
 # The phone bridge's secret path prefix (phone-access S3): 32 bytes from the OS
 # CSPRNG. getrandom 0.4.3 is already in Cargo.lock (through `rand`, `tempfile`,
