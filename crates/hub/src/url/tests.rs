@@ -33,3 +33,37 @@ fn rejects_everything_but_https() {
         );
     }
 }
+
+#[test]
+fn rejects_ports_outside_the_16_bit_range() {
+    for bad in [
+        "https://laptop.tailnet.ts.net:0",
+        "https://laptop.tailnet.ts.net:65536",
+        "https://laptop.tailnet.ts.net:99999999999",
+    ] {
+        assert_eq!(
+            TailnetUrl::parse(bad),
+            Err(HubError::InvalidTailnetUrl),
+            "{bad:?}"
+        );
+    }
+    assert!(TailnetUrl::parse("https://laptop.tailnet.ts.net:65535").is_ok());
+}
+
+#[test]
+fn rejects_hosts_with_no_alphanumeric_label() {
+    for bad in [
+        "https://.",
+        "https://..",
+        "https://-",
+        "https://-.-",
+        "https://a..b",
+        "https://laptop.-",
+    ] {
+        assert_eq!(
+            TailnetUrl::parse(bad),
+            Err(HubError::InvalidTailnetUrl),
+            "{bad:?}"
+        );
+    }
+}

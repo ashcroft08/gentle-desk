@@ -56,6 +56,36 @@ describe('the agent activity feed follows the bottom like the chat thread', () =
     expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
   })
 
+  it('follows new rows while the reader is at the bottom', async () => {
+    setLanguage('en')
+    const view = render(AgentActivity, { props: { thread: thread() } })
+    const feed = view.container.querySelector('.ag-activity-feed') as HTMLElement
+    box(feed)
+    feed.scrollTop = 800
+
+    await view.rerender({ thread: thread(4) })
+    await tick()
+
+    expect(feed.scrollTop).toBe(800)
+    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+  })
+
+  it('returns to the bottom and hides the arrow when another thread opens', async () => {
+    setLanguage('en')
+    const view = render(AgentActivity, { props: { thread: thread() } })
+    const feed = view.container.querySelector('.ag-activity-feed') as HTMLElement
+    box(feed)
+    feed.scrollTop = 100
+    await fireEvent.scroll(feed)
+    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeTruthy()
+
+    await view.rerender({ thread: { ...thread(), id: 'helper-2' } })
+    await tick()
+
+    expect(feed.scrollTop).toBe(800)
+    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+  })
+
   it('does not yank the scroll when rows arrive while the reader is away', async () => {
     setLanguage('en')
     const view = render(AgentActivity, { props: { thread: thread() } })

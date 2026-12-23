@@ -23,15 +23,11 @@ impl TailnetUrl {
             Some((host, port)) => (host, Some(port)),
             None => (authority, None),
         };
-        if host.is_empty()
-            || !host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
-        {
+        if !valid_host(host) {
             return Err(invalid);
         }
         if let Some(port) = port {
-            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+            if !valid_port(port) {
                 return Err(invalid);
             }
         }
@@ -49,6 +45,28 @@ impl TailnetUrl {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A host made of dot-separated labels: ASCII alphanumerics and hyphens, no
+/// empty label, and every label carrying at least one alphanumeric (`.` or `-`
+/// alone is not a routable hostname).
+fn valid_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && label.bytes().any(|b| b.is_ascii_alphanumeric())
+        })
+}
+
+/// A TCP port: digits only and inside the 16-bit range (1..=65535).
+fn valid_port(port: &str) -> bool {
+    if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    matches!(port.parse::<u32>(), Ok(1..=65535))
 }
 
 #[cfg(test)]

@@ -90,3 +90,13 @@ fn codes_are_bound_to_their_own_machine() {
     assert_eq!(codes.consume(first.as_str(), 100), Ok(machine("first")));
     assert_eq!(codes.consume(second.as_str(), 100), Ok(machine("second")));
 }
+
+#[test]
+fn parse_rejects_oversized_input_without_collecting_it() {
+    let huge = "A".repeat(100_000);
+    assert_eq!(PairingCode::parse(&huge), Err(HubError::InvalidPairingCode));
+    assert_eq!(
+        PairingCode::parse(&format!("{}-{}", "A".repeat(9), "B".repeat(9))),
+        Err(HubError::InvalidPairingCode)
+    );
+}

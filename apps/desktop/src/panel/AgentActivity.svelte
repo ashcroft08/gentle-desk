@@ -73,6 +73,18 @@
     const target = nextScrollTop(feed, true)
     if (target !== null) feed.scrollTop = target
   })
+
+  // Another thread opens at its own latest row: the away state belongs to the
+  // thread the reader was on, never carried over to the next one.
+  let shownThread: string | null = null
+  $effect(() => {
+    const id = thread?.id ?? null
+    if (id === shownThread) return
+    shownThread = id
+    stick = true
+    away = false
+    if (feed !== null) feed.scrollTop = Math.max(0, feed.scrollHeight - feed.clientHeight)
+  })
 </script>
 
 <section class="ag-activity full">

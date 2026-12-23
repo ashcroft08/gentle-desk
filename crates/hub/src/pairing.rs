@@ -32,12 +32,23 @@ impl PairingCode {
         Ok(Self(format!("{}-{}", &text[..4], &text[4..])))
     }
 
-    /// Parse a human-typed code, ignoring case, spaces and dashes.
+    /// The longest human-typed input worth reading: eight symbols plus room for
+    /// the dash and a few spaces. Anything longer is refused before it is read.
+    const RAW_MAX_BYTES: usize = 64;
+
+    /// Parse a human-typed code, ignoring case, spaces and dashes. Oversized
+    /// input is refused up front, so no memory grows with what a caller sends.
     pub fn parse(input: &str) -> Result<Self, HubError> {
+        if input.len() > Self::RAW_MAX_BYTES {
+            return Err(HubError::InvalidPairingCode);
+        }
         let mut chars = Vec::with_capacity(CODE_CHARS);
         for ch in input.chars() {
             if ch == '-' || ch.is_whitespace() {
                 continue;
+            }
+            if chars.len() == CODE_CHARS {
+                return Err(HubError::InvalidPairingCode);
             }
             let upper = ch.to_ascii_uppercase();
             if !upper.is_ascii() || !ALPHABET.contains(&(upper as u8)) {
