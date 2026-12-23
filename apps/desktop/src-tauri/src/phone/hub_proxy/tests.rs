@@ -557,7 +557,12 @@ fn reqwest_forwarder_connection_refused_maps_to_the_offline_503() {
 
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
     let addr = listener.local_addr().expect("local addr");
-    drop(listener);
+    // Accept and close at once: the TLS handshake sees an immediate EOF on every
+    // OS, where a connection to a dropped port can make Windows wait past the
+    // 500 ms deadline and land on the timeout instead of the offline refusal.
+    let server = std::thread::spawn(move || {
+        let _ = listener.accept();
+    });
     let directory = Arc::new(StubDirectory::with(Lookup::Found(HubTarget {
         base_url: format!("https://{addr}"),
         ..online_target()
@@ -573,6 +578,7 @@ fn reqwest_forwarder_connection_refused_maps_to_the_offline_503() {
 
     assert_eq!(response.status(), MACHINE_UNAVAILABLE_STATUS);
     assert_eq!(response.body(), MACHINE_UNAVAILABLE_BODY.as_bytes());
+    server.join().expect("server thread");
 }
 
 #[test]
