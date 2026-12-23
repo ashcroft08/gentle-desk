@@ -298,27 +298,28 @@ jobs:
           set -euo pipefail
           stage="$RUNNER_TEMP/stage"
           mkdir -p "$stage"
+          copy() {
+            cp "$1" "$stage/$(basename "$1" | tr ' ' '.')"
+          }
           for f in target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm target/release/bundle/appimage/*.AppImage; do
             [ -f "$f" ] || continue
-            cp "$f" "$stage/$(basename "$f" | tr ' ' '.')"
+            copy "$f"
+            # Tauri signs each Linux bundle next to it; the AppImage's signature
+            # is what the in-app updater checks (Linux updates the AppImage).
+            [ -f "$f.sig" ] && copy "$f.sig"
           done
-          # The updater archive is what latest.json points at; it travels with the
-          # plain AppImage so a manual install and an in-app update both work.
           update_name=""
           signature=""
-          for archive in target/release/bundle/appimage/*.AppImage.tar.gz; do
-            [ -f "$archive" ] || continue
-            base="$(basename "$archive" | tr ' ' '.')"
-            cp "$archive" "$stage/$base"
-            if [ -f "$archive.sig" ]; then
-              cp "$archive.sig" "$stage/$base.sig"
-              update_name="$base"
-              signature="$(tr -d '\n' < "$archive.sig")"
+          for appimage in target/release/bundle/appimage/*.AppImage; do
+            [ -f "$appimage" ] || continue
+            update_name="$(basename "$appimage" | tr ' ' '.')"
+            if [ -f "$appimage.sig" ]; then
+              signature="$(tr -d '\n' < "$appimage.sig")"
             fi
           done
           (cd "$stage" && sha256sum ./* > SHA256SUMS)
-          if [ -z "$update_name" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "a signing key was set but no signed Linux updater archive was produced" >&2
+          if [ -z "$signature" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "a signing key was set but no signed Linux AppImage was produced" >&2
             exit 1
           fi
           {
@@ -381,8 +382,18 @@ jobs:
             attempt_upload --clobber "$dir/latest.json"
           fi
 
-          release=$(gh release view "$tag" --json assets --jq '.assets | length')
-          if [ "$release" -lt 4 ]; then
-            echo "release $tag holds only $release assets" >&2
-            exit 1
-          fi
+          # The release must hold every artifact this job built, named: any four
+          # unrelated assets would not do.
+          names=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          require() {
+            if ! grep -qE "$1" <<< "$names"; then
+              echo "release $tag is missing an asset matching $1" >&2
+              exit 1
+            fi
+          }
+          require '\.deb$'
+          require '\.rpm$'
+          require '\.AppImage$'
+          require '\.AppImage\.sig$'
+          require '^SHA256SUMS$'
+          if [ -n "$update_name" ]; then require '^latest\.json$'; fi

@@ -112,10 +112,7 @@ pub fn winget_missing(language: gentle_core::i18n::Language) -> String {
 }
 
 /// The refusal line when the platform's installer program is not on PATH.
-pub fn installer_missing(
-    language: gentle_core::i18n::Language,
-    platform: D2Platform,
-) -> String {
+pub fn installer_missing(language: gentle_core::i18n::Language, platform: D2Platform) -> String {
     let name = install_spec(platform).program;
     match language {
         gentle_core::i18n::Language::Es => format!("No se encontró {name} en este equipo."),
@@ -184,7 +181,10 @@ mod tests {
         let windows = install_spec(D2Platform::Windows);
         assert_eq!(windows.display, format!("winget {}", WINGET_ARGS.join(" ")));
         let mac = install_spec(D2Platform::MacOs);
-        assert_eq!(mac.display, format!("{} {}", mac.program, mac.args.join(" ")));
+        assert_eq!(
+            mac.display,
+            format!("{} {}", mac.program, mac.args.join(" "))
+        );
         let linux = install_spec(D2Platform::Linux);
         assert_eq!(linux.program, "sh");
         assert_eq!(linux.args, ["-c", linux.display]);
