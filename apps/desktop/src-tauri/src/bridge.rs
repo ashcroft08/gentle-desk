@@ -1399,8 +1399,11 @@ impl AppStateHolder {
             // A settled turn is only news for the chat ON SCREEN: a background
             // chat's panel is not drawn, so asking its child would be a write
             // nobody reads.
+            // Only a chat the state still holds has a child to ask: the 20 s
+            // opening net can fire after the chat was rekeyed to its session id,
+            // and the old fresh id names no process anywhere (no-process toast).
             let refetched = match &requested {
-                Some((chat, PanelRefresh::Switched)) => {
+                Some((chat, PanelRefresh::Switched)) if state.chats.state(chat).is_some() => {
                     panel_commands(chat, PanelRefresh::Switched)
                 }
                 Some((chat, PanelRefresh::Settled)) if state.chats.foreground() == Some(chat) => {
@@ -2160,6 +2163,29 @@ mod tests {
         holder.fold_event(Input::Intent(Intent::OpenChat(chat.clone())));
         holder.fold_event(Input::ChatOpened { chat: chat.clone() });
         (holder, chat)
+    }
+
+    #[test]
+    fn a_late_opening_net_for_a_rekeyed_chat_asks_no_panel() {
+        let holder = AppStateHolder::default();
+        let (view, _) = holder.fold_event(Input::Intent(Intent::OpenNewChat));
+        let fresh = ChatId::of_text(view.foreground_chat.as_deref().expect("a fresh chat"))
+            .expect("the fresh form");
+        let stored = ChatId::of_session(SECOND);
+        // The child reported its session file: the chat is the stored one now.
+        holder.fold_event(Input::ChatRekeyed {
+            from: fresh.clone(),
+            to: stored.clone(),
+        });
+
+        // The 20 s opening net fires after the rekey, still naming the old id.
+        let (_, commands) = holder.fold_event(Input::ChatOpened { chat: fresh });
+
+        assert!(
+            panel_methods(&commands).is_empty(),
+            "a chat the state no longer holds asked {:?}",
+            panel_methods(&commands)
+        );
     }
 
     #[test]
