@@ -38,6 +38,9 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 struct Harness {
     _serial: MutexGuard<'static, ()>,
     root: PathBuf,
+    /// Variables without_appdata cleared, restored when the harness drops so the
+    /// next test in this binary sees the process environment it started with.
+    saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
 }
 
 impl Harness {
@@ -57,6 +60,7 @@ impl Harness {
         Self {
             _serial: serial,
             root,
+            saved: Vec::new(),
         }
     }
 
@@ -66,8 +70,13 @@ impl Harness {
 
     /// The same world with no `APPDATA` at all: there is nowhere to write a
     /// config, which is the one fact the run below differs by.
-    fn without_appdata(self) -> Self {
-        std::env::remove_var("APPDATA");
+    fn without_appdata(mut self) -> Self {
+        // On Unix the config root falls back to $XDG_CONFIG_HOME / $HOME/.config
+        // when APPDATA is absent, so those must go too for "no settings folder".
+        for name in ["APPDATA", "XDG_CONFIG_HOME", "HOME"] {
+            self.saved.push((name, std::env::var_os(name)));
+            std::env::remove_var(name);
+        }
         self
     }
 }
@@ -76,6 +85,12 @@ impl Drop for Harness {
     fn drop(&mut self) {
         for name in ["APPDATA", "LOCALAPPDATA", "GENTLE_SHELL_HOME"] {
             std::env::remove_var(name);
+        }
+        for (name, value) in self.saved.drain(..) {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
         }
         let _ = std::fs::remove_dir_all(&self.root);
     }

@@ -60,11 +60,14 @@ impl ConfigSnapshot {
         }
     }
 
-    /// The path of the config file of this run, located from the `APPDATA`
-    /// value ([`app_config::config_path`]): the one path both the startup read
-    /// and the writer use.
+    /// The path of the config file of this run, located from the roaming
+    /// config base directory ([`gentle_backend::dirs::config_root`]: `APPDATA`
+    /// when set, else `$XDG_CONFIG_HOME` / `$HOME/.config` on Unix) through
+    /// [`app_config::config_path`]: the one path both the startup read and the
+    /// writer use.
     pub fn path_from_env() -> Option<PathBuf> {
-        app_config::config_path(std::env::var_os("APPDATA").as_deref())
+        let root = gentle_backend::dirs::config_root();
+        app_config::config_path(root.as_deref().map(Path::as_os_str))
     }
 
     /// The snapshot of the config file of this run.
@@ -77,5 +80,47 @@ impl ConfigSnapshot {
             config: loaded.config,
             notice: loaded.notice.map(|notice| notice.message()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gentle_backend::dirs::DirEnv;
+
+    fn os(dir: &Path) -> Option<std::ffi::OsString> {
+        Some(dir.as_os_str().to_os_string())
+    }
+
+    #[test]
+    fn config_path_resolves_under_the_xdg_config_dir_when_legacy_is_unset() {
+        let root = tempfile::tempdir().unwrap();
+        let xdg_config = root.path().join("config");
+        let env = DirEnv {
+            appdata: None,
+            xdg_config_home: os(&xdg_config),
+            home: os(&root.path().join("home")),
+            windows: false,
+            ..DirEnv::default()
+        };
+        let root = env.config_root();
+        let path = app_config::config_path(root.as_deref().map(Path::as_os_str)).unwrap();
+        assert_eq!(path, xdg_config.join("gentle-desk").join("config.json"));
+    }
+
+    #[test]
+    fn config_path_keeps_using_the_legacy_appdata_when_set() {
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join("appdata");
+        let env = DirEnv {
+            appdata: os(&legacy),
+            xdg_config_home: os(&root.path().join("config")),
+            home: os(&root.path().join("home")),
+            windows: false,
+            ..DirEnv::default()
+        };
+        let root = env.config_root();
+        let path = app_config::config_path(root.as_deref().map(Path::as_os_str)).unwrap();
+        assert_eq!(path, legacy.join("gentle-desk").join("config.json"));
     }
 }

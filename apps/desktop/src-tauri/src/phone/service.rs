@@ -21,7 +21,7 @@
 //! [`ServeRead`](super::ServeRead) for what `tailscale serve` publishes.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -133,8 +133,9 @@ impl Service {
     /// (`<roaming app data>/gentle-desk/phone`, where the app config already
     /// lives) and the real CLIs.
     pub fn live() -> Self {
+        let root = gentle_backend::dirs::roaming_data_root();
         Self::new(
-            state_dir(std::env::var_os("APPDATA").as_deref()),
+            state_dir(root.as_deref().map(Path::as_os_str)),
             Arc::new(CliTailnet::new()),
             Arc::new(CliServe::new()),
             Config::default(),

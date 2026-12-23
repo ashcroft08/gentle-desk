@@ -15,6 +15,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use gentle_backend::dirs;
 use gentle_backend::home::{agent_dir, with_home_flag, HomeEnv};
 use gentle_backend::session_cache;
 use gentle_backend::session_index::SessionIndex;
@@ -49,7 +50,7 @@ fn flow() -> Flow {
     // A missing sessions directory is an empty list, not an error: the flow
     // still runs the pass that settles the list to complete.
     let sessions_dir = agent_dir(&args, &home_env).map(|dir| dir.join("sessions"));
-    let cache = cache_path::cache_file(std::env::var_os("LOCALAPPDATA"));
+    let cache = cache_path::cache_file(dirs::cache_root().map(|dir| dir.into_os_string()));
     let shared = sessions_dir.clone().map(|sessions| {
         let mut index = SessionIndex::new(sessions);
         // A cache that is missing, stale, corrupt or from another home is

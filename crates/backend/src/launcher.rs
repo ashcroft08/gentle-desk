@@ -12,6 +12,8 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::dirs;
+
 /// A program plus the leading arguments needed to run `gentle-shell` with it,
 /// and the environment additions that child needs (the bundled Node/npm PATH
 /// and `npm_config_prefix` pointing at the global npm folder; empty when no
@@ -54,7 +56,10 @@ impl LauncherEnv {
         Self {
             gentle_shell_bin: std::env::var_os("GENTLE_SHELL_BIN").filter(|v| !v.is_empty()),
             path: std::env::var_os("PATH"),
-            extra_dirs: extra_dirs_from(std::env::var_os("APPDATA").as_deref(), cfg!(windows)),
+            extra_dirs: extra_dirs_from(
+                dirs::config_root().as_deref().map(Path::as_os_str),
+                cfg!(windows),
+            ),
             bundled_runtime: bundled_runtime_root(
                 std::env::var_os("GENTLE_DESK_BUNDLED_RUNTIME").filter(|v| !v.is_empty()),
                 exe.as_deref(),

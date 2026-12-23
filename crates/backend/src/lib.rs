@@ -4,6 +4,7 @@
 //! child. Depends on `gentle-core` and never on any UI code.
 
 pub mod chat_host;
+pub mod dirs;
 pub mod engram;
 pub mod home;
 pub mod launcher;
