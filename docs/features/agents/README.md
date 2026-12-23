@@ -12,7 +12,7 @@ sources:
   - crates/runtime/src/helper_text.rs
   - apps/desktop/src-tauri/src/helpers.rs
   - apps/desktop/src-tauri/src/helper_thread.rs
-verified: cb8edee
+verified: 9f2f598
 status: current
 ---
 
