@@ -262,6 +262,26 @@ describe('the review-mode chip and card (ui-polish S2, rdd-status S1-S3)', () =>
     )
   })
 
+  it('offers Turn off for this repository when it is not set and the machine-wide mode is on', async () => {
+    const inherited: Review = {
+      effective: 'enabled',
+      source: 'global',
+      global: 'enabled',
+      clone: 'unset',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: inherited } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+
+    const offButtons = within(pop).getAllByRole('button', { name: 'Turn off' })
+    expect(offButtons.length).toBe(2)
+    await fireEvent.click(offButtons[0])
+
+    await waitFor(() =>
+      expect(handlerArgs('set_review_mode')).toEqual([{ enabled: false, scope: 'clone' }]),
+    )
+  })
+
   it('keeps the child confirmation verbatim and resends only on Confirm', async () => {
     const confirming: Review = {
       ...REVIEW,
