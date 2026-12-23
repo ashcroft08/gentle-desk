@@ -22,7 +22,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 7513955
+verified: f30dc81
 status: current
 ---
 
@@ -30,7 +30,7 @@ status: current
 
 The panel is the chat's right-hand column and its navigation rail. It draws the
 foreground chat's **status panel** — five sections from the child's
-`gentle-desktop-rpc` widget: Cambios, Tareas, Agentes, Trabajos and Revisión —
+`gentle-desktop-rpc` widget: Cambios, Tareas, Agentes and Trabajos (review state lives in the status-row eye chip) —
 and it hosts the shell's rail views (Files, Review, Tasks, Terminal) plus the
 Agents modal. The lateral file drawer and the embedded terminal are documented in
 [../files/README.md](../files/README.md) and
@@ -52,12 +52,12 @@ See [components.d2](components.d2).
 | --- | --- | --- |
 | Shell state | `panel/shell-state.svelte.ts` | Panel open/closed, selected rail view, Agents/Settings modals, lateral drawer tabs, Escape handling, refresh token. |
 | Rail | `panel/PanelRail.svelte` | Inline SVG buttons: toggle panel, Files / Review / Tasks / Terminal views, Agents modal, Usage/Profile toggles, Engram and Settings. |
-| Status panel | `panel/StatePanel.svelte`, `panel/tabs.ts`, `panel/PanelTabs.svelte` | Five sections (Cambios, Tareas, Agentes, Trabajos, Revisión) with one shared clock while something runs; mounted only while a chat is open; a fixed rail view can pin one section. |
+| Status panel | `panel/StatePanel.svelte`, `panel/tabs.ts`, `panel/PanelTabs.svelte` | Four sections (Cambios, Tareas, Agentes, Trabajos) with one shared clock while something runs; mounted only while a chat is open; a fixed rail view can pin one section. |
 | Cambios tab | `panel/ChangesTab.svelte`, `panel/changes-rows.ts` | Workspace explorer + changed-file marks and totals; the file tree/preview rules live in the files feature. |
 | Tasks tab | `panel/TasksTab.svelte` | `todo` summary (done/total bar) and task groups by mark. |
 | Agents tab | `panel/AgentsTab.svelte` | Helpers cards plus the child's agent clocks; helper data belongs to [../agents/README.md](../agents/README.md). |
 | Jobs | `thread/JobsPopover.svelte` (composer popover), `panel/agents-view.ts` | Only the running jobs are listed (finished/stopped hidden; quiet empty line when none runs) with status dot, label and running · time; each running job has a cancel control only when `jobs_can_cancel` is true. The Agents modal's Trabajos tab and job detail were removed; the jobs chip shows the running/total count (e.g. 1/1) while the chat has jobs. |
-| Review tab | `panel/ReviewTab.svelte`, `panel/review-mode.ts` | The live review state the session reports (label and scope verbatim, state-driven emphasis: active states accent, consent warning, closed/approved success, quiet muted), a quiet idle line when no review is in progress, and the mode/source line as context; the RDD on/off switch (ReviewSwitch) lives in the status-popover ReviewChip, not here. |
+| Review chip popover | `panel/ReviewTab.svelte`, `panel/review-status.ts`, `panel/review-mode.ts`, `thread/ReviewChip.svelte` | Review state is no longer a panel section: the status-row eye chip is drawn only while the chat reports a review slice, and its single popover carries the live review status card (label + scope verbatim, state-driven tone) plus the RDD on/off switch (ReviewSwitch), with no separate mode/source line. |
 | Panel fold | `crates/gentle-core/src/chat/panel.rs`, `crates/gentle-core/src/rpc/panel.rs` | Pure fold of widget answers and events into `PanelSnapshot`; typed panel requests and outcomes. |
 | Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use (delivered through `fold_input_and_deliver`), forwards `set_review_mode` / confirmation and `cancel_job`, builds `PanelView` (including `jobs_can_cancel` from the folded `capabilities` read) and `ReadJobOutput`. |
 

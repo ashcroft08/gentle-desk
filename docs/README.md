@@ -89,7 +89,7 @@ This repository owns its documentation system. Read [AGENTS.md](../AGENTS.md) fo
 | [features/chat/README.md](features/chat/README.md) | Chats, threads, transcripts, model errors and session behaviour. |
 | [features/composer/README.md](features/composer/README.md) | Prompt input, queued prompts, model/effort picks, context chip, attachments, voice dictation. |
 | [features/agents/README.md](features/agents/README.md) | Helpers/agents panel, helper threads and background jobs. |
-| [features/panel/README.md](features/panel/README.md) | Status panel (Tareas, Cambios, Trabajos, Revisión) and file drawer. |
+| [features/panel/README.md](features/panel/README.md) | Status panel (Tareas, Cambios, Trabajos) and file drawer; review state lives in the status-row chip popover. |
 | [features/phone/README.md](features/phone/README.md) | Phone PWA live snapshots, actions, files, history, settings and Web Push. |
 | [features/files/README.md](features/files/README.md) | Workspace tree, file preview/editor, media and code search. |
 | [features/terminal/README.md](features/terminal/README.md) | Embedded terminal PTY sessions and "Open in terminal" actions. |
