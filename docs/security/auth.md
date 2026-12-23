@@ -13,7 +13,7 @@ sources:
   - crates/runtime/src/app_config/config.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/phone/response.rs
-verified: 4e98967
+verified: d1fc489
 status: current
 ---
 

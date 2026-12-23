@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/bridge.rs
   - crates/app/src/chats/intents.rs
-verified: d4e59ed
+verified: d1fc489
 status: current
 ---
 

@@ -106,15 +106,6 @@ Source: `apps/desktop/src-tauri/src/phone/access.rs` (`route`, `Route::Asset`).
 
 Source: `apps/desktop/src-tauri/src/phone/access.rs` (`Access::check`). The layers run in this order:
 
-1. `admission::peer`
-2. `self.facts()`
-3. `admission::host`
-4. `admission::login`
-5. `admission::prefix_allows`
-6. `admission::samesite`
-7. `admission::content_type`
-8. `route()`
-9. `admission::route_body_length`
 
 ## Method and routing rules
 

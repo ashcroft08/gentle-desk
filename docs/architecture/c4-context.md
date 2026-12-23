@@ -10,7 +10,7 @@ sources:
   - apps/desktop/src-tauri/src/d2_commands.rs
   - apps/desktop/src-tauri/src/terminal.rs
   - crates/backend/src/launcher.rs
-verified: 2e07dfa
+verified: d1fc489
 status: current
 ---
 
