@@ -8,6 +8,14 @@
       "sessions": 888,
       "memories": 135,
       "prompts": 0
+    },
+    {
+      "id": "c8a42350",
+      "created_by": "hanseph",
+      "created_at": "2026-12-24T23:34:28.304328224Z",
+      "sessions": 21,
+      "memories": 0,
+      "prompts": 0
     }
   ]
 }
