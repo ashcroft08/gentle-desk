@@ -15,7 +15,7 @@ sources:
   - apps/desktop/src-tauri/build.rs
   - apps/desktop/src-tauri/tests/contract_bindings.rs
   - apps/desktop/src-tauri/tests/phone_contract_bindings.rs
-verified: a0e0075
+verified: 2bafb40
 status: current
 ---
 
