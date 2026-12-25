@@ -14,7 +14,7 @@ sources:
   - crates/app/src/lib.rs
   - crates/runtime/src/lib.rs
   - crates/term/src/main.rs
-verified: 6021d3e
+verified: 2bafb40
 status: current
 ---
 
