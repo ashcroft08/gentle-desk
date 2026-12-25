@@ -45,14 +45,39 @@
         : copy.review.applied
       : null,
   )
-  const rows = $derived(
-    review === null
-      ? []
-      : [
-          { key: 'clone' as const, label: copy.review.cloneRow, state: review.clone ?? 'unknown' },
-          { key: 'global' as const, label: copy.review.globalRow, state: review.global ?? 'unknown' },
-        ],
-  )
+  const rows = $derived.by(() => {
+    if (review === null) return []
+    // rdd-status S3: the repository row reports this repository's effective
+    // state and, with no stored `clone` setting, the layer that decided it; its
+    // button writes the `clone` override that flips that effective state.
+    const ownClone = review.clone === 'enabled' || review.clone === 'disabled'
+    const cloneState = ownClone
+      ? review.clone
+      : review.effective === 'unknown'
+        ? 'unknown'
+        : review.effective
+    const cloneOrigin =
+      ownClone || review.effective === 'unknown'
+        ? null
+        : copy.review.origin[review.source ?? 'unknown']
+    return [
+      {
+        key: 'clone' as const,
+        label: copy.review.cloneRow,
+        state: cloneState,
+        origin: cloneOrigin,
+        /** `true` turns on, `false` turns off, `null` sends nothing. */
+        enables: review.effective === 'unknown' ? null : review.effective !== 'enabled',
+      },
+      {
+        key: 'global' as const,
+        label: copy.review.globalRow,
+        state: review.global ?? 'unknown',
+        origin: null,
+        enables: (review.global ?? 'unknown') !== 'enabled',
+      },
+    ]
+  })
 
   async function run(request: ActRequest, clearDeclined: boolean): Promise<void> {
     if (sending) return
@@ -64,8 +89,8 @@
     sending = false
   }
 
-  function toggle(scope: 'clone' | 'global', state: string): void {
-    void run({ kind: 'reviewMode', chat, enabled: state !== 'enabled', scope }, true)
+  function toggle(scope: 'clone' | 'global', enabled: boolean): void {
+    void run({ kind: 'reviewMode', chat, enabled, scope }, true)
   }
 
   function confirm(): void {
@@ -99,12 +124,17 @@
       {#each rows as row (row.key)}
         <div class="pwa-panel-row">
           <span class="pwa-panel-row-label">{row.label}</span>
-          <span class="pwa-panel-state">{copy.review.states[row.state]}</span>
+          <span class="pwa-panel-state">
+            {copy.review.states[row.state]}
+            {#if row.origin !== null}
+              <span class="pwa-panel-quiet">{row.origin}</span>
+            {/if}
+          </span>
           <IconButton
-            icon={row.state === 'enabled' ? 'x' : 'check'}
-            label={row.state === 'enabled' ? copy.review.disable : copy.review.enable}
-            disabled={sending}
-            onclick={() => toggle(row.key, row.state)}
+            icon={row.enables === false ? 'x' : 'check'}
+            label={row.enables === false ? copy.review.disable : copy.review.enable}
+            disabled={sending || row.enables === null}
+            onclick={() => row.enables !== null && toggle(row.key, row.enables)}
           />
         </div>
       {/each}

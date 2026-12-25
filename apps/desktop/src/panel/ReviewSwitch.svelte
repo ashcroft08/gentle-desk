@@ -8,7 +8,7 @@
   // human confirms.
   import type { PanelReviewView } from '../contract/bindings'
   import { language } from '../i18n/language.svelte'
-  import { confirmReviewMode, setReviewMode } from './review-mode'
+  import { confirmReviewMode, reviewRows, setReviewMode } from './review-mode'
   import { reviewModeCopy } from './review-mode-copy'
 
   let { review }: { review: PanelReviewView } = $props()
@@ -36,30 +36,14 @@
           : mode.refused.other
       : null,
   )
-  const rows = $derived([
-    { key: 'clone' as const, label: mode.cloneRow, state: review.clone ?? 'unknown' },
-    { key: 'global' as const, label: mode.globalRow, state: review.global ?? 'unknown' },
-  ])
+  const rows = $derived(reviewRows(review, mode))
 
-  /** The state a row's button acts on: an explicit setting is its own; an unset
-   *  clone follows the machine-wide setting, so its button turns off what is
-   *  actually in effect. Without this, with "All repositories" On and this
-   *  repository Not set, the popover only offered Turn on and there was no way
-   *  to turn this repository off from here. */
-  function actionState(scope: 'clone' | 'global', state: string): string {
-    if (state === 'enabled' || state === 'disabled') return state
-    if (scope === 'clone' && (review.global === 'enabled' || review.global === 'disabled')) {
-      return review.global
-    }
-    return review.effective ?? 'unknown'
-  }
-
-  /** Asks for the opposite of the state the button stands for. */
-  async function toggle(scope: 'clone' | 'global', state: string): Promise<void> {
+  /** Asks for the opposite of the state the row shows; an unknown state sends nothing. */
+  async function toggle(scope: 'clone' | 'global', enabled: boolean): Promise<void> {
     if (sending) return
     sending = true
     declined = null
-    await setReviewMode(state !== 'enabled', scope)
+    await setReviewMode(enabled, scope)
     sending = false
   }
 
@@ -79,17 +63,21 @@
   <h3 class="sp-review-heading">{mode.heading}</h3>
   <p class="sp-review-effective">{mode.effective[review.effective]}</p>
   {#each rows as row (row.key)}
-    {@const action = actionState(row.key, row.state)}
     <div class="sp-review-row">
       <span class="sp-review-row-label">{row.label}</span>
-      <span class="sp-review-state">{mode.states[row.state]}</span>
+      <span class="sp-review-state">
+        {mode.states[row.state]}
+        {#if row.origin !== null}
+          <span class="sp-review-origin">{row.origin}</span>
+        {/if}
+      </span>
       <button
         class="sp-review-btn"
         type="button"
-        disabled={sending}
-        onclick={() => void toggle(row.key, action)}
+        disabled={sending || row.enables === null}
+        onclick={() => row.enables !== null && void toggle(row.key, row.enables)}
       >
-        {action === 'enabled' ? mode.disable : mode.enable}
+        {row.enables === false ? mode.disable : mode.enable}
       </button>
     </div>
   {/each}
@@ -158,6 +146,12 @@
     color: var(--faint);
     font-size: 12px;
     margin-right: auto;
+  }
+
+  .sp-review-origin {
+    color: var(--faint);
+    font-size: 11.5px;
+    opacity: 0.85;
   }
 
   .sp-review-btn {

@@ -211,7 +211,9 @@ describe('the review section', () => {
 
     expect(screen.getByText('Revisión del turno')).toBeTruthy()
     expect(screen.getByText('workspace')).toBeTruthy()
-    expect(screen.getByText('Desactivada')).toBeTruthy()
+    // The effective state shows twice now: the section's summary line and the
+    // repository row (rdd-status S3).
+    expect(screen.getAllByText('Desactivada')).toHaveLength(2)
     expect(screen.getByText('por defecto')).toBeTruthy()
     expect(screen.getByText('Modo de revisión')).toBeTruthy()
     expect(screen.getByText('Desactivada para este repositorio.')).toBeTruthy()
@@ -219,7 +221,8 @@ describe('the review section', () => {
     const rows = [...document.querySelectorAll<HTMLElement>('.pwa-panel-row')]
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('Este repositorio')
-    expect(rows[0].textContent).toContain('Sin definir')
+    expect(rows[0].textContent).toContain('Desactivada')
+    expect(rows[0].textContent).toContain('del valor por defecto')
     const enable = within(rows[0]).getByRole('button', { name: 'Activar' })
     expect(enable.getAttribute('title')).toBe('Activar')
     expect(enable.textContent?.trim()).toBe('')
