@@ -9,6 +9,7 @@ sources:
   - apps/desktop/src/panel/changes-rows.ts
   - apps/desktop/src/panel/ReviewTab.svelte
   - apps/desktop/src/panel/ReviewSwitch.svelte
+  - apps/desktop/src/panel/review-mode-copy.ts
   - apps/desktop/src/panel/JobsTab.svelte
   - apps/desktop/src/thread/JobsPopover.svelte
   - apps/desktop/src/panel/TasksTab.svelte
@@ -22,7 +23,7 @@ sources:
   - crates/app/src/chats/intents.rs
   - apps/desktop/src-tauri/src/contract.rs
   - apps/desktop/src-tauri/src/bridge.rs
-verified: 5197460
+verified: 6021d3e
 status: current
 ---
 
@@ -57,7 +58,7 @@ See [components.d2](components.d2).
 | Tasks tab | `panel/TasksTab.svelte` | `todo` summary (done/total bar) and task groups by mark. |
 | Agents tab | `panel/AgentsTab.svelte` | Helpers cards plus the child's agent clocks; helper data belongs to [../agents/README.md](../agents/README.md). |
 | Jobs | `thread/JobsPopover.svelte` (composer popover), `panel/agents-view.ts` | Only the running jobs are listed (finished/stopped hidden; quiet empty line when none runs) with status dot, label and running · time; each running job has a cancel control only when `jobs_can_cancel` is true. The Agents modal's Trabajos tab and job detail were removed; the jobs chip shows the running/total count (e.g. 1/1) while the chat has jobs. |
-| Review chip popover | `panel/ReviewTab.svelte`, `panel/review-status.ts`, `panel/review-mode.ts`, `thread/ReviewChip.svelte` | Review state is no longer a panel section: the status-row eye chip is drawn only while the chat reports a review slice, and its single popover carries the live review status card (label + scope verbatim, state-driven tone) plus the RDD on/off switch (ReviewSwitch), with no separate mode/source line. |
+| Review chip popover | `panel/ReviewTab.svelte`, `panel/review-status.ts`, `panel/review-mode.ts`, `panel/review-mode-copy.ts`, `thread/ReviewChip.svelte`, `thread/ReviewSwitch.svelte` | Review state is no longer a panel section: the status-row eye chip is drawn only while the chat reports a review slice, and its single popover carries the live review status card (label + scope verbatim, state-driven tone) plus the RDD on/off switch (ReviewSwitch), with no separate mode/source line. The switch's repository row shows this repository's effective state and, when the child reports no `scopes.clone`, the layer it came from (`review.source`); its button writes the `clone` override that flips the effective state. The machine-wide row shows the stored `global` setting. Confirmations show the child's title and message verbatim. The phone's Revisión section (`apps/desktop/phone/src/panel/Review.svelte`) follows the same row rules. |
 | Panel fold | `crates/gentle-core/src/chat/panel.rs`, `crates/gentle-core/src/rpc/panel.rs` | Pure fold of widget answers and events into `PanelSnapshot`; typed panel requests and outcomes. |
 | Bridge | `apps/desktop/src-tauri/src/bridge.rs`, `crates/app/src/chats/intents.rs` | Sends panel reads on chat open/use (delivered through `fold_input_and_deliver`), forwards `set_review_mode` / confirmation and `cancel_job`, builds `PanelView` (including `jobs_can_cancel` from the folded `capabilities` read) and `ReadJobOutput`. |
 

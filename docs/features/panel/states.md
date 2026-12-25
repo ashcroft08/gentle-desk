@@ -7,7 +7,7 @@ sources:
   - apps/desktop/src/panel/ReviewSwitch.svelte
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/contract.rs
-verified: 5197460
+verified: 6021d3e
 status: current
 ---
 
@@ -44,6 +44,15 @@ An unknown or missing value is always read as `Unknown`/never as "off"
 The page asks only: `review-mode.ts` calls the command and ignores a transport
 failure, because the child's own answer travels on the next push. A second click
 is blocked while a request is in flight (`ReviewSwitch.svelte` `sending`).
+
+The repository row of the card (`ReviewSwitch.svelte`; phone
+`apps/desktop/phone/src/panel/Review.svelte`) shows the effective state of this
+repository (`review.effective`) and, when `scopes.clone` is `Unset`, the layer
+that decided it (`review.source`: All repositories or the default). Its button
+sends `set_review_mode` for scope `clone` with the opposite of that effective
+state, so a repository inheriting `enabled` can be turned off on its own. When
+the effective state is `Unknown` the row draws `Unknown` and its button is
+disabled. The machine-wide row keeps showing the stored `scopes.global`.
 
 ## Section presence
 
