@@ -858,10 +858,16 @@ fn the_executor_sends_the_uploaded_images_and_the_text_to_the_child() {
     );
     assert_eq!(status_of(&sent), 200, "`{sent}`");
 
+    // A fresh child is asked for its panel reads as soon as its process is up
+    // (rdd-status S3), so the user's prompt is the one prompt that is not a
+    // desk RPC request.
     let prompt = wait_for("the prompt to reach the child", || {
-        live.commands()
-            .into_iter()
-            .find(|entry| entry["type"] == "prompt")
+        live.commands().into_iter().find(|entry| {
+            entry["type"] == "prompt"
+                && entry["message"]
+                    .as_str()
+                    .is_some_and(|message| !message.starts_with("/gentle:desktop "))
+        })
     });
     assert_eq!(
         prompt["message"], "mirá esto\n\nAttached image: shot.png\nAttached image: foto.jpg",

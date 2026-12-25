@@ -30,6 +30,8 @@ export interface PanelWords {
     cloneRow: string
     globalRow: string
     states: Record<PanelReviewScopeStateView, string>
+    /** Where an inherited repository state comes from, by deciding layer. */
+    origin: Record<PanelReviewSource, string>
     enable: string
     disable: string
     hint: string
@@ -93,6 +95,12 @@ const ENGLISH: PanelWords = {
     cloneRow: 'This repository',
     globalRow: 'All repositories',
     states: { enabled: 'On', disabled: 'Off', unset: 'Not set', unknown: 'Unknown' },
+    origin: {
+      clone: 'from This repository',
+      global: 'from All repositories',
+      default: 'from the default',
+      unknown: 'from an unknown source',
+    },
     enable: 'Turn on',
     disable: 'Turn off',
     hint: 'The app asks you to confirm before anything changes.',
@@ -160,6 +168,12 @@ const SPANISH: typeof ENGLISH = {
     cloneRow: 'Este repositorio',
     globalRow: 'Todos los repositorios',
     states: { enabled: 'Activada', disabled: 'Desactivada', unset: 'Sin definir', unknown: 'Sin datos' },
+    origin: {
+      clone: 'de este repositorio',
+      global: 'de todos los repositorios',
+      default: 'del valor por defecto',
+      unknown: 'de origen desconocido',
+    },
     enable: 'Activar',
     disable: 'Desactivar',
     hint: 'Te pedimos que confirmes antes de que cambie algo.',

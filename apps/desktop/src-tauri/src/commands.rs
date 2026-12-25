@@ -28,7 +28,7 @@ use gentle_runtime::whats_new::{self, Decision, Latest, UpdateRun};
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
-use crate::bridge::{AppStateHolder, ChatWork, CommandSink};
+use crate::bridge::{panel_commands, AppStateHolder, ChatWork, CommandSink, PanelRefresh};
 use crate::clipboard::{self, Clipboard, SystemClipboard};
 use crate::close::{self, BridgeSteps, CloseFlow};
 use crate::coalesce::EmitGate;
@@ -1813,6 +1813,11 @@ fn fold_and_push(holder: &Arc<AppStateHolder>, emit: &Emit, ran: Ran) {
         }
     }
     if let Some(chat) = ran.confirm_after {
+        // rdd-status S3: a fresh child's process is up, so the panel's reads go
+        // out now instead of waiting for the 20 s net or the first settled
+        // turn; the status popover's eye shows the real review mode as soon as
+        // the child answers.
+        holder.deliver_chat_commands(panel_commands(&chat, PanelRefresh::Switched));
         let holder = Arc::clone(holder);
         let emit = Arc::clone(emit);
         effects::opening_net(chat, move |input| {
@@ -2646,6 +2651,55 @@ mod tests {
             commands.len(),
             4,
             "the open's panel reads are delivered once each: {commands:?}"
+        );
+    }
+
+    /// rdd-status S3: a fresh child's panel reads go out as soon as its process
+    /// is up (`confirm_after`), not only after the 20 s net or the first settled
+    /// turn, so the status popover's eye shows the real review mode without
+    /// sending a message first.
+    #[test]
+    fn a_fresh_child_start_delivers_the_panels_reads_at_once() {
+        let holder = Arc::new(AppStateHolder::default());
+        let chat = ChatId::of_session("/sessions/a.jsonl");
+        holder.fold_input(Input::Intent(Intent::OpenChat(chat.clone())));
+        let delivered: Arc<Mutex<Vec<ChatCommand>>> = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&delivered);
+        holder.arm_chat_commands(Arc::new(move |commands| {
+            kept.lock().expect("commands mutex").extend(commands);
+        }));
+        let (emit, _pushed) = recorder();
+
+        fold_and_push(
+            &holder,
+            &emit,
+            Ran {
+                confirm_after: Some(chat.clone()),
+                ..Ran::default()
+            },
+        );
+
+        let commands = delivered.lock().expect("commands mutex").clone();
+        let methods: Vec<String> = commands
+            .iter()
+            .filter_map(|command| {
+                let ChatCommand::Send { rpc, .. } = command else {
+                    return None;
+                };
+                let message = rpc.prompt_text()?;
+                let body = message.strip_prefix("/gentle:desktop ")?;
+                let request: serde_json::Value = serde_json::from_str(body).ok()?;
+                request["method"].as_str().map(str::to_owned)
+            })
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "get_snapshot",
+                "get_changes",
+                "get_review_mode",
+                "capabilities"
+            ]
         );
     }
 

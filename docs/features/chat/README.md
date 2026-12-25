@@ -9,7 +9,7 @@ sources:
   - apps/desktop/src-tauri/src/chat_rename.rs
   - apps/desktop/src-tauri/src/chat_delete.rs
   - apps/desktop/src-tauri/src/bridge/thread.rs
-verified: f30dc81
+verified: 6021d3e
 status: current
 ---
 

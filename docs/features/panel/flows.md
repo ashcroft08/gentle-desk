@@ -8,7 +8,7 @@ sources:
   - apps/desktop/src/panel/review-mode.ts
   - apps/desktop/src-tauri/src/bridge.rs
   - crates/app/src/chats/intents.rs
-verified: 9b6837e
+verified: 6021d3e
 status: current
 ---
 
@@ -22,6 +22,10 @@ The desk asks the chat's child for panel data through the
 On `ChatOpened` the desk sends `get_snapshot`, `get_changes`, `get_review_mode`
 and `capabilities`, and the production fold delivers them to the child
 (`fold_input_and_deliver`); `Settled` refreshes snapshot, changes and review mode.
+A fresh child's `Opened { how: Started }` arms `confirm_after`, and `fold_and_push`
+delivers those same four reads as soon as the process is up, so a chat that was
+never messaged shows the real review mode instead of waiting for the 20 s
+opening net (`opening_net`) or its first settled turn.
 Answers and the child's own events are folded into the chat's `PanelSnapshot`
 (including the advertised capabilities); the bridge projects it to `PanelView`
 (including `jobs_can_cancel`) and pushes it. See

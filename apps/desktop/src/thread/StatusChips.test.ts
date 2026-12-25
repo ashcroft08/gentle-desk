@@ -442,4 +442,62 @@ describe('the review-mode chip and card (ui-polish S2, rdd-status S1-S3)', () =>
     expect(pop.textContent).toContain('Todos los repositorios')
     expect(pop.textContent).toContain('Te pedimos que confirmes antes de que cambie algo.')
   })
+
+  it('shows the repository effective state with its origin and turns it off for the repo (rdd-status S3)', async () => {
+    const inherited: Review = {
+      effective: 'enabled',
+      source: 'global',
+      global: 'enabled',
+      clone: 'unset',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: inherited } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    const cloneRow = pop.querySelectorAll('.sp-review-row')[0] as HTMLElement
+    expect(cloneRow.textContent).toContain('On')
+    expect(cloneRow.textContent).toContain('from All repositories')
+    expect(pop.textContent).not.toContain('Not set')
+
+    await fireEvent.click(within(cloneRow).getByRole('button', { name: 'Turn off' }))
+    await waitFor(() =>
+      expect(handlerArgs('set_review_mode')).toEqual([{ enabled: false, scope: 'clone' }]),
+    )
+  })
+
+  it('shows an inherited off state and turns it on for the repo (rdd-status S3)', async () => {
+    const inherited: Review = {
+      effective: 'disabled',
+      source: 'global',
+      global: 'disabled',
+      clone: 'unset',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: inherited } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    const cloneRow = pop.querySelectorAll('.sp-review-row')[0] as HTMLElement
+    expect(cloneRow.textContent).toContain('Off')
+    expect(cloneRow.textContent).toContain('from All repositories')
+
+    await fireEvent.click(within(cloneRow).getByRole('button', { name: 'Turn on' }))
+    await waitFor(() =>
+      expect(handlerArgs('set_review_mode')).toEqual([{ enabled: true, scope: 'clone' }]),
+    )
+  })
+
+  it('keeps the repository row from writing when the effective state is unknown (rdd-status S3)', async () => {
+    const unknown: Review = {
+      effective: 'unknown',
+      source: 'unknown',
+      global: 'unknown',
+      clone: 'unset',
+    }
+    render(WorkingLine, { props: { mark: null, chatId: 'c1', review: unknown } })
+    await fireEvent.click(screen.getByRole('button', { name: /Review mode/ }))
+    const pop = screen.getByRole('dialog', { name: 'Review mode' })
+    const cloneRow = pop.querySelectorAll('.sp-review-row')[0] as HTMLElement
+    const button = within(cloneRow).getByRole('button') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    await fireEvent.click(button)
+    expect(handlerArgs('set_review_mode')).toEqual([])
+  })
 })
