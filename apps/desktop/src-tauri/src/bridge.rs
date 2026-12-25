@@ -1785,7 +1785,7 @@ fn opens_a_chat(intent: &gentle_app::Intent) -> bool {
 
 /// Which panel refresh one fold asks for (status-panel S5, S7, S8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PanelRefresh {
+pub(crate) enum PanelRefresh {
     /// The chat came to the foreground: every section, each from its own source.
     Switched,
     /// The chat's turn settled: the sections a turn can move.
@@ -1845,7 +1845,7 @@ fn panel_refresh(input: &gentle_app::Input) -> Option<(gentle_app::ChatId, Panel
 /// the chat's fold: an answer envelope carries no method. It travels as the
 /// channel's ordinary prompt - the very frame every other read of that channel
 /// is.
-fn panel_commands(
+pub(crate) fn panel_commands(
     chat: &gentle_app::ChatId,
     refresh: PanelRefresh,
 ) -> Vec<gentle_app::ChatCommand> {
