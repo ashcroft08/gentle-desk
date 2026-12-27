@@ -12,8 +12,9 @@
 //!   with reqwest blocking, bounded in size and time, into a temporary directory;
 //! - verify the detached minisign signature against the updater's configured
 //!   public key with `minisign-verify`, the same verifier the plugin uses;
-//! - install with `pkexec rpm -U` or `pkexec dpkg -i`, mapping dismissal (126/127)
-//!   and other failures to distinct localized errors with no raw paths.
+//! - install with `pkexec rpm -U --nosignature` or `pkexec dpkg -i`, mapping
+//!   dismissal (126/127) and other failures to distinct localized errors with no
+//!   raw paths.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -242,7 +243,7 @@ pub fn verify_signature(
 
 /// The whole package update with its seams exposed: detect, download both
 /// files, verify the detached signature, write them into a temp dir, then run
-/// `pkexec rpm -U` or `pkexec dpkg -i`.
+/// `pkexec rpm -U --nosignature` or `pkexec dpkg -i`.
 pub(crate) fn install_flow(
     version: &str,
     pubkey: &str,
@@ -284,7 +285,12 @@ pub(crate) fn install_flow(
         .to_str()
         .ok_or_else(|| Failure::of(LinuxPackageInstallErrorKind::InstallFailed).view(language))?;
     let args: Vec<&str> = match kind {
-        PackageKind::Rpm => vec!["rpm", "-U", file],
+        // Fedora's rpm verifies package signatures by default (`_pkgverify_level`
+        // = all) and refuses an unsigned release asset with exit code 2. This
+        // flow already verified the release's own detached minisign signature
+        // above, so the rpm signature check is the redundant one it skips;
+        // --nosignature keeps rpm's header digest check.
+        PackageKind::Rpm => vec!["rpm", "-U", "--nosignature", file],
         PackageKind::Deb => vec!["dpkg", "-i", file],
     };
     let output = runner
@@ -635,7 +641,8 @@ mod tests {
             .expect("pkexec ran");
         assert_eq!(pkexec.1[0], "rpm");
         assert_eq!(pkexec.1[1], "-U");
-        assert!(pkexec.1[2].ends_with(".rpm"));
+        assert_eq!(pkexec.1[2], "--nosignature");
+        assert!(pkexec.1[3].ends_with(".rpm"));
 
         let mut tampered = asset.clone();
         tampered[0] ^= 1;
